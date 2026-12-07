@@ -215,6 +215,7 @@
     <ClCompile Include="Update\ZipUpdateInstaller.cpp" />
     <ClCompile Include="Core\JsonValue.cpp" />
     <ClCompile Include="Core\JsonWriter.cpp" />
+    <ClCompile Include="Core\MachineCards.cpp" />
     <ClCompile Include="Core\MachineConfig.cpp" />
     <ClCompile Include="Core\MachineConfigSource.cpp" />
     <ClCompile Include="Core\MachineConfigUpgrade.cpp" />
@@ -1831,7 +1832,6 @@
     <ClCompile Include="Shell\MachineTape.cpp" />
     <ClCompile Include="Shell\MachineStateFile.cpp" />
     <ClCompile Include="Shell\MachineConnectors.cpp" />
-    <ClCompile Include="Shell\MachineHardwareIdentity.cpp" />
     <ClCompile Include="Shell\MachineRomIdentity.cpp" />
     <ClCompile Include="Shell\MachineStateStream.cpp" />
     <ClCompile Include="Shell\MachineManager.cpp" />
@@ -2452,6 +2452,7 @@
     <ClInclude Include="Core\ICycleSink.h" />
     <ClInclude Include="Core\IFloatingBusSource.h" />
     <ClInclude Include="Core\MemoryBusCpu.h" />
+    <ClInclude Include="Core\MachineCards.h" />
     <ClInclude Include="Core\MachineConfig.h" />
     <ClInclude Include="Core\MachineConfigSource.h" />
     <ClInclude Include="Core\MachineConfigUpgrade.h" />
@@ -3537,7 +3538,6 @@
     <ClInclude Include="Shell\MachineTape.h" />
     <ClInclude Include="Shell\MachineStateFile.h" />
     <ClInclude Include="Shell\MachineConnectors.h" />
-    <ClInclude Include="Shell\MachineHardwareIdentity.h" />
     <ClInclude Include="Shell\MachineRomIdentity.h" />
     <ClInclude Include="Shell\MachineStateStream.h" />
     <ClInclude Include="Shell\MachineRefs.h" />

@@ -44,10 +44,10 @@ public:
 //  MachineStateStream
 //
 //  The whole machine's state as one stream, and back: a header with the
-//  machine's name, its ROM and hardware identities, the disk in each drive
-//  bay, the part count and the power-on Prng, then each part's section in
-//  the save order. A state from another machine, ROM set or hardware fails
-//  to load with ERROR_INVALID_DATA.
+//  machine's name, its ROM identity, its cards (MachineCards), the disk in
+//  each drive bay, the part count and the power-on Prng, then each part's
+//  section in the save order. A state from another machine, ROM set or set
+//  of cards fails to load with ERROR_INVALID_DATA.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -59,8 +59,8 @@ public:
     using MediaIds = std::array<uint64_t, DiskBayTable::kSlotCount * DiskBayTable::kDriveCount>;
 
     static constexpr uint32_t  kStateTag           = IMachineState::MakeTag ('M', 'A', 'C', 'H');
-    static constexpr uint16_t  kStateVersion       = 3;
-    static constexpr uint16_t  kOldestStateVersion = 3;   // a state before version 3 has no hardware identity, so it isn't known to match
+    static constexpr uint16_t  kStateVersion       = 4;
+    static constexpr uint16_t  kOldestStateVersion = 4;   // a state before version 4 has no list of its cards
 
     MachineStateStream (IMachineStateParts & parts, DiskImageStore & disks, const MachineConfig & config, const std::wstring & name);
 
@@ -101,10 +101,13 @@ public:
     static void     CheckSharedSave (const StateWriter & writer);
 
 private:
+    static constexpr uint32_t  kLongestCards = 1024 * 1024;
+
     void            WriteStateHeader  (StateWriter & writer, size_t partCount) const;
     HRESULT         LoadStateSeating  (StateReader & reader, bool isOverMounted);
     HRESULT         CheckStateHeader  (StateReader & reader, bool isOverMounted, uint32_t & outParts);
     HRESULT         ReadPictureHeader (StateReader & reader, uint32_t & outParts) const;
+    static HRESULT  ReadCards         (StateReader & reader, std::string & outCards);
     static HRESULT  GetPartTag        (const IMachineState & part, uint32_t & outTag);
     bool            CanSeatMedia      (const MediaIds & mediaIds) const;
     bool            AreBaysAsSaved    (const MediaIds & mediaIds) const;

@@ -1,0 +1,247 @@
+#include "Pch.h"
+
+#include "TestMachine.h"
+#include "HResultAssert.h"
+#include "Core/JsonParser.h"
+#include "Core/JsonWriter.h"
+#include "Core/MachineCards.h"
+#include "Core/MachineConfig.h"
+#include "Core/TextEncoding.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+static constexpr const char * s_kMachineIds[] =
+{
+    "Apple2",
+    "Apple2Plus",
+    "Apple2e",
+    "Apple2eEnhanced",
+    "Apple2c",
+    "Apple2cPlus",
+};
+
+static constexpr int  s_kDiskSlot = 6;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineCardsTests
+//
+//  The cards a machine state contains: written from a loaded config, they
+//  rebuild the same cards when spliced into a config's JSON.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (MachineCardsTests)
+{
+public:
+
+    TEST_METHOD (EveryStockMachineRebuildsWithTheSameCards)
+    {
+        for (const char * id : s_kMachineIds)
+        {
+            MachineConfig  config;
+            MachineConfig  rebuilt;
+            std::string    cards;
+
+
+
+            TestMachine::LoadConfig (id, config);
+            cards = MachineCards::Write (config);
+
+            TestMachine::LoadConfigJson (id, Splice (TestMachine::GetShippedJson (id), cards), rebuilt);
+
+            Assert::AreEqual (cards, MachineCards::Write (rebuilt), TextEncoding::NarrowToWide (id).c_str());
+        }
+    }
+
+
+    TEST_METHOD (ChangedCardsWriteDifferentText)
+    {
+        MachineConfig  config;
+        std::string    before;
+
+
+
+        TestMachine::LoadConfig ("Apple2e", config);
+        before = MachineCards::Write (config);
+
+        Assert::AreEqual (before, MachineCards::Write (config), L"the same cards write the same text");
+
+        for (SlotConfig & slot : config.slots)
+        {
+            if (slot.slot == s_kDiskSlot)
+            {
+                slot.enabled = false;
+            }
+        }
+
+        Assert::AreNotEqual (before, MachineCards::Write (config), L"a slot turned off changes the text");
+    }
+
+
+    TEST_METHOD (CardsFromAnotherConfigReplaceTheOnesInTheJson)
+    {
+        MachineConfig  source;
+        MachineConfig  rebuilt;
+        std::string    cards;
+
+
+
+        // The //e's cards, spliced into the //e's JSON after its slots are
+        // emptied, bring the slots back.
+        TestMachine::LoadConfig ("Apple2e", source);
+        cards = MachineCards::Write (source);
+
+        TestMachine::LoadConfigJson ("Apple2e", Splice (Splice (TestMachine::GetShippedJson ("Apple2e"), R"({"slots":[],"ports":[]})"), cards), rebuilt);
+
+        Assert::AreEqual (source.slots.size(), rebuilt.slots.size());
+        Assert::AreEqual (cards, MachineCards::Write (rebuilt));
+    }
+
+
+    TEST_METHOD (ASplicedSlotHasItsRules)
+    {
+        JsonValue          root;
+        JsonParseError     error;
+        const JsonValue  * slots  = nullptr;
+        std::string        flag;
+        std::string        reason;
+        HRESULT            hr     = S_OK;
+
+
+
+        hr = JsonParser::Parse (R"({"name":"x","slots":[{"slot":6,"device":"disk-ii","capabilityFlag":"platform-locked","lockReason":"built in"}]})", root, error);
+        AssertSucceeded (hr, L"Parse");
+
+        hr = MachineCards::Splice (R"({"languageCard":false,"slots":[{"slot":6,"device":"disk-ii","enabled":false}],"ports":[]})", root);
+        AssertSucceeded (hr, L"Splice");
+
+        Assert::IsTrue (root.HasArray ("slots", slots));
+        Assert::AreEqual<size_t> (1, slots->GetArraySize());
+        Assert::IsTrue (slots->GetArrayElement (0).HasString ("capabilityFlag", flag), L"the slot has its capability flag");
+        Assert::IsTrue (slots->GetArrayElement (0).HasString ("lockReason", reason), L"and its lock reason");
+        Assert::AreEqual (std::string ("platform-locked"), flag);
+        Assert::AreEqual (std::string ("built in"), reason);
+    }
+
+
+    TEST_METHOD (TheSameCardsHaveNoChanges)
+    {
+        MachineConfig  config;
+        std::string    cards;
+
+
+
+        TestMachine::LoadConfig ("Apple2e", config);
+        cards = MachineCards::Write (config);
+
+        AssertChanges (cards, cards, {});
+    }
+
+
+    TEST_METHOD (ACardAddedOrRemovedIsAChange)
+    {
+        AssertChanges (R"({"slots":[]})",
+                       R"({"slots":[{"slot":4,"device":"mockingboard","enabled":true}]})",
+                       { { "Slot 4", "Empty", "Mockingboard A (sound)" } });
+
+        AssertChanges (R"({"slots":[{"slot":4,"device":"mockingboard","enabled":true}]})",
+                       R"({"slots":[]})",
+                       { { "Slot 4", "Mockingboard A (sound)", "Empty" } });
+    }
+
+
+    TEST_METHOD (ACardMovedIsAChangeInBothSlots)
+    {
+        AssertChanges (R"({"slots":[{"slot":4,"device":"mockingboard","enabled":true}]})",
+                       R"({"slots":[{"slot":5,"device":"mockingboard","enabled":true}]})",
+                       { { "Slot 4", "Mockingboard A (sound)", "Empty" },
+                         { "Slot 5", "Empty", "Mockingboard A (sound)" } });
+    }
+
+
+    TEST_METHOD (ACardTurnedOffIsAChange)
+    {
+        AssertChanges (R"({"slots":[{"slot":4,"device":"mockingboard","enabled":true}]})",
+                       R"({"slots":[{"slot":4,"device":"mockingboard","enabled":false}]})",
+                       { { "Slot 4", "Mockingboard A (sound)", "Mockingboard A (sound) (turned off)" } });
+    }
+
+
+    TEST_METHOD (ADriveUnpluggedIsAChange)
+    {
+        AssertChanges (R"({"slots":[{"slot":6,"device":"disk-ii","enabled":true,"ports":[{"device":"disk-ii-drive"},{"device":"disk-ii-drive"}]}]})",
+                       R"({"slots":[{"slot":6,"device":"disk-ii","enabled":true,"ports":[{"device":"disk-ii-drive"},{"device":""}]}]})",
+                       { { "Slot 6", "Disk ][: Disk ][ drive, Disk ][ drive", "Disk ][: Disk ][ drive" } });
+    }
+
+
+    TEST_METHOD (OtherSwitchesAreDifferentSettings)
+    {
+        AssertChanges (R"({"slots":[{"slot":2,"device":"super-serial-card","enabled":true,"switches":{"sw1":"on on"}}]})",
+                       R"({"slots":[{"slot":2,"device":"super-serial-card","enabled":true,"switches":{"sw1":"off on"}}]})",
+                       { { "Slot 2", "Super Serial Card (different settings)", "Super Serial Card (different settings)" } });
+    }
+
+
+    TEST_METHOD (TheLanguageCardIsSlotZero)
+    {
+        AssertChanges (R"({"languageCard":false,"slots":[]})",
+                       R"({"languageCard":true,"slots":[]})",
+                       { { "Slot 0", "Empty", "Language Card" } });
+    }
+
+
+    TEST_METHOD (AMachinePortIsMatchedByItsName)
+    {
+        AssertChanges (R"({"slots":[],"ports":[{"name":"serial1","device":"imagewriter"},{"name":"serial2","device":""}]})",
+                       R"({"slots":[],"ports":[{"name":"serial1","device":""},{"name":"serial2","device":"imagewriter"}]})",
+                       { { "Port serial1", "ImageWriter II", "Empty" },
+                         { "Port serial2", "Empty", "ImageWriter II" } });
+    }
+
+
+private:
+
+    static void AssertChanges (const std::string & saved, const std::string & current, const std::vector<MachineCardChange> & expected)
+    {
+        std::vector<MachineCardChange>  changes;
+        std::wstring                    text;
+        HRESULT                         hr      = S_OK;
+
+
+
+        hr = MachineCards::Compare (saved, current, changes);
+        AssertSucceeded (hr, L"Compare");
+
+        for (const MachineCardChange & change : changes)
+        {
+            text += TextEncoding::NarrowToWide (std::format ("{}: {} -> {}\n", change.place, change.saved, change.current));
+        }
+
+        Assert::IsTrue (changes == expected, text.c_str());
+    }
+
+
+    static std::string Splice (const std::string & json, const std::string & cards)
+    {
+        JsonValue       root;
+        JsonParseError  error;
+        HRESULT         hr   = S_OK;
+
+
+
+        hr = JsonParser::Parse (json, root, error);
+        AssertSucceeded (hr, L"Parse");
+
+        hr = MachineCards::Splice (cards, root);
+        AssertSucceeded (hr, L"Splice");
+
+        return JsonWriter::Write (root);
+    }
+};

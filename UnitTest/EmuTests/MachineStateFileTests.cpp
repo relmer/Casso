@@ -448,9 +448,9 @@ public:
     }
 
 
-    //  A file as Casso wrote it before states had a time and a thumbnail:
-    //  format version 1, section version 1, nothing after the machine state.
-    TEST_METHOD (AVersionOneStateLoadsWithNoTimeOrThumbnail)
+    //  A payload section as Casso wrote it before states had a time and a
+    //  thumbnail: section version 1, nothing after the machine state.
+    TEST_METHOD (AVersionOnePayloadLoadsWithNoTimeOrThumbnail)
     {
         constexpr uint16_t     kVersionOne = 1;
         TestMachine            machine ("Apple2e");
@@ -473,13 +473,13 @@ public:
         hr = MachineStateFile::Parse (bytes, contents, error);
         AssertSucceeded (hr, L"Parse");
 
-        versionOne = Assemble (kVersionOne, kVersionOne, contents);
+        versionOne = Assemble (MachineStateFile::kFormatVersion, kVersionOne, contents);
 
         machine.GetRunner().RunCycles (s_kStateRunCycles);
         expected = Take (machine);
 
         hr = MachineStateFile::Parse (versionOne, contents, error);
-        AssertSucceeded (hr, L"a version 1 file parses");
+        AssertSucceeded (hr, L"a version 1 payload parses");
         Assert::AreEqual<uint64_t> (0, contents.savedAtUtc, L"with no save time");
         Assert::IsTrue (contents.thumbnailPng.empty(), L"and no thumbnail");
 
@@ -567,50 +567,35 @@ public:
     }
 
 
-    //  A file as Casso wrote it before states were compressed: format
-    //  version 2, section version 2, the payload stored as is.
-    TEST_METHOD (AVersionTwoStateLoadsWithItsTimeAndThumbnail)
+    //  A file from a test build before states listed their cards fails as an
+    //  old format, whatever else it has.
+    TEST_METHOD (AStateFromBeforeTheCardListIsAnOldFormat)
     {
-        constexpr uint16_t     kVersionTwo = 2;
         TestMachine            machine ("Apple2e");
         FileLog                log;
-        std::vector<Byte>      thumbnail   = { 0x89, 'P', 'N', 'G', 4, 5, 6 };
         std::vector<Byte>      bytes;
-        std::vector<Byte>      versionTwo;
         MachineStateContents   contents;
+        MachineStateContents   parsed;
         MachineStateError      error;
-        uint64_t               savedAt     = 0;
-        Snapshot               expected;
-        Snapshot               actual;
-        HRESULT                hr          = S_OK;
+        uint16_t               version  = 0;
+        HRESULT                hr       = S_OK;
 
 
 
         Prepare (machine, log, true);
         machine.GetRunner().RunCycles (s_kStateWarmupCycles);
 
-        hr = MachineStateFile::Build (machine, thumbnail, bytes, error);
-        AssertSucceeded (hr, L"Build");
+        bytes = Build (machine);
 
         hr = MachineStateFile::Parse (bytes, contents, error);
         AssertSucceeded (hr, L"Parse");
 
-        savedAt    = contents.savedAtUtc;
-        versionTwo = Assemble (kVersionTwo, kVersionTwo, contents);
-
-        machine.GetRunner().RunCycles (s_kStateRunCycles);
-        expected = Take (machine);
-
-        hr = MachineStateFile::Parse (versionTwo, contents, error);
-        AssertSucceeded (hr, L"format version 2 parses");
-        Assert::AreEqual<uint64_t> (savedAt, contents.savedAtUtc, L"with its save time");
-        Assert::IsTrue (contents.thumbnailPng == thumbnail, L"and its thumbnail");
-
-        Load (machine, versionTwo);
-        machine.GetRunner().RunCycles (s_kStateRunCycles);
-        actual = Take (machine);
-
-        AssertSame (expected, actual);
+        for (version = 1; version < MachineStateFile::kOldestFormatVersion; version++)
+        {
+            hr = MachineStateFile::Parse (Assemble (version, MachineStateFile::kPayloadVersion, contents), parsed, error);
+            Assert::AreEqual (MachineStateFile::kOldFormat, hr, std::format (L"format version {} must not load", version).c_str());
+            Assert::AreEqual (std::string ("old state format"), error.label);
+        }
     }
 
 

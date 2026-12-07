@@ -1,0 +1,637 @@
+#include "Pch.h"
+
+#include "Core/MachineCards.h"
+
+#include "Core/DeviceDisplayNames.h"
+#include "Core/JsonParser.h"
+#include "Core/JsonWriter.h"
+#include "Core/MachineConfig.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineCards::Write
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string MachineCards::Write (const MachineConfig & config)
+{
+    std::vector<std::pair<std::string, JsonValue>>  root;
+    std::vector<JsonValue>                          slots;
+    JsonWriter::Options                             options;
+    std::string                                     text;
+    HRESULT                                         hr = S_OK;
+
+
+
+    for (const SlotConfig & slot : config.slots)
+    {
+        slots.push_back (WriteSlot (slot));
+    }
+
+    root.emplace_back (kpszLanguageCardKey, JsonValue (config.languageCard));
+    root.emplace_back (kpszSlotsKey,        JsonValue (std::move (slots)));
+    root.emplace_back (kpszPortsKey,        WritePorts (config.ports));
+
+    options.fPretty = false;
+
+    // Every value written is a string, a bool or a small integer, all of
+    // which JSON can contain.
+    hr = JsonWriter::Write (JsonValue (std::move (root)), options, text);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineCards::Splice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineCards::Splice (const std::string & cards, JsonValue & ioRoot)
+{
+    HRESULT                                         hr       = S_OK;
+    JsonValue                                       parsed;
+    JsonParseError                                  error;
+    const JsonValue                               * oldSlots = nullptr;
+    std::vector<std::pair<std::string, JsonValue>>  entries;
+    bool                                            isObject = false;
+
+
+
+    hr = JsonParser::Parse (cards, parsed, error);
+    CHR (hr);
+
+    isObject = parsed.GetType() == JsonType::Object && ioRoot.GetType() == JsonType::Object;
+    CBREx (isObject, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    for (const auto & [key, value] : ioRoot.GetObjectEntries())
+    {
+        if (key != kpszLanguageCardKey && key != kpszSlotsKey && key != kpszPortsKey)
+        {
+            entries.emplace_back (key, value);
+        }
+    }
+
+    for (const auto & [key, value] : parsed.GetObjectEntries())
+    {
+        entries.emplace_back (key, value);
+
+        if (key == kpszSlotsKey && ioRoot.HasArray (kpszSlotsKey, oldSlots))
+        {
+            CopySlotRules (*oldSlots, entries.back().second);
+        }
+    }
+
+    ioRoot = JsonValue (std::move (entries));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineCards::Compare
+//
+//  A place found in only one set is empty in the other. Entries are compared
+//  as the text Write produced, so the same card with other switches, drives or
+//  settings differs; when the descriptions match, both say the settings
+//  differ.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineCards::Compare (
+    const std::string               & saved,
+    const std::string               & current,
+    std::vector<MachineCardChange>  & outChanges)
+{
+    HRESULT             hr           = S_OK;
+    std::vector<Place>  savedPlaces;
+    std::vector<Place>  currentPlaces;
+    std::vector<Place>  places;
+    const Place       * savedPlace   = nullptr;
+    const Place       * currentPlace = nullptr;
+    JsonValue           none;
+    const JsonValue   * savedEntry   = nullptr;
+    const JsonValue   * currentEntry = nullptr;
+    MachineCardChange   change;
+
+
+
+    outChanges.clear();
+
+    hr = GetPlaces (saved, savedPlaces);
+    CHR (hr);
+
+    hr = GetPlaces (current, currentPlaces);
+    CHR (hr);
+
+    places = savedPlaces;
+
+    for (const Place & place : currentPlaces)
+    {
+        if (FindPlace (savedPlaces, place.key) == nullptr)
+        {
+            places.push_back (place);
+        }
+    }
+
+    std::stable_sort (places.begin(), places.end(), [] (const Place & a, const Place & b) { return a.order < b.order; });
+
+    for (const Place & place : places)
+    {
+        savedPlace   = FindPlace (savedPlaces,   place.key);
+        currentPlace = FindPlace (currentPlaces, place.key);
+
+        savedEntry   = savedPlace   != nullptr ? &savedPlace->entry   : &none;
+        currentEntry = currentPlace != nullptr ? &currentPlace->entry : &none;
+
+        if (JsonWriter::Write (*savedEntry) == JsonWriter::Write (*currentEntry))
+        {
+            continue;
+        }
+
+        change.place   = place.label;
+        change.saved   = Describe (*savedEntry);
+        change.current = Describe (*currentEntry);
+
+        if (change.saved == change.current)
+        {
+            change.saved   += " (different settings)";
+            change.current += " (different settings)";
+        }
+
+        outChanges.push_back (change);
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineCards::GetPlaces
+//
+//  Slot 0 is the language card. A machine port is matched by its name, or by
+//  its position when it has none. A turned-on language card and a port with
+//  a device have entries; the rest are empty.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineCards::GetPlaces (const std::string & cards, std::vector<Place> & outPlaces)
+{
+    HRESULT            hr           = S_OK;
+    JsonValue          root;
+    JsonParseError     error;
+    bool               languageCard = false;
+    const JsonValue  * slots        = nullptr;
+    const JsonValue  * ports        = nullptr;
+    int                number       = 0;
+    std::string        name;
+    std::string        device;
+    const JsonValue  * chain        = nullptr;
+    Place              place;
+    size_t             i            = 0;
+
+
+
+    outPlaces.clear();
+
+    hr = JsonParser::Parse (cards, root, error);
+    CHR (hr);
+
+    CBREx (root.GetType() == JsonType::Object, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    if (root.HasBool (kpszLanguageCardKey, languageCard) && languageCard)
+    {
+        place       = Place();
+        place.key   = "slot0";
+        place.label = "Slot 0";
+        place.entry = JsonValue (std::vector<std::pair<std::string, JsonValue>> { { "device", JsonValue (std::string (kpszLanguageCardDevice)) } });
+
+        outPlaces.push_back (place);
+    }
+
+    if (root.HasArray (kpszSlotsKey, slots))
+    {
+        for (i = 0; i < slots->GetArraySize(); i++)
+        {
+            const JsonValue  & entry = slots->GetArrayElement (i);
+
+
+
+            CBREx (entry.HasInt ("slot", number), HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+            place       = Place();
+            place.order = number;
+            place.key   = std::format ("slot{}", number);
+            place.label = std::format ("Slot {}", number);
+            place.entry = entry;
+
+            outPlaces.push_back (place);
+        }
+    }
+
+    if (root.HasArray (kpszPortsKey, ports))
+    {
+        for (i = 0; i < ports->GetArraySize(); i++)
+        {
+            const JsonValue  & entry = ports->GetArrayElement (i);
+
+
+
+            name.clear();
+            device.clear();
+
+            entry.HasString ("name",   name);
+            entry.HasString ("device", device);
+
+            place       = Place();
+            place.order = kFirstPortOrder + static_cast<int> (i);
+            place.key   = name.empty() ? std::format ("port#{}", i) : "port:" + name;
+            place.label = name.empty() ? std::format ("Port {}", i + 1) : "Port " + name;
+
+            if (!device.empty() || entry.HasArray ("chain", chain))
+            {
+                place.entry = entry;
+            }
+
+            outPlaces.push_back (place);
+        }
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineCards::FindPlace
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const MachineCards::Place * MachineCards::FindPlace (const std::vector<Place> & places, const std::string & key)
+{
+    for (const Place & place : places)
+    {
+        if (place.key == key)
+        {
+            return &place;
+        }
+    }
+
+    return nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineCards::Describe
+//
+//  "Empty"; or the card's display name, then "(turned off)" for a card that
+//  is, then the devices on its ports: "Disk ][: Disk ][ drive, Disk ][ drive".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string MachineCards::Describe (const JsonValue & entry)
+{
+    std::string               text;
+    std::string               device;
+    std::string               rom;
+    bool                      enabled = true;
+    const JsonValue         * ports   = nullptr;
+    std::vector<std::string>  names;
+
+
+
+    if (entry.GetType() != JsonType::Object)
+    {
+        return "Empty";
+    }
+
+    if (entry.HasString ("device", device) && !device.empty())
+    {
+        text = GetDeviceName (device);
+    }
+    else if (entry.HasString ("rom", rom))
+    {
+        text = rom;
+    }
+
+    if (entry.HasBool ("enabled", enabled) && !enabled)
+    {
+        text += " (turned off)";
+    }
+
+    if (entry.HasArray (kpszPortsKey, ports))
+    {
+        AddDevices (*ports, names);
+    }
+
+    if (entry.HasArray ("chain", ports))
+    {
+        AddDevices (*ports, names);
+    }
+
+    for (size_t i = 0; i < names.size(); i++)
+    {
+        text += (i == 0) ? ": " : ", ";
+        text += names[i];
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineCards::AddDevices
+//
+//  The display name of each device in a ports or chain array, in order.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineCards::AddDevices (const JsonValue & ports, std::vector<std::string> & ioNames)
+{
+    std::string  device;
+
+
+
+    for (size_t i = 0; i < ports.GetArraySize(); i++)
+    {
+        device.clear();
+
+        if (ports.GetArrayElement (i).HasString ("device", device) && !device.empty())
+        {
+            ioNames.push_back (GetDeviceName (device));
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineCards::GetDeviceName
+//
+//  A block card's or block drive's label from its catalog, or the device's
+//  display name.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string MachineCards::GetDeviceName (const std::string & device)
+{
+    const BlockCardSpec   * card  = BlockDeviceCatalog::FindCard  (device);
+    const BlockDriveSpec  * drive = BlockDeviceCatalog::FindDrive (device);
+
+
+
+    if (card != nullptr)
+    {
+        return card->label;
+    }
+
+    if (drive != nullptr)
+    {
+        return drive->label;
+    }
+
+    return DeviceDisplayNames::Get (device);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineCards::WriteSlot
+//
+//  The keys MachineConfigLoader::LoadSlots reads. A block card's firmware is
+//  written as its rom, where the loader takes it from.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue MachineCards::WriteSlot (const SlotConfig & slot)
+{
+    std::vector<std::pair<std::string, JsonValue>>  entry;
+    std::vector<std::pair<std::string, JsonValue>>  switches;
+    bool                                            isBlockCard = BlockDeviceCatalog::FindCard (slot.device) != nullptr;
+
+
+
+    entry.emplace_back ("slot", JsonValue (static_cast<double> (slot.slot)));
+
+    if (!slot.device.empty())
+    {
+        entry.emplace_back ("device", JsonValue (slot.device));
+    }
+
+    if (isBlockCard && !slot.firmware.empty())
+    {
+        entry.emplace_back ("rom", JsonValue (slot.firmware));
+    }
+    else if (!slot.rom.empty())
+    {
+        entry.emplace_back ("rom", JsonValue (slot.rom));
+    }
+
+    entry.emplace_back ("enabled", JsonValue (slot.enabled));
+
+    if (slot.cassoFirmware)
+    {
+        entry.emplace_back ("cassoFirmware", JsonValue (true));
+    }
+
+    if (!isBlockCard && !slot.firmware.empty())
+    {
+        entry.emplace_back ("firmware", JsonValue (slot.firmware));
+    }
+
+    if (!slot.switchesSw1.empty())
+    {
+        switches.emplace_back ("sw1", JsonValue (slot.switchesSw1));
+    }
+
+    if (!slot.switchesSw2.empty())
+    {
+        switches.emplace_back ("sw2", JsonValue (slot.switchesSw2));
+    }
+
+    if (!switches.empty())
+    {
+        entry.emplace_back ("switches", JsonValue (std::move (switches)));
+    }
+
+    if (slot.network != NetworkCardSettings())
+    {
+        entry.emplace_back (NetworkCardSettings::kpszJsonKey, slot.network.ToJson());
+    }
+
+    if (!slot.ports.empty())
+    {
+        entry.emplace_back (kpszPortsKey, WritePorts (slot.ports));
+    }
+
+    return JsonValue (std::move (entry));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineCards::WritePorts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue MachineCards::WritePorts (const std::vector<PortConfig> & ports)
+{
+    std::vector<JsonValue>  array;
+
+
+
+    for (const PortConfig & port : ports)
+    {
+        array.push_back (WritePort (port));
+    }
+
+    return JsonValue (std::move (array));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineCards::WritePort
+//
+//  The object form MachineConfigLoader::ParsePort reads, which also covers a
+//  numbered port.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue MachineCards::WritePort (const PortConfig & port)
+{
+    std::vector<std::pair<std::string, JsonValue>>  entry;
+
+
+
+    if (!port.name.empty())
+    {
+        entry.emplace_back ("name", JsonValue (port.name));
+    }
+
+    entry.emplace_back ("device", JsonValue (port.device));
+
+    if (!port.path.empty())
+    {
+        entry.emplace_back ("path", JsonValue (port.path));
+    }
+
+    if (!port.image.empty())
+    {
+        entry.emplace_back ("image", JsonValue (port.image));
+    }
+
+    if (port.realTiming)
+    {
+        entry.emplace_back ("realTiming", JsonValue (true));
+    }
+
+    if (!port.chain.empty())
+    {
+        entry.emplace_back ("chain", WritePorts (port.chain));
+    }
+
+    return JsonValue (std::move (entry));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineCards::CopySlotRules
+//
+//  Copies capabilityFlag and lockReason from each slot in oldSlots to the
+//  entry for the same slot number in ioSlots.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineCards::CopySlotRules (const JsonValue & oldSlots, JsonValue & ioSlots)
+{
+    static constexpr const char *  s_kRuleKeys[] = { "capabilityFlag", "lockReason" };
+    std::vector<JsonValue>         slots;
+    int                            number        = 0;
+    int                            oldNumber     = 0;
+    std::string                    rule;
+
+
+
+    for (size_t i = 0; i < ioSlots.GetArraySize(); i++)
+    {
+        std::vector<std::pair<std::string, JsonValue>>  entry = ioSlots.GetArrayElement (i).GetObjectEntries();
+
+
+
+        if (ioSlots.GetArrayElement (i).HasInt ("slot", number))
+        {
+            for (size_t j = 0; j < oldSlots.GetArraySize(); j++)
+            {
+                const JsonValue  & old = oldSlots.GetArrayElement (j);
+
+
+
+                if (!old.HasInt ("slot", oldNumber) || oldNumber != number)
+                {
+                    continue;
+                }
+
+                for (const char * key : s_kRuleKeys)
+                {
+                    if (old.HasString (key, rule))
+                    {
+                        entry.emplace_back (key, JsonValue (rule));
+                    }
+                }
+            }
+        }
+
+        slots.push_back (JsonValue (std::move (entry)));
+    }
+
+    ioSlots = JsonValue (std::move (slots));
+}

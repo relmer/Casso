@@ -99,6 +99,9 @@ struct MachineStateError
 //                    bytes), the machine state blob, and from version 2 the
 //                    time it was saved and a PNG thumbnail of the screen
 //
+//  Version 4 is the oldest that loads: an earlier state's machine state blob
+//  has no list of the cards it was saved with (MachineCards).
+//
 //  From version 3 the payload is stored compressed: its size before
 //  compression (8 bytes), then the section packed with the Windows
 //  Compression API's MSZIP algorithm (deflate) in buffer mode.
@@ -113,7 +116,9 @@ class MachineStateFile
 {
 public:
     static constexpr const wchar_t *  kExtension      = L"cassostate";
-    static constexpr uint16_t         kFormatVersion  = 3;
+    static constexpr uint16_t         kFormatVersion  = 4;
+    static constexpr uint16_t         kOldestFormatVersion = 4;   // earlier states have no list of their cards
+    static constexpr HRESULT          kOldFormat      = HRESULT_FROM_WIN32 (ERROR_UNSUPPORTED_TYPE);
     static constexpr size_t           kHeaderSize     = 28;
     static constexpr uint32_t         kPayloadTag     = IMachineState::MakeTag ('S', 'F', 'I', 'L');
     static constexpr uint16_t         kPayloadVersion = 2;
@@ -137,7 +142,6 @@ public:
 private:
     static constexpr size_t    kMagicSize                  = 8;
     static constexpr uint16_t  kFirstVersionWithThumbnail  = 2;
-    static constexpr uint16_t  kFirstCompressedVersion     = 3;
     static constexpr size_t    kMaxUnpackedPayloadBytes    = 512ull * 1024 * 1024;
     static constexpr DWORD     kCompressionAlgorithm       = COMPRESS_ALGORITHM_MSZIP;
 

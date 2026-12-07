@@ -138,6 +138,11 @@ public:
     //  another host, such as a shell's machine, from it.
     static void  LoadConfig (const std::string & machineId, MachineConfig & outConfig);
 
+    //  The shipped config's JSON, and a config's JSON loaded with the fixture
+    //  ROMs, for a test that edits the JSON before loading it.
+    static std::string  GetShippedJson (const std::string & machineId);
+    static void         LoadConfigJson (const std::string & machineId, const std::string & jsonText, MachineConfig & outConfig);
+
 private:
 
     static std::string                        GetShippedId        (const std::string & machineId);

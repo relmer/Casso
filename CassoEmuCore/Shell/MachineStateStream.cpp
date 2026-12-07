@@ -1,13 +1,13 @@
 #include "Pch.h"
 
 #include "Core/IMachineState.h"
+#include "Core/MachineCards.h"
 #include "Core/MachineConfig.h"
 #include "Core/Prng.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
 #include "Devices/BlockDevice/IReplayMedia.h"
 #include "Devices/Disk/DiskImageStore.h"
-#include "Shell/MachineHardwareIdentity.h"
 #include "Shell/MachineStateStream.h"
 
 
@@ -267,7 +267,7 @@ HRESULT MachineStateStream::ReadSavedMedia (
     uint32_t            nameLength   = 0;
     Word                ch           = 0;
     uint64_t            romIdentity  = 0;
-    uint64_t            hardware     = 0;
+    std::string         cards;
     uint32_t            i            = 0;
 
 
@@ -288,7 +288,9 @@ HRESULT MachineStateStream::ReadSavedMedia (
     }
 
     reader.ReadUInt64 (romIdentity);
-    reader.ReadUInt64 (hardware);
+
+    hr = ReadCards (reader, cards);
+    CHR (hr);
 
     for (uint64_t & mediaId : outIds)
     {
@@ -312,8 +314,8 @@ Error:
 //
 //  The header as CheckStateHeader reads it, holding the state to the same
 //  machine and ROM set, with the drive bays and the Prng left alone. The
-//  hardware may differ from the machine's: the picture is taken from the
-//  parts whose tags match.
+//  cards may differ from the machine's: the picture is taken from the parts
+//  whose tags match.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -326,7 +328,7 @@ HRESULT MachineStateStream::ReadPictureHeader (
     std::wstring  name;
     Word          ch          = 0;
     uint64_t      romIdentity = 0;
-    uint64_t      hardware    = 0;
+    std::string   cards;
     uint64_t      mediaId     = 0;
     bool          hasPrng     = false;
     uint64_t      prngState   = 0;
@@ -349,7 +351,9 @@ HRESULT MachineStateStream::ReadPictureHeader (
     }
 
     reader.ReadUInt64 (romIdentity);
-    reader.ReadUInt64 (hardware);
+
+    hr = ReadCards (reader, cards);
+    CHR (hr);
 
     for (i = 0; i < bayCount; i++)
     {
@@ -365,6 +369,44 @@ HRESULT MachineStateStream::ReadPictureHeader (
 
     CBREx (name        == m_name, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
     CBREx (romIdentity == ownRom,               HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStateStream::ReadCards
+//
+//  The cards' JSON as WriteStateHeader writes it: its length, then its bytes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStateStream::ReadCards (StateReader & reader, std::string & outCards)
+{
+    HRESULT   hr     = S_OK;
+    uint32_t  length = 0;
+
+
+
+    outCards.clear();
+
+    reader.ReadUInt32 (length);
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    CBREx (length <= kLongestCards, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    outCards.resize (length);
+    reader.ReadBytes (reinterpret_cast<Byte *> (outCards.data()), length);
+
+    hr = reader.GetResult();
+    CHR (hr);
 
 Error:
     return hr;
@@ -464,8 +506,8 @@ Error:
 //
 //  MachineStateStream::WriteStateHeader
 //
-//  Which machine and ROM set, which disk each drive bay holds, how many parts
-//  follow, and the power-on Prng.
+//  Which machine and ROM set, its cards, which disk is in each drive bay, how
+//  many parts follow, and the power-on Prng.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -474,6 +516,7 @@ void MachineStateStream::WriteStateHeader (StateWriter & writer, size_t partCoun
     int           slot  = 0;
     int           drive = 0;
     const Prng  * prng  = m_parts.GetStatePrng();
+    std::string   cards = MachineCards::Write (m_config);
 
 
 
@@ -485,7 +528,8 @@ void MachineStateStream::WriteStateHeader (StateWriter & writer, size_t partCoun
     }
 
     writer.WriteUInt64 (m_parts.GetRomIdentity());
-    writer.WriteUInt64 (MachineHardwareIdentity::Get (m_config));
+    writer.WriteUInt32 (static_cast<uint32_t> (cards.size()));
+    writer.WriteBytes  (reinterpret_cast<const Byte *> (cards.data()), cards.size());
 
     for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
     {
@@ -509,10 +553,10 @@ void MachineStateStream::WriteStateHeader (StateWriter & writer, size_t partCoun
 //  MachineStateStream::CheckStateHeader
 //
 //  Fails with ERROR_INVALID_DATA unless the state was saved by a machine of
-//  the same name and ROM set, and every disk it held is mounted or kept by
-//  the disk store. Only then are the saved disks put back in their bays and
-//  the Prng restored; the part count is the caller's to check, since it
-//  depends on the disks.
+//  the same name, ROM set and cards, and every disk in it is mounted or
+//  stored in the disk store. Only then are the saved disks put back in their
+//  bays and the Prng restored; the part count is the caller's to check,
+//  since it depends on the disks.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -522,14 +566,14 @@ HRESULT MachineStateStream::CheckStateHeader (
     uint32_t     & outParts)
 {
     HRESULT       hr             = S_OK;
-    bool          isSameHardware = false;
+    bool          isSameCards    = false;
     uint32_t      nameLength     = 0;
     size_t        expectedLength = 0;
     std::wstring  name;
     Word          ch             = 0;
     uint64_t      romIdentity    = 0;
     uint64_t      expectedRom    = 0;
-    uint64_t      hardware       = 0;
+    std::string   cards;
     MediaIds      mediaIds       = {};
     bool          canSeat        = false;
     uint32_t      savedParts     = 0;
@@ -552,7 +596,9 @@ HRESULT MachineStateStream::CheckStateHeader (
     }
 
     reader.ReadUInt64 (romIdentity);
-    reader.ReadUInt64 (hardware);
+
+    hr = ReadCards (reader, cards);
+    CHR (hr);
 
     for (uint64_t & mediaId : mediaIds)
     {
@@ -571,10 +617,10 @@ HRESULT MachineStateStream::CheckStateHeader (
     CBREx (name        == m_name, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
     CBREx (romIdentity == expectedRom,          HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    //  A state taken on other hardware doesn't load: its parts would be laid
+    //  A state taken with other cards doesn't load: its parts would be laid
     //  onto cards and drives it wasn't taken from.
-    isSameHardware = hardware == MachineHardwareIdentity::Get (m_config);
-    CBREx (isSameHardware, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    isSameCards = cards == MachineCards::Write (m_config);
+    CBREx (isSameCards, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     canSeat = isOverMounted ? AreBaysAsSaved (mediaIds) : CanSeatMedia (mediaIds);
     CBREx (canSeat, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
