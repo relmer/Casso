@@ -167,7 +167,12 @@ float4 main (PSIn input) : SV_TARGET
 // Three frequencies rather than two because a molded grain is not one
 // size of bump: the coarse octave gives the mottle, the middle one the
 // grain proper, and the finest keeps it from reading as cells at all.
-            float3 p  = input.wp / parm3.x;
+// A pebble value past 1 widens the grain by that factor at full depth, for a
+// coarse stucco; a value under 1 keeps the pitch and makes the grain shallower.
+// The black plastic's 1 is the base pitch at full depth.
+            float  pebScale = max (input.peb, 1.0f);
+            float  pebDepth = min (input.peb, 1.0f);
+            float3 p  = input.wp / (parm3.x * pebScale);
             float3 j  = float3 (SmoothRand (p, 1), SmoothRand (p, 2),
                                 SmoothRand (p, 3)) * 2.0f - 1.0f;
             float3 j2 = float3 (SmoothRand (p * 2.7f, 4), SmoothRand (p * 2.7f, 5),
@@ -175,7 +180,7 @@ float4 main (PSIn input) : SV_TARGET
             float3 j3 = float3 (SmoothRand (p * 6.9f, 7), SmoothRand (p * 6.9f, 8),
                                 SmoothRand (p * 6.9f, 9)) * 2.0f - 1.0f;
             n = normalize (n + (j + j2 * 0.45f + j3 * 0.22f)
-                             * (parm3.y * input.peb));
+                             * (parm3.y * pebDepth));
 // Height at this point, from the same octaves, centered on zero. Pits go
 // negative and rims positive, so the base color is scaled by a factor
 // straddling 1 -- the surface keeps its average value rather than simply
@@ -200,8 +205,8 @@ float4 main (PSIn input) : SV_TARGET
             float  hu = (SmoothRand (up, 1) - 0.5f)
                       + (SmoothRand (up * 2.7f, 4) - 0.5f) * 0.45f;
             float  occ = saturate ((hu - h) * 2.2f);
-            base.rgb *= saturate (1.0f + h * parm3.z * input.peb)
-                      * saturate (1.0f - occ * parm3.w * input.peb);
+            base.rgb *= saturate (1.0f + h * parm3.z * pebDepth)
+                      * saturate (1.0f - occ * parm3.w * pebDepth);
         }
         float3 v    = normalize (eye.xyz);
         float  diff = 0.0f;

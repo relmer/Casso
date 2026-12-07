@@ -424,6 +424,63 @@ public:
         Assert::AreEqual ((size_t) 2 * 12 * 3, model.OpaqueVerts().size(), L"the case and the back of the slot are drawn");
     }
 
+    //  A GRAINED FINISH IS REQUESTED BY NAME and keeps the part's color:
+    //  `grain_coarse` and `grain_fine` set their pebble values, any other
+    //  name sets none, and the pebbled black marker sets exactly 1.
+    TEST_METHOD (Grain_Prefix_Sets_The_Pebble_And_Keeps_The_Color)
+    {
+        DeskSceneModel   model;
+        std::string      obj;
+        int              base = 0;
+        std::string      mtl  = Mtl() +
+                                "newmtl grain_coarse_cap\nKd 0.851 0.839 0.800\n"
+                                "newmtl grain_fine_body\nKd 0.816 0.812 0.788\n"
+                                "newmtl plate\nKd 0.135 0.130 0.150\n";
+        int              seen[3] = {};
+
+
+
+        Assert::AreEqual (DeskSceneModel::kGrainCoarse, DeskSceneModel::GetGrainFinish ("grain_coarse_front_cap"));
+        Assert::AreEqual (DeskSceneModel::kGrainFine,   DeskSceneModel::GetGrainFinish ("grain_fine"));
+        Assert::AreEqual (0.0f,                         DeskSceneModel::GetGrainFinish ("case"));
+        Assert::AreEqual (0.0f,                         DeskSceneModel::GetGrainFinish ("coarse_grain"));
+
+        AppendBox (obj, base, 0.0f, 0.0f, 0.0f, 155.0f, 222.0f, 86.0f, "case");
+        AppendBox (obj, base, 65.0f, -2.6f, 13.0f, 71.0f, -0.6f, 19.0f, "led");
+        AppendBox (obj, base, 0.0f, -10.0f, 0.0f, 10.0f, -5.0f, 10.0f, "grain_coarse_cap");
+        AppendBox (obj, base, 20.0f, -10.0f, 0.0f, 30.0f, -5.0f, 10.0f, "grain_fine_body");
+        AppendBox (obj, base, 40.0f, -10.0f, 0.0f, 50.0f, -5.0f, 10.0f, "plate");
+
+        AssertSucceeded (LoadFromText (model, DeskDeviceKind::HardDisk20SC, obj, mtl));
+
+        for (const Dxui3DRenderer::Vertex & v : model.OpaqueVerts())
+        {
+            if (v.pebble == DeskSceneModel::kGrainCoarse)
+            {
+                Assert::AreEqual (0.851f, v.r, 1e-3f);
+                Assert::AreEqual (0.800f, v.b, 1e-3f);
+                seen[0]++;
+            }
+            else if (v.pebble == DeskSceneModel::kGrainFine)
+            {
+                Assert::AreEqual (0.816f, v.r, 1e-3f);
+                Assert::AreEqual (0.788f, v.b, 1e-3f);
+                seen[1]++;
+            }
+            else if (v.pebble == 1.0f)
+            {
+                Assert::AreEqual (DeskSceneModel::kPlateMatteRgb[0], v.r, 1e-3f);
+                seen[2]++;
+            }
+            else
+            {
+                Assert::AreEqual (0.0f, v.pebble);
+            }
+        }
+
+        Assert::IsTrue (seen[0] > 0 && seen[1] > 0 && seen[2] > 0);
+    }
+
     //  A HARD DISK HAS NO SLOT, and the disk in a drive is drawn only where a
     //  slot is.
     TEST_METHOD (HardDisk_Has_No_Slot)
