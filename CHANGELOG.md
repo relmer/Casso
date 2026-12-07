@@ -17,11 +17,13 @@ Entries before versioning was introduced use dates only.
 
 ### Fixed
 
-- Convert flux tracks to nibbles when writing a WOZ file to disk
-- Write the data on half tracks when writing a WOZ file that uses them to
-  disk
-- Disk images at Casso Explorer's Casso node have their screen pictures as
-  icons instead of the floppy.
+- Writing a WOZ file to disk skipped tracks stored only as flux.
+- Writing a WOZ file to disk skipped half tracks without adjacent whole
+  tracks, as on Bandits.
+- Disk images under Casso Explorer's Casso node had the stock disk icon
+  instead of their thumbnails.
+- The preview pane stayed blank when Casso Explorer reopened with a file
+  selected that used a Windows in-box previewer.
 
 ## [1.33.1] - 2026-12-05: The one with the disk format and syntax highlighting that time forgot
 

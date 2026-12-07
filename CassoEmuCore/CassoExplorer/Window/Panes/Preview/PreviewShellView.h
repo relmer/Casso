@@ -45,4 +45,5 @@ private:
     std::wstring       m_path;
     RECT               m_pictureRect  = {};
     bool               m_isPicture    = false;   // the shell's preview is a thumbnail in the picture view
+    bool               m_isDeferred   = false;   // a shell preview is loaded once the pane has a size
 };
