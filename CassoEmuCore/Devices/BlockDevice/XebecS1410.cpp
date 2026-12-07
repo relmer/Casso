@@ -742,7 +742,8 @@ Byte XebecS1410::FillSectors (uint32_t sector, uint32_t count)
 //
 //  Emit
 //
-//  The event's blocks are the 512-byte blocks the sectors fall in.
+//  The event's blocks are the 512-byte blocks the sectors fall in. The
+//  activity cycle is set with or without a sink; cycle 0 is stored as 1.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -751,6 +752,8 @@ void XebecS1410::Emit (BlockDeviceOp op, uint32_t sector, uint32_t count, Byte r
     BlockDeviceEvent  event;
 
 
+
+    m_lastActivity.store (GetNow() == 0 ? 1 : GetNow(), std::memory_order_relaxed);
 
     if (m_sink == nullptr)
     {

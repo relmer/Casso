@@ -3879,6 +3879,7 @@ void ShellDeskScene::PlanDrives()
         {
             case DeskDriveModel::HardDisk20SC: meshId = IDR_MODEL_HARDDISK20SC_MESH; break;
             case DeskDriveModel::ProFile:      meshId = IDR_MODEL_PROFILE_MESH;      break;
+            case DeskDriveModel::Sider:        meshId = IDR_MODEL_SIDER_MESH;        break;
             case DeskDriveModel::UniDisk35:    meshId = IDR_MODEL_UNIDISK35_MESH;    break;
             case DeskDriveModel::Apple35Drive:
             case DeskDriveModel::Apple35Plus:  meshId = IDR_MODEL_APPLE35_MESH;      break;
@@ -4188,10 +4189,11 @@ static XebecS1410 * FindSiderDrive (const MachineRefs & refs, const DeskDrive & 
 
 bool ShellDeskScene::IsDriveBusy (const DeskDrive & drive, uint64_t now, uint64_t windowCycles) const
 {
-    const MachineRefs  & refs = m_shell.m_machine.GetRefs();
-    bool                 busy = false;
-    uint64_t             last = 0;
-    Sony35Drive        * sony = nullptr;
+    const MachineRefs  & refs  = m_shell.m_machine.GetRefs();
+    bool                 busy  = false;
+    uint64_t             last  = 0;
+    Sony35Drive        * sony  = nullptr;
+    XebecS1410         * sider = nullptr;
 
 
 
@@ -4213,6 +4215,11 @@ bool ShellDeskScene::IsDriveBusy (const DeskDrive & drive, uint64_t now, uint64_
                 busy = busy || DriveLamp::IsLit (last, now, windowCycles);
             }
 
+            break;
+
+        case DeskDriveModel::Sider:
+            sider = FindSiderDrive (refs, drive);
+            busy  = sider != nullptr && DriveLamp::IsLit (sider->GetLastActivityCycle(), now, windowCycles);
             break;
 
         case DeskDriveModel::UniDisk35:

@@ -97,6 +97,10 @@ public:
     //  unit its events report, 0 or 1.
     void                      SetAddress     (Byte idBit, Byte unit) { m_idBit = idBit; m_unit = unit; }
 
+    //  The cycle of the last read, write, format or seek, for the desk's
+    //  activity lamp; 0 before the first.
+    uint64_t                  GetLastActivityCycle () const { return m_lastActivity.load (std::memory_order_relaxed); }
+
 private:
     struct Parameters
     {
@@ -140,4 +144,5 @@ private:
     Byte                     m_sense[kSenseBytes] = {};
     Parameters               m_parameters;
     std::vector<Byte>        m_sectorBuffer;
+    std::atomic<uint64_t>    m_lastActivity { 0 };
 };
