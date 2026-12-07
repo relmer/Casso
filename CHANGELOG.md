@@ -24,6 +24,8 @@ Entries before versioning was introduced use dates only.
   instead of their thumbnails.
 - The preview pane stayed blank when Casso Explorer reopened with a file
   selected that used a Windows in-box previewer.
+- Resolved an MSIX updater deadlock causing a 90-second timeout before the
+  update was applied.
 
 ## [1.33.1] - 2026-12-05: The one with the disk format and syntax highlighting that time forgot
 
