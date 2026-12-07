@@ -144,5 +144,5 @@ private:
     Byte                     m_sense[kSenseBytes] = {};
     Parameters               m_parameters;
     std::vector<Byte>        m_sectorBuffer;
-    std::atomic<uint64_t>    m_lastActivity { 0 };
+    std::atomic<uint64_t>    m_lastActivity       { 0 };
 };
