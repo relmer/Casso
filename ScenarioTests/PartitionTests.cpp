@@ -408,6 +408,12 @@ public:
     }
 
 
+    TEST_METHOD (SiderDefault10MbImage_EveryPartitionIsListed)
+    {
+        ExpectSiderListed ("default-10mb.raw");
+    }
+
+
     TEST_METHOD (SiderVariantImage_EveryPartitionIsListed)
     {
         ExpectSiderListed ("variant.raw");

@@ -268,6 +268,23 @@ public:
     }
 
 
+    //  A ProDOS partition smaller than a floppy, such as a Sider drive's
+    //  96-block ProDOS drive, is raw blocks; a .po file of that size isn't.
+    TEST_METHOD (ContainerKind_SmallProDosPartitionIsBlocks)
+    {
+        constexpr size_t  kSmallBytes = 96 * kBlockBytes;
+
+
+
+        Assert::IsTrue (ImageContainer::GetKind ("d.sider|#13.po", kSmallBytes) == ImageContainerKind::Blocks);
+        Assert::IsTrue (ImageContainer::GetKind ("#13.po", kSmallBytes) == ImageContainerKind::Blocks);
+        Assert::IsTrue (ImageContainer::GetKind ("#13.po", NibbleFormat::kImageByteSize) == ImageContainerKind::None);
+        Assert::IsTrue (ImageContainer::GetKind ("#13.po", 0) == ImageContainerKind::None);
+        Assert::IsTrue (ImageContainer::GetKind ("#2.do", kSmallBytes) == ImageContainerKind::None);
+        Assert::IsTrue (ImageContainer::GetKind ("a.po", kSmallBytes) == ImageContainerKind::None);
+    }
+
+
     TEST_METHOD (Load_And_Save_KeepAHardDiskImageInBlockOrder)
     {
         vector<Byte>        file = MakeVolume (k800KBlocks);
