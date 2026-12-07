@@ -298,6 +298,27 @@ file are.
 such as a CFFA card. If linked devices have no partition level yet, this
 spec adds it for every layout, not only the Sider.
 
+**Finding** (2026-12-06): linked devices have no partition level.
+`CassoLinkBlockDevices::List` makes one unit for each device the block
+module lists, and `OpenVolume` opens the whole device as one HFS or ProDOS
+volume, or fails with `ERROR_UNRECOGNIZED_VOLUME`. `CassoLinkConnections::
+AddBlockDevices` and `TreeModel::ListLink` list one flat row for each unit,
+and `CassoLinkDriveManager` reads and writes a unit whole. A CFFA card
+never reaches this code with partitions: its firmware maps each partition
+to a ProDOS unit of its own, and the block module lists each unit as a
+device.
+
+**Decision**: the partition level is added for the whole-drive unit only.
+Each partition of a Sider becomes a unit of the session after the whole
+drive, with the partition's number and first block, read and written
+through `CassoLinkPartitionIo`, which adds the first block to each request
+on the whole drive. Every unit operation then applies to a partition with
+no change: catalog, file put, get, delete and rename, and the whole-unit
+read and write that pull and push a partition. Detecting a layout on every
+other device is left out: no firmware lists such a device with partitions
+today, and a probe of each would add reads to every list of a linked
+Apple's drives.
+
 ## R10. Testing against the emulated drive
 
 **Checked**: `ScenarioTests/CassoLinkBlockEmulatorTests.cpp` runs the link
