@@ -14,6 +14,7 @@ class CassoLinkManager;
 class GivenNames;
 class IBlockMapCache;
 class IDiskPictures;
+class IExplorerHelp;
 class IFolderThumbnails;
 class IImageRecords;
 class ExplorerAddressBar;
@@ -95,6 +96,7 @@ public:
     GivenNames                 * givenNames       = nullptr;   // without it, a renamed image's name isn't stored for its disk's fingerprint
     IImageRecords              * records          = nullptr;   // without it, every image is read each time it's listed or previewed
     IBlockMapCache             * blockMaps        = nullptr;   // without it, a block image's map is built each time it's previewed
+    IExplorerHelp              * help             = nullptr;   // without it, a Learn more link opens nothing
     const PickerRequest        * picker           = nullptr;   // with it, the window is a picker for this request
     PickerOutcome              * outcome          = nullptr;   // where a picker's confirm puts the path
 };

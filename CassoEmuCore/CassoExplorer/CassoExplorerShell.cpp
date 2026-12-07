@@ -1135,6 +1135,7 @@ CassoExplorerWindow * CassoExplorerShell::OpenWindow (CassoExplorerWindowRequest
     context.records     = ImageRecordStore::GetDefaultFolder().empty() ? nullptr : &m_records;
     context.givenNames  = &m_givenNames;
     context.blockMaps   = BlockMapStore::GetDefaultFolder().empty() ? nullptr : &m_blockMaps;
+    context.help        = &m_help;
 
     context.folderThumbnails = m_folderThumbnails.get();
 
