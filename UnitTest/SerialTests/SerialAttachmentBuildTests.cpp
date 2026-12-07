@@ -59,18 +59,20 @@ namespace SerialAttachmentBuildTestNs
         }
 
 
-        //  As a //c ships, nothing is plugged into either port.
-        TEST_METHOD (TheApple2cPortsDefaultToNothing)
+        //  As a //c ships, the ImageWriter II is on port 1, the printer port,
+        //  and nothing is on port 2.
+        TEST_METHOD (TheApple2cShipsWithThePrinterOnPort1)
         {
-            TestMachine  machine ("Apple2c");
-
-
-
-            Assert::AreEqual<size_t> (2, machine.GetRefs().serialChips.size());
-
-            for (Acia6551 * acia : machine.GetRefs().serialChips)
+            for (const char * id : { "Apple2c", "Apple2cPlus" })
             {
-                Assert::IsNull (acia->GetEndpoint(), L"an empty device is nothing");
+                TestMachine  machine (id);
+
+
+
+                Assert::AreEqual<size_t> (2, machine.GetRefs().serialChips.size());
+                Assert::IsNotNull (dynamic_cast<AciaPrinterEndpoint *> (machine.GetRefs().serialChips[0]->GetEndpoint()), L"the ImageWriter II");
+                Assert::IsTrue    (machine.GetRefs().printerRing == &machine.GetPrinterRing());
+                Assert::IsNull    (machine.GetRefs().serialChips[1]->GetEndpoint(), L"an empty device is nothing");
             }
         }
 
@@ -84,7 +86,7 @@ namespace SerialAttachmentBuildTestNs
 
 
 
-            Assert::IsNull    (machine.GetRefs().serialChips[0]->GetEndpoint(), L"port 1 as shipped");
+            Assert::IsNotNull (machine.GetRefs().serialChips[0]->GetEndpoint(), L"port 1 as shipped");
             Assert::IsNull    (machine.GetRefs().serialChips[1]->GetEndpoint(), L"port 2 has the attachment it was given");
             Assert::AreEqual<size_t> (1, machine.GetSerialLinkReports().GetReports().size(), L"an unknown attachment is reported");
             Assert::AreEqual (std::string ("Serial port 2"), machine.GetSerialLinkReports().GetReports()[0].portTitle);
