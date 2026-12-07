@@ -35,9 +35,10 @@ enum class VolumeKind;
 //  CassoLinkBlockTransfer. The Apple's label has the device and the block.
 //  A Sider's whole drive is listed with its partitions after it, each a
 //  separate unit read through CassoLinkPartitionIo, and the slot's ProDOS
-//  drives, which are partitions of that drive, are left out. A whole drive
-//  with no Sider partition table is left out, and the slot's ProDOS drives
-//  are listed.
+//  drives, which are partitions of that drive, are left out. A blank whole
+//  drive, with no table and no ProDOS drive in its slot, is listed with no
+//  partitions. Any other whole drive with no Sider partition table is left
+//  out, and the slot's ProDOS drives are listed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -67,6 +68,9 @@ public:
     //  A device as the Apple's label has it: S5,D1, and its volume.
     static std::string  DescribeDevice (const CassoLinkBlockDevice & device);
     static std::string  DescribePlace  (const CassoLinkBlockDevice & device);
+
+    //  The report of a Sider pull's unread blocks, as the drive's sectors.
+    static std::string  DescribeUnreadSectors (const CassoLinkBlockDevice & device, const std::string & file, const std::vector<uint32_t> & blocks);
 
     //  The block module loaded, as a disk operation overwrites it.
     HRESULT  EnsureModule ();
@@ -110,6 +114,7 @@ private:
         std::unique_ptr<BlockImage>            image;
         std::vector<Byte>                      sectors;                 // a DOS, CP/M or Pascal partition's bytes
         std::unique_ptr<IVolume>               volume;
+        bool                                   isBlank     = false;     // a Sider's whole drive with no table
     };
 
     //  A change to a ProDOS or HFS volume made in a buffer over its blocks,
@@ -117,7 +122,9 @@ private:
     using ChangeFn       = std::function<HRESULT (const IVolume & volume, BlockBuffer & buffer)>;
     using SectorChangeFn = std::function<HRESULT (const IVolume & volume, std::vector<Byte> & outNext)>;
 
-    HRESULT  AddSider           (const CassoLinkBlockDevice & drive, std::vector<std::unique_ptr<Unit>> & ioUnits);
+    HRESULT  AddSider           (const CassoLinkBlockDevice & drive, const std::vector<CassoLinkBlockDevice> & listed, std::vector<std::unique_ptr<Unit>> & ioUnits);
+    HRESULT  FindBlankSize      (const CassoLinkBlockDevice & drive, uint32_t & outBlocks);
+    HRESULT  TryReadBlock       (const CassoLinkBlockDevice & drive, uint32_t block, bool & outIsRead);
     HRESULT  FindUnit           (int drive, Unit *& outUnit);
     HRESULT  OpenVolume         (Unit & unit, bool isFresh, VolumeKind & outKind);
     HRESULT  OpenPartition      (Unit & unit, VolumeKind & outKind);

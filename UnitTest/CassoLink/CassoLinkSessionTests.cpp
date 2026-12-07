@@ -844,7 +844,8 @@ public:
 
 
 
-    //  A drive with no Sider table has no blocks, and isn't listed.
+    //  A drive with no Sider table has no blocks, and with a ProDOS drive in
+    //  its slot it isn't listed.
     TEST_METHOD (ASidersWholeDrive_WithNoBlocks_IsNotListed)
     {
         Rig  rig;
@@ -1087,6 +1088,118 @@ public:
         std::lock_guard<std::mutex>  guard (rig.apple.lock);
 
         Assert::IsTrue (rig.apple.siderDisk == image, L"the drive is the image");
+    }
+
+
+
+
+    //  A blank drive, with no Sider table and no ProDOS drive in its slot,
+    //  is listed as the whole drive with no partitions, at the size its
+    //  controller reads. A whole-drive image of that size is pushed onto it,
+    //  and one of another size is declined.
+    TEST_METHOD (ABlankSider_IsListedWithNoPartitions_AndTakesAWholeDrivePush)
+    {
+        static constexpr const char *  kImage = "C:\\Images\\Sider.raw";
+
+        Rig                rig;
+        std::vector<Byte>  image  = BuildSiderDrive();
+        std::vector<Byte>  other  = image;
+        int                drive  = CassoLinkBlockDevices::kFirstDrive;
+
+        rig.apple.siderDisk.assign (image.size(), 0);
+        rig.Start();
+
+        AssertSucceeded (rig.Finish (rig.session->ListBlockDevices())->result);
+
+        std::vector<CassoLinkBlockDevice>  devices = rig.session->GetBlockDevices();
+
+        Assert::AreEqual ((size_t) 1, devices.size(), L"the whole drive alone");
+        Assert::IsTrue   (devices[0].isWholeDrive);
+        Assert::AreEqual ((Byte) 0, devices[0].partition);
+        Assert::AreEqual ((uint32_t) (image.size() / 512), devices[0].blocks, L"the blocks the controller reads");
+
+        other.resize (other.size() - 512);
+        rig.fileIo.files[kImage]  = other;
+        rig.fileIo.stamps[kImage] = FileStamp { other.size(), 1 };
+
+        auto  bySize = rig.Finish (rig.session->WriteBlockDevice (drive, kImage, false));
+
+        Assert::IsTrue (FAILED (bySize->result));
+        Assert::IsTrue (bySize->message.find ("The disk image size must match the drive size.") != std::string::npos, TextEncoding::NarrowToWide (bySize->message).c_str());
+
+        rig.fileIo.files[kImage]  = image;
+        rig.fileIo.stamps[kImage] = FileStamp { image.size(), 2 };
+
+        AssertSucceeded (rig.Finish (rig.session->WriteBlockDevice (drive, kImage, false))->result);
+
+        std::lock_guard<std::mutex>  guard (rig.apple.lock);
+
+        Assert::IsTrue (rig.apple.siderDisk == image, L"the drive is the image");
+    }
+
+
+
+
+    //  A whole-drive pull goes on past blocks the controller fails. The image
+    //  has zeros in them and the drive's bytes elsewhere, and the message
+    //  lists the unread sectors, two a block.
+    TEST_METHOD (AWholeDrivePull_GoesOnPastFailedSectors_AndListsThem)
+    {
+        static constexpr const char *  kImage = "C:\\Images\\Sider.raw";
+
+        Rig                rig;
+        int                drive    = CassoLinkBlockDevices::kFirstDrive;
+        std::vector<Byte>  expected;
+
+        rig.apple.siderDisk      = BuildSiderDrive();
+        rig.apple.siderBadBlocks = { 40, 41, 300 };
+        expected                 = rig.apple.siderDisk;
+
+        for (uint32_t block : rig.apple.siderBadBlocks)
+        {
+            std::fill_n (expected.begin() + (ptrdiff_t) (block * 512), 512, (Byte) 0);
+        }
+
+        rig.Start();
+
+        AssertSucceeded (rig.Finish (rig.session->ListBlockDevices())->result);
+
+        auto  pull = rig.Finish (rig.session->ReadBlockDevice (drive, kImage, false));
+
+        AssertSucceeded (pull->result);
+        Assert::AreEqual (std::string ("Sider.raw was created, but these sectors couldn't be read and are zeros in the image: 80-83, 600-601."), pull->message);
+
+        std::lock_guard<std::mutex>  guard (rig.apple.lock);
+
+        Assert::IsTrue (rig.fileIo.files[kImage] == expected, L"zeros in the failed blocks, the drive's bytes elsewhere");
+    }
+
+
+
+
+    //  A partition's unread sectors are the drive's, from the partition's
+    //  first block, and past the most runs listed the rest are counted.
+    TEST_METHOD (UnreadSectors_AreTheDrivesSectors_AndPastTheMostRunsCounted)
+    {
+        CassoLinkBlockDevice   device;
+        std::vector<uint32_t>  blocks;
+        std::string            text;
+
+        device.isWholeDrive = true;
+        device.partition    = 3;
+        device.firstBlock   = 800;
+
+        Assert::AreEqual (std::string ("P3.po was created, but these sectors couldn't be read and are zeros in the image: 1600-1601, 1610-1611."),
+                          CassoLinkBlockDevices::DescribeUnreadSectors (device, "P3.po", { 0, 5 }));
+
+        for (uint32_t block = 0; block < 25; block++)
+        {
+            blocks.push_back (block * 10);
+        }
+
+        text = CassoLinkBlockDevices::DescribeUnreadSectors (device, "P3.po", blocks);
+
+        Assert::IsTrue (text.ends_with ("1980-1981, and 10 more."), TextEncoding::NarrowToWide (text).c_str());
     }
 
 

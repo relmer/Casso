@@ -80,7 +80,7 @@ HRESULT CassoLinkBlockDevices::List (LinkOperation & operation)
     {
         if (device.isWholeDrive)
         {
-            hr = AddSider (device, units);
+            hr = AddSider (device, listed, units);
             CHR (hr);
             continue;
         }
@@ -334,6 +334,74 @@ std::string CassoLinkBlockDevices::DescribeDevice (const CassoLinkBlockDevice & 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkBlockDevices::DescribeUnreadSectors
+//
+//  The drive's sectors in the blocks a Sider pull couldn't read, two a
+//  block from the partition's first, with each run of sectors written as
+//  its first and last. Past kMostRuns runs, the rest are counted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string CassoLinkBlockDevices::DescribeUnreadSectors (const CassoLinkBlockDevice & device, const std::string & file, const std::vector<uint32_t> & blocks)
+{
+    static constexpr size_t    kMostRuns        = 20;
+    static constexpr uint32_t  kSectorsPerBlock = 2;
+
+
+
+    std::vector<uint32_t>  sectors;
+    std::string            list;
+    size_t                 runs    = 0;
+    size_t                 left    = 0;
+    size_t                 at      = 0;
+
+
+
+    for (uint32_t block : blocks)
+    {
+        sectors.push_back ((device.firstBlock + block) * kSectorsPerBlock);
+        sectors.push_back ((device.firstBlock + block) * kSectorsPerBlock + 1);
+    }
+
+    std::sort (sectors.begin(), sectors.end());
+    sectors.erase (std::unique (sectors.begin(), sectors.end()), sectors.end());
+
+    while (at < sectors.size())
+    {
+        size_t  last = at;
+
+        while (last + 1 < sectors.size() && sectors[last + 1] == sectors[last] + 1)
+        {
+            last++;
+        }
+
+        if (runs < kMostRuns)
+        {
+            list += (list.empty() ? "" : ", ") + (last == at ? std::to_string (sectors[at]) : std::format ("{}-{}", sectors[at], sectors[last]));
+        }
+        else
+        {
+            left += last - at + 1;
+        }
+
+        runs++;
+        at = last + 1;
+    }
+
+    if (left > 0)
+    {
+        list += std::format (", and {} more", left);
+    }
+
+    return std::format ("{} was created, but these sectors couldn't be read and are zeros in the image: {}.", file, list);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkBlockDevices::EnsureModule
 //
 //  The block module is loaded again whenever the Apple has another, as a
@@ -370,21 +438,40 @@ Error:
 //
 //  A whole drive whose partition table is a Sider's, with a unit after it
 //  for each partition, labeled as the partition of an image file is. A
-//  whole drive with no blocks or no Sider table adds nothing.
+//  whole drive with no blocks has no Sider table: with no ProDOS drive in
+//  its slot it is a blank drive, listed with no partitions at the size
+//  FindBlankSize finds, and with one it adds nothing. A whole drive with
+//  blocks and no Sider table adds nothing.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT CassoLinkBlockDevices::AddSider (const CassoLinkBlockDevice & drive, std::vector<std::unique_ptr<Unit>> & ioUnits)
+HRESULT CassoLinkBlockDevices::AddSider (const CassoLinkBlockDevice & drive, const std::vector<CassoLinkBlockDevice> & listed, std::vector<std::unique_ptr<Unit>> & ioUnits)
 {
-    HRESULT                      hr    = S_OK;
-    LinkStore                    store (*m_session.m_host, drive);
-    CachingBlockStore            cache (store);
-    PartitionLayoutKind          kind  = PartitionLayoutKind::None;
+    HRESULT                      hr       = S_OK;
+    LinkStore                    store    (*m_session.m_host, drive);
+    CachingBlockStore            cache    (store);
+    PartitionLayoutKind          kind     = PartitionLayoutKind::None;
     std::vector<PartitionEntry>  entries;
+    uint32_t                     blank    = 0;
+    bool                         hasDrive = std::any_of (listed.begin(), listed.end(), [&drive] (const CassoLinkBlockDevice & d) { return !d.isWholeDrive && d.slot == drive.slot; });
 
 
 
-    BAIL_OUT_IF (drive.blocks == 0, S_OK);
+    if (drive.blocks == 0)
+    {
+        BAIL_OUT_IF (hasDrive, S_OK);
+
+        hr = FindBlankSize (drive, blank);
+        CHR (hr);
+        BAIL_OUT_IF (blank == 0, S_OK);
+
+        ioUnits.push_back (std::make_unique<Unit>());
+        ioUnits.back()->device        = drive;
+        ioUnits.back()->device.blocks = blank;
+        ioUnits.back()->device.device = "Sider";
+        ioUnits.back()->isBlank       = true;
+        BAIL_OUT_IF (true, S_OK);
+    }
 
     hr = PartitionAccess::ListStore (cache, kind, entries);
     CHR (hr);
@@ -410,6 +497,90 @@ HRESULT CassoLinkBlockDevices::AddSider (const CassoLinkBlockDevice & drive, std
 
         ioUnits.push_back (std::move (unit));
     }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkBlockDevices::FindBlankSize
+//
+//  A blank drive's blocks, from reads of one block: the size is one past
+//  the last block the controller reads, found by halving the range between
+//  a block it reads and one it fails. The module's sector address is 21
+//  bits, so kMostBlocks is past any drive. 0 when block 0 can't be read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkBlockDevices::FindBlankSize (const CassoLinkBlockDevice & drive, uint32_t & outBlocks)
+{
+    static constexpr uint32_t  kMostBlocks = 1u << 20;
+
+
+
+    HRESULT   hr       = S_OK;
+    uint32_t  readable = 0;
+    uint32_t  failed   = kMostBlocks;
+    uint32_t  middle   = 0;
+    bool      isRead   = false;
+
+
+
+    outBlocks = 0;
+
+    hr = TryReadBlock (drive, 0, isRead);
+    CHR (hr);
+    BAIL_OUT_IF (!isRead, S_OK);
+
+    while (failed - readable > 1)
+    {
+        middle = readable + (failed - readable) / 2;
+
+        hr = TryReadBlock (drive, middle, isRead);
+        CHR (hr);
+
+        readable = isRead ? middle : readable;
+        failed   = isRead ? failed : middle;
+    }
+
+    outBlocks = readable + 1;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkBlockDevices::TryReadBlock
+//
+//  Whether the drive's controller reads the block. A failure of the link
+//  is the HRESULT.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkBlockDevices::TryReadBlock (const CassoLinkBlockDevice & drive, uint32_t block, bool & outIsRead)
+{
+    HRESULT            hr     = S_OK;
+    std::vector<Byte>  data;
+    CassoLinkStatus    status;
+
+
+
+    outIsRead = false;
+
+    hr = m_session.m_host->ReadBlocks (drive, block, 1, false, data, status);
+    CHR (hr);
+
+    outIsRead = status.error == CassoLinkHost::kErrorNone && status.done == 1;
 
 Error:
     return hr;
@@ -718,6 +889,7 @@ HRESULT CassoLinkBlockDevices::Transfer (LinkOperation & operation, Unit & unit,
     CassoLinkBlockTransfer::Result      result;
     CassoLinkBlockTransfer::ProgressFn  report;
     CassoLinkBlockTransfer::CancelFn    cancel;
+    CassoLinkBlockTransfer::ContinueFn  goOn;
     bool                                verify  = isRead ? operation.verifyReads : operation.verifyWrites;
     FullSendStatus                    * status  = operation.status.get();
     std::string                         file    = std::filesystem::path (operation.imagePath).filename().string();
@@ -745,6 +917,13 @@ HRESULT CassoLinkBlockDevices::Transfer (LinkOperation & operation, Unit & unit,
 
     cancel = [this] () { return m_session.m_canceled.load(); };
 
+    //  A Sider's pull goes on past a sector the controller fails, with the
+    //  unread sectors listed when it ends.
+    if (unit.device.isWholeDrive)
+    {
+        goOn = [] (const CassoLinkBlockTransfer::Result &) { return true; };
+    }
+
     unit.volume.reset();
 
     CBRAEx (isRead || operation.source != nullptr, E_INVALIDARG);
@@ -753,10 +932,15 @@ HRESULT CassoLinkBlockDevices::Transfer (LinkOperation & operation, Unit & unit,
 
     if (SUCCEEDED (hr))
     {
-        hr = isRead ? CassoLinkBlockTransfer::ReadDevice  (GetIo (unit), m_session.m_fileIo, unit.device, operation.imagePath, verify, operation.resume, report, cancel, result)
+        hr = isRead ? CassoLinkBlockTransfer::ReadDevice  (GetIo (unit), m_session.m_fileIo, unit.device, operation.imagePath, verify, operation.resume, report, cancel, goOn, result)
                     : CassoLinkBlockTransfer::WriteDevice (GetIo (unit), m_session.m_fileIo, unit.device, *operation.source, verify, operation.resume, report, cancel, result);
 
         operation.message = result.message;
+
+        if (!result.skippedBlocks.empty())
+        {
+            operation.message = DescribeUnreadSectors (unit.device, file, result.skippedBlocks);
+        }
     }
 
     result.message = operation.message;
@@ -776,6 +960,11 @@ HRESULT CassoLinkBlockDevices::Transfer (LinkOperation & operation, Unit & unit,
         status->MarkBlocks (operation.drive, (int) unit.device.blocks, 0);
         status->EndDisk    (operation.drive, row, (uint64_t) unit.device.blocks * CassoLinkCodec::kBlockSize);
         status->AddLine (std::format ("{} {} blocks", isRead ? "Read" : "Wrote", unit.device.blocks), operation.drive);
+
+        if (!result.skippedBlocks.empty())
+        {
+            status->AddLine (operation.message, operation.drive);
+        }
     }
     else if (status != nullptr)
     {
@@ -849,7 +1038,8 @@ Error:
 //  CassoLinkBlockDevices::CheckDrive
 //
 //  A whole-drive image is written only to a drive of its size whose
-//  parameters in sector 1, the cylinders and the heads, are the image's.
+//  parameters in sector 1, the cylinders and the heads, are the image's. A
+//  blank drive has no parameters, so its size alone is checked.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -874,6 +1064,9 @@ HRESULT CassoLinkBlockDevices::CheckDrive (LinkOperation & operation, Unit & uni
             HRESULT_FROM_WIN32 (ERROR_BAD_LENGTH),
             operation.message = std::format ("{} is {} and the drive is {}. The disk image size must match the drive size.",
                                              name, PartitionAccess::FormatSize (image.size()), PartitionAccess::FormatSize (driveBytes)));
+
+    //  A blank drive has no parameters to compare.
+    BAIL_OUT_IF (unit.isBlank, S_OK);
 
     hr = store.ReadBlocks (0, 1, table);
     CHRF (hr, operation.message = store.GetError());
