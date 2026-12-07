@@ -410,8 +410,10 @@ private:
 public:
 
     // A state file's bytes loaded into the machine, the error when they are
-    // not. LoadMachineState reads the file and reports the outcome.
-    HRESULT  LoadMachineStateBytes (const std::vector<Byte> & bytes, struct MachineStateError & outError);
+    // not, and each slot or port whose card the load changed to the one the
+    // state was saved with. LoadMachineState reads the file and reports the
+    // outcome.
+    HRESULT  LoadMachineStateBytes (const std::vector<Byte> & bytes, struct MachineStateError & outError, std::vector<struct MachineCardChange> & outChanges);
 
     // Automatic machine states: the machine's own state file in the state
     // folder, written at exit and on a switch away from the machine, and

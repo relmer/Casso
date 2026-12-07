@@ -69,6 +69,11 @@ public:
     //  then port order. Empty when the cards are the same.
     static HRESULT  Compare (const std::string & saved, const std::string & current, std::vector<MachineCardChange> & outChanges);
 
+    //  The changes a state load made to the machine's cards, as sentences for
+    //  a notice: "The cards were changed to the ones the state was saved
+    //  with. Slot 4: Mockingboard A (sound), was Empty."
+    static std::string  DescribeChanges (const std::vector<MachineCardChange> & changes);
+
 private:
     //  One slot or machine port in a set of cards: where it sorts, a key that
     //  matches it in another set, its label, and its entry, which is null for

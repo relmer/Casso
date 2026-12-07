@@ -94,6 +94,10 @@ public:
     //  was saved with before it loads it over them.
     static HRESULT  ReadSavedMedia  (const std::vector<Byte> & state, MediaIds & outIds);
 
+    //  The cards a saved state was taken with (MachineCards), from its header
+    //  alone, so a machine can be rebuilt with them before the state loads.
+    static HRESULT  ReadSavedCards  (const std::vector<Byte> & state, std::string & outCards);
+
     //  Debug builds only: asserts that every run a sharing save stored by
     //  reference matches the bytes of its buffer. A mismatch is a RAM write
     //  that missed the page marking or a track change that missed the
@@ -108,6 +112,7 @@ private:
     HRESULT         CheckStateHeader  (StateReader & reader, bool isOverMounted, uint32_t & outParts);
     HRESULT         ReadPictureHeader (StateReader & reader, uint32_t & outParts) const;
     static HRESULT  ReadCards         (StateReader & reader, std::string & outCards);
+    static HRESULT  ReadSavedStart    (StateReader & reader, std::string & outCards);
     static HRESULT  GetPartTag        (const IMachineState & part, uint32_t & outTag);
     bool            CanSeatMedia      (const MediaIds & mediaIds) const;
     bool            AreBaysAsSaved    (const MediaIds & mediaIds) const;

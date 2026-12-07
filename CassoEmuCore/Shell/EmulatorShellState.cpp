@@ -7,6 +7,10 @@
 #include "Shell/EmulatorShellInternal.h"
 #include "Shell/CpuCommandDispatcher.h"
 #include "Shell/MachineStateFile.h"
+#include "Shell/MachineStateStream.h"
+#include "Shell/MachineManager.h"
+#include "Core/MachineCards.h"
+#include "Core/TextEncoding.h"
 #include "AssetBootstrap.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Printer/PngCodec.h"
@@ -166,19 +170,28 @@ Error:
 
 void EmulatorShell::LoadMachineState (const std::filesystem::path & path)
 {
-    HRESULT              hr    = S_OK;
-    std::vector<Byte>    bytes;
-    MachineStateError    error;
+    HRESULT                         hr    = S_OK;
+    std::vector<Byte>               bytes;
+    MachineStateError               error;
+    std::vector<MachineCardChange>  changes;
+    std::wstring                    notice;
 
 
 
     hr = ReadStateFile (path, bytes);
     CHRF (hr, error = MachineStateFile::MakeError ("file not read", "The state file could not be read."));
 
-    hr = LoadMachineStateBytes (bytes, error);
+    hr = LoadMachineStateBytes (bytes, error, changes);
     CHR (hr);
 
-    m_chrome->PostNotice (L"Machine state loaded from " + path.wstring() + L".");
+    notice = L"Machine state loaded from " + path.wstring() + L".";
+
+    if (!changes.empty())
+    {
+        notice += L" " + TextEncoding::NarrowToWide (MachineCards::DescribeChanges (changes));
+    }
+
+    m_chrome->PostNotice (notice);
 
 Error:
     if (FAILED (hr))
@@ -195,9 +208,11 @@ Error:
 //
 //  LoadMachineStateBytes
 //
-//  CPU thread. Parses the state and checks its disk images before anything
-//  changes; a state another machine kind saved opens that machine first, as
-//  opening a machine does, and the rest is checked on it. History is dropped
+//  CPU thread. Parses the state and checks its disk images and cards before
+//  anything changes; a state another machine kind saved opens that machine
+//  first, as opening a machine does, and the rest is checked on it. A state
+//  saved with other cards rebuilds the machine with them first, and they
+//  are saved as the machine's cards in settings. History is dropped
 //  and starts again at the loaded point, and the debugger is notified of a
 //  state loaded: its breakpoints and watchpoints stay, since the machine is
 //  the kind that saved the state.
@@ -205,14 +220,19 @@ Error:
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT EmulatorShell::LoadMachineStateBytes (
-    const std::vector<Byte>  & bytes,
-    MachineStateError        & outError)
+    const std::vector<Byte>         & bytes,
+    MachineStateError               & outError,
+    std::vector<MachineCardChange>  & outChanges)
 {
     HRESULT                hr             = S_OK;
     MachineStateContents   contents;
     AppleSpeaker         * speaker        = nullptr;
     bool                   isOtherMachine = false;
+    bool                   isOtherCards   = false;
     bool                   isSwitched     = false;
+    std::string            savedCards;
+    std::string            currentCards;
+    std::string            problem;
 
 
 
@@ -224,17 +244,32 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     hr = MachineStateFile::CheckDisks (contents, outError);
     CHR (hr);
 
+    outChanges.clear();
+
+    hr = MachineStateStream::ReadSavedCards (contents.machineState, savedCards);
+    CHRF (hr, outError = MachineStateFile::MakeError ("damaged state file", "The file is not a complete Casso machine state."));
+
+    hr = m_machineManager->CheckCards (contents.machineName, savedCards, currentCards, problem);
+    CHRF (hr, outError = MachineStateFile::MakeError ("cards not available", std::format ("The state was saved with cards that can't be built here. {}", problem).c_str()));
+
     isOtherMachine = contents.machineName != m_machine.GetCurrentMachineName();
+    isOtherCards   = savedCards != currentCards;
+
+    if (isOtherCards)
+    {
+        hr = MachineCards::Compare (savedCards, currentCards, outChanges);
+        CHRF (hr, outError = MachineStateFile::MakeError ("damaged state file", "The file is not a complete Casso machine state."));
+    }
 
     // The switch saves the outgoing machine's automatic state as any switch
     // does, but the state being loaded replaces the incoming machine's, so
     // its automatic state is not resumed.
-    if (isOtherMachine)
+    if (isOtherMachine || isOtherCards)
     {
         m_isLoadingStateSwitch = true;
-        hr = SwitchMachine (contents.machineName);
+        hr = m_machineManager->SwitchMachine (contents.machineName, isOtherCards ? savedCards : std::string());
         m_isLoadingStateSwitch = false;
-        CHRF (hr, outError = MachineStateFile::MakeError ("machine not opened", "The machine that saved the state could not be opened."));
+        CHRF (hr, outError = MachineStateFile::MakeError ("machine not opened", "The machine that saved the state could not be opened with the cards it was saved with."));
 
         isSwitched = true;
     }

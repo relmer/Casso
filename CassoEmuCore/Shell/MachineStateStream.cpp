@@ -252,7 +252,7 @@ Error:
 //  MachineStateStream::ReadSavedMedia
 //
 //  The header as WriteStateHeader lays it out, read as far as the bays: the
-//  machine's name, its ROM identity, then the medium in each bay.
+//  machine's name, its ROM identity, its cards, then the medium in each bay.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -260,19 +260,76 @@ HRESULT MachineStateStream::ReadSavedMedia (
     const std::vector<Byte>  & state,
     MediaIds                 & outIds)
 {
-    constexpr uint32_t  kLongestName = 256;
-    HRESULT             hr           = S_OK;
-    StateReader         reader       (state);
-    uint16_t            version      = 0;
-    uint32_t            nameLength   = 0;
-    Word                ch           = 0;
-    uint64_t            romIdentity  = 0;
-    std::string         cards;
-    uint32_t            i            = 0;
+    HRESULT       hr     = S_OK;
+    StateReader   reader (state);
+    std::string   cards;
 
 
 
     outIds.fill (0);
+
+    hr = ReadSavedStart (reader, cards);
+    CHR (hr);
+
+    for (uint64_t & mediaId : outIds)
+    {
+        reader.ReadUInt64 (mediaId);
+    }
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStateStream::ReadSavedCards
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStateStream::ReadSavedCards (
+    const std::vector<Byte>  & state,
+    std::string              & outCards)
+{
+    StateReader  reader (state);
+
+
+
+    return ReadSavedStart (reader, outCards);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStateStream::ReadSavedStart
+//
+//  The header as WriteStateHeader lays it out, read as far as the cards: the
+//  section, the machine's name and its ROM identity are passed over.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStateStream::ReadSavedStart (
+    StateReader  & reader,
+    std::string  & outCards)
+{
+    constexpr uint32_t  kLongestName = 256;
+    HRESULT             hr           = S_OK;
+    uint16_t            version      = 0;
+    uint32_t            nameLength   = 0;
+    Word                ch           = 0;
+    uint64_t            romIdentity  = 0;
+    uint32_t            i            = 0;
+
+
 
     hr = reader.BeginSection (kStateTag, kStateVersion, version);
     CHR (hr);
@@ -289,15 +346,7 @@ HRESULT MachineStateStream::ReadSavedMedia (
 
     reader.ReadUInt64 (romIdentity);
 
-    hr = ReadCards (reader, cards);
-    CHR (hr);
-
-    for (uint64_t & mediaId : outIds)
-    {
-        reader.ReadUInt64 (mediaId);
-    }
-
-    hr = reader.GetResult();
+    hr = ReadCards (reader, outCards);
     CHR (hr);
 
 Error:

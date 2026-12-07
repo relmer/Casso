@@ -6,7 +6,9 @@
 #include "Core/JsonWriter.h"
 #include "Core/MachineCards.h"
 #include "Core/MachineConfig.h"
+#include "Core/StateWriter.h"
 #include "Core/TextEncoding.h"
+#include "Shell/MachineStateStream.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -203,6 +205,39 @@ public:
                        R"({"slots":[],"ports":[{"name":"serial1","device":""},{"name":"serial2","device":"imagewriter"}]})",
                        { { "Port serial1", "ImageWriter II", "Empty" },
                          { "Port serial2", "Empty", "ImageWriter II" } });
+    }
+
+
+    TEST_METHOD (TheNoticeListsEachChange)
+    {
+        std::vector<MachineCardChange>  changes = { { "Slot 4", "Mockingboard A (sound)", "Empty" },
+                                                    { "Slot 5", "Empty", "Super Serial Card" } };
+
+
+
+        Assert::AreEqual (std::string ("The cards were changed to the ones the state was saved with. "
+                                       "Slot 4: Mockingboard A (sound), was Empty. "
+                                       "Slot 5: Empty, was Super Serial Card."),
+                          MachineCards::DescribeChanges (changes));
+    }
+
+
+    TEST_METHOD (AStateHasTheCardsItWasSavedWith)
+    {
+        TestMachine        machine ("Apple2e");
+        StateWriter        writer;
+        std::string        cards;
+        HRESULT            hr      = S_OK;
+
+
+
+        hr = machine.GetStateStream().SaveState (writer);
+        AssertSucceeded (hr, L"SaveState");
+
+        hr = MachineStateStream::ReadSavedCards (writer.GetBytes(), cards);
+        AssertSucceeded (hr, L"ReadSavedCards");
+
+        Assert::AreEqual (MachineCards::Write (machine.GetConfig()), cards);
     }
 
 

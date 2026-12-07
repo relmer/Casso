@@ -8,6 +8,7 @@
 #include "Shell/EmulatorShell.h"
 #include "Shell/HeadlessMachineFactory.h"
 #include "Shell/MachineBuilder.h"
+#include "Core/MachineCards.h"
 #include "Shell/MachineStateFile.h"
 #include "Core/StateHash.h"
 #include "Core/StateWriter.h"
@@ -726,6 +727,7 @@ public:
         std::vector<Byte>                bytes;
         MachineStateContents             contents;
         MachineStateError                error;
+        std::vector<MachineCardChange>   changes;
         SavedDisk                        damaged;
         HRESULT                          hr          = S_OK;
 
@@ -746,7 +748,7 @@ public:
         contents.machineName = L"Apple2c";
         contents.disks       = { damaged };
 
-        hr = shell->LoadMachineStateBytes (Assemble (MachineStateFile::kFormatVersion, MachineStateFile::kPayloadVersion, contents), error);
+        hr = shell->LoadMachineStateBytes (Assemble (MachineStateFile::kFormatVersion, MachineStateFile::kPayloadVersion, contents), error, changes);
 
         Assert::IsTrue   (FAILED (hr), L"the state loads");
         Assert::AreEqual (std::string ("damaged disk in state"), error.label, L"the disk's error");

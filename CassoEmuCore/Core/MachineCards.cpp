@@ -187,6 +187,30 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineCards::DescribeChanges
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string MachineCards::DescribeChanges (const std::vector<MachineCardChange> & changes)
+{
+    std::string  text = "The cards were changed to the ones the state was saved with.";
+
+
+
+    for (const MachineCardChange & change : changes)
+    {
+        text += std::format (" {}: {}, was {}.", change.place, change.saved, change.current);
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineCards::GetPlaces
 //
 //  Slot 0 is the language card. A machine port is matched by its name, or by
