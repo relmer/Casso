@@ -135,6 +135,23 @@
 
 ---
 
+## Phase 6A: User Story 5 - Learning more than a card can tell (Priority: P2)
+
+**Goal**: A help window with search, CassoLink and ADTPro topics, opened from the search tip, the CassoLink menus and the CassoLink folder's empty state.
+
+**Independent test**: See User Story 5 in spec.md.
+
+- [ ] T048 [P] [US5] Add numbered lists to `ReleaseNotesFormatter` and `ReleaseNotesLayout`, with tests in `UnitTest/Update/`
+- [ ] T049 [US5] Add the help topics as markdown compiled into the program, in `CassoEmuCore/CassoExplorer/Model/ExplorerHelpTopics.h/.cpp`: search (from `SearchExpression` and the search tip), CassoLink and ADTPro (moved from `BrowserLoader::GetCassoLinkHelp` and `GetAdtProHelp`); test that every topic parses and every topic link resolves
+- [ ] T050 [US5] Add the help window, a Dxui window hosting `ReleaseNotesView`, one per process, that shows a topic and switches topics in place; topic links switch, web links open in the browser
+- [ ] T051 [US5] Add a tip that takes clicks and stays open while the pointer is over it, in `Dxui/Widgets/DxuiTooltip`, and use it for the search box: one sentence and "Learn more about search"
+- [ ] T052 [US5] Add "Learn more about CassoLink" to the CassoLink node's menu and "Learn more about ADTPro-compatible servers" to a server's menu, in `CassoLinkManager`
+- [ ] T053 [US5] Replace the CassoLink folder's list with the CassoLink topic, a "Take the CassoLink tour" button and an "Add a CassoLink connection" button when there are no connections; test with no connections and with one
+- [ ] T054 [US5] Remove the help rows and the temporary-folder writes from `BrowserLoader` and `CassoLinkPreviewer`, and keep the boot disk reachable per FR-035
+- [ ] T055 [US5] Point the search and CassoLink walkthrough cards at the new help, and get the owner's approval of the help topics' text
+
+---
+
 ## Phase 7: Polish & Cross-Cutting Concerns
 
 - [x] T035 Resize the window, change theme and move it between monitors with different scale while a walkthrough is open; confirm the card and outline are placed again each time and never extend past the window (SC-005). Resize and theme changes were checked on screen; the move between monitors was not.

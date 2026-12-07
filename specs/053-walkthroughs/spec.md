@@ -168,6 +168,44 @@ each opens at its first step, whether or not it was seen.
 
 ---
 
+### User Story 5 - Learning more than a card can tell (Priority: P2)
+
+A card is a few sentences. Search's syntax and CassoLink's setup each take a
+page to explain. The user reaches that page from where the question comes up: the
+search box's tip, the CassoLink node's menu, and the CassoLink folder before
+any connection exists. The page opens in a help window, rendered from
+markdown that ships inside Casso Explorer, with no file written to disk.
+
+The CassoLink folder with no connections shows that page in place of an
+empty list, with a button for the CassoLink walkthrough and a button to add
+a connection.
+
+**Why this priority**: The walkthroughs point at search and CassoLink and
+then have nowhere to send the user for the details.
+
+**Independent Test**: Hover over the search box and click Learn more about
+search; the help window opens on search. Remove every CassoLink connection
+and open the CassoLink folder; the help page and both buttons fill the list's
+area. Right-click the CassoLink node and choose Learn more about CassoLink;
+the help window opens on CassoLink. Confirm nothing is written to the
+temporary folder.
+
+**Acceptance Scenarios**:
+
+1. **Given** the search box is not being typed in, **When** the pointer rests
+   on it, **Then** a tip with one short sentence and a "Learn more about
+   search" link appears, and the tip stays open while the pointer moves onto
+   it.
+2. **Given** the search tip is open, **When** the user clicks its link,
+   **Then** the help window opens on the search topic.
+3. **Given** no CassoLink connections, **When** the user opens the CassoLink
+   folder, **Then** the CassoLink help, a "Take the CassoLink tour" button
+   and an "Add a CassoLink connection" button fill the list's area.
+4. **Given** at least one connection, **When** the user opens the CassoLink
+   folder, **Then** the list shows the connections, with no help file row.
+5. **Given** the help window is open, **When** another Learn more link is
+   clicked, **Then** the same window shows that topic.
+
 ### Edge Cases
 
 - A step's area is hidden: the preview pane is turned off, the window is too
@@ -341,6 +379,33 @@ each opens at its first step, whether or not it was seen.
   in an MSIX install, MUST open write-protected, with copying out working.
 - **FR-028**: Every walkthrough step that refers to something on a disk
   MUST be true of a sample disk, so a new user can open one and see it.
+
+### Help pages
+
+- **FR-029**: Casso Explorer MUST have a help window that renders a help
+  topic from markdown compiled into the program: headings, paragraphs,
+  bullets, numbered lists, bold, code and links. A link to another topic
+  opens that topic in the same window; a web link opens in the browser. One
+  help window serves every Casso Explorer window.
+- **FR-030**: Help topics MUST include search (every syntax element the
+  search accepts, with an example of each), CassoLink, and ADTPro-compatible
+  servers.
+- **FR-031**: The search box's tip MUST be one short sentence and a "Learn
+  more about search" link. The tip MUST stay open while the pointer is over
+  it, and clicking the link MUST open the search topic.
+- **FR-032**: The CassoLink node's menu MUST have "Learn more about
+  CassoLink", and an ADTPro-compatible server's menu MUST have "Learn more
+  about ADTPro-compatible servers".
+- **FR-033**: The CassoLink folder with no connections MUST show the CassoLink
+  topic, a "Take the CassoLink tour" button and an "Add a CassoLink
+  connection" button in place of the list.
+- **FR-034**: The "What's CassoLink.md" and "What's an ADTPro-compatible
+  server.md" rows MUST be removed, and help MUST NOT be written to the
+  temporary folder.
+- **FR-035**: The CassoLink boot disk MUST stay reachable once its row is
+  removed: [NEEDS OWNER DECISION: a "Save the CassoLink boot disk..." command
+  on the CassoLink node's menu and a button in the empty state, or keep the
+  CassoLink.dsk row].
 
 ### Saved state
 
