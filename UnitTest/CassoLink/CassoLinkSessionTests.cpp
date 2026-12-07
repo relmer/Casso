@@ -901,6 +901,197 @@ public:
 
 
 
+    //  A whole-drive pull cut short by a request lost on the line continues
+    //  from its record, and the image is the drive.
+    TEST_METHOD (AWholeDrivePull_CutShortByTheLine_ContinuesToTheDrive)
+    {
+        static constexpr const char *  kImage = "C:\\Images\\Sider.raw";
+
+        Rig      rig;
+        int      drive = CassoLinkBlockDevices::kFirstDrive;
+        HRESULT  first = S_OK;
+
+        rig.apple.siderDisk = BuildSiderDrive();
+        rig.Start();
+
+        AssertSucceeded (rig.Finish (rig.session->ListBlockDevices())->result);
+
+        rig.apple.dropRequests = 1;
+        first                  = rig.Finish (rig.session->ReadBlockDevice (drive, kImage, false))->result;
+
+        Assert::AreEqual (1, rig.apple.dropped.load(), L"a request was lost");
+
+        if (FAILED (first))
+        {
+            AssertSucceeded (rig.Finish (rig.session->ListBlockDevices())->result);
+            AssertSucceeded (rig.Finish (rig.session->ReadBlockDevice (drive, kImage, true))->result);
+        }
+
+        std::lock_guard<std::mutex>  guard (rig.apple.lock);
+
+        Assert::IsTrue (rig.fileIo.files[kImage] == rig.apple.siderDisk, L"the image is the drive");
+    }
+
+
+
+
+    //  A DOS 3.3 partition is pulled as a DOS-order disk image, and a ProDOS
+    //  partition as a ProDOS-order image, each the partition's bytes.
+    TEST_METHOD (APartitionPull_IsAnImageOfItsFileSystem)
+    {
+        Rig  rig;
+
+        rig.apple.siderDisk = BuildSiderDrive();
+        rig.Start();
+
+        AssertSucceeded (rig.Finish (rig.session->ListBlockDevices())->result);
+
+        std::vector<CassoLinkBlockDevice>  devices = rig.session->GetBlockDevices();
+
+        for (int partition : { 1, 3 })
+        {
+            int                          drive  = FindPartitionDrive (devices, partition);
+            const CassoLinkBlockDevice & device = devices[(size_t) (drive - CassoLinkBlockDevices::kFirstDrive)];
+            std::string                  image  = std::format ("C:\\Images\\P{}.img", partition);
+            VolumeListing                listing;
+
+            AssertSucceeded (rig.Finish (rig.session->ReadBlockDevice (drive, image, false))->result);
+
+            std::lock_guard<std::mutex>  guard (rig.apple.lock);
+            const std::vector<Byte>    & bytes = rig.fileIo.files[image];
+            auto                         from  = rig.apple.siderDisk.begin() + (ptrdiff_t) ((size_t) device.firstBlock * 512);
+
+            Assert::AreEqual ((size_t) device.blocks * 512, bytes.size());
+            Assert::IsTrue   (std::equal (bytes.begin(), bytes.end(), from), std::format (L"partition {} is the drive's bytes", partition).c_str());
+
+            if (partition == 1)
+            {
+                Assert::IsTrue (device.dosSectors);
+                AssertSucceeded (Dos33Volume (bytes).Enumerate (listing));
+            }
+            else
+            {
+                Assert::IsFalse (device.dosSectors);
+                AssertSucceeded (ProDosVolume (bytes).Enumerate (listing));
+            }
+        }
+    }
+
+
+
+
+    //  A push to a partition of an image of another size is declined with
+    //  both sizes, and the drive isn't written.
+    TEST_METHOD (APartitionPush_OfAnotherSize_IsDeclinedWithBothSizes)
+    {
+        static constexpr const char *  kImage = "C:\\Images\\small.po";
+
+        Rig                rig;
+        std::vector<Byte>  before;
+        std::vector<Byte>  image (ProDosSkeleton::kTotalBlocks * 512, 0);
+        int                drive = 0;
+
+        rig.apple.siderDisk = BuildSiderDrive();
+        before              = rig.apple.siderDisk;
+        rig.Start();
+
+        AssertSucceeded (rig.Finish (rig.session->ListBlockDevices())->result);
+
+        drive = FindPartitionDrive (rig.session->GetBlockDevices(), 3);
+
+        AssertSucceeded (ProDosSkeleton::Write (image, "SMALL"));
+
+        rig.fileIo.files[kImage]  = image;
+        rig.fileIo.stamps[kImage] = FileStamp { image.size(), 1 };
+
+        auto  push = rig.Finish (rig.session->WriteBlockDevice (drive, kImage, false));
+
+        Assert::IsTrue (FAILED (push->result));
+        Assert::IsTrue (push->message.find ("small.po is 140 KB") != std::string::npos && push->message.find ("100 KB") != std::string::npos, TextEncoding::NarrowToWide (push->message).c_str());
+
+        std::lock_guard<std::mutex>  guard (rig.apple.lock);
+
+        Assert::IsTrue (rig.apple.siderDisk == before, L"the drive isn't written");
+    }
+
+
+
+
+    //  A whole-drive push is declined when the image's size differs from the
+    //  drive's, or its cylinders and heads in sector 1 differ.
+    TEST_METHOD (AWholeDrivePush_IsDeclined_WhenItsSizeOrDriveParametersDiffer)
+    {
+        static constexpr const char *  kImage = "C:\\Images\\Sider.raw";
+
+        Rig                rig;
+        std::vector<Byte>  before;
+        std::vector<Byte>  other;
+        int                drive = CassoLinkBlockDevices::kFirstDrive;
+
+        rig.apple.siderDisk = BuildSiderDrive();
+        before              = rig.apple.siderDisk;
+        rig.Start();
+
+        AssertSucceeded (rig.Finish (rig.session->ListBlockDevices())->result);
+
+        other = before;
+        other.resize (other.size() - 512);
+        rig.fileIo.files[kImage]  = other;
+        rig.fileIo.stamps[kImage] = FileStamp { other.size(), 1 };
+
+        auto  bySize = rig.Finish (rig.session->WriteBlockDevice (drive, kImage, false));
+
+        Assert::IsTrue (FAILED (bySize->result));
+        Assert::IsTrue (bySize->message.find ("The disk image size must match the drive size.") != std::string::npos, TextEncoding::NarrowToWide (bySize->message).c_str());
+
+        other         = before;
+        other[0x11B] ^= 0x01;
+        rig.fileIo.files[kImage]  = other;
+        rig.fileIo.stamps[kImage] = FileStamp { other.size(), 2 };
+
+        auto  byTable = rig.Finish (rig.session->WriteBlockDevice (drive, kImage, false));
+
+        Assert::IsTrue (FAILED (byTable->result));
+        Assert::IsTrue (byTable->message.find ("The drive parameters must match.") != std::string::npos, TextEncoding::NarrowToWide (byTable->message).c_str());
+
+        std::lock_guard<std::mutex>  guard (rig.apple.lock);
+
+        Assert::IsTrue (rig.apple.siderDisk == before, L"the drive isn't written");
+    }
+
+
+
+
+    //  A whole-drive push of an image of the drive's size and parameters
+    //  writes the drive.
+    TEST_METHOD (AWholeDrivePush_OfAMatchingImage_WritesTheDrive)
+    {
+        static constexpr const char *  kImage = "C:\\Images\\Sider.raw";
+
+        Rig                rig;
+        std::vector<Byte>  image;
+        int                drive = CassoLinkBlockDevices::kFirstDrive;
+
+        rig.apple.siderDisk = BuildSiderDrive();
+        image               = rig.apple.siderDisk;
+        rig.Start();
+
+        AssertSucceeded (rig.Finish (rig.session->ListBlockDevices())->result);
+
+        std::fill (image.end() - 4096, image.end(), (Byte) 0x5A);
+        rig.fileIo.files[kImage]  = image;
+        rig.fileIo.stamps[kImage] = FileStamp { image.size(), 1 };
+
+        AssertSucceeded (rig.Finish (rig.session->WriteBlockDevice (drive, kImage, false))->result);
+
+        std::lock_guard<std::mutex>  guard (rig.apple.lock);
+
+        Assert::IsTrue (rig.apple.siderDisk == image, L"the drive is the image");
+    }
+
+
+
+
     //  A 140K ProDOS volume with a file, in the device's block order, as an
     //  Apple ///'s drive has it.
     static std::vector<Byte>  BuildAppleIIIVolume()
