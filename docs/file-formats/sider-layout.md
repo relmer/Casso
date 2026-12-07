@@ -1,0 +1,236 @@
+# Sider Multi-OS drives
+
+The First Class Peripherals Sider is a SASI hard disk for the Apple II: a
+Xebec S1410 controller in an external case, cabled to a host adapter card,
+usually in slot 7. The 10 MB Sider, the 20 MB Sider ][ and the 20 MB Sider D2
+ship with the Multi-OS ROM, part 103684C, and SiderWare, which divides the
+drive among DOS 3.3, CP/M, ProDOS and Apple Pascal. This document is the
+specification for reading such a drive.
+
+The later 40 MB and 90 MB Siders, and older Siders refitted with a third-party
+ProDOS-only ROM, use a different layout. See [Other Sider layouts](#other-sider-layouts).
+
+Source of the facts: a 20 MB drive formatted by SiderWare's Installation
+Utility 3.00 (1/20/86) in MAME, twice, with different partition sizes. See
+[How this was found](#how-this-was-found).
+
+## Drive
+
+- Sectors are 256 bytes, 32 to a track. A track here is one head on one
+  cylinder, so track t starts at sector t × 32.
+- The 20 MB drive has 612 cylinders and 4 heads: 2,448 tracks, 20,054,016
+  bytes. The last 24 tracks are alternates for bad tracks.
+- An image is the drive's sectors in order, with no header.
+- The formatter fills every sector with `$6C`.
+
+## Sector 0: boot
+
+Sector 0 contains the 6502 boot code that the host adapter ROM loads. Bytes
+`$D0` through `$E8` are the ASCII text `FIRST CLASS PERIPHERIALS` (sic).
+Tracks 0 through 31 (sectors 0 to 1023) are the boot track and SiderWare's
+system area.
+
+## Sector 1: partition table
+
+Multi-byte values are little-endian unless marked. `$FF` fills every byte
+the table doesn't use.
+
+| Offset | Size | Value |
+|---|---|---|
+| `$00` | 1 | Number of small DOS volumes |
+| `$01` | 1 | Check byte: `$00` EOR `$A5` |
+| `$02` | 1 | Interleave the drive was formatted with: `$10`, 16 |
+| `$04` | 1 | Total number of DOS volumes, small and large |
+| `$05` | 1 | `$01` in both drives; meaning unknown |
+| `$18` | 1 | `$B7` in both drives; meaning unknown |
+| `$19` | 9 | Xebec drive parameters, big-endian: cylinders (2), heads (1), reduced write current cylinder (2), write precompensation cylinder (2), ECC burst length (1), control byte (1) |
+| `$29` | 15 | CP/M volume A disk parameter block |
+| `$38` | 15 | CP/M volume B disk parameter block |
+| `$47` | 2 | `$00 $00` in both drives; meaning unknown |
+| `$50` | 1 | `$09`: the first Pascal unit of the next two entries |
+| `$51` | 2 | Pascal unit 9, first track |
+| `$53` | 2 | Pascal unit 10, first track |
+| `$64` | 8 | Installation release date, `01/20/86`, some characters with bit 7 set |
+| `$6C` | 8 | Date the partitions were last changed, in the same form |
+| `$74` | 8 | Date of the last backup, or `$FF` bytes before the first backup |
+| `$82` | 15 | CP/M volume C disk parameter block |
+| `$91` | 15 | CP/M volume D disk parameter block |
+| `$A0` | 2 | `$00 $00` in both drives; meaning unknown |
+| `$A3` | 2 | ProDOS drive 1, first track |
+| `$A5` | 2 | ProDOS drive 1, size in 512-byte blocks |
+| `$A7` | 1 | `$00` |
+| `$A8` | 2 | ProDOS drive 2, first track |
+| `$AA` | 2 | ProDOS drive 2, size in 512-byte blocks |
+| `$AC` | 1 | `$00` |
+| `$AD` | 1 | `$0B`: the first Pascal unit of the next two entries |
+| `$AE` | 2 | Pascal unit 11, first track |
+| `$B0` | 2 | Pascal unit 12, first track |
+| `$FF` | 1 | Number of alternate tracks: `$18`, 24 |
+
+The 20 MB drive's parameters at `$19` are `$02 $64 $04 $02 $64 $02 $64 $0B
+$07`: 612 cylinders, 4 heads, 612, 612, 11, 7. The installer displays the
+same values under "Sider Characteristics".
+
+Each CP/M disk parameter block has the standard CP/M 2.2 layout: SPT (2),
+BSH, BLM, EXM, DSM (2), DRM (2), AL0, AL1, CKS (2), OFF (2). SPT is 64
+(in 128-byte units, so 8K a track) and OFF is the volume's first track. The
+block size follows the volume's size: 2K blocks (BSH 4, BLM 15) for a
+152-track volume and 4K blocks (BSH 5, BLM 31) for a 454-track one.
+
+A volume's size is (DSM + 1) blocks. The installer's Partition Data screen
+lists a size one track less than that: 151 for a volume whose DSM is `$025F`,
+which is 608 blocks of 2K, 152 tracks. Volumes A, B and C start 152 tracks
+apart. Volume D is followed by one unused track before ProDOS drive 1.
+
+The table has no Pascal sizes. Each Pascal unit's directory, at block 2 of
+the unit, contains its size in blocks.
+
+### Where the field meanings come from
+
+- `$01`: the Multi-OS ROM's DOS 3.3 entry, at `$C9D5` to `$CA46`, reads
+  sector 1 and compares byte `$01` with byte `$00` EOR `$A5`. If they differ,
+  the call fails. If they match, the ROM copies byte `$00` to `$0578+n` and
+  byte `$04` to `$0778+n` in the screen holes. The ROM's ProDOS entry, at
+  `$CCE1`, reads sectors 1 and 2 and copies bytes `$21` and `$A3` to `$AB`
+  from them. Neither entry reads `$02`, `$05`, `$18`, `$47` or `$A0`.
+- `$02`, `$6C` and `$74`: the BASIC program `READ PARAMETER BLOCK` on the
+  DOS 3.3 support disk prints `$02` as "INTERLEAVE", `$6C` to `$73` as
+  "STRUCTURE MODIFIED" and `$74` to `$7B` as "LAST BACKUP", and skips `$FF`
+  bytes in the last.
+
+### Bytes that remain unknown
+
+`$05` (`$01`), `$18` (`$B7`), `$47` (`$00 $00`) and `$A0` (`$00 $00`) are
+the same in both reference drives. Their meaning wasn't found by these approaches:
+
+- The ROM: neither entry reads them.
+- The boot code in sector 0 doesn't read sector 1.
+- The installer's `INSTALL PT#2`, `PT#3` and `PT#3.1` are compiled BASIC.
+  Their code is calls into a runtime, with no table offsets in the
+  instructions. A search of the installer disk for the bytes of the table
+  found no template.
+- The BASIC programs on the DOS 3.3 and ProDOS support disks read only the
+  fields above.
+- A search of the machine-language programs on the DOS 3.3 support disk
+  (`INSTALL PT#4`, `HELLO PASCAL`, `HELLO M223` and the other boot loaders)
+  for indexed loads at these offsets found no access to the table.
+
+The CP/M driver `HARDISK.DVR` and the Pascal support disk are Z80 and
+p-code, and weren't disassembled. They are the remaining places to look.
+
+## Partitions
+
+The partitions follow one another in this order: DOS 3.3, CP/M, ProDOS,
+Pascal. Resizing a partition in the installer moves only its end, and the
+last Pascal unit ends at track 2422.
+
+### DOS 3.3
+
+The DOS area starts at sector 1024 (track 32). It has the small volumes
+first, then the large ones, with no space between them.
+
+| Volume | DOS tracks | Sectors a DOS track | Sectors | Size |
+|---|---|---|---|---|
+| Small | 35 | 16 | 560 | 140K |
+| Large | 50 | 32 | 1,600 | 400K |
+
+- Small volume v, counted from 1, starts at sector 1024 + 560 × (v − 1).
+- Large volume v, counted on from the small ones, starts at sector
+  1024 + 560 × S + 1600 × (v − S − 1), where S is the number of small
+  volumes.
+- A volume's DOS track t, sector s is the volume's sector t × (sectors a DOS
+  track) + s, with no interleave. The VTOC is at DOS track 17, sector 0, and
+  the catalog starts at track 17, sector 15.
+- Volume 1 contains the Sider menu and utilities, and its VTOC has volume
+  number 254. The VTOCs of the other volumes have numbers 2, 3 and so on.
+- On the Apple, all of them are one DOS 3.3 drive, selected by volume number:
+  `CATALOG,S7,D1,V3`.
+
+The first CP/M track is the first whole track after the DOS area. With 17
+small volumes and no large ones, the DOS area ends at sector 10543, part way
+through track 329, and CP/M starts at track 330.
+
+### CP/M
+
+Four volumes, A to D, each located by its disk parameter block's OFF. The
+formatter fills the volumes with `$E5`, the CP/M empty directory byte.
+
+### ProDOS
+
+Two volumes, `/HARD1` and `/HARD2`, the Apple's slot 7 drives 1 and 2. A
+volume's block n is sectors (first track × 32) + 2n and the next, so its
+512 bytes are two consecutive sectors in order. Block 2 is the volume
+directory header.
+
+### Pascal
+
+Four units, 9 to 12. Their volumes are `HARD1` to `HARD4`. Blocks are two
+consecutive sectors, as on ProDOS. Block 2 is the Pascal directory, whose
+bytes 14 and 15 are the unit's size in blocks.
+
+## Recognizing a Sider drive
+
+1. The image is a multiple of 256 bytes and has at least 1,024 sectors.
+2. Sector 0 contains `FIRST CLASS PERIPHERIALS` at `$D0`.
+3. In sector 1, `$01` is `$00` EOR `$A5`, `$04` is not less than `$00`,
+   and the heads byte at `$1B` is 1 to 8.
+4. The VTOC of small volume 1 (sector 1024 + 272) is a DOS 3.3 VTOC: byte 1
+   is `$11`, byte 3 is 3, and bytes `$34` and `$35` are 35 and 16.
+
+Each partition is then read from the table. A partition that extends past
+the end of the image is damaged.
+
+## Card and ROM
+
+- The Multi-OS ROM is 2K. MAME emulates its card as the "Sider 1" card
+  (`a2sider1`, `xebec-103684c-1986.bin`, CRC `9e62e15f`). MAME's "Sider 2"
+  card is the ProDOS-only ROM, not the Sider ][.
+- The ROM's slot page has `$20`, `$00`, `$03` and `$3C` at `$Cn01`, `$Cn03`,
+  `$Cn05` and `$Cn07`, and `$59` at `$CnFF`. To ProDOS it is a block device
+  with its entry at `$Cn59`, so a block device scan finds the two ProDOS
+  volumes, and only those.
+
+## Other Sider layouts
+
+- The 40 MB Siders (D4, D4A, D4T) and 90 MB Siders (D9, C96) are ProDOS only.
+  Their ROM divides the drive into fixed volumes: two equal volumes on a
+  40 MB drive, and 32 MB, 32 MB and 23 MB on a 90 MB drive.
+- The third-party ProDOS-only ROM from Advanced Tech Services (MAME's "Sider
+  2" card) uses 512-byte sectors with the two halves of each block
+  interleaved: byte 0, byte `$100`, byte 1, byte `$101` and so on.
+
+Neither was examined for this document.
+
+## How this was found
+
+MAME 0.289 ran an enhanced //e with the Sider 1 card in slot 7 and a blank
+CHD of 612 cylinders, 4 heads, 32 sectors of 256 bytes:
+
+```powershell
+chdman createhd -o sider.chd -chs 612,4,32 -ss 256 -c none
+```
+
+The installer disk is `SIDERWARE_INSTALLATION_UTILS.dsk` from
+`apple.asimov.net/images/hardware/storage/disk/sider/`, booted from slot 6
+with `C600G` because slot 7 boots first. Midway through, the installer
+prompts for `SIDERWARE_SUPPORT_UTILS_FOR_DOS3.3.dsk`, which tests the host
+adapter before it writes the partitions. Three of its checks fail under
+MAME: with the bus idle, the real card reads the I/O line inverted from
+MAME's, and MAME's controller sets REQ later after selection than the test
+allows. The card ROM tests only REQ, so these failures affect the
+diagnostics and nothing else. Replacing the `BNE` after each of these
+compares with two `NOP`s, in both copies of the code on the disk, lets the
+install run:
+
+- `CMP #$28` at disk offsets `$0AC1E` and `$1761E`
+- `CMP #$20` at `$0ABDC`, `$0AC8D`, `$175DC` and `$1768D`
+- `CMP #$E8` at `$0AB62` and `$17562`
+
+The first drive used the installer's defaults: 17 small and 6 large DOS
+volumes, CP/M A to D of 152, 152, 152 and 154 tracks (listed as 151, 151,
+151 and 153), ProDOS volumes of
+4,880 blocks and Pascal units of 2,272, 2,272, 2,272 and 2,304 blocks. The
+second had no large volumes, a 454-track CP/M volume D, 96-block ProDOS
+volumes and an 11,872-block Pascal unit 12. The installer's Partition Data
+screens list each partition's start and size. The offset of each value comes
+from comparing sector 1 of the two drives.
