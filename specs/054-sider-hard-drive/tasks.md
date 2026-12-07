@@ -273,7 +273,7 @@ run in the last phase.
 - [X] T092 Add FR-040 to `spec.md` and a CHD section to `docs/file-formats/sider-layout.md`
 - [X] T093 Open a CHD file of any hard disk: `ChdDiskFile` (was `SiderChdFile`) unpacks every hard disk, which opens by its content as a `.hdv` does. A Sider card checks for a Sider drive, and SCSI and ProFile drives check for 512-byte units, before they attach a CHD file
 - [X] T094 Add a Zstandard decoder (`ZstdDecoder`, from RFC 8878) for the `zstd` codec. Unit tests with chdman's bytes; scenario cases with `-c zstd`
-- [X] T095 Read CHD files of versions 3 and 4: their headers, 16-byte map entries, `zlib`, raw, mini and copied hunks, and CRC-32s. Unit tests from files made in the test, since chdman writes only version 5. Decline versions 1 and 2
+- [X] T095 Decline CHD files of versions before 5 with the message "Casso supports CHD v5 only. This file is v{n}."
 - [X] T096 Reword the version, size and codec messages, with messages for CD-ROM and LaserDisc files
 - [X] T097 Move the CHD notes to `docs/file-formats/chd.md`, and widen FR-040 to every hard disk
 ---

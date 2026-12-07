@@ -13,8 +13,6 @@
 #include "Core/TextEncoding.h"
 #include "Shell/StorageCardWiring.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
-#include "Update/Deflate.h"
-#include "Update/ZipArchive.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -82,111 +80,6 @@ public:
         Assert::IsTrue (data.empty() || !error.empty());
 
         return error;
-    }
-
-
-    static constexpr uint32_t  kLegacyHunkBytes = 512;
-    static constexpr uint32_t  kLegacyUnitBytes = 512;
-    static constexpr size_t    kLegacyHunks     = 4;
-    static constexpr size_t    kLegacyMetaBytes = 16 + 33;
-
-
-    static void PutBig (vector<Byte> & bytes, size_t at, uint64_t value, size_t count)
-    {
-        for (size_t i = 0; i < count; i++)
-        {
-            bytes[at + i] = (Byte) (value >> ((count - 1 - i) * 8));
-        }
-    }
-
-
-    //  Four hunks: text that compresses, bytes that don't, 8 bytes repeated,
-    //  and a copy of the first.
-    static vector<Byte> LegacyData()
-    {
-        vector<Byte>  data (kLegacyHunks * kLegacyHunkBytes, 0);
-
-        for (size_t i = 0; i < kLegacyHunkBytes; i++)
-        {
-            data[i]                        = (Byte) ("CASSO "[i % 6]);
-            data[kLegacyHunkBytes + i]     = (Byte) ((i * 2654435761u) >> 13);
-            data[kLegacyHunkBytes * 2 + i] = (Byte) (0x10 + i % 8);
-            data[kLegacyHunkBytes * 3 + i] = data[i];
-        }
-
-        return data;
-    }
-
-
-    //  A CHD file of version 3 or 4, made here from the format of MAME's
-    //  chd.cpp, since chdman writes only version 5: the header, a map of
-    //  16-byte entries (compressed, raw, mini, copy), the hunks, and a
-    //  `GDDD` entry of 512-byte sectors.
-    static vector<Byte> BuildLegacy (uint32_t version, const vector<Byte> & data)
-    {
-        static constexpr char  kGeometry[] = "CYLS:4,HEADS:1,SECS:1,BPS:512";
-
-        size_t        header  = (version == 3) ? 120 : 108;
-        size_t        hunkAt  = (version == 3) ? 76 : 44;
-        size_t        mapAt   = header;
-        vector<Byte>  file (header + kLegacyHunks * 16, 0);
-        vector<Byte>  packed;
-        size_t        metaAt  = 0;
-
-        std::copy_n ("MComprHD", 8, file.begin());
-        PutBig (file, 8,  header, 4);
-        PutBig (file, 12, version, 4);
-        PutBig (file, 20, 1, 4);
-        PutBig (file, 24, kLegacyHunks, 4);
-        PutBig (file, 28, data.size(), 8);
-        PutBig (file, hunkAt, kLegacyHunkBytes, 4);
-
-        for (size_t i = 0; i < kLegacyHunks; i++)
-        {
-            std::span<const Byte>  hunk (data.data() + i * kLegacyHunkBytes, kLegacyHunkBytes);
-            size_t                 entry = mapAt + i * 16;
-
-            PutBig (file, entry + 8, ZipArchive::ComputeCrc32 (hunk), 4);
-
-            if (i == 0)
-            {
-                Deflate::Compress (hunk, packed, Deflate::kBest);
-                PutBig (file, entry, file.size(), 8);
-                PutBig (file, entry + 12, packed.size(), 2);
-                file[entry + 15] = 1;
-                file.insert (file.end(), packed.begin(), packed.end());
-            }
-            else if (i == 1)
-            {
-                PutBig (file, entry, file.size(), 8);
-                file[entry + 15] = 2;
-                file.insert (file.end(), hunk.begin(), hunk.end());
-            }
-            else if (i == 2)
-            {
-                for (size_t b = 0; b < 8; b++)
-                {
-                    file[entry + b] = hunk[b];
-                }
-
-                file[entry + 15] = 3;
-            }
-            else
-            {
-                PutBig (file, entry, 0, 8);
-                file[entry + 15] = 4;
-            }
-        }
-
-        metaAt = file.size();
-        PutBig (file, 36, metaAt, 8);
-        file.resize (metaAt + kLegacyMetaBytes, 0);
-        std::copy_n ("GDDD", 4, file.begin() + (ptrdiff_t) metaAt);
-        file[metaAt + 4] = 1;
-        PutBig (file, metaAt + 5, sizeof (kGeometry), 3);
-        std::copy_n (kGeometry, sizeof (kGeometry), file.begin() + (ptrdiff_t) (metaAt + 16));
-
-        return file;
     }
 
 
@@ -285,7 +178,7 @@ public:
 
         file[kOffVersion + 3] = 2;
 
-        Assert::AreEqual (std::string ("Casso supports CHD v3 to v5. This file is v2."), ReadError (file));
+        Assert::AreEqual (std::string ("Casso supports CHD v5 only. This file is v2."), ReadError (file));
     }
 
 
@@ -341,48 +234,6 @@ public:
         Assert::AreEqual (std::string ("The disk in this CHD file is 6.2 GB. Casso opens disks up to 4 GB."), ReadError (file));
     }
 
-
-    TEST_METHOD (Read_Version3And4)
-    {
-        for (uint32_t version : { 3u, 4u })
-        {
-            vector<Byte>         data = LegacyData();
-            vector<Byte>         file = BuildLegacy (version, data);
-            vector<Byte>         read;
-            vector<ChdMetadata>  metadata;
-            std::string          error;
-            ChdDiskInfo          info;
-
-            AssertSucceeded (ChdImage::Read (file, read, metadata, error));
-            Assert::IsTrue (read == data);
-            Assert::AreEqual ((uint64_t) data.size(), ChdImage::GetLogicalBytes (file));
-
-            AssertSucceeded (ChdDiskFile::ReadInfo (file, info, error));
-            Assert::AreEqual (kLegacyUnitBytes, info.unitBytes);
-        }
-    }
-
-
-    TEST_METHOD (Read_Version4DamagedHunkFailsItsCrc32)
-    {
-        vector<Byte>  file = BuildLegacy (4, LegacyData());
-
-        file[file.size() - kLegacyMetaBytes - 1] ^= 0x01;
-
-        Assert::IsFalse (ReadError (file).empty());
-    }
-
-
-    TEST_METHOD (Read_Version3LaserDiscIsDeclined)
-    {
-        static constexpr size_t  kOffCompression = 20;
-
-        vector<Byte>  file = BuildLegacy (3, LegacyData());
-
-        file[kOffCompression + 3] = 3;
-
-        Assert::AreEqual (std::string ("This CHD file is a LaserDisc image. Casso opens CHD files of hard disks only."), ReadError (file));
-    }
 
 
     TEST_METHOD (Read_DeclinesAFileThatIsNotChd)
