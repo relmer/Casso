@@ -315,7 +315,7 @@ void SerialCardPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     y += scaler.ToPx (SscSwitchesView::kHeightDip) + sectionGap;
 
     // The connector's note wraps to the page's width under the drop-down.
-    attachNoteH = GetNoteHeightPx (m_attachment.GetNote (m_attachment.GetChoice().device), dropWidth, scaler);
+    attachNoteH = GetNoteHeightPx (m_attachment.GetNote(), dropWidth, scaler);
     y           = m_attachment.Layout (x, y, labelWidth, dropWidth, { rowHeight, rowGap, sectionGap, attachNoteH, dropWidth }, scaler);
     y          += sectionGap;
 
@@ -725,7 +725,8 @@ void SerialCardPage::Rebuild()
 
     SyncSwitches (switches);
 
-    m_attachment.SetChoice ((m_state != nullptr) ? m_state->GetSerialAttachment (SerialPortId::Card) : SerialAttachmentChoice {});
+    m_attachment.SetCassoLinkPort ((uint16_t) (SerialAttachmentView::kCassoLinkBasePort + m_slot));
+    m_attachment.SetChoice        ((m_state != nullptr) ? m_state->GetSerialAttachment (SerialPortId::Card) : SerialAttachmentChoice {});
 }
 
 

@@ -19,12 +19,14 @@ AciaComPortEndpoint::AciaComPortEndpoint (
     IHostSerialPorts   * ports,
     SerialLinkReports  & reports,
     std::string          portTitle,
-    std::string          portName)
+    std::string          portName,
+    uint32_t             fixedBaud)
     : m_acia      (acia),
       m_ports     (ports),
       m_reports   (reports),
       m_portTitle (std::move (portTitle)),
-      m_portName  (std::move (portName))
+      m_portName  (std::move (portName)),
+      m_fixedBaud (fixedBaud)
 {
 }
 
@@ -265,9 +267,10 @@ Error:
 //
 //  AciaComPortEndpoint::ApplyFormat
 //
-//  The port runs at the nearest rate it has to the one the guest chose; one
-//  off the chip's rate by more than kRateTolerance is reported the first time
-//  the guest sets that rate.
+//  The port runs at the fixed rate when there is one. Otherwise it runs at
+//  the nearest rate it has to the one the guest chose; one off the chip's
+//  rate by more than kRateTolerance is reported the first time the guest
+//  sets that rate.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -276,10 +279,11 @@ HRESULT AciaComPortEndpoint::ApplyFormat()
     constexpr double  kHundredths = 100.0;
     HRESULT           hr          = S_OK;
     SerialLineFormat  applied     = m_format;
+    bool              isFixed     = m_fixedBaud != 0;
     double            nominal     = GetNominalBaud (m_format.baud);
-    uint32_t          rate        = ChooseRate (nominal, m_rates, m_isAnyRate);
+    uint32_t          rate        = isFixed ? m_fixedBaud : ChooseRate (nominal, m_rates, m_isAnyRate);
     uint32_t          key         = (uint32_t) llround (nominal * kHundredths);
-    bool              isOff       = std::abs (rate - m_format.baud) > m_format.baud * kRateTolerance;
+    bool              isOff       = !isFixed && std::abs (rate - m_format.baud) > m_format.baud * kRateTolerance;
 
 
 

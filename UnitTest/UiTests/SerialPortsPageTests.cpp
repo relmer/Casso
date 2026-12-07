@@ -14,6 +14,12 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 namespace SerialPortsPageTestNs
 {
+    //  None, Loopback, Output file, Input file, COM port, the CassoLink port,
+    //  TCP, Modem.
+    static constexpr int  kComPortChoice = 4;
+    static constexpr int  kTcpChoice     = 6;
+    static constexpr int  kModemChoice   = 7;
+
     static constexpr const char *  kApple2cJson = R"JSON({
         "$cassoMachineVersion": 1,
         "name": "Apple2c",
@@ -68,14 +74,13 @@ namespace SerialPortsPageTestNs
             page.SetState (&state);
 
             Assert::AreEqual (0, page.GetPort (SerialPortId::Port1).GetAttachDropdown().GetSelectedIndex(), L"port 1 has nothing on it");
-            Assert::AreEqual (std::string (kpszSerialTcp), page.GetPort (SerialPortId::Port2).GetChoice().device);
-            Assert::AreEqual (std::string ("peer.example.org"), page.GetPort (SerialPortId::Port2).GetChoice().options.host);
+            Assert::AreEqual (kTcpChoice, page.GetPort (SerialPortId::Port2).GetAttachDropdown().GetSelectedIndex(), L"port 2 has a TCP connection");
+            Assert::AreEqual (std::string ("tcp:peer.example.org:1977"), page.GetPort (SerialPortId::Port2).GetChoice().device, L"the legacy keys are read as a device");
         }
 
 
         TEST_METHOD (APickIsStagedForItsPort)
         {
-            constexpr int        kModemChoice = 6;     // None, Loopback, Output file, Input file, COM port, TCP, Modem
             SettingsPanelState   state;
             SerialPortsPage      page;
             DxuiComboBox       * combo        = nullptr;
@@ -95,9 +100,9 @@ namespace SerialPortsPageTestNs
 
             combo->HandleKey (VK_RETURN);
 
-            Assert::AreEqual (std::string (kpszSerialModem), state.GetSerialAttachment (SerialPortId::Port1).device);
-            Assert::AreEqual (std::string (kpszSerialTcp),   state.GetSerialAttachment (SerialPortId::Port2).device, L"the other port is left alone");
-            Assert::IsTrue (state.RequiresReset());
+            Assert::AreEqual (std::string ("modem"),                     state.GetSerialAttachment (SerialPortId::Port1).device);
+            Assert::AreEqual (std::string ("tcp:peer.example.org:1977"), state.GetSerialAttachment (SerialPortId::Port2).device, L"the other port is left alone");
+            Assert::IsFalse  (state.RequiresReset(), L"a serial change is made live");
         }
 
 
@@ -124,8 +129,8 @@ namespace SerialPortsPageTestNs
                 std::vector<IDxuiControl *>  shown;
                 LONG                         port1Bottom = 0;
 
-                state.SetSerialAttachment (SerialPortId::Port1, { device, "C:\\file.txt", {} });
-                state.SetSerialAttachment (SerialPortId::Port2, { device, "C:\\file.txt", {} });
+                state.SetSerialAttachment (SerialPortId::Port1, { device, "C:\\file.txt" });
+                state.SetSerialAttachment (SerialPortId::Port2, { device, "C:\\file.txt" });
                 page.Rebuild();
                 page.Layout (rect, scaler);
 
@@ -133,7 +138,7 @@ namespace SerialPortsPageTestNs
                 {
                     SerialAttachmentView &  view = page.GetPort (port);
 
-                    for (IDxuiControl * control : std::initializer_list<IDxuiControl *> { &view.GetAttachDropdown(), &view.GetComPortDropdown(), &view.GetConnectDropdown(),
+                    for (IDxuiControl * control : std::initializer_list<IDxuiControl *> { &view.GetAttachDropdown(), &view.GetComPortDropdown(), &view.GetBaudDropdown(), &view.GetConnectDropdown(),
                                                                                          &view.GetHostInput(), &view.GetPortInput(), &view.GetListenPortInput(),
                                                                                          &view.GetTelnetCheckbox(), &view.GetBrowseButton() })
                     {
@@ -168,7 +173,6 @@ namespace SerialPortsPageTestNs
 
         TEST_METHOD (TheComPortListComesFromThePc)
         {
-            constexpr int         kComPortChoice = 4;
             SettingsPanelState    state;
             SerialPortsPage       page;
             FakeHostSerialPorts   ports;
@@ -191,7 +195,7 @@ namespace SerialPortsPageTestNs
 
             combo->HandleKey (VK_RETURN);
 
-            Assert::AreEqual (std::string ("COM4"), state.GetSerialAttachment (SerialPortId::Port2).options.comPort, L"the PC's only port is chosen");
+            Assert::AreEqual (std::string ("com:COM4"), state.GetSerialAttachment (SerialPortId::Port2).device, L"the PC's only port is chosen");
         }
     };
 }

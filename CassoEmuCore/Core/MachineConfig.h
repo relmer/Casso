@@ -165,44 +165,15 @@ struct DeviceConfig
 //  not interchangeable. A card's connectors are numbered rather than named, so
 //  they leave it empty and are read positionally.
 //
-//
-//  The options of a serial connector's COM port, TCP and modem attachments.
-//  Ports are kept as read so the build can report one out of range. Telnet
-//  is unset when the entry has no `telnet` key; the TCP attachment then
-//  passes bytes as they are and the modem uses Telnet.
-//
-struct SerialAttachmentOptions
-{
-    static constexpr int  kDefaultTcpPort = 1977;
-
-    string          comPort;
-    string          host;
-    int             tcpPort         = kDefaultTcpPort;
-    bool            listen          = false;
-    optional<bool>  telnet;
-    int             modemListenPort = 0;
-
-    bool IsTelnetOn (bool isModem) const { return telnet.value_or (isModem); }
-
-    bool operator== (const SerialAttachmentOptions & other) const = default;
-};
-
-
 struct PortConfig
 {
-    string                   name;                 // "disk", "serial1", "joystick"; empty for numbered ports
-    string                   device;               // what is attached; empty for an unoccupied port
-    string                   path;                 // a host file, for the serial file attachments
-    SerialAttachmentOptions  serial;               // the COM port, TCP and modem attachments' options
-    string                   image;                // a disk image for a block device or 3.5-inch drive; "stock" for the stock hard disk
-    bool                     realTiming = false;   // a hard disk's spin-up and seek delays
-    string                   firmwarePath;         // a drive's own controller ROM, resolved by the loader; empty when missing
-    vector<PortConfig>       chain;                // a //c disk port's SmartPort chain, in order
-
-    // Whether MachineConnectors::ConnectSerialPort opens a serial `device`:
-    // nothing, a loopback plug, a file, a TCP or COM stream, or the
-    // ImageWriter II. The machine builder attaches the others.
-    static bool  IsConnectorDevice (const string & device);
+    string              name;                 // "disk", "serial1", "joystick"; empty for numbered ports
+    string              device;               // what is attached; empty for an unoccupied port
+    string              path;                 // a host file, for the serial file attachments
+    string              image;                // a disk image for a block device or 3.5-inch drive; "stock" for the stock hard disk
+    bool                realTiming = false;   // a hard disk's spin-up and seek delays
+    string              firmwarePath;         // a drive's own controller ROM, resolved by the loader; empty when missing
+    vector<PortConfig>  chain;                // a //c disk port's SmartPort chain, in order
 };
 
 
@@ -232,9 +203,6 @@ static constexpr const char *  kpszSerialCardFirmware      = "SSC.rom";
 static constexpr const char *  kpszSerialLoopback = "serial-loopback";
 static constexpr const char *  kpszSerialFileOut  = "serial-file-out";
 static constexpr const char *  kpszSerialFileIn   = "serial-file-in";
-static constexpr const char *  kpszSerialComPort  = "serial-com-port";
-static constexpr const char *  kpszSerialTcp      = "serial-tcp";
-static constexpr const char *  kpszSerialModem    = "serial-modem";
 
 // The //c's serial connectors, by their names in the machine's ports list.
 static constexpr const char *  kpszSerialPort1Name = "serial1";
@@ -729,10 +697,11 @@ public:
                                     vector<string>         & outFiles,
                                     string                 & outError);
 
-    // A serial port entry's attachment options; the settings read them with
-    // the same keys.
-    static void    ParseSerialOptions (const JsonValue          & entry,
-                                       SerialAttachmentOptions  & outOptions);
+    // A serial port entry's device. A serial-tcp, serial-modem or
+    // serial-com-port device and its host, port, listen, telnet, listenPort
+    // and comPort keys are converted to the SerialPortDevice string. The
+    // settings read entries the same way.
+    static string  ReadSerialDevice (const JsonValue & entry, const string & device);
 
 private:
     template <typename T>

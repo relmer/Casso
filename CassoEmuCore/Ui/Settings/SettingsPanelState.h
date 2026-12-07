@@ -175,9 +175,6 @@ struct HardwareEntry
     std::string  switchesSw2;
     std::string  portPath;
 
-    // The COM port, TCP and modem options of the card's first connector.
-    SerialAttachmentOptions  portSerial;
-
     // A Super Serial Card's SW1 bank as it was before the ImageWriter II's
     // connection set the card to printer mode; empty when the mode was not
     // changed for the printer.
@@ -205,10 +202,9 @@ struct HardwareEntry
 //
 struct SettingsMachinePort
 {
-    std::string              name;      // "disk", "serial1", "joystick"
-    std::string              device;    // what is attached; empty for an unoccupied port
-    std::string              path;      // a serial port's host file
-    SerialAttachmentOptions  serial;    // a serial port's COM port, TCP and modem options
+    std::string  name;      // "disk", "serial1", "joystick"
+    std::string  device;    // what is attached; empty for an unoccupied port
+    std::string  path;      // a serial port's host file
 
     // The port object's other keys, such as a disk port's `chain`, written
     // back as they were read.
@@ -452,7 +448,7 @@ public:
     HRESULT                         RemovePortForward       (size_t index) { return m_connectors.RemovePortForward (index); }
     bool                            AreSerialPortsChanged   () const { return m_connectors.AreSerialPortsChanged(); }
 
-    // Every serial connector's attachment and options: the card's, and the
+    // Every serial connector's attachment and file: the card's, and the
     // //c's two, whose presence HasBuiltInSerialPorts reports. Setting one the
     // staged machine does not have fails.
     bool                    HasBuiltInSerialPorts () const;
@@ -550,14 +546,7 @@ private:
 
     static const SettingsMachinePort *  FindMachinePort (const std::vector<SettingsMachinePort> & ports, const std::string & name);
 
-    bool  AreSerialPortOptionsChanged () const;
-
-    // Whether a staged serial change can be applied live: the connectors open
-    // both the old device and the new, and the COM port, TCP and modem
-    // options did not change.
-    static bool  IsLiveSerialChange (const std::string  & before,
-                                     const std::string  & after,
-                                     bool                 isSameOptions);
+    bool  AreSerialPortPathsChanged () const;
 
     static std::vector<std::string>  ReadDiskPortChain (const std::vector<SettingsMachinePort> & ports);
 

@@ -33,7 +33,7 @@ MachineHost::MachineHost() :
     m_diskStore      (std::make_unique<DiskImageStore>()),
     m_config         (std::make_unique<MachineConfig>()),
     m_printerRing    (std::make_unique<PrinterByteRing>()),
-    m_connectors     (m_parts.refs, *m_printerRing, *m_config),
+    m_connectors     (m_parts.refs, *m_printerRing, *m_config, m_serialLinkReports),
     m_stateStream    (*this, *m_diskStore, *m_config, m_currentMachineName),
     m_runner         (m_parts, m_connectors),
     m_hostInput      (m_parts, m_runner.GetPositionPtr()),
@@ -331,7 +331,6 @@ void MachineHost::SetHeldInputWatch (HeldInputWatch * watch)
 void MachineHost::DetachSerialPorts()
 {
     m_connectors.DetachSerialPorts();
-    m_parts.ownedAciaEndpoints.clear();
 }
 
 

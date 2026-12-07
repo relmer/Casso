@@ -398,6 +398,7 @@ HRESULT ReverseSeeker::HandleDivergence (
     CHR (hr);
 
     m_machine.GetHostInput().ResyncConnections (info.journalIndex);
+    m_machine.GetConnectors().DropPublishedConnections();
     m_machine.GetHostInput().GetJournal().Truncate (info.journalIndex);
 
     BecomeLive();
@@ -425,7 +426,9 @@ Error:
 //  the host are from later, so they are brought back in step with it ahead
 //  of the keyframe and before the journal is cut, since the journal has what
 //  the host sent after the point: one that matches the restored state stays
-//  open, and what it sent after the point goes to the guest again. History
+//  open, and what it sent after the point goes to the guest again. A serial
+//  port listening for Casso Explorer drops its connection instead, since
+//  Casso Explorer's session does not rewind with the guest. History
 //  is dropped by position: a power cycle restarts the cycle counter, and
 //  every keyframe from before it would look newer than the machine.
 //
@@ -449,6 +452,7 @@ HRESULT ReverseSeeker::OnMachineChanged()
     if (!m_span.IsLive())
     {
         m_machine.GetHostInput().ResyncConnections (m_replayer.GetJournalCursor());
+        m_machine.GetConnectors().DropPublishedConnections();
         m_machine.GetHostInput().GetJournal().Truncate (m_replayer.GetJournalCursor());
     }
 

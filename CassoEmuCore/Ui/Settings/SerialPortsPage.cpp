@@ -108,7 +108,8 @@ void SerialPortsPage::SetOnBrowse (SerialAttachmentView::BrowseFn fn)
 //
 //  SerialPortsPage::Rebuild
 //
-//  Each port's view from the staged machine.
+//  Each port's view from the staged machine. Port 1 offers TCP port 6501
+//  for CassoLink, and port 2, 6502.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -118,8 +119,10 @@ void SerialPortsPage::Rebuild()
 
 
 
-    m_port1.SetChoice ((m_state != nullptr) ? m_state->GetSerialAttachment (SerialPortId::Port1) : none);
-    m_port2.SetChoice ((m_state != nullptr) ? m_state->GetSerialAttachment (SerialPortId::Port2) : none);
+    m_port1.SetCassoLinkPort (SerialAttachmentView::kCassoLinkBasePort + 1);
+    m_port2.SetCassoLinkPort (SerialAttachmentView::kCassoLinkBasePort + 2);
+    m_port1.SetChoice        ((m_state != nullptr) ? m_state->GetSerialAttachment (SerialPortId::Port1) : none);
+    m_port2.SetChoice        ((m_state != nullptr) ? m_state->GetSerialAttachment (SerialPortId::Port2) : none);
     Relayout();
 }
 

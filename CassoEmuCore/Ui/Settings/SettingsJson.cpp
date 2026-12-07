@@ -1001,7 +1001,7 @@ HRESULT SettingsJson::ExtractMachinePorts (
             port.name   = GetStringOpt (entry, SettingsPanelState::kpszPortNameKey,   "");
             port.device = GetStringOpt (entry, SettingsPanelState::kpszPortDeviceKey, "");
             port.path   = GetStringOpt (entry, SettingsPanelState::kpszPortPathKey,   "");
-            MachineConfigLoader::ParseSerialOptions (entry, port.serial);
+            port.device = MachineConfigLoader::ReadSerialDevice (entry, port.device);
 
             for (const auto & [key, value] : entry.GetObjectEntries())
             {
@@ -1139,7 +1139,7 @@ HRESULT SettingsJson::ExtractHardware (
                             hw.portPath              = GetStringOpt (port, SettingsPanelState::kpszPortPathKey,       "");
                             hw.portBeforePrinter     = GetStringOpt (port, SettingsPanelState::kpszPortBeforeKey,     "");
                             hw.portPathBeforePrinter = GetStringOpt (port, SettingsPanelState::kpszPortPathBeforeKey, "");
-                            MachineConfigLoader::ParseSerialOptions (port, hw.portSerial);
+                            hw.ports.back()          = MachineConfigLoader::ReadSerialDevice (port, hw.ports.back());
                         }
                     }
                 }
@@ -1211,7 +1211,7 @@ JsonValue SettingsJson::MakePortArray (const HardwareEntry & staged)
         // attachment is written as an object, to include the
         // file's path, and so is one the printer has, to
         // include the connector it displaced.
-        if (portArr.empty() && (!staged.portPath.empty() || !staged.portBeforePrinter.empty() || !(staged.portSerial == SerialAttachmentOptions {})))
+        if (portArr.empty() && (!staged.portPath.empty() || !staged.portBeforePrinter.empty()))
         {
             std::vector<std::pair<std::string, JsonValue>>  port;
 
@@ -1221,8 +1221,6 @@ JsonValue SettingsJson::MakePortArray (const HardwareEntry & staged)
             {
                 port.emplace_back (SettingsPanelState::kpszPortPathKey, JsonValue (staged.portPath));
             }
-
-            AppendSerialOptions (staged.portSerial, port);
 
             if (!staged.portBeforePrinter.empty())
             {
@@ -1628,8 +1626,6 @@ JsonValue SettingsJson::BuildJson (
                 entry.emplace_back (SettingsPanelState::kpszPortPathKey, JsonValue (port.path));
             }
 
-            AppendSerialOptions (port.serial, entry);
-
             for (const auto & [key, value] : port.otherKeys)
             {
                 entry.emplace_back (key, CloneJson (value));
@@ -1807,8 +1803,8 @@ bool SettingsJson::ArePrefsEqual (
 //
 //  IsSerialPortKey
 //
-//  A //c serial port's key read into SettingsMachinePort's path and serial
-//  options, so it is not also copied to otherKeys.
+//  A //c serial port's path key, or a key the loader converts into the
+//  device string, so it is not also copied to otherKeys.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1828,58 +1824,6 @@ bool SettingsJson::IsSerialPortKey (const std::string & key)
 
 
     return std::ranges::any_of (kpszKeys, [&key] (const char * each) { return key == each; });
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  AppendSerialOptions
-//
-//  The options that differ from their defaults, so a connector the user never
-//  set writes nothing new.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void SettingsJson::AppendSerialOptions (
-    const SerialAttachmentOptions                    & options,
-    std::vector<std::pair<std::string, JsonValue>>   & inOutEntry)
-{
-    SerialAttachmentOptions  defaults;
-
-
-
-    if (!options.comPort.empty())
-    {
-        inOutEntry.emplace_back (SettingsPanelState::kpszComPortKey, JsonValue (options.comPort));
-    }
-
-    if (!options.host.empty())
-    {
-        inOutEntry.emplace_back (SettingsPanelState::kpszHostKey, JsonValue (options.host));
-    }
-
-    if (options.tcpPort != defaults.tcpPort)
-    {
-        inOutEntry.emplace_back (SettingsPanelState::kpszTcpPortKey, JsonValue ((double) options.tcpPort));
-    }
-
-    if (options.listen)
-    {
-        inOutEntry.emplace_back (SettingsPanelState::kpszListenKey, JsonValue (true));
-    }
-
-    if (options.telnet.has_value())
-    {
-        inOutEntry.emplace_back (SettingsPanelState::kpszTelnetKey, JsonValue (*options.telnet));
-    }
-
-    if (options.modemListenPort != defaults.modemListenPort)
-    {
-        inOutEntry.emplace_back (SettingsPanelState::kpszListenPortKey, JsonValue ((double) options.modemListenPort));
-    }
 }
 
 
@@ -1919,7 +1863,6 @@ bool SettingsJson::AreHardwareEqual (
              && a[i].rom            == b[i].rom
              && a[i].firmware       == b[i].firmware
              && a[i].portPath    == b[i].portPath
-             && a[i].portSerial  == b[i].portSerial
              && a[i].switchesSw1 == b[i].switchesSw1
              && a[i].switchesSw2 == b[i].switchesSw2
              && a[i].switchesSw1BeforePrinter == b[i].switchesSw1BeforePrinter

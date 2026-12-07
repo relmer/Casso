@@ -2,14 +2,19 @@
 
 #include "CassoLink/RunningCassoRegistry.h"
 #include "Core/MachineConfig.h"
+#include "Core/TextEncoding.h"
 #include "Devices/Acia6551.h"
 #include "Devices/AciaByteSourceEndpoint.h"
 #include "Devices/AciaEndpoints.h"
 #include "Devices/Printer/PrinterByteRing.h"
+#include "Devices/Serial/AciaComPortEndpoint.h"
+#include "Devices/Serial/AciaModemEndpoint.h"
+#include "Devices/Serial/AciaTcpEndpoint.h"
+#include "Devices/Serial/SerialLinkReports.h"
 #include "Devices/SerialPortDevice.h"
 #include "Devices/SerialTrafficLog.h"
 #include "Machines/Apple2/Common/PrinterCard.h"
-#include "Seams/IByteStreamFactory.h"
+#include "Seams/IByteStream.h"
 #include "Shell/MachineBuilder.h"
 #include "Shell/MachineConnectors.h"
 #include "Shell/MachineRefs.h"
@@ -24,10 +29,11 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-MachineConnectors::MachineConnectors (MachineRefs & refs, PrinterByteRing & printerRing, const MachineConfig & config) :
+MachineConnectors::MachineConnectors (MachineRefs & refs, PrinterByteRing & printerRing, const MachineConfig & config, SerialLinkReports & reports) :
     m_refs        (refs),
     m_printerRing (printerRing),
-    m_config      (config)
+    m_config      (config),
+    m_reports     (reports)
 {
 }
 
@@ -55,10 +61,22 @@ MachineConnectors::~MachineConnectors() = default;
 
 void MachineConnectors::SetSerialPort (int port, Acia6551 * acia, bool onCard)
 {
+    SerialTrafficLog  * log = m_services.trafficLog;
+
+
+
     if (port >= 1 && port <= kPortCount)
     {
         m_serialPorts[(size_t) port]  = acia;
         m_serialOnCard[(size_t) port] = onCard;
+    }
+
+    if (acia != nullptr && log != nullptr && port >= 1 && port <= kPortCount)
+    {
+        acia->SetTrafficLog ([log, port] (bool fromGuest, Byte value, uint64_t cycle)
+        {
+            log->Append (port, fromGuest, value, cycle);
+        });
     }
 }
 
@@ -70,29 +88,24 @@ void MachineConnectors::SetSerialPort (int port, Acia6551 * acia, bool onCard)
 //
 //  MachineConnectors::ConnectSerialPort
 //
-//  The port's old device is taken off before the new one is opened, so after
-//  a device that fails to open, the port has nothing plugged in. An empty
-//  device is nothing; the loopback plug and the two file attachments go on
-//  any port.
+//  The port's old device is taken off before the new one is attached, so
+//  after a device that fails, the port has nothing plugged in. An empty
+//  device is nothing.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT MachineConnectors::ConnectSerialPort (int port, const std::string & device, IByteStreamFactory * factory, SerialTrafficLog * log,
-                                        const std::string & path)
+HRESULT MachineConnectors::ConnectSerialPort (int port, const std::string & device, const std::string & path)
 {
     HRESULT           hr     = S_OK;
     bool              known  = port >= 1 && port <= kPortCount;
     Acia6551        * acia   = known ? m_serialPorts[(size_t) port] : nullptr;
-    bool              onCard = known && m_serialOnCard[(size_t) port];
-    bool              cardly = device == kpszSerialLoopback || device == kpszSerialFileOut || device == kpszSerialFileIn;
+    bool              isFile = device == kpszSerialFileOut || device == kpszSerialFileIn;
     SerialPortDevice  parsed;
 
 
 
     CBRAEx (known, E_INVALIDARG);
     CBREx (acia != nullptr, HRESULT_FROM_WIN32 (ERROR_DEV_NOT_EXIST));
-
-    (void) onCard;
 
     InstallSerialEndpoint (port, nullptr, nullptr);
 
@@ -101,7 +114,9 @@ HRESULT MachineConnectors::ConnectSerialPort (int port, const std::string & devi
         m_runningRegistry->Withdraw (GetCurrentProcessId(), port);
     }
 
-    if (cardly)
+    m_reports.Post (GetPortTitle (port), std::string());
+
+    if (isFile)
     {
         hr = AttachCardEndpoint (port, device, path);
         CHR (hr);
@@ -112,17 +127,26 @@ HRESULT MachineConnectors::ConnectSerialPort (int port, const std::string & devi
         CHR (hr);
     }
 
-    BAIL_OUT_IF (cardly || parsed.kind == SerialPortDevice::Kind::Loopback, S_OK);
+    switch (isFile ? SerialPortDevice::Kind::None : parsed.kind)
+    {
+        case SerialPortDevice::Kind::Loopback:
+            hr = AttachCardEndpoint (port, kpszSerialLoopback, path);
+            CHR (hr);
+            break;
 
-    if (parsed.kind == SerialPortDevice::Kind::Printer)
-    {
-        hr = AttachSerialPrinter (port);
-        CHR (hr);
-    }
-    else
-    {
-        hr = OpenSerialStream (port, parsed, factory, log);
-        CHR (hr);
+        case SerialPortDevice::Kind::Printer:
+            hr = AttachSerialPrinter (port);
+            CHR (hr);
+            break;
+
+        case SerialPortDevice::Kind::Tcp:
+        case SerialPortDevice::Kind::Modem:
+        case SerialPortDevice::Kind::Com:
+            AttachHostLink (port, parsed);
+            break;
+
+        default:
+            break;
     }
 
 Error:
@@ -202,21 +226,17 @@ std::string MachineConnectors::DescribeAttachmentFailure (const std::string & de
     {
         text = "The ImageWriter II is attached to another connector.";
     }
-    else if (device.starts_with ("tcp:"))
-    {
-        text = "Cannot listen on TCP port " + device.substr (4) + " for the serial connector.";
-    }
-    else if (device.starts_with ("com:"))
-    {
-        text = "Cannot open " + device.substr (4) + " for the serial connector.";
-    }
     else if (device == kpszSerialFileIn)
     {
         text = "Cannot read " + path + " for the serial connector.";
     }
-    else
+    else if (device == kpszSerialFileOut)
     {
         text = "Cannot open " + path + " for the serial connector.";
+    }
+    else
+    {
+        text = "Unknown serial attachment \"" + device + "\".";
     }
 
     return text;
@@ -369,55 +389,112 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MachineConnectors::OpenSerialStream
+//  MachineConnectors::AttachHostLink
+//
+//  TCP, the modem or a COM port. Each opens its connection when the chip
+//  attaches it and reports a problem in it to the machine's
+//  SerialLinkReports, so the port has its attachment whether or not the
+//  connection opens.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT MachineConnectors::OpenSerialStream (int port, const SerialPortDevice & device, IByteStreamFactory * factory, SerialTrafficLog * log)
+void MachineConnectors::AttachHostLink (int port, const SerialPortDevice & device)
 {
-    HRESULT                       hr     = S_OK;
-    std::unique_ptr<IByteStream>  stream;
-    AciaBridgeEndpoint          * bridge = nullptr;
+    Acia6551                        & acia  = *m_serialPorts[(size_t) port];
+    std::string                       title = GetPortTitle (port);
+    std::unique_ptr<IAciaEndpoint>    endpoint;
 
 
-
-    CBREx (factory != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
 
     if (device.kind == SerialPortDevice::Kind::Tcp)
     {
-        hr = factory->ListenTcp (device.tcpPort, LinkTransport::Emulated, stream);
+        endpoint = std::make_unique<AciaTcpEndpoint> (acia,
+                                                      m_services.network,
+                                                      m_reports,
+                                                      title,
+                                                      AciaTcpEndpoint::Settings { device.host,
+                                                                                  device.tcpPort,
+                                                                                  device.IsListening(),
+                                                                                  device.isTelnet });
+    }
+    else if (device.kind == SerialPortDevice::Kind::Modem)
+    {
+        endpoint = std::make_unique<AciaModemEndpoint> (acia,
+                                                        m_services.network,
+                                                        m_reports,
+                                                        title,
+                                                        AciaModemEndpoint::Settings { device.isTelnet, device.tcpPort });
     }
     else
     {
-        hr = factory->OpenComPort (device.comPort, ComSettings { device.baud }, stream);
+        endpoint = std::make_unique<AciaComPortEndpoint> (acia,
+                                                          m_services.serialPorts,
+                                                          m_reports,
+                                                          title,
+                                                          TextEncoding::WideToNarrow (device.comPort),
+                                                          device.baud);
     }
 
-    CHR (hr);
+    InstallSerialEndpoint (port, std::move (endpoint), nullptr);
 
-    hr = AttachSerialStream (port, std::shared_ptr<IByteStream> (std::move (stream)), &bridge);
-    CHR (hr);
-
-    m_serialTcpPorts[(size_t) port] = (device.kind == SerialPortDevice::Kind::Tcp) ? device.tcpPort : (uint16_t) 0;
+    if (device.IsListening())
+    {
+        m_serialTcpPorts[(size_t) port] = device.tcpPort;
+    }
 
     //  Casso Explorer finds the port by its file; one that cannot be written
     //  does not stop the port; the port is only unlisted.
-    if (m_runningRegistry != nullptr && device.kind == SerialPortDevice::Kind::Tcp)
+    if (m_runningRegistry != nullptr && device.IsListening())
     {
         HRESULT  published = m_runningRegistry->Publish (GetCurrentProcessId(), port, m_config.name, device.tcpPort, m_serialOnCard[(size_t) port]);
 
         IGNORE_RETURN_VALUE (published, S_OK);
     }
+}
 
-    if (log != nullptr)
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConnectors::GetPortTitle
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string MachineConnectors::GetPortTitle (int port) const
+{
+    bool  onCard = port >= 1 && port <= kPortCount && m_serialOnCard[(size_t) port];
+
+
+
+    return onCard ? std::format ("Super Serial Card, slot {}", port) : std::format ("Serial port {}", port);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConnectors::DropPublishedConnections
+//
+//  A port listening for Casso Explorer drops its connection; Casso Explorer
+//  connects again on its own.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineConnectors::DropPublishedConnections()
+{
+    for (int port = 1; port <= kPortCount; port++)
     {
-        bridge->SetByteLog ([log, port] (bool fromGuest, Byte value, uint64_t cycle)
-        {
-            log->Append (port, fromGuest, value, cycle);
-        });
-    }
+        Acia6551  * acia = m_serialPorts[(size_t) port];
 
-Error:
-    return hr;
+        if (acia != nullptr && m_serialTcpPorts[(size_t) port] != 0)
+        {
+            acia->DropConnection();
+        }
+    }
 }
 
 
@@ -534,6 +611,7 @@ void MachineConnectors::DetachSerialPorts()
     m_serialBridges   = {};
     m_serialEndpoints = {};
     m_serialOnCard    = {};
+    m_serialTcpPorts  = {};
     m_printerPort     = 0;
     m_printerEndpoint = nullptr;
     m_parallelCards   = {};

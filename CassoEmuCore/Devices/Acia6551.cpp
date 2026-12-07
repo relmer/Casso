@@ -787,7 +787,8 @@ void Acia6551::NoteLines()
 //
 //  Acia6551::EmitComm
 //
-//  A received byte's receive errors go in the entry's reg.
+//  A received byte's receive errors go in the entry's reg. A byte sent or
+//  received also goes to the traffic log.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -797,9 +798,16 @@ void Acia6551::EmitComm (
     Byte                     errors,
     std::span<const Byte>    bytes)
 {
-    IoEvent  event = IoEvent();
+    IoEvent  event    = IoEvent();
+    bool     isSent   = kind == IoEventKind::SerialSent;
+    bool     isLogged = (isSent && !m_isOutputMuted) || kind == IoEventKind::SerialReceived;
 
 
+
+    if (isLogged && m_trafficLog)
+    {
+        m_trafficLog (isSent, value, m_elapsedCycles);
+    }
 
     if (m_commSink == nullptr)
     {

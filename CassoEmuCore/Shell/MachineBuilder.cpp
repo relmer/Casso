@@ -12,11 +12,7 @@
 #include "Core/PathResolver.h"
 #include "Core/Prng.h"
 #include "Devices/Acia6551.h"
-#include "Devices/AciaByteSourceEndpoint.h"
 #include "Devices/AciaEndpoints.h"
-#include "Devices/Serial/AciaComPortEndpoint.h"
-#include "Devices/Serial/AciaModemEndpoint.h"
-#include "Devices/Serial/AciaTcpEndpoint.h"
 #include "Devices/SerialPortDevice.h"
 #include "Devices/SerialTrafficLog.h"
 #include "Seams/IByteStreamFactory.h"
@@ -119,6 +115,9 @@ HRESULT MachineBuilder::Build (const MachineConfig & config)
 
     //  The serial attachments report again as they are made.
     m_host.GetSerialLinkReports().Clear();
+    m_host.GetConnectors().SetHostServices (MachineConnectors::HostServices { m_services.hostNetwork,
+                                                                              m_services.hostSerialPorts,
+                                                                              (m_services.serialLog != nullptr) ? m_services.serialLog->get() : nullptr });
 
     hr = CreateMemoryDevices (config);
     CHR (hr);
@@ -1997,49 +1996,36 @@ Error:
 //
 //  MachineBuilder::AttachSerialDevices
 //
-//  Connects each port to the device on it. A device the connectors open goes
-//  through MachineConnectors::ConnectSerialPort. One that cannot be read or
-//  opened -- a COM port open in another program, a TCP port already in use --
-//  is not attached, so the machine starts with the port empty; the device is
-//  opened again at the next build or when the setting is applied. A COM port,
-//  TCP or modem attachment goes through AttachSerialPort, and a problem is
-//  posted to the serial link reports.
+//  Connects each port to the device on it through
+//  MachineConnectors::ConnectSerialPort. A device that cannot be attached,
+//  a file that cannot be opened or a printer on another connector, leaves
+//  the port empty, and the problem is posted to the serial link reports.
+//  TCP, the modem and a COM port report their own problems as they occur.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineBuilder::AttachSerialDevices (const MachineConfig & config)
 {
     static constexpr const char    * kpszPortNames[] = { kpszSerialPort1Name, kpszSerialPort2Name };
-    SerialTrafficLog               * log             = (m_services.serialLog != nullptr) ? m_services.serialLog->get() : nullptr;
     const std::vector<Acia6551 *>  & chips           = m_host.GetRefs().serialChips;
 
 
 
     for (int number = 1; number <= (int) std::size (kpszPortNames) && number <= (int) chips.size(); number++)
     {
-        PortConfig   port;
-        std::string  title = std::format ("Serial port {}", number);
-        std::string  problem;
-        HRESULT      hr    = S_OK;
+        PortConfig  port;
+        HRESULT     hr   = S_OK;
 
         for (const PortConfig & each : config.ports)
         {
             port = (each.name == kpszPortNames[number - 1]) ? each : port;
         }
 
-        if (PortConfig::IsConnectorDevice (port.device))
-        {
-            hr = m_host.GetConnectors().ConnectSerialPort (number, port.device, m_services.streamFactory, log);
-            IGNORE_RETURN_VALUE (hr, S_OK);
-        }
-        else
-        {
-            AttachSerialPort (port, *chips[(size_t) number - 1], title, problem);
-        }
+        hr = m_host.GetConnectors().ConnectSerialPort (number, port.device, port.path);
 
-        if (!problem.empty())
+        if (FAILED (hr))
         {
-            m_host.GetSerialLinkReports().Post (title, problem);
+            m_host.GetSerialLinkReports().Post (std::format ("Serial port {}", number), MachineConnectors::DescribeAttachmentFailure (port.device, port.path));
         }
     }
 }
@@ -2373,19 +2359,15 @@ void MachineBuilder::AddExpansionRomCard (int slot, IExpansionRomCard & card, Sl
 //  AttachSerialEndpoint
 //
 //  Plugs the attachment the slot's first port specifies into the card's
-//  serial connector. A device the connectors open goes through
-//  MachineConnectors::ConnectSerialPort; a COM port, TCP or modem
-//  attachment goes through AttachSerialPort. A problem is stored on the
-//  card for the shell to report.
+//  serial connector through MachineConnectors::ConnectSerialPort. A device
+//  that cannot be attached is stored on the card for the shell to report.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineBuilder::AttachSerialEndpoint (const SlotConfig & slot, SuperSerialCard & card)
 {
-    HRESULT     hr      = S_OK;
+    HRESULT     hr   = S_OK;
     PortConfig  port;
-    string      problem;
-    string      title   = std::format ("Super Serial Card, slot {}", slot.slot);
 
 
 
@@ -2394,166 +2376,12 @@ void MachineBuilder::AttachSerialEndpoint (const SlotConfig & slot, SuperSerialC
         port = slot.ports.front();
     }
 
-    if (PortConfig::IsConnectorDevice (port.device))
+    hr = m_host.GetConnectors().ConnectSerialPort (slot.slot, port.device, port.path);
+
+    if (FAILED (hr))
     {
-        hr = m_host.GetConnectors().ConnectSerialPort (slot.slot, port.device, m_services.streamFactory,
-                                                       (m_services.serialLog != nullptr) ? m_services.serialLog->get() : nullptr, port.path);
-
-        if (FAILED (hr))
-        {
-            problem = MachineConnectors::DescribeAttachmentFailure (port.device, port.path);
-        }
+        card.SetAttachmentProblem (MachineConnectors::DescribeAttachmentFailure (port.device, port.path));
     }
-    else
-    {
-        AttachSerialPort (port, card.GetAcia(), title, problem);
-    }
-
-    if (!problem.empty())
-    {
-        card.SetAttachmentProblem (problem);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  AttachSerialPort
-//
-//  Plugs the attachment a port specifies into a 6551: nothing, a loopback
-//  plug, a file that receives what the chip sends, a file whose bytes are
-//  sent into the chip, a COM port, TCP or a modem. An empty device is
-//  nothing, as a //c ships. An attachment that cannot be made leaves the
-//  connector empty and its problem in outProblem.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineBuilder::AttachSerialPort (
-    const PortConfig  & port,
-    Acia6551          & acia,
-    const string      & portTitle,
-    string            & outProblem)
-{
-    HRESULT                          hr       = S_OK;
-    std::unique_ptr<IAciaEndpoint>   endpoint;
-    bool                             isFileIn = port.device == kpszSerialFileIn;
-
-
-
-    if (!port.device.empty())
-    {
-        endpoint = CreateSerialAttachment (port, acia, portTitle, outProblem);
-    }
-
-    BAIL_OUT_IF (endpoint == nullptr, S_OK);
-
-    acia.SetEndpoint (endpoint.get());
-
-    if (isFileIn)
-    {
-        static_cast<AciaByteSourceEndpoint *> (endpoint.get())->Start();
-    }
-
-    m_host.GetOwnedAciaEndpoints().push_back (std::move (endpoint));
-
-Error:
-    return;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  CreateSerialAttachment
-//
-//  The attachment for a port's device, or null with the problem in
-//  outProblem.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::unique_ptr<IAciaEndpoint> MachineBuilder::CreateSerialAttachment (
-    const PortConfig  & port,
-    Acia6551          & acia,
-    const string      & portTitle,
-    string            & outProblem)
-{
-    HRESULT                                   hr       = S_OK;
-    std::unique_ptr<IAciaEndpoint>            endpoint;
-    std::unique_ptr<AciaFileEndpoint>         fileOut;
-    vector<Byte>                              bytes;
-
-
-
-    if (port.device == kpszSerialLoopback)
-    {
-        endpoint = std::make_unique<AciaLoopbackEndpoint> (&acia);
-    }
-    else if (port.device == kpszSerialFileOut)
-    {
-        fileOut = std::make_unique<AciaFileEndpoint>();
-        hr      = fileOut->Open (port.path);
-
-        if (SUCCEEDED (hr))
-        {
-            endpoint = std::move (fileOut);
-        }
-        else
-        {
-            outProblem = "Cannot open " + port.path + " for the serial connector.";
-        }
-    }
-    else if (port.device == kpszSerialFileIn)
-    {
-        hr = ReadRomFileBytes (port.path, bytes);
-
-        if (SUCCEEDED (hr))
-        {
-            endpoint = std::make_unique<AciaByteSourceEndpoint> (&acia, move (bytes));
-        }
-        else
-        {
-            outProblem = "Cannot read " + port.path + " for the serial connector.";
-        }
-    }
-    else if (port.device == kpszSerialTcp)
-    {
-        endpoint = std::make_unique<AciaTcpEndpoint> (acia,
-                                                      m_services.hostNetwork,
-                                                      m_host.GetSerialLinkReports(),
-                                                      portTitle,
-                                                      AciaTcpEndpoint::Settings { port.serial.host,
-                                                                                  port.serial.tcpPort,
-                                                                                  port.serial.listen,
-                                                                                  port.serial.IsTelnetOn (false) });
-    }
-    else if (port.device == kpszSerialComPort)
-    {
-        endpoint = std::make_unique<AciaComPortEndpoint> (acia,
-                                                          m_services.hostSerialPorts,
-                                                          m_host.GetSerialLinkReports(),
-                                                          portTitle,
-                                                          port.serial.comPort);
-    }
-    else if (port.device == kpszSerialModem)
-    {
-        endpoint = std::make_unique<AciaModemEndpoint> (acia,
-                                                        m_services.hostNetwork,
-                                                        m_host.GetSerialLinkReports(),
-                                                        portTitle,
-                                                        AciaModemEndpoint::Settings { port.serial.IsTelnetOn (true),
-                                                                                      port.serial.modemListenPort });
-    }
-    else
-    {
-        outProblem = "Unknown serial attachment \"" + port.device + "\".";
-    }
-
-    return endpoint;
 }
 
 

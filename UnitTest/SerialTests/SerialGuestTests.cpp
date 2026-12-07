@@ -83,9 +83,7 @@ namespace SerialGuestTestNs
 
 
 
-            port.device         = kpszSerialTcp;
-            port.serial.listen  = true;
-            port.serial.tcpPort = kListenPort;
+            port.device = std::format ("tcp:{}", kListenPort);
 
             return port;
         }
@@ -165,7 +163,7 @@ namespace SerialGuestTestNs
             FakeHostNetwork                   network;
             TestMachine                       machine ("Apple2e", TestMachine::Slots::AsShipped, [&network] (MachineConfig & config, MachineBuildServices & services)
             {
-                AttachToCard (config, PortConfig { std::string(), kpszSerialModem });
+                AttachToCard (config, PortConfig { std::string(), "modem" });
                 services.hostNetwork = &network;
             });
             std::shared_ptr<FakeSocketState>  server;

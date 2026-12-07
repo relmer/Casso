@@ -65,14 +65,38 @@ public:
     }
 
 
-    //  A connector set outside the list, such as another TCP port, is listed
-    //  in words, not by its device name, and selected.
-    TEST_METHOD (AConnectorOutsideTheList_IsListedInWords)
+    //  The connector offers TCP port 6500 plus the slot for CassoLink, and
+    //  a staged device of that port selects it.
+    TEST_METHOD (TheConnectorOffersATcpPortForItsSlot)
     {
+        constexpr int                     kCassoLinkChoice = 5;                                   // after None, Loopback, the files and the COM port
         SettingsPanelState                state;
-        std::unique_ptr<SerialCardPage>   owned   = std::make_unique<SerialCardPage>();     // on the heap: the page is too big for a test's stack
-        SerialCardPage                  & page    = *owned;
-        JsonValue                         shipped = ParseOrFail (kShipped);
+        std::unique_ptr<SerialCardPage>   owned            = std::make_unique<SerialCardPage>();  // on the heap: the page is too big for a test's stack
+        SerialCardPage                  & page             = *owned;
+        JsonValue                         shipped          = ParseOrFail (kShipped);
+
+
+
+        AssertSucceeded (state.LoadFromMachine ("X", shipped, shipped));
+        AssertSucceeded (state.SetSerialCardAttachment ("tcp:6502", ""));
+
+        page.SetState (&state);
+        page.Rebuild();
+
+        Assert::AreEqual (std::string ("tcp:6502"), page.GetAttachment().GetDevices()[kCassoLinkChoice]);
+        Assert::AreEqual (std::wstring (L"TCP port 6502 on this PC"), page.GetAttachDropdown().GetItems()[kCassoLinkChoice]);
+        Assert::AreEqual (kCassoLinkChoice, page.GetAttachDropdown().GetSelectedIndex(), L"the staged port is selected");
+    }
+
+
+    //  Another TCP port is a TCP connection, with the port in its box.
+    TEST_METHOD (AnotherTcpPortIsATcpConnection)
+    {
+        constexpr int                     kTcpChoice = 6;
+        SettingsPanelState                state;
+        std::unique_ptr<SerialCardPage>   owned      = std::make_unique<SerialCardPage>();    // on the heap: the page is too big for a test's stack
+        SerialCardPage                  & page       = *owned;
+        JsonValue                         shipped    = ParseOrFail (kShipped);
 
 
 
@@ -82,9 +106,8 @@ public:
         page.SetState (&state);
         page.Rebuild();
 
-        Assert::AreEqual (std::string ("tcp:6600"), page.GetAttachment().GetDevices().back());
-        Assert::AreEqual (std::wstring (L"TCP port 6600 on this PC"), page.GetAttachDropdown().GetItems().back());
-        Assert::AreEqual ((int) page.GetAttachDropdown().GetItems().size() - 1, page.GetAttachDropdown().GetSelectedIndex());
+        Assert::AreEqual (kTcpChoice, page.GetAttachDropdown().GetSelectedIndex());
+        Assert::AreEqual (std::wstring (L"6600"), page.GetAttachment().GetPortInput().GetText());
     }
 
 

@@ -1,7 +1,6 @@
 #include "Pch.h"
 
 #include "Ui/Settings/SerialAttachmentView.h"
-#include "Ui/Settings/HardwarePage.h"
 #include "Core/TextEncoding.h"
 #include "Seams/IHostSerialPort.h"
 
@@ -9,11 +8,10 @@
 
 
 
-static constexpr float  s_kNoteFontDp  = 12.0f;
-static constexpr int    s_kPortWidthDp = 90;
-
-static constexpr const char *     s_kDevices[] = { "", kpszSerialLoopback, kpszSerialFileOut, kpszSerialFileIn, kpszSerialComPort, kpszSerialTcp, kpszSerialModem };
-static constexpr const wchar_t *  s_kLabels[]  = { L"None", L"Loopback plug", L"Write output to file", L"Read input from file", L"COM port", L"TCP connection", L"Modem" };
+static constexpr float     s_kNoteFontDp      = 12.0f;
+static constexpr int       s_kPortWidthDp     = 90;
+static constexpr uint16_t  s_kDefaultTcpPort  = 1977;
+static constexpr DWORD     s_kBaudRates[]     = { 0, 300, 600, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200 };
 
 
 
@@ -23,9 +21,8 @@ static constexpr const wchar_t *  s_kLabels[]  = { L"None", L"Loopback plug", L"
 //
 //  SerialAttachmentView::SerialAttachmentView
 //
-//  None, an empty device, is first in the list, then the loopback plug. A
-//  device set outside this list, such as the ImageWriter II from the
-//  Printing tab, is added at the end while it is staged.
+//  TCP listens on port 1977 until another port or a host is set, and the
+//  modem uses Telnet until it is turned off.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -35,27 +32,33 @@ SerialAttachmentView::SerialAttachmentView (
     : m_kind  (kind),
       m_label (std::move (label))
 {
-    m_devices.assign     (std::begin (s_kDevices), std::end (s_kDevices));
-    m_attach.SetItems    ({ std::begin (s_kLabels), std::end (s_kLabels) });
-    m_attach.SetSelected (0);
-    m_connect.SetItems   ({ L"Connect to a host", L"Listen for a connection" });
+    m_tcp.kind       = SerialPortDevice::Kind::Tcp;
+    m_tcp.tcpPort    = s_kDefaultTcpPort;
+    m_modem.kind     = SerialPortDevice::Kind::Modem;
+    m_modem.isTelnet = SerialPortDevice::IsTelnetDefault (SerialPortDevice::Kind::Modem);
+    m_com.kind       = SerialPortDevice::Kind::Com;
+
+    m_connect.SetItems ({ L"Connect to a host", L"Listen for a connection" });
 
     m_note.SetTextRole    (DxuiTextRole::Muted);
     m_note.SetFontSizeDip (s_kNoteFontDp);
     m_error.SetSeverity   (DxuiInfoBar::Severity::Warning);
-    m_error.SetText       (L"Invalid port number\nA port number is from 1 to 65535.");
     m_error.SetVisible    (false);
     m_listenPort.SetPlaceholder (L"None");
 
     m_attach.SetSelect      ([this] (int picked) { OnAttachPicked (picked); });
     m_comPort.SetSelect     ([this] (int picked) { OnComPortPicked (picked); });
     m_comPort.SetOnOpen     ([this] () { RefreshComPorts(); });
+    m_baud.SetSelect        ([this] (int picked) { OnBaudPicked (picked); });
     m_connect.SetSelect     ([this] (int picked) { OnConnectPicked (picked); });
     m_host.SetOnChange      ([this] (const std::wstring & text) { OnHostChanged (text); });
     m_port.SetOnChange      ([this] (const std::wstring & text) { OnPortChanged (text); });
     m_listenPort.SetOnChange ([this] (const std::wstring & text) { OnListenChanged (text); });
     m_telnet.SetOnChange    ([this] (bool isOn) { OnTelnetChanged (isOn); });
     m_browse.SetOnClick     ([this] () { OnBrowse(); });
+
+    BuildItems();
+    SyncControls();
 }
 
 
@@ -78,6 +81,8 @@ void SerialAttachmentView::AdoptInto (DxuiPanel & panel)
     panel.Adopt (m_browse);
     panel.Adopt (m_comPortLabel);
     panel.Adopt (m_comPort);
+    panel.Adopt (m_baudLabel);
+    panel.Adopt (m_baud);
     panel.Adopt (m_connectLabel);
     panel.Adopt (m_connect);
     panel.Adopt (m_hostLabel);
@@ -104,6 +109,7 @@ void SerialAttachmentView::SetPopupHost (DxuiHwndSource * host)
 {
     m_attach.SetPopupHost  (host);
     m_comPort.SetPopupHost (host);
+    m_baud.SetPopupHost    (host);
     m_connect.SetPopupHost (host);
 }
 
@@ -134,7 +140,9 @@ void SerialAttachmentView::SetTextRenderer (IDxuiTextRenderer * renderer)
 //
 //  SerialAttachmentView::SetChoice
 //
-//  Sets the controls to a staged choice; nothing is reported.
+//  Sets the controls to a staged choice; nothing is reported. A TCP, modem
+//  or COM port device sets the options of its attachment. Picking another
+//  attachment doesn't change them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -142,8 +150,303 @@ void SerialAttachmentView::SetChoice (const SerialAttachmentChoice & choice)
 {
     m_choice = choice;
 
+    ReadOptions (choice.device);
+    BuildItems();
     SyncControls();
-    ShowError (false);
+    ShowError (Error::None);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialAttachmentView::SetCassoLinkPort
+//
+//  The TCP port on this PC offered for CassoLink, or 0 for none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SerialAttachmentView::SetCassoLinkPort (uint16_t port)
+{
+    if (port == m_cassoLinkPort)
+    {
+        return;
+    }
+
+    m_cassoLinkPort = port;
+    m_selected      = -1;
+
+    BuildItems();
+    SyncControls();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialAttachmentView::ReadOptions
+//
+//  Sets the options of the attachment a TCP, modem or COM port device is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SerialAttachmentView::ReadOptions (const std::string & device)
+{
+    SerialPortDevice  parsed;
+    HRESULT           hr = SerialPortDevice::Parse (device, parsed);
+
+
+
+    if (FAILED (hr))
+    {
+        return;
+    }
+
+    switch (parsed.kind)
+    {
+        case SerialPortDevice::Kind::Tcp:
+            m_tcp          = parsed;
+            m_isTcpConnect = !parsed.IsListening();
+
+            if (m_isTcpConnect)
+            {
+                m_tcpHost = parsed.host;
+            }
+
+            break;
+
+        case SerialPortDevice::Kind::Modem:
+            m_modem = parsed;
+            break;
+
+        case SerialPortDevice::Kind::Com:
+            m_com = parsed;
+            break;
+
+        default:
+            break;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialAttachmentView::BuildItems
+//
+//  None, an empty device, is first, then the loopback plug, the files, the
+//  COM port, the CassoLink port, TCP and the modem. A device set outside
+//  this list, such as the ImageWriter II from the Printing page, is added at
+//  the end.
+//
+//  The item selected stays selected while it matches the device (see
+//  FindItem), so TCP set to the CassoLink port stays TCP. A device set
+//  outside the list is added at the end again, at the same index.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SerialAttachmentView::BuildItems()
+{
+    std::vector<std::wstring>  labels;
+    SerialPortDevice           offer;
+
+
+
+    m_items.clear();
+    m_items.push_back ({ L"None",                 "" });
+    m_items.push_back ({ L"Loopback plug",        kpszSerialLoopback });
+    m_items.push_back ({ L"Write output to file", kpszSerialFileOut });
+    m_items.push_back ({ L"Read input from file", kpszSerialFileIn });
+    m_items.push_back ({ L"COM port",             {}, SerialPortDevice::Kind::Com, false });
+
+    if (m_cassoLinkPort != 0)
+    {
+        offer.kind    = SerialPortDevice::Kind::Tcp;
+        offer.tcpPort = m_cassoLinkPort;
+        m_items.push_back ({ std::format (L"TCP port {} on this PC", m_cassoLinkPort), SerialPortDevice::Format (offer) });
+    }
+
+    m_items.push_back ({ L"TCP connection", {}, SerialPortDevice::Kind::Tcp,   false });
+    m_items.push_back ({ L"Modem",          {}, SerialPortDevice::Kind::Modem, false });
+
+    m_selected = FindItem (m_choice.device);
+
+    if (m_selected < 0)
+    {
+        m_items.push_back ({ DescribeDevice (m_choice.device), m_choice.device });
+        m_selected = (int) m_items.size() - 1;
+    }
+
+    for (const Item & item : m_items)
+    {
+        labels.push_back (item.label);
+    }
+
+    m_attach.SetItems    (labels);
+    m_attach.SetSelected (m_selected);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialAttachmentView::FindItem
+//
+//  The item for a device: the one selected when it matches, else the item
+//  with the exact device, else the attachment the device is; -1 for none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int SerialAttachmentView::FindItem (const std::string & device) const
+{
+    SerialPortDevice  parsed;
+    HRESULT           hrParse  = SerialPortDevice::Parse (device, parsed);
+    bool              isParsed = SUCCEEDED (hrParse);
+    auto              matches  = [&] (const Item & item)
+    {
+        return item.isExact ? item.device == device : (isParsed && parsed.kind == item.kind);
+    };
+    int               found    = -1;
+    int               i        = 0;
+
+
+
+    if (m_selected >= 0 && m_selected < (int) m_items.size() && matches (m_items[(size_t) m_selected]))
+    {
+        return m_selected;
+    }
+
+    for (i = 0; i < (int) m_items.size() && found < 0; i++)
+    {
+        found = (m_items[(size_t) i].isExact && m_items[(size_t) i].device == device) ? i : -1;
+    }
+
+    for (i = 0; i < (int) m_items.size() && found < 0; i++)
+    {
+        found = (!m_items[(size_t) i].isExact && matches (m_items[(size_t) i])) ? i : -1;
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialAttachmentView::IsSelected
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SerialAttachmentView::IsSelected (const char * device) const
+{
+    bool  isValid = m_selected >= 0 && m_selected < (int) m_items.size();
+
+
+
+    return isValid && m_items[(size_t) m_selected].isExact && m_items[(size_t) m_selected].device == device;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialAttachmentView::IsSelectedKind
+//
+//  Whether the item selected is TCP, the modem or the COM port.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SerialAttachmentView::IsSelectedKind (SerialPortDevice::Kind kind) const
+{
+    bool  isValid = m_selected >= 0 && m_selected < (int) m_items.size();
+
+
+
+    return isValid && !m_items[(size_t) m_selected].isExact && m_items[(size_t) m_selected].kind == kind;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialAttachmentView::GetItemDevice
+//
+//  The device string an item stages.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string SerialAttachmentView::GetItemDevice (int item) const
+{
+    SerialPortDevice  tcp    = m_tcp;
+    std::string       device;
+
+
+
+    if (item < 0 || item >= (int) m_items.size())
+    {
+        return device;
+    }
+
+    switch (m_items[(size_t) item].isExact ? SerialPortDevice::Kind::None : m_items[(size_t) item].kind)
+    {
+        case SerialPortDevice::Kind::Tcp:
+            tcp.host = m_isTcpConnect ? m_tcpHost : std::string();
+            device   = SerialPortDevice::Format (tcp);
+            break;
+
+        case SerialPortDevice::Kind::Modem:
+            device = SerialPortDevice::Format (m_modem);
+            break;
+
+        case SerialPortDevice::Kind::Com:
+            device = SerialPortDevice::Format (m_com);
+            break;
+
+        default:
+            device = m_items[(size_t) item].device;
+            break;
+    }
+
+    return device;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialAttachmentView::GetDevices
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::string> SerialAttachmentView::GetDevices() const
+{
+    std::vector<std::string>  devices;
+    int                       i       = 0;
+
+
+
+    for (i = 0; i < (int) m_items.size(); i++)
+    {
+        devices.push_back (GetItemDevice (i));
+    }
+
+    return devices;
 }
 
 
@@ -154,47 +457,41 @@ void SerialAttachmentView::SetChoice (const SerialAttachmentChoice & choice)
 //
 //  SerialAttachmentView::SyncControls
 //
-//  Every control to the choice.
+//  Every control to the item selected and the options.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SerialAttachmentView::SyncControls()
 {
-    std::vector<std::string>   devices (std::begin (s_kDevices), std::end (s_kDevices));
-    std::vector<std::wstring>  labels  (std::begin (s_kLabels),  std::end (s_kLabels));
-    int                        selected = 0;
-    int                        i        = 0;
+    std::vector<std::wstring>  rateLabels;
+    int                        rateSelected = -1;
+    size_t                     i            = 0;
 
 
 
-    if (std::find (devices.begin(), devices.end(), m_choice.device) == devices.end())
-    {
-        devices.push_back (m_choice.device);
-        labels.push_back  (HardwarePage::DescribeSerialDevice (m_choice.device));
-    }
-
-    if (devices != m_devices)
-    {
-        m_devices = devices;
-        m_attach.SetItems (labels);
-    }
-
-    for (i = 0; i < (int) m_devices.size(); i++)
-    {
-        if (m_choice.device == m_devices[(size_t) i])
-        {
-            selected = i;
-            break;
-        }
-    }
-
-    m_attach.SetSelected  (selected);
-    m_connect.SetSelected (m_choice.options.listen ? kListenChoice : kConnectChoice);
-    m_host.SetText        (TextEncoding::NarrowToWide (m_choice.options.host));
-    m_port.SetText        (std::format (L"{}", m_choice.options.tcpPort));
-    m_listenPort.SetText  ((m_choice.options.modemListenPort == 0) ? std::wstring() : std::format (L"{}", m_choice.options.modemListenPort));
-    m_telnet.SetChecked   (m_choice.options.IsTelnetOn (IsDevice (kpszSerialModem)));
+    m_attach.SetSelected  (m_selected);
+    m_connect.SetSelected (m_isTcpConnect ? kConnectChoice : kListenChoice);
+    m_host.SetText        (TextEncoding::NarrowToWide (m_tcpHost));
+    m_port.SetText        (std::format (L"{}", m_tcp.tcpPort));
+    m_listenPort.SetText  ((m_modem.tcpPort == 0) ? std::wstring() : std::format (L"{}", m_modem.tcpPort));
+    m_telnet.SetChecked   (IsSelectedKind (SerialPortDevice::Kind::Modem) ? m_modem.isTelnet : m_tcp.isTelnet);
     m_pathValue.SetText   (m_choice.path.empty() ? std::wstring (L"(none chosen)") : TextEncoding::NarrowToWide (m_choice.path));
+
+    m_baudRates.assign (std::begin (s_kBaudRates), std::end (s_kBaudRates));
+
+    if (std::find (m_baudRates.begin(), m_baudRates.end(), m_com.baud) == m_baudRates.end())
+    {
+        m_baudRates.push_back (m_com.baud);
+    }
+
+    for (i = 0; i < m_baudRates.size(); i++)
+    {
+        rateLabels.push_back ((m_baudRates[i] == 0) ? std::wstring (L"Set by the program") : std::format (L"{}", m_baudRates[i]));
+        rateSelected = (m_baudRates[i] == m_com.baud) ? (int) i : rateSelected;
+    }
+
+    m_baud.SetItems    (rateLabels);
+    m_baud.SetSelected (rateSelected);
 
     RefreshComPorts();
 }
@@ -215,6 +512,7 @@ void SerialAttachmentView::SyncControls()
 void SerialAttachmentView::RefreshComPorts()
 {
     HRESULT                    hr       = S_OK;
+    std::string                staged   = TextEncoding::WideToNarrow (m_com.comPort);
     std::vector<std::wstring>  items;
     int                        selected = -1;
     size_t                     i        = 0;
@@ -230,17 +528,17 @@ void SerialAttachmentView::RefreshComPorts()
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
-    isListed = std::find (m_comPortNames.begin(), m_comPortNames.end(), m_choice.options.comPort) != m_comPortNames.end();
+    isListed = std::find (m_comPortNames.begin(), m_comPortNames.end(), staged) != m_comPortNames.end();
 
-    if (!isListed && !m_choice.options.comPort.empty())
+    if (!isListed && !staged.empty())
     {
-        m_comPortNames.push_back (m_choice.options.comPort);
+        m_comPortNames.push_back (staged);
     }
 
     for (i = 0; i < m_comPortNames.size(); i++)
     {
-        items.push_back (TextEncoding::NarrowToWide (m_comPortNames[i]) + ((!isListed && m_comPortNames[i] == m_choice.options.comPort) ? L" (not present)" : L""));
-        selected = (m_comPortNames[i] == m_choice.options.comPort) ? (int) i : selected;
+        items.push_back (TextEncoding::NarrowToWide (m_comPortNames[i]) + ((!isListed && m_comPortNames[i] == staged) ? L" (not present)" : L""));
+        selected = (m_comPortNames[i] == staged) ? (int) i : selected;
     }
 
     if (items.empty())
@@ -275,11 +573,11 @@ int SerialAttachmentView::Layout (
 {
     int   controlsX  = x + labelWidth;
     int   portWidth  = scaler.ToPx (s_kPortWidthDp);
-    bool  isFile     = IsDevice (kpszSerialFileOut) || IsDevice (kpszSerialFileIn);
-    bool  isComPort  = IsDevice (kpszSerialComPort);
-    bool  isTcp      = IsDevice (kpszSerialTcp);
-    bool  isModem    = IsDevice (kpszSerialModem);
-    bool  isConnect  = isTcp && !m_choice.options.listen;
+    bool  isFile     = IsSelected (kpszSerialFileOut) || IsSelected (kpszSerialFileIn);
+    bool  isComPort  = IsSelectedKind (SerialPortDevice::Kind::Com);
+    bool  isTcp      = IsSelectedKind (SerialPortDevice::Kind::Tcp);
+    bool  isModem    = IsSelectedKind (SerialPortDevice::Kind::Modem);
+    bool  isConnect  = isTcp && m_isTcpConnect;
     int   errorWidth = labelWidth + controlsWidth;
     int   noteWidth  = (metrics.noteWidth > 0) ? metrics.noteWidth : controlsWidth;
     auto  row        = [&] (DxuiLabel & label, const wchar_t * text, IDxuiControl * control, int width, bool isShown)
@@ -304,7 +602,7 @@ int SerialAttachmentView::Layout (
 
     row (m_attachLabel, m_label.c_str(), &m_attach, controlsWidth, true);
 
-    m_noteText = GetNote (m_choice.device);
+    m_noteText = GetItemNote (m_selected);
     m_note.SetVisible (!m_noteText.empty());
     m_note.SetText    (m_noteText);
     m_note.Layout     ({ controlsX, y, controlsX + noteWidth, y + metrics.noteHeight }, scaler);
@@ -326,6 +624,7 @@ int SerialAttachmentView::Layout (
     }
 
     row (m_comPortLabel,    L"COM port:",    &m_comPort,    controlsWidth, isComPort);
+    row (m_baudLabel,       L"Baud rate:",   &m_baud,       controlsWidth, isComPort);
     row (m_connectLabel,    L"Connection:",  &m_connect,    controlsWidth, isTcp);
     row (m_hostLabel,       L"Host:",        &m_host,       controlsWidth, isConnect);
     row (m_portLabel,       L"Port:",        &m_port,       portWidth,     isTcp);
@@ -369,33 +668,32 @@ int SerialAttachmentView::GetLargestHeightPx (
     const std::function<int (const std::wstring &)>  & noteHeightPx) const
 {
     constexpr int  kTcpConnectRows = 4;
-    constexpr int  kFileRows       = 2;
+    constexpr int  kTwoRows        = 2;
     int            row             = metrics.rowHeight + metrics.rowGap;
     int            largest         = 0;
+    int            i               = 0;
 
 
 
-    for (const std::string & device : m_devices)
+    for (i = 0; i < (int) m_items.size(); i++)
     {
-        std::wstring  note   = GetNote (device);
+        const Item &  item   = m_items[(size_t) i];
+        std::wstring  note   = GetItemNote (i);
         int           height = row;
+        bool          isFile = item.isExact && (item.device == kpszSerialFileOut || item.device == kpszSerialFileIn);
 
         if (!note.empty())
         {
             height += noteHeightPx (note) + metrics.sectionGap;
         }
 
-        if (device == kpszSerialTcp)
+        if (!item.isExact && item.kind == SerialPortDevice::Kind::Tcp)
         {
             height += kTcpConnectRows * row;
         }
-        else if (device == kpszSerialFileOut || device == kpszSerialFileIn || device == kpszSerialModem)
+        else if (isFile || !item.isExact)
         {
-            height += kFileRows * row;
-        }
-        else if (device == kpszSerialComPort)
-        {
-            height += row;
+            height += kTwoRows * row;
         }
 
         largest = std::max (largest, height);
@@ -416,7 +714,7 @@ int SerialAttachmentView::GetLargestHeightPx (
 
 std::vector<std::wstring> SerialAttachmentView::GetRowLabels() const
 {
-    return { m_label, L"File:", L"COM port:", L"Connection:", L"Host:", L"Port:", L"Listen port:" };
+    return { m_label, L"File:", L"COM port:", L"Baud rate:", L"Connection:", L"Host:", L"Port:", L"Listen port:" };
 }
 
 
@@ -425,20 +723,48 @@ std::vector<std::wstring> SerialAttachmentView::GetRowLabels() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SerialAttachmentView::GetNote
+//  SerialAttachmentView::GetItemNote
 //
 //  What each attachment does with the connector's lines.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring SerialAttachmentView::GetNote (const std::string & device) const
+std::wstring SerialAttachmentView::GetItemNote (int item) const
 {
     const wchar_t  * owner = (m_kind == Kind::Card) ? L"card" : L"port";
     std::wstring     note;
+    std::string      device;
 
 
 
-    if (device == kpszSerialLoopback)
+    if (item < 0 || item >= (int) m_items.size())
+    {
+        return note;
+    }
+
+    device = m_items[(size_t) item].device;
+
+    if (!m_items[(size_t) item].isExact)
+    {
+        switch (m_items[(size_t) item].kind)
+        {
+            case SerialPortDevice::Kind::Com:
+                note = std::format (L"The {}'s data, baud rate, format and handshake lines are wired to a PC serial port.", owner);
+                break;
+
+            case SerialPortDevice::Kind::Tcp:
+                note = L"Data passes over a TCP connection, made to a host or accepted on a port. DCD and DSR are on while it is open.";
+                break;
+
+            case SerialPortDevice::Kind::Modem:
+                note = L"A Hayes-compatible modem that dials over TCP: ATDT host:port. With a listen port, a call to it rings.";
+                break;
+
+            default:
+                break;
+        }
+    }
+    else if (device == kpszSerialLoopback)
     {
         note = std::format (L"TX is wired back to RX, RTS to CTS, and DTR to DSR and DCD, so what the {} sends comes back into it.", owner);
     }
@@ -450,18 +776,6 @@ std::wstring SerialAttachmentView::GetNote (const std::string & device) const
     {
         note = std::format (L"The file below is sent to the {} at its baud rate, once a program turns the {}'s receiver on.", owner, owner);
     }
-    else if (device == kpszSerialComPort)
-    {
-        note = std::format (L"The {}'s data, baud rate, format and handshake lines are wired to a PC serial port.", owner);
-    }
-    else if (device == kpszSerialTcp)
-    {
-        note = L"Data passes over a TCP connection, made to a host or accepted on a port. DCD and DSR are on while it is open.";
-    }
-    else if (device == kpszSerialModem)
-    {
-        note = L"A Hayes-compatible modem that dials over TCP: ATDT host:port. With a listen port, a call to it rings.";
-    }
     else if (device == kpszImageWriterDevice)
     {
         note = L"The emulated ImageWriter II, connected on the Printing tab.";
@@ -470,12 +784,26 @@ std::wstring SerialAttachmentView::GetNote (const std::string & device) const
     {
         note = std::format (L"A program on this PC, such as Casso Explorer's CassoLink, connects to this port. Bytes arrive at the {} at its baud rate.", owner);
     }
-    else if (device.starts_with ("com:"))
-    {
-        note = std::format (L"The {}'s lines are this PC's COM port, at the {}'s baud rate.", owner, owner);
-    }
 
     return note;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialAttachmentView::DescribeDevice
+//
+//  The label of a device set outside the list. A device that does not parse
+//  is displayed verbatim.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring SerialAttachmentView::DescribeDevice (const std::string & device)
+{
+    return (device == kpszImageWriterDevice) ? std::wstring (L"ImageWriter II") : TextEncoding::NarrowToWide (device);
 }
 
 
@@ -533,6 +861,49 @@ bool SerialAttachmentView::TryParsePort (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SerialAttachmentView::Stage
+//
+//  Stages the item selected with its options. A TCP connection with no
+//  host, or a COM port when none is present, is not staged, and the error is
+//  displayed until it is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SerialAttachmentView::Stage()
+{
+    bool  isTcpConnect = IsSelectedKind (SerialPortDevice::Kind::Tcp) && m_isTcpConnect;
+
+
+
+    if (isTcpConnect && m_tcpHost.empty())
+    {
+        ShowError (Error::Host);
+        return;
+    }
+
+    if (IsSelectedKind (SerialPortDevice::Kind::Com) && m_com.comPort.empty())
+    {
+        ShowError (Error::NoComPort);
+        return;
+    }
+
+    m_choice.device = GetItemDevice (m_selected);
+
+    if (!IsSelected (kpszSerialFileOut) && !IsSelected (kpszSerialFileIn))
+    {
+        m_choice.path.clear();
+    }
+
+    ShowError (Error::None);
+    Report();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SerialAttachmentView::Report
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -555,9 +926,27 @@ void SerialAttachmentView::Report()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SerialAttachmentView::ShowError (bool isShown)
+void SerialAttachmentView::ShowError (Error error)
 {
-    m_error.SetVisible (isShown);
+    switch (error)
+    {
+        case Error::Port:
+            m_error.SetText (L"Invalid port number\nA port number is from 1 to 65535.");
+            break;
+
+        case Error::Host:
+            m_error.SetText (L"No host\nType the name or address of the host to connect to.");
+            break;
+
+        case Error::NoComPort:
+            m_error.SetText (L"No COM port\nThis PC has no COM ports.");
+            break;
+
+        default:
+            break;
+    }
+
+    m_error.SetVisible (error != Error::None);
 }
 
 
@@ -569,14 +958,13 @@ void SerialAttachmentView::ShowError (bool isShown)
 //  SerialAttachmentView::OnAttachPicked
 //
 //  The path stays with the file attachments only. A COM port with none
-//  chosen takes the first one present, which is the one selected in the
-//  list.
+//  chosen takes the first one present.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SerialAttachmentView::OnAttachPicked (int choice)
 {
-    bool  isValid = choice >= 0 && choice < (int) m_devices.size();
+    bool  isValid = choice >= 0 && choice < (int) m_items.size();
 
 
 
@@ -585,23 +973,20 @@ void SerialAttachmentView::OnAttachPicked (int choice)
         return;
     }
 
-    m_choice.device = m_devices[(size_t) choice];
+    m_selected = choice;
 
-    if (!IsDevice (kpszSerialFileOut) && !IsDevice (kpszSerialFileIn))
+    if (IsSelectedKind (SerialPortDevice::Kind::Com) && m_com.comPort.empty())
     {
-        m_choice.path.clear();
+        RefreshComPorts();
+
+        if (!m_comPortNames.empty())
+        {
+            m_com.comPort = TextEncoding::NarrowToWide (m_comPortNames.front());
+        }
     }
 
     SyncControls();
-
-    if (IsDevice (kpszSerialComPort) && m_choice.options.comPort.empty() && !m_comPortNames.empty())
-    {
-        m_choice.options.comPort = m_comPortNames.front();
-        SyncControls();
-    }
-
-    ShowError (false);
-    Report();
+    Stage();
 }
 
 
@@ -618,8 +1003,29 @@ void SerialAttachmentView::OnComPortPicked (int choice)
 {
     if (choice >= 0 && choice < (int) m_comPortNames.size())
     {
-        m_choice.options.comPort = m_comPortNames[(size_t) choice];
-        Report();
+        m_com.comPort = TextEncoding::NarrowToWide (m_comPortNames[(size_t) choice]);
+        Stage();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialAttachmentView::OnBaudPicked
+//
+//  The first rate, 0, follows the rate the program sets.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SerialAttachmentView::OnBaudPicked (int choice)
+{
+    if (choice >= 0 && choice < (int) m_baudRates.size())
+    {
+        m_com.baud = m_baudRates[(size_t) choice];
+        Stage();
     }
 }
 
@@ -635,8 +1041,8 @@ void SerialAttachmentView::OnComPortPicked (int choice)
 
 void SerialAttachmentView::OnConnectPicked (int choice)
 {
-    m_choice.options.listen = choice == kListenChoice;
-    Report();
+    m_isTcpConnect = choice == kConnectChoice;
+    Stage();
 }
 
 
@@ -651,8 +1057,8 @@ void SerialAttachmentView::OnConnectPicked (int choice)
 
 void SerialAttachmentView::OnHostChanged (const std::wstring & text)
 {
-    m_choice.options.host = TextEncoding::WideToNarrow (text);
-    Report();
+    m_tcpHost = TextEncoding::WideToNarrow (text);
+    Stage();
 }
 
 
@@ -675,14 +1081,14 @@ void SerialAttachmentView::OnPortChanged (const std::wstring & text)
 
 
 
-    ShowError (!isParsed);
-
-    if (isParsed)
+    if (!isParsed)
     {
-        m_choice.options.tcpPort = port;
+        ShowError (Error::Port);
+        return;
     }
 
-    Report();
+    m_tcp.tcpPort = (uint16_t) port;
+    Stage();
 }
 
 
@@ -704,14 +1110,14 @@ void SerialAttachmentView::OnListenChanged (const std::wstring & text)
 
 
 
-    ShowError (!isParsed);
-
-    if (isParsed)
+    if (!isParsed)
     {
-        m_choice.options.modemListenPort = port;
+        ShowError (Error::Port);
+        return;
     }
 
-    Report();
+    m_modem.tcpPort = (uint16_t) port;
+    Stage();
 }
 
 
@@ -726,8 +1132,16 @@ void SerialAttachmentView::OnListenChanged (const std::wstring & text)
 
 void SerialAttachmentView::OnTelnetChanged (bool isOn)
 {
-    m_choice.options.telnet = isOn;
-    Report();
+    if (IsSelectedKind (SerialPortDevice::Kind::Modem))
+    {
+        m_modem.isTelnet = isOn;
+    }
+    else
+    {
+        m_tcp.isTelnet = isOn;
+    }
+
+    Stage();
 }
 
 
@@ -743,7 +1157,7 @@ void SerialAttachmentView::OnTelnetChanged (bool isOn)
 void SerialAttachmentView::OnBrowse()
 {
     std::string  path    = m_choice.path;
-    bool         isFound = m_onBrowse && m_onBrowse (IsDevice (kpszSerialFileOut), path);
+    bool         isFound = m_onBrowse && m_onBrowse (IsSelected (kpszSerialFileOut), path);
 
 
 

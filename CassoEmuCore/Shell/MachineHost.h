@@ -23,7 +23,6 @@ class Apple2eMmu;
 class AppleMouse;
 class CharacterRomData;
 class HeldInputWatch;
-class IAciaEndpoint;
 class Prng;
 class SiriusJoyport;
 
@@ -133,12 +132,10 @@ public:
     const VideoScanner  &  GetVideoScanner() const noexcept { return m_parts.videoScanner; }
 
     //  Everything the machine owns and destroys as a unit.
-    std::vector<std::unique_ptr<MemoryDevice>>         &  GetOwnedDevices       ()       noexcept { return m_parts.ownedDevices; }
-    std::vector<std::unique_ptr<IAciaEndpoint>>        &  GetOwnedAciaEndpoints ()       noexcept { return m_parts.ownedAciaEndpoints; }
-    std::vector<std::unique_ptr<VideoOutput>>          &  GetVideoModes         ()       noexcept { return m_parts.videoModes; }
-    const std::vector<std::unique_ptr<MemoryDevice>>   &  GetOwnedDevices       () const noexcept { return m_parts.ownedDevices; }
-    const std::vector<std::unique_ptr<IAciaEndpoint>>  &  GetOwnedAciaEndpoints () const noexcept { return m_parts.ownedAciaEndpoints; }
-    const std::vector<std::unique_ptr<VideoOutput>>    &  GetVideoModes         () const noexcept { return m_parts.videoModes; }
+    std::vector<std::unique_ptr<MemoryDevice>>         &  GetOwnedDevices ()       noexcept { return m_parts.ownedDevices; }
+    std::vector<std::unique_ptr<VideoOutput>>          &  GetVideoModes   ()       noexcept { return m_parts.videoModes; }
+    const std::vector<std::unique_ptr<MemoryDevice>>   &  GetOwnedDevices () const noexcept { return m_parts.ownedDevices; }
+    const std::vector<std::unique_ptr<VideoOutput>>    &  GetVideoModes   () const noexcept { return m_parts.videoModes; }
 
     //  Problems the serial attachments report, for the infobar.
     SerialLinkReports  &  GetSerialLinkReports () noexcept { return m_serialLinkReports; }

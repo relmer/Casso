@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Devices/SerialPortDevice.h"
 #include "Ui/Settings/SerialAttachmentChoice.h"
 
 class DxuiHwndSource;
@@ -18,13 +19,20 @@ class IHostSerialPorts;
 //  The controls for one serial connector: the attachment drop-down with a
 //  note on what the attachment does, then the chosen attachment's options.
 //  A file attachment has its file and Browse; a COM port, the PC's ports,
-//  read again each time the list opens; TCP, connect or listen, the host and
-//  the port, and Telnet; the modem, its listen port and Telnet.
+//  read again each time the list opens, and the baud rate; TCP, connect or
+//  listen, the host and the port, and Telnet; the modem, its listen port and
+//  Telnet. The CassoLink port, TCP port 6500 plus the port or slot number on
+//  this PC, is a separate item.
+//
+//  The choice is a SerialPortDevice string. The options of each of TCP, the
+//  modem and the COM port stay set while another attachment is picked, so
+//  picking it again stages them.
 //
 //  The view adopts its controls into the page that has it, and Layout
 //  places them from a given point and returns the bottom. Each edit is
 //  reported through the change callback, after which the page stages it and
-//  lays out again. A port that does not parse is not reported, and an error
+//  lays out again. A port that does not parse, a connection with no host, or
+//  a COM port on a PC with no COM ports is not reported, and an error
 //  under the controls states the rule.
 //
 //  The list is the same for a Super Serial Card and a //c port; the kind
@@ -55,20 +63,22 @@ public:
 
     SerialAttachmentView (Kind kind, std::wstring label);
 
-    void  AdoptInto       (DxuiPanel & panel);
-    void  SetPopupHost    (DxuiHwndSource * host);
-    void  SetSerialPorts  (IHostSerialPorts * ports) { m_ports = ports; }
-    void  SetTextRenderer (IDxuiTextRenderer * renderer);
-    void  SetOnBrowse     (BrowseFn fn)              { m_onBrowse = std::move (fn); }
-    void  SetOnChange     (ChangeFn fn)              { m_onChange = std::move (fn); }
-    void  SetChoice       (const SerialAttachmentChoice & choice);
-    int   Layout          (int x, int y, int labelWidth, int controlsWidth, const Metrics & metrics, const DxuiDpiScaler & scaler);
+    void  AdoptInto        (DxuiPanel & panel);
+    void  SetPopupHost     (DxuiHwndSource * host);
+    void  SetSerialPorts   (IHostSerialPorts * ports) { m_ports = ports; }
+    void  SetTextRenderer  (IDxuiTextRenderer * renderer);
+    void  SetOnBrowse      (BrowseFn fn)              { m_onBrowse = std::move (fn); }
+    void  SetOnChange      (ChangeFn fn)              { m_onChange = std::move (fn); }
+    void  SetChoice        (const SerialAttachmentChoice & choice);
+    void  SetCassoLinkPort (uint16_t port);
+    int   Layout           (int x, int y, int labelWidth, int controlsWidth, const Metrics & metrics, const DxuiDpiScaler & scaler);
 
     const SerialAttachmentChoice &  GetChoice () const { return m_choice; }
 
-    // The device strings in drop-down order, and the note for one.
-    const std::vector<std::string> &  GetDevices () const { return m_devices; }
-    std::wstring                      GetNote    (const std::string & device) const;
+    // The device each drop-down item stages, in order, and the note for the
+    // item selected.
+    std::vector<std::string>  GetDevices () const;
+    std::wstring              GetNote    () const { return GetItemNote (m_selected); }
 
     // The height Layout adds for the tallest attachment, its note measured
     // by `noteHeightPx`, and the labels of every row, so a page can size and
@@ -82,6 +92,7 @@ public:
     // Test accessors.
     DxuiComboBox        & GetAttachDropdown   () { return m_attach; }
     DxuiComboBox        & GetComPortDropdown  () { return m_comPort; }
+    DxuiComboBox        & GetBaudDropdown     () { return m_baud; }
     DxuiComboBox        & GetConnectDropdown  () { return m_connect; }
     DxuiTextInput       & GetHostInput        () { return m_host; }
     DxuiTextInput       & GetPortInput        () { return m_port; }
@@ -96,18 +107,48 @@ public:
     // for 0.
     static bool  TryParsePort (const std::wstring & text, bool isZeroAllowed, int & outPort);
 
+    static constexpr uint16_t  kCassoLinkBasePort = 6500;
+
 private:
+    // A drop-down item: one exact device string, or one of TCP, the modem
+    // and the COM port with the options set below the drop-down.
+    struct Item
+    {
+        std::wstring            label;
+        std::string             device;
+        SerialPortDevice::Kind  kind     = SerialPortDevice::Kind::None;
+        bool                    isExact  = true;
+    };
+
+    enum class Error
+    {
+        None,
+        Port,
+        Host,
+        NoComPort,
+    };
+
     static constexpr int  kConnectChoice = 0;
     static constexpr int  kListenChoice  = 1;
 
-    bool  IsDevice        (const char * device) const { return m_choice.device == device; }
-    void  SyncControls    ();
-    void  RefreshComPorts ();
-    void  Report          ();
-    void  ShowError       (bool isShown);
+    bool          IsSelected      (const char * device) const;
+    bool          IsSelectedKind  (SerialPortDevice::Kind kind) const;
+    std::string   GetItemDevice   (int item) const;
+    std::wstring  GetItemNote     (int item) const;
+    int           FindItem        (const std::string & device) const;
+    void          BuildItems      ();
+    void          ReadOptions     (const std::string & device);
+    void          SyncControls    ();
+    void          RefreshComPorts ();
+    void          Stage           ();
+    void          Report          ();
+    void          ShowError       (Error error);
+
+    static std::wstring  DescribeDevice (const std::string & device);
 
     void  OnAttachPicked  (int choice);
     void  OnComPortPicked (int choice);
+    void  OnBaudPicked    (int choice);
     void  OnConnectPicked (int choice);
     void  OnHostChanged   (const std::wstring & text);
     void  OnPortChanged   (const std::wstring & text);
@@ -115,15 +156,23 @@ private:
     void  OnTelnetChanged (bool isOn);
     void  OnBrowse        ();
 
-    Kind                       m_kind;
-    std::wstring               m_label;
-    std::vector<std::string>   m_devices;
-    SerialAttachmentChoice     m_choice;
-    std::vector<std::string>   m_comPortNames;
-    IHostSerialPorts         * m_ports    = nullptr;
-    BrowseFn                   m_onBrowse;
-    ChangeFn                   m_onChange;
-    std::wstring               m_noteText;
+    Kind                        m_kind;
+    std::wstring                m_label;
+    std::vector<Item>           m_items;
+    int                         m_selected      = 0;
+    uint16_t                    m_cassoLinkPort = 0;
+    SerialAttachmentChoice      m_choice;
+    SerialPortDevice            m_tcp;
+    bool                        m_isTcpConnect  = false;
+    std::string                 m_tcpHost;
+    SerialPortDevice            m_modem;
+    SerialPortDevice            m_com;
+    std::vector<std::string>    m_comPortNames;
+    std::vector<DWORD>          m_baudRates;
+    IHostSerialPorts          * m_ports         = nullptr;
+    BrowseFn                    m_onBrowse;
+    ChangeFn                    m_onChange;
+    std::wstring                m_noteText;
 
     DxuiLabel                  m_attachLabel;
     DxuiComboBox               m_attach;
@@ -133,6 +182,8 @@ private:
     DxuiButton                 m_browse;
     DxuiLabel                  m_comPortLabel;
     DxuiComboBox               m_comPort;
+    DxuiLabel                  m_baudLabel;
+    DxuiComboBox               m_baud;
     DxuiLabel                  m_connectLabel;
     DxuiComboBox               m_connect;
     DxuiLabel                  m_hostLabel;

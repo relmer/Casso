@@ -1,5 +1,6 @@
 #include "Pch.h"
 #include "Core/MachineConfig.h"
+#include "Core/JsonParser.h"
 #include "Machines/MachineDefinitions.h"
 #include "HResultAssert.h"
 #include "Machines/IMachine.h"
@@ -1235,7 +1236,9 @@ public:
             "ports": [
                 { "name": "serial1", "device": "serial-com-port", "comPort": "COM3" },
                 { "name": "serial2", "device": "serial-tcp", "host": "localhost", "port": 2323, "listen": true, "telnet": true },
-                { "name": "joystick", "device": "" }
+                { "name": "joystick", "device": "" },
+                { "name": "serial3", "device": "tcp:6502" },
+                { "name": "serial4", "device": "serial-tcp" }
             ],
             "video": { "modes": [] },
             "keyboard": { "type": "test" }
@@ -1244,38 +1247,32 @@ public:
         return MachineConfigLoader::Load (json, "TestMachine", { "/mock" }, MockResolveAll, config, error);
     }
 
-    TEST_METHOD (Load_SerialAttachmentOptionsParsed)
+    TEST_METHOD (Load_LegacySerialKeysBecomeDeviceStrings)
     {
         MachineConfig  config;
         HRESULT        hr = LoadSerialOptions (config);
 
         AssertSucceeded (hr);
-        Assert::AreEqual (std::string (kpszSerialModem), config.slots[0].ports[0].device);
-        Assert::IsTrue   (config.slots[0].ports[0].serial.telnet.has_value());
-        Assert::IsFalse  (config.slots[0].ports[0].serial.IsTelnetOn (true), L"an explicit false turns the modem's Telnet off");
-        Assert::AreEqual (6400, config.slots[0].ports[0].serial.modemListenPort);
-
-        Assert::AreEqual (std::string (kpszSerialComPort), config.ports[0].device);
-        Assert::AreEqual (std::string ("COM3"),            config.ports[0].serial.comPort);
-
-        Assert::AreEqual (std::string (kpszSerialTcp), config.ports[1].device);
-        Assert::AreEqual (std::string ("localhost"),   config.ports[1].serial.host);
-        Assert::AreEqual (2323,                        config.ports[1].serial.tcpPort);
-        Assert::IsTrue   (config.ports[1].serial.listen);
-        Assert::IsTrue   (config.ports[1].serial.IsTelnetOn (false));
+        Assert::AreEqual (std::string ("modem:6400?telnet=0"), config.slots[0].ports[0].device, L"an explicit false turns the modem's Telnet off");
+        Assert::AreEqual (std::string ("com:COM3"),            config.ports[0].device);
+        Assert::AreEqual (std::string ("tcp:2323?telnet"),     config.ports[1].device, L"a listening port has no host");
+        Assert::AreEqual (std::string(),                       config.ports[2].device);
+        Assert::AreEqual (std::string ("tcp:6502"),            config.ports[3].device, L"a device string is read as written");
+        Assert::AreEqual (std::string ("tcp::1977"),           config.ports[4].device, L"TCP connecting out with no host fails to parse");
     }
 
-    TEST_METHOD (Load_SerialAttachmentOptionsDefaultWhenAbsent)
+    TEST_METHOD (Load_LegacySerialDevicesTakeTheirDefaults)
     {
-        MachineConfig  config;
-        HRESULT        hr = LoadSerialOptions (config);
+        JsonValue       tcp;
+        JsonValue       modem;
+        JsonParseError  error;
 
-        AssertSucceeded (hr);
-        Assert::AreEqual (SerialAttachmentOptions::kDefaultTcpPort, config.ports[2].serial.tcpPort);
-        Assert::IsFalse  (config.ports[2].serial.listen);
-        Assert::AreEqual (0, config.ports[2].serial.modemListenPort);
-        Assert::IsFalse  (config.ports[2].serial.IsTelnetOn (false), L"TCP defaults to plain bytes");
-        Assert::IsTrue   (config.ports[2].serial.IsTelnetOn (true),  L"the modem defaults to Telnet");
+        AssertSucceeded (JsonParser::Parse (R"({ "host": "peer.example.org" })", tcp, error));
+        AssertSucceeded (JsonParser::Parse (R"({})", modem, error));
+
+        Assert::AreEqual (std::string ("tcp:peer.example.org:1977"), MachineConfigLoader::ReadSerialDevice (tcp, "serial-tcp"));
+        Assert::AreEqual (std::string ("modem"),                     MachineConfigLoader::ReadSerialDevice (modem, "serial-modem"));
+        Assert::AreEqual (std::string ("serial-loopback"),           MachineConfigLoader::ReadSerialDevice (tcp, "serial-loopback"));
     }
 
     TEST_METHOD (CollectRomFiles_DoesNotListSlotFirmware)

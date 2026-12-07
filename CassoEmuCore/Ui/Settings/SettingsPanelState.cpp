@@ -171,7 +171,7 @@ bool SettingsPanelState::IsDirty() const
     return !SettingsJson::ArePrefsEqual    (m_original.prefs,    m_current.prefs)
         || !SettingsJson::AreHardwareEqual (m_original.hardware, m_current.hardware)
         || AreSerialPortsChanged()
-        || AreSerialPortOptionsChanged();
+        || AreSerialPortPathsChanged();
 }
 
 
@@ -180,13 +180,13 @@ bool SettingsPanelState::IsDirty() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  AreSerialPortOptionsChanged
+//  AreSerialPortPathsChanged
 //
-//  A //c serial port's file and options are staged edits too.
+//  A //c serial port's file is a staged edit too.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool SettingsPanelState::AreSerialPortOptionsChanged() const
+bool SettingsPanelState::AreSerialPortPathsChanged() const
 {
     bool  changed = false;
 
@@ -197,7 +197,7 @@ bool SettingsPanelState::AreSerialPortOptionsChanged() const
         const SettingsMachinePort  * before = FindMachinePort (m_original.machinePorts, name);
         const SettingsMachinePort  * after  = FindMachinePort (m_current.machinePorts,  name);
 
-        changed = changed || (before != nullptr && after != nullptr && (before->path != after->path || !(before->serial == after->serial)));
+        changed = changed || (before != nullptr && after != nullptr && before->path != after->path);
     }
 
     return changed;
@@ -248,10 +248,8 @@ bool SettingsPanelState::IsLanguageCardRemovable() const
 //  was put in, replaced, taken out, or its drives or images changed, or the
 //  Language Card was put in or taken out.
 //  Speed / color / sound / mechanism / write-protect, every serial
-//  connector's attachment the connectors open, the ImageWriter II's
-//  connector and the Uthernet II's settings are all live-applicable. A
-//  serial change to or from a COM port, TCP or modem attachment requires a
-//  reset.
+//  connector's attachment, the ImageWriter II's connector and the Uthernet
+//  II's settings are all live-applicable.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -275,31 +273,6 @@ bool SettingsPanelState::RequiresReset() const
                || (isStorage && (before.ports          != after.ports
                               || before.portImages     != after.portImages
                               || before.portRealTiming != after.portRealTiming));
-
-        if (!changed && after.type == kpszSuperSerialCardDevice)
-        {
-            std::string  beforeDevice = before.ports.empty() ? std::string() : before.ports.front();
-            std::string  afterDevice  = after.ports.empty()  ? std::string() : after.ports.front();
-            bool         isSame       = before.portSerial == after.portSerial;
-            bool         isEdited     = beforeDevice != afterDevice || before.portPath != after.portPath || !isSame;
-
-            changed = isEdited && !IsLiveSerialChange (beforeDevice, afterDevice, isSame);
-        }
-    }
-
-    for (const char * name : kpszSerialPortNames)
-    {
-        const SettingsMachinePort  * before = FindMachinePort (m_original.machinePorts, name);
-        const SettingsMachinePort  * after  = FindMachinePort (m_current.machinePorts,  name);
-        bool                         isSame = false;
-
-        if (changed || before == nullptr || after == nullptr)
-        {
-            continue;
-        }
-
-        isSame  = before->serial == after->serial;
-        changed = (before->device != after->device || before->path != after->path || !isSame) && !IsLiveSerialChange (before->device, after->device, isSame);
     }
 
     changed = changed || m_original.prefs.languageCard != m_current.prefs.languageCard;
@@ -1333,9 +1306,8 @@ SerialAttachmentChoice SettingsPanelState::GetSerialAttachment (SerialPortId por
     {
         const HardwareEntry &  entry = m_current.hardware[static_cast<size_t> (index)];
 
-        choice.device  = entry.ports.empty() ? std::string() : entry.ports.front();
-        choice.path    = entry.portPath;
-        choice.options = entry.portSerial;
+        choice.device = entry.ports.empty() ? std::string() : entry.ports.front();
+        choice.path   = entry.portPath;
     }
     else if (port != SerialPortId::Card)
     {
@@ -1343,9 +1315,8 @@ SerialAttachmentChoice SettingsPanelState::GetSerialAttachment (SerialPortId por
 
         if (builtIn != nullptr)
         {
-            choice.device  = builtIn->device;
-            choice.path    = builtIn->path;
-            choice.options = builtIn->serial;
+            choice.device = builtIn->device;
+            choice.path   = builtIn->path;
         }
     }
 
@@ -1361,7 +1332,7 @@ SerialAttachmentChoice SettingsPanelState::GetSerialAttachment (SerialPortId por
 //  SetSerialAttachment
 //
 //  The device goes through SettingsConnectors, which moves the ImageWriter II
-//  when it is the device; the file and the options are staged here.
+//  when it is the device; a //c port's file is staged here.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1382,8 +1353,6 @@ HRESULT SettingsPanelState::SetSerialAttachment (
 
         hr = SetSerialCardAttachment (choice.device, choice.path);
         CHR (hr);
-
-        m_current.hardware[static_cast<size_t> (index)].portSerial = choice.options;
     }
     else
     {
@@ -1396,8 +1365,7 @@ HRESULT SettingsPanelState::SetSerialAttachment (
 
         SetSerialPortDevice (number, choice.device);
 
-        builtIn->path   = choice.path;
-        builtIn->serial = choice.options;
+        builtIn->path = choice.path;
     }
 
 Error:
@@ -1423,26 +1391,6 @@ const SettingsMachinePort * SettingsPanelState::FindMachinePort (
 
 
     return (found != ports.end()) ? &*found : nullptr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IsLiveSerialChange
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool SettingsPanelState::IsLiveSerialChange (
-    const std::string  & before,
-    const std::string  & after,
-    bool                 isSameOptions)
-{
-    return isSameOptions
-        && PortConfig::IsConnectorDevice (before)
-        && PortConfig::IsConnectorDevice (after);
 }
 
 
@@ -1480,7 +1428,7 @@ void SettingsPanelState::RefreshMergedJson (const JsonValue & mergedJson)
     // connected from the Storage menu and the drives' right-click menus,
     // which save it the moment it changes -- so the copy read when the sheet
     // opened is the stale one, and BuildJson writes it out on OK. The serial
-    // ports ARE edited here, on the Hardware page, so a staged change to one
+    // ports ARE edited here, on the Serial ports page, so a staged change to one
     // is put back on top of the list read from disk.
     hr = SettingsJson::ExtractMachinePorts (mergedJson, ports);
 
@@ -1496,9 +1444,8 @@ void SettingsPanelState::RefreshMergedJson (const JsonValue & mergedJson)
 
             staged[i]  = GetSerialAttachment (kPorts[i]);
             changed[i] = original != nullptr
-                      && (staged[i].device  != original->device
-                       || staged[i].path    != original->path
-                       || !(staged[i].options == original->serial));
+                      && (staged[i].device != original->device
+                       || staged[i].path   != original->path);
         }
 
         std::optional<SettingsMachinePort>  stagedDiskPort = GetChangedDiskPort();
@@ -1539,16 +1486,14 @@ void SettingsPanelState::RefreshMergedJson (const JsonValue & mergedJson)
         HardwareEntry &  current   = m_current.hardware[i];
         HardwareEntry &  original  = m_original.hardware[i];
         bool             sameCard  = hardware[i].type == current.type && hardware[i].slot == current.slot;
-        bool             unchanged = current.ports == original.ports && current.portPath == original.portPath && current.portSerial == original.portSerial;
+        bool             unchanged = current.ports == original.ports && current.portPath == original.portPath;
 
         if (sameCard && unchanged)
         {
-            current.ports       = hardware[i].ports;
-            current.portPath    = hardware[i].portPath;
-            current.portSerial  = hardware[i].portSerial;
-            original.ports      = hardware[i].ports;
-            original.portPath   = hardware[i].portPath;
-            original.portSerial = hardware[i].portSerial;
+            current.ports     = hardware[i].ports;
+            current.portPath  = hardware[i].portPath;
+            original.ports    = hardware[i].ports;
+            original.portPath = hardware[i].portPath;
         }
     }
 

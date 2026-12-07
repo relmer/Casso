@@ -32,17 +32,16 @@ enum class SerialPortId
 //
 //  SerialAttachmentChoice
 //
-//  What a serial connector has attached and its options: the device string
-//  (empty for nothing, or on a //c port for the loopback plug), the host
-//  file of the file attachments, and the COM port, TCP and modem options.
+//  What a serial connector has attached: the device string, empty for
+//  nothing (see SerialPortDevice), and the host file of the file
+//  attachments.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 struct SerialAttachmentChoice
 {
-    std::string              device;
-    std::string              path;
-    SerialAttachmentOptions  options;
+    std::string  device;
+    std::string  path;
 
     bool operator== (const SerialAttachmentChoice & other) const = default;
 };

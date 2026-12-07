@@ -5,10 +5,13 @@
 #include "Devices/AciaEndpoints.h"
 #include "Devices/IAciaEndpoint.h"
 #include "Devices/Serial/AciaComPortEndpoint.h"
+#include "Devices/Serial/AciaModemEndpoint.h"
+#include "Devices/Serial/AciaTcpEndpoint.h"
 #include "Devices/Serial/SerialLinkReports.h"
 #include "Machines/Apple2/Common/SuperSerialCard.h"
 #include "../EmuTests/TestMachine.h"
 #include "FakeHostSerialPorts.h"
+#include "../NetworkTests/FakeHostNetwork.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -98,8 +101,7 @@ namespace SerialAttachmentBuildTestNs
                 {
                     if (port.name == kpszSerialPort1Name)
                     {
-                        port.device         = kpszSerialComPort;
-                        port.serial.comPort = "COM3";
+                        port.device = "com:COM3";
                     }
                 }
 
@@ -126,8 +128,7 @@ namespace SerialAttachmentBuildTestNs
                 {
                     if (port.name == kpszSerialPort1Name)
                     {
-                        port.device         = kpszSerialComPort;
-                        port.serial.comPort = "COM3";
+                        port.device = "com:COM3";
                     }
                 }
 
@@ -163,8 +164,8 @@ namespace SerialAttachmentBuildTestNs
         {
             TestMachine  machine ("Apple2c", [] (MachineConfig & config)
             {
-                SetApple2cPort (config, kpszSerialPort1Name, kpszSerialComPort);
-                SetApple2cPort (config, kpszSerialPort2Name, kpszSerialTcp);
+                SetApple2cPort (config, kpszSerialPort1Name, "com:COM3");
+                SetApple2cPort (config, kpszSerialPort2Name, "tcp:peer.example.org:23");
             });
 
 
@@ -200,6 +201,75 @@ namespace SerialAttachmentBuildTestNs
 
             Assert::IsNull (machine.GetRefs().superSerialCard->GetAcia().GetEndpoint());
             Assert::AreEqual<size_t> (0, machine.GetSerialLinkReports().GetReports().size());
+        }
+
+
+        //  Each device string, connected while the machine runs, installs its
+        //  attachment, and the next one closes it.
+        TEST_METHOD (EachDeviceIsConnectedWhileTheMachineRuns)
+        {
+            FakeHostNetwork                       network;
+            FakeHostSerialPorts                   ports;
+            std::shared_ptr<FakeSerialPortState>  com3    = ports.AddPort ("COM3");
+            TestMachine                           machine ("Apple2c", TestMachine::Slots::AsShipped, [&] (MachineConfig &, MachineBuildServices & services)
+            {
+                services.hostNetwork     = &network;
+                services.hostSerialPorts = &ports;
+            });
+            MachineConnectors                   & links   = machine.GetConnectors();
+            Acia6551                            & acia    = *machine.GetRefs().serialChips[0];
+
+
+
+            AssertSucceeded (links.ConnectSerialPort (1, kpszSerialLoopback));
+            Assert::IsNotNull (dynamic_cast<AciaLoopbackEndpoint *> (acia.GetEndpoint()));
+
+            AssertSucceeded (links.ConnectSerialPort (1, "tcp:peer.example.org:23"));
+            Assert::IsNotNull (dynamic_cast<AciaTcpEndpoint *> (acia.GetEndpoint()));
+
+            AssertSucceeded (links.ConnectSerialPort (1, "modem:6400"));
+            Assert::IsNotNull (dynamic_cast<AciaModemEndpoint *> (acia.GetEndpoint()));
+            Assert::IsNotNull (network.FindBound (HostSocketKind::Tcp, 6400).get(), L"the modem listens on its port");
+
+            AssertSucceeded (links.ConnectSerialPort (1, "com:COM3"));
+            Assert::IsNotNull (dynamic_cast<AciaComPortEndpoint *> (acia.GetEndpoint()));
+            Assert::IsTrue    (com3->isOpen);
+            Assert::IsNull    (network.FindBound (HostSocketKind::Tcp, 6400).get(), L"and stops when it is replaced");
+
+            AssertSucceeded (links.ConnectSerialPort (1, ""));
+            Assert::IsNull  (acia.GetEndpoint());
+            Assert::IsFalse (com3->isOpen);
+            Assert::AreEqual<size_t> (0, machine.GetSerialLinkReports().GetReports().size(), L"the problems of each are cleared");
+        }
+
+
+        //  A COM port with a rate runs at it whatever rate the program sets;
+        //  without one, it runs at the program's rate.
+        TEST_METHOD (AComPortAtAFixedRateKeepsIt)
+        {
+            constexpr Word                        kControl = 0xC09B;      // port 1's 6551
+            constexpr Byte                        k9600    = 0x1E;        // 8 bits, 9,600 baud
+            FakeHostSerialPorts                   ports;
+            std::shared_ptr<FakeSerialPortState>  com3     = ports.AddPort ("COM3");
+            TestMachine                           machine  ("Apple2c", TestMachine::Slots::AsShipped, [&] (MachineConfig &, MachineBuildServices & services)
+            {
+                services.hostSerialPorts = &ports;
+            });
+
+
+
+            machine.PowerCycle();
+
+            AssertSucceeded (machine.GetConnectors().ConnectSerialPort (1, "com:COM3@300"));
+            machine.GetMemoryBus().WriteByte (kControl, k9600);
+            machine.GetRunner().RunCycles (20000);
+            Assert::IsFalse  (com3->formats.empty());
+            Assert::AreEqual (300.0, com3->formats.back().baud, L"the fixed rate");
+
+            AssertSucceeded (machine.GetConnectors().ConnectSerialPort (1, "com:COM3"));
+            machine.GetMemoryBus().WriteByte (kControl, k9600);
+            machine.GetRunner().RunCycles (20000);
+            Assert::AreEqual (9600.0, com3->formats.back().baud, L"the program's rate");
         }
     };
 }

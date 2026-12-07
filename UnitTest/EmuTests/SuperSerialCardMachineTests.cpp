@@ -10,10 +10,9 @@
 #include "Machines/Apple2/Common/PrinterCard.h"
 #include "Machines/Apple2/Common/SuperSerialCard.h"
 #include "CassoLink/RunningCassoRegistry.h"
-#include "Seams/IByteStreamFactory.h"
 #include "Seams/IProcessProbe.h"
-#include "Seams/InProcessByteStream.h"
 #include "../UiTests/InMemoryFileSystem.h"
+#include "../NetworkTests/FakeHostNetwork.h"
 #include "TestMachine.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -393,47 +392,13 @@ namespace SuperSerialCardMachineTestNs
         //  looped back as a //c's port is.
         TEST_METHOD (ACardOnTcp_IsRecordedAsItsSlot_AndEmptyOnceDisconnected)
         {
-            struct Handle : IByteStream
-            {
-                std::shared_ptr<InProcessByteStream>  end;
-
-                explicit Handle (std::shared_ptr<InProcessByteStream> e) : end (std::move (e)) {}
-
-                HRESULT  Write            (const Byte * bytes, size_t count) override                                  { return end->Write (bytes, count); }
-                HRESULT  Read             (Byte * buffer, size_t capacity, DWORD timeoutMs, size_t & outRead) override { return end->Read (buffer, capacity, timeoutMs, outRead); }
-                size_t   GetReadableCount() override                                                                  { return end->GetReadableCount(); }
-                bool     IsClosed() const override                                                                    { return end->IsClosed(); }
-                void     Close() override                                                                             { end->Close(); }
-            };
-
-            struct Listener : IByteStreamFactory
-            {
-                std::vector<std::shared_ptr<InProcessByteStream>>  ends;
-                uint16_t                                           port = 0;
-
-                HRESULT  ListComPorts (std::vector<std::wstring> & outPorts) override                                      { outPorts.clear(); return S_OK; }
-                HRESULT  OpenComPort  (const std::wstring &, const ComSettings &, std::unique_ptr<IByteStream> &) override { return E_NOTIMPL; }
-                HRESULT  ConnectTcp   (const std::string &, uint16_t, std::unique_ptr<IByteStream> &) override             { return E_NOTIMPL; }
-
-                HRESULT  ListenTcp (uint16_t tcpPort, LinkTransport, std::unique_ptr<IByteStream> & outStream) override
-                {
-                    std::shared_ptr<InProcessByteStream>  machineEnd;
-                    std::shared_ptr<InProcessByteStream>  pcEnd;
-
-                    InProcessByteStream::CreateVirtualPair (machineEnd, pcEnd);
-                    ends.push_back (pcEnd);
-                    port      = tcpPort;
-                    outStream = std::make_unique<Handle> (machineEnd);
-                    return S_OK;
-                }
-            };
-
             struct Probe : IProcessProbe
             {
                 bool  TryGetStartTime (DWORD, uint64_t & outStarted) override { outStarted = 77; return true; }
             };
 
-            TestMachine                machine ("Apple2e", [] (MachineConfig & config)
+            FakeHostNetwork            network;
+            TestMachine                machine ("Apple2e", TestMachine::Slots::AsShipped, [&network] (MachineConfig & config, MachineBuildServices & services)
             {
                 for (SlotConfig & slot : config.slots)
                 {
@@ -443,10 +408,11 @@ namespace SuperSerialCardMachineTestNs
                         slot.enabled = true;
                     }
                 }
+
+                services.hostNetwork = &network;
             });
             InMemoryFileSystem         fs;
             Probe                      probe;
-            Listener                   factory;
             RunningCassoRegistry       registry (fs, probe, L"C:\\Links");
             std::vector<RunningCasso>  running;
             Word                       data = 0xC0D8;   // slot 5's 6551
@@ -456,14 +422,14 @@ namespace SuperSerialCardMachineTestNs
             machine.PowerCycle();
             machine.GetConnectors().SetRunningRegistry (&registry);
 
-            Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (5, "tcp:6505", &factory, nullptr));
-            Assert::AreEqual<uint16_t> (6505, factory.port);
+            Assert::AreEqual  (S_OK, machine.GetConnectors().ConnectSerialPort (5, "tcp:6505"));
+            Assert::IsNotNull (network.FindBound (HostSocketKind::Tcp, 6505).get(), L"the card listens on TCP port 6505");
             AssertSucceeded (registry.Enumerate (running));
             Assert::AreEqual ((size_t) 1, running.size());
             Assert::AreEqual (5, running[0].serialPort);
             Assert::IsTrue   (running[0].onCard);
 
-            Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (5, "", &factory, nullptr));
+            Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (5, ""));
 
             machine.GetMemoryBus().WriteByte ((Word) (data + Acia6551::kRegCommand), 0x0B);
             machine.GetMemoryBus().WriteByte (data, 0x11);
@@ -546,12 +512,12 @@ namespace SuperSerialCardMachineTestNs
 
 
             Assert::IsTrue (machine.GetRefs().printerRing == &machine.GetPrinterRing(), L"port 1 has the printer");
-            Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_BUSY), machine.GetConnectors().ConnectSerialPort (2, kpszImageWriterDevice, nullptr, nullptr));
+            Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_BUSY), machine.GetConnectors().ConnectSerialPort (2, kpszImageWriterDevice));
 
-            Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (1, "", nullptr, nullptr));
+            Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (1, ""));
             Assert::IsNull (machine.GetRefs().printerRing, L"unplugged from port 1");
 
-            Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (2, kpszImageWriterDevice, nullptr, nullptr));
+            Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (2, kpszImageWriterDevice));
             Assert::IsTrue (machine.GetRefs().printerRing == &machine.GetPrinterRing(), L"now on port 2");
         }
 
@@ -572,16 +538,16 @@ namespace SuperSerialCardMachineTestNs
 
 
             Assert::IsTrue   (machine.GetRefs().printerRing == &machine.GetPrinterRing(), L"the parallel card has the printer");
-            Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_BUSY), machine.GetConnectors().ConnectSerialPort (2, kpszImageWriterDevice, nullptr, nullptr));
+            Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_BUSY), machine.GetConnectors().ConnectSerialPort (2, kpszImageWriterDevice));
 
             Assert::AreEqual (S_OK, machine.GetConnectors().ConnectParallelPrinter (1, false));
             Assert::IsNull   (machine.GetRefs().printerRing, L"taken off the parallel card");
             Assert::AreEqual (PrinterCard::kStatusBusy, machine.GetMemoryBus().ReadByte (0xC091));
 
-            Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (2, kpszImageWriterDevice, nullptr, nullptr));
+            Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (2, kpszImageWriterDevice));
             Assert::IsTrue   (machine.GetRefs().printerRing == &machine.GetPrinterRing(), L"now on the serial card");
 
-            Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (2, kpszSerialLoopback, nullptr, nullptr));
+            Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (2, kpszSerialLoopback));
             Assert::IsNull   (machine.GetRefs().printerRing, L"a loopback plug in its place");
 
             Assert::AreEqual (S_OK, machine.GetConnectors().ConnectParallelPrinter (1, true));

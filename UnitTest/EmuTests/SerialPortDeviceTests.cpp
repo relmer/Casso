@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Core/TextEncoding.h"
 #include "Devices/SerialPortDevice.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -13,7 +14,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  SerialPortDeviceTests
 //
 //  The device on an emulated serial port, as the machine's configuration
-//  writes it: nothing, a TCP port, or a COM port with an optional speed.
+//  writes it: nothing, the loopback plug, the ImageWriter II, TCP, the
+//  modem, or a COM port with an optional fixed speed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -21,11 +23,20 @@ TEST_CLASS (SerialPortDeviceTests)
 {
 public:
 
-    TEST_METHOD (EmptyIsLoopback)
+    TEST_METHOD (EmptyIsNothing)
     {
         SerialPortDevice  device;
 
         Assert::AreEqual (S_OK, SerialPortDevice::Parse ("", device));
+        Assert::IsTrue (device.kind == SerialPortDevice::Kind::None);
+    }
+
+
+    TEST_METHOD (TheLoopbackPlugIsADevice)
+    {
+        SerialPortDevice  device;
+
+        Assert::AreEqual (S_OK, SerialPortDevice::Parse ("serial-loopback", device));
         Assert::IsTrue (device.kind == SerialPortDevice::Kind::Loopback);
     }
 
@@ -40,24 +51,54 @@ public:
     }
 
 
-    TEST_METHOD (TcpHasItsPortNumber)
+    TEST_METHOD (TcpWithAPortListens)
     {
         SerialPortDevice  device;
 
         Assert::AreEqual (S_OK, SerialPortDevice::Parse ("tcp:6502", device));
         Assert::IsTrue (device.kind == SerialPortDevice::Kind::Tcp);
         Assert::AreEqual<uint16_t> (6502, device.tcpPort);
+        Assert::IsTrue (device.IsListening());
+        Assert::IsFalse (device.isTelnet, L"Telnet is off for TCP");
     }
 
 
-    TEST_METHOD (ComDefaultsTo115200AndTakesASpeed)
+    TEST_METHOD (TcpWithAHostConnects)
+    {
+        SerialPortDevice  device;
+
+        Assert::AreEqual (S_OK, SerialPortDevice::Parse ("tcp:bbs.example.com:23?telnet", device));
+        Assert::IsTrue (device.kind == SerialPortDevice::Kind::Tcp);
+        Assert::AreEqual (std::string ("bbs.example.com"), device.host);
+        Assert::AreEqual<uint16_t> (23, device.tcpPort);
+        Assert::IsFalse (device.IsListening());
+        Assert::IsTrue (device.isTelnet);
+    }
+
+
+    TEST_METHOD (TheModemUsesTelnetAndTakesAListenPort)
+    {
+        SerialPortDevice  device;
+
+        Assert::AreEqual (S_OK, SerialPortDevice::Parse ("modem", device));
+        Assert::IsTrue (device.kind == SerialPortDevice::Kind::Modem);
+        Assert::AreEqual<uint16_t> (0, device.tcpPort);
+        Assert::IsTrue (device.isTelnet, L"Telnet is on for the modem");
+
+        Assert::AreEqual (S_OK, SerialPortDevice::Parse ("modem:6400?telnet=0", device));
+        Assert::AreEqual<uint16_t> (6400, device.tcpPort);
+        Assert::IsFalse (device.isTelnet);
+    }
+
+
+    TEST_METHOD (ComFollowsThe6551UnlessASpeedIsGiven)
     {
         SerialPortDevice  device;
 
         Assert::AreEqual (S_OK, SerialPortDevice::Parse ("com:COM3", device));
         Assert::IsTrue (device.kind == SerialPortDevice::Kind::Com);
         Assert::AreEqual (std::wstring (L"COM3"), device.comPort);
-        Assert::AreEqual<DWORD> (115200, device.baud);
+        Assert::AreEqual<DWORD> (0, device.baud);
 
         Assert::AreEqual (S_OK, SerialPortDevice::Parse ("com:COM12@9600", device));
         Assert::AreEqual (std::wstring (L"COM12"), device.comPort);
@@ -65,23 +106,27 @@ public:
     }
 
 
-    TEST_METHOD (MalformedDevicesFailAndReadAsLoopback)
+    TEST_METHOD (MalformedDevicesFailAndReadAsNothing)
     {
-        const char *  bad[] = { "tcp:", "tcp:0", "tcp:70000", "tcp:12x", "com:", "com:@9600", "com:COM3@", "com:COM3@0", "printer", "TCP:6502" };
+        const char *  bad[] = { "tcp:", "tcp:0", "tcp:70000", "tcp:12x", "tcp::23", "tcp:host:", "com:", "com:@9600", "com:COM3@",
+                                "com:COM3@0", "com:COM3?telnet", "printer", "TCP:6502", "modem:", "modem:0", "modemx",
+                                "tcp:6502?telnet=2", "tcp:6502?bogus", "imagewriter?telnet", "serial-tcp" };
 
         for (const char * text : bad)
         {
             SerialPortDevice  device;
 
-            Assert::AreEqual (E_INVALIDARG, SerialPortDevice::Parse (text, device));
-            Assert::IsTrue (device.kind == SerialPortDevice::Kind::Loopback);
+            Assert::AreEqual (E_INVALIDARG, SerialPortDevice::Parse (text, device), TextEncoding::NarrowToWide (text).c_str());
+            Assert::IsTrue (device.kind == SerialPortDevice::Kind::None);
         }
     }
 
 
     TEST_METHOD (FormatWritesBackWhatParseRead)
     {
-        const char *  texts[] = { "", "tcp:1977", "com:COM3", "com:COM4@9600" };
+        const char *  texts[] = { "", "serial-loopback", "imagewriter", "tcp:1977", "tcp:6502?telnet", "tcp:example.com:23",
+                                  "tcp:10.0.0.2:6502?telnet", "modem", "modem:6400", "modem?telnet=0", "modem:6400?telnet=0",
+                                  "com:COM3", "com:COM4@9600" };
 
         for (const char * text : texts)
         {

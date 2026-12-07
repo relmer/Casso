@@ -434,7 +434,7 @@ HRESULT EmulatorShell::ConnectSerialPort (int port, const std::string & device, 
 
 
 
-    hr = m_machine.GetConnectors().ConnectSerialPort (port, device, m_streamFactory.get(), m_serialLog.get(), path);
+    hr = m_machine.GetConnectors().ConnectSerialPort (port, device, path);
 
     if (card != nullptr && card->GetSlot() == port)
     {

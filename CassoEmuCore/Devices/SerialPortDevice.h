@@ -13,32 +13,55 @@
 //  What is attached to an emulated serial port, read from the port's `device`
 //  in the machine's configuration:
 //
-//      ""                  nothing
-//      "tcp:6502"          a TCP port on this PC that a program connects to
-//      "com:COM3"          a PC COM port, at 115,200 baud
-//      "com:COM3@9600"     a PC COM port at the speed given
-//      "imagewriter"       the emulated ImageWriter II
+//      ""                      nothing
+//      "serial-loopback"       the loopback plug
+//      "imagewriter"           the emulated ImageWriter II
+//      "tcp:6502"              listen on TCP port 6502 on this PC
+//      "tcp:host:23"           connect to port 23 on host
+//      "modem"                 the Hayes modem
+//      "modem:6400"            the modem, answering calls on TCP port 6400
+//      "com:COM3"              a PC COM port at the rate the 6551 sets
+//      "com:COM3@9600"         a PC COM port fixed at 9600 baud
+//
+//  Either TCP form and the modem take "?telnet" to turn Telnet on, or
+//  "?telnet=0" to turn it off. Telnet is off for TCP and on for the modem
+//  unless the suffix is present. The two file attachments have a path, so
+//  they are read by the connectors rather than here.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 struct SerialPortDevice
 {
-    enum class Kind { Loopback, Tcp, Com, Printer };
+    enum class Kind { None, Loopback, Tcp, Modem, Com, Printer };
 
-    static constexpr DWORD  kDefaultBaud = 115200;
-
-    Kind          kind    = Kind::Loopback;
-    uint16_t      tcpPort = 0;
+    Kind          kind     = Kind::None;
+    std::string   host;                 // Tcp: the host to connect to; empty to listen
+    uint16_t      tcpPort  = 0;         // Tcp: the port; Modem: the port that answers calls, 0 for none
+    bool          isTelnet = false;
     std::wstring  comPort;
-    DWORD         baud    = kDefaultBaud;
+    DWORD         baud     = 0;         // Com: a fixed rate, or 0 to follow the 6551
+
+    bool  IsListening () const { return kind == Kind::Tcp && host.empty(); }
+
+    // Telnet's setting when the device has no suffix.
+    static bool         IsTelnetDefault (Kind kind) { return kind == Kind::Modem; }
 
     static HRESULT      Parse  (const std::string & device, SerialPortDevice & outDevice);
     static std::string  Format (const SerialPortDevice & device);
 
 private:
-    static HRESULT      ParseNumber (std::string_view text, uint32_t maximum, uint32_t & outValue);
+    static HRESULT      ParseTcp     (std::string_view text, SerialPortDevice & outDevice);
+    static HRESULT      ParseCom     (std::string_view text, SerialPortDevice & outDevice);
+    static HRESULT      ParseTelnet  (std::string_view suffix, bool & outIsTelnet);
+    static HRESULT      ParseNumber  (std::string_view text, uint32_t maximum, uint32_t & outValue);
+    static HRESULT      ParsePort    (std::string_view text, uint16_t & outPort);
 
-    static constexpr std::string_view  s_kTcpPrefix = "tcp:";
-    static constexpr std::string_view  s_kComPrefix = "com:";
-    static constexpr std::string_view  s_kPrinter   = "imagewriter";
+    static constexpr std::string_view  s_kTcpPrefix    = "tcp:";
+    static constexpr std::string_view  s_kComPrefix    = "com:";
+    static constexpr std::string_view  s_kModem        = "modem";
+    static constexpr std::string_view  s_kPrinter      = "imagewriter";
+    static constexpr std::string_view  s_kLoopback     = "serial-loopback";
+    static constexpr std::string_view  s_kTelnet       = "?telnet";
+    static constexpr std::string_view  s_kTelnetOff    = "?telnet=0";
+    static constexpr std::string_view  s_kTelnetOn     = "?telnet=1";
 };

@@ -181,7 +181,6 @@ public:
     // --no-image-watch and read by the two places that install notification.
     void                        SetImageWatchDisabled (bool disabled) { m_imageWatchDisabled = disabled; }
     bool                        IsImageWatchDisabled  () const        { return m_imageWatchDisabled; }
-    class IByteStreamFactory  * GetStreamFactory      () const { return m_streamFactory.get(); }
 
     // --debugger: open the debug channel as the CPU thread starts. The machine
     // is not paused, so a client can attach to a program already running.
@@ -835,7 +834,6 @@ private:
     uint64_t               m_prngSeed      = 0;       // power-on DRAM seed; --seed overrides
     bool                   m_imageWatchDisabled = false;  // --no-image-watch (undocumented)
     bool                                         m_openDebuggerAtStart = false; // --debugger
-    std::unique_ptr<class IByteStreamFactory>  m_streamFactory;   // opens the stream for each serial port's device
     std::unique_ptr<class SerialTrafficLog>    m_serialLog;       // --serial-log; null without it
 
     //  The files through which Casso Explorer finds this Casso's serial ports

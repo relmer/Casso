@@ -11,10 +11,16 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 namespace SerialAttachmentViewTestNs
 {
-    static constexpr int  kComPortChoice = 4;     // on a card: None, Loopback, Output file, Input file, COM port
-    static constexpr int  kTcpChoice     = 5;
-    static constexpr int  kModemChoice   = 6;
-    static constexpr int  kListenChoice  = 1;
+    //  With no CassoLink port: None, Loopback, Output file, Input file, COM
+    //  port, TCP, Modem. The CassoLink port, when offered, is before TCP.
+    static constexpr int  kComPortChoice     = 4;
+    static constexpr int  kTcpChoice         = 5;
+    static constexpr int  kModemChoice       = 6;
+    static constexpr int  kCassoLinkChoice   = 5;
+    static constexpr int  kTcpAfterCassoLink = 6;
+    static constexpr int  kConnectChoice     = 0;
+    static constexpr int  kListenChoice      = 1;
+    static constexpr int  k9600BaudChoice    = 6;
 
 
 
@@ -102,32 +108,56 @@ namespace SerialAttachmentViewTestNs
 
 
 
-            Assert::IsTrue (std::vector<std::string> { "", kpszSerialLoopback, kpszSerialFileOut, kpszSerialFileIn, kpszSerialComPort, kpszSerialTcp, kpszSerialModem }
+            Assert::IsTrue (std::vector<std::string> { "", kpszSerialLoopback, kpszSerialFileOut, kpszSerialFileIn, "com:", "tcp:1977", "modem" }
                             == rig.view.GetDevices());
-        }
 
-
-        //  A //c port's list starts with None, then the loopback plug, as a card's does.
-        TEST_METHOD (ABuiltInPortListsNoneThenTheLoopbackPlug)
-        {
-            ViewRig  rig (SerialAttachmentView::Kind::BuiltInPort);
-
-
-
-            Assert::IsTrue (std::vector<std::string> { "", kpszSerialLoopback, kpszSerialFileOut, kpszSerialFileIn, kpszSerialComPort, kpszSerialTcp, kpszSerialModem }
-                            == rig.view.GetDevices(), L"the card's list");
-
-            rig.view.SetChoice ({ "", "", {} });
-            Assert::AreEqual (0, rig.view.GetAttachDropdown().GetSelectedIndex(), L"an empty device is None");
-
-            rig.view.SetChoice ({ kpszSerialLoopback, "", {} });
+            rig.view.SetChoice ({ kpszSerialLoopback, "" });
             rig.Lay();
             Assert::AreEqual (1, rig.view.GetAttachDropdown().GetSelectedIndex(), L"the loopback plug");
             Assert::IsFalse (rig.view.GetNoteText().empty(), L"with its note");
         }
 
 
-        TEST_METHOD (PickingTcpReportsItAndShowsItsOptions)
+        //  The CassoLink port is offered before TCP, and a device of that
+        //  port selects it.
+        TEST_METHOD (TheCassoLinkPortIsOfferedOnItsOwn)
+        {
+            ViewRig  rig (SerialAttachmentView::Kind::BuiltInPort);
+
+
+
+            rig.view.SetCassoLinkPort (6502);
+            Assert::AreEqual (std::string ("tcp:6502"), rig.view.GetDevices()[kCassoLinkChoice]);
+            Assert::AreEqual (std::wstring (L"TCP port 6502 on this PC"), rig.view.GetAttachDropdown().GetItems()[kCassoLinkChoice]);
+
+            rig.view.SetChoice ({ "tcp:6502", "" });
+            rig.Lay();
+            Assert::AreEqual (kCassoLinkChoice, rig.view.GetAttachDropdown().GetSelectedIndex());
+            Assert::IsTrue  (rig.view.GetNoteText().find (L"CassoLink") != std::wstring::npos, rig.view.GetNoteText().c_str());
+            Assert::IsFalse (rig.view.GetPortInput().IsVisible(), L"the port is fixed");
+        }
+
+
+        //  TCP set to the CassoLink port stays TCP, and its options are visible.
+        TEST_METHOD (TcpSetToTheCassoLinkPortStaysTcp)
+        {
+            ViewRig  rig;
+
+
+
+            rig.view.SetCassoLinkPort (6502);
+            ViewRig::Pick (rig.view.GetAttachDropdown(), kTcpAfterCassoLink);
+            ViewRig::Type (rig.view.GetPortInput(), L"6502");
+
+            Assert::AreEqual (std::string ("tcp:6502"), rig.reported.back().device);
+            Assert::AreEqual (kTcpAfterCassoLink, rig.view.GetAttachDropdown().GetSelectedIndex());
+
+            rig.view.SetChoice (rig.reported.back());
+            Assert::AreEqual (kTcpAfterCassoLink, rig.view.GetAttachDropdown().GetSelectedIndex(), L"and when the page sets the choice it staged");
+        }
+
+
+        TEST_METHOD (PickingTcpListensOnAPortByDefault)
         {
             ViewRig  rig;
 
@@ -137,8 +167,9 @@ namespace SerialAttachmentViewTestNs
             rig.Lay();
 
             Assert::AreEqual<size_t> (1, rig.reported.size());
-            Assert::AreEqual (std::string (kpszSerialTcp), rig.reported.back().device);
-            Assert::IsTrue  (rig.view.GetHostInput().IsVisible());
+            Assert::AreEqual (std::string ("tcp:1977"), rig.reported.back().device);
+            Assert::AreEqual (kListenChoice, rig.view.GetConnectDropdown().GetSelectedIndex());
+            Assert::IsFalse (rig.view.GetHostInput().IsVisible());
             Assert::IsTrue  (rig.view.GetPortInput().IsVisible());
             Assert::IsTrue  (rig.view.GetTelnetCheckbox().IsVisible());
             Assert::IsFalse (rig.view.GetComPortDropdown().IsVisible());
@@ -147,34 +178,28 @@ namespace SerialAttachmentViewTestNs
         }
 
 
-        TEST_METHOD (ListeningHidesTheHost)
+        //  A connection with no host isn't staged, since the device would
+        //  listen instead.
+        TEST_METHOD (AConnectionNeedsAHost)
         {
             ViewRig  rig;
 
 
 
             ViewRig::Pick (rig.view.GetAttachDropdown(), kTcpChoice);
-            ViewRig::Pick (rig.view.GetConnectDropdown(), kListenChoice);
+            ViewRig::Pick (rig.view.GetConnectDropdown(), kConnectChoice);
             rig.Lay();
 
-            Assert::IsTrue  (rig.reported.back().options.listen);
-            Assert::IsFalse (rig.view.GetHostInput().IsVisible());
-            Assert::IsTrue  (rig.view.GetPortInput().IsVisible());
-        }
+            Assert::AreEqual<size_t> (1, rig.reported.size(), L"no host, not staged");
+            Assert::IsTrue (rig.view.GetHostInput().IsVisible());
+            Assert::IsTrue (rig.view.IsErrorShown());
 
-
-        TEST_METHOD (HostAndPortAreReportedAsTyped)
-        {
-            ViewRig  rig;
-
-
-
-            ViewRig::Pick (rig.view.GetAttachDropdown(), kTcpChoice);
             ViewRig::Type (rig.view.GetHostInput(), L"peer.example.org");
-            ViewRig::Type (rig.view.GetPortInput(), L"2323");
+            Assert::AreEqual (std::string ("tcp:peer.example.org:1977"), rig.reported.back().device);
+            Assert::IsFalse (rig.view.IsErrorShown());
 
-            Assert::AreEqual (std::string ("peer.example.org"), rig.reported.back().options.host);
-            Assert::AreEqual (2323, rig.reported.back().options.tcpPort);
+            ViewRig::Type (rig.view.GetPortInput(), L"2323");
+            Assert::AreEqual (std::string ("tcp:peer.example.org:2323"), rig.reported.back().device);
         }
 
 
@@ -187,12 +212,12 @@ namespace SerialAttachmentViewTestNs
             ViewRig::Pick (rig.view.GetAttachDropdown(), kTcpChoice);
             ViewRig::Type (rig.view.GetPortInput(), L"70000");
 
-            Assert::AreEqual (7000, rig.reported.back().options.tcpPort, L"the last port that parsed, typed a character before");
+            Assert::AreEqual (std::string ("tcp:7000"), rig.reported.back().device, L"the last port that parsed, typed a character before");
             Assert::IsTrue (rig.view.IsErrorShown());
             Assert::AreEqual (std::wstring (L"Invalid port number\nA port number is from 1 to 65535."), rig.view.GetErrorText());
 
             ViewRig::Type (rig.view.GetPortInput(), L"23");
-            Assert::AreEqual (23, rig.reported.back().options.tcpPort);
+            Assert::AreEqual (std::string ("tcp:23"), rig.reported.back().device);
             Assert::IsFalse (rig.view.IsErrorShown());
         }
 
@@ -207,9 +232,10 @@ namespace SerialAttachmentViewTestNs
             rig.Lay();
             Assert::IsTrue (rig.view.GetListenPortInput().IsVisible());
             Assert::IsTrue (rig.view.GetTelnetCheckbox().IsChecked(), L"the modem uses Telnet by default");
+            Assert::AreEqual (std::string ("modem"), rig.reported.back().device);
 
             ViewRig::Type (rig.view.GetListenPortInput(), L"6400");
-            Assert::AreEqual (6400, rig.reported.back().options.modemListenPort);
+            Assert::AreEqual (std::string ("modem:6400"), rig.reported.back().device);
 
             rig.view.GetListenPortInput().OnKey (VK_END);
 
@@ -218,7 +244,7 @@ namespace SerialAttachmentViewTestNs
                 rig.view.GetListenPortInput().OnKey (VK_BACK);
             }
 
-            Assert::AreEqual (0, rig.reported.back().options.modemListenPort);
+            Assert::AreEqual (std::string ("modem"), rig.reported.back().device);
         }
 
 
@@ -230,31 +256,88 @@ namespace SerialAttachmentViewTestNs
 
             rig.ports.AddPort ("COM3");
             ViewRig::Pick (rig.view.GetAttachDropdown(), kComPortChoice);
+            Assert::AreEqual (std::string ("com:COM3"), rig.reported.back().device, L"the first port present is chosen");
 
             rig.ports.AddPort ("COM5");
             ViewRig::Pick (rig.view.GetComPortDropdown(), 1);
 
-            Assert::AreEqual (std::string ("COM5"), rig.reported.back().options.comPort, L"a port added after the page opened is listed");
+            Assert::AreEqual (std::string ("com:COM5"), rig.reported.back().device, L"a port added after the page opened is listed");
         }
 
 
-        TEST_METHOD (AStagedPortThatIsGoneStaysListed)
+        TEST_METHOD (AComPortWithNoneOnThePcIsNotTaken)
         {
-            ViewRig                 rig;
-            SerialAttachmentChoice  choice;
+            ViewRig  rig;
 
 
 
-            choice.device          = kpszSerialComPort;
-            choice.options.comPort = "COM9";
-            rig.ports.AddPort ("COM3");
-            rig.view.SetChoice (choice);
+            ViewRig::Pick (rig.view.GetAttachDropdown(), kComPortChoice);
 
-            Assert::AreEqual (1, rig.view.GetComPortDropdown().GetSelectedIndex(), L"COM9 after the ports present");
+            Assert::IsTrue (rig.reported.empty());
+            Assert::IsTrue (rig.view.IsErrorShown());
         }
 
 
-        TEST_METHOD (TelnetIsReportedWhenTurnedOff)
+        TEST_METHOD (TheBaudRateIsFixedOrFollowsTheProgram)
+        {
+            ViewRig  rig;
+
+
+
+            rig.ports.AddPort ("COM3");
+            ViewRig::Pick (rig.view.GetAttachDropdown(), kComPortChoice);
+            rig.Lay();
+            Assert::IsTrue (rig.view.GetBaudDropdown().IsVisible());
+            Assert::AreEqual (0, rig.view.GetBaudDropdown().GetSelectedIndex(), L"the program sets the rate");
+
+            ViewRig::Pick (rig.view.GetBaudDropdown(), k9600BaudChoice);
+            Assert::AreEqual (std::string ("com:COM3@9600"), rig.reported.back().device);
+
+            ViewRig::Pick (rig.view.GetBaudDropdown(), 0);
+            Assert::AreEqual (std::string ("com:COM3"), rig.reported.back().device);
+        }
+
+
+        //  A port that isn't present, at a fixed rate, set in the machine's
+        //  file, is listed and selected as it is.
+        TEST_METHOD (ADeviceTypedIntoTheConfigurationIsKept)
+        {
+            ViewRig  rig;
+
+
+
+            rig.ports.AddPort ("COM3");
+            rig.view.SetChoice ({ "com:COM9@9600", "" });
+
+            Assert::AreEqual (kComPortChoice, rig.view.GetAttachDropdown().GetSelectedIndex());
+            Assert::AreEqual (1, rig.view.GetComPortDropdown().GetSelectedIndex(), L"COM9 after the ports present");
+            Assert::AreEqual (std::wstring (L"COM9 (not present)"), rig.view.GetComPortDropdown().GetItems()[1]);
+            Assert::AreEqual (k9600BaudChoice, rig.view.GetBaudDropdown().GetSelectedIndex());
+        }
+
+
+        //  The ImageWriter II is connected on the Printing page, so it is
+        //  listed only while the port has it.
+        TEST_METHOD (ThePrinterIsListedOnlyWhereItIs)
+        {
+            ViewRig  rig;
+            size_t   count = rig.view.GetDevices().size();
+
+
+
+            rig.view.SetChoice ({ kpszImageWriterDevice, "" });
+            rig.Lay();
+            Assert::AreEqual (count + 1, rig.view.GetDevices().size());
+            Assert::AreEqual ((int) count, rig.view.GetAttachDropdown().GetSelectedIndex());
+            Assert::AreEqual (std::wstring (L"ImageWriter II"), rig.view.GetAttachDropdown().GetItems()[count]);
+            Assert::IsFalse (rig.view.GetNoteText().empty());
+
+            rig.view.SetChoice ({ "", "" });
+            Assert::AreEqual (count, rig.view.GetDevices().size());
+        }
+
+
+        TEST_METHOD (TelnetIsInTheDevice)
         {
             ViewRig  rig;
 
@@ -264,9 +347,29 @@ namespace SerialAttachmentViewTestNs
             rig.Lay();
             rig.view.GetTelnetCheckbox().SetFocused (true);
             rig.view.GetTelnetCheckbox().OnKey (VK_SPACE);
+            Assert::AreEqual (std::string ("modem?telnet=0"), rig.reported.back().device);
 
-            Assert::IsTrue  (rig.reported.back().options.telnet.has_value());
-            Assert::IsFalse (*rig.reported.back().options.telnet);
+            ViewRig::Pick (rig.view.GetAttachDropdown(), kTcpChoice);
+            rig.Lay();
+            rig.view.GetTelnetCheckbox().OnKey (VK_SPACE);
+            Assert::AreEqual (std::string ("tcp:1977?telnet"), rig.reported.back().device);
+        }
+
+
+        TEST_METHOD (TheOptionsAreKeptWhileAnotherAttachmentIsPicked)
+        {
+            ViewRig  rig;
+
+
+
+            rig.view.SetChoice ({ "tcp:peer.example.org:2323?telnet", "" });
+            Assert::AreEqual (kTcpChoice, rig.view.GetAttachDropdown().GetSelectedIndex());
+
+            ViewRig::Pick (rig.view.GetAttachDropdown(), 0);
+            Assert::AreEqual (std::string(), rig.reported.back().device);
+
+            ViewRig::Pick (rig.view.GetAttachDropdown(), kTcpChoice);
+            Assert::AreEqual (std::string ("tcp:peer.example.org:2323?telnet"), rig.reported.back().device);
         }
 
 
@@ -301,7 +404,7 @@ namespace SerialAttachmentViewTestNs
 
 
 
-            rig.view.SetChoice ({ kpszSerialFileOut, "C:\\log.txt", {} });
+            rig.view.SetChoice ({ kpszSerialFileOut, "C:\\log.txt" });
             ViewRig::Pick (rig.view.GetAttachDropdown(), kTcpChoice);
 
             Assert::AreEqual (std::string(), rig.reported.back().path);

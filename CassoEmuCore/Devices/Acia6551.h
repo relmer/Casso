@@ -214,6 +214,13 @@ public:
     void    SetCommPort      (Byte port) { m_commPort = port; }
     Byte    GetCommPort      () const    { return m_commPort; }
 
+    // The --serial-log capture: each byte sent, except while muted, and each
+    // byte received, with the elapsed cycle count, or nowhere when empty.
+    // Emulation thread.
+    using TrafficLogFn = std::function<void (bool fromGuest, Byte value, uint64_t cycle)>;
+
+    void    SetTrafficLog    (TrafficLogFn log) { m_trafficLog = std::move (log); }
+
     // Inspectors for tests and board wiring.
     Byte  GetStatus         () const { return m_status; }
     Byte  GetCommand        () const { return m_command; }
@@ -351,6 +358,7 @@ private:
     ICommEventSink       *    m_commSink     = nullptr;
     Byte                      m_commPort     = 0;
     Byte                      m_notedLines   = 0;       // the lines in the last serial log entry
+    TrafficLogFn              m_trafficLog;
 
     std::string               m_diagnosticsId;
     std::string               m_diagnosticsTitle;

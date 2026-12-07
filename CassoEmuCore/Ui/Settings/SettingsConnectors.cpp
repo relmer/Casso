@@ -697,9 +697,8 @@ Error:
 //  The //c's serial ports, each Super Serial Card's connector and each
 //  parallel card's printer. The connectors whose new device is not the
 //  ImageWriter II go first, and the one whose new device is the printer
-//  last, so the printer is free when it is attached. A change the
-//  connectors cannot make live is made by the rebuild that RequiresReset
-//  reports.
+//  last, so the printer is free when it is attached. Every serial change is
+//  made live, with no reset.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -722,11 +721,9 @@ void SettingsConnectors::ApplyConnectors (ISettingsApplySink & sink) const
             std::string                  device  = GetSerialPortDevice (port);
             std::string                  was     = SettingsJson::GetPortDevice (m_owner.m_original.machinePorts, name);
             std::string                  path    = (now != nullptr) ? now->path : std::string();
-            bool                         isSame  = now == nullptr || then == nullptr || now->serial == then->serial;
             bool                         changed = device != was || (then != nullptr && path != then->path);
-            bool                         isLive  = SettingsPanelState::IsLiveSerialChange (was, device, isSame);
 
-            if (changed && isLive && (device == kpszImageWriterDevice) == printerPass)
+            if (changed && (device == kpszImageWriterDevice) == printerPass)
             {
                 sink.ApplySerialPortDevice (port, device, path);
             }
@@ -743,10 +740,7 @@ void SettingsConnectors::ApplyConnectors (ISettingsApplySink & sink) const
             bool                   had      = before.kind == PrinterConnection::Kind::ParallelCard && before.number == now.slot;
             bool                   has      = after.kind  == PrinterConnection::Kind::ParallelCard && after.number  == now.slot;
 
-            std::string            before   = was.ports.empty() ? std::string() : was.ports.front();
-            bool                   isLive   = SettingsPanelState::IsLiveSerialChange (before, device, now.portSerial == was.portSerial);
-
-            if (serial && isLive && (now.ports != was.ports || now.portPath != was.portPath) && (device == kpszImageWriterDevice) == printerPass)
+            if (serial && (now.ports != was.ports || now.portPath != was.portPath) && (device == kpszImageWriterDevice) == printerPass)
             {
                 sink.ApplySerialPortDevice (now.slot, device, now.portPath);
             }

@@ -18,7 +18,8 @@ class SerialLinkReports;
 //  AciaComPortEndpoint
 //
 //  A 6551 attached to a PC serial port. Each poll sets the port to the
-//  chip's format, DTR, RTS and break when they changed, as the chip has
+//  chip's format, at a fixed rate when one is given, and the chip's DTR,
+//  RTS and break when they changed, as the chip has
 //  them at that moment, so the port matches the chip after a seek through
 //  history as well as after a register write. It then writes what the
 //  guest sent, reads what arrived with the errors the driver latched, which
@@ -46,7 +47,8 @@ public:
                          IHostSerialPorts   * ports,
                          SerialLinkReports  & reports,
                          std::string          portTitle,
-                         std::string          portName);
+                         std::string          portName,
+                         uint32_t             fixedBaud = 0);
 
     void  OnByteTransmitted (Byte value) override;
     void  OnAttached        () override;
@@ -73,6 +75,7 @@ private:
     SerialLinkReports                 & m_reports;
     std::string                         m_portTitle;
     std::string                         m_portName;
+    uint32_t                            m_fixedBaud          = 0;      // the port's rate whatever the chip's; 0 to follow the chip
     std::unique_ptr<IHostSerialPort>    m_port;
     std::vector<uint32_t>               m_rates;
     bool                                m_isAnyRate          = false;

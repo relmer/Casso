@@ -27,7 +27,6 @@ class PrinterAudioSource;
 class PrinterWorker;
 class PrinterCard;
 class SuperSerialCard;
-class IAciaEndpoint;
 class WasapiAudio;
 
 struct PortConfig;
@@ -91,11 +90,7 @@ struct MachineBuildServices
     const float  *  driveHeadVolume   = nullptr;
     const float  *  driveDoorVolume   = nullptr;
 
-    //  Opens the stream for a serial port's device (a TCP port, a COM
-    //  port). Without one, every serial port loops back on itself.
-    class IByteStreamFactory  *  streamFactory = nullptr;
-
-    //  Writes the bytes on every bridged serial port, for --serial-log.
+    //  Writes the bytes on every serial port, for --serial-log.
     const std::unique_ptr<class SerialTrafficLog> *  serialLog = nullptr;
 
     //  Command-line options that reach machine construction: the CPU trace
@@ -185,15 +180,6 @@ private:
     void  WireDisk2Roms         (class RomDevice & device, const SlotConfig & slot);
     void  WireSuperSerialCard   (const SlotConfig & slot, SuperSerialCard & card);
     void  AttachSerialEndpoint  (const SlotConfig & slot, SuperSerialCard & card);
-    void  AttachSerialPort      (const PortConfig   & port,
-                                 Acia6551           & acia,
-                                 const std::string  & portTitle,
-                                 std::string        & outProblem);
-
-    std::unique_ptr<IAciaEndpoint>  CreateSerialAttachment (const PortConfig   & port,
-                                                            Acia6551           & acia,
-                                                            const std::string  & portTitle,
-                                                            std::string        & outProblem);
 
     MachineHost          &  m_host;
     MachineBuildServices    m_services;

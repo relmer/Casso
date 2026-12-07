@@ -720,54 +720,65 @@ void MachineConfigLoader::ParsePortArray (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PortConfig::IsConnectorDevice
+//  ReadSerialDevice
+//
+//  A key that is absent or of the wrong type keeps its default: TCP port
+//  1977, connecting out, Telnet off for TCP and on for the modem, and no
+//  modem listen port. A port number out of range, TCP connecting out with
+//  no host, or a COM attachment with no port is written as read, so the
+//  device fails to parse and the port reports it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool PortConfig::IsConnectorDevice (const string & device)
+string MachineConfigLoader::ReadSerialDevice (const JsonValue & entry, const string & device)
 {
-    bool  isStream = device.starts_with ("tcp:") || device.starts_with ("com:") || device == kpszImageWriterDevice;
-    bool  isPlug   = device.empty() || device == kpszSerialLoopback || device == kpszSerialFileIn || device == kpszSerialFileOut;
+    static constexpr const char  * kpszComPort     = "serial-com-port";
+    static constexpr const char  * kpszTcp         = "serial-tcp";
+    static constexpr const char  * kpszModem       = "serial-modem";
+    static constexpr int           kDefaultTcpPort = 1977;
+    string                         comPort;
+    string                         host;
+    int                            tcpPort         = kDefaultTcpPort;
+    bool                           listen          = false;
+    bool                           telnet          = false;
+    bool                           hasTelnet       = false;
+    int                            listenPort      = 0;
+    string                         text            = device;
 
 
 
-    return isStream || isPlug;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ParseSerialOptions
-//
-//  A serial port entry's attachment options. A key that is absent or of the
-//  wrong type keeps its default, as a malformed port entry does.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineConfigLoader::ParseSerialOptions (
-    const JsonValue          & entry,
-    SerialAttachmentOptions  & outOptions)
-{
-    bool  telnet    = false;
-    bool  hasTelnet = false;
-
-
-
-    (void) entry.HasString ("comPort",    outOptions.comPort);
-    (void) entry.HasString ("host",       outOptions.host);
-    (void) entry.HasInt    ("port",       outOptions.tcpPort);
-    (void) entry.HasBool   ("listen",     outOptions.listen);
-    (void) entry.HasInt    ("listenPort", outOptions.modemListenPort);
+    (void) entry.HasString ("comPort",    comPort);
+    (void) entry.HasString ("host",       host);
+    (void) entry.HasInt    ("port",       tcpPort);
+    (void) entry.HasBool   ("listen",     listen);
+    (void) entry.HasInt    ("listenPort", listenPort);
 
     hasTelnet = entry.HasBool ("telnet", telnet);
 
-    if (hasTelnet)
+    if (device == kpszTcp)
     {
-        outOptions.telnet = telnet;
+        text = "tcp:" + (listen ? std::string() : host + ":") + std::to_string (tcpPort);
+
+        if (hasTelnet && telnet)
+        {
+            text += "?telnet";
+        }
     }
+    else if (device == kpszModem)
+    {
+        text = (listenPort != 0) ? "modem:" + std::to_string (listenPort) : std::string ("modem");
+
+        if (hasTelnet && !telnet)
+        {
+            text += "?telnet=0";
+        }
+    }
+    else if (device == kpszComPort)
+    {
+        text = "com:" + comPort;
+    }
+
+    return text;
 }
 
 
@@ -802,7 +813,7 @@ void MachineConfigLoader::ParsePort (const JsonValue & entry, PortConfig & outPo
     IGNORE_RETURN_VALUE (hrImage,  S_OK);
     IGNORE_RETURN_VALUE (hrTiming, S_OK);
 
-    ParseSerialOptions (entry, outPort.serial);
+    outPort.device = ReadSerialDevice (entry, outPort.device);
 
     if (hasChain)
     {

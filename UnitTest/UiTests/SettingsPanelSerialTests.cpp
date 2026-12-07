@@ -18,10 +18,10 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  SettingsPanelSerialTests
 //
-//  The Settings model's serial connectors: the COM port, TCP and modem
-//  options of the card's connector and the //c's two ports, read from the
-//  machine's file, written back, and the reset a change to one of them
-//  requires.
+//  The Settings model's serial connectors: the device strings of the card's
+//  connector and the //c's two ports, read from the machine's file, the
+//  legacy keys read as a device string, written back, and a change made
+//  with no reset.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -79,7 +79,7 @@ public:
     })JSON";
 
 
-    TEST_METHOD (SerialCard_AttachmentOptionsAreReadAndWrittenBack)
+    TEST_METHOD (SerialCard_LegacyKeysAreReadAsADeviceAndWrittenAsOne)
     {
         SettingsPanelState      st;
         RecordingSink           sink;
@@ -93,27 +93,22 @@ public:
         AssertSucceeded (st.LoadFromMachine ("X", v, v));
 
         choice = st.GetSerialAttachment (SerialPortId::Card);
-        Assert::AreEqual (std::string (kpszSerialTcp),      choice.device);
-        Assert::AreEqual (std::string ("peer.example.org"), choice.options.host);
-        Assert::AreEqual (2323,                             choice.options.tcpPort);
-        Assert::IsTrue   (choice.options.IsTelnetOn (false));
+        Assert::AreEqual (std::string ("tcp:peer.example.org:2323?telnet"), choice.device);
 
-        choice.device                 = kpszSerialModem;
-        choice.options.modemListenPort = 6400;
-        choice.options.telnet.reset();
+        choice.device = "modem:6400";
         AssertSucceeded (st.SetSerialAttachment (SerialPortId::Card, choice));
-        Assert::IsTrue (st.RequiresReset(), L"an attachment is opened when the machine is built");
+        Assert::IsFalse (st.RequiresReset(), L"a serial change is made live");
 
         st.Apply (sink, outJson);
         text = WriteCompactOrFail (outJson);
 
-        Assert::IsTrue  (text.find ("\"serial-modem\"")   != std::string::npos, TextEncoding::NarrowToWide (text).c_str());
-        Assert::IsTrue  (text.find ("\"listenPort\":6400") != std::string::npos, L"the modem's listen port is saved");
-        Assert::IsFalse (text.find ("\"telnet\"")         != std::string::npos, L"an unset Telnet option is not written");
+        Assert::IsTrue  (text.find ("\"modem:6400\"") != std::string::npos, TextEncoding::NarrowToWide (text).c_str());
+        Assert::IsFalse (text.find ("\"host\"")       != std::string::npos, L"the legacy keys are not written back");
+        Assert::IsFalse (text.find ("\"telnet\"")     != std::string::npos, L"Telnet is in the device");
     }
 
 
-    TEST_METHOD (SerialCard_AnOptionChangeAloneRequiresAReset)
+    TEST_METHOD (SerialCard_AChangeToTheDeviceIsMadeLive)
     {
         SettingsPanelState      st;
         JsonValue               v      = ParseOrFail (kSerialTcpJson);
@@ -123,11 +118,12 @@ public:
 
         AssertSucceeded (st.LoadFromMachine ("X", v, v));
 
-        choice              = st.GetSerialAttachment (SerialPortId::Card);
-        choice.options.host = "other.example.org";
+        choice        = st.GetSerialAttachment (SerialPortId::Card);
+        choice.device = "tcp:other.example.org:2323";
         AssertSucceeded (st.SetSerialAttachment (SerialPortId::Card, choice));
 
-        Assert::IsTrue (st.RequiresReset());
+        Assert::IsTrue  (st.IsDirty());
+        Assert::IsFalse (st.RequiresReset());
     }
 
 
@@ -159,20 +155,20 @@ public:
 
         Assert::IsTrue  (st.HasBuiltInSerialPorts());
         Assert::IsFalse (st.HasEnabledSerialCard());
-        Assert::AreEqual (std::string ("COM3"), st.GetSerialAttachment (SerialPortId::Port1).options.comPort);
-        Assert::AreEqual (std::string(),       st.GetSerialAttachment (SerialPortId::Port2).device);
+        Assert::AreEqual (std::string ("com:COM3"), st.GetSerialAttachment (SerialPortId::Port1).device);
+        Assert::AreEqual (std::string(),           st.GetSerialAttachment (SerialPortId::Port2).device);
 
-        choice.device                  = kpszSerialModem;
-        choice.options.modemListenPort = 6400;
+        choice.device = "modem:6400";
         AssertSucceeded (st.SetSerialAttachment (SerialPortId::Port2, choice));
-        Assert::IsTrue (st.RequiresReset());
+        Assert::IsFalse (st.RequiresReset());
 
         st.Apply (sink, outJson);
         text = WriteCompactOrFail (outJson);
 
-        Assert::IsTrue (text.find ("\"serial-modem\"")    != std::string::npos, TextEncoding::NarrowToWide (text).c_str());
-        Assert::IsTrue (text.find ("\"comPort\":\"COM3\"") != std::string::npos, L"port 1's COM port is kept");
-        Assert::IsTrue (text.find ("\"disk-iic-drive\"")  != std::string::npos, L"the other ports are kept");
+        Assert::IsTrue  (text.find ("\"modem:6400\"")     != std::string::npos, TextEncoding::NarrowToWide (text).c_str());
+        Assert::IsTrue  (text.find ("\"com:COM3\"")       != std::string::npos, L"port 1's COM port is kept");
+        Assert::IsFalse (text.find ("\"comPort\"")        != std::string::npos, L"as a device");
+        Assert::IsTrue  (text.find ("\"disk-iic-drive\"") != std::string::npos, L"the other ports are kept");
     }
 
 

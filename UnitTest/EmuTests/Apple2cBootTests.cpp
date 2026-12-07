@@ -7,11 +7,11 @@
 #include "Devices/AciaEndpoints.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Seams/InProcessByteStream.h"
-#include "Seams/IByteStreamFactory.h"
 #include "Seams/IProcessProbe.h"
 #include "CassoLink/RunningCassoRegistry.h"
 #include "../EhmTestHelper.h"
 #include "../UiTests/InMemoryFileSystem.h"
+#include "../NetworkTests/FakeHostNetwork.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "HResultAssert.h"
 
@@ -474,7 +474,7 @@ public:
         InProcessByteStream::CreateVirtualPair (firstMachineEnd, firstPcEnd);
         Assert::AreEqual (S_OK, machine.GetConnectors().AttachSerialStream (2, firstMachineEnd));
 
-        Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (2, "", nullptr, nullptr));
+        Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (2, ""));
         Assert::IsTrue (firstPcEnd->IsClosed(), L"the old device's stream is closed");
 
         //  DTR on and the transmitter on, as a program using the port sets them.
@@ -492,11 +492,12 @@ public:
         Assert::AreEqual<size_t> (1, count);
         Assert::AreEqual<Byte> (0x7E, got[0]);
 
-        hr = machine.GetConnectors().ConnectSerialPort (2, "tcp:6502", nullptr, nullptr);
-        Assert::IsTrue (FAILED (hr), L"no stream factory, no TCP port");
+        hr = machine.GetConnectors().ConnectSerialPort (2, "tcp:6502:0");
+        Assert::IsTrue (FAILED (hr), L"a device that doesn't parse fails");
+        Assert::IsTrue (secondPcEnd->IsClosed(), L"and the old device's stream is closed");
         machine.GetMemoryBus().WriteByte (data, 0x11);
         machine.GetRunner().RunCycles (20000);
-        Assert::IsTrue ((machine.GetMemoryBus().ReadByte (status) & Acia6551::kStatusRxFull) == 0, L"after a device fails to open, the port is empty");
+        Assert::IsTrue ((machine.GetMemoryBus().ReadByte (status) & Acia6551::kStatusRxFull) == 0, L"after a device fails, the port is empty");
     }
 
     //  A port on TCP is written where Casso Explorer finds it, and deleted
@@ -504,48 +505,18 @@ public:
     //  detached.
     TEST_METHOD (APortOnTcp_IsRecordedForCassoExplorer_UntilItIsNot)
     {
-        struct Handle : IByteStream
-        {
-            std::shared_ptr<InProcessByteStream>  end;
-
-            explicit Handle (std::shared_ptr<InProcessByteStream> e) : end (std::move (e)) {}
-
-            HRESULT  Write            (const Byte * bytes, size_t count) override                                  { return end->Write (bytes, count); }
-            HRESULT  Read             (Byte * buffer, size_t capacity, DWORD timeoutMs, size_t & outRead) override { return end->Read (buffer, capacity, timeoutMs, outRead); }
-            size_t   GetReadableCount() override                                                                  { return end->GetReadableCount(); }
-            bool     IsClosed() const override                                                                    { return end->IsClosed(); }
-            void     Close() override                                                                             { end->Close(); }
-        };
-
-        struct Listener : IByteStreamFactory
-        {
-            std::vector<std::shared_ptr<InProcessByteStream>>  ends;
-
-            HRESULT  ListComPorts (std::vector<std::wstring> & outPorts) override                                      { outPorts.clear(); return S_OK; }
-            HRESULT  OpenComPort  (const std::wstring &, const ComSettings &, std::unique_ptr<IByteStream> &) override { return E_NOTIMPL; }
-            HRESULT  ConnectTcp   (const std::string &, uint16_t, std::unique_ptr<IByteStream> &) override             { return E_NOTIMPL; }
-
-            HRESULT  ListenTcp (uint16_t, LinkTransport, std::unique_ptr<IByteStream> & outStream) override
-            {
-                std::shared_ptr<InProcessByteStream>  machineEnd;
-                std::shared_ptr<InProcessByteStream>  pcEnd;
-
-                InProcessByteStream::CreateVirtualPair (machineEnd, pcEnd);
-                ends.push_back (pcEnd);
-                outStream = std::make_unique<Handle> (machineEnd);
-                return S_OK;
-            }
-        };
-
         struct Probe : IProcessProbe
         {
             bool  TryGetStartTime (DWORD, uint64_t & outStarted) override { outStarted = 77; return true; }
         };
 
-        TestMachine                machine ("Apple2c");
+        FakeHostNetwork            network;
+        TestMachine                machine  ("Apple2c", TestMachine::Slots::AsShipped, [&network] (MachineConfig &, MachineBuildServices & services)
+        {
+            services.hostNetwork = &network;
+        });
         InMemoryFileSystem         fs;
         Probe                      probe;
-        Listener                   factory;
         RunningCassoRegistry       registry (fs, probe, L"C:\\Links");
         std::vector<RunningCasso>  running;
 
@@ -554,7 +525,7 @@ public:
         machine.PowerCycle();
         machine.GetConnectors().SetRunningRegistry (&registry);
 
-        Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (2, "tcp:6502", &factory, nullptr));
+        Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (2, "tcp:6502"));
         AssertSucceeded (registry.Enumerate (running));
         Assert::AreEqual ((size_t) 1, running.size());
         Assert::AreEqual (2, running[0].serialPort);
@@ -562,13 +533,14 @@ public:
         Assert::AreEqual (machine.GetConfig().name, running[0].machine);
         Assert::AreEqual (2, machine.GetConnectors().GetSerialPortOnTcp (6502), L"port 2 has TCP port 6502");
         Assert::IsFalse  (machine.GetConnectors().IsSerialPortOnCard (2), L"a //c's built-in port");
+        Assert::IsNotNull (network.FindBound (HostSocketKind::Tcp, 6502).get(), L"the port listens");
 
-        Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (2, "", &factory, nullptr));
+        Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (2, ""));
         AssertSucceeded (registry.Enumerate (running));
         Assert::IsTrue (running.empty(), L"connected elsewhere");
         Assert::AreEqual (0, machine.GetConnectors().GetSerialPortOnTcp (6502), L"and no port has TCP port 6502");
 
-        Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (2, "tcp:6502", &factory, nullptr));
+        Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (2, "tcp:6502"));
         machine.DetachSerialPorts();
         AssertSucceeded (registry.Enumerate (running));
         Assert::IsTrue (running.empty(), L"detached");

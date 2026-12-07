@@ -18,15 +18,16 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 namespace ReverseSerialLinkTestNs
 {
-    static constexpr uint64_t  kSliceCycles   = 3000;
-    static constexpr size_t    kSlices        = 240;
-    static constexpr size_t    kSampleEvery   = 7;
-    static constexpr size_t    kShuffle       = 5;
-    static constexpr Word      kProgram       = 0x0800;
-    static constexpr Word      kText          = 0x0900;
-    static constexpr uint16_t  kListenPort    = 1977;
-    static constexpr uint32_t  kBbs           = 0x0A00000B;
-    static constexpr uint64_t  kOneKeyframe   = 100000;
+    static constexpr uint64_t      kSliceCycles     = 3000;
+    static constexpr size_t        kSlices          = 240;
+    static constexpr size_t        kSampleEvery     = 7;
+    static constexpr size_t        kShuffle         = 5;
+    static constexpr Word          kProgram         = 0x0800;
+    static constexpr Word          kText            = 0x0900;
+    static constexpr uint16_t      kListenPort      = 1977;
+    static constexpr const char *  kpszListeningTcp = "tcp:1977";
+    static constexpr uint32_t      kBbs             = 0x0A00000B;
+    static constexpr uint64_t      kOneKeyframe     = 100000;
 
 
 
@@ -201,7 +202,6 @@ namespace ReverseSerialLinkTestNs
                 if (port.name == kpszSerialPort1Name)
                 {
                     port.device = attachment.device;
-                    port.serial = attachment.serial;
                 }
             }
         }
@@ -213,10 +213,7 @@ namespace ReverseSerialLinkTestNs
 
 
 
-            port.device                 = device;
-            port.serial.listen          = true;
-            port.serial.tcpPort         = kListenPort;
-            port.serial.comPort         = "COM3";
+            port.device = device;
 
             return port;
         }
@@ -354,7 +351,7 @@ namespace ReverseSerialLinkTestNs
             FakeHostNetwork                   network;
             TestMachine                       machine    ("Apple2c", TestMachine::Slots::AsShipped, [&network] (MachineConfig & config, MachineBuildServices & services)
             {
-                AttachPort1 (config, MakeAttachment (kpszSerialTcp));
+                AttachPort1 (config, MakeAttachment (kpszListeningTcp));
                 services.hostNetwork = &network;
             });
             ReverseController                 controller (machine);
@@ -391,7 +388,7 @@ namespace ReverseSerialLinkTestNs
             FakeHostNetwork                   network;
             TestMachine                       machine    ("Apple2c", TestMachine::Slots::AsShipped, [&network] (MachineConfig & config, MachineBuildServices & services)
             {
-                AttachPort1 (config, MakeAttachment (kpszSerialModem));
+                AttachPort1 (config, MakeAttachment ("modem"));
                 services.hostNetwork = &network;
             });
             ReverseController                 controller (machine);
@@ -459,7 +456,7 @@ namespace ReverseSerialLinkTestNs
             std::shared_ptr<FakeSerialPortState>  com3       = ports.AddPort ("COM3");
             TestMachine                           machine    ("Apple2c", TestMachine::Slots::AsShipped, [&ports] (MachineConfig & config, MachineBuildServices & services)
             {
-                AttachPort1 (config, MakeAttachment (kpszSerialComPort));
+                AttachPort1 (config, MakeAttachment ("com:COM3"));
                 services.hostSerialPorts = &ports;
             });
             ReverseController                     controller (machine);
@@ -506,16 +503,17 @@ namespace ReverseSerialLinkTestNs
         }
 
 
-        //  FR-019: the machine goes live again at a point in the past before
-        //  the client connected. The real connection is open, DCD matches it
-        //  at the next poll, and what the client sent since and sends next is
-        //  received and echoed.
-        TEST_METHOD (TheTcpConnectionStaysOpenAcrossAResume)
+        //  The machine goes live again at a point in the past before the
+        //  client connected. A port this PC listens on is published for
+        //  Casso Explorer, whose CassoLink session doesn't rewind with the
+        //  guest, so the connection is closed. The port listens again, and
+        //  the bytes of a client that reconnects are received and echoed.
+        TEST_METHOD (AResumeClosesTheListeningPortsConnection)
         {
             FakeHostNetwork                   network;
             TestMachine                       machine    ("Apple2c", TestMachine::Slots::AsShipped, [&network] (MachineConfig & config, MachineBuildServices & services)
             {
-                AttachPort1 (config, MakeAttachment (kpszSerialTcp));
+                AttachPort1 (config, MakeAttachment (kpszListeningTcp));
                 services.hostNetwork = &network;
             });
             ReverseController                 controller (machine);
@@ -539,7 +537,10 @@ namespace ReverseSerialLinkTestNs
 
             hr = controller.GetSeeker().OnMachineChanged();
             AssertSucceeded (hr, L"OnMachineChanged");
-            Assert::IsFalse (client->destroyed, L"the real connection is open");
+            Assert::IsTrue (client->destroyed, L"the connection is closed");
+
+            client = network.OfferConnection (network.FindBound (HostSocketKind::Tcp, kListenPort), { FakeHostNetwork::kLoopback, 50001 });
+            Assert::IsNotNull (client.get(), L"the port listens again");
 
             machine.GetRunner().RunCycles (kSliceCycles);
             Assert::IsTrue (machine.GetRefs().serialChips[0]->IsDcdTrue(), L"DCD on at the next poll");
@@ -559,7 +560,7 @@ namespace ReverseSerialLinkTestNs
             FakeHostNetwork                   network;
             TestMachine                       machine    ("Apple2c", TestMachine::Slots::AsShipped, [&network] (MachineConfig & config, MachineBuildServices & services)
             {
-                AttachPort1 (config, MakeAttachment (kpszSerialModem));
+                AttachPort1 (config, MakeAttachment ("modem"));
                 services.hostNetwork = &network;
             });
             ReverseController                 controller (machine);
@@ -619,7 +620,7 @@ namespace ReverseSerialLinkTestNs
             std::shared_ptr<FakeSerialPortState>  com3       = ports.AddPort ("COM3");
             TestMachine                           machine    ("Apple2c", TestMachine::Slots::AsShipped, [&ports] (MachineConfig & config, MachineBuildServices & services)
             {
-                AttachPort1 (config, MakeAttachment (kpszSerialComPort));
+                AttachPort1 (config, MakeAttachment ("com:COM3"));
                 services.hostSerialPorts = &ports;
             });
             ReverseController                     controller (machine);
@@ -668,7 +669,7 @@ namespace ReverseSerialLinkTestNs
             std::shared_ptr<FakeSerialPortState>  com3       = ports.AddPort ("COM3");
             TestMachine                           machine    ("Apple2c", TestMachine::Slots::AsShipped, [&ports] (MachineConfig & config, MachineBuildServices & services)
             {
-                AttachPort1 (config, MakeAttachment (kpszSerialComPort));
+                AttachPort1 (config, MakeAttachment ("com:COM3"));
                 services.hostSerialPorts = &ports;
             });
             ReverseController                     controller (machine);
@@ -739,7 +740,7 @@ namespace ReverseSerialLinkTestNs
             std::shared_ptr<FakeSerialPortState>  com3       = ports.AddPort ("COM3");
             TestMachine                           machine    ("Apple2c", TestMachine::Slots::AsShipped, [&ports] (MachineConfig & config, MachineBuildServices & services)
             {
-                AttachPort1 (config, MakeAttachment (kpszSerialComPort));
+                AttachPort1 (config, MakeAttachment ("com:COM3"));
                 services.hostSerialPorts = &ports;
             });
             ReverseController                     controller (machine);
@@ -838,7 +839,7 @@ namespace ReverseSerialLinkTestNs
             FakeHostNetwork                   network;
             TestMachine                       machine    ("Apple2c", TestMachine::Slots::AsShipped, [&network] (MachineConfig & config, MachineBuildServices & services)
             {
-                AttachPort1 (config, MakeAttachment (kpszSerialTcp));
+                AttachPort1 (config, MakeAttachment (kpszListeningTcp));
                 services.hostNetwork = &network;
             });
             std::shared_ptr<FakeSocketState>  client;
@@ -884,7 +885,7 @@ namespace ReverseSerialLinkTestNs
             FakeHostNetwork                   network;
             TestMachine                       machine    ("Apple2c", TestMachine::Slots::AsShipped, [&network] (MachineConfig & config, MachineBuildServices & services)
             {
-                AttachPort1 (config, MakeAttachment (kpszSerialTcp));
+                AttachPort1 (config, MakeAttachment (kpszListeningTcp));
                 services.hostNetwork = &network;
             });
             ReverseController                 controller (machine);
