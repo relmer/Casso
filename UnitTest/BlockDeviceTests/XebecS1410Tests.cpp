@@ -534,4 +534,25 @@ public:
         Assert::AreEqual (1u, sink.events[1].blockCount);
         Assert::AreEqual ((Byte) 0, sink.events[1].result);
     }
+
+
+    //  A READ SETS THE ACTIVITY CYCLE for the desk's lamp, with no sink.
+    TEST_METHOD (Read_SetsTheActivityCycle)
+    {
+        FakeDiskFileIo  io;
+        XebecS1410      drive (kSlot, kCylinders, kHeads);
+        uint64_t        clock = 1234;
+
+
+
+        Attach (io, drive);
+        drive.SetClock (&clock);
+        Assert::AreEqual ((uint64_t) 0, drive.GetLastActivityCycle(), L"none before the first");
+
+        SendCommand (drive, XebecS1410::kCmdRead, 5, 1);
+        ReadData (drive);
+        Finish (drive);
+
+        Assert::AreEqual ((uint64_t) 1234, drive.GetLastActivityCycle());
+    }
 };

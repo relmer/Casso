@@ -318,6 +318,36 @@ public:
     }
 
 
+    //  A SIDER IS PLACED BY ITS CASE WIDTH: narrower than the //e's monitor,
+    //  it goes on the left with the Disk II pair under the monitor, as an
+    //  HD20SC does.
+    TEST_METHOD (TwoFloppiesAndASider_SiderOnTheLeft)
+    {
+        auto  plan = DeskDrivePlan::Place ({ { M::DiskII, 6, 0 }, { M::DiskII, 6, 1 }, { M::Sider, 7, 0 } },
+                                           P::Auto, P::Desk, kMonitorII);
+
+
+
+        Assert::AreEqual (190.0f, DeskDrivePlan::GetCaseWidthMm (M::Sider), 0.01f);
+        Assert::IsTrue   (DeskDrivePlan::GetClass (M::Sider) == DeskDriveClass::HardDisk);
+        Assert::IsTrue   (Find (plan, M::DiskII, 0).spot == S::UnderMonitor);
+        Assert::IsTrue   (Find (plan, M::Sider, 0).spot == S::LeftStack);
+    }
+
+
+    //  A Sider's hard disks go to the drive bar with the other hard disks.
+    TEST_METHOD (SiderOnTheBar_WhenHardDisksAreOnTheBar)
+    {
+        auto  plan = DeskDrivePlan::Place ({ { M::DiskII, 6, 0 }, { M::Sider, 7, 0 }, { M::Sider, 7, 1 } },
+                                           P::Auto, P::Bar, kMonitorII);
+
+
+
+        Assert::IsTrue (Find (plan, M::Sider, 0).spot == S::DriveBar);
+        Assert::IsTrue (Find (plan, M::Sider, 1).spot == S::DriveBar);
+    }
+
+
     //  THE //C'S DRIVE 1 IS BUILT IN; its drive 2 is on the port.
     TEST_METHOD (Collect_TheCsFirstDriveIsBuiltIn)
     {

@@ -548,6 +548,29 @@ public:
     }
 
 
+    //  A Sider under the monitor lifts it by the Sider's height, and the
+    //  Disk II pair stacks on the right of it.
+    TEST_METHOD (Sider_UnderTheMonitor_DrivesStackOnTheRight)
+    {
+        DeskSceneMetrics      metrics = MakeMetrics();
+        RECT                  vp      = { 0, 0, 1600, 900 };
+        DeskSceneComposition  comp;
+
+
+
+        AddExtra (metrics, DeskDriveModel::Sider, DeskDriveSpot::UnderMonitor, 0, 190.0f, 330.0f, 120.0f);
+        metrics.driveSpot     = DeskDriveSpot::RightStack;
+        metrics.driveLevel[0] = 0;
+        metrics.driveLevel[1] = 1;
+
+        AssertSucceeded (DeskSceneLayout::Compute (vp, 96, 2, metrics, comp));
+
+        Assert::AreEqual (1, comp.extraCount);
+        Assert::AreEqual (120.0f, comp.monitorWorld[13], 0.01f, L"the monitor is on top of the Sider");
+        Assert::IsTrue   (comp.driveWorld[0][12] + metrics.driveMin[0] >= comp.extraWorld[0][12] + 190.0f, L"right of the Sider");
+    }
+
+
     //  Hard disks on the left and floppies on the right, each a stack, with
     //  nothing under the monitor.
     TEST_METHOD (Stacks_OnBothSides)
