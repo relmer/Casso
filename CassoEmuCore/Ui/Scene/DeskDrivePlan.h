@@ -19,6 +19,7 @@ enum class DeskDriveModel
     Apple35Plus,     // the //c Plus's built-in drive, drawn as an Apple 3.5 Drive
     HardDisk20SC,
     ProFile,
+    Sider,
 
     //  Not a model. It bounds a sweep over the models, so the test of each
     //  model's images fails to compile when a model is added. Keep it last.

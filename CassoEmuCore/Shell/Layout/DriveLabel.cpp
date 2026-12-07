@@ -32,6 +32,7 @@ std::wstring DriveLabel::GetTitle (const DeskDrive & drive, bool numbered)
         case DeskDriveModel::Apple35Plus:   title = L"Built-in 3.5";                                                                 break;
         case DeskDriveModel::HardDisk20SC:  title = std::format (L"HD20SC - ID {}", drive.drive);                                    break;
         case DeskDriveModel::ProFile:       title = L"ProFile";                                                                      break;
+        case DeskDriveModel::Sider:         title = L"Sider";                                                                        break;
     }
 
     if (numbered && drive.model != DeskDriveModel::DiskII && drive.model != DeskDriveModel::Disk2c && drive.model != DeskDriveModel::HardDisk20SC)
@@ -105,7 +106,7 @@ std::wstring DriveLabel::GetDisk2cTitle (const DeskDrive & drive)
 //
 //  A floppy drive's capacity, and the disk's size when a smaller disk is in
 //  it. A hard disk's size is its image's, since the emulated disk is the
-//  image's size, and a ProFile's is its fixed capacity.
+//  image's size, and a ProFile's or Sider's is its fixed capacity.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -140,6 +141,7 @@ std::wstring DriveLabel::GetDetail (DeskDriveModel model, uint32_t diskBlocks, u
             break;
 
         case DeskDriveModel::ProFile:
+        case DeskDriveModel::Sider:
             detail = std::format (L"Hard disk ({})", FormatSize (capacityBlocks));
             break;
     }
@@ -203,6 +205,11 @@ std::wstring DriveLabel::GetCaption (const DeskDrive & drive, bool numbered, uin
 
         case DeskDriveModel::ProFile:
             model  = L"ProFile hard disk";
+            blocks = capacityBlocks;
+            break;
+
+        case DeskDriveModel::Sider:
+            model  = L"Sider hard disk";
             blocks = capacityBlocks;
             break;
     }

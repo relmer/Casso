@@ -197,6 +197,96 @@ public:
     }
 
 
+    //  A SIDER'S NEW IMAGE IS SAVED the same way, on the drive's port.
+    TEST_METHOD (SaveImage_Sider)
+    {
+        SettingsPanelState   st;
+        JsonValue            machine;
+        JsonParseError       parseError;
+        std::string          text;
+        JsonWriter::Options  opts;
+        const char         * json = R"JSON({
+            "$cassoMachineVersion": 1,
+            "name": "TestMachine",
+            "internalDevices": [ { "type": "keyboard" } ],
+            "slots": [ { "slot": 7, "device": "sider-card",
+                         "ports": [ { "device": "sider-20mb", "image": "C:/a.sider" },
+                                    { "device": "sider-10mb", "image": "C:/b.sider" } ] } ]
+        })JSON";
+
+
+
+        AssertSucceeded (JsonParser::Parse (json, machine, parseError));
+        AssertSucceeded (st.LoadFromMachine ("X", machine, machine));
+        AssertSucceeded (st.SetSlotPortImage (7, 1, "C:/c.sider"));
+
+        opts.fPretty = false;
+        AssertSucceeded (JsonWriter::Write (st.BuildCurrentJson(), opts, text));
+
+        Assert::IsTrue (text.find ("\"image\":\"C:/c.sider\"") != std::string::npos, L"the new image is saved");
+        Assert::IsTrue (text.find ("C:/b.sider") == std::string::npos, L"in place of the second drive's old one");
+        Assert::IsTrue (text.find ("C:/a.sider") != std::string::npos, L"the first drive's image stays");
+    }
+
+
+    //  A FLOPPY IMAGE isn't attached to a Sider, and the drive has its image
+    //  from before.
+    TEST_METHOD (Attach_Sider_FloppyImage_PutsTheOldImageBack)
+    {
+        FakeDiskFileIo  io;
+        std::wstring    error;
+        HRESULT         hr = S_OK;
+
+
+
+        AddFile (io, kSiderPath,  BlockDeviceMedia::kSider20MbBlocks);
+        AddFile (io, kFloppyPath, kFloppyBlocks);
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { SiderCardFor (kpszSider20Device, kSiderPath) }, io);
+
+        hr = machine.AttachHardDisk (kSiderSlot, 0, kFloppyPath, error);
+
+        Assert::IsTrue   (FAILED (hr));
+        Assert::AreEqual (std::string (kSiderPath), Sider (machine).GetDrive().GetMedia().GetPath());
+        Assert::AreEqual (std::string (kSiderPath), FindPort (machine, kSiderSlot, 0).image);
+    }
+
+
+    //  A WRITE-PROTECTED SIDER IMAGE fails a write with a write fault, and the
+    //  image has no change.
+    TEST_METHOD (Sider_WriteProtected_FailsTheWrite)
+    {
+        FakeDiskFileIo  io;
+        XebecS1410    * drive  = nullptr;
+        Byte            status = 0;
+
+
+
+        AddFile (io, kSiderPath, BlockDeviceMedia::kSider20MbBlocks);
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { SiderCardFor (kpszSider20Device, kSiderPath) }, io);
+
+        drive = &Sider (machine).GetDrive();
+        drive->GetMedia().SetUserWriteProtected (true);
+        drive->Select (XebecS1410::kIdBit);
+
+        for (Byte value : { XebecS1410::kCmdWrite, (Byte) 0, (Byte) 0, (Byte) 0, (Byte) 1, (Byte) 0 })
+        {
+            drive->WriteByte (value);
+        }
+
+        for (size_t i = 0; i < XebecS1410::kSectorBytes; i++)
+        {
+            drive->WriteByte (0xA5);
+        }
+
+        status = drive->ReadByte();
+
+        Assert::AreEqual (XebecS1410::kStatusError, status);
+        Assert::AreEqual ((Byte) 0, io.files[kSiderPath][0], L"the image has no change");
+    }
+
+
     //  A SLOT WITHOUT A HARD DISK fails.
     TEST_METHOD (Attach_NoHardDisk_Fails)
     {

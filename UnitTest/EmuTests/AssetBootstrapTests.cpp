@@ -105,6 +105,48 @@ public:
 
 
 
+    //  WITH THE SIDER'S ROM MISSING, its download is offered.
+    TEST_METHOD (GetMissingCardRom_OffersTheSiderRom)
+    {
+        size_t  size      = 0;
+        bool    hasSha256 = false;
+
+
+
+        Assert::AreEqual (std::string ("xebec-103684c.rom"), AssetBootstrap::GetMissingCardRom (kpszSiderCardDevice, {}));
+        Assert::IsTrue   (AssetBootstrap::TryGetCatalogRom ("xebec-103684c.rom", size, hasSha256));
+        Assert::AreEqual ((size_t) 2048, size);
+        Assert::IsTrue   (hasSha256);
+    }
+
+
+
+    //  THE SIDERWARE DISKS ARE DOWNLOADS: the installer and the four support
+    //  disks, each saved under its file name in the disk cache.
+    TEST_METHOD (SiderWareDisks_AreListedAsDownloads)
+    {
+        std::vector<StockBootDisks::Which>  disks = StockBootDisks::GetSiderWareDisks();
+        std::vector<std::wstring>           names;
+
+
+
+        Assert::AreEqual ((size_t) 5, disks.size());
+
+        for (StockBootDisks::Which disk : disks)
+        {
+            names.push_back (AssetBootstrap::GetStockBootDiskPath (disk).filename().wstring());
+            Assert::IsTrue (std::wstring (StockBootDisks::GetDisplayName (disk)).starts_with (L"SiderWare"));
+        }
+
+        Assert::AreEqual (std::wstring (L"SIDERWARE_INSTALLATION_UTILS.dsk"),          names[0]);
+        Assert::AreEqual (std::wstring (L"SIDERWARE_SUPPORT_UTILS_FOR_DOS3.3.dsk"),    names[1]);
+        Assert::AreEqual (std::wstring (L"SIDERWARE_SUPPORT_UTILS_FOR_PRODOS.dsk"),    names[2]);
+        Assert::AreEqual (std::wstring (L"SIDERWARE_SUPPORT_UTILS_FOR_CPM.dsk"),       names[3]);
+        Assert::AreEqual (std::wstring (L"SIDERWARE_SUPPORT_UTILS_FOR_PASCAL.dsk"),    names[4]);
+    }
+
+
+
     TEST_METHOD (ListCardRoms_SkipsCassoFirmwareAndDisabledCards)
     {
         MachineConfig  config;

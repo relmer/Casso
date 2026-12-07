@@ -3,6 +3,7 @@
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/ProFileCard.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
+#include "Devices/BlockDevice/SiderCard.h"
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
 #include "Devices/Floppy35/Apple2cSmartPort.h"
 #include "Devices/Floppy35/Apple35ControllerCard.h"
@@ -4152,6 +4153,35 @@ bool ShellDeskScene::TakesImage (const DeskDrive & drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FindSiderDrive
+//
+//  The Sider drive on the card in the desk drive's slot, at its port, or null.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static XebecS1410 * FindSiderDrive (const MachineRefs & refs, const DeskDrive & drive)
+{
+    XebecS1410  * found = nullptr;
+
+
+
+    for (SiderCard * card : refs.siderCards)
+    {
+        if (card->GetDrive().GetSlot() == drive.slot && card->HasDrive ((size_t) drive.drive))
+        {
+            found = &card->GetDrive ((size_t) drive.drive);
+        }
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDeskScene::IsDriveBusy
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -4237,9 +4267,10 @@ bool ShellDeskScene::HasDiskIn (const DeskDrive & drive) const
 
 std::string ShellDeskScene::GetDriveImagePath (const DeskDrive & drive) const
 {
-    const MachineRefs  & refs = m_shell.m_machine.GetRefs();
+    const MachineRefs  & refs  = m_shell.m_machine.GetRefs();
     std::string          path;
-    Sony35Drive        * sony = nullptr;
+    Sony35Drive        * sony  = nullptr;
+    XebecS1410         * sider = nullptr;
 
 
 
@@ -4265,6 +4296,11 @@ std::string ShellDeskScene::GetDriveImagePath (const DeskDrive & drive) const
                 }
             }
 
+            break;
+
+        case DeskDriveModel::Sider:
+            sider = FindSiderDrive (refs, drive);
+            path  = (sider != nullptr) ? sider->GetMedia().GetPath() : std::string();
             break;
 
         case DeskDriveModel::UniDisk35:
@@ -4311,6 +4347,7 @@ std::wstring ShellDeskScene::GetDriveTitle (const DeskDrive & drive)
         case DeskDriveModel::Apple35Plus:   title = L"Built-in 3.5 drive";                                break;
         case DeskDriveModel::HardDisk20SC:  title = std::format (L"Hard Disk 20SC, SCSI ID {}", drive.drive); break;
         case DeskDriveModel::ProFile:       title = L"ProFile";                                           break;
+        case DeskDriveModel::Sider:         title = std::format (L"Sider, drive {}", drive.drive + 1);    break;
     }
 
     return title;
@@ -4361,6 +4398,7 @@ uint32_t ShellDeskScene::GetDriveDiskBlocks (const DeskDrive & drive) const
     const MachineRefs  & refs           = m_shell.m_machine.GetRefs();
     uint32_t             blocks         = 0;
     Sony35Drive        * sony           = nullptr;
+    XebecS1410         * sider          = nullptr;
 
 
 
@@ -4386,6 +4424,11 @@ uint32_t ShellDeskScene::GetDriveDiskBlocks (const DeskDrive & drive) const
                 }
             }
 
+            break;
+
+        case DeskDriveModel::Sider:
+            sider  = FindSiderDrive (refs, drive);
+            blocks = (sider != nullptr && sider->GetMedia().IsAttached()) ? sider->GetMedia().GetBlockCount() : 0;
             break;
 
         case DeskDriveModel::UniDisk35:
@@ -4419,7 +4462,8 @@ uint32_t ShellDeskScene::GetDriveDiskBlocks (const DeskDrive & drive) const
 
 uint32_t ShellDeskScene::GetDriveCapacityBlocks (const DeskDrive & drive) const
 {
-    uint32_t  blocks = 0;
+    uint32_t      blocks = 0;
+    XebecS1410  * sider  = FindSiderDrive (m_shell.m_machine.GetRefs(), drive);
 
 
 
@@ -4429,6 +4473,10 @@ uint32_t ShellDeskScene::GetDriveCapacityBlocks (const DeskDrive & drive) const
         {
             blocks = (blocks == 0) ? card->GetDrive().GetCapacity() : blocks;
         }
+    }
+    else if (drive.model == DeskDriveModel::Sider && sider != nullptr)
+    {
+        blocks = sider->GetSectorCount() / 2;
     }
 
     return blocks;
@@ -4449,6 +4497,7 @@ bool ShellDeskScene::IsDriveWriteProtected (const DeskDrive & drive) const
     const MachineRefs  & refs      = m_shell.m_machine.GetRefs();
     bool                 protect   = false;
     Sony35Drive        * sony      = nullptr;
+    XebecS1410         * sider     = nullptr;
 
 
 
@@ -4468,6 +4517,11 @@ bool ShellDeskScene::IsDriveWriteProtected (const DeskDrive & drive) const
                 protect = protect || card->GetDrive().GetMedia().IsWriteProtected();
             }
 
+            break;
+
+        case DeskDriveModel::Sider:
+            sider   = FindSiderDrive (refs, drive);
+            protect = sider != nullptr && sider->GetMedia().IsWriteProtected();
             break;
 
         case DeskDriveModel::UniDisk35:

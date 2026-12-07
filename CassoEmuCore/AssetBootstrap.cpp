@@ -217,6 +217,7 @@ struct BootDiskSpec
     string_view  shortLabel;         // text on the choice button
     string_view  description;        // longer text in the dialog body
     LPCWSTR      host = nullptr;     // the Asimov mirror when none is given
+    string_view  sha256;             // lowercase hex the download must match, or empty
 };
 
 
@@ -304,6 +305,63 @@ static constexpr BootDiskSpec s_kSoftCardDisk =
     "CP/M 2.23",
     "CP/M 2.23, for a Microsoft SoftCard.",
     s_kpszBootDiskMirrorHost
+};
+
+//  The Sider's SiderWare disks, from Asimov's Sider folder, each with the
+//  SHA-256 of the copy the installer tests ran on.
+static constexpr BootDiskSpec s_kSiderWareInstallerDisk =
+{
+    StockBootDisks::kpszSiderWareInstallerFile,
+    L"/images/hardware/storage/disk/sider/SIDERWARE_INSTALLATION_UTILS.dsk",
+    143360,
+    "SiderWare installer",
+    "SiderWare installation utilities, for a Sider hard drive.",
+    nullptr,
+    "916846ef5aaef70265cd701fe150bb21136aaa2981a255be0435fc604e47e9f7"
+};
+
+static constexpr BootDiskSpec s_kSiderWareDos33Disk =
+{
+    StockBootDisks::kpszSiderWareDos33File,
+    L"/images/hardware/storage/disk/sider/SIDERWARE_SUPPORT_UTILS_FOR_DOS3.3.dsk",
+    143360,
+    "SiderWare for DOS 3.3",
+    "SiderWare support utilities for DOS 3.3.",
+    nullptr,
+    "3df69ab53ca3e48187fcb485e4b2a72e6a112fe5741abd16610b30bfc4538871"
+};
+
+static constexpr BootDiskSpec s_kSiderWareProDosDisk =
+{
+    StockBootDisks::kpszSiderWareProDosFile,
+    L"/images/hardware/storage/disk/sider/SIDERWARE_SUPPORT_UTILS_FOR_PRODOS.dsk",
+    143360,
+    "SiderWare for ProDOS",
+    "SiderWare support utilities for ProDOS.",
+    nullptr,
+    "55d199b7c6e6518a4a5ab911ed8f771076635054b35366ec714a64135984c9dd"
+};
+
+static constexpr BootDiskSpec s_kSiderWareCpmDisk =
+{
+    StockBootDisks::kpszSiderWareCpmFile,
+    L"/images/hardware/storage/disk/sider/SIDERWARE_SUPPORT_UTILS_FOR_CPM.dsk",
+    143360,
+    "SiderWare for CP/M",
+    "SiderWare support utilities for CP/M.",
+    nullptr,
+    "5f85d84630d7ad22da659f4577d0d4a2ac64d925cf908c332e399ea1f892953c"
+};
+
+static constexpr BootDiskSpec s_kSiderWarePascalDisk =
+{
+    StockBootDisks::kpszSiderWarePascalFile,
+    L"/images/hardware/storage/disk/sider/SIDERWARE_SUPPORT_UTILS_FOR_PASCAL.dsk",
+    143360,
+    "SiderWare for Pascal",
+    "SiderWare support utilities for Pascal.",
+    nullptr,
+    "9c8a4b5e2b06764606c10c509aa982c8719a3cfd3289ecfaa54ada176f2bd3de"
 };
 
 
@@ -2333,6 +2391,7 @@ static HRESULT DownloadStockBootDisk (
     HINTERNET     hSession  = nullptr;
     fs::path      destPath;
     vector<Byte>  payload;
+    string        actualSha256;
     error_code    ec;
 
 
@@ -2364,6 +2423,14 @@ static HRESULT DownloadStockBootDisk (
                        payload,
                        outError);
     CHR (hr);
+
+    if (!spec.sha256.empty())
+    {
+        actualSha256 = MachineConfigUpgrade::BytesToHex (ComputeSha256 (string (reinterpret_cast<const char *> (payload.data()), payload.size())));
+
+        CBRF (actualSha256 == spec.sha256,
+              outError = format ("The download of {} doesn't match its checksum, so it was not saved.", spec.shortLabel));
+    }
 
     hr = WriteFileBytes (destPath, payload);
     CHRF (hr,
@@ -2454,6 +2521,11 @@ static const BootDiskSpec & GetStockBootDiskSpec (AssetBootstrap::StockBootDisk 
         case AssetBootstrap::StockBootDisk::CpamBootDisk:     return s_kCpamDisk;
         case AssetBootstrap::StockBootDisk::SoftCardBootDisk: return s_kSoftCardDisk;
         case AssetBootstrap::StockBootDisk::SosSystemDisk:    return s_kSosDisk;
+        case AssetBootstrap::StockBootDisk::SiderWareInstaller: return s_kSiderWareInstallerDisk;
+        case AssetBootstrap::StockBootDisk::SiderWareDos33:   return s_kSiderWareDos33Disk;
+        case AssetBootstrap::StockBootDisk::SiderWareProDos:  return s_kSiderWareProDosDisk;
+        case AssetBootstrap::StockBootDisk::SiderWareCpm:     return s_kSiderWareCpmDisk;
+        case AssetBootstrap::StockBootDisk::SiderWarePascal:  return s_kSiderWarePascalDisk;
         default:                                              return s_kDos33Disk;
     }
 }

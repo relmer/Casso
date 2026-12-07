@@ -72,6 +72,30 @@ public:
     }
 
 
+    //  A SIDER'S TWO DRIVES ARE ROWS UNDER ITS SLOT, each with its model and
+    //  image.
+    TEST_METHOD (BuildNodes_SiderListsBothDrives)
+    {
+        std::vector<HardwareEntry>  entries;
+        std::vector<DxuiTreeNode>   nodes;
+        HardwareEntry               sider = MakeEntry (HardwareEntryKind::Slot, "Slot 7: Sider host adapter", CapabilityFlag::Optional, true);
+
+
+
+        sider.slot       = 7;
+        sider.type       = "sider-card";
+        sider.ports      = { "sider-20mb", "sider-10mb" };
+        sider.portImages = { "C:\\disks\\Main.sider", "" };
+        entries.push_back (sider);
+
+        nodes = HardwarePage::BuildNodes (entries);
+
+        Assert::AreEqual<size_t> (2u, nodes[0].children[0].children.size(), L"one row per drive and no firmware switch");
+        Assert::AreEqual (std::wstring (L"Drive 1: Sider 20 MB (Main.sider)"), nodes[0].children[0].children[0].label);
+        Assert::AreEqual (std::wstring (L"Drive 2: Sider 10 MB (no image)"),   nodes[0].children[0].children[1].label);
+    }
+
+
     TEST_METHOD (BuildNodes_GroupsInternalAndSlotsSeparately)
     {
         std::vector<HardwareEntry>  entries;

@@ -38,6 +38,9 @@ public:
     static std::vector<StockDiskRow>  GetDemoDisks         (IDiskFileIo & fileIo, const ReceivingDrive & drive);
     static bool                       FetchStockDisk       (const std::wstring & path, std::wstring & outError);
 
+    //  The SiderWare disks, which only a window for every drive lists.
+    static std::vector<StockDiskRow>  GetSiderWareDisks    ();
+
     //  Every stock and demo disk, for a window that isn't for one drive.
     static std::vector<StockDiskRow>  GetEveryStockDisk    ();
     static std::vector<StockDiskRow>  GetEveryDemoDisk     (IDiskFileIo & fileIo);

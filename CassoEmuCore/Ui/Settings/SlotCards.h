@@ -112,6 +112,15 @@ public:
     //  Connects the first `count` drives of a chain card, in chain order.
     static HRESULT  SetChainCount (std::vector<HardwareEntry> & entries, size_t index, size_t count);
 
+    //  A blank image for the drive device: zeros of the model's size, which
+    //  the drive's installer formats. Fails with ERROR_NOT_FOUND for a device
+    //  that isn't a hard disk or SmartPort drive.
+    static HRESULT  MakeBlankImage (const std::string & device, std::vector<Byte> & outImage);
+
+    //  The extension a blank image for the drive device is saved with:
+    //  .sider for a Sider drive, .hdv for any other.
+    static const char *  GetBlankImageExtension (const std::string & device);
+
     //  "Slot 5: UniDisk 3.5 interface card".
     static std::string  MakeDisplayName (int slot, const std::string & label);
 };
