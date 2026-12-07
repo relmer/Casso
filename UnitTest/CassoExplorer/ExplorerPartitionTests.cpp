@@ -6,6 +6,7 @@
 #include "../EmuTests/SiderImageBuilder.h"
 #include "../UiTests/InMemoryFileSystem.h"
 #include "CassoExplorer/CassoExplorerActions.h"
+#include "CassoExplorer/Actions/ActionsPartition.h"
 #include "CassoExplorer/CassoExplorerBrowser.h"
 #include "CassoExplorer/Model/BrowserModel.h"
 #include "CassoExplorer/Model/DiskMessageText.h"
@@ -793,5 +794,17 @@ public:
                                         L"Everything on the partition is overwritten. This can't be undone."),
                           question);
         Assert::IsTrue (host.io.files[kSiderName] == bytes);
+    }
+
+
+
+
+    //  A write to a whole Sider drive is confirmed with the image, its size
+    //  and the drive, and that every operating system on it is overwritten.
+    TEST_METHOD (AWholeDriveWrite_IsConfirmed_WithEveryOperatingSystemOverwritten)
+    {
+        Assert::AreEqual (std::wstring (L"Write Sider.raw (20 MB) to the Sider in slot 7?\r\n\r\n"
+                                        L"Every partition and operating system on the drive is overwritten. This can't be undone."),
+                          ActionsPartition::FormatDriveWriteQuestion (L"the Sider in slot 7", L"Sider.raw", 20ULL * 1024 * 1024));
     }
 };
