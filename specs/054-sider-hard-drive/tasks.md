@@ -181,7 +181,7 @@ run in the last phase.
 - [x] T033 [US2] Fix `XebecS1410` and `SiderCard` until T032 succeeds. Add a unit test for each defect found before fixing it
 - [x] T034 [US2] Add CP/M and Pascal cases to `ScenarioTests/SiderInstallTests.cpp` from their support disks (set up, boot, list a Sider volume). They require a CP/M card and a language card setup on `TestMachine`; if Casso has no Z80 card, write that limit into `spec.md`'s assumptions and `quickstart.md`, and cover CP/M volumes through Casso Explorer's reader only
 - [x] T035 [US2] Add interchange cases to `ScenarioTests/SiderMameTests.cpp`: the image T032(d) installs in Casso boots in MAME to the Sider menu, and DOS 3.3 and ProDOS start from it there; the MAME reference image boots in Casso (T032(a)). Write the result into `specs/054-sider-hard-drive/validation.md`
-- [ ] T067 [US2] Compare Casso with MAME on the same install: run the installer with the same keys in both (MAME with the diagnostic patches), and compare the controller command sequence Casso's event feed logs with T023's MAME log, and the two resulting images sector by sector. Write the cause of each difference into `validation.md`; a difference outside the three diagnostics MAME fails is a defect to fix in Casso or a fact to add to `research.md`
+- [x] T067 [US2] Compare Casso with MAME on the same install: run the installer with the same keys in both (MAME with the diagnostic patches), and compare the controller command sequence Casso's event feed logs with T023's MAME log, and the two resulting images sector by sector. Write the cause of each difference into `validation.md`; a difference outside the three diagnostics MAME fails is a defect to fix in Casso or a fact to add to `research.md`
 
 ### Configuration and downloads
 

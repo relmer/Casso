@@ -174,6 +174,8 @@ bytes, the short data bytes and the completion status and message.
 - Every command byte 5 is `$07`, the step rate, except Format drive's.
 - No command uses the logical unit bits of byte 1. The ROM clears bit 5 of
   byte 1 before sending it (R2).
+- The same install in Casso sends the same commands with the same
+  completion bytes (T067, `validation.md`).
 - The ProDOS, CP/M and Pascal support disks aren't bootable: each is a
   data disk for its operating system. CP/M runs only with a Z80 card, which
   Casso doesn't emulate, and wasn't run. None of the three sent a command.
