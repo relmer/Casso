@@ -810,10 +810,12 @@ private:
 
         for (uint32_t block = first; block < first + count; block++)
         {
-            std::vector<Byte>  payload = { (Byte) block, (Byte) (block >> 8), (Byte) (block >> 16) };
-            Word               crc     = 0;
+            std::vector<Byte>  payload   = { (Byte) block, (Byte) (block >> 8), (Byte) (block >> 16) };
+            Word               crc       = 0;
+            bool               isPastEnd = IsSiderRequest (request) && (size_t) (block + 1) * CassoLinkCodec::kBlockSize > siderDisk.size();
 
-            if (IsSiderRequest (request) && siderBadBlocks.contains (block))
+            //  A block past the drive's end fails as the controller fails it.
+            if (IsSiderRequest (request) && (siderBadBlocks.contains (block) || isPastEnd))
             {
                 m_siderFailed = true;
                 SendPacket (line, CassoLinkCodec::kStatus, { 1, request.at (0), request.at (1), (Byte) (block - first), CassoLinkHost::kBlockIoError });

@@ -844,7 +844,8 @@ public:
 
 
 
-    //  A drive with no Sider table has no blocks, and isn't listed.
+    //  A drive with no Sider table has no blocks, and with a ProDOS drive in
+    //  its slot it isn't listed.
     TEST_METHOD (ASidersWholeDrive_WithNoBlocks_IsNotListed)
     {
         Rig  rig;
@@ -1081,6 +1082,53 @@ public:
         std::fill (image.end() - 4096, image.end(), (Byte) 0x5A);
         rig.fileIo.files[kImage]  = image;
         rig.fileIo.stamps[kImage] = FileStamp { image.size(), 1 };
+
+        AssertSucceeded (rig.Finish (rig.session->WriteBlockDevice (drive, kImage, false))->result);
+
+        std::lock_guard<std::mutex>  guard (rig.apple.lock);
+
+        Assert::IsTrue (rig.apple.siderDisk == image, L"the drive is the image");
+    }
+
+
+
+
+    //  A blank drive, with no Sider table and no ProDOS drive in its slot,
+    //  is listed as the whole drive with no partitions, at the size its
+    //  controller reads. A whole-drive image of that size is pushed onto it,
+    //  and one of another size is declined.
+    TEST_METHOD (ABlankSider_IsListedWithNoPartitions_AndTakesAWholeDrivePush)
+    {
+        static constexpr const char *  kImage = "C:\\Images\\Sider.raw";
+
+        Rig                rig;
+        std::vector<Byte>  image  = BuildSiderDrive();
+        std::vector<Byte>  other  = image;
+        int                drive  = CassoLinkBlockDevices::kFirstDrive;
+
+        rig.apple.siderDisk.assign (image.size(), 0);
+        rig.Start();
+
+        AssertSucceeded (rig.Finish (rig.session->ListBlockDevices())->result);
+
+        std::vector<CassoLinkBlockDevice>  devices = rig.session->GetBlockDevices();
+
+        Assert::AreEqual ((size_t) 1, devices.size(), L"the whole drive alone");
+        Assert::IsTrue   (devices[0].isWholeDrive);
+        Assert::AreEqual ((Byte) 0, devices[0].partition);
+        Assert::AreEqual ((uint32_t) (image.size() / 512), devices[0].blocks, L"the blocks the controller reads");
+
+        other.resize (other.size() - 512);
+        rig.fileIo.files[kImage]  = other;
+        rig.fileIo.stamps[kImage] = FileStamp { other.size(), 1 };
+
+        auto  bySize = rig.Finish (rig.session->WriteBlockDevice (drive, kImage, false));
+
+        Assert::IsTrue (FAILED (bySize->result));
+        Assert::IsTrue (bySize->message.find ("The disk image size must match the drive size.") != std::string::npos, TextEncoding::NarrowToWide (bySize->message).c_str());
+
+        rig.fileIo.files[kImage]  = image;
+        rig.fileIo.stamps[kImage] = FileStamp { image.size(), 2 };
 
         AssertSucceeded (rig.Finish (rig.session->WriteBlockDevice (drive, kImage, false))->result);
 
