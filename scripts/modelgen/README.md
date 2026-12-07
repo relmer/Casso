@@ -20,7 +20,7 @@ without touching the loader.
 | `cad_rq309ds.py` | `Resources/Models/CassetteRecorder/` | Panasonic RQ-309DS cassette recorder (140×260×70) |
 | `gen_duodisk.py` | `Resources/Models/DuoDisk/` | Apple DuoDisk A9M0106 (386×89×222) — meshkit, not yet migrated |
 | `cad_profile.py` | `Resources/Models/ProFile/` | Apple ProFile 5 MB and 10 MB (439×112×224) |
-| `cad_sider.py` | `Resources/Models/Sider/` | First Class Peripherals Sider ][ 20 MB (190×120×330, provisional) |
+| `cad_sider.py` | `Resources/Models/Sider/` | First Class Peripherals Sider (86×191×406) |
 | `cad_unidisk35.py` | `Resources/Models/UniDisk35/` | Apple UniDisk 3.5, the Apple 3.5 Drive's case in Snow White, on `cad_floppy35.py` |
 | `cad_apple35.py` | `Resources/Models/Apple35Drive/` | Apple 3.5 Drive (121×210×57), on `cad_floppy35.py`; also drawn for the //c Plus's built-in drive |
 | `cad_badge.py` | (module) | The rainbow Apple badge from `CassoBranding.cpp`, shared by the models |
@@ -92,34 +92,24 @@ Proportions are worth measuring off a reference photograph as fractions of the
 overall case, rather than picked to feel right; `cad_monitor2.py` records the
 ones it was built from.
 
-## Sider ][
+## Sider
 
-The First Class Peripherals Sider ][ (November 1985, a 20 MB drive) is the
-model; the 10 MB Sider of December 1984 had a different case. The owner
-has not yet chosen between the two cases (spec 054, T039).
+The First Class Peripherals Sider. The Sider User's Guide (First Class
+Peripherals, 1985, P/N 106109-01) covers the 10 MB Sider and the 20 MB
+Sider //, which share one case.
 
-Dimensions in `cad_sider.py` are provisional: 190 mm wide, 120 mm high and
-330 mm deep. They are sized from the full-height 5.25-inch drive inside
-(146 x 82.5 x 203 mm) with a power supply behind it, not measured.
-The front panel's layout (a dark bezel with the lettering, a lamp at the
-right and a vent row below) is a placeholder too.
+Dimensions in `cad_sider.py` are from the guide's specifications, page
+109: 7.5 inches high, 3.4 inches wide and 16.0 inches deep (190.5 x 86.4
+x 406.4 mm), 11 pounds, convection cooled with no fan. The model takes
+them as the overall size, base plate included.
 
-Sources checked:
+The case's look is from the guide's title-page drawing: a tall, narrow,
+deep case standing on a flat base plate with rounded corners; two rows of
+vent slots along the top; vertical vent slots along the bottom of the long
+sides; a raised frame down both edges of the front; a recessed dark label
+in the lower half of the front with "Sider" and the First Class
+Peripherals stripes; and a square activity light above the label's upper
+left corner. Page 4 (Fig. 8) has the drive standing beside the computer.
 
-- Sider User's Manual, the specifications page: not read. The scan,
-  `Sider User's Manual.pdf` under
-  https://www.apple.asimov.net/documentation/hardware/storage/disks/, is a
-  large download.
-- First Class Peripherals on Wikipedia
-  (https://en.wikipedia.org/wiki/First_Class_Peripherals): dates and drive
-  sizes, no dimensions.
-- Creative Computing, August 1985, page 36
-  (https://www.atarimagazines.com/creative/v11n8/36_The_Sider_10Mb_of_mass_s.php):
-  a review of the 10 MB Sider, no case details.
-- Sider D2 user guide on archive.org
-  (stx_First_Class_Peripherals_Sider_D2_User_Guide): the text was not
-  reachable.
-
-No photograph of a Sider ][ with a known scale was found. Before the model
-is final, read the manual's specifications page, find front and back
-photographs, and record their links here.
+The colors are assumed: beige case, dark label. No color photograph was
+consulted. The back's socket and power inlet are not from a source either.

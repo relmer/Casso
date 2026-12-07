@@ -205,7 +205,7 @@ run in the last phase.
 
 **Independent Test**: quickstart section 3.
 
-- [ ] T039 [US3] Collect the Sider ][ case's dimensions and details from the manual's specifications page and photographs (research R12). Write the dimensions, the sources and the photograph links into `scripts/modelgen/README.md`. Before modeling, get the owner's choice between the Sider ][ case and the 10 MB Sider's
+- [x] T039 [US3] Collect the Sider ][ case's dimensions and details from the manual's specifications page and photographs (research R12). Write the dimensions, the sources and the photograph links into `scripts/modelgen/README.md`. Before modeling, get the owner's choice between the Sider ][ case and the 10 MB Sider's
 - [x] T040 [US3] Write `scripts/modelgen/cad_sider.py` with CadQuery, on `cadkit.py` as `cad_hd20sc.py` and `cad_profile.py` are: the case, front panel, activity light, badge and feet. Render previews into `scripts/modelgen/previews/` and judge them against the photographs as a whole before going on
 - [x] T041 [P] [US3] Add `Sider` to the model lists in `ScenarioTests/DeskModelAssetTests.cpp`, and cases to `UnitTest/UiTests/DeskDrivePlanTests.cpp`, `DeskSceneLayoutTests.cpp` and `DeskSceneModelTests.cpp`: a Sider is class `HardDisk`; it is placed by its case width under the existing rules; it has a face label and a light
 - [x] T042 [US3] Add `DeskDriveModel::Sider` ahead of `Count` in `CassoEmuCore/Ui/Scene/DeskDrivePlan.*`, the baked model and its light to `DeskScene.*` and `DeskSceneModel.*`, its label to `DeskSceneFaceLabels.h` and `DeskSceneHardDiskLabels.h`, and the mesh to the build's asset list in `Casso/Casso.vcxproj`
