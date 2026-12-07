@@ -197,9 +197,11 @@ of 512 bytes, and sector s is half of block s / 2.
 **Checked**: MAME's raw image of the same geometry is byte-compatible; the
 reference images were extracted from MAME's CHDs.
 
-**To verify** (task: run the installer on a 10 MB CHD in MAME): the 10 MB
-drive's parameters, probably 306 cylinders and 4 heads, and its
-table.
+**Checked** (T024): the installer's 10 MB choice in MAME lists 612
+cylinders and 2 heads, not 306 and 4: 10,027,008 bytes, 12 alternate
+tracks. Its default table and partitions are in
+`docs/file-formats/sider-layout.md`. The reference image is
+`ScenarioTests/Fixtures/Sider/default-10mb.raw`, extracted from the CHD.
 
 **Decision**: A blank image is zeros. The installer formats it. CHD is
 mounted only if `BlockDeviceMedia` mounts CHD for the other drives, which it

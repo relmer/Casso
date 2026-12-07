@@ -20,6 +20,8 @@ Utility 3.00 (1/20/86) in MAME, twice, with different partition sizes. See
   cylinder, so track t starts at sector t × 32.
 - The 20 MB drive has 612 cylinders and 4 heads: 2,448 tracks, 20,054,016
   bytes. The last 24 tracks are alternates for bad tracks.
+- The 10 MB drive has 612 cylinders and 2 heads: 1,224 tracks, 10,027,008
+  bytes. The last 12 tracks are alternates.
 - An image is the drive's sectors in order, with no header.
 - The formatter fills every sector with `$6C`.
 
@@ -70,6 +72,40 @@ the table doesn't use.
 The 20 MB drive's parameters at `$19` are `$02 $64 $04 $02 $64 $02 $64 $0B
 $07`: 612 cylinders, 4 heads, 612, 612, 11, 7. The installer displays the
 same values under "Sider Characteristics".
+
+The 10 MB drive has 612 cylinders and 2 heads, not 306 cylinders and 4
+heads. Its image is the same 10,027,008 bytes. **Checked** (T024): the
+installer's 10 MB choice in MAME, default partitions. Its "Sider
+Characteristics" screen lists 612 cylinders, 2 heads, reduce write cylinder
+612, pre-comp cylinder 612, control byte 7, 12 alternate tracks and
+interleave 16. Its default partitions:
+
+| Partition | Installer's figures | First track | Size |
+|---|---|---|---|
+| DOS 3.3 | 8 small and 3 large volumes, 11.4% and 12.3% | | |
+| CP/M A to D | 2.37 MB, 24.9% | 323, 399, 475, 551 | 75 on the screen, DSM `$012F` |
+| ProDOS 1 and 2 | 2.37 MB, 4,864 blocks, 24.9% | 628, 780 | 2,432 blocks each |
+| Pascal 9 to 12 | 2.17 MB, 4,448 blocks, 22.8% | 933, 1002, 1071, 1140 | 1,104, 1,104, 1,104, 1,136 blocks |
+
+Its sector 1 differs from the 20 MB drive's default table at these bytes:
+
+| Offset | 10 MB | 20 MB |
+|---|---|---|
+| `$00`, `$01` | `$08 $AD` | `$11 $B4` |
+| `$04` | `$0B` | `$17` |
+| `$1B` (heads) | `$02` | `$04` |
+| DSM at `$2E`, `$3D`, `$87` | `$012F` | `$025F` |
+| DSM at `$96` | `$012F` | `$0267` |
+| OFF at `$36`, `$45`, `$8F`, `$9E` | `$0143 $018F $01DB $0227` | `$0276 $030E $03A6 $043E` |
+| `$51`, `$53` | `$03A5 $03EA` | `$073C $07CA` |
+| `$A3`, `$A5` | `$0274 $0980` | `$04D9 $1310` |
+| `$A8`, `$AA` | `$030C $0980` | `$060A $1310` |
+| `$AE`, `$B0` | `$042F $0474` | `$0858 $08E6` |
+| `$FF` | `$0C`, 12 | `$18`, 24 |
+
+Every other byte matches, the drive parameters at `$19` included apart
+from the heads. CP/M volume D ends at track 627, so on this drive no
+unused track lies between it and ProDOS drive 1.
 
 Each CP/M disk parameter block has the standard CP/M 2.2 layout: SPT (2),
 BSH, BLM, EXM, DSM (2), DRM (2), AL0, AL1, CKS (2), OFF (2). SPT is 64

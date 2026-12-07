@@ -97,7 +97,7 @@ with an error status and sense data.
 
 | Device | Cylinders | Heads | Sectors | Bytes |
 |---|---|---|---|---|
-| `sider-10mb` | 306 (to verify) | 4 | 39,168 | 10,027,008 |
+| `sider-10mb` | 612 (checked, T024) | 2 | 39,168 | 10,027,008 |
 | `sider-20mb` | 612 | 4 | 78,336 | 20,054,016 |
 
 ### `DeskDriveModel::Sider`
