@@ -23,9 +23,8 @@ static const Step  s_kGeneralSteps[] =
 
     { ExplorerArea::Search, L"Search",
       L"Search looks in this folder and every folder below it, and inside the disk images and archives in them.\n\n"
-      L"A single word matches file names and text inside files. Put name: before it to match file names only, as in "
-      L"name:hello, or content: to match text inside files only, as in content:\"game over\". Use * and ? in a name, as in "
-      L"name:*.bas, and AND, OR and NOT between words." },
+      L"Words match file names or text within files. A pattern such as *.dsk or *dos* matches file names only. You can "
+      L"also use Windows' Advanced Query Syntax, the syntax of File Explorer's search box." },
 
     { ExplorerArea::CassoNode, L"The Casso node",
       L"Disk and tape images in the folders Casso has used, most recently used first.\n\n"
@@ -33,8 +32,9 @@ static const Step  s_kGeneralSteps[] =
       L"open while you follow these walkthroughs." },
 
     { ExplorerArea::CassoLinkNode, L"The CassoLink node",
-      L"A real Apple II connected to this PC is listed here with its drives. Connect it with a serial cable, a Super Serial Card, "
-      L"an Uthernet II or the cassette ports, then open a drive to see its disk and copy files and whole disks either way.\n\n"
+      L"An Apple II connected to this PC, real or emulated, is listed here with its drives. Connect a real Apple with a serial "
+      L"cable, a Wi-Fi modem or an Uthernet II. An Apple running in Casso is listed without being added. Open a drive to see "
+      L"its disk and copy files and whole disks either way.\n\n"
       L"Choose Add a CassoLink connection to set one up. The CassoLink walkthrough, in Help > Walkthroughs, covers the rest." },
 
     { ExplorerArea::PreviewPane, L"The preview pane",
@@ -134,13 +134,13 @@ static const Step  s_kSearchSteps[] =
       L"with the disk it is on." },
 
     { ExplorerArea::Search, L"File names or text",
-      L"A single word matches file names and text inside files. name:word matches file names only, and content:word "
-      L"matches text inside files only, such as a line of a BASIC program. Put a phrase in quotes." },
+      L"Words match file names or text within files, such as a line of a BASIC program. A pattern such as *.dsk or "
+      L"*dos* matches file names only. Put a phrase in quotes." },
 
-    { ExplorerArea::Search, L"Patterns and more",
-      L"Use * and ? in a name, as in name:*.S, and AND, OR, NOT or a leading - between words. size:, kind: and the date "
-      L"properties work as in File Explorer.\n\n"
-      L"Hover over the search box for the full syntax." },
+    { ExplorerArea::Search, L"Windows search syntax",
+      L"Search also takes Windows' Advanced Query Syntax, the syntax of File Explorer's search box: AND, OR and NOT, "
+      L"name: or content: for names or text only, and properties such as size:>100KB and datemodified:this week.\n\n"
+      L"Hover over the search box for a summary." },
 };
 
 
@@ -148,16 +148,18 @@ static const Step  s_kSearchSteps[] =
 static const Step  s_kCassoLinkSteps[] =
 {
     { ExplorerArea::CassoLinkNode, L"CassoLink",
-      L"CassoLink connects a real Apple II to this PC. Its drives are listed here beside the PC's, and files and whole disks "
+      L"CassoLink connects an Apple II to this PC, a real one or one running in Casso. Its drives are listed here beside the "
+      L"PC's, and files and whole disks "
       L"copy either way." },
 
     { ExplorerArea::None, L"Connecting the Apple",
-      L"Connect the Apple with a null-modem serial cable, a Super Serial Card, an Uthernet II on your network, or the cassette "
-      L"ports. Choose Add a CassoLink connection under CassoLink and pick how the Apple is connected." },
+      L"Connect a real Apple with a null-modem serial cable, a serial Wi-Fi modem, or an Uthernet II on your network. Choose "
+      L"Add a CassoLink connection under CassoLink and pick how the Apple is connected.\n\n"
+      L"An Apple running in Casso, and an Uthernet II booted from the CassoLink disk, are listed without being added." },
 
     { ExplorerArea::None, L"Starting CassoLink on the Apple",
-      L"Boot the CassoLink disk on the Apple. With no disk, choose Bootstrap the Apple on the connection's menu, and Casso "
-      L"Explorer types a small loader into the Apple." },
+      L"Boot the CassoLink disk on the Apple. With no disk, choose Bootstrap the Apple on the connection's menu to type a "
+      L"small loader into the Apple over the cable, or Bootstrap from the cassette input to send it as sound." },
 
     { ExplorerArea::CassoLinkNode, L"The Apple's drives",
       L"Open a drive to see the disk in it, and drag files to and from it. Right-click a drive and choose Create image to save "
