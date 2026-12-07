@@ -1096,6 +1096,7 @@
     <ClCompile Include="Devices\Disk\Archives\GzipFile.cpp" />
     <ClCompile Include="Devices\Disk\Chd\ChdBitReader.cpp" />
     <ClCompile Include="Devices\Disk\Chd\ChdHuffman.cpp" />
+    <ClCompile Include="Devices\Disk\Chd\FlacDecoder.cpp" />
     <ClCompile Include="Devices\Disk\Chd\LzmaDecoder.cpp" />
     <ClCompile Include="Devices\Disk\Chd\LzmaRangeDecoder.cpp" />
     <ClCompile Include="Devices\Disk\Archives\ArchiveVolume.cpp" />
@@ -2189,6 +2190,7 @@
     <ClInclude Include="Devices\Disk\Archives\GzipFile.h" />
     <ClInclude Include="Devices\Disk\Chd\ChdBitReader.h" />
     <ClInclude Include="Devices\Disk\Chd\ChdHuffman.h" />
+    <ClInclude Include="Devices\Disk\Chd\FlacDecoder.h" />
     <ClInclude Include="Devices\Disk\Chd\LzmaDecoder.h" />
     <ClInclude Include="Devices\Disk\Chd\LzmaRangeDecoder.h" />
     <ClInclude Include="Devices\Disk\Archives\ArchiveVolume.h" />
