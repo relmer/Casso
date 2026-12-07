@@ -51,15 +51,18 @@ struct ChdGeometry
 //
 //  ChdImage
 //
-//  MAME's CHD file of version 5, read and written whole in memory, from the
-//  format as MAME's chd.cpp and chdcodec.cpp implement it. The data is cut
+//  MAME's CHD file, read whole in memory from versions 3 to 5 and written
+//  as version 5, from the format as MAME's chd.cpp and chdcodec.cpp
+//  implement it. The data is cut
 //  into hunks, each stored raw or compressed with one of up to four codecs
 //  in the header, or as a copy of another hunk; a map has each hunk's
 //  form, length, place and CRC-16, raw or compressed with Huffman codes and
 //  run lengths. Metadata entries follow a chain of offsets.
 //
-//  Read decodes the `zlib`, `lzma`, `huff` and `flac` codecs. It declines a
-//  file of another version, another codec, or with a parent.
+//  Read decodes the `zlib`, `zstd`, `lzma`, `huff` and `flac` codecs. It
+//  declines a file of another version, a CD-ROM or LaserDisc codec, or with
+//  a parent. A file of version 3 or 4 has a map of 16-byte entries, hunks
+//  stored raw or with `zlib`, and a CRC-32 for each hunk.
 //
 //  Write compresses each hunk with `zlib` when that makes it smaller, stores
 //  each repeated hunk as a copy of the first, and writes the data's SHA-1
@@ -78,6 +81,15 @@ public:
     static constexpr uint32_t  kCodecLzma        = 0x6C7A6D61;
     static constexpr uint32_t  kCodecHuff        = 0x68756666;
     static constexpr uint32_t  kCodecFlac        = 0x666C6163;
+    static constexpr uint32_t  kCodecZstd        = 0x7A737464;
+    static constexpr uint32_t  kCodecCdZlib      = 0x63647A6C;
+    static constexpr uint32_t  kCodecCdZstd      = 0x63647A73;
+    static constexpr uint32_t  kCodecCdLzma      = 0x63646C7A;
+    static constexpr uint32_t  kCodecCdFlac      = 0x6364666C;
+    static constexpr uint32_t  kCodecAvHuff      = 0x61766875;
+    static constexpr uint32_t  kMinVersion       = 3;
+    static constexpr uint32_t  kVersion          = 5;
+    static constexpr uint64_t  kMaxLogicalBytes  = 1ull << 32;
     static constexpr uint32_t  kHardDiskTag      = 0x47444444;
     static constexpr Byte      kChecksumFlag     = 0x01;
 
@@ -134,6 +146,7 @@ private:
     static constexpr Byte      kTypeParentSelf   = 11;
     static constexpr Byte      kTypeParent0      = 12;
     static constexpr Byte      kTypeParent1      = 13;
+    static constexpr Byte      kTypeMini         = 14;
 
     struct Header
     {
@@ -144,7 +157,9 @@ private:
         uint64_t                             metaOffset   = 0;
         uint32_t                             hunkBytes    = 0;
         uint32_t                             unitBytes    = 0;
+        uint64_t                             hunkCount    = 0;
         bool                                 hasParent    = false;
+        bool                                 isLegacy     = false;
     };
 
     struct MapEntry
@@ -153,9 +168,15 @@ private:
         uint32_t  length = 0;
         uint64_t  offset = 0;
         uint16_t  crc    = 0;
+        uint32_t  crc32  = 0;
+        bool      hasCrc = true;
     };
 
     static HRESULT      ParseHeader       (std::span<const Byte> file, Header & outHeader, std::string & outError);
+    static HRESULT      ParseLegacyHeader (std::span<const Byte> file, Header & ioHeader, std::string & outError);
+    static HRESULT      CheckCodec        (uint32_t codec, std::string & outError);
+    static void         ResolveUnitBytes  (Header & ioHeader, const std::vector<ChdMetadata> & metadata);
+    static HRESULT      ReadLegacyMap     (std::span<const Byte> file, const Header & header, std::vector<MapEntry> & outMap);
     static HRESULT      ReadMetadata      (std::span<const Byte> file, const Header & header, std::vector<ChdMetadata> & outMetadata);
     static HRESULT      ReadRawMap        (std::span<const Byte> file, const Header & header, std::vector<MapEntry> & outMap);
     static HRESULT      ReadCompressedMap (std::span<const Byte> file, const Header & header, std::vector<MapEntry> & outMap);

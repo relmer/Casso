@@ -7,8 +7,10 @@
 #include "Devices/Disk/Chd/FlacDecoder.h"
 #include "Devices/Disk/Chd/LzmaDecoder.h"
 #include "Devices/Disk/Chd/Sha1Digest.h"
+#include "Devices/Disk/Chd/ZstdDecoder.h"
 #include "Update/Deflate.h"
 #include "Update/Inflate.h"
+#include "Update/ZipArchive.h"
 
 
 
@@ -35,6 +37,9 @@ static constexpr size_t  s_kOffUnitBytes   = 60;
 static constexpr size_t  s_kOffRawSha1     = 64;
 static constexpr size_t  s_kOffSha1        = 84;
 static constexpr size_t  s_kOffParentSha1  = 104;
+
+//  Versions 3 and 4 have the logical size here.
+static constexpr size_t  s_kOffLegacyLogical = 28;
 
 static constexpr char    s_kNotChd[]       = "The file isn't a CHD file.";
 static constexpr char    s_kDamaged[]      = "The CHD file is damaged.";
@@ -72,7 +77,13 @@ bool ChdImage::IsChd (std::span<const Byte> file)
 
 uint64_t ChdImage::GetLogicalBytes (std::span<const Byte> head)
 {
-    return (IsChd (head) && head.size() >= kHeaderBytes) ? GetBig (head, s_kOffLogical, sizeof (uint64_t)) : 0;
+    uint32_t  version = (uint32_t) GetBig (head, s_kOffVersion, sizeof (uint32_t));
+    size_t    at      = (version >= kVersion) ? s_kOffLogical : s_kOffLegacyLogical;
+    bool      isRead  = IsChd (head) && version >= kMinVersion && version <= kVersion && head.size() >= at + sizeof (uint64_t);
+
+
+
+    return isRead ? GetBig (head, at, sizeof (uint64_t)) : 0;
 }
 
 
@@ -194,7 +205,7 @@ uint16_t ChdImage::ComputeCrc16 (std::span<const Byte> bytes)
 
 bool ChdImage::IsKnownCodec (uint32_t codec)
 {
-    return codec == kCodecNone || codec == kCodecZlib || codec == kCodecLzma || codec == kCodecHuff || codec == kCodecFlac;
+    return codec == kCodecNone || codec == kCodecZlib || codec == kCodecZstd || codec == kCodecLzma || codec == kCodecHuff || codec == kCodecFlac;
 }
 
 
@@ -246,56 +257,208 @@ std::string ChdImage::GetCodecName (uint32_t codec)
 
 HRESULT ChdImage::ParseHeader (std::span<const Byte> file, Header & outHeader, std::string & outError)
 {
-    constexpr uint32_t  kVersion      = 5;
     constexpr size_t    kSha1Bytes    = Sha1Digest::kDigestBytes;
     constexpr uint32_t  kMaxHunkBytes = 1u << 24;
 
 
 
     HRESULT  hr        = S_OK;
-    bool     isChd     = IsChd (file);
+    bool     isChd     = IsChd (file) && file.size() >= s_kOffVersion + sizeof (uint32_t);
     bool     isLong    = file.size() >= kHeaderBytes;
     bool     isSized   = false;
     bool     isVersion = false;
-    bool     isKnown   = false;
+    bool     isHunk    = false;
 
 
 
     outHeader = {};
 
-    CBRFEx (isChd && isLong, HRESULT_FROM_WIN32 (ERROR_BAD_FORMAT), outError = s_kNotChd);
+    CBRFEx (isChd, HRESULT_FROM_WIN32 (ERROR_BAD_FORMAT), outError = s_kNotChd);
 
     outHeader.version = (uint32_t) GetBig (file, s_kOffVersion, sizeof (uint32_t));
-    isVersion         = outHeader.version == kVersion;
+    isVersion         = outHeader.version >= kMinVersion && outHeader.version <= kVersion;
     CBRFEx (isVersion, HRESULT_FROM_WIN32 (ERROR_BAD_FORMAT),
-            outError = std::format ("Casso opens CHD files of version 5 only. This one is version {}.", outHeader.version));
+            outError = std::format ("Casso supports CHD v3 to v5. This file is v{}.", outHeader.version));
 
-    isSized = GetBig (file, s_kOffHeaderSize, sizeof (uint32_t)) == kHeaderBytes;
-    CBRFEx (isSized, HRESULT_FROM_WIN32 (ERROR_BAD_FORMAT), outError = s_kNotChd);
-
-    for (size_t i = 0; i < kCodecSlots; i++)
+    if (outHeader.version < kVersion)
     {
-        outHeader.codecs[i] = (uint32_t) GetBig (file, s_kOffCodecs + i * sizeof (uint32_t), sizeof (uint32_t));
-        isKnown             = IsKnownCodec (outHeader.codecs[i]);
-
-        CBRFEx (isKnown, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED),
-                outError = std::format ("The CHD file uses the {} compression codec, which Casso doesn't read.", GetCodecName (outHeader.codecs[i])));
+        hr = ParseLegacyHeader (file, outHeader, outError);
+        CHR (hr);
     }
+    else
+    {
+        isSized = isLong && GetBig (file, s_kOffHeaderSize, sizeof (uint32_t)) == kHeaderBytes;
+        CBRFEx (isSized, HRESULT_FROM_WIN32 (ERROR_BAD_FORMAT), outError = s_kNotChd);
 
-    outHeader.logicalBytes = GetBig (file, s_kOffLogical, sizeof (uint64_t));
-    outHeader.mapOffset    = GetBig (file, s_kOffMap, sizeof (uint64_t));
-    outHeader.metaOffset   = GetBig (file, s_kOffMeta, sizeof (uint64_t));
-    outHeader.hunkBytes    = (uint32_t) GetBig (file, s_kOffHunkBytes, sizeof (uint32_t));
-    outHeader.unitBytes    = (uint32_t) GetBig (file, s_kOffUnitBytes, sizeof (uint32_t));
-    outHeader.hasParent    = std::any_of (file.begin() + s_kOffParentSha1, file.begin() + s_kOffParentSha1 + kSha1Bytes, [] (Byte b) { return b != 0; });
+        for (size_t i = 0; i < kCodecSlots; i++)
+        {
+            outHeader.codecs[i] = (uint32_t) GetBig (file, s_kOffCodecs + i * sizeof (uint32_t), sizeof (uint32_t));
+
+            hr = CheckCodec (outHeader.codecs[i], outError);
+            CHR (hr);
+        }
+
+        outHeader.logicalBytes = GetBig (file, s_kOffLogical, sizeof (uint64_t));
+        outHeader.mapOffset    = GetBig (file, s_kOffMap, sizeof (uint64_t));
+        outHeader.metaOffset   = GetBig (file, s_kOffMeta, sizeof (uint64_t));
+        outHeader.hunkBytes    = (uint32_t) GetBig (file, s_kOffHunkBytes, sizeof (uint32_t));
+        outHeader.unitBytes    = (uint32_t) GetBig (file, s_kOffUnitBytes, sizeof (uint32_t));
+        outHeader.hasParent    = std::any_of (file.begin() + s_kOffParentSha1, file.begin() + s_kOffParentSha1 + kSha1Bytes, [] (Byte b) { return b != 0; });
+        outHeader.hunkCount    = (outHeader.hunkBytes == 0) ? 0 : (outHeader.logicalBytes + outHeader.hunkBytes - 1) / outHeader.hunkBytes;
+    }
 
     CBRFEx (!outHeader.hasParent, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED),
             outError = "The CHD file is a difference file with a parent CHD. Casso opens only CHD files with no parent.");
 
-    CBRFEx (outHeader.hunkBytes != 0 && outHeader.hunkBytes <= kMaxHunkBytes && outHeader.unitBytes != 0, HRESULT_FROM_WIN32 (ERROR_BAD_FORMAT), outError = s_kDamaged);
+    isHunk = outHeader.hunkBytes != 0 && outHeader.hunkBytes <= kMaxHunkBytes && outHeader.unitBytes != 0;
+    CBRFEx (isHunk, HRESULT_FROM_WIN32 (ERROR_BAD_FORMAT), outError = s_kDamaged);
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ChdImage::ParseLegacyHeader
+//
+//  Versions 3 and 4, from MAME's chd.cpp: flags, a compression number,
+//  the hunk count, the logical size and the metadata offset at the same
+//  places in both, and the hunk size at 76 in version 3 and at 44 in
+//  version 4. The map follows the header. Compression 1 and 2 are both
+//  `zlib`, and 3 is LaserDisc video. The unit size comes from the metadata.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ChdImage::ParseLegacyHeader (std::span<const Byte> file, Header & ioHeader, std::string & outError)
+{
+    constexpr size_t    kV3HeaderBytes   = 120;
+    constexpr size_t    kV4HeaderBytes   = 108;
+    constexpr size_t    kOffFlags        = 16;
+    constexpr size_t    kOffCompression  = 20;
+    constexpr size_t    kOffHunkCount    = 24;
+    constexpr size_t    kOffMeta         = 36;
+    constexpr size_t    kV3OffHunkBytes  = 76;
+    constexpr size_t    kV4OffHunkBytes  = 44;
+    constexpr uint32_t  kFlagHasParent   = 1;
+    constexpr uint32_t  kCompressionNone = 0;
+    constexpr uint32_t  kCompressionZlib = 1;
+    constexpr uint32_t  kCompressionPlus = 2;
+    constexpr uint32_t  kCompressionAv   = 3;
+    constexpr uint32_t  kVersion3        = 3;
+
+
+
+    HRESULT   hr          = S_OK;
+    bool      isVersion3  = ioHeader.version == kVersion3;
+    size_t    headerBytes = isVersion3 ? kV3HeaderBytes : kV4HeaderBytes;
+    bool      isSized     = file.size() >= headerBytes && GetBig (file, s_kOffHeaderSize, sizeof (uint32_t)) == headerBytes;
+    uint32_t  flags       = 0;
+    uint32_t  compression = 0;
+
+
+
+    CBRFEx (isSized, HRESULT_FROM_WIN32 (ERROR_BAD_FORMAT), outError = s_kNotChd);
+
+    flags       = (uint32_t) GetBig (file, kOffFlags, sizeof (uint32_t));
+    compression = (uint32_t) GetBig (file, kOffCompression, sizeof (uint32_t));
+
+    switch (compression)
+    {
+        case kCompressionNone:
+            ioHeader.codecs[0] = kCodecNone;
+            break;
+
+        case kCompressionZlib:
+        case kCompressionPlus:
+            ioHeader.codecs[0] = kCodecZlib;
+            break;
+
+        case kCompressionAv:
+            hr = CheckCodec (kCodecAvHuff, outError);
+            CHR (hr);
+            break;
+
+        default:
+            CBRFEx (false, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED),
+                    outError = std::format ("The CHD file uses compression type {}, which Casso doesn't read.", compression));
+            break;
+    }
+
+    ioHeader.isLegacy     = true;
+    ioHeader.hunkCount    = GetBig (file, kOffHunkCount, sizeof (uint32_t));
+    ioHeader.logicalBytes = GetBig (file, s_kOffLegacyLogical, sizeof (uint64_t));
+    ioHeader.metaOffset   = GetBig (file, kOffMeta, sizeof (uint64_t));
+    ioHeader.hunkBytes    = (uint32_t) GetBig (file, isVersion3 ? kV3OffHunkBytes : kV4OffHunkBytes, sizeof (uint32_t));
+    ioHeader.unitBytes    = ioHeader.hunkBytes;
+    ioHeader.mapOffset    = headerBytes;
+    ioHeader.hasParent    = (flags & kFlagHasParent) != 0;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ChdImage::CheckCodec
+//
+//  A CD-ROM or LaserDisc codec gets a message about the kind of file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ChdImage::CheckCodec (uint32_t codec, std::string & outError)
+{
+    HRESULT  hr      = S_OK;
+    bool     isKnown = IsKnownCodec (codec);
+    bool     isCd    = codec == kCodecCdZlib || codec == kCodecCdZstd || codec == kCodecCdLzma || codec == kCodecCdFlac;
+
+
+
+    BAIL_OUT_IF (isKnown, S_OK);
+
+    CBRFEx (!isCd, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED),
+            outError = "This CHD file is a CD-ROM image. Casso opens CHD files of hard disks only.");
+
+    CBRFEx (codec != kCodecAvHuff, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED),
+            outError = "This CHD file is a LaserDisc image. Casso opens CHD files of hard disks only.");
+
+    CBRFEx (false, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED),
+            outError = std::format ("The CHD file uses the {} compression codec, which Casso doesn't read.", GetCodecName (codec)));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ChdImage::ResolveUnitBytes
+//
+//  A file of version 3 or 4 has no unit size: a hard disk's is its sector
+//  size, and any other file's is its hunk size, as MAME takes them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ChdImage::ResolveUnitBytes (Header & ioHeader, const std::vector<ChdMetadata> & metadata)
+{
+    ChdGeometry  geometry;
+
+
+
+    if (ioHeader.isLegacy && TryGetGeometry (metadata, geometry) && geometry.sectorBytes != 0)
+    {
+        ioHeader.unitBytes = geometry.sectorBytes;
+    }
 }
 
 
@@ -387,6 +550,8 @@ HRESULT ChdImage::ReadLayout (
     hr = ReadMetadata (file, header, outMetadata);
     CHRF (hr, outError = s_kDamaged);
 
+    ResolveUnitBytes (header, outMetadata);
+
     outLogicalBytes = header.logicalBytes;
     outHunkBytes    = header.hunkBytes;
     outUnitBytes    = header.unitBytes;
@@ -414,7 +579,7 @@ HRESULT ChdImage::Read (
     std::vector<ChdMetadata>    & outMetadata,
     std::string                 & outError)
 {
-    constexpr uint64_t  kMaxLogicalBytes = 1ull << 32;
+    constexpr double  kGigabyte = (double) (1ull << 30);
 
 
 
@@ -432,14 +597,25 @@ HRESULT ChdImage::Read (
     CHR (hr);
 
     isSized = header.logicalBytes <= kMaxLogicalBytes;
-    CBRFEx (isSized, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED), outError = "The CHD file is larger than Casso reads.");
+    CBRFEx (isSized, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED),
+            outError = std::format ("The disk in this CHD file is {:.1f} GB. Casso opens disks up to 4 GB.", (double) header.logicalBytes / kGigabyte));
 
     hr = ReadMetadata (file, header, outMetadata);
     CHRF (hr, outError = s_kDamaged);
 
+    ResolveUnitBytes (header, outMetadata);
+
     compressed = header.codecs[0] != kCodecNone;
 
-    hr = compressed ? ReadCompressedMap (file, header, map) : ReadRawMap (file, header, map);
+    if (header.isLegacy)
+    {
+        hr = ReadLegacyMap (file, header, map);
+    }
+    else
+    {
+        hr = compressed ? ReadCompressedMap (file, header, map) : ReadRawMap (file, header, map);
+    }
+
     CHRF (hr, outError = s_kDamaged);
 
     hr = ReadHunks (file, header, map, outData);
@@ -451,6 +627,96 @@ Error:
         outData.clear();
     }
 
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ChdImage::ReadLegacyMap
+//
+//  Versions 3 and 4 have 16 bytes a hunk: a 64-bit offset, a CRC-32, a
+//  24-bit length in a 16-bit and an 8-bit part, and flags. The flags' low
+//  bits are the type: compressed, raw, mini (the offset is 8 bytes repeated
+//  through the hunk), a copy of another hunk, or a parent's hunk. Bit 4 is
+//  set when there is no CRC.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ChdImage::ReadLegacyMap (std::span<const Byte> file, const Header & header, std::vector<MapEntry> & outMap)
+{
+    constexpr size_t  kEntryBytes       = 16;
+    constexpr size_t  kOffCrc           = 8;
+    constexpr size_t  kOffLength        = 12;
+    constexpr size_t  kOffLengthHigh    = 14;
+    constexpr size_t  kOffFlags         = 15;
+    constexpr Byte    kTypeMask         = 0x0F;
+    constexpr Byte    kNoCrc            = 0x10;
+    constexpr Byte    kLegacyCompressed = 1;
+    constexpr Byte    kLegacyRaw        = 2;
+    constexpr Byte    kLegacyMini       = 3;
+    constexpr Byte    kLegacySelf       = 4;
+    constexpr Byte    kLegacyParent     = 5;
+    constexpr int     kHighShift        = 16;
+
+
+
+    HRESULT  hr     = S_OK;
+    bool     isIn   = header.mapOffset <= file.size() && header.hunkCount <= (file.size() - header.mapOffset) / kEntryBytes &&
+                      header.hunkCount * header.hunkBytes >= header.logicalBytes;
+
+
+
+    outMap.clear();
+
+    CBREx (isIn, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    outMap.resize ((size_t) header.hunkCount);
+
+    for (size_t i = 0; i < outMap.size(); i++)
+    {
+        size_t      at    = (size_t) header.mapOffset + i * kEntryBytes;
+        Byte        flags = file[at + kOffFlags];
+        MapEntry &  entry = outMap[i];
+
+        entry.offset = GetBig (file, at, sizeof (uint64_t));
+        entry.crc32  = (uint32_t) GetBig (file, at + kOffCrc, sizeof (uint32_t));
+        entry.length = (uint32_t) GetBig (file, at + kOffLength, sizeof (uint16_t)) | ((uint32_t) file[at + kOffLengthHigh] << kHighShift);
+        entry.hasCrc = (flags & kNoCrc) == 0;
+
+        switch (flags & kTypeMask)
+        {
+            case kLegacyCompressed:
+                entry.type = 0;
+                break;
+
+            case kLegacyRaw:
+                entry.type   = kTypeNone;
+                entry.length = header.hunkBytes;
+                break;
+
+            case kLegacyMini:
+                entry.type = kTypeMini;
+                break;
+
+            case kLegacySelf:
+                entry.type = kTypeSelf;
+                break;
+
+            case kLegacyParent:
+                entry.type = kTypeParent;
+                break;
+
+            default:
+                CBREx (false, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+                break;
+        }
+    }
+
+Error:
     return hr;
 }
 
@@ -849,6 +1115,11 @@ Error:
 
 HRESULT ChdImage::ReadHunk (std::span<const Byte> file, const Header & header, const MapEntry & entry, std::span<Byte> out)
 {
+    constexpr size_t  kMiniBytes = sizeof (uint64_t);
+    constexpr int     kByteBits  = 8;
+
+
+
     HRESULT  hr         = S_OK;
     bool     compressed = header.codecs[0] != kCodecNone;
     bool     isIn       = entry.offset <= file.size() && entry.length <= file.size() - entry.offset;
@@ -857,25 +1128,44 @@ HRESULT ChdImage::ReadHunk (std::span<const Byte> file, const Header & header, c
 
 
 
-    if (!compressed && entry.offset == 0)
+    if (!header.isLegacy && !compressed && entry.offset == 0)
     {
         std::fill (out.begin(), out.end(), (Byte) 0);
         BAIL_OUT_IF (true, S_OK);
     }
 
-    CBREx (isIn, HRESULT_FROM_WIN32 (ERROR_HANDLE_EOF));
-
-    if (entry.type == kTypeNone)
+    if (entry.type == kTypeMini)
     {
-        std::copy_n (file.begin() + (ptrdiff_t) entry.offset, out.size(), out.begin());
+        for (size_t i = 0; i < out.size(); i++)
+        {
+            out[i] = (Byte) (entry.offset >> ((kMiniBytes - 1 - i % kMiniBytes) * kByteBits));
+        }
     }
     else
     {
-        isCodec = entry.type < kCodecSlots && header.codecs[entry.type] != kCodecNone;
-        CBREx (isCodec, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+        CBREx (isIn, HRESULT_FROM_WIN32 (ERROR_HANDLE_EOF));
 
-        hr = DecodeHunk (header.codecs[entry.type], file.subspan ((size_t) entry.offset, entry.length), out);
-        CHR (hr);
+        if (entry.type == kTypeNone)
+        {
+            std::copy_n (file.begin() + (ptrdiff_t) entry.offset, out.size(), out.begin());
+        }
+        else
+        {
+            isCodec = entry.type < kCodecSlots && header.codecs[entry.type] != kCodecNone;
+            CBREx (isCodec, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+            hr = DecodeHunk (header.codecs[entry.type], file.subspan ((size_t) entry.offset, entry.length), out);
+            CHR (hr);
+        }
+    }
+
+    if (header.isLegacy)
+    {
+        BAIL_OUT_IF (!entry.hasCrc, S_OK);
+
+        isCrc = ZipArchive::ComputeCrc32 (out) == entry.crc32;
+        CBREx (isCrc, HRESULT_FROM_WIN32 (ERROR_CRC));
+        BAIL_OUT_IF (true, S_OK);
     }
 
     BAIL_OUT_IF (!compressed, S_OK);
@@ -932,6 +1222,11 @@ HRESULT ChdImage::DecodeHunk (uint32_t codec, std::span<const Byte> in, std::spa
             CBREx (isFull, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
             std::copy (inflated.begin(), inflated.end(), out.begin());
+            break;
+
+        case kCodecZstd:
+            hr = ZstdDecoder::Decode (in, out);
+            CHR (hr);
             break;
 
         case kCodecLzma:
