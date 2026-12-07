@@ -12,7 +12,11 @@ ProDOS-only ROM, use a different layout. See [Other Sider layouts](#other-sider-
 
 Source of the facts: a 20 MB drive formatted by SiderWare's Installation
 Utility 3.00 (1/20/86) in MAME, twice, with different partition sizes. See
-[How this was found](#how-this-was-found).
+[How this was found](#how-this-was-found). The Sider User's Guide (First Class
+Peripherals, 1985, P/N 106109-01) has the parameter block and the system
+area in its Technical Addenda, pages 141 to 143, for an earlier release of
+SiderWare. Its fields match the drives, with the exceptions
+under [Where the field meanings come from](#where-the-field-meanings-come-from).
 
 ## Drive
 
@@ -30,7 +34,19 @@ Utility 3.00 (1/20/86) in MAME, twice, with different partition sizes. See
 Sector 0 contains the 6502 boot code that the host adapter ROM loads. Bytes
 `$D0` through `$E8` are the ASCII text `FIRST CLASS PERIPHERIALS` (sic).
 Tracks 0 through 31 (sectors 0 to 1023) are the boot track and SiderWare's
-system area.
+system area. From the user's guide:
+
+| Sectors | Contents |
+|---|---|
+| 0 | Boot code. The ROM loads it at `$0800` and jumps to it |
+| 1 | Partition table (the guide's "parameter block") |
+| 2 to 36 | DOS boot image, loaded at `$9D00` to `$BFFF` |
+| 37 to 84 | RAM card image for DOS |
+| 85 to 135 | CP/M boot image, part 1 |
+| 136 to 255 | Reserved |
+| 256 to 258 | CP/M boot image, part 2 |
+| 259 to 462 | Free for applications, allocated from 462 down |
+| 463 to 1023 | DOS volume `$FD`, the backup utility's volume |
 
 ## Sector 1: partition table
 
@@ -44,11 +60,12 @@ the table doesn't use.
 | `$02` | 1 | Interleave the drive was formatted with: `$10`, 16 |
 | `$04` | 1 | Total number of DOS volumes, small and large |
 | `$05` | 1 | `$01` in both drives; meaning unknown |
-| `$18` | 1 | `$B7` in both drives; meaning unknown |
+| `$18` | 1 | Check byte: (`$20` + `$21`) EOR `$A5`. `$B7` for both drive sizes |
 | `$19` | 9 | Xebec drive parameters, big-endian: cylinders (2), heads (1), reduced write current cylinder (2), write precompensation cylinder (2), ECC burst length (1), control byte (1) |
 | `$29` | 15 | CP/M volume A disk parameter block |
 | `$38` | 15 | CP/M volume B disk parameter block |
-| `$47` | 2 | `$00 $00` in both drives; meaning unknown |
+| `$47` | 1 | `$00` when CP/M volume A is online |
+| `$48` | 1 | `$00` when CP/M volume B is online |
 | `$50` | 1 | `$09`: the first Pascal unit of the next two entries |
 | `$51` | 2 | Pascal unit 9, first track |
 | `$53` | 2 | Pascal unit 10, first track |
@@ -57,13 +74,14 @@ the table doesn't use.
 | `$74` | 8 | Date of the last backup, or `$FF` bytes before the first backup |
 | `$82` | 15 | CP/M volume C disk parameter block |
 | `$91` | 15 | CP/M volume D disk parameter block |
-| `$A0` | 2 | `$00 $00` in both drives; meaning unknown |
+| `$A0` | 1 | `$00` when CP/M volume C is online |
+| `$A1` | 1 | `$00` when CP/M volume D is online |
 | `$A3` | 2 | ProDOS drive 1, first track |
 | `$A5` | 2 | ProDOS drive 1, size in 512-byte blocks |
-| `$A7` | 1 | `$00` |
+| `$A7` | 1 | ProDOS drive 1 status, unused: `$00` |
 | `$A8` | 2 | ProDOS drive 2, first track |
 | `$AA` | 2 | ProDOS drive 2, size in 512-byte blocks |
-| `$AC` | 1 | `$00` |
+| `$AC` | 1 | ProDOS drive 2 status, unused: `$00` |
 | `$AD` | 1 | `$0B`: the first Pascal unit of the next two entries |
 | `$AE` | 2 | Pascal unit 11, first track |
 | `$B0` | 2 | Pascal unit 12, first track |
@@ -133,26 +151,20 @@ the unit, contains its size in blocks.
   DOS 3.3 support disk prints `$02` as "INTERLEAVE", `$6C` to `$73` as
   "STRUCTURE MODIFIED" and `$74` to `$7B` as "LAST BACKUP", and skips `$FF`
   bytes in the last.
+- `$18`, `$47`, `$48`, `$A0`, `$A1`, `$A7` and `$AC`: the user's guide,
+  page 142 and 143. The check byte at `$18` was confirmed on both drives:
+  `$0B` + `$07` is `$12`, and `$12` EOR `$A5` is `$B7`.
+- Where the guide and the drives differ, the table above is from the
+  drives. In the guide the interleave is at offset 3; in the drives and
+  `READ PARAMETER BLOCK` it is at `$02`. In the guide `$04` to `$17` are
+  reserved; installer 3.00 writes the DOS volume total at `$04` and the ROM
+  reads it. In the guide `$D3` to `$FF` are free for applications,
+  allocated from `$FF` down; installer 3.00 writes the alternate track count
+  at `$FF`.
 
 ### Bytes that remain unknown
 
-`$05` (`$01`), `$18` (`$B7`), `$47` (`$00 $00`) and `$A0` (`$00 $00`) are
-the same in both reference drives. Their meaning wasn't found by these approaches:
-
-- The ROM: neither entry reads them.
-- The boot code in sector 0 doesn't read sector 1.
-- The installer's `INSTALL PT#2`, `PT#3` and `PT#3.1` are compiled BASIC.
-  Their code is calls into a runtime, with no table offsets in the
-  instructions. A search of the installer disk for the bytes of the table
-  found no template.
-- The BASIC programs on the DOS 3.3 and ProDOS support disks read only the
-  fields above.
-- A search of the machine-language programs on the DOS 3.3 support disk
-  (`INSTALL PT#4`, `HELLO PASCAL`, `HELLO M223` and the other boot loaders)
-  for indexed loads at these offsets found no access to the table.
-
-The CP/M driver `HARDISK.DVR` and the Pascal support disk are Z80 and
-p-code, and weren't disassembled. They are the remaining places to look.
+`$05` is `$01` in both reference drives. It is reserved in the user's guide, and the ROM doesn't read it.
 
 ## Partitions
 
