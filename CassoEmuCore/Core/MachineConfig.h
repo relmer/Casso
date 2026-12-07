@@ -174,6 +174,8 @@ struct PortConfig
     bool                realTiming = false;   // a hard disk's spin-up and seek delays
     string              firmwarePath;         // a drive's own controller ROM, resolved by the loader; empty when missing
     vector<PortConfig>  chain;                // a //c disk port's SmartPort chain, in order
+
+    bool  operator== (const PortConfig &) const = default;
 };
 
 
@@ -280,6 +282,8 @@ struct SlotConfig
     // Why a card or a drive the entry lists was not installed; empty when
     // everything was.
     string              deviceProblem;
+
+    bool  operator== (const SlotConfig &) const = default;
 };
 
 

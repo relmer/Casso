@@ -107,6 +107,8 @@ public:
 private:
     static constexpr uint32_t  kLongestCards = 1024 * 1024;
 
+    const std::string &  GetCards () const;
+
     void            WriteStateHeader  (StateWriter & writer, size_t partCount) const;
     HRESULT         LoadStateSeating  (StateReader & reader, bool isOverMounted);
     HRESULT         CheckStateHeader  (StateReader & reader, bool isOverMounted, uint32_t & outParts);
@@ -125,4 +127,13 @@ private:
 
     // The part list a save or load fills; kept so it keeps its capacity.
     mutable std::vector<IMachineState *>  m_stateParts;
+
+    // MachineCards::Write of the config, and the config's cards it was
+    // written from. Comparing them allocates nothing, so a save on the
+    // machine thread writes the text again only after the cards change.
+    mutable std::string              m_cards;
+    mutable bool                     m_hasCards          = false;
+    mutable bool                     m_cardsLanguageCard = false;
+    mutable std::vector<SlotConfig>  m_cardsSlots;
+    mutable std::vector<PortConfig>  m_cardsPorts;
 };

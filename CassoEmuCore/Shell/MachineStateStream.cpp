@@ -564,8 +564,8 @@ void MachineStateStream::WriteStateHeader (StateWriter & writer, size_t partCoun
 {
     int           slot  = 0;
     int           drive = 0;
-    const Prng  * prng  = m_parts.GetStatePrng();
-    std::string   cards = MachineCards::Write (m_config);
+    const Prng         * prng  = m_parts.GetStatePrng();
+    const std::string  & cards = GetCards();
 
 
 
@@ -593,6 +593,36 @@ void MachineStateStream::WriteStateHeader (StateWriter & writer, size_t partCoun
     writer.WriteUInt64 ((prng != nullptr) ? prng->GetState() : 0);
 }
 
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStateStream::GetCards
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const std::string & MachineStateStream::GetCards() const
+{
+    bool  isSame = m_hasCards                                  &&
+                   m_cardsLanguageCard == m_config.languageCard &&
+                   m_cardsSlots        == m_config.slots        &&
+                   m_cardsPorts        == m_config.ports;
+
+
+
+    if (!isSame)
+    {
+        m_cards             = MachineCards::Write (m_config);
+        m_cardsLanguageCard = m_config.languageCard;
+        m_cardsSlots        = m_config.slots;
+        m_cardsPorts        = m_config.ports;
+        m_hasCards          = true;
+    }
+
+    return m_cards;
+}
 
 
 
