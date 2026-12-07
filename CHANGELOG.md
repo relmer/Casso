@@ -22,8 +22,8 @@ Entries before versioning was introduced use dates only.
   disk
 - Disk images at Casso Explorer's Casso node have their screen pictures as
   icons instead of the floppy.
-- The preview pane stayed blank when Casso Explorer reopened with a Markdown
-  file selected.
+- The preview pane stayed blank when Casso Explorer reopened with a file
+  selected that used a Windows in-box previewer.
 
 ## [1.33.1] - 2026-12-05: The one with the disk format and syntax highlighting that time forgot
 
