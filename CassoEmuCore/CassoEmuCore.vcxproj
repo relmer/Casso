@@ -575,6 +575,7 @@
     <ClCompile Include="CassoExplorer\Window\Panes\ExplorerListPane.cpp" />
     <ClCompile Include="CassoExplorer\Window\Panes\ExplorerListColumns.cpp" />
     <ClCompile Include="CassoExplorer\Window\Panes\ExplorerListBars.cpp" />
+    <ClCompile Include="CassoExplorer\Window\Panes\CassoLinkEmptyState.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerListMenus.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerPickerMenus.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerMenus.cpp" />
@@ -1957,6 +1958,7 @@
     <ClInclude Include="CassoExplorer\Window\Panes\ExplorerListPane.h" />
     <ClInclude Include="CassoExplorer\Window\Panes\ExplorerListColumns.h" />
     <ClInclude Include="CassoExplorer\Window\Panes\ExplorerListBars.h" />
+    <ClInclude Include="CassoExplorer\Window\Panes\CassoLinkEmptyState.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerListMenus.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerPickerMenus.h" />
     <ClInclude Include="CassoExplorer\Window\Panes\ExplorerPane.h" />

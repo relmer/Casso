@@ -325,7 +325,6 @@ public:
 
 private:
     //  IBrowserSelectionSource, for the selection.
-    bool      TryGetSelectedCassoLinkPaths (std::vector<std::wstring> & outPaths) const override { return m_loader.TryGetSelectedCassoLinkPaths (outPaths); }
     void      UpdatePreviewAndStatus       () override                                         { m_previewer.UpdatePreview(); m_cells.UpdateStatus(); }
 
     //  IBrowserListing, for the navigator.

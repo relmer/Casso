@@ -4,6 +4,7 @@
 #include "CassoExplorer/IExplorerHelp.h"
 #include "CassoExplorer/Model/ExplorerHelpTopics.h"
 #include "CassoExplorer/Model/TreeModel.h"
+#include "CassoExplorer/Window/Panes/CassoLinkEmptyState.h"
 #include "Core/TextEncoding.h"
 #include "Update/ReleaseNotesFormatter.h"
 
@@ -171,5 +172,85 @@ public:
         learn->dispatch();
         Assert::AreEqual ((size_t) 1, help.shown.size());
         Assert::IsTrue (help.shown[0] == ExplorerHelpTopic::CassoLink);
+    }
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkEmptyStateTests
+//
+//  With no connections, the CassoLink folder has its help and buttons in
+//  the list's place.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (CassoLinkEmptyStateTests)
+{
+public:
+
+    static CatalogRow MakeRow (CatalogRow::CassoLinkItem item, const std::wstring & hostPath = std::wstring())
+    {
+        CatalogRow  row;
+
+        row.cassoLinkItem = item;
+        row.hostPath      = hostPath;
+        return row;
+    }
+
+
+    TEST_METHOD (IsEmptyCassoLink_OnlyForTheCassoLinkFolderWithNoConnection)
+    {
+        Location                 root    = Location::MakeRoot (TreeModel::kCassoLinkRootId);
+        std::vector<CatalogRow>  addOnly = { MakeRow (CatalogRow::CassoLinkItem::AddMachine), MakeRow (CatalogRow::CassoLinkItem::None, L"C:\\Full Send") };
+        std::vector<CatalogRow>  linked  = { MakeRow (CatalogRow::CassoLinkItem::None, L"link:My //c"), MakeRow (CatalogRow::CassoLinkItem::AddMachine) };
+
+
+
+        Assert::IsTrue  (CassoLinkEmptyState::IsEmptyCassoLink (root, {}));
+        Assert::IsTrue  (CassoLinkEmptyState::IsEmptyCassoLink (root, addOnly));
+        Assert::IsFalse (CassoLinkEmptyState::IsEmptyCassoLink (root, linked));
+        Assert::IsFalse (CassoLinkEmptyState::IsEmptyCassoLink (Location::MakeHostFolder (L"C:\\Disks"), addOnly));
+    }
+
+
+    TEST_METHOD (CassoLinkFolder_WithNoConnections_ShowsTheEmptyState)
+    {
+        ExplorerWindowPartsRig  rig;
+
+
+
+        rig.prefs.links.clear();
+        rig.SeedBytes ({ 1, 2, 3 }, L"C:\\Disks\\a.txt");
+        rig.Open();
+
+        rig.browser.GetNavigator().NavigateToLocation (Location::MakeRoot (TreeModel::kCassoLinkRootId));
+        rig.parts->listPane.FillList();
+
+        Assert::IsTrue  (rig.parts->listPane.GetLinkEmptyState().IsVisible());
+        Assert::IsFalse (rig.parts->listPane.IsVisible());
+
+        rig.browser.GetNavigator().NavigateToLocation (Location::MakeHostFolder (L"C:\\Disks"));
+        rig.parts->listPane.FillList();
+
+        Assert::IsFalse (rig.parts->listPane.GetLinkEmptyState().IsVisible());
+    }
+
+    TEST_METHOD (CassoLinkFolder_WithAConnection_ShowsTheList)
+    {
+        ExplorerWindowPartsRig  rig;
+
+
+
+        rig.Open();
+
+        rig.browser.GetNavigator().NavigateToLocation (Location::MakeRoot (TreeModel::kCassoLinkRootId));
+        rig.parts->listPane.FillList();
+
+        Assert::IsFalse (rig.parts->listPane.GetLinkEmptyState().IsVisible());
+        Assert::IsTrue  (rig.parts->listPane.IsVisible());
     }
 };

@@ -29,6 +29,5 @@ public:
     virtual bool                   IsImageLocation              () const                                     = 0;
     virtual bool                   IsVolumeLocation             () const                                     = 0;
     virtual const VolumeListing  & GetListing                   () const                                     = 0;
-    virtual bool                   TryGetSelectedCassoLinkPaths (std::vector<std::wstring> & outPaths) const = 0;
     virtual void                   UpdatePreviewAndStatus       ()                                           = 0;
 };

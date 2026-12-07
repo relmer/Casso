@@ -106,6 +106,8 @@ void ExplorerListPane::Create()
 
     m_context.window.SetMouseHandler (m_list, [this] (const DxuiMouseEvent & ev) { return HandleListMouse (ev); });
 
+    m_linkEmpty.Create();
+
     //  The row the list is scrolled to is saved with a location left, for Back.
     m_context.browser.GetBrowserModel().SetTopRowSource ([this]() { return m_list->GetTopRow(); });
 
@@ -304,12 +306,11 @@ void ExplorerListPane::Configure()
         }
         else
         {
-            //  Any other file on the disk opens as Explorer opens it, and a
-            //  CassoLink item from the file it is written to.
+            //  Any other file on the disk opens as Explorer opens it.
             std::wstring  path;
             HRESULT       hr = S_OK;
 
-            if (m_context.browser.GetLoader().PrepareCassoLinkItems() && BrowserRowPaths::TryGetRowPath (m_context.browser.GetRowListing(), row, path))
+            if (BrowserRowPaths::TryGetRowPath (m_context.browser.GetRowListing(), row, path))
             {
                 hr = m_context.shellVerbs.Open (m_context.window.GetHwnd(), path);
                 IGNORE_RETURN_VALUE (hr, S_OK);
@@ -343,6 +344,7 @@ void ExplorerListPane::Layout (const RECT & rect)
 
     m_list->Layout        (listRect, m_context.scaler);
     m_listMessage->Layout (GetListMessageRect(), m_context.scaler);
+    m_linkEmpty.Layout    (listRect);
 }
 
 
@@ -631,10 +633,6 @@ bool ExplorerListPane::HandleCharKey (const DxuiKeyEvent & ev)
 
 bool ExplorerListPane::HandleShortcutKey (const DxuiKeyEvent & ev)
 {
-    std::vector<std::wstring>  linkPaths;
-
-
-
     if ((ev.vk == VK_APPS || (ev.vk == VK_F10 && ev.shift)) && m_context.input.GetFocusPane() == ExplorerPane::List)
     {
         RECT  bounds = m_list->GetBounds();
@@ -718,9 +716,8 @@ bool ExplorerListPane::HandleShortcutKey (const DxuiKeyEvent & ev)
     {
         //  Shift+Delete deletes host files for good, as in File Explorer;
         //  inside a disk image or an Apple's drive every deletion is for good
-        //  and confirmed first, and CassoLink's items are temp copies.
-        if (ev.shift && (m_context.browser.GetLocation().kind == Location::Kind::HostFolder || m_context.browser.GetLocation().kind == Location::Kind::ShellFolder)
-            && !m_context.browser.GetLoader().TryGetSelectedCassoLinkPaths (linkPaths))
+        //  and confirmed first.
+        if (ev.shift && (m_context.browser.GetLocation().kind == Location::Kind::HostFolder || m_context.browser.GetLocation().kind == Location::Kind::ShellFolder))
         {
             m_context.deletion.DeleteSelectionPermanently();
         }
@@ -1130,10 +1127,11 @@ void ExplorerListPane::SetDarkSurface (bool isDark)
 
 void ExplorerListPane::FillList()
 {
-    const BrowserModel                            & model   = m_context.browser.GetBrowserModel();
-    std::wstring                                    message = m_context.browser.GetListError();
-    size_t                                          count   = m_context.browser.GetRows().size();
-    bool                                            changed = false;
+    const BrowserModel                            & model     = m_context.browser.GetBrowserModel();
+    std::wstring                                    message   = m_context.browser.GetListError();
+    size_t                                          count     = m_context.browser.GetRows().size();
+    bool                                            changed   = false;
+    bool                                            linkEmpty = false;
 
 
 
@@ -1363,9 +1361,13 @@ void ExplorerListPane::FillList()
     m_listMessage->SetTextAlign (DxuiTextHAlign::Center, m_listMessageTop ? DxuiTextVAlign::Top : DxuiTextVAlign::Center);
     m_listMessage->Layout       (GetListMessageRect(), m_context.scaler);
 
+    //  The CassoLink folder with no connections has its help in the list's place.
+    linkEmpty = message.empty() && CassoLinkEmptyState::IsEmptyCassoLink (m_context.browser.GetLocation(), m_context.browser.GetRows());
+
     m_listMessage->SetText (message);
     m_listMessage->SetVisible (!message.empty());
-    m_list->SetVisible (message.empty());
+    m_list->SetVisible (message.empty() && !linkEmpty);
+    m_linkEmpty.SetVisible (linkEmpty);
 
     m_context.linkListActions.FillListAction (!message.empty());
 
@@ -2058,7 +2060,8 @@ bool ExplorerListPane::Tick (int64_t nowMs)
 {
     int  moved = (int) m_list->TickScrollbars (nowMs)
                | (int) m_list->IsHeaderSliding (nowMs)
-               | (int) m_list->IsGroupSliding();
+               | (int) m_list->IsGroupSliding()
+               | (int) m_linkEmpty.Tick();
 
 
 
