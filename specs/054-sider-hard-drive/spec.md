@@ -545,6 +545,11 @@ that the image is byte-identical afterward.
 - **CP/M and Pascal file support**: Casso Explorer's existing CP/M and
   Pascal volume support is the base. CP/M gains disk-parameter-block
   geometry here; nothing else is added to either.
+- **No CP/M in Casso**: CP/M runs only with a Z80 card, and Casso doesn't
+  emulate one, so the Sider menu's CP/M choice doesn't start CP/M in Casso.
+  The drive's CP/M volumes are covered through Casso Explorer's reader
+  only. Pascal is covered: the Sider menu's Pascal choice boots Apple
+  Pascal 1.3 from slot 6 with the Sider's units attached.
 - **Dependencies**: Spec 048's hard disk framework in Casso (media, events,
   audio, desk placement, drive bar), spec 033's partition layouts and linked
   drives in Casso Explorer, and the link program's block device part.

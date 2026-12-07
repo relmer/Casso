@@ -669,4 +669,45 @@ public:
         rig.machine->GetMemoryBus().SetIoObserver (nullptr);
         Assert::IsTrue (AreAllSentTo (log.GetLines(), "01"), L"every command selects ID bit $01");
     }
+
+
+    //  (j) PASCAL: the Sider menu's Pascal choice boots Apple Pascal 1.3
+    //  from unit 4, the disk in slot 6, with the Sider's units attached. The
+    //  Filer's volume list has the reference drive's four Pascal units as
+    //  units 9 to 12. CP/M runs only with a Z80 card, which Casso doesn't
+    //  emulate, so it has no case here.
+    TEST_METHOD (Pascal_FilerListsTheSiderUnits)
+    {
+        std::vector<Byte>  drive      = ReadFixture ("default.raw");
+        std::vector<Byte>  pascalDisk = GuestSession::RequireFetchedDisk ("apple-pascal-1.3.dsk");
+
+
+
+        if (drive.empty())
+        {
+            return;
+        }
+
+        Rig  rig (drive);
+
+        GuestSession::Mount (*rig.machine, pascalDisk);
+        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "CHOOSE ONE OF THE ABOVE", kMenuCycles), L"the Sider main menu");
+        Send (*rig.machine, "1", kStepCycles);
+        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "BOOT TO WHICH PASCAL UNIT", kBootCycles), L"the prompt for the boot unit");
+
+        //  Unit 4, then no change to the month and the day.
+        Send (*rig.machine, "4\n", kStepCycles);
+        Send (*rig.machine, "0\n", kStepCycles);
+        Send (*rig.machine, "0\n", kStepCycles);
+        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "Welcome APPLE1", kBootCycles), L"Apple Pascal starts");
+
+        Send (*rig.machine, "F", kStepCycles);
+        Send (*rig.machine, "V", kStepCycles);
+        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "Prefix volume", kBootCycles), L"the Filer lists the volumes");
+
+        for (const char * unit : { "9        HARD1:        2272", "10        HARD2:        2272", "11        HARD3:        2272", "12        HARD4:        2304" })
+        {
+            Assert::IsTrue (GuestSession::AnyRowContains (GetRows (*rig.machine), unit), TextEncoding::NarrowToWide (std::string ("the Filer lists ") + unit).c_str());
+        }
+    }
 };

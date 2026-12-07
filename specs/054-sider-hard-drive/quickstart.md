@@ -52,8 +52,11 @@ Automated: `SiderLayoutTests`, `CpmGeometryTests`, and the Sider cases in
    "TESTING CONTROLLER" finish with no error, and the install completes.
 4. Restart with no floppy: the Sider menu appears.
 5. Start DOS 3.3 and run `CATALOG,S7,D1,V3`. Boot ProDOS and check `/HARD1`
-   and `/HARD2` are online. Set up CP/M and Pascal from their disks and boot
-   each.
+   and `/HARD2` are online. Put the Apple Pascal 1.3 boot disk in drive 1,
+   choose Pascal on the Sider menu, boot unit 4, and check that the Filer's
+   volume list has `HARD1:` to `HARD4:` as units 9 to 12. Casso has no Z80
+   card, so CP/M can't be started; check the CP/M volumes in Casso Explorer
+   instead.
 6. Close Casso. Convert the image to a CHD with `chdman createhd -i` at
    612, 4, 32 and 256, and boot it in MAME. Boot the MAME reference image
    in Casso.
