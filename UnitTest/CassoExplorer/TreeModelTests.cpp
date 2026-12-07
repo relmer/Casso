@@ -3,8 +3,10 @@
 #include "FakeRecycleBin.h"
 #include "../EmuTests/FakeDiskFileIo.h"
 #include "../EmuTests/FixtureProvider.h"
+#include "../EmuTests/SiderImageBuilder.h"
 #include "../UiTests/InMemoryFileSystem.h"
 #include "CassoExplorer/Model/DiskImageCatalog.h"
+#include "CassoExplorer/Model/DiskMessageText.h"
 #include "CassoExplorer/Model/TreeModel.h"
 #include "CassoLink/Session/CassoLinkBlockDevices.h"
 #include "Core/TextEncoding.h"
@@ -470,6 +472,168 @@ public:
         Assert::IsFalse  (prodos[0].canExpand);
 
         Assert::AreEqual ((size_t) 0, dos33.size());
+    }
+
+
+
+    //  A Sider image in a folder, its nodes for the operating systems, and the
+    //  partitions under one of them.
+    struct SiderTree
+    {
+        InMemoryFileSystem     fs;
+        HostFolderReader       hostFolders;
+        TreeModel              model  { fs, hostFolders };
+        ImageCatalogRig        images { fs, model };
+        std::vector<TreeNode>  folder;
+        std::vector<TreeNode>  groups;
+
+        explicit SiderTree (const std::vector<Byte> & bytes)
+        {
+            AssertSucceeded (fs.WriteAllText (L"C:\\Disks\\sider.hdv", std::string (bytes.begin(), bytes.end())));
+            Configure (model);
+
+            AssertSucceeded (model.GetChildren (TreeModel::MakeFolderId (true, kDisks), folder));
+            AssertSucceeded (model.GetChildren (FindNode (folder, L"sider.hdv").id, groups));
+        }
+
+        std::vector<TreeNode> ListGroup (const wchar_t * label)
+        {
+            std::vector<TreeNode>  partitions;
+
+            AssertSucceeded (model.GetChildren (FindNode (groups, label).id, partitions));
+
+            return partitions;
+        }
+    };
+
+
+
+    //  The default drive, cut to `blocks` when it is not zero.
+    static std::vector<Byte> MakeSiderBytes (size_t blocks = 0)
+    {
+        std::vector<Byte>  bytes;
+
+        AssertSucceeded (SiderImageBuilder::Build (SiderImageBuilder::DefaultDrive(), bytes));
+
+        if (blocks != 0)
+        {
+            bytes.resize (blocks * IBlockStore::kBlockBytes);
+        }
+
+        return bytes;
+    }
+
+
+
+    static std::wstring MakeSizedLabel (const char * name, uint64_t blocks)
+    {
+        return TextEncoding::NarrowToWide (std::string (name) + " (" + PartitionAccess::FormatSize (blocks * IBlockStore::kBlockBytes) + ")");
+    }
+
+
+
+    //  The drive is one node, with a node under it for each operating system
+    //  in drive order, and each partition under its system's node with its
+    //  name and size.
+    TEST_METHOD (SiderImage_ListsItsPartitionsGroupedByOperatingSystem)
+    {
+        static constexpr uint64_t  kSmallDosBlocks = 280;
+        static constexpr uint64_t  kLargeDosBlocks = 800;
+        static constexpr uint64_t  kCpmBlocks      = 608 * 4;
+        static constexpr uint64_t  kProDosBlocks   = 4880;
+        static constexpr uint64_t  kLastUnitBlocks = 2304;
+
+        SiderTree              sider (MakeSiderBytes());
+        std::vector<TreeNode>  dos;
+        std::vector<TreeNode>  cpm;
+        std::vector<TreeNode>  prodos;
+        std::vector<TreeNode>  units;
+
+        Assert::AreEqual ((size_t) 1, (size_t) std::count_if (sider.folder.begin(), sider.folder.end(), [] (const TreeNode & node) { return node.label == L"sider.hdv"; }));
+
+        Assert::AreEqual ((size_t) 4, sider.groups.size());
+        Assert::AreEqual (std::wstring (L"DOS 3.3"),      sider.groups[0].label);
+        Assert::AreEqual (std::wstring (L"CP/M"),         sider.groups[1].label);
+        Assert::AreEqual (std::wstring (L"ProDOS"),       sider.groups[2].label);
+        Assert::AreEqual (std::wstring (L"Apple Pascal"), sider.groups[3].label);
+        Assert::IsTrue   (sider.groups[0].canExpand);
+        Assert::IsTrue   (sider.groups[0].location == Location::MakeDiskImage (L"C:\\Disks\\sider.hdv"));
+
+        dos    = sider.ListGroup (L"DOS 3.3");
+        cpm    = sider.ListGroup (L"CP/M");
+        prodos = sider.ListGroup (L"ProDOS");
+        units = sider.ListGroup (L"Apple Pascal");
+
+        Assert::AreEqual ((size_t) 23, dos.size());
+        Assert::AreEqual (MakeSizedLabel ("Volume 1",  kSmallDosBlocks), dos[0].label);
+        Assert::AreEqual (MakeSizedLabel ("Volume 23", kLargeDosBlocks), dos[22].label);
+        Assert::IsTrue   (dos[0].location == Location::MakeDiskImage (L"C:\\Disks\\sider.hdv|#1.do"));
+
+        Assert::AreEqual ((size_t) 4, cpm.size());
+        Assert::AreEqual (MakeSizedLabel ("A:", kCpmBlocks), cpm[0].label);
+
+        Assert::AreEqual ((size_t) 2, prodos.size());
+        Assert::AreEqual (MakeSizedLabel ("HARD2", kProDosBlocks), prodos[1].label);
+
+        Assert::AreEqual ((size_t) 4, units.size());
+        Assert::AreEqual (MakeSizedLabel ("HARD4", kLastUnitBlocks), units[3].label);
+        Assert::IsFalse  (units[3].broken);
+    }
+
+
+
+    //  A partition that ends past the end of the image is marked, and the
+    //  others in its group are not.
+    TEST_METHOD (SiderImage_APartitionPastTheEndIsMarkedDamaged)
+    {
+        static constexpr size_t  kStoreBlocks = 37000;
+
+        SiderTree              sider (MakeSiderBytes (kStoreBlocks));
+        std::vector<TreeNode>  units;
+
+        units = sider.ListGroup (L"Apple Pascal");
+
+        Assert::AreEqual ((size_t) 4, units.size());
+        Assert::IsFalse  (units[2].broken);
+        Assert::IsTrue   (units[3].broken);
+        Assert::IsTrue   (units[3].loadError.find (DiskMessageText::kDamagedPartitionText) != std::wstring::npos, units[3].loadError.c_str());
+    }
+
+
+
+    //  A zero-filled image the size of a 20 MB Sider is an unformatted Sider
+    //  drive, and one of another size is an image with no file system.
+    TEST_METHOD (ZeroFilledImage_OfASiderSizeIsAnUnformattedSiderDrive)
+    {
+        static constexpr size_t  kSiderBytes = 20'054'016;
+        static constexpr size_t  kOtherBytes = kSiderBytes + IBlockStore::kBlockBytes;
+
+        InMemoryFileSystem     fs;
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
+        ImageCatalogRig        images (fs, model);
+        std::vector<TreeNode>  folder;
+        TreeNode               blank;
+        TreeNode               other;
+
+        AssertSucceeded (fs.WriteAllText (L"C:\\Disks\\blank.hdv", std::string (kSiderBytes, '\0')));
+        AssertSucceeded (fs.WriteAllText (L"C:\\Disks\\other.hdv", std::string (kOtherBytes, '\0')));
+        Configure (model);
+
+        AssertSucceeded (model.GetChildren (TreeModel::MakeFolderId (true, kDisks), folder));
+
+        blank = FindNode (folder, L"blank.hdv");
+        other = FindNode (folder, L"other.hdv");
+
+        AssertSucceeded (model.ReadImageNode (blank));
+        AssertSucceeded (model.ReadImageNode (other));
+
+        Assert::AreEqual (std::wstring (L"Sider 20 MB (unformatted)"), blank.loadError);
+        Assert::IsFalse  (blank.broken);
+        Assert::IsFalse  (blank.canExpand);
+
+        Assert::IsFalse  (other.loadError.empty());
+        Assert::IsTrue   (other.loadError.find (L"Sider") == std::wstring::npos, other.loadError.c_str());
     }
 
 

@@ -170,7 +170,7 @@ const wchar_t * ExplorerMenus::GetVerbLabel (CassoExplorerActions::Verb verb)
         case CassoExplorerActions::Verb::MakeShrinkItDisk: return L"Compress to &ShrinkIt archive (.shk)";
         case CassoExplorerActions::Verb::Test:           return L"&Test";
         case CassoExplorerActions::Verb::CopyPartitionToImage: return L"Create ima&ge from partition...";
-        case CassoExplorerActions::Verb::ReplacePartition: return L"Replace &partition with image...";
+        case CassoExplorerActions::Verb::ReplacePartition: return L"Write image to &partition...";
         case CassoExplorerActions::Verb::InspectDiskImage: return L"&Inspect / repair";
         case CassoExplorerActions::Verb::CompareDiskImages: return L"Co&mpare";
         case CassoExplorerActions::Verb::SelectForCompare: return L"Se&lect for compare";

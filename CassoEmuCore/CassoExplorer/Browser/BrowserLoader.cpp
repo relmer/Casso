@@ -1452,7 +1452,7 @@ bool BrowserLoader::AddPartitionRows (const std::wstring & path, PartitionLayout
         bool        isVolume = !entry.partition.damaged && !PhysicalCards::IsOnCard (path) && (entry.partition.volumeKind != VolumeKind::Unknown || entry.partition.isHfs);
 
         row.name          = DiskImageCatalog::GetPartitionLabel (path, entry, false);
-        row.typeText      = TextEncoding::NarrowToWide (PartitionLayout::GetLayoutName (layout)) + (entry.partition.damaged ? L" partition, damaged" : L" partition");
+        row.typeText      = TextEncoding::NarrowToWide (PartitionLayout::GetLayoutName (layout)) + (entry.partition.damaged ? L" partition (damaged)" : L" partition");
         row.sizeBytes     = entry.byteCount;
         row.isDiskImage   = true;
         row.isPartition   = true;
@@ -1465,6 +1465,13 @@ bool BrowserLoader::AddPartitionRows (const std::wstring & path, PartitionLayout
         {
             row.name     = TextEncoding::NarrowToWide (PartitionAccess::GetVolumeLabel (entry));
             row.typeText = TextEncoding::NarrowToWide (std::string (VolumeImage::GetSystemName (entry.partition.isHfs ? VolumeKind::Hfs : entry.partition.volumeKind))) + L" volume in " + DiskImageCatalog::GetPartitionLabel (path, entry, false);
+        }
+
+        //  A Sider partition's name is its volume's name, so the type is the
+        //  operating system alone.
+        if (isVolume && layout == PartitionLayoutKind::Sider)
+        {
+            row.typeText = TextEncoding::NarrowToWide (std::string (VolumeImage::GetSystemName (entry.partition.volumeKind))) + L" volume";
         }
 
         m_parts.list.rows.push_back (std::move (row));

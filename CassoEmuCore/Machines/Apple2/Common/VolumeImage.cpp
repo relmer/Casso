@@ -1189,6 +1189,37 @@ std::unique_ptr<IVolume> VolumeImage::CreateVolume (VolumeKind kind, const vecto
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  VolumeImage::CreatePartitionVolume
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::unique_ptr<IVolume> VolumeImage::CreatePartitionVolume (
+    VolumeKind                                kind,
+    const vector<Byte>                      & sectors,
+    const std::optional<CpmDiskParameters>  & cpm,
+    ISectorReadObserver                     * observer)
+{
+    std::unique_ptr<CpmVolume>  volume;
+
+
+
+    if (kind != VolumeKind::Cpm || !cpm.has_value())
+    {
+        return CreateVolume (kind, sectors, observer);
+    }
+
+    volume = std::make_unique<CpmVolume> (sectors, *cpm);
+    volume->SetReadObserver (observer);
+
+    return volume;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  VolumeImage::DetectFilesystems
 //
 //  A 140K DOS 3.3 disk may also have a ProDOS or Pascal volume, each with the

@@ -9,6 +9,8 @@
 #include "Config/IFileSystem.h"
 #include "Seams/IShellItemVerbs.h"
 
+enum class VolumeKind;
+
 
 
 
@@ -298,6 +300,10 @@ public:
     static std::wstring  MakePartitionId (bool underCasso, const std::wstring & path);
     static std::wstring  MakeDirectoryId (bool underCasso, const std::wstring & path, const std::string & inner, size_t occurrence = 0);
 
+    //  The node of an image's partitions of one operating system, such as a
+    //  Sider drive's CP/M volumes.
+    static std::wstring  MakePartitionGroupId (bool underCasso, const std::wstring & path, VolumeKind system);
+
     //  Whether a node is below Casso: a folder, a disk image or a directory in
     //  one, though not the Casso node itself.
     static bool          IsUnderCasso    (const std::wstring & id);
@@ -387,6 +393,7 @@ private:
     static constexpr const wchar_t *  kImagePrefix     = L"img:";
     static constexpr const wchar_t *  kDirectoryPrefix = L"dir:";
     static constexpr const wchar_t *  kPartitionPrefix = L"part:";
+    static constexpr const wchar_t *  kGroupPrefix     = L"group:";
     static constexpr const wchar_t *  kCassoTag        = L"casso";
     static constexpr const wchar_t *  kThisPcTag       = L"pc";
     static constexpr wchar_t          kSeparator       = L'|';

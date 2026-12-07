@@ -105,8 +105,8 @@ public:
     //  "Partition 3" for a layout without labels.
     static std::string  GetPartitionLabel (const Partition & partition);
 
-    //  A partition's volume's label: its name, "DOS 3.3 volume 254" for a DOS
-    //  volume, or "Untitled".
+    //  A partition's volume's label: the Sider table's name for the partition,
+    //  the volume's name, "DOS 3.3 volume 254" for a DOS volume, or "Untitled".
     static std::string  GetVolumeLabel (const PartitionEntry & entry);
 
     //  "Partition 2: GAMES", and with the size, "Partition 2: GAMES (32 MB)".
@@ -120,6 +120,13 @@ public:
                              int                        index,
                              std::vector<Byte>        & outPartitionBytes,
                              std::string              & outError);
+
+    //  The CP/M disk parameter block the map has for a partition, empty for a
+    //  partition with none.
+    static HRESULT  GetCpmParameters (const std::vector<Byte>           & fileBytes,
+                                      const std::string                 & name,
+                                      int                                 index,
+                                      std::optional<CpmDiskParameters>  & outCpm);
 
     //  `partitionBytes` is written over the start of the partition, and may
     //  be shorter than it.
@@ -148,6 +155,8 @@ private:
                                    int                  index,
                                    Partition          & outPartition,
                                    std::string        & outError);
+
+    static std::string  DescribeSizeMismatch (const std::string & leaf, uint64_t imageBytes, const Partition & partition);
 
     static void         ReadVolumeLabel (IBlockStore & store, PartitionEntry & ioEntry);
     static void         ReadHfsName     (IBlockStore & store, PartitionEntry & ioEntry);

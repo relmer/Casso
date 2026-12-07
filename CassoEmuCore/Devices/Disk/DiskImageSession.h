@@ -5,6 +5,7 @@
 #include "CommitPlan.h"
 #include "DiskCommandResult.h"
 #include "IDiskFileIo.h"
+#include "Machines/Apple2/Common/CpmDiskParameters.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 
 enum class VolumeKind;
@@ -56,6 +57,9 @@ public:
         VolumeKind          kind          = VolumeKind {};
         SectorDecodeReport  report;
         FileStamp           stamp;
+
+        //  The disk parameter block of a CP/M partition whose map has one.
+        std::optional<CpmDiskParameters>  cpm;
 
         //  False when the platform could not tell us the size and time. A
         //  commit refuses rather than proceeding without the check, because a
@@ -211,6 +215,10 @@ public:
     static std::string  DescribeTemporaryWriteFailure (HRESULT hr);
 
 private:
+    //  The CP/M disk parameter block of a path whose last step is a
+    //  partition, from the map of the image before it.
+    void  ReadPartitionCpm (const std::string & imagePath, OpenedImage & ioOpened);
+
     IDiskFileIo &  m_fileIo;
 
     //  What separates this session's temporaries from any other

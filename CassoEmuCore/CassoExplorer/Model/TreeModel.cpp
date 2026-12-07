@@ -174,6 +174,24 @@ std::wstring TreeModel::MakePartitionId (bool underCasso, const std::wstring & p
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TreeModel::MakePartitionGroupId
+//
+//  The root tag, the operating system's volume kind as a number, then the
+//  image's path.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring TreeModel::MakePartitionGroupId (bool underCasso, const std::wstring & path, VolumeKind system)
+{
+    return std::wstring (kGroupPrefix) + (underCasso ? kCassoTag : kThisPcTag) + kSeparator + std::to_wstring ((int) system) + kSeparator + path;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TreeModel::MakeDirectoryId
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -2214,6 +2232,17 @@ HRESULT TreeModel::GetChildren (const std::wstring & id, std::vector<TreeNode> &
         //  A partition's children are the volumes in it.
         underCasso = id.substr (wcslen (kPartitionPrefix), id.find (kSeparator) - wcslen (kPartitionPrefix)) == kCassoTag;
         hr         = m_images.ListPartitionVolumes (underCasso, id.substr (id.find (kSeparator) + 1), outNodes);
+    }
+    else if (id.starts_with (kGroupPrefix) && id.find (kSeparator, id.find (kSeparator) + 1) != std::wstring::npos)
+    {
+        //  A group's children are the image's partitions of its system.
+        size_t  first  = id.find (kSeparator);
+        size_t  second = id.find (kSeparator, first + 1);
+
+
+
+        underCasso = id.substr (wcslen (kGroupPrefix), first - wcslen (kGroupPrefix)) == kCassoTag;
+        hr         = m_images.ListPartitionGroup (underCasso, id.substr (second + 1), (VolumeKind) _wtoi (id.substr (first + 1, second - first - 1).c_str()), outNodes);
     }
     else if (TryParseImageOrDirectoryId (id, underCasso, path, inner))
     {

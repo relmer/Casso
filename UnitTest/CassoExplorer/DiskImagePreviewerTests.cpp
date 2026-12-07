@@ -2,8 +2,11 @@
 
 #include "../EhmTestHelper.h"
 #include "../EmuTests/PartitionCard.h"
+#include "../EmuTests/SiderImageBuilder.h"
 #include "BrowserPartsFixture.h"
 #include "CassoExplorer/Browser/Preview/DiskImagePreviewer.h"
+#include "CassoExplorer/Model/DiskMessageText.h"
+#include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/PascalVolume.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -73,6 +76,61 @@ public:
         Assert::IsTrue   (preview.kind == PreviewContent::Kind::Details);
         Assert::AreEqual (entries.size() + 1, preview.details.size(), L"The partition map and a line for each partition");
         Assert::AreEqual (std::wstring (L"Partition map"), preview.details[0].first);
+    }
+
+
+    //  Each line of a Sider drive's preview is labeled with its partition's
+    //  operating system.
+    TEST_METHOD (SiderDrive_ListsEachPartitionByItsOperatingSystem)
+    {
+        static constexpr const wchar_t *  kSiderPath = L"C:\\Disks\\sider.hdv";
+        static constexpr const char *     kSiderName = "C:\\Disks\\sider.hdv";
+        static constexpr size_t           kLines     = 34;
+
+        Rig                rig;
+        std::vector<Byte>  bytes;
+
+        AssertSucceeded (SiderImageBuilder::Build (SiderImageBuilder::DefaultDrive(), bytes));
+
+        rig.fixture.Seed (kSiderName, bytes);
+        rig.previewer.PreviewImageCatalog (kSiderPath);
+
+        const PreviewContent &  preview = rig.fixture.preview;
+
+        Assert::IsTrue   (preview.kind == PreviewContent::Kind::Details);
+        Assert::AreEqual (kLines, preview.details.size(), L"The partition map and a line for each partition");
+        Assert::AreEqual (std::wstring (L"Sider"),   preview.details[0].second);
+        Assert::AreEqual (std::wstring (L"DOS 3.3"), preview.details[1].first);
+        Assert::AreEqual (std::wstring (L"Volume 1, ") + TextEncoding::NarrowToWide (PartitionAccess::FormatSize (kDiskBytes)), preview.details[1].second);
+        Assert::AreEqual (std::wstring (L"Pascal"),  preview.details.back().first);
+    }
+
+
+    TEST_METHOD (ZeroFilledSiderSizedImage_PreviewsAsAnUnformattedSiderDrive)
+    {
+        static constexpr size_t  kSiderBytes = 20'054'016;
+
+        Rig  rig;
+
+        rig.fixture.Seed ("C:\\Disks\\blank.hdv", std::vector<Byte> (kSiderBytes, 0));
+        rig.previewer.PreviewImageCatalog (L"C:\\Disks\\blank.hdv");
+
+        Assert::IsTrue   (rig.fixture.preview.kind == PreviewContent::Kind::Error);
+        Assert::AreEqual (std::wstring (L"Sider 20 MB (unformatted)"), rig.fixture.preview.message);
+    }
+
+
+    TEST_METHOD (ZeroFilledTenMegabyteSiderImage_PreviewsAsAnUnformattedTenMegabyteDrive)
+    {
+        static constexpr size_t  kSiderBytes = 10'027'008;
+
+        Rig  rig;
+
+        rig.fixture.Seed ("C:\\Disks\\blank10.hdv", std::vector<Byte> (kSiderBytes, 0));
+        rig.previewer.PreviewImageCatalog (L"C:\\Disks\\blank10.hdv");
+
+        Assert::IsTrue   (rig.fixture.preview.kind == PreviewContent::Kind::Error);
+        Assert::AreEqual (std::wstring (L"Sider 10 MB (unformatted)"), rig.fixture.preview.message);
     }
 
 

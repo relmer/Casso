@@ -423,7 +423,7 @@ DiskOperations::Result DiskOperations::OpenForListing (const std::string & image
     if (result.Succeeded())
     {
         outVolume.kind   = outVolume.opened.kind;
-        outVolume.volume = VolumeImage::CreateVolume (outVolume.opened.kind, outVolume.opened.sectors);
+        outVolume.volume = VolumeImage::CreatePartitionVolume (outVolume.opened.kind, outVolume.opened.sectors, outVolume.opened.cpm);
     }
 
     return result;
@@ -473,7 +473,7 @@ DiskOperations::Result DiskOperations::Read (const std::string & imagePath, cons
         //  A bit-stream image's undecodable sectors read as zeros; the ones the
         //  file touches are counted, so a copy of it is reported as damaged.
         LostSectorCounter         lost (opened.report);
-        std::unique_ptr<IVolume>  volume = VolumeImage::CreateVolume (opened.kind, opened.sectors, &lost);
+        std::unique_ptr<IVolume>  volume = VolumeImage::CreatePartitionVolume (opened.kind, opened.sectors, opened.cpm, &lost);
 
         hr = volume->Read (MakeEntryPath (opened.kind, name, catalogIndex), outPayload);
 
@@ -1079,7 +1079,7 @@ DiskOperations::Result DiskOperations::WritePayload (
 
     if (result.Succeeded())
     {
-        std::unique_ptr<IVolume>  volume = VolumeImage::CreateVolume (opened.kind, opened.sectors);
+        std::unique_ptr<IVolume>  volume = VolumeImage::CreatePartitionVolume (opened.kind, opened.sectors, opened.cpm);
 
         hr = volume->Write ((opened.kind == VolumeKind::Dos33) ? FilePath::FromName (name) : FilePath::Parse (name), payload, edited);
 
@@ -1131,7 +1131,7 @@ DiskOperations::Result DiskOperations::Rename (
 
     if (result.Succeeded())
     {
-        std::unique_ptr<IVolume>  volume = VolumeImage::CreateVolume (opened.kind, opened.sectors);
+        std::unique_ptr<IVolume>  volume = VolumeImage::CreatePartitionVolume (opened.kind, opened.sectors, opened.cpm);
 
         hr = volume->Rename (MakeEntryPath (opened.kind, from, catalogIndex), to, edited);
 
@@ -1183,7 +1183,7 @@ DiskOperations::Result DiskOperations::SetAttributes (
 
     if (result.Succeeded())
     {
-        std::unique_ptr<IVolume>  volume = VolumeImage::CreateVolume (opened.kind, opened.sectors);
+        std::unique_ptr<IVolume>  volume = VolumeImage::CreatePartitionVolume (opened.kind, opened.sectors, opened.cpm);
 
         hr = volume->SetAttributes (MakeEntryPath (opened.kind, name, catalogIndex), attributes, edited);
 
@@ -1232,7 +1232,7 @@ DiskOperations::Result DiskOperations::SetVolumeName (const std::string & imageP
 
     if (result.Succeeded())
     {
-        std::unique_ptr<IVolume>  volume = VolumeImage::CreateVolume (opened.kind, opened.sectors);
+        std::unique_ptr<IVolume>  volume = VolumeImage::CreatePartitionVolume (opened.kind, opened.sectors, opened.cpm);
 
         hr = volume->SetVolumeName (name, edited);
 
@@ -1273,7 +1273,7 @@ DiskOperations::Result DiskOperations::SetVolumeNumber (const std::string & imag
 
     if (result.Succeeded())
     {
-        std::unique_ptr<IVolume>  volume = VolumeImage::CreateVolume (opened.kind, opened.sectors);
+        std::unique_ptr<IVolume>  volume = VolumeImage::CreatePartitionVolume (opened.kind, opened.sectors, opened.cpm);
 
         hr = volume->SetVolumeNumber (number, edited);
 

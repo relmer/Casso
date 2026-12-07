@@ -65,6 +65,49 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SiderLayout::IsDriveSize
+//
+//  The 10 MB drive has 306 cylinders and the 20 MB drive 612, each of 4
+//  heads and 32 sectors of 256 bytes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SiderLayout::IsDriveSize (uint64_t byteCount)
+{
+    return byteCount == kTenMegabyteBytes || byteCount == kTwentyMegabyteBytes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SiderLayout::GetDriveMegabytes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int SiderLayout::GetDriveMegabytes (uint64_t byteCount)
+{
+    if (byteCount == kTenMegabyteBytes)
+    {
+        return kTenMegabytes;
+    }
+
+    if (byteCount == kTwentyMegabyteBytes)
+    {
+        return kTwentyMegabytes;
+    }
+
+    return 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SiderLayout::ReadSector
 //
 //  Sector s is the first or second half of block s / 2.
@@ -99,8 +142,9 @@ Error:
 //  SiderLayout::IsSider
 //
 //  The recognition steps of the format document: at least the boot track and
-//  system area, the boot text in sector 0, a plausible table in sector 1, and
-//  a DOS 3.3 VTOC in small volume 1. `outTable` is sector 1.
+//  system area, the boot text in sector 0, a plausible table in sector 1 with
+//  its check byte, and a DOS 3.3 VTOC in small volume 1. `outTable` is sector
+//  1.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -112,6 +156,8 @@ HRESULT SiderLayout::IsSider (IBlockStore & store, std::vector<Byte> & outTable,
     static constexpr size_t    kBootTextOffset  = 0xD0;
     static constexpr char      kBootText[]      = "FIRST CLASS PERIPHERIALS";
     static constexpr size_t    kOffSmallVolumes = 0x00;
+    static constexpr size_t    kOffCheckByte    = 0x01;
+    static constexpr Byte      kCheckMask       = 0xA5;
     static constexpr size_t    kOffTotalVolumes = 0x04;
     static constexpr size_t    kOffHeads        = 0x1B;
     static constexpr Byte      kMinHeads        = 1;
@@ -135,6 +181,7 @@ HRESULT SiderLayout::IsSider (IBlockStore & store, std::vector<Byte> & outTable,
     size_t             textSize = sizeof (kBootText) - 1;
     bool               isLarge  = false;
     bool               hasText  = false;
+    bool               isCheck  = false;
     bool               isCount  = false;
     bool               isHeads  = false;
     Byte               heads    = 0;
@@ -157,9 +204,11 @@ HRESULT SiderLayout::IsSider (IBlockStore & store, std::vector<Byte> & outTable,
     CHR (hr);
 
     heads   = outTable[kOffHeads];
+    isCheck = outTable[kOffCheckByte] == (Byte) (outTable[kOffSmallVolumes] ^ kCheckMask);
     isCount = outTable[kOffTotalVolumes] >= outTable[kOffSmallVolumes];
     isHeads = heads >= kMinHeads && heads <= kMaxHeads;
 
+    BAIL_OUT_IF (!isCheck, S_OK);
     BAIL_OUT_IF (!isCount, S_OK);
     BAIL_OUT_IF (!isHeads, S_OK);
 

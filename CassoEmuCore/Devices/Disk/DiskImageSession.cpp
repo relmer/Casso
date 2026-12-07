@@ -6,6 +6,8 @@
 #include "Machines/Apple2/Common/VolumeImage.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Core/TextEncoding.h"
+#include "Devices/Disk/Archives/ContainerPath.h"
+#include "Devices/Disk/Partitions/PartitionAccess.h"
 #include "Devices/Disk/DurableCommit.h"
 #include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/Containers/DiskCopy42Container.h"
@@ -910,6 +912,14 @@ HRESULT DiskImageSession::OpenImage (
 
     outOpened.kind = VolumeImage::DetectFilesystem (outOpened.sectors);
 
+    //  A CP/M partition's geometry is in its map, not in its sectors.
+    ReadPartitionCpm (imagePath, outOpened);
+
+    if (outOpened.cpm.has_value())
+    {
+        outOpened.kind = VolumeKind::Cpm;
+    }
+
     if (outOpened.kind == VolumeKind::Unknown)
     {
         outOpened.kind = m_chosenKind;
@@ -926,6 +936,51 @@ HRESULT DiskImageSession::OpenImage (
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageSession::ReadPartitionCpm
+//
+//  A path that isn't a partition, or whose image can't be read, has none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageSession::ReadPartitionCpm (const std::string & imagePath, OpenedImage & ioOpened)
+{
+    HRESULT            hr          = S_OK;
+    bool               isNested    = ContainerPath::IsNested (imagePath);
+    bool               isPartition = false;
+    int                index       = 0;
+    ContainerPath      path;
+    ContainerPath      parent;
+    std::vector<Byte>  parentBytes;
+
+
+
+    ioOpened.cpm.reset();
+
+    BAIL_OUT_IF (!isNested, S_OK);
+
+    path        = ContainerPath::Parse (imagePath);
+    isPartition = path.steps.size() > 1 && path.steps.back().kind == ContainerStep::Kind::Partition &&
+                  PartitionAccess::TryParseStepName (path.steps.back().name, index);
+    BAIL_OUT_IF (!isPartition, S_OK);
+
+    parent.steps.assign (path.steps.begin(), path.steps.end() - 1);
+
+    hr = m_fileIo.ReadAllBytes (parent.ToString(), parentBytes);
+    CHR (hr);
+
+    hr = PartitionAccess::GetCpmParameters (parentBytes, parent.steps.back().name, index, ioOpened.cpm);
+    CHR (hr);
+
+Error:
+    return;
 }
 
 

@@ -287,7 +287,7 @@ void DiskImagePreviewer::PreviewImageCatalog (const std::wstring & imagePath)
             return;
         }
 
-        if (!contents.result.Succeeded() && PreviewPartitions (imagePath, contents.layout, contents.partitions))
+        if (!contents.result.Succeeded() && PreviewPartitions (imagePath, contents.layout, contents.partitions, contents.error))
         {
             return;
         }
@@ -492,13 +492,26 @@ bool DiskImagePreviewer::PreviewSavedGame (const std::wstring & imagePath, const
 //  DiskImagePreviewer::PreviewPartitions
 //
 //  An image of partitions previews as its partition map and a line for
-//  each partition: its label, and its volume and size. False for an image
-//  with no partitions.
+//  each partition: its label, and its volume and size. A Sider drive's
+//  lines are labeled with each partition's operating system, and for an
+//  unformatted Sider drive the preview is `error`, the text stored with the
+//  image's listing. False for an image with no partitions.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DiskImagePreviewer::PreviewPartitions (const std::wstring & imagePath, PartitionLayoutKind layout, const std::vector<PartitionEntry> & entries)
+bool DiskImagePreviewer::PreviewPartitions (const std::wstring & imagePath, PartitionLayoutKind layout, const std::vector<PartitionEntry> & entries, const std::wstring & error)
 {
+    bool  isSider = layout == PartitionLayoutKind::Sider;
+
+
+
+    if (isSider && entries.empty())
+    {
+        m_previewParts.preview.kind    = PreviewContent::Kind::Error;
+        m_previewParts.preview.message = error;
+        return true;
+    }
+
     if (layout == PartitionLayoutKind::None || entries.empty())
     {
         return false;
@@ -509,7 +522,7 @@ bool DiskImagePreviewer::PreviewPartitions (const std::wstring & imagePath, Part
 
     for (const PartitionEntry & entry : entries)
     {
-        m_previewParts.preview.details.emplace_back (DiskImageCatalog::GetPartitionLabel (imagePath, entry, false),
+        m_previewParts.preview.details.emplace_back ((isSider && !entry.partition.type.empty()) ? TextEncoding::NarrowToWide (entry.partition.type) : DiskImageCatalog::GetPartitionLabel (imagePath, entry, false),
                                         TextEncoding::NarrowToWide (PartitionAccess::GetVolumeLabel (entry) + ", " + PartitionAccess::FormatSize (entry.byteCount)));
     }
 

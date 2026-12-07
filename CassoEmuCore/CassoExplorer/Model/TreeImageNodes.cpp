@@ -6,6 +6,7 @@
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/Partitions/PhysicalCards.h"
 #include "Machines/Apple2/Common/AppleFileName.h"
+#include "Machines/Apple2/Common/VolumeImage.h"
 
 
 
@@ -165,6 +166,50 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TreeImageNodes::ListPartitionGroup
+//
+//  The partitions of one operating system on an image, read from the image
+//  when the group is expanded before the image is listed, such as a
+//  restored tab's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT TreeImageNodes::ListPartitionGroup (bool underCasso, const std::wstring & path, VolumeKind system, std::vector<TreeNode> & outNodes)
+{
+    HRESULT                hr      = S_OK;
+    std::wstring           groupId = TreeModel::MakePartitionGroupId (underCasso, path, system);
+    TreeNode               image;
+    std::vector<TreeNode>  children;
+
+
+
+    outNodes.clear();
+
+    if (!m_groups.contains (groupId))
+    {
+        image.id       = TreeModel::MakeImageId (underCasso, path);
+        image.kind     = TreeNode::Kind::DiskImage;
+        image.location = Location::MakeDiskImage (path);
+
+        hr = Describe (underCasso, path, image, children);
+        CHR (hr);
+    }
+
+    if (m_groups.contains (groupId))
+    {
+        outNodes = m_groups[groupId];
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TreeImageNodes::GetPartitionLabel
 //
 //  A partition's label and its volume's, once the image it is in is listed,
@@ -198,6 +243,31 @@ std::wstring TreeImageNodes::GetVolumeLabel (const std::wstring & path) const
 
 
     return found == m_partitions.end() ? std::wstring() : found->second.volumeLabel;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TreeImageNodes::GetPartitionGroupId
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring TreeImageNodes::GetPartitionGroupId (bool underCasso, const std::wstring & path) const
+{
+    auto    found = m_partitions.find (path);
+    size_t  bar   = path.rfind (L'|');
+
+
+
+    if (found == m_partitions.end() || !found->second.isGrouped || bar == std::wstring::npos)
+    {
+        return std::wstring();
+    }
+
+    return TreeModel::MakePartitionGroupId (underCasso, path.substr (0, bar), found->second.system);
 }
 
 
@@ -260,6 +330,73 @@ void TreeImageNodes::AddPartitionNodes (bool underCasso, const std::wstring & pa
 
         outNodes.push_back (node);
     }
+
+    if (contents.layout == PartitionLayoutKind::Sider && !isInsideVolume)
+    {
+        GroupPartitions (underCasso, path, contents, outNodes);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TreeImageNodes::GroupPartitions
+//
+//  A Sider drive's partitions are listed under a node for each operating
+//  system, in drive order: DOS 3.3, CP/M, ProDOS and Pascal. Each partition's
+//  label has its size after it. A partition with no volume kind is listed
+//  after the groups.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TreeImageNodes::GroupPartitions (bool underCasso, const std::wstring & path, const ImageContents & contents, std::vector<TreeNode> & ioNodes)
+{
+    std::vector<TreeNode>  groups;
+    std::vector<TreeNode>  ungrouped;
+
+
+
+    for (size_t i = 0; i < contents.partitions.size() && i < ioNodes.size(); i++)
+    {
+        const PartitionEntry  & entry   = contents.partitions[i];
+        TreeNode                node    = ioNodes[i];
+        VolumeKind              system  = entry.partition.volumeKind;
+        std::wstring            groupId = TreeModel::MakePartitionGroupId (underCasso, path, system);
+        PartitionInfo         & info    = m_partitions[path + L"|" + TextEncoding::NarrowToWide (entry.step)];
+
+        if (system == VolumeKind::Unknown)
+        {
+            ungrouped.push_back (node);
+            continue;
+        }
+
+        if (std::none_of (groups.begin(), groups.end(), [&groupId] (const TreeNode & group) { return group.id == groupId; }))
+        {
+            TreeNode  group;
+
+            group.id        = groupId;
+            group.kind      = TreeNode::Kind::Partition;
+            group.label     = TextEncoding::NarrowToWide (VolumeImage::GetSystemName (system));
+            group.location  = Location::MakeDiskImage (path);
+            group.canExpand = true;
+
+            groups.push_back (group);
+            m_groups[groupId].clear();
+        }
+
+        node.label = TextEncoding::NarrowToWide (PartitionAccess::GetVolumeLabel (entry) + " (" + PartitionAccess::FormatSize (entry.byteCount) + ")");
+
+        info.isGrouped = true;
+        info.system    = system;
+
+        m_groups[groupId].push_back (node);
+    }
+
+    groups.insert (groups.end(), ungrouped.begin(), ungrouped.end());
+    ioNodes = std::move (groups);
 }
 
 

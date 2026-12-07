@@ -299,6 +299,48 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PartitionAccess::GetCpmParameters
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT PartitionAccess::GetCpmParameters (
+    const std::vector<Byte>           & fileBytes,
+    const std::string                 & name,
+    int                                 index,
+    std::optional<CpmDiskParameters>  & outCpm)
+{
+    HRESULT            hr    = S_OK;
+    bool               isRaw = false;
+    std::vector<Byte>  blocks;
+    Partition          partition;
+    std::string        error;
+
+
+
+    outCpm.reset();
+
+    hr = OpenBlocks (fileBytes, name, blocks, isRaw);
+    CHR (hr);
+
+    {
+        MemoryBlockStore  store (std::move (blocks));
+
+        hr = FindPartition (store, name, index, partition, error);
+        CHR (hr);
+    }
+
+    outCpm = partition.cpm;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PartitionAccess::Replace
 //
 //  A file loaded as a disk image is saved through VolumeImage, in the form
@@ -395,6 +437,7 @@ HRESULT PartitionAccess::ConvertImage (const Partition          & partition,
     HRESULT             hr        = S_OK;
     bool                isSectors = partition.dosSectors || partition.span != PartitionSpan::WholeBlocks;
     bool                fits      = false;
+    bool                sameSize  = false;
     std::vector<Byte>   sectors;
     SectorDecodeReport  report;
     std::string         leaf      = GetLeafName (imageName);
@@ -405,6 +448,10 @@ HRESULT PartitionAccess::ConvertImage (const Partition          & partition,
 
     hr = VolumeImage::Load (imageBytes, imageName, sectors, report);
     CHRF (hr, outError = std::format ("{} doesn't open as a disk image.", leaf));
+
+    //  A Sider partition is replaced only by an image of its size.
+    sameSize = partition.layout != PartitionLayoutKind::Sider || sectors.size() == GetByteCount (partition);
+    CBRFEx (sameSize, HRESULT_FROM_WIN32 (ERROR_BAD_LENGTH), outError = DescribeSizeMismatch (leaf, sectors.size(), partition));
 
     fits = sectors.size() <= GetByteCount (partition);
     CBRFEx (fits, HRESULT_FROM_WIN32 (ERROR_BAD_LENGTH), outError = std::format ("{} is larger than partition {}.", leaf, partition.index));
@@ -420,6 +467,40 @@ HRESULT PartitionAccess::ConvertImage (const Partition          & partition,
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PartitionAccess::DescribeSizeMismatch
+//
+//  The image's size and the partition's, with the byte counts after them
+//  when both round to the same text.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string PartitionAccess::DescribeSizeMismatch (const std::string & leaf, uint64_t imageBytes, const Partition & partition)
+{
+    uint64_t     partitionBytes = GetByteCount (partition);
+    std::string  imageSize      = FormatSize (imageBytes);
+    std::string  partitionSize  = FormatSize (partitionBytes);
+
+
+
+    if (imageSize == partitionSize)
+    {
+        imageSize     += std::format (" ({} bytes)", imageBytes);
+        partitionSize += std::format (" ({} bytes)", partitionBytes);
+    }
+
+    return std::format ("{} is {} and partition {} is {}. The disk image size must match the partition size.",
+                        leaf,
+                        imageSize,
+                        partition.index,
+                        partitionSize);
 }
 
 
@@ -808,7 +889,7 @@ void PartitionAccess::ReadVolumeLabel (IBlockStore & store, PartitionEntry & ioE
     hr = PartitionLayout::ReadPartition (store, ioEntry.partition, sectors);
     CHR (hr);
 
-    volume = VolumeImage::CreateVolume (ioEntry.partition.volumeKind, sectors);
+    volume = VolumeImage::CreatePartitionVolume (ioEntry.partition.volumeKind, sectors, ioEntry.partition.cpm);
     BAIL_OUT_IF (volume == nullptr, S_OK);
 
     hr = volume->Enumerate (listing);
@@ -974,6 +1055,12 @@ std::string PartitionAccess::GetPartitionLabel (const Partition & partition)
 
 std::string PartitionAccess::GetVolumeLabel (const PartitionEntry & entry)
 {
+    //  A Sider's table has a name for every volume, such as "Volume 3" or "A:".
+    if (entry.partition.layout == PartitionLayoutKind::Sider && !entry.partition.name.empty())
+    {
+        return entry.partition.name;
+    }
+
     if (!entry.volumeName.empty())
     {
         return entry.volumeName;

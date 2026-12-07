@@ -476,6 +476,7 @@
     <ClCompile Include="Machines\Apple2\Common\Dos33SectorAccess.cpp" />
     <ClCompile Include="Machines\Apple2\Common\NativeListing.cpp" />
     <ClCompile Include="Machines\Apple2\Common\PascalVolume.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\CpmDiskParameters.cpp" />
     <ClCompile Include="Machines\Apple2\Common\CpmVolume.cpp" />
     <ClCompile Include="Machines\Apple2\Common\GutenbergVolume.cpp" />
     <ClCompile Include="Machines\Apple2\Common\RdosVolume.cpp" />

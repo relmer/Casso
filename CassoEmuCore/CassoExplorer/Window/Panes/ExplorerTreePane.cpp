@@ -864,7 +864,8 @@ void ExplorerTreePane::ScrollTreeToRow (int row)
 //  ExplorerTreePane::RevealPartitionSteps
 //
 //  From the image file's row, each partition step of the path in turn: its
-//  partition's node and the volume in it are opened, and the row returned is
+//  group's node, when it has one, its partition's node and the volume in it
+//  are opened, and the row returned is
 //  the last partition's for a partition's location, or else its volume's.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -872,6 +873,7 @@ void ExplorerTreePane::ScrollTreeToRow (int row)
 int ExplorerTreePane::RevealPartitionSteps (int row, const std::wstring & path, bool underCasso, bool isPartition)
 {
     size_t  bar       = path.find (L'|');
+    int     group     = -1;
     int     partition = -1;
     int     volume    = -1;
 
@@ -883,6 +885,13 @@ int ExplorerTreePane::RevealPartitionSteps (int row, const std::wstring & path, 
         std::wstring  prefix = path.substr (0, next);
 
         m_tree->SetRowExpanded (row, true);
+
+        group = m_tree->FindRowById (m_context.browser.GetTreeModel().GetImageNodes().GetPartitionGroupId (underCasso, prefix));
+
+        if (group >= 0)
+        {
+            m_tree->SetRowExpanded (group, true);
+        }
 
         partition = m_tree->FindRowById (TreeModel::MakePartitionId (underCasso, prefix));
 

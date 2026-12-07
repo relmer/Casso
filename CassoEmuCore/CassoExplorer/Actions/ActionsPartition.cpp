@@ -176,7 +176,7 @@ ActionsTypes::Outcome ActionsPartition::DescribeReplace (const std::wstring & pa
         parentText = CassoExplorerActions::GetLeafName (parent);
     }
 
-    outQuestion = std::format (L"Replace {} of {} with {} ({})?\r\n\r\nEverything on the partition is overwritten.",
+    outQuestion = std::format (L"Write {2} ({3}) to {0} of {1}?\r\n\r\nEverything on the partition is overwritten. This can't be undone.",
                                TextEncoding::NarrowToWide (PartitionAccess::GetLabel (entry, true)),
                                parentText,
                                CassoExplorerActions::GetLeafName (imagePath),

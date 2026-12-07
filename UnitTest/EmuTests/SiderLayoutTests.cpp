@@ -32,6 +32,8 @@ public:
     static constexpr uint32_t  kLargeBlocks      = 800;
     static constexpr size_t    kTable            = kSectorBytes;
     static constexpr size_t    kOffSmallVolumes  = 0x00;
+    static constexpr size_t    kOffCheckByte     = 0x01;
+    static constexpr Byte      kCheckMask        = 0xA5;
     static constexpr size_t    kOffTotalVolumes  = 0x04;
     static constexpr size_t    kOffHeads         = 0x1B;
     static constexpr size_t    kVtocSector       = 1024 + 17 * 16;
@@ -315,6 +317,37 @@ public:
         vector<Byte>  bytes = BuildBytes (SiderImageBuilder::DefaultDrive());
 
         bytes[kTable + kOffTotalVolumes] = (Byte) (bytes[kTable + kOffSmallVolumes] - 1);
+
+        AssertNotSider (std::move (bytes));
+    }
+
+
+    //  Byte $01 of the table is byte $00 EOR $A5, as the card ROM checks it.
+    TEST_METHOD (Recognize_CheckByteMatchingTheSmallVolumeCount_IsSider)
+    {
+        static constexpr Byte  kSmallVolumes = 5;
+
+
+
+        vector<Byte>       bytes = BuildBytes (SiderImageBuilder::DefaultDrive());
+        vector<Partition>  partitions;
+
+
+
+        bytes[kTable + kOffSmallVolumes] = kSmallVolumes;
+        bytes[kTable + kOffCheckByte]    = (Byte) (kSmallVolumes ^ kCheckMask);
+
+        Assert::IsTrue (DetectBytes (std::move (bytes), partitions) == PartitionLayoutKind::Sider);
+    }
+
+
+    TEST_METHOD (Recognize_CheckByteNotMatchingTheSmallVolumeCount_IsNotSider)
+    {
+        vector<Byte>  bytes = BuildBytes (SiderImageBuilder::DefaultDrive());
+
+        Assert::AreEqual ((int) (bytes[kTable + kOffSmallVolumes] ^ kCheckMask), (int) bytes[kTable + kOffCheckByte], L"the built table has the check byte");
+
+        bytes[kTable + kOffCheckByte] ^= 1;
 
         AssertNotSider (std::move (bytes));
     }

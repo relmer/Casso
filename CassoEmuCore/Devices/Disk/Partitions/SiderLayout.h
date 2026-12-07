@@ -26,7 +26,19 @@ public:
     //  The list is empty for a store that isn't this layout.
     static HRESULT  TryDetect (IBlockStore & store, std::vector<Partition> & outPartitions);
 
+    //  True for the byte count of a whole 10 MB or 20 MB Sider drive.
+    static bool     IsDriveSize (uint64_t byteCount);
+
+    //  The drive's capacity in megabytes, 10 or 20, or 0 for any other byte count.
+    static int      GetDriveMegabytes (uint64_t byteCount);
+
 private:
+    static constexpr uint64_t  kTenMegabyteBytes    = 10'027'008;
+    static constexpr uint64_t  kTwentyMegabyteBytes = 20'054'016;
+
+    static constexpr int       kTenMegabytes        = 10;
+    static constexpr int       kTwentyMegabytes     = 20;
+
     static constexpr size_t    kCpmCount        = 4;
     static constexpr size_t    kProDosCount     = 2;
     static constexpr size_t    kPascalCount     = 4;

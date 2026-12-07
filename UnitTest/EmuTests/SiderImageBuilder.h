@@ -103,7 +103,8 @@ public:
     //  Sector 1, the partition table.
     static constexpr size_t  kTableSector            = 1;
     static constexpr size_t  kOffSmallVolumes        = 0x00;
-    static constexpr size_t  kOffUnknownWord         = 0x01;
+    static constexpr size_t  kOffCheckByte           = 0x01;
+    static constexpr size_t  kOffInterleave          = 0x02;
     static constexpr size_t  kOffTotalVolumes        = 0x04;
     static constexpr size_t  kOffUnknownFlag         = 0x05;
     static constexpr size_t  kOffUnknownMark         = 0x18;
@@ -116,8 +117,8 @@ public:
     static constexpr size_t  kOffProDos2             = 0xA8;
     static constexpr size_t  kOffPascalFirstUnitB    = 0xAD;
     static constexpr size_t  kOffAlternateTracks     = 0xFF;
-    static constexpr Byte    kUnknownWordLow         = 0xB4;
-    static constexpr Byte    kUnknownWordHigh        = 0x10;
+    static constexpr Byte    kCheckMask              = 0xA5;
+    static constexpr Byte    kInterleave             = 0x10;
     static constexpr Byte    kUnknownFlag            = 0x01;
     static constexpr Byte    kUnknownMark            = 0xB7;
     static constexpr Byte    kFirstPascalUnitA       = 9;
@@ -346,8 +347,8 @@ public:
         std::fill_n (ioBytes.begin() + (ptrdiff_t) table, kSectorBytes, kUnusedByte);
 
         ioBytes[table + kOffSmallVolumes]    = (Byte) drive.smallDosVolumes;
-        ioBytes[table + kOffUnknownWord]     = kUnknownWordLow;
-        ioBytes[table + kOffUnknownWord + 1] = kUnknownWordHigh;
+        ioBytes[table + kOffCheckByte]       = (Byte) (drive.smallDosVolumes ^ kCheckMask);
+        ioBytes[table + kOffInterleave]      = kInterleave;
         ioBytes[table + kOffTotalVolumes]    = (Byte) (drive.smallDosVolumes + drive.largeDosVolumes);
         ioBytes[table + kOffUnknownFlag]     = kUnknownFlag;
         ioBytes[table + kOffUnknownMark]     = kUnknownMark;
