@@ -22,7 +22,7 @@ SiderCard::SiderCard (int slot, MemoryBus & bus) :
 {
     m_ioStart        = (Word) (kSlotIoBase + slot * kSlotIoStride);
     m_ioEnd          = (Word) (m_ioStart + kSlotIoStride - 1);
-    m_drives[0]      = std::make_unique<XebecS1410> (slot, k20MbCylinders, kHeads);
+    m_drives[0]      = std::make_unique<XebecS1410> (slot, k20MbCylinders, k20MbHeads);
     m_controllers[0] = m_drives[0].get();
 }
 
@@ -60,13 +60,15 @@ std::unique_ptr<MemoryDevice> SiderCard::Create (const DeviceConfig & config, Me
 
 void SiderCard::SetDriveModel (const std::string & device, size_t port)
 {
-    uint16_t  cylinders = device == kpszSider10Device ? k10MbCylinders : k20MbCylinders;
+    bool      is10Mb    = device == kpszSider10Device;
+    uint16_t  cylinders = is10Mb ? k10MbCylinders : k20MbCylinders;
+    Byte      heads     = is10Mb ? k10MbHeads     : k20MbHeads;
 
 
 
     if (HasDrive (port))
     {
-        m_drives[port]->SetGeometry (cylinders, kHeads);
+        m_drives[port]->SetGeometry (cylinders, heads);
     }
 }
 
@@ -94,7 +96,7 @@ void SiderCard::AddSecondDrive()
         return;
     }
 
-    m_drives[1] = std::make_unique<XebecS1410> (m_slot, k20MbCylinders, kHeads);
+    m_drives[1] = std::make_unique<XebecS1410> (m_slot, k20MbCylinders, k20MbHeads);
     m_drives[1]->SetAddress (XebecS1410::kSecondIdBit, kSecondUnit);
     m_drives[1]->SetBlockDeviceEventSink (m_sink);
     m_controllers[1] = m_drives[1].get();

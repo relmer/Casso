@@ -86,9 +86,10 @@ public:
     bool     HasFirmware () const { return !m_rom.empty(); }
 
     //  The drive models' geometry, at 32 sectors a track.
-    static constexpr uint16_t  k10MbCylinders = 306;
+    static constexpr uint16_t  k10MbCylinders = 612;
+    static constexpr Byte      k10MbHeads     = 2;
     static constexpr uint16_t  k20MbCylinders = 612;
-    static constexpr Byte      kHeads         = 4;
+    static constexpr Byte      k20MbHeads     = 4;
 
     //  The drive model of a port, sider-10mb or sider-20mb; any other is the
     //  20 MB drive. The card starts with a 20 MB drive on the first port and

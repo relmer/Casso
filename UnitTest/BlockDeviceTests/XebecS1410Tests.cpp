@@ -1,5 +1,8 @@
 #include "Pch.h"
 
+#include "Core/MemoryBus.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Devices/BlockDevice/SiderCard.h"
 #include "Devices/BlockDevice/XebecS1410.h"
 #include "../EmuTests/FakeDiskFileIo.h"
 
@@ -259,6 +262,36 @@ public:
 
         sense = RequestSense (drive);
         Assert::AreEqual ((Byte) 0, sense[0], L"request sense clears the error");
+    }
+
+
+    //  THE 10 MB MODEL is 612 cylinders of 2 heads, so its last sector is
+    //  readable and the one after it is past the end.
+    TEST_METHOD (TenMegabyteModel_LastSectorIsTheImageEnd)
+    {
+        constexpr uint32_t  kTenMbSectors = BlockDeviceMedia::kSider10MbBlocks * 2;
+        FakeDiskFileIo      io;
+        MemoryBus           bus;
+        SiderCard           card (kSlot, bus);
+        XebecS1410        & drive = card.GetDrive();
+        std::vector<Byte>   data;
+
+
+
+        card.SetDriveModel (kpszSider10Device);
+        Assert::AreEqual ((uint16_t) 612, drive.GetCylinders());
+        Assert::AreEqual ((Byte) 2, drive.GetHeads());
+        Assert::AreEqual (kTenMbSectors, drive.GetSectorCount());
+
+        Attach (io, drive, kTenMbSectors);
+        SendCommand (drive, XebecS1410::kCmdRead, kTenMbSectors - 1, 1);
+        data = ReadData (drive);
+        Assert::AreEqual (kSector, data.size());
+        Assert::AreEqual ((Byte) (kTenMbSectors - 1), data[0]);
+        Assert::AreEqual ((Byte) 0, Finish (drive));
+
+        SendCommand (drive, XebecS1410::kCmdRead, kTenMbSectors, 1);
+        Assert::AreEqual (XebecS1410::kStatusError, Finish (drive));
     }
 
 

@@ -228,7 +228,7 @@ public:
         TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { SiderCardFor (kpszSider20Device, kSiderPath) }, io);
 
         Assert::IsTrue   (Sider (machine).GetDrive().GetMedia().IsAttached());
-        Assert::AreEqual ((uint16_t) SiderCard::k20MbCylinders, Sider (machine).GetDrive().GetCylinders());
+        Assert::AreEqual (SiderCard::k20MbHeads, Sider (machine).GetDrive().GetHeads());
         Assert::IsTrue   (machine.GetBlockMediaProblems().empty());
     }
 
@@ -246,7 +246,7 @@ public:
         TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { SiderCardFor (kpszSider20Device, kSiderPath) }, io);
 
         Assert::IsTrue   (Sider (machine).GetDrive().GetMedia().IsAttached());
-        Assert::AreEqual ((uint16_t) SiderCard::k10MbCylinders, Sider (machine).GetDrive().GetCylinders());
+        Assert::AreEqual (SiderCard::k10MbHeads, Sider (machine).GetDrive().GetHeads());
         Assert::AreEqual (std::string (kpszSider10Device), FindPort (machine, kSiderSlot, 0).device);
         Assert::AreEqual ((size_t) 1, machine.GetBlockMediaProblems().size(), L"a notice");
         Assert::IsTrue   (machine.GetBlockMediaProblems()[0].find (L"Sider 10 MB") != std::wstring::npos, machine.GetBlockMediaProblems()[0].c_str());
@@ -309,7 +309,7 @@ public:
         AssertSucceeded (machine.AttachHardDisk (kSiderSlot, 0, kNewPath, error));
         Assert::AreEqual (std::string (kNewPath), Sider (machine).GetDrive().GetMedia().GetPath());
         Assert::AreEqual (std::string (kpszSider10Device), FindPort (machine, kSiderSlot, 0).device);
-        Assert::AreEqual ((uint16_t) SiderCard::k10MbCylinders, Sider (machine).GetDrive().GetCylinders());
+        Assert::AreEqual (SiderCard::k10MbHeads, Sider (machine).GetDrive().GetHeads());
     }
 
 
@@ -335,14 +335,14 @@ public:
 
         Assert::IsTrue   (Sider (machine).HasDrive (1));
         Assert::AreEqual (std::string (kOldPath), Sider (machine).GetDrive (1).GetMedia().GetPath());
-        Assert::AreEqual ((uint16_t) SiderCard::k10MbCylinders, Sider (machine).GetDrive (1).GetCylinders());
-        Assert::AreEqual ((uint16_t) SiderCard::k20MbCylinders, Sider (machine).GetDrive (0).GetCylinders());
+        Assert::AreEqual (SiderCard::k10MbHeads, Sider (machine).GetDrive (1).GetHeads());
+        Assert::AreEqual (SiderCard::k20MbHeads, Sider (machine).GetDrive (0).GetHeads());
 
         AssertSucceeded (machine.AttachHardDisk (kSiderSlot, 1, kNewPath, error));
         Assert::AreEqual (std::string (kNewPath),   Sider (machine).GetDrive (1).GetMedia().GetPath());
         Assert::AreEqual (std::string (kSiderPath), Sider (machine).GetDrive (0).GetMedia().GetPath(), L"the first drive's image stays");
         Assert::AreEqual (std::string (kpszSider20Device), FindPort (machine, kSiderSlot, 1).device);
-        Assert::AreEqual ((uint16_t) SiderCard::k20MbCylinders, Sider (machine).GetDrive (1).GetCylinders());
+        Assert::AreEqual (SiderCard::k20MbHeads, Sider (machine).GetDrive (1).GetHeads());
     }
 
 

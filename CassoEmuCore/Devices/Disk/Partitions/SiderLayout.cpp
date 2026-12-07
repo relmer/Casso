@@ -67,8 +67,8 @@ Error:
 //
 //  SiderLayout::IsDriveSize
 //
-//  The 10 MB drive has 306 cylinders and the 20 MB drive 612, each of 4
-//  heads and 32 sectors of 256 bytes.
+//  Both drives have 612 cylinders: the 10 MB drive of 2 heads and the 20 MB
+//  drive of 4, each track 32 sectors of 256 bytes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
