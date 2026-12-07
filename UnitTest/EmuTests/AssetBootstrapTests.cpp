@@ -84,6 +84,27 @@ public:
 
 
 
+    TEST_METHOD (ListCardRoms_ListsTheSiderRom)
+    {
+        MachineConfig  config;
+        SlotConfig     card;
+        PortConfig     drive;
+
+
+
+        config.machineId = "Apple2eEnhanced";
+        card.slot        = 7;
+        card.device      = kpszSiderCardDevice;
+        card.firmware    = "xebec-103684c.rom";
+        drive.device     = kpszSider20Device;
+        card.ports       = { drive, drive };
+        config.slots     = { card };
+
+        Assert::IsTrue (AssetBootstrap::ListCardRoms (config) == std::vector<std::string> { "xebec-103684c.rom" });
+    }
+
+
+
     TEST_METHOD (ListCardRoms_SkipsCassoFirmwareAndDisabledCards)
     {
         MachineConfig  config;

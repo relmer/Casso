@@ -1,0 +1,770 @@
+#include "Pch.h"
+
+#include "Devices/BlockDevice/XebecS1410.h"
+
+
+
+
+static constexpr Byte      s_kLunShift     = 5;
+static constexpr Byte      s_kAddressMask  = 0x1F;
+static constexpr uint32_t  s_kCountOf0     = 256;
+static constexpr Byte      s_kEccBurst     = 11;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  XebecS1410
+//
+////////////////////////////////////////////////////////////////////////////////
+
+XebecS1410::XebecS1410 (int slot, uint16_t cylinders, Byte heads) :
+    m_slot         (slot),
+    m_sectorBuffer (kSectorBytes, 0)
+{
+    SetGeometry (cylinders, heads);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetGeometry
+//
+//  The drive model's parameters, as initialize drive characteristics would
+//  set them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void XebecS1410::SetGeometry (uint16_t cylinders, Byte heads)
+{
+    m_parameters.cylinders           = cylinders;
+    m_parameters.heads               = heads;
+    m_parameters.reducedWriteCurrent = cylinders;
+    m_parameters.precompensation     = cylinders;
+    m_parameters.eccBurst            = s_kEccBurst;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSectorCount
+//
+//  The drive's sectors at its cylinders and heads.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t XebecS1410::GetSectorCount() const
+{
+    return (uint32_t) m_parameters.cylinders * m_parameters.heads * kSectorsPerTrack;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Select
+//
+//  SEL with the controller's ID bit on the data lines starts the command
+//  phase.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void XebecS1410::Select (Byte dataLines)
+{
+    if (m_phase != SasiPhase::Idle || (dataLines & m_idBit) == 0)
+    {
+        return;
+    }
+
+    m_command.clear();
+    m_phase = SasiPhase::Command;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ResetController
+//
+//  The reset line returns the controller to idle from any phase, and drops
+//  the transfer in progress.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void XebecS1410::ResetController()
+{
+    HRESULT  hr = m_media.Flush();
+
+
+
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    m_phase    = SasiPhase::Idle;
+    m_position = 0;
+    m_command.clear();
+    m_buffer.clear();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WriteByte
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void XebecS1410::WriteByte (Byte value)
+{
+    if (m_phase == SasiPhase::Command)
+    {
+        m_command.push_back (value);
+
+        if (m_command.size() == kCommandBytes)
+        {
+            RunCommand();
+        }
+    }
+    else if (m_phase == SasiPhase::DataOut)
+    {
+        m_buffer[m_position++] = value;
+
+        if (m_position == m_buffer.size())
+        {
+            FinishDataOut();
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadByte
+//
+//  The next data byte, then the status byte, then the message byte, each
+//  read moving the controller on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte XebecS1410::ReadByte()
+{
+    Byte  value = 0;
+
+
+
+    switch (m_phase)
+    {
+        case SasiPhase::DataIn:
+            value = m_buffer[m_position++];
+
+            if (m_position == m_buffer.size())
+            {
+                m_phase = SasiPhase::Status;
+            }
+
+            break;
+
+        case SasiPhase::Status:
+            value   = m_status;
+            m_phase = SasiPhase::Message;
+            break;
+
+        case SasiPhase::Message:
+            m_phase = SasiPhase::Idle;
+            break;
+
+        default:
+            break;
+    }
+
+    return value;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetCommandSector
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t XebecS1410::GetCommandSector() const
+{
+    return ((uint32_t) (m_command[1] & s_kAddressMask) << 16) | ((uint32_t) m_command[2] << 8) | m_command[3];
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunCommand
+//
+//  A command that needs the drive fails as not ready on a unit other than
+//  0 or with no image. An unknown code fails as an invalid command.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void XebecS1410::RunCommand()
+{
+    Byte      code       = m_command[0];
+    uint32_t  sector     = GetCommandSector();
+    uint32_t  count      = m_command[4] == 0 ? s_kCountOf0 : m_command[4];
+    bool      isLunZero  = (m_command[1] >> s_kLunShift) == 0;
+    bool      isReady    = isLunZero && m_media.IsAttached();
+    bool      needsDrive = false;
+
+
+
+    switch (code)
+    {
+        case kCmdTestDriveReady:
+        case kCmdRecalibrate:
+        case kCmdFormatDrive:
+        case kCmdCheckTrackFormat:
+        case kCmdFormatTrack:
+        case kCmdRead:
+        case kCmdWrite:
+        case kCmdSeek:
+        case kCmdReadLong:
+        case kCmdWriteLong:
+            needsDrive = true;
+            break;
+
+        default:
+            break;
+    }
+
+    if (needsDrive && !isReady)
+    {
+        Complete (kSenseNotReady, sector, false);
+        return;
+    }
+
+    switch (code)
+    {
+        case kCmdTestDriveReady:
+        case kCmdRamDiagnostic:
+        case kCmdDriveDiagnostic:
+        case kCmdControllerDiagnose:
+            Complete (kSenseNone, 0, false);
+            break;
+
+        case kCmdRecalibrate:
+            RunSeek (0);
+            break;
+
+        case kCmdSeek:
+            RunSeek (sector);
+            break;
+
+        case kCmdRequestSense:
+            m_buffer.assign (std::begin (m_sense), std::end (m_sense));
+            std::fill (std::begin (m_sense), std::end (m_sense), (Byte) 0);
+            StartDataIn();
+            break;
+
+        case kCmdFormatDrive:
+        case kCmdFormatTrack:
+            RunFormat (code, sector);
+            break;
+
+        case kCmdCheckTrackFormat:
+            Complete (CheckRange (sector, 1), sector, true);
+            break;
+
+        case kCmdRead:
+        case kCmdWrite:
+            RunTransfer (code, sector, count);
+            break;
+
+        case kCmdReadLong:
+        case kCmdWriteLong:
+            RunTransfer (code, sector, 1);
+            break;
+
+        case kCmdInitializeDrive:
+            StartDataOut (kParameterBytes);
+            break;
+
+        case kCmdReadEccBurst:
+            m_buffer.assign (1, m_parameters.eccBurst);
+            StartDataIn();
+            break;
+
+        case kCmdUnknown0E:
+            StartDataOut (kUnknown0EBytes);
+            break;
+
+        case kCmdWriteBuffer:
+            StartDataOut (kSectorBytes);
+            break;
+
+        case kCmdReadBuffer:
+            m_buffer = m_sectorBuffer;
+            StartDataIn();
+            break;
+
+        default:
+            Complete (kSenseInvalidCommand, 0, false);
+            break;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunTransfer
+//
+//  A read builds its data now; a write waits for its data. A range past the
+//  drive's last sector fails with no data moved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void XebecS1410::RunTransfer (Byte code, uint32_t sector, uint32_t count)
+{
+    bool    isLong  = code == kCmdReadLong || code == kCmdWriteLong;
+    bool    isRead  = code == kCmdRead || code == kCmdReadLong;
+    size_t  stride  = kSectorBytes + (isLong ? kEccBytes : 0);
+    Byte    sense   = CheckRange (sector, count);
+
+
+
+    if (sense != kSenseNone)
+    {
+        Emit (isRead ? BlockDeviceOp::Read : BlockDeviceOp::Write, sector, count, sense);
+        Complete (sense, sector, true);
+        return;
+    }
+
+    if (!isRead)
+    {
+        StartDataOut ((size_t) count * stride);
+        return;
+    }
+
+    sense = ReadSectors (sector, count, isLong ? kEccBytes : 0);
+    Emit (BlockDeviceOp::Read, sector, count, sense);
+
+    if (sense != kSenseNone)
+    {
+        Complete (sense, sector, true);
+        return;
+    }
+
+    StartDataIn();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunFormat
+//
+//  Format drive fills from the command's sector to the drive's end; format
+//  track fills the track the sector is on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void XebecS1410::RunFormat (Byte code, uint32_t sector)
+{
+    uint32_t  limit = std::min (GetSectorCount(), GetImageSectors());
+    uint32_t  first = sector;
+    uint32_t  count = 0;
+    Byte      sense = kSenseNone;
+
+
+
+    if (code == kCmdFormatTrack)
+    {
+        first = sector - sector % kSectorsPerTrack;
+        count = kSectorsPerTrack;
+    }
+    else
+    {
+        count = first < limit ? limit - first : 1;
+    }
+
+    sense = CheckRange (first, count);
+
+    if (sense == kSenseNone)
+    {
+        sense = FillSectors (first, count);
+    }
+
+    Emit (BlockDeviceOp::Format, first, count, sense);
+    Complete (sense, first, sense != kSenseNone);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunSeek
+//
+//  A seek is reported for the drive's sound.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void XebecS1410::RunSeek (uint32_t sector)
+{
+    Byte  sense = CheckRange (sector, 1);
+
+
+
+    Emit (BlockDeviceOp::Seek, sector, 0, sense);
+    Complete (sense, sector, sense != kSenseNone);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FinishDataOut
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void XebecS1410::FinishDataOut()
+{
+    Byte      code   = m_command[0];
+    uint32_t  sector = GetCommandSector();
+    uint32_t  count  = m_command[4] == 0 ? s_kCountOf0 : m_command[4];
+    Byte      sense  = kSenseNone;
+
+
+
+    switch (code)
+    {
+        case kCmdWrite:
+            sense = WriteSectors (sector, count, kSectorBytes);
+            Emit (BlockDeviceOp::Write, sector, count, sense);
+            break;
+
+        case kCmdWriteLong:
+            sense = WriteSectors (sector, 1, kSectorBytes + kEccBytes);
+            Emit (BlockDeviceOp::Write, sector, 1, sense);
+            break;
+
+        case kCmdInitializeDrive:
+            m_parameters.cylinders           = (uint16_t) ((m_buffer[0] << 8) | m_buffer[1]);
+            m_parameters.heads               = m_buffer[2];
+            m_parameters.reducedWriteCurrent = (uint16_t) ((m_buffer[3] << 8) | m_buffer[4]);
+            m_parameters.precompensation     = (uint16_t) ((m_buffer[5] << 8) | m_buffer[6]);
+            m_parameters.eccBurst            = m_buffer[7];
+            break;
+
+        case kCmdWriteBuffer:
+            m_sectorBuffer = m_buffer;
+            break;
+
+        default:
+            break;
+    }
+
+    Complete (sense, sector, sense != kSenseNone);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StartDataIn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void XebecS1410::StartDataIn()
+{
+    m_status   = 0;
+    m_position = 0;
+    m_phase    = m_buffer.empty() ? SasiPhase::Status : SasiPhase::DataIn;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StartDataOut
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void XebecS1410::StartDataOut (size_t length)
+{
+    m_buffer.assign (length, 0);
+    m_position = 0;
+    m_phase    = SasiPhase::DataOut;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Complete
+//
+//  The status phase, with the error bit and the sense data set for an
+//  error.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void XebecS1410::Complete (Byte sense, uint32_t sector, bool isAddressValid)
+{
+    Byte  lun = (Byte) (m_command[1] >> s_kLunShift);
+
+
+
+    m_status = 0;
+
+    if (sense != kSenseNone)
+    {
+        m_status   = kStatusError;
+        m_sense[0] = (Byte) (sense | (isAddressValid ? kSenseAddressValid : 0));
+        m_sense[1] = (Byte) ((lun << s_kLunShift) | ((sector >> 16) & s_kAddressMask));
+        m_sense[2] = (Byte) (sector >> 8);
+        m_sense[3] = (Byte) sector;
+    }
+
+    m_buffer.clear();
+    m_position = 0;
+    m_phase    = SasiPhase::Status;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CheckRange
+//
+//  The illegal address code for sectors past the drive's last or the
+//  image's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte XebecS1410::CheckRange (uint32_t sector, uint32_t count) const
+{
+    uint64_t  end   = (uint64_t) sector + count;
+    uint32_t  limit = std::min (GetSectorCount(), GetImageSectors());
+
+
+
+    return end > limit ? kSenseIllegalAddress : kSenseNone;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadSector
+//
+//  A 256-byte sector is half of a 512-byte block of the image.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT XebecS1410::ReadSector (uint32_t sector, std::span<Byte> outBytes)
+{
+    HRESULT            hr    = S_OK;
+    std::vector<Byte>  block (BlockDeviceMedia::kBlockBytes, 0);
+
+
+
+    hr = m_media.ReadBlock (sector / 2, block);
+    CHR (hr);
+
+    std::copy_n (block.begin() + (sector % 2) * kSectorBytes, kSectorBytes, outBytes.begin());
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WriteSector
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT XebecS1410::WriteSector (uint32_t sector, std::span<const Byte> bytes)
+{
+    HRESULT            hr    = S_OK;
+    std::vector<Byte>  block (BlockDeviceMedia::kBlockBytes, 0);
+
+
+
+    hr = m_media.ReadBlock (sector / 2, block);
+    CHR (hr);
+
+    std::copy_n (bytes.begin(), kSectorBytes, block.begin() + (sector % 2) * kSectorBytes);
+
+    hr = m_media.WriteBlock (sector / 2, block);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadSectors
+//
+//  The sectors into the data buffer, each followed by `trailing` ECC bytes
+//  of zero.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte XebecS1410::ReadSectors (uint32_t sector, uint32_t count, size_t trailing)
+{
+    HRESULT  hr     = S_OK;
+    size_t   stride = kSectorBytes + trailing;
+
+
+
+    m_buffer.assign ((size_t) count * stride, 0);
+
+    for (uint32_t i = 0; i < count; i++)
+    {
+        hr = ReadSector (sector + i, std::span<Byte> (m_buffer).subspan (i * stride, kSectorBytes));
+
+        if (FAILED (hr))
+        {
+            return kSenseDataError;
+        }
+    }
+
+    return kSenseNone;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WriteSectors
+//
+//  The data buffer's sectors, `stride` bytes apart, to the image.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte XebecS1410::WriteSectors (uint32_t sector, uint32_t count, size_t stride)
+{
+    HRESULT  hr    = S_OK;
+    Byte     sense = kSenseNone;
+
+
+
+    for (uint32_t i = 0; i < count && sense == kSenseNone; i++)
+    {
+        hr = WriteSector (sector + i, std::span<const Byte> (m_buffer).subspan (i * stride, kSectorBytes));
+
+        if (FAILED (hr))
+        {
+            sense = kSenseWriteFault;
+        }
+    }
+
+    hr = m_media.Flush();
+
+    if (FAILED (hr) && sense == kSenseNone)
+    {
+        sense = kSenseWriteFault;
+    }
+
+    return sense;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FillSectors
+//
+//  The formatter's fill byte over the sectors.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte XebecS1410::FillSectors (uint32_t sector, uint32_t count)
+{
+    m_buffer.assign ((size_t) count * kSectorBytes, kFormatFill);
+
+    return WriteSectors (sector, count, kSectorBytes);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Emit
+//
+//  The event's blocks are the 512-byte blocks the sectors fall in.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void XebecS1410::Emit (BlockDeviceOp op, uint32_t sector, uint32_t count, Byte result)
+{
+    BlockDeviceEvent  event;
+
+
+
+    if (m_sink == nullptr)
+    {
+        return;
+    }
+
+    event.cycle      = GetNow();
+    event.kind       = BlockDeviceKind::Sider;
+    event.slot       = (Byte) m_slot;
+    event.unit       = m_unit;
+    event.op         = op;
+    event.firstBlock = sector / 2;
+    event.blockCount = count == 0 ? 0 : (sector + count - 1) / 2 - sector / 2 + 1;
+    event.result     = result;
+
+    m_sink->OnBlockDeviceEvent (event);
+}

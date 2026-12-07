@@ -4,6 +4,7 @@
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/ProFileCard.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
+#include "Devices/BlockDevice/SiderCard.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
 #include "Shell/EmulatorShell.h"
@@ -215,6 +216,188 @@ public:
     }
 
 
+    //  A SIDER IMAGE of the drive model's size mounts.
+    TEST_METHOD (Sider_ModelSize_Mounts)
+    {
+        FakeDiskFileIo  io;
+
+
+
+        AddFile (io, kSiderPath, BlockDeviceMedia::kSider20MbBlocks);
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { SiderCardFor (kpszSider20Device, kSiderPath) }, io);
+
+        Assert::IsTrue   (Sider (machine).GetDrive().GetMedia().IsAttached());
+        Assert::AreEqual ((uint16_t) SiderCard::k20MbCylinders, Sider (machine).GetDrive().GetCylinders());
+        Assert::IsTrue   (machine.GetBlockMediaProblems().empty());
+    }
+
+
+    //  THE OTHER MODEL'S SIZE changes the port's drive to that model, with a
+    //  notice.
+    TEST_METHOD (Sider_OtherModelSize_ChangesTheDrive)
+    {
+        FakeDiskFileIo  io;
+
+
+
+        AddFile (io, kSiderPath, BlockDeviceMedia::kSider10MbBlocks);
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { SiderCardFor (kpszSider20Device, kSiderPath) }, io);
+
+        Assert::IsTrue   (Sider (machine).GetDrive().GetMedia().IsAttached());
+        Assert::AreEqual ((uint16_t) SiderCard::k10MbCylinders, Sider (machine).GetDrive().GetCylinders());
+        Assert::AreEqual (std::string (kpszSider10Device), FindPort (machine, kSiderSlot, 0).device);
+        Assert::AreEqual ((size_t) 1, machine.GetBlockMediaProblems().size(), L"a notice");
+        Assert::IsTrue   (machine.GetBlockMediaProblems()[0].find (L"Sider 10 MB") != std::wstring::npos, machine.GetBlockMediaProblems()[0].c_str());
+    }
+
+
+    //  ANY OTHER SIZE is declined, with both sizes in the reason.
+    TEST_METHOD (Sider_OtherSize_IsDeclined)
+    {
+        FakeDiskFileIo  io;
+
+
+
+        AddFile (io, kSiderPath, kHardDiskBlocks);
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { SiderCardFor (kpszSider20Device, kSiderPath) }, io);
+
+        Assert::IsFalse  (Sider (machine).GetDrive().GetMedia().IsAttached());
+        Assert::AreEqual ((size_t) 1, machine.GetBlockMediaProblems().size());
+        Assert::IsTrue   (machine.GetBlockMediaProblems()[0].find (L"10,027,008") != std::wstring::npos);
+        Assert::IsTrue   (machine.GetBlockMediaProblems()[0].find (L"20,054,016") != std::wstring::npos);
+    }
+
+
+    //  AN EMPTY IMAGE leaves the drive attached and not ready.
+    TEST_METHOD (Sider_NoImage_IsNotReady)
+    {
+        FakeDiskFileIo  io;
+        XebecS1410    * drive = nullptr;
+
+
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { SiderCardFor (kpszSider20Device, "") }, io);
+
+        drive = &Sider (machine).GetDrive();
+        drive->Select (XebecS1410::kIdBit);
+
+        for (size_t i = 0; i < XebecS1410::kCommandBytes; i++)
+        {
+            drive->WriteByte (XebecS1410::kCmdTestDriveReady);
+        }
+
+        Assert::AreEqual (XebecS1410::kStatusError, drive->ReadByte());
+    }
+
+
+    //  A SIDER'S IMAGE is changed the same way.
+    TEST_METHOD (Attach_Sider)
+    {
+        FakeDiskFileIo  io;
+        std::wstring    error;
+
+
+
+        AddFile (io, kSiderPath, BlockDeviceMedia::kSider20MbBlocks);
+        AddFile (io, kNewPath,   BlockDeviceMedia::kSider10MbBlocks);
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { SiderCardFor (kpszSider20Device, kSiderPath) }, io);
+
+        AssertSucceeded (machine.AttachHardDisk (kSiderSlot, 0, kNewPath, error));
+        Assert::AreEqual (std::string (kNewPath), Sider (machine).GetDrive().GetMedia().GetPath());
+        Assert::AreEqual (std::string (kpszSider10Device), FindPort (machine, kSiderSlot, 0).device);
+        Assert::AreEqual ((uint16_t) SiderCard::k10MbCylinders, Sider (machine).GetDrive().GetCylinders());
+    }
+
+
+    //  A SECOND PORT has a separate drive, model and image, and is changed by
+    //  drive index 1.
+    TEST_METHOD (Sider_SecondPort_HasItsOwnDrive)
+    {
+        FakeDiskFileIo           io;
+        std::wstring             error;
+        TestMachine::BlockCard   card = SiderCardFor (kpszSider20Device, kSiderPath);
+
+
+
+        AddFile (io, kSiderPath, BlockDeviceMedia::kSider20MbBlocks);
+        AddFile (io, kOldPath,   BlockDeviceMedia::kSider10MbBlocks);
+        AddFile (io, kNewPath,   BlockDeviceMedia::kSider20MbBlocks);
+
+        card.ports.push_back (PortConfig {});
+        card.ports[1].device = kpszSider10Device;
+        card.ports[1].image  = kOldPath;
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { card }, io);
+
+        Assert::IsTrue   (Sider (machine).HasDrive (1));
+        Assert::AreEqual (std::string (kOldPath), Sider (machine).GetDrive (1).GetMedia().GetPath());
+        Assert::AreEqual ((uint16_t) SiderCard::k10MbCylinders, Sider (machine).GetDrive (1).GetCylinders());
+        Assert::AreEqual ((uint16_t) SiderCard::k20MbCylinders, Sider (machine).GetDrive (0).GetCylinders());
+
+        AssertSucceeded (machine.AttachHardDisk (kSiderSlot, 1, kNewPath, error));
+        Assert::AreEqual (std::string (kNewPath),   Sider (machine).GetDrive (1).GetMedia().GetPath());
+        Assert::AreEqual (std::string (kSiderPath), Sider (machine).GetDrive (0).GetMedia().GetPath(), L"the first drive's image stays");
+        Assert::AreEqual (std::string (kpszSider20Device), FindPort (machine, kSiderSlot, 1).device);
+        Assert::AreEqual ((uint16_t) SiderCard::k20MbCylinders, Sider (machine).GetDrive (1).GetCylinders());
+    }
+
+
+    //  WITH ONE PORT the card has no second drive.
+    TEST_METHOD (Sider_OnePort_HasNoSecondDrive)
+    {
+        FakeDiskFileIo  io;
+        std::wstring    error;
+
+
+
+        AddFile (io, kSiderPath, BlockDeviceMedia::kSider20MbBlocks);
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { SiderCardFor (kpszSider20Device, kSiderPath) }, io);
+
+        Assert::IsFalse  (Sider (machine).HasDrive (1));
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_FOUND), machine.AttachHardDisk (kSiderSlot, 1, kSiderPath, error));
+    }
+
+
+    //  THE CARD'S ROM BOOTS from the drive: power-on reads sector 0.
+    TEST_METHOD (Sider_Boot_ReadsSectorZero)
+    {
+        class Sink : public IBlockDeviceEventSink
+        {
+        public:
+            void OnBlockDeviceEvent (const BlockDeviceEvent & event) override { events.push_back (event); }
+
+            std::vector<BlockDeviceEvent>  events;
+        };
+
+        constexpr uint64_t  kBootCycles = 2'000'000;
+        FakeDiskFileIo      io;
+        Sink                sink;
+        bool                isRead      = false;
+
+
+
+        AddFile (io, kSiderPath, BlockDeviceMedia::kSider20MbBlocks);
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { SiderCardFor (kpszSider20Device, kSiderPath) }, io);
+
+        Assert::IsTrue (Sider (machine).HasFirmware(), L"the fixture ROM is installed");
+
+        Sider (machine).SetBlockDeviceEventSink (&sink);
+        machine.RunCycles (kBootCycles);
+
+        for (const BlockDeviceEvent & event : sink.events)
+        {
+            isRead |= event.op == BlockDeviceOp::Read && event.firstBlock == 0;
+        }
+
+        Assert::IsTrue (isRead, L"the boot code reads sector 0");
+    }
+
 private:
 
     static constexpr int           kScsiSlot       = 7;
@@ -224,6 +407,8 @@ private:
     static constexpr const char *  kOldPath        = "old.po";
     static constexpr const char *  kNewPath        = "new.po";
     static constexpr const char *  kFloppyPath     = "floppy.po";
+    static constexpr const char *  kSiderPath      = "sider.img";
+    static constexpr int           kSiderSlot      = 7;
 
 
     static void AddFile (FakeDiskFileIo & io, const std::string & path, size_t blocks)
@@ -247,6 +432,28 @@ private:
         card.ports[0].image  = image;
 
         return card;
+    }
+
+
+    static TestMachine::BlockCard SiderCardFor (const char * device, const std::string & image)
+    {
+        TestMachine::BlockCard  card;
+
+
+
+        card.slot   = kSiderSlot;
+        card.device = kpszSiderCardDevice;
+        card.ports.assign (1, PortConfig {});
+        card.ports[0].device = device;
+        card.ports[0].image  = image;
+
+        return card;
+    }
+
+
+    static SiderCard & Sider (TestMachine & machine)
+    {
+        return *machine.GetRefs().siderCards[0];
     }
 
 

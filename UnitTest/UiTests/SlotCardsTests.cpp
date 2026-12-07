@@ -125,6 +125,28 @@ public:
     }
 
 
+    TEST_METHOD (SetCard_SiderHasTwoPortsAndSuggestsSlot7)
+    {
+        std::vector<HardwareEntry>  entries;
+        std::wstring                error;
+        const BlockCardSpec       * spec = BlockDeviceCatalog::FindCard (kpszSiderCardDevice);
+
+
+
+        Assert::IsNotNull (spec);
+        Assert::AreEqual (2, spec->portCount, L"one card runs two drives");
+        Assert::AreEqual (std::string (kpszSider20Device), std::string (spec->drives[0]), L"the 20 MB drive is the default");
+        Assert::AreEqual (std::string (kpszSider10Device), std::string (spec->drives[1]));
+
+        AssertSucceeded (SlotCards::SetCard (entries, "Apple2eEnhanced", 7, kpszSiderCardDevice, {}, error));
+        Assert::AreEqual (std::string ("Slot 7: Sider host adapter"), entries[0].displayName);
+        Assert::AreEqual (std::string (kpszSider20Device), entries[0].ports[0]);
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED), SlotCards::SetCard (entries, "Apple2c", 7, kpszSiderCardDevice, {}, error), L"the //c has no slots");
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED), SlotCards::SetCard (entries, "Apple2cPlus", 7, kpszSiderCardDevice, {}, error), L"the //c Plus has no slots");
+    }
+
+
     TEST_METHOD (Chain_LimitAndRemove)
     {
         std::vector<HardwareEntry>  entries;

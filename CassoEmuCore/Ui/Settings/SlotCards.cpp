@@ -25,6 +25,7 @@ static constexpr PreferredSlots  s_kPreferredSlots[] =
     { "mockingboard-c",    { 4, 5 } },
     { "parallel-printer",  { 1, 0 } },
     { "super-serial-card", { 2, 0 } },
+    { "sider-card",        { 7, 0 } },
 };
 
 

@@ -32,6 +32,11 @@ class BlockDeviceMedia
 public:
     static constexpr size_t  kBlockBytes = 512;
 
+    //  A Sider image's 512-byte blocks: 306 or 612 cylinders, 4 heads and 32
+    //  sectors of 256 bytes.
+    static constexpr uint32_t  kSider10MbBlocks = 19584;
+    static constexpr uint32_t  kSider20MbBlocks = 39168;
+
     BlockDeviceMedia();
     ~BlockDeviceMedia();
 

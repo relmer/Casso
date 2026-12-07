@@ -1,0 +1,460 @@
+#include "Pch.h"
+
+#include "Core/MachineConfig.h"
+#include "Core/MemoryBus.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Devices/BlockDevice/SiderCard.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SiderCard
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SiderCard::SiderCard (int slot, MemoryBus & bus) :
+    m_slot     (slot),
+    m_bus      (bus),
+    m_slotPage (slot, *this)
+{
+    m_ioStart        = (Word) (kSlotIoBase + slot * kSlotIoStride);
+    m_ioEnd          = (Word) (m_ioStart + kSlotIoStride - 1);
+    m_drives[0]      = std::make_unique<XebecS1410> (slot, k20MbCylinders, kHeads);
+    m_controllers[0] = m_drives[0].get();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Create
+//
+//  ComponentRegistry factory. The card defaults to slot 7.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::unique_ptr<MemoryDevice> SiderCard::Create (const DeviceConfig & config, MemoryBus & bus)
+{
+    constexpr int  kDefaultSlot = 7;
+    int            slot         = config.hasSlot ? config.slot : kDefaultSlot;
+
+
+
+    return std::make_unique<SiderCard> (slot, bus);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetDriveModel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SiderCard::SetDriveModel (const std::string & device, size_t port)
+{
+    uint16_t  cylinders = device == kpszSider10Device ? k10MbCylinders : k20MbCylinders;
+
+
+
+    if (HasDrive (port))
+    {
+        m_drives[port]->SetGeometry (cylinders, kHeads);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AddSecondDrive
+//
+//  Add a 20 MB drive on the second port, behind a controller selected by ID
+//  bit $02.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SiderCard::AddSecondDrive()
+{
+    constexpr Byte  kSecondUnit = 1;
+
+
+
+    if (m_drives[1] != nullptr)
+    {
+        return;
+    }
+
+    m_drives[1] = std::make_unique<XebecS1410> (m_slot, k20MbCylinders, kHeads);
+    m_drives[1]->SetAddress (XebecS1410::kSecondIdBit, kSecondUnit);
+    m_drives[1]->SetBlockDeviceEventSink (m_sink);
+    m_controllers[1] = m_drives[1].get();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetBlockDeviceEventSink
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SiderCard::SetBlockDeviceEventSink (IBlockDeviceEventSink * sink)
+{
+    m_sink = sink;
+
+    for (std::unique_ptr<XebecS1410> & drive : m_drives)
+    {
+        if (drive != nullptr)
+        {
+            drive->SetBlockDeviceEventSink (sink);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetActive
+//
+//  The controller that is out of the idle phase, or the first one. Only
+//  one controller at a time is selected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ISasiController & SiderCard::GetActive() const
+{
+    for (ISasiController * controller : m_controllers)
+    {
+        if (controller != nullptr && controller->GetPhase() != SasiPhase::Idle)
+        {
+            return *controller;
+        }
+    }
+
+    return *m_controllers[0];
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsDrivingBus
+//
+//  Whether the controller drives the data lines: in the data in, status
+//  and message phases.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SiderCard::IsDrivingBus() const
+{
+    SasiPhase  phase = GetActive().GetPhase();
+
+
+
+    return phase == SasiPhase::DataIn || phase == SasiPhase::Status || phase == SasiPhase::Message;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetStatus
+//
+//  The status register from the controller's phase and REQ, and the BSY
+//  the host drives.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte SiderCard::GetStatus() const
+{
+    SasiPhase  phase  = GetActive().GetPhase();
+    Byte       status = 0;
+
+
+
+    if (GetActive().IsRequesting())
+    {
+        status |= kStatusReq;
+    }
+
+    if (phase == SasiPhase::Command || phase == SasiPhase::Status || phase == SasiPhase::Message)
+    {
+        status |= kStatusCommand;
+    }
+
+    if (!IsDrivingBus())
+    {
+        status |= kStatusIoFree;
+    }
+
+    if (phase == SasiPhase::Message)
+    {
+        status |= kStatusMessage;
+    }
+
+    if (phase != SasiPhase::Idle || (m_control & kControlBusy) != 0)
+    {
+        status |= kStatusBusy;
+    }
+
+    return status;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Read
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte SiderCard::Read (Word address)
+{
+    Word  offset = (Word) (address - m_ioStart);
+    Byte  value  = m_bus.GetFloatingBusValue();
+
+
+
+    if (m_rom.empty())
+    {
+        return value;
+    }
+
+    if (offset == kDataOffset)
+    {
+        value = GetStatus();
+    }
+    else if (offset == kInputOffset)
+    {
+        value = IsDrivingBus() ? GetActive().ReadByte() : m_dataOut;
+    }
+
+    return value;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Write
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SiderCard::Write (Word address, Byte value)
+{
+    Word  offset = (Word) (address - m_ioStart);
+
+
+
+    if (m_rom.empty())
+    {
+        return;
+    }
+
+    if (offset == kDataOffset)
+    {
+        m_dataOut = value;
+        GetActive().WriteByte (value);
+    }
+    else if (offset == kInputOffset)
+    {
+        WriteControl (value);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WriteControl
+//
+//  Reset, while asserted, keeps the controller idle and cancels selection.
+//  SEL asserted with the ID bit in the data latch selects the controller at
+//  once.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SiderCard::WriteControl (Byte value)
+{
+    m_control = value;
+
+    if ((value & kControlReset) != 0)
+    {
+        ResetControllers();
+        return;
+    }
+
+    if ((value & kControlSelect) == 0 || GetActive().GetPhase() != SasiPhase::Idle)
+    {
+        return;
+    }
+
+    for (ISasiController * controller : m_controllers)
+    {
+        if (controller != nullptr)
+        {
+            controller->Select (m_dataOut);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Reset
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SiderCard::Reset()
+{
+    SoftReset();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ResetControllers
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SiderCard::ResetControllers()
+{
+    for (ISasiController * controller : m_controllers)
+    {
+        if (controller != nullptr)
+        {
+            controller->ResetController();
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SoftReset
+//
+//  The Apple's RESET line deselects the expansion ROM, clears the control
+//  latch and resets the controllers.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SiderCard::SoftReset()
+{
+    m_selected = false;
+    m_control  = 0;
+    ResetControllers();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnSlotPageAccess
+//
+//  An access to $Cn00-$CnFF selects the expansion space and reads the ROM's
+//  last page.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte SiderCard::OnSlotPageAccess (Word address, bool isWrite, Byte value)
+{
+    constexpr Word  kPageMask = 0xFF;
+    Byte            offset    = (Byte) (address & kPageMask);
+
+
+
+    (void) isWrite;
+    (void) value;
+
+    if (m_rom.empty())
+    {
+        return m_bus.GetFloatingBusValue();
+    }
+
+    m_selected = true;
+
+    return m_rom[kRomPageAt + offset];
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadExpansionRom
+//
+//  $C800-$CFFE is the whole ROM, $000-$7FE.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte SiderCard::ReadExpansionRom (Word address)
+{
+    Word  offset = (Word) (address - kExpansionAt);
+
+
+
+    return (m_rom.empty() || offset >= kRomSize) ? m_bus.GetFloatingBusValue() : m_rom[offset];
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetFirmware
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SiderCard::SetFirmware (std::vector<Byte> firmware)
+{
+    HRESULT  hr     = S_OK;
+    size_t   length = firmware.size();
+
+
+
+    m_rom.clear();
+    CBREx (length == kRomSize, HRESULT_FROM_WIN32 (ERROR_BAD_LENGTH));
+
+    m_rom = std::move (firmware);
+
+Error:
+    return hr;
+}
