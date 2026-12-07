@@ -334,6 +334,28 @@ public:
     }
 
 
+    //  Two Sider towers share a level of the left stack, side by side, above
+    //  a ProFile; on the drive bar they stack.
+    TEST_METHOD (TwoSiders_SideBySideOnTheDesk)
+    {
+        auto  plan = DeskDrivePlan::Place ({ { M::DiskII, 6, 0 }, { M::Sider, 7, 0 }, { M::Sider, 7, 1 }, { M::ProFile, 4, 0 } },
+                                           P::Auto, P::Desk, kMonitorII);
+        auto  bar  = DeskDrivePlan::Place ({ { M::Sider, 7, 0 }, { M::Sider, 7, 1 } }, P::Auto, P::Bar, kMonitorII);
+
+
+
+        Assert::IsTrue   (DeskDrivePlan::IsTower (M::Sider));
+        Assert::IsTrue   (Find (plan, M::Sider, 0).spot == S::LeftStack);
+        Assert::IsTrue   (Find (plan, M::Sider, 1).spot == S::LeftStack);
+        Assert::AreEqual (0, Find (plan, M::ProFile).level);
+        Assert::AreEqual (1, Find (plan, M::Sider, 0).level);
+        Assert::AreEqual (1, Find (plan, M::Sider, 1).level, L"beside drive 1, not on top of it");
+
+        Assert::AreEqual (0, Find (bar, M::Sider, 0).level);
+        Assert::AreEqual (1, Find (bar, M::Sider, 1).level);
+    }
+
+
     //  A Sider's hard disks go to the drive bar with the other hard disks.
     TEST_METHOD (SiderOnTheBar_WhenHardDisksAreOnTheBar)
     {

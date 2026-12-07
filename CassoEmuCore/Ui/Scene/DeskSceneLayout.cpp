@@ -1676,7 +1676,8 @@ bool DeskSceneLayout::IsDockedExtra (const DeskExtraMetrics & extra)
 //  left or right edge: the extra drives with `spot`, or with `everyExtra`
 //  all of them, and the first `driveCount` Disk II drives when their spot is
 //  `spot`. Level 0 is on the desk and each level is on top of the one below,
-//  each centered on the stack's column. The Disk II drives' fronts are at
+//  each centered on the stack's column. Drives of one spot at one level stand
+//  side by side, in the order given. The Disk II drives' fronts are at
 //  `driveZ` and the extras' at `frontZ`, the drives' front plane. Grows both
 //  bounds by the stack.
 //
@@ -1698,6 +1699,7 @@ void DeskSceneLayout::PlaceStack (const DeskSceneMetrics & metrics,
     struct Item
     {
         int            level;
+        DeskDriveSpot  spot;
         float        * world;
         const float  * lo;
         const float  * hi;
@@ -1705,11 +1707,15 @@ void DeskSceneLayout::PlaceStack (const DeskSceneMetrics & metrics,
         float          doorClearMm;
     };
 
-    std::vector<Item>  items;
-    float              columnW = 0.0f;
-    float              columnX = 0.0f;
-    float              y       = 0.0f;
-    float              backMm  = 0.0f;
+    std::vector<Item>    items;
+    std::vector<size_t>  rowEnds;
+    std::vector<float>   rowWidths;
+    float                rowW    = 0.0f;
+    float                columnW = 0.0f;
+    float                columnX = 0.0f;
+    float                y       = 0.0f;
+    float                backMm  = 0.0f;
+    size_t               first   = 0;
 
 
 
@@ -1717,13 +1723,13 @@ void DeskSceneLayout::PlaceStack (const DeskSceneMetrics & metrics,
     {
         if ((everyExtra || metrics.extras[i].spot == spot) && !(hardDisksOnly && IsDockedExtra (metrics.extras[i])))
         {
-            items.push_back ({ metrics.extras[i].level, out.extraWorld[i], metrics.extras[i].min, metrics.extras[i].max, frontZ, metrics.extras[i].doorClearMm });
+            items.push_back ({ metrics.extras[i].level, metrics.extras[i].spot, out.extraWorld[i], metrics.extras[i].min, metrics.extras[i].max, frontZ, metrics.extras[i].doorClearMm });
         }
     }
 
     for (int i = 0; i < driveCount && i < 2 && !everyExtra && metrics.driveSpot == spot; i++)
     {
-        items.push_back ({ metrics.driveLevel[i], out.driveWorld[i], metrics.driveMin, metrics.driveMax, driveZ, metrics.driveDoorClearMm });
+        items.push_back ({ metrics.driveLevel[i], spot, out.driveWorld[i], metrics.driveMin, metrics.driveMax, driveZ, metrics.driveDoorClearMm });
     }
 
     if (items.empty())
@@ -1733,38 +1739,70 @@ void DeskSceneLayout::PlaceStack (const DeskSceneMetrics & metrics,
 
     std::stable_sort (items.begin(), items.end(), [] (const Item & a, const Item & b) { return a.level < b.level; });
 
-    for (const Item & item : items)
+    // Drives of one spot at one level are a row, side by side, and the column
+    // is as wide as the widest row.
+    for (size_t i = 0; i < items.size(); i++)
     {
-        columnW = std::max (columnW, item.hi[0] - item.lo[0]);
+        bool  endsRow = i + 1 == items.size() || items[i + 1].level != items[i].level || items[i + 1].spot != items[i].spot;
+
+
+
+        rowW += (i > first ? kDriveGapMm : 0.0f) + (items[i].hi[0] - items[i].lo[0]);
+
+        if (endsRow)
+        {
+            rowEnds.push_back (i + 1);
+            rowWidths.push_back (rowW);
+            columnW = std::max (columnW, rowW);
+            rowW    = 0.0f;
+            first   = i + 1;
+        }
     }
 
     columnX = (spot == DeskDriveSpot::RightStack) ? deviceMax[0] + kRecorderGapMm + columnW * 0.5f
                                                   : deviceMin[0] - kRecorderGapMm - columnW * 0.5f;
 
-    for (const Item & item : items)
+    first = 0;
+
+    for (size_t row = 0; row < rowEnds.size(); row++)
     {
-        float  z     = item.z - backMm;
-        float  tx    = columnX - (item.lo[0] + item.hi[0]) * 0.5f;
-        float  ty    = y - item.lo[2];
-        float  lo[3] = { item.lo[0] + tx, y, z - item.hi[1] };
-        float  hi[3] = { item.hi[0] + tx, y + (item.hi[2] - item.lo[2]), z - item.lo[1] };
+        float  left    = columnX - rowWidths[row] * 0.5f;
+        float  rowTop  = y;
+        float  rowBack = 0.0f;
 
 
 
-        MakeDeviceWorld (tx, ty, z, 1.0f, item.world);
-        y = hi[1];
+        for (size_t i = first; i < rowEnds[row]; i++)
+        {
+            const Item  & item  = items[i];
+            float         z     = item.z - backMm;
+            float         tx    = left - item.lo[0];
+            float         ty    = y - item.lo[2];
+            float         lo[3] = { item.lo[0] + tx, y, z - item.hi[1] };
+            float         hi[3] = { item.hi[0] + tx, y + (item.hi[2] - item.lo[2]), z - item.lo[1] };
+
+
+
+            MakeDeviceWorld (tx, ty, z, 1.0f, item.world);
+            rowTop  = std::max (rowTop, hi[1]);
+            left    = hi[0] + kDriveGapMm;
+            rowBack = std::max (rowBack, item.doorClearMm);
+
+            for (int axis = 0; axis < 3; axis++)
+            {
+                deviceMin[axis] = std::min (deviceMin[axis], lo[axis]);
+                deviceMax[axis] = std::max (deviceMax[axis], hi[axis]);
+                sceneMin[axis]  = std::min (sceneMin[axis],  lo[axis]);
+                sceneMax[axis]  = std::max (sceneMax[axis],  hi[axis]);
+            }
+        }
+
+        y = rowTop;
 
         // A drive whose door rises sets whatever stands on it back, so the
         // door opens in front of it.
-        backMm += item.doorClearMm;
-
-        for (int axis = 0; axis < 3; axis++)
-        {
-            deviceMin[axis] = std::min (deviceMin[axis], lo[axis]);
-            deviceMax[axis] = std::max (deviceMax[axis], hi[axis]);
-            sceneMin[axis]  = std::min (sceneMin[axis],  lo[axis]);
-            sceneMax[axis]  = std::max (sceneMax[axis],  hi[axis]);
-        }
+        backMm += rowBack;
+        first   = rowEnds[row];
     }
 
     out.extraCount = metrics.extraCount;

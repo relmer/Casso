@@ -224,13 +224,16 @@ bool DeskDrivePlan::IsDiskII (DeskDriveModel model)
 //  Stack
 //
 //  The widest case at level 0, the bottom; drives of one width are in the
-//  order given.
+//  order given. On the desk, the towers share the level above the rest and
+//  stand side by side.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DeskDrivePlan::Stack (std::vector<DeskDrivePlacement> & out, const std::vector<DeskDrive> & drives, DeskDriveSpot spot)
 {
     std::vector<DeskDrive>  sorted = drives;
+    bool                    onDesk = spot == DeskDriveSpot::LeftStack || spot == DeskDriveSpot::RightStack;
+    int                     level  = 0;
 
 
 
@@ -239,10 +242,36 @@ void DeskDrivePlan::Stack (std::vector<DeskDrivePlacement> & out, const std::vec
         return GetCaseWidthMm (a.model) > GetCaseWidthMm (b.model);
     });
 
-    for (size_t i = 0; i < sorted.size(); i++)
+    for (const DeskDrive & drive : sorted)
     {
-        out.push_back ({ sorted[i], spot, (int) i });
+        if (!onDesk || !IsTower (drive.model))
+        {
+            out.push_back ({ drive, spot, level++ });
+        }
     }
+
+    for (const DeskDrive & drive : sorted)
+    {
+        if (onDesk && IsTower (drive.model))
+        {
+            out.push_back ({ drive, spot, level });
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsTower
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DeskDrivePlan::IsTower (DeskDriveModel model)
+{
+    return model == DeskDriveModel::Sider;
 }
 
 
