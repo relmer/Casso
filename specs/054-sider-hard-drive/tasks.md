@@ -159,7 +159,7 @@ run in the last phase.
 ### Verify the hardware facts
 
 - [x] T022 [US2] Disassemble the host adapter and controller tests on the DOS 3.3 support disk around the compares at disk offsets `$0AB62`, `$0ABDC`, `$0AC1E` and `$0AC8D` (format document, "How this was found"). Write every status register bit the tests read, the idle and selected values, and the timing each test allows into `research.md` R3 and `contracts/card-and-controller.md`
-- [ ] T023 [US2] Log every controller command the installer and the four support disks send, in MAME with a Lua write tap on `$C0F0`, through a full install and a boot of each operating system. Write the set, the meaning of `$0E`, and the sense codes the bad-block scan reads into `research.md` R4 and `contracts/card-and-controller.md`. Bound the MAME run with a time limit
+- [x] T023 [US2] Log every controller command the installer and the four support disks send, in MAME with a Lua write tap on `$C0F0`, through a full install and a boot of each operating system. Write the set, the meaning of `$0E`, and the sense codes the bad-block scan reads into `research.md` R4 and `contracts/card-and-controller.md`. Bound the MAME run with a time limit
 - [x] T024 [US2] Run the installer on a 10 MB CHD in MAME, read the "Sider Characteristics" screen and sector 1, and write the 10 MB drive's parameters and table into `research.md` R6, `data-model.md` and `docs/file-formats/sider-layout.md`
 - [x] T025 [US2] Read `CassoEmuCore/Devices/BlockDevice/IScsiTarget.h` and `ScsiHardDisk.*` and settle whether `XebecS1410` implements `IScsiTarget` (research R5). Write the answer into `research.md` R5 and `data-model.md`
 

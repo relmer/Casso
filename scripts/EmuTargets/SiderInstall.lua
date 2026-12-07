@@ -8,6 +8,94 @@ local cpu   = manager.machine.devices[":maincpu"]
 local space = cpu.spaces["program"]
 local frame = 0
 
+-- With CASSO_SIDER_LOG set to a file path, every controller command sent
+-- through slot 7's $C0F0 is written to that file, one line per command: the
+-- ID bit on the data lines at selection, the six command bytes, the data
+-- bytes of a command with a short data phase ($03, $0C, $0D, $0E), and the
+-- bytes read while status bit 6 (C/D) is set, the completion status and the
+-- message.
+local logPath   = os.getenv ("CASSO_SIDER_LOG")
+local logFile   = nil
+local command   = nil
+local extra     = {}
+local inBytes   = {}
+local endBytes  = {}
+local status    = 0
+local lastOut   = 0
+local id        = 0
+local taps      = {}
+local shortOut  = { [0x0C] = 8, [0x0E] = 3 }
+local shortIn   = { [0x03] = 4, [0x0D] = 1 }
+local kMaxIn    = 8
+
+local function hex (bytes)
+    local parts = {}
+
+    for _, b in ipairs (bytes) do parts[#parts + 1] = string.format ("%02X", b) end
+
+    return table.concat (parts, " ")
+end
+
+local function flushCommand ()
+    if logFile == nil or command == nil or #command < 6 then return end
+
+    local data = extra
+
+    if shortIn[command[1]] then
+        data = {}
+
+        for i = 1, math.min (shortIn[command[1]], #inBytes) do data[#data + 1] = inBytes[i] end
+    end
+
+    logFile:write (string.format ("%02X: %s | %s | %s\n", id, hex (command), hex (data), hex (endBytes)))
+    logFile:flush ()
+end
+
+if logPath then
+    logFile = io.open (logPath, "w")
+
+    taps[#taps + 1] = space:install_write_tap (0xC0F0, 0xC0F1, "siderlog", function (offset, data, mask)
+        local b = data & 0xFF
+
+        if offset == 0xC0F1 then
+            if (b & 0x80) ~= 0 then
+                flushCommand ()
+                id       = lastOut
+                command  = {}
+                extra    = {}
+                inBytes  = {}
+                endBytes = {}
+            end
+        else
+            lastOut = b
+        end
+
+        if offset == 0xC0F0 and command ~= nil then
+            if #command < 6 then
+                command[#command + 1] = b
+            elseif shortOut[command[1]] and #extra < shortOut[command[1]] then
+                extra[#extra + 1] = b
+            end
+        end
+
+        return data
+    end)
+
+    taps[#taps + 1] = space:install_read_tap (0xC0F0, 0xC0F1, "siderlogin", function (offset, data, mask)
+        if offset == 0xC0F0 then
+            status = data & 0xFF
+        elseif command ~= nil and #command == 6 then
+            if (status & 0x40) ~= 0 then
+                if #endBytes < 2 then endBytes[#endBytes + 1] = data & 0xFF end
+            elseif #inBytes < kMaxIn then
+                inBytes[#inBytes + 1] = data & 0xFF
+            end
+        end
+
+        return data
+    end)
+end
+
 local function decode (b)
     local c = (b & 0x3F) + 0x40
 
@@ -37,6 +125,13 @@ end
 
 sub = emu.add_machine_frame_notifier (function ()
     frame = frame + 1
+
+    -- A change to the //e's memory map removes the taps, so they are put
+    -- back every frame.
+    for _, tap in ipairs (taps) do
+        tap:remove ()
+        tap:reinstall ()
+    end
 
     if frame % 30 ~= 0 then return end
 
@@ -78,6 +173,13 @@ sub = emu.add_machine_frame_notifier (function ()
     if q then
         q:close ()
         os.remove (dir .. "quit.txt")
+
+        if logFile then
+            flushCommand ()
+            logFile:close ()
+            logFile = nil
+        end
+
         manager.machine:exit ()
     end
 end)

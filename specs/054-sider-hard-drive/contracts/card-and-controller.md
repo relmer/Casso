@@ -116,8 +116,17 @@ The table in [research.md](../research.md) R4. Required behavior:
   on, or that track.
 - **Read long, Write long**: the sector and 4 ECC bytes, which are zeros.
 - **Sector buffer read and write**: a 256-byte buffer in the controller.
+- **Format alternate track** (`$0E`): 3 bytes out, the alternate track's
+  address. The emulated drive has no bad tracks, so the command completes
+  with no error and no change to the image.
 - **Diagnostics**: complete with no error.
 - An unknown command completes with the invalid command sense code.
+
+What the software sends (MAME log, research R4): the installer sends `$E4`,
+`$E0`, `$00`, `$0F`, `$04`, `$08` and `$0A`; DOS 3.3, ProDOS and Pascal
+started through the Sider menu send `$08`, and `$0A` when they write. After a
+failed command the ROM sends Request sense and treats sense code `$18` (a
+corrected data error) as success.
 
 ## Events
 

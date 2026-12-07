@@ -143,16 +143,52 @@ these.
 | `$0B` | Seek | none |
 | `$0C` | Initialize drive characteristics | 8 bytes out |
 | `$0D` | Read ECC burst length | 1 byte in |
-| `$0E` | (to verify) | 3 bytes out |
+| `$0E` | Format alternate track | 3 bytes out |
 | `$0F` | Write sector buffer | 256 bytes out |
 | `$10` | Read sector buffer | 256 bytes in |
 | `$E0`, `$E3`, `$E4` | RAM, drive and controller diagnostics | none |
 | `$E5` | Read long | 256 bytes and 4 ECC bytes in |
 | `$E6` | Write long | 256 bytes and 4 ECC bytes out |
 
-**To verify** (task: log every command the installer and the four support
-disks send, in MAME): the set the software uses, the meaning of `$0E`, and
-the sense codes the installer's bad-block scan depends on.
+**Checked** (T023, MAME 0.289): every command was logged with a Lua tap on
+`$C0F0` and `$C0F1` (`scripts/EmuTargets/SiderInstall.lua` with
+`CASSO_SIDER_LOG` set). Each log line has the ID bit, the six command
+bytes, the short data bytes and the completion status and message.
+
+| Run | Commands sent |
+|---|---|
+| Install on a blank 20 MB drive, default partitions, DOS 3.3 support disk | `$E4`, `$E0`, `$00`, `$0F`, `$04`, then 235,139 `$08`, 1,421 `$0A` and 23 more `$00` |
+| Boot DOS 3.3 from the menu, `CATALOG` of volumes 3 and 4 | `$08` only |
+| Boot the ProDOS Users Disk through the menu's slot 6 choice, `CAT` of `/HARD1` and `/HARD2` | `$08` only |
+| Boot Apple Pascal 1.3 through the menu's Pascal choice, the Filer's volume list | `$08` only |
+
+- The install sends, in order: controller diagnostic `$E4`, RAM diagnostic
+  `$E0`, test drive ready, Write sector buffer, then Format drive with
+  interleave `$10` and control byte `$A7`. It doesn't send Initialize drive
+  characteristics (`$0C`): the drive's geometry is the controller's.
+- The bad-block scan reads every sector of the drive, one sector a command,
+  three times: 235,008 of the reads. Every command completed with status
+  `$00` and message `$00`, so the scan sent no Request sense and no `$0E`.
+- The other test drive ready commands have a sector address in bytes 1
+  to 3, one command for each of the 23 DOS volumes by the count.
+- Every command byte 5 is `$07`, the step rate, except Format drive's.
+- No command uses the logical unit bits of byte 1. The ROM clears bit 5 of
+  byte 1 before sending it (R2).
+- The ProDOS, CP/M and Pascal support disks aren't bootable: each is a
+  data disk for its operating system. CP/M runs only with a Z80 card, which
+  Casso doesn't emulate, and wasn't run. None of the three sent a command.
+
+`$0E` is Format alternate track in the S1410 set: its 3 data bytes are the
+alternate track's address. For it, Format drive and drive diagnostic
+`$E3`, the ROM's `$CAC5` waits longer for REQ, as for a format, and it
+sends the 3 bytes from the command block's buffer. No SiderWare run here
+sent it.
+
+The sense codes: after a failed command the ROM's error routine at `$CC41`
+sends Request sense with the failed command's byte 1 and takes the first
+sense byte with bit 7 cleared. Code `$18`, a data error the controller
+corrected, is success, and any other code is an error. No run here had an
+error, so how the installer reads sense data isn't observed.
 
 **Decision**: The formatter's fill byte is `$6C`, as on the reference
 images.

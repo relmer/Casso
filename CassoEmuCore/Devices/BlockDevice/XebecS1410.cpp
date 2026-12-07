@@ -311,8 +311,8 @@ void XebecS1410::RunCommand()
             StartDataIn();
             break;
 
-        case kCmdUnknown0E:
-            StartDataOut (kUnknown0EBytes);
+        case kCmdFormatAlternate:
+            StartDataOut (kAlternateBytes);
             break;
 
         case kCmdWriteBuffer:
