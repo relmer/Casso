@@ -278,6 +278,34 @@ page lists what is missing and Next is disabled.
 - **FR-025**: The owner MUST approve the wizard's text before the feature
   merges.
 
+#### Window
+
+- **FR-026**: The wizard MUST be a window that doesn't block Casso Explorer,
+  at a fixed design size, with the same frame, theme, and buttons as the
+  Options dialog.
+- **FR-027**: A list of the steps down the left side MUST mark the current
+  step. Its labels MUST match the chosen route.
+- **FR-028**: A route page's status line MUST have a progress bar and one of:
+  waiting for the Apple, a percentage, done, or failed with what to check.
+
+#### The Dxui wizard
+
+- **FR-029**: The page hosting in the Dxui property sheet MUST be factored out
+  into a base class that the property sheet and a new Dxui wizard both derive
+  from: the pages, the page area, scrolling on small or scaled screens, sizing
+  the window to the largest page, the button row, and Tab between a page and
+  the buttons. The tab strip and OK, Cancel, and Apply stay in the property
+  sheet.
+- **FR-030**: The split MUST be a separate commit, with no wizard code.
+  Casso's Settings, Casso Explorer's Options, and a WOZ image's Properties
+  MUST match before and after it, in appearance and in Tab order, at
+  125% and 150% display scales.
+- **FR-031**: The Dxui wizard MUST display one page at a time, with the step list,
+  Back, Next or Finish, and Cancel.
+- **FR-032**: A wizard page MUST be a Dxui property page, with a way to enable
+  or disable Next, hooks for when it opens and when Next or Back is chosen, and
+  a way to choose the page after it.
+
 ### Key Entities
 
 - **Checklist**: The Apple model, the checked connections with their slot or
@@ -286,6 +314,9 @@ page lists what is missing and Next is disabled.
   device, save for a disk writer, receive in ADTPro, or the one-time setup.
   Each route has the checklist items it requires and its steps.
 - **Connection**: The existing CassoLink connection, saved at the end.
+- **Wizard page**: One page of the wizard, a Dxui property page with the
+  wizard's hooks. The pages in order, and which one follows the route page,
+  depend on the checklist and the chosen route.
 
 ## Success Criteria *(mandatory)*
 
@@ -300,6 +331,8 @@ page lists what is missing and Next is disabled.
 - **SC-004**: No route's steps require something the checklist didn't
   include.
 - **SC-005**: Cancel on any page doesn't add a connection.
+- **SC-006**: Screenshots of Settings, Options, and WOZ Properties taken
+  before and after the property sheet split match at both display scales.
 
 ## Assumptions
 

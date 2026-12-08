@@ -34,5 +34,8 @@
 - The Assumptions section refers to existing Casso Explorer commands by their
   menu text (Write CassoLink disk to, Save CassoLink disk image), which is
   what a user sees, not an implementation detail.
+- FR-029 to FR-032 and SC-006 are about the Dxui classes the wizard is built
+  on. The owner asked for that design in the spec (2026-12-08), so it is an
+  intended exception to "No implementation details".
 - The empty-state text in FR-001 is the owner's wording, with the list of
   connections completed; FR-025 requires the owner's approval of all text.
