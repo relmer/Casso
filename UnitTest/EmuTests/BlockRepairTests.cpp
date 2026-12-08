@@ -2,6 +2,7 @@
 #include "../EhmTestHelper.h"
 #include "FakeDiskFileIo.h"
 #include "PartitionCard.h"
+#include "SiderImageBuilder.h"
 #include "CassoExplorer/Model/DiskOperations.h"
 #include "CommandLineOptions.h"
 #include "Core/TextEncoding.h"
@@ -12,6 +13,7 @@
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
 #include "Devices/Disk/Inspector/Blocks/BlockMapBuilder.h"
 #include "Devices/Disk/Inspector/Blocks/BlockRepair.h"
+#include "Devices/Disk/Inspector/Blocks/CpmBlockLayout.h"
 #include "Devices/Disk/Inspector/Blocks/Dos33SectorLayout.h"
 #include "Machines/Apple2/Common/HfsBTree.h"
 #include "Machines/Apple2/Common/HfsVolume.h"
@@ -641,6 +643,252 @@ public:
 
         Dos33SectorLayout::Walk (io.files["volume.dsk"], 50, 32, map);
         Assert::IsTrue (BlockRepair::GetVerdict (map) == FileSystemVerdict::Ok, L"the volume written alone is repaired");
+    }
+
+
+    TEST_METHOD (Model_LoneLargeDosVolume_IsMappedByItsVtoc)
+    {
+        FakeDiskFileIo                   io;
+        BlockInspectorModel              model;
+        std::unique_ptr<BlockImageFile>  file;
+        std::wstring                     error;
+        vector<Byte>                     volume = PartitionCard::MakeDos (50, 32);
+
+
+
+        io.files["volume.po"]  = volume;
+        io.stamps["volume.po"] = { volume.size(), kTime };
+
+        AssertSucceeded (BlockImageFile::Open (io, "volume.po", file, error));
+        AssertSucceeded (model.Open (std::move (file)));
+
+        Assert::AreEqual (1, model.GetVolumeCount());
+        Assert::IsTrue   (model.IsSectorVolume (0), L"a Sider's 400K DOS 3.3 volume on its own");
+        Assert::IsTrue   (BlockRepair::GetVerdict (model.GetVolumeMap (0)) == FileSystemVerdict::Ok);
+    }
+
+
+    TEST_METHOD (Dos33Sectors_DosTracksFreedForFiles_AreFree)
+    {
+        //  SiderWare puts DOS on a drive's first volume alone and frees
+        //  tracks 1 and 2 on the others.
+        vector<Byte>  sectors = PartitionCard::MakeDos (35, 16);
+        size_t        bitmap  = (size_t) (17 * 16) * 256 + 0x38;
+        BlockMap      map;
+
+
+
+        for (int track = 1; track <= 2; track++)
+        {
+            sectors[bitmap + track * 4]     = 0xFF;
+            sectors[bitmap + track * 4 + 1] = 0xFF;
+        }
+
+        Dos33SectorLayout::Walk (sectors, 35, 16, map);
+
+        Assert::IsTrue (BlockRepair::GetVerdict (map) == FileSystemVerdict::Ok);
+        Assert::IsTrue (map.blocks[16].role == SectorRole::Free,     L"track 1 is free");
+        Assert::IsTrue (map.blocks[0].role  == SectorRole::BootArea, L"track 0 is the boot area");
+    }
+
+
+    TEST_METHOD (Model_LoneSmallDosVolume_IsMappedByItsVtoc)
+    {
+        FakeDiskFileIo                   io;
+        BlockInspectorModel              model;
+        std::unique_ptr<BlockImageFile>  file;
+        std::wstring                     error;
+        vector<Byte>                     volume = PartitionCard::MakeDos (35, 16);
+
+
+
+        io.files["volume.hdv"]  = volume;
+        io.stamps["volume.hdv"] = { volume.size(), kTime };
+
+        AssertSucceeded (BlockImageFile::Open (io, "volume.hdv", file, error));
+        AssertSucceeded (model.Open (std::move (file)));
+
+        Assert::AreEqual (1, model.GetVolumeCount());
+        Assert::IsTrue   (model.IsSectorVolume (0), L"a Sider's 140K DOS 3.3 volume on its own");
+        Assert::IsTrue   (BlockRepair::GetVerdict (model.GetVolumeMap (0)) == FileSystemVerdict::Ok);
+    }
+
+
+    //  A Sider CP/M volume's parameters: `blocks` CP/M blocks of 128 << bsh
+    //  bytes, the directory in the first of them, after one reserved track
+    //  that is outside the volume.
+    static CpmDiskParameters MakeCpmParameters (Byte bsh, Word blocks, Word entries, Byte al0)
+    {
+        CpmDiskParameters  dpb;
+
+
+
+        dpb.spt = 64;
+        dpb.bsh = bsh;
+        dpb.blm = (Byte) ((1 << bsh) - 1);
+        dpb.dsm = (Word) (blocks - 1);
+        dpb.drm = (Word) (entries - 1);
+        dpb.al0 = al0;
+        dpb.off = 1;
+
+        return dpb;
+    }
+
+
+    //  A CP/M volume of erased directory entries.
+    static vector<Byte> MakeCpmVolume (const CpmDiskParameters & dpb)
+    {
+        vector<Byte>  volume ((size_t) dpb.GetBlockCount() * dpb.GetBlockBytes(), 0);
+
+
+
+        std::fill (volume.begin(), volume.begin() + (ptrdiff_t) dpb.GetEntryCount() * 32, (Byte) 0xE5);
+
+        return volume;
+    }
+
+
+    //  Directory entry `index`: one extent of a file in user 0 and its CP/M
+    //  blocks, a word each when `isWide`.
+    static void SetCpmEntry (vector<Byte> & volume, const CpmDiskParameters & dpb, int index, const char * name, Byte extent, std::initializer_list<Word> blocks, bool isWide)
+    {
+        size_t  at = (size_t) index * 32;
+        size_t  i  = 0;
+
+
+
+        std::fill (volume.begin() + (ptrdiff_t) at, volume.begin() + (ptrdiff_t) (at + 32), (Byte) 0);
+        std::fill (volume.begin() + (ptrdiff_t) at + 1, volume.begin() + (ptrdiff_t) at + 12, (Byte) ' ');
+
+        for (i = 0; name[i] != 0 && name[i] != '.'; i++)
+        {
+            volume[at + 1 + i] = (Byte) name[i];
+        }
+
+        for (size_t k = 0; name[i] == '.' && name[i + 1 + k] != 0; k++)
+        {
+            volume[at + 9 + k] = (Byte) name[i + 1 + k];
+        }
+
+        volume[at + 12] = extent;
+        volume[at + 15] = 0x80;
+        i               = 0;
+
+        for (Word block : blocks)
+        {
+            if (isWide)
+            {
+                volume[at + 16 + i * 2]     = (Byte) (block & 0xFF);
+                volume[at + 16 + i * 2 + 1] = (Byte) (block >> 8);
+            }
+            else
+            {
+                volume[at + 16 + i] = (Byte) block;
+            }
+
+            i++;
+        }
+    }
+
+
+    TEST_METHOD (Cpm_FileOfTwoExtents_IsOneFile)
+    {
+        CpmDiskParameters  dpb    = MakeCpmParameters (5, 100, 128, 0x80);
+        vector<Byte>       volume = MakeCpmVolume (dpb);
+        BlockMap           map;
+
+
+
+        SetCpmEntry (volume, dpb, 0, "BIG.TXT",   0, { 1, 2 }, false);
+        SetCpmEntry (volume, dpb, 1, "BIG.TXT",   1, { 3 },    false);
+        SetCpmEntry (volume, dpb, 2, "PIP.COM",   0, { 4 },    false);
+
+        BlockImage  image (volume);
+
+        Assert::IsTrue (CpmBlockLayout::IsWalkable (dpb, volume.size()));
+        CpmBlockLayout::Walk (image, dpb, map);
+
+        Assert::IsTrue   (map.fileSystem == BlockFileSystem::Cpm);
+        Assert::IsTrue   (BlockRepair::GetVerdict (map) == FileSystemVerdict::Ok);
+        Assert::AreEqual ((size_t) 2, map.files.size(), L"a file's extents are one file");
+        Assert::AreEqual (std::wstring (L"BIG.TXT"), map.files[0]);
+        Assert::IsTrue   (map.blocks[0].structure == BlockStructure::CpmDirectory);
+        Assert::IsTrue   (map.blocks[3 * 8].owners.front() == 0,      L"the second extent's block is the first file's");
+        Assert::IsTrue   (map.blocks[4 * 8 + 7].owners.front() == 1,  L"each 512-byte block of a 4K block");
+        Assert::IsTrue   (map.blocks[5 * 8].role == SectorRole::Free);
+    }
+
+
+    TEST_METHOD (Cpm_WideBlockNumbers_AreRead)
+    {
+        CpmDiskParameters  dpb    = MakeCpmParameters (4, 300, 256, 0xF0);
+        vector<Byte>       volume = MakeCpmVolume (dpb);
+        BlockMap           map;
+
+
+
+        SetCpmEntry (volume, dpb, 0, "LAST.DAT", 0, { 299 }, true);
+
+        BlockImage  image (volume);
+
+        CpmBlockLayout::Walk (image, dpb, map);
+
+        Assert::IsTrue (BlockRepair::GetVerdict (map) == FileSystemVerdict::Ok);
+        Assert::IsTrue (map.blocks[299 * 4].role == SectorRole::FileData, L"a block past 255 is a word");
+    }
+
+
+    TEST_METHOD (Cpm_BlockInTwoFiles_IsCrossLinked)
+    {
+        CpmDiskParameters  dpb    = MakeCpmParameters (5, 100, 128, 0x80);
+        vector<Byte>       volume = MakeCpmVolume (dpb);
+        BlockMap           map;
+
+
+
+        SetCpmEntry (volume, dpb, 0, "ONE.TXT", 0, { 5 },   false);
+        SetCpmEntry (volume, dpb, 1, "TWO.TXT", 0, { 5 },   false);
+        SetCpmEntry (volume, dpb, 2, "BAD.TXT", 0, { 200 }, false);
+
+        BlockImage  image (volume);
+
+        CpmBlockLayout::Walk (image, dpb, map);
+
+        Assert::IsTrue (map.blocks[5 * 8].role == SectorRole::CrossLinked);
+        Assert::IsTrue (map.hasBrokenChains, L"a block past the volume's last");
+        Assert::IsTrue (BlockRepair::GetVerdict (map) == FileSystemVerdict::Bad);
+    }
+
+
+    TEST_METHOD (Model_SiderDrive_MapsItsCpmVolumes)
+    {
+        FakeDiskFileIo                   io;
+        BlockInspectorModel              model;
+        std::unique_ptr<BlockImageFile>  file;
+        std::wstring                     error;
+        vector<Byte>                     drive;
+        int                              cpmVolumes = 0;
+
+
+
+        AssertSucceeded (SiderImageBuilder::Build (SiderImageBuilder::VariantDrive(), drive));
+
+        io.files["drive.sider"]  = drive;
+        io.stamps["drive.sider"] = { drive.size(), kTime };
+
+        AssertSucceeded (BlockImageFile::Open (io, "drive.sider", file, error));
+        AssertSucceeded (model.Open (std::move (file)));
+
+        for (int i = 0; i < model.GetVolumeCount(); i++)
+        {
+            if (model.GetVolumeMap (i).fileSystem == BlockFileSystem::Cpm)
+            {
+                cpmVolumes++;
+                Assert::IsTrue (BlockRepair::GetVerdict (model.GetVolumeMap (i)) == FileSystemVerdict::Ok);
+            }
+        }
+
+        Assert::AreEqual (4, cpmVolumes, L"CP/M A to D, of 2K and 4K blocks");
     }
 
     static DiskCommandResult RunCli (FakeDiskFileIo & io, CommandLineOptions::DiskOptions::Command command, const char * image)

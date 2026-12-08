@@ -232,13 +232,13 @@ vector<SummaryChip> InspectorText::BuildBlockChips (const BlockInspectorModel & 
 
     if (hasVolume && counts.fileSystem != BlockFileSystem::None)
     {
-        chips.push_back ({ SummaryChipKind::BlocksUsed, FormatCount (counts.used, L"block used", L"blocks used"), false });
+        chips.push_back ({ SummaryChipKind::BlocksUsed, counts.isSectors ? FormatCount (counts.used, L"sector used", L"sectors used") : FormatCount (counts.used, L"block used", L"blocks used"), false });
         chips.push_back ({ SummaryChipKind::Files, FormatCount (counts.files, L"file", L"files"), false });
     }
 
     if (hasVolume && counts.fileSystem != BlockFileSystem::None && counts.crossed > 0)
     {
-        chips.push_back ({ SummaryChipKind::CrossLinked, FormatCount (counts.crossed, L"cross-linked block", L"cross-linked blocks"), true });
+        chips.push_back ({ SummaryChipKind::CrossLinked, counts.isSectors ? FormatCount (counts.crossed, L"cross-linked sector", L"cross-linked sectors") : FormatCount (counts.crossed, L"cross-linked block", L"cross-linked blocks"), true });
     }
 
     return chips;
@@ -393,6 +393,7 @@ std::wstring InspectorText::FormatFileSystem (BlockFileSystem fileSystem)
         case BlockFileSystem::Pascal: text = L"Pascal";  break;
         case BlockFileSystem::Hfs:    text = L"HFS";     break;
         case BlockFileSystem::Dos33:  text = L"DOS 3.3"; break;
+        case BlockFileSystem::Cpm:    text = L"CP/M";    break;
     }
 
     return text;

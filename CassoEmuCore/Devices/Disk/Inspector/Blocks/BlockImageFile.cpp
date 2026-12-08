@@ -1,11 +1,13 @@
 #include "Pch.h"
 
 #include "Devices/Disk/Archives/ContainerDiskFileIo.h"
+#include "Devices/Disk/Archives/ContainerPath.h"
 #include "Devices/Disk/Archives/WrappedImageFileIo.h"
 #include "Devices/Disk/Containers/DiskCopy42Container.h"
 #include "Devices/Disk/FileBlockStore.h"
 #include "Devices/Disk/IDiskFileIo.h"
 #include "Devices/Disk/Inspector/Blocks/BlockImageFile.h"
+#include "Devices/Disk/Partitions/PartitionAccess.h"
 
 
 
@@ -309,9 +311,22 @@ bool BlockImageFile::IsWrappedBlockImage (IDiskFileIo & fileIo, const std::strin
 {
     WrappedImageFileIo  wrapped (fileIo, path);
     std::wstring        error;
-    HRESULT             hr      = wrapped.Load (error);
+    HRESULT             hr      = S_OK;
+    std::string         outer   = path.substr (0, path.find (ContainerPath::kPathSeparator));
 
 
+
+    //  Every partition of a Sider drive is a run of plain 256-byte sectors
+    //  with no floppy's tracks under it, so even a 140K DOS 3.3 volume opens
+    //  in the block inspector.
+    std::transform (outer.begin(), outer.end(), outer.begin(), [] (char c) { return (char) std::tolower ((unsigned char) c); });
+
+    if (outer.ends_with (".sider"))
+    {
+        return true;
+    }
+
+    hr = wrapped.Load (error);
 
     return SUCCEEDED (hr) && IsBlockImage (wrapped, wrapped.GetInnerName());
 }
@@ -432,6 +447,8 @@ HRESULT BlockImageFile::OpenWrapped (
 
     outFile->m_path    = path;
     outFile->m_wrapped = std::move (wrapped);
+
+    PartitionAccess::DetectCpmPartition (fileIo, path, outFile->m_cpm);
 
 Error:
     return hr;

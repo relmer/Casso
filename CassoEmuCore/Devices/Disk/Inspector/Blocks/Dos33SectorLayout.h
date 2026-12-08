@@ -73,13 +73,14 @@ private:
         BlockMap             & map;
     };
 
-    static bool          IsInside    (const Walker & walker, int track, int sector);
-    static uint32_t      GetUnit     (const Walker & walker, int track, int sector) { return (uint32_t) (track * walker.sectorsPerTrack + sector); }
-    static const Byte  * GetSector   (const Walker & walker, uint32_t unit) { return walker.sectors.data() + (size_t) unit * kSectorBytes; }
-    static void          Mark        (Walker & walker, uint32_t unit, SectorRole role, BlockStructure structure, int owner, uint32_t node = 0);
-    static void          WalkCatalog (Walker & walker, int track, int sector);
-    static void          WalkFile    (Walker & walker, int file, int track, int sector);
-    static void          ReadBitmap  (Walker & walker);
+    static bool          IsInside     (const Walker & walker, int track, int sector);
+    static bool          IsMarkedFree (const Walker & walker, int track, int sector);
+    static uint32_t      GetUnit      (const Walker & walker, int track, int sector) { return (uint32_t) (track * walker.sectorsPerTrack + sector); }
+    static const Byte  * GetSector    (const Walker & walker, uint32_t unit) { return walker.sectors.data() + (size_t) unit * kSectorBytes; }
+    static void          Mark         (Walker & walker, uint32_t unit, SectorRole role, BlockStructure structure, int owner, uint32_t node = 0);
+    static void          WalkCatalog  (Walker & walker, int track, int sector);
+    static void          WalkFile     (Walker & walker, int file, int track, int sector);
+    static void          ReadBitmap   (Walker & walker);
 
     static void  AnnotateVtoc    (const BlockMap & map, int sectorsPerTrack, BlockFieldList & list);
     static void  AnnotateCatalog (const BlockMap & map, int sectorsPerTrack, BlockFieldList & list);
