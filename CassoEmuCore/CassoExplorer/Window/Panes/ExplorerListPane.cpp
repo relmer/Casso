@@ -233,88 +233,154 @@ void ExplorerListPane::Configure()
         m_columns.RememberFolderColumnWidths (column, widthDip);
     });
 
-    m_list->SetOnActivateRow ([this] (int row)
+    m_list->SetOnActivateRow     ([this] (int row) { ActivateRow (row); });
+    m_list->SetOnCtrlActivateRow ([this] (int row) { ActivateRowInNewTab (row); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerListPane::ActivateRow
+//
+//  A double-click or Enter on a row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerListPane::ActivateRow (int row)
+{
+    //  A picker confirms a file rather than opening it.
+    if (m_context.pickerMode.HandleActivateRow (row))
     {
-        //  A picker confirms a file rather than opening it.
-        if (m_context.pickerMode.HandleActivateRow (row))
-        {
-            return;
-        }
+        return;
+    }
 
-        //  The double-clicked row is selected, so a stock disk is downloaded first.
-        if (!FetchSelectedStockDisks())
-        {
-            return;
-        }
+    //  The double-clicked row is selected, so a stock disk is downloaded first.
+    if (!FetchSelectedStockDisks())
+    {
+        return;
+    }
 
-        //  Home's folders open here, and its files as Explorer opens them.
-        if (m_context.browser.IsHomeLocation() && row >= 0 && (size_t) row < m_context.browser.GetRows().size())
-        {
-            const CatalogRow  item = m_context.browser.GetRows()[(size_t) row];
+    //  Home's folders open here, and its files as Explorer opens them.
+    if (m_context.browser.IsHomeLocation() && row >= 0 && (size_t) row < m_context.browser.GetRows().size())
+    {
+        const CatalogRow  item = m_context.browser.GetRows()[(size_t) row];
 
-            if (item.isDirectory && !item.hostPath.empty())
-            {
-                m_context.browser.GetNavigator().NavigateToLocation (Location::MakeHostFolder (item.hostPath));
-                FillList();
-            }
-            else
-            {
-                HRESULT  hr = item.hostPath.empty() ? m_context.shellVerbs.OpenShellItem (m_context.window.GetHwnd(), item.shellId)
-                                                    : m_context.shellVerbs.Open (m_context.window.GetHwnd(), item.hostPath);
-
-                IGNORE_RETURN_VALUE (hr, S_OK);
-            }
-
-            return;
-        }
-
-        //  A deleted item opens its properties, as Explorer's does.
-        if (m_context.browser.GetLocation().kind == Location::Kind::RecycleBin)
+        if (item.isDirectory && !item.hostPath.empty())
         {
-            m_context.verbs.RunRecycleBinVerb (CassoExplorerActions::Verb::Open);
-        }
-        else if (row >= 0 && (size_t) row < m_context.browser.GetRows().size() && m_context.browser.GetRows()[(size_t) row].cassoLinkItem == CatalogRow::CassoLinkItem::AddMachine)
-        {
-            m_context.cassoLinkManager.EditConnection (std::string());
-        }
-        else if (m_context.browser.GetSelectedRows().size() > 1)
-        {
-            //  Enter on several opens each, as Explorer's does.
-            m_context.opener.OpenEachSelected();
-        }
-        else if (m_context.browser.OpenRow (row))
-        {
+            m_context.browser.GetNavigator().NavigateToLocation (Location::MakeHostFolder (item.hostPath));
             FillList();
-        }
-        else if (m_context.browser.IsImageLocation())
-        {
-            //  A file in an image opens in its own program, from a copy.
-            m_context.opener.OpenSelectedEntries();
-        }
-        else if (m_context.browser.GetLocation().kind == Location::Kind::ShellFolder && row >= 0 && (size_t) row < m_context.browser.GetRows().size())
-        {
-            //  Anything else a shell folder holds does what Explorer's
-            //  double-click does with it.
-            const CatalogRow &  item = m_context.browser.GetRows()[(size_t) row];
-            HRESULT             hr   = item.hostPath.empty() ? m_context.shellVerbs.OpenShellItem (m_context.window.GetHwnd(), item.shellId)
-                                                             : m_context.shellVerbs.Open (m_context.window.GetHwnd(), item.hostPath);
-
-            IGNORE_RETURN_VALUE (hr, S_OK);
         }
         else
         {
-            //  Any other file on the disk opens as Explorer opens it, and a
-            //  CassoLink item from the file it is written to.
-            std::wstring  path;
-            HRESULT       hr = S_OK;
+            HRESULT  hr = item.hostPath.empty() ? m_context.shellVerbs.OpenShellItem (m_context.window.GetHwnd(), item.shellId)
+                                                : m_context.shellVerbs.Open (m_context.window.GetHwnd(), item.hostPath);
 
-            if (m_context.browser.GetLoader().PrepareCassoLinkItems() && BrowserRowPaths::TryGetRowPath (m_context.browser.GetRowListing(), row, path))
-            {
-                hr = m_context.shellVerbs.Open (m_context.window.GetHwnd(), path);
-                IGNORE_RETURN_VALUE (hr, S_OK);
-            }
+            IGNORE_RETURN_VALUE (hr, S_OK);
         }
-    });
+
+        return;
+    }
+
+    //  A deleted item opens its properties, as Explorer's does.
+    if (m_context.browser.GetLocation().kind == Location::Kind::RecycleBin)
+    {
+        m_context.verbs.RunRecycleBinVerb (CassoExplorerActions::Verb::Open);
+    }
+    else if (row >= 0 && (size_t) row < m_context.browser.GetRows().size() && m_context.browser.GetRows()[(size_t) row].cassoLinkItem == CatalogRow::CassoLinkItem::AddMachine)
+    {
+        m_context.cassoLinkManager.EditConnection (std::string());
+    }
+    else if (m_context.browser.GetSelectedRows().size() > 1)
+    {
+        //  Enter on several opens each, as Explorer's does.
+        m_context.opener.OpenEachSelected();
+    }
+    else if (m_context.browser.OpenRow (row))
+    {
+        FillList();
+    }
+    else if (m_context.browser.IsImageLocation())
+    {
+        //  A file in an image opens in its own program, from a copy.
+        m_context.opener.OpenSelectedEntries();
+    }
+    else if (m_context.browser.GetLocation().kind == Location::Kind::ShellFolder && row >= 0 && (size_t) row < m_context.browser.GetRows().size())
+    {
+        //  Anything else a shell folder holds does what Explorer's
+        //  double-click does with it.
+        const CatalogRow &  item = m_context.browser.GetRows()[(size_t) row];
+        HRESULT             hr   = item.hostPath.empty() ? m_context.shellVerbs.OpenShellItem (m_context.window.GetHwnd(), item.shellId)
+                                                         : m_context.shellVerbs.Open (m_context.window.GetHwnd(), item.hostPath);
+
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+    else
+    {
+        //  Any other file on the disk opens as Explorer opens it, and a
+        //  CassoLink item from the file it is written to.
+        std::wstring  path;
+        HRESULT       hr = S_OK;
+
+        if (m_context.browser.GetLoader().PrepareCassoLinkItems() && BrowserRowPaths::TryGetRowPath (m_context.browser.GetRowListing(), row, path))
+        {
+            hr = m_context.shellVerbs.Open (m_context.window.GetHwnd(), path);
+            IGNORE_RETURN_VALUE (hr, S_OK);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerListPane::ActivateRowInNewTab
+//
+//  Ctrl+double-click opens a folder or an image in a new tab. Anything else,
+//  and any row in a picker, opens as a double-click opens it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerListPane::ActivateRowInNewTab (int row)
+{
+    Location  location;
+    bool      hasLocation = false;
+
+
+
+    if (m_context.IsPicker() || !FetchSelectedStockDisks())
+    {
+        ActivateRow (row);
+        return;
+    }
+
+    if (m_context.browser.IsHomeLocation())
+    {
+        hasLocation = row >= 0 && (size_t) row < m_context.browser.GetRows().size() &&
+                      m_context.browser.GetRows()[(size_t) row].isDirectory && !m_context.browser.GetRows()[(size_t) row].hostPath.empty();
+
+        if (hasLocation)
+        {
+            location = Location::MakeHostFolder (m_context.browser.GetRows()[(size_t) row].hostPath);
+        }
+    }
+    else if (m_context.browser.GetLocation().kind != Location::Kind::RecycleBin)
+    {
+        hasLocation = BrowserRowPaths::TryGetRowLocation (m_context.browser.GetRowListing(), row, location);
+    }
+
+    if (!hasLocation)
+    {
+        ActivateRow (row);
+        return;
+    }
+
+    m_context.browser.GetNavigator().OpenInNewTab (location);
+    FillList();
 }
 
 

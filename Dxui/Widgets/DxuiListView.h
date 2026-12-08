@@ -458,6 +458,9 @@ public:
     //  does in Explorer.
     void  ClearSelection        ()                               { SetSelectedRows ({}, -1); if (m_onSelectionChanged) { m_onSelectionChanged (-1); } }
     void  SetOnActivateRow      (std::function<void (int)>  cb)  { m_onActivateRow      = std::move (cb); }
+    //  Ctrl+double-click on a row, in a list that activates on double-click.
+    //  The row is left selected.
+    void  SetOnCtrlActivateRow  (std::function<void (int)>  cb)  { m_onCtrlActivateRow  = std::move (cb); }
     void  SetOnSortColumn       (std::function<void (int)>  cb)  { m_header.m_onSortColumn       = std::move (cb); }
     //  A press on a filterable header's chevron, with the chevron's rect in
     //  the list's pixels, for the host to open its filter choices under.
@@ -755,6 +758,7 @@ private:
     bool                       m_contentHidden       = false;
     std::function<void (int)>         m_onSelectionChanged;
     std::function<void (int)>         m_onActivateRow;
+    std::function<void (int)>         m_onCtrlActivateRow;
     std::function<void (int, int)>    m_onColumnResized;
     std::function<void (int)>         m_onCheckToggled;
 

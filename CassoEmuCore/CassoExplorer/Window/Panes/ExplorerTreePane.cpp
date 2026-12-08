@@ -140,6 +140,31 @@ void ExplorerTreePane::Configure()
         m_context.listPane.FillList();
     });
 
+    //  Ctrl+click opens a folder or an image in a new tab. A node with no
+    //  location, such as Add a CassoLink connection, is selected instead.
+    m_tree->SetOnCtrlClick ([this] (const std::wstring & id)
+    {
+        int                   row      = m_tree->FindRowById (id);
+        const DxuiTreeNode *  node     = m_tree->GetNodeAt (row);
+        Location              location;
+
+
+
+        if (node == nullptr || node->dimmed)
+        {
+            return;
+        }
+
+        if (TreeModel::StripLinkCopy (id) != TreeModel::kAddLinkId && m_context.browser.TryGetNodeLocation (id, location))
+        {
+            m_context.browser.GetNavigator().OpenInNewTab (location);
+            m_context.listPane.FillList();
+            return;
+        }
+
+        m_tree->SelectRow (row);
+    });
+
     //  Opening or closing a folder changes which folders are on screen. The
     //  states of Casso and of CassoLink at the top of the pane, not its copy
     //  under This PC, are saved in the preferences.
