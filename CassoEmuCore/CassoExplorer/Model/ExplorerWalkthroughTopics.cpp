@@ -140,24 +140,21 @@ static const Step  s_kCassoLinkSteps[] =
       L"copy files and whole disks to or from them." },
 
     { ExplorerArea::None, L"Connecting the Apple",
-      L"Connect a real Apple with a null-modem serial cable, a serial Wi-Fi modem, an Uthernet II on your network, or audio "
-      L"cables to the cassette ports, which are slower. Choose Add a CassoLink connection under CassoLink and pick how the "
-      L"Apple is connected.\n\n"
-      L"An Uthernet II booted from the CassoLink disk is listed automatically, as is a Casso on this PC when its serial port "
-      L"is set to TCP." },
+      L"Connect an Apple with a null-modem serial cable, a serial Wi-Fi modem, an Uthernet II on your network. You can also use "
+      L"audio cables to the cassette port. Choose Add a CassoLink connection under CassoLink and pick how the Apple is connected." },
 
     { ExplorerArea::None, L"Starting CassoLink on the Apple",
-      L"Boot the CassoLink disk on the Apple. With no disk, choose Bootstrap the Apple on the connection's menu. A small loader "
-      L"is automatically entered into the Apple, and then CassoLink starts." },
+      L"Boot the CassoLink disk on the Apple. If you don't have a disk yet, choose Bootstrap the Apple on the connection's menu. "
+      L"A small loader is automatically entered into the Apple, and then CassoLink starts." },
 
     { ExplorerArea::LinkDrives, L"The Apple's drives",
       L"Open a drive to see its disk's catalog, and drag files to and from it. To copy the whole disk to this PC, right-click "
       L"the drive and choose Create image." },
 
     { ExplorerArea::None, L"Full Send",
-      L"To copy a stack of floppies, press F in CassoLink on the Apple, then keep feeding in new disks as it finishes each "
-      L"one. Each disk arrives in the Full Send folder under CassoLink. Casso Explorer boots each one to check the copy and "
-      L"captures its thumbnail." },
+      L"From CassoLink on the Apple, use Full Send to copy a stack of floppies to the PC. Just keep feeding in new disks as it "
+      L"finishes each one. Each disk arrives in the Full Send folder under CassoLink. Casso Explorer boots each one to check the "
+      L"copy and captures its thumbnail." },
 
     { ExplorerArea::None, L"The CassoLink ProDOS virtual drive disk",
       L"Boot the CassoLink ProDOS virtual drive disk on the Apple, and two disk images on this PC appear on the Apple as ProDOS "
@@ -182,8 +179,8 @@ static const Step  s_kFullSendSteps[] =
       L"saved as WOZ images. For one that isn't, right-click its drive, choose Create image, and save it as a WOZ." },
 
     { ExplorerArea::None, L"Where the images go",
-      L"The images are saved in the Full Send folder under CassoLink. To change the folder or the image type, use the Full Send "
-      L"page of View > Options." },
+      L"The images are saved in the Full Send folder under CassoLink. To change the folder or the image type, see "
+      L"View > Options > Full Send." },
 };
 
 
