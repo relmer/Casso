@@ -666,6 +666,55 @@ bool EmulatorShell::AreDrivesOnStrip() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EmulatorShell::TryGetHoverPoint
+//
+//  Hover reveals poll the cursor, which moves over every window on the
+//  screen. A pointer over Casso while another program is active, or over a
+//  window in front of Casso, doesn't count. A popup Casso owns, such as a
+//  menu, counts as Casso.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::TryGetHoverPoint (POINT & outPt) const
+{
+    HRESULT  hr            = S_OK;
+    HWND     foreground    = nullptr;
+    HWND     underPointer  = nullptr;
+    POINT    screenPt      = {};
+    bool     hasCursor     = false;
+    bool     isActive      = false;
+    bool     isUncovered   = false;
+    bool     isConverted   = false;
+
+
+
+    CBR (m_hwnd != nullptr);
+
+    foreground = GetForegroundWindow();
+    isActive   = foreground != nullptr && GetAncestor (foreground, GA_ROOTOWNER) == m_hwnd;
+    CBR (isActive);
+
+    hasCursor = GetCursorPos (&screenPt) != FALSE;
+    CBR (hasCursor);
+
+    underPointer = WindowFromPoint (screenPt);
+    isUncovered  = underPointer != nullptr && GetAncestor (underPointer, GA_ROOTOWNER) == m_hwnd;
+    CBR (isUncovered);
+
+    outPt       = screenPt;
+    isConverted = ScreenToClient (m_hwnd, &outPt) != FALSE;
+    CBR (isConverted);
+
+Error:
+    return SUCCEEDED (hr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LayoutDriveRowForTest
 //
 //  The flat drive band's row, for the band layout tests: lays the row out in

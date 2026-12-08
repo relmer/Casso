@@ -1245,6 +1245,9 @@
     <ClCompile Include="Config\DiskInspectorPrefs.cpp" />
     <ClCompile Include="Ui\ThemeLoader.cpp" />
     <ClCompile Include="Ui\ColorUtil.cpp" />
+    <ClCompile Include="Ui\InkWriter.cpp" />
+    <ClCompile Include="Ui\TextRendererInkPen.cpp" />
+    <ClCompile Include="Ui\BitmapInkPen.cpp" />
     <ClCompile Include="Machines\MachineDefinitions.cpp" />
     <ClCompile Include="Config\DiskSettings.cpp" />
     <ClCompile Include="Core\PerfStats.cpp" />
@@ -2494,6 +2497,10 @@
     <ClInclude Include="Ui\ThemeLoader.h" />
     <ClInclude Include="UiUi\UiCommandTypes.h" />
     <ClInclude Include="Ui\ColorUtil.h" />
+    <ClInclude Include="Ui\IInkPen.h" />
+    <ClInclude Include="Ui\InkWriter.h" />
+    <ClInclude Include="Ui\TextRendererInkPen.h" />
+    <ClInclude Include="Ui\BitmapInkPen.h" />
     <ClInclude Include="Machines\MachineDefinition.h" />
     <ClInclude Include="Machines\MachineDefinitions.h" />
     <ClInclude Include="Machines\MachineDeviceTypes.h" />

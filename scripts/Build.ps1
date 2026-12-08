@@ -320,8 +320,12 @@ foreach ($config in $configsToBuild) {
         #  eight.
         $targetArg = "-t:$msbuildTarget"
 
+        #  A solution builds a project under its bare name. Only Clean,
+        #  Rebuild and Publish take a ":target" suffix, so "Casso:Build"
+        #  fails with MSB4057.
         if ($ProgramsOnly) {
-            $targetArg = '-t:' + (($programProjects | ForEach-Object { '{0}:{1}' -f $_, $msbuildTarget }) -join ';')
+            $suffix    = if ($msbuildTarget -eq 'Build') { '' } else { ":$msbuildTarget" }
+            $targetArg = '-t:' + (($programProjects | ForEach-Object { "$_$suffix" }) -join ';')
         }
 
         $msbuildArgs = @(

@@ -61,10 +61,19 @@ void PreviewShellView::Configure()
 //
 //  PreviewShellView::Layout
 //
+//  A preview filled before the pane had a size, as at startup with the pane
+//  already open, is loaded at the first size the pane is laid out at.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void PreviewShellView::Layout (const RECT & content)
 {
+    if (m_isDeferred)
+    {
+        Update (m_context.browser.GetPreviewer().GetPreview(), content);
+        return;
+    }
+
     if (!m_path.empty())
     {
         m_shellPreview.SetRect (content);
@@ -140,6 +149,8 @@ void PreviewShellView::Update (const PreviewContent & preview, const RECT & cont
 
 
 
+    m_isDeferred = false;
+
     if (!shell)
     {
         if (!m_path.empty())
@@ -154,6 +165,7 @@ void PreviewShellView::Update (const PreviewContent & preview, const RECT & cont
     //  A pane just opening has no size yet, and a thumbnail is made at its size.
     if (content.right <= content.left || content.bottom <= content.top)
     {
+        m_isDeferred = true;
         return;
     }
 

@@ -17,6 +17,15 @@ Entries before versioning was introduced use dates only.
 - Sample disks in Casso Explorer, under the Casso node.
 - Show a warning in the activity log when writing a WOZ file with variable
   nibble timing to disk
+- A cassette icon for tape recordings in Casso Explorer. In the large icon
+  views, the recording's name is handwritten on the label.
+- Ctrl+click a folder in Casso Explorer's tree, or Ctrl+double-click one
+  in its list, to open it in a new tab. New tabs open next to the current
+  tab.
+
+### Changed
+
+- Removed the red drive activity box from the corner in fullscreen.
 
 ### Changed
 
@@ -24,9 +33,26 @@ Entries before versioning was introduced use dates only.
 
 ### Fixed
 
-- Convert flux tracks to nibbles when writing a WOZ file to disk
-- Write the data on half tracks when writing a WOZ file that uses them to
-  disk
+- Writing a WOZ file to disk skipped tracks stored only as flux.
+- Writing a WOZ file to disk skipped half tracks without adjacent whole
+  tracks, as on Bandits.
+- Disk images under Casso Explorer's Casso node had the stock disk icon
+  instead of their thumbnails.
+- The preview pane stayed blank when Casso Explorer reopened with a file
+  selected that used a Windows in-box previewer.
+- Resolved an MSIX updater deadlock causing a 90-second timeout before the
+  update was applied.
+- The Super Serial Card settings left the right side of the Slots tab
+  empty.
+- The theme picker's rows wrapped while previewing Phosphor.
+- Auto-hidden drives slid into view when the mouse passed over Casso while
+  another window was in front.
+- The drive bar didn't fit in 2D themes with more than one kind of drive.
+  Hard disks are now on the left, so the floppies are in the middle.
+- The docked cassette recorder went blank after it was detached and
+  docked again.
+- The zoom in the status bar read 100% at the minimum window size, and it
+  took two presses of Ctrl+0 to set 100% zoom.
 
 ## [1.33.1] - 2026-12-05: The one with the disk format and syntax highlighting that time forgot
 

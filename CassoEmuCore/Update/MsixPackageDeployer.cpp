@@ -26,15 +26,17 @@ namespace AbiDeployment = ABI::Windows::Management::Deployment;
 //  PackageManager.AddPackageAsync with ForceTargetApplicationShutdown, after
 //  registering Casso to restart with `restartArgs`; the registration is
 //  withdrawn again if the deployment fails, so a later crash does not
-//  relaunch Casso with --updated. WhenClosed defers the registration until
-//  Casso is no longer running and registers no restart.
+//  relaunch Casso with --updated. After a wait ended by shutdown the
+//  registration stays, since the deployment goes on. WhenClosed defers the
+//  registration until Casso is no longer running and registers no restart.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT MsixPackageDeployer::DeployBundle (
-    const std::wstring  & bundlePath,
-    DeployTiming          timing,
-    const std::wstring  & restartArgs)
+    const std::wstring        & bundlePath,
+    DeployTiming                timing,
+    const std::wstring        & restartArgs,
+    const std::atomic<bool>   & isStopping)
 {
     HRESULT                                  hr             = S_OK;
     HRESULT                                  hrUnregister   = S_OK;
@@ -82,11 +84,11 @@ HRESULT MsixPackageDeployer::DeployBundle (
         CHR (hr);
     }
 
-    hr = WaitForDeploy (operation.Get());
+    hr = WaitForDeploy (operation.Get(), isStopping);
     CHR (hr);
 
 Error:
-    if (FAILED (hr) && isRegistered)
+    if (FAILED (hr) && hr != E_ABORT && isRegistered)
     {
         hrUnregister = UnregisterApplicationRestart();
         IGNORE_RETURN_VALUE (hrUnregister, S_OK);
@@ -180,40 +182,47 @@ Error:
 //
 //  MsixPackageDeployer::WaitForDeploy
 //
-//  Blocks until the deployment completes, for at most the timeout below.
-//  A successful deployment of Casso's own package usually ends this process
-//  before the wait returns. Otherwise the operation's error, or the
-//  deployment result's extended error, is the result.
+//  Blocks until the deployment completes, for at most the timeout below,
+//  or until `isStopping` is set. Windows sends Casso its shutdown messages
+//  before it registers the new version, and Casso's shutdown joins this
+//  thread, so the wait has to end there, or each blocks the other until
+//  Windows terminates the process. A successful deployment of Casso's own
+//  package usually ends this process before the wait returns. Otherwise
+//  the operation's error, or the deployment result's extended error, is
+//  the result.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT MsixPackageDeployer::WaitForDeploy (DeployOperation * operation)
+HRESULT MsixPackageDeployer::WaitForDeploy (DeployOperation * operation, const std::atomic<bool> & isStopping)
 {
     static constexpr DWORD                    kMsPerMinute    = 60000;
     static constexpr DWORD                    kTimeoutMinutes = 10;
     static constexpr DWORD                    kTimeoutMs      = kTimeoutMinutes * kMsPerMinute;
+    static constexpr DWORD                    kPollMs         = 100;
     HRESULT                                   hr              = S_OK;
     HRESULT                                   hrExtended      = S_OK;
-    Event                                     completed;
+    std::shared_ptr<Event>                    completed       = std::make_shared<Event>();
     ComPtr<CompletedHandler>                  handler;
     ComPtr<AbiFoundation::IAsyncInfo>         asyncInfo;
     ComPtr<AbiDeployment::IDeploymentResult>  result;
     AbiFoundation::AsyncStatus                status          = AbiFoundation::AsyncStatus::Started;
-    DWORD                                     wait            = 0;
+    DWORD                                     wait            = WAIT_TIMEOUT;
+    DWORD                                     waitedMs        = 0;
     bool                                      isValid         = false;
     bool                                      hasHandler      = false;
 
 
 
-    completed.Attach (CreateEventExW (nullptr, nullptr, CREATE_EVENT_MANUAL_RESET, EVENT_ALL_ACCESS));
+    completed->Attach (CreateEventExW (nullptr, nullptr, CREATE_EVENT_MANUAL_RESET, EVENT_ALL_ACCESS));
 
-    isValid = completed.IsValid();
+    isValid = completed->IsValid();
     CWR (isValid);
 
+    //  Shared with the handler, which can run after a wait ended by shutdown.
     handler = Callback<CompletedHandler> (
-        [&completed] (DeployOperation *, AbiFoundation::AsyncStatus) -> HRESULT
+        [completed] (DeployOperation *, AbiFoundation::AsyncStatus) -> HRESULT
         {
-            SetEvent (completed.Get());
+            SetEvent (completed->Get());
             return S_OK;
         });
     hasHandler = handler != nullptr;
@@ -222,7 +231,13 @@ HRESULT MsixPackageDeployer::WaitForDeploy (DeployOperation * operation)
     hr = operation->put_Completed (handler.Get());
     CHR (hr);
 
-    wait = WaitForSingleObject (completed.Get(), kTimeoutMs);
+    while (wait == WAIT_TIMEOUT && waitedMs < kTimeoutMs && !isStopping)
+    {
+        wait      = WaitForSingleObject (completed->Get(), kPollMs);
+        waitedMs += kPollMs;
+    }
+
+    BAIL_OUT_IF (wait != WAIT_OBJECT_0 && isStopping, E_ABORT);
     CBREx (wait == WAIT_OBJECT_0, HRESULT_FROM_WIN32 (ERROR_TIMEOUT));
 
     hr = operation->QueryInterface (IID_PPV_ARGS (&asyncInfo));

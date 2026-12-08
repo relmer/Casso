@@ -11,6 +11,7 @@
 #include "Core/DxuiUnicodeSymbols.h"
 #include "Core/DxuiSystemSettings.h"
 #include "Render/DxuiStroke.h"
+#include "Render/DxuiTextRenderer.h"
 #include "Render/DxuiVectorIcon.h"
 
 
@@ -435,6 +436,8 @@ void DxuiPopupMenu::ShowCore (
     m_hostClient       = hostClient;
     m_anchor           = anchor;
     m_popupPointerSeen = false;
+
+    m_faceGeneration = DxuiTextRenderer::GetTypographyGeneration();
 
     // Popup DPI follows its host window.
     if (m_popupHost != nullptr)
@@ -1195,11 +1198,72 @@ void DxuiPopupMenu::SetHover (int index)
     }
 
     // Re-read: a listener that resized or reskinned the owner can have taken
-    // the popup down, which leaves nothing to render.
-    if (m_activePopup != nullptr)
+    // the popup down, and then there is nothing to render. A theme preview
+    // can also swap the body face. Rows measured in the old face no longer
+    // fit, so the menu is measured and resized again.
+    if (m_activePopup != nullptr && m_faceGeneration != DxuiTextRenderer::GetTypographyGeneration())
+    {
+        RefitToTypography();
+    }
+    else if (m_activePopup != nullptr)
     {
         m_activePopup->MarkDirty();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiPopupMenu::RefitToTypography
+//
+//  Measures the rows again in the current body face and resizes the hosted
+//  popup to fit them. The popup host draws the menu again as it resizes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupMenu::RefitToTypography()
+{
+    HRESULT  hr       = S_OK;
+    HWND     owner    = m_popupHost->GetHwnd();
+    POINT    topLeft  = { m_anchor.left,  m_anchor.top    };
+    POINT    botRight = { m_anchor.right, m_anchor.bottom };
+    UINT     dpi      = m_scaler.GetDpi();
+    int      width    = 0;
+    int      height   = m_boundsDip.bottom - m_boundsDip.top;
+    SIZE     sizeDip  = {};
+
+
+
+    m_faceGeneration = DxuiTextRenderer::GetTypographyGeneration();
+
+    width = (std::max) (m_layout.MeasureWidthPx (*m_text), m_minWidthPx);
+
+    m_boundsDip.right = m_boundsDip.left + width;
+
+    if (m_boundsDip.right > m_hostClient.right)
+    {
+        m_boundsDip.left  = (std::max) (m_hostClient.right - width, m_hostClient.left);
+        m_boundsDip.right = m_boundsDip.left + width;
+    }
+
+    ClientToScreen (owner, &topLeft);
+    ClientToScreen (owner, &botRight);
+
+    sizeDip.cx = MulDiv (width,  DxuiDpiScaler::kBaseDpi, (int) dpi);
+    sizeDip.cy = MulDiv (height, DxuiDpiScaler::kBaseDpi, (int) dpi);
+
+    //  As in AcquirePopup, the card is sized to the dips rounded back to pixels.
+    m_boundsDip.right  = m_boundsDip.left + MulDiv (sizeDip.cx, (int) dpi, DxuiDpiScaler::kBaseDpi);
+    m_boundsDip.bottom = m_boundsDip.top  + MulDiv (sizeDip.cy, (int) dpi, DxuiDpiScaler::kBaseDpi);
+
+    hr = m_activePopup->Update ({ topLeft.x, topLeft.y, botRight.x, botRight.y }, sizeDip);
+    CHRA (hr);
+
+Error:
+    return;
 }
 
 
