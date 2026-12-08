@@ -17,10 +17,15 @@ Entries before versioning was introduced use dates only.
 - Ctrl+click a folder in Casso Explorer's tree, or Ctrl+double-click one
   in its list, to open it in a new tab. New tabs open next to the current
   tab.
+- Go to target on Full Send in Casso Explorer opens the folder assigned to
+  Full Send.
+- Open file location for files in Full Send.
 
 ### Changed
 
 - Removed the red drive activity box from the corner in fullscreen.
+- Open file location is just above Copy as path in Casso Explorer's
+  context menu.
 
 ### Fixed
 
@@ -44,6 +49,9 @@ Entries before versioning was introduced use dates only.
   docked again.
 - The zoom in the status bar read 100% at the minimum window size, and it
   took two presses of Ctrl+0 to set 100% zoom.
+- Double-clicking Full Send in the CassoLink list jumped to the folder
+  under This PC instead of selecting Full Send under CassoLink.
+- Casso Explorer's zoom panel was hidden behind the preview pane.
 
 ## [1.33.1] - 2026-12-05: The one with the disk format and syntax highlighting that time forgot
 
