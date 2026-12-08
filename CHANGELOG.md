@@ -14,6 +14,9 @@ Entries before versioning was introduced use dates only.
   nibble timing to disk
 - A cassette icon for tape recordings in Casso Explorer. In the large icon
   views, the recording's name is handwritten on the label.
+- Ctrl+click a folder in Casso Explorer's tree, or Ctrl+double-click one
+  in its list, to open it in a new tab. New tabs open next to the current
+  tab.
 
 ### Fixed
 
@@ -29,6 +32,14 @@ Entries before versioning was introduced use dates only.
 - The Super Serial Card settings left the right side of the Slots tab
   empty.
 - The theme picker's rows wrapped while previewing Phosphor.
+- Auto-hidden drives slid into view when the mouse passed over Casso while
+  another window was in front.
+- The drive bar didn't fit in 2D themes with more than one kind of drive.
+  Hard disks are now on the left, so the floppies are in the middle.
+- The docked cassette recorder went blank after it was detached and
+  docked again.
+- The zoom in the status bar read 100% at the minimum window size, and it
+  took two presses of Ctrl+0 to set 100% zoom.
 
 ## [1.33.1] - 2026-12-05: The one with the disk format and syntax highlighting that time forgot
 
