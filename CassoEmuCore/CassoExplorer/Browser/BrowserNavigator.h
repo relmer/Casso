@@ -45,9 +45,9 @@ public:
     //  included, and becomes the active tab.
     size_t  InsertTab   (size_t index, BrowserModel::Tab tab);
 
-    //  Opens a location in a new tab and switches to it. The tab menu's other
-    //  commands: a copy of a tab where it is, and closing every tab but one or
-    //  every tab after one. The last tab never closes.
+    //  Opens a location in a new tab after the active one and switches to it.
+    //  The tab menu's other commands: a copy of a tab beside it, and closing
+    //  every tab but one or every tab after one. The last tab never closes.
     size_t  OpenInNewTab     (const Location & location);
     size_t  DuplicateTab     (size_t index);
     bool    CloseOtherTabs   (size_t index);
@@ -92,6 +92,7 @@ private:
     Location  GetLocation         () const                                 { return m_model.HasTabs() ? m_model.GetActiveTab().location : Location(); }
     void      ReloadWithSelection ();
     bool      ParseAddress        (const std::wstring & rooted, Location & outLocation);
+    size_t    OpenTabAfter        (size_t index, const Location & location);
 
     BrowserModel      & m_model;
     IFileSystem       & m_fs;
