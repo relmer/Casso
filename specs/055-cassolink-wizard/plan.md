@@ -41,8 +41,9 @@ bar runs; polling the link is one state read per tick.
 after the split (FR-030, SC-006). No code in an executable project. The
 user's served folder is left alone.
 
-**Scale/Scope**: Four Dxui classes, a Casso Explorer window with eight page
-classes, two model classes, a manager, and changes to the CassoLink
+**Scale/Scope**: Dxui classes for the split, the wizard, and the progress
+bar; a Casso Explorer window and its pages; the model classes; a manager;
+and changes to the CassoLink
 connections, ADTPro server, link, drive, and bootstrap managers.
 
 ## Constitution Check
@@ -99,7 +100,8 @@ CassoEmuCore/CassoExplorer/
 ├── CassoLinkWizard.h/.cpp        # new: the window, its state, its pages
 ├── CassoLinkWizardPages.h/.cpp   # new: the page classes
 ├── Model/LinkWizardChecklist.h/.cpp  # new
-├── Model/LinkWizardRoutes.h/.cpp     # new
+├── Model/LinkWizardRoutes.h/.cpp     # new: routes and page order
+├── ILinkWizardHost.h             # new: the wizard's calls into CassoLink
 ├── Model/CassoExplorerPrefs.h/.cpp   # linkWizard
 ├── Model/CassoLinkConnections.h/.cpp # wizard link, offer, progress
 ├── Window/Managers/CassoLinkWizardManager.h/.cpp  # new: single instance

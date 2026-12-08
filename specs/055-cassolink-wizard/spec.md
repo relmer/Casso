@@ -186,7 +186,8 @@ page lists what is missing and Next is disabled.
   last time.
 - An Apple /// is chosen: its CassoLink disk is made from the user's SOS disk,
   so the checklist adds an item for an SOS disk image, and every route
-  requires it.
+  requires it. The Apple /// has no one-time setup, so its routes are the
+  image routes and ADTPro.
 - A //c is chosen: its serial port is checked and locked, and a Super Serial
   Card is not offered. A IIgs has its two serial ports checked the same way.
 - The checked disks don't fit the model, for example only 3.5" disks for an
@@ -195,7 +196,7 @@ page lists what is missing and Next is disabled.
 - A connection with the same settings exists already: it is reused rather
   than added a second time.
 - The serial port in use is taken by another program: an error message appears
-  when Send or Receive starts.
+  when Send starts or the ADTPro page opens the port.
 - The CassoLink folder has a connection already: the folder lists the
   connections without Get started, and the wizard opens from the CassoLink
   menu instead.
@@ -211,8 +212,9 @@ page lists what is missing and Next is disabled.
   read: "CassoLink lets you connect your PC to your Apple and transfer files or
   whole disks between them. CassoLink can connect to your Apple over a serial
   null-modem cable, an Ethernet cable, a Wi-Fi modem, or an audio cable."
-- **FR-002**: Get started MUST open the wizard. The CassoLink menu MUST have
-  "Get started with CassoLink..." to open it at any time.
+- **FR-002**: Get started MUST open the wizard. The CassoLink folder's
+  context menu MUST have "Get started with CassoLink..." to open it at any
+  time.
 - **FR-003**: Only one wizard MUST be open per Casso Explorer process; opening
   it again MUST bring the open one forward.
 
@@ -246,8 +248,10 @@ page lists what is missing and Next is disabled.
   when it opens.
 - **FR-033**: A connection page MUST follow the checklist, with only the PC
   side's fields for the connection the route uses: the COM port and speed for
-  a serial cable, the address for a Wi-Fi modem, an Uthernet II, or an
-  Uthernet or LANceGS, and the audio devices for an audio cable. Its fields and
+  a serial cable, the address for an Uthernet II or an Uthernet or LANceGS,
+  and the audio devices for an audio cable. For a Wi-Fi modem, which dials
+  the PC, the page has no fields and lists the PC's address and port to
+  dial. Its fields and
   defaults MUST match the connection dialog's, and the COM port list MUST
   contain the PC's ports.
 
@@ -257,12 +261,15 @@ page lists what is missing and Next is disabled.
   (1) save the image to a floppy emulator or storage card; (2) save the image
   and write it with a PC disk writer; (3) receive the CassoLink disk in ADTPro
   over a checked connection; (4) the one-time setup over a serial cable, a
-  Wi-Fi modem, or an audio cable.
+  Wi-Fi modem, or an audio cable. Every route also requires a connection,
+  since every route ends by connecting to CassoLink.
 - **FR-013**: The route page MUST contain the chosen route in a sentence and its
   steps, and a Choose a different way link listing every other route the
   checklist allows.
 - **FR-014**: When no route is allowed, the route page MUST list what is
-  missing, link to the CassoLink help, and disable Next.
+  missing (a connection, an ADTPro disk, a floppy emulator, storage card, or
+  disk writer, a blank disk the model reads, or for an Apple /// its SOS
+  disk), link to the CassoLink help, and disable Next.
 - **FR-015**: The CassoLink disk's size MUST follow from the model and the
   checked disks: 140K for 5.25" floppies, 800K for 3.5" disks, and for a
   floppy emulator or storage card the larger size the model boots. An Apple ///
@@ -276,7 +283,8 @@ page lists what is missing and Next is disabled.
   CassoLink disk image first in the folder ADTPro lists, run a progress bar while
   ADTPro receives it, and enable Next when the whole disk has been sent.
 - **FR-018**: The one-time setup route MUST list the steps for the checked
-  port and slot, with the command to type in a monospace box; Send MUST send
+  port and slot, with the command to type in a monospace box, and for a
+  Wi-Fi modem a first step that dials the PC; Send MUST send
   CassoLink with a progress bar; Next MUST be enabled once the link is up.
 - **FR-019**: After the one-time setup, the route MUST write the CassoLink
   disk over the link to a blank disk in the Apple's drive, with progress.

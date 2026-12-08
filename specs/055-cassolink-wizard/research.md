@@ -202,6 +202,11 @@ and Try again (FR-023).
 The Apple /// has no bootstrap steps, so its routes are the image routes and
 ADTPro.
 
+A Wi-Fi modem connection has no PC fields: it listens on port 6400 and the
+modem dials the PC. The connection page lists the PC's addresses and the
+port, and the setup page adds a dial step (`ATDT <address>:6400`) ahead of
+the bootstrap steps for the port the modem is plugged into.
+
 ## R11. The window and how it opens
 
 **Decision**: `CassoLinkWizard : DxuiWizard` in `CassoEmuCore/CassoExplorer/`
@@ -222,4 +227,12 @@ models' built-in hardware, the route order, what is missing, the disk size and
 kind, the step labels, the connection settings and bootstrap choices). The
 pages only display these and call the managers.
 
-**Rationale**: Constitution VI; the routes are the part most worth asserting.
+The page order for a route is `LinkWizardRoutes::GetPageSequence`. The
+wizard reaches CassoLink only through `ILinkWizardHost` (start and stop the
+wizard link, bootstrap, offer and withdraw the disk, write the disk, save the
+image, read the link state and progress, find or add the connection, start
+the tour). `CassoLinkWizardManager` implements it over the managers, and the
+tests implement it with a fake.
+
+**Rationale**: Constitution VI; the routes are the part most worth asserting,
+and the interface lets the page flow run in a test without CassoLink.

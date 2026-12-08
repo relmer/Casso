@@ -55,6 +55,7 @@ enum class LinkWizardMissing { Connection, AdtProDisk, ImageDevice, SosDisk, Dis
 | `GetDiskSize (const LinkWizardChecklist &, LinkWizardRoute)` | `LinkDiskChoices::Size` per FR-015 |
 | `GetDiskKind (const LinkWizardChecklist &)` | `AppleIIBoot` or `Apple3Boot` |
 | `GetSteps (LinkWizardRoute)` | the step list labels for that route |
+| `GetPageSequence (const LinkWizardChecklist &, LinkWizardRoute)` | the pages after the route page, in order |
 | `MakeSettings (const LinkWizardChecklist &, const ConnectionFields &)` | the `CassoLinkSettings` for the medium |
 | `MakeAdtProSettings (...)` | the Udp settings for an Ethernet ADTPro step |
 | `MakeBootstrapChoices (const LinkWizardChecklist &)` | `LinkBootstrapChoices` per research R10 |
