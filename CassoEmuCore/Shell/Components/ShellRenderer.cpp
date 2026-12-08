@@ -890,6 +890,7 @@ bool ShellRenderer::TryPresentUiFrame()
         RECT          area       = m_shell.m_chrome->m_driveStripAreaPx;
         bool          deskSlide  = m_shell.IsDeskSlideActive();
         RECT          engageRect = deskSlide ? m_shell.m_chrome->m_deskSlideCoverPx : m_shell.m_scene->m_stripRectPx;
+        bool          isHovering = false;
         int64_t       stripNowMs = (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
                                        std::chrono::steady_clock::now().time_since_epoch()).count();
 
@@ -902,7 +903,9 @@ bool ShellRenderer::TryPresentUiFrame()
         // (the screen's bottom in fullscreen, the bottom of the center band
         // in a window), or the bottom half of the free space under the
         // monitor when that is more than two inches.
-        if (GetCursorPos (&cursor) && ScreenToClient (m_shell.m_hwnd, &cursor) && PtInRect (&client, cursor))
+        isHovering = m_shell.TryGetHoverPoint (cursor) && PtInRect (&client, cursor);
+
+        if (isHovering)
         {
             LONG  edgeTop = m_shell.m_chrome->m_deskSlideRevealTopPx;
 
@@ -977,7 +980,7 @@ bool ShellRenderer::TryPresentUiFrame()
             }
 
             // The dock magnifies under the pointer once it is up.
-            if (m_shell.m_chrome->UpdateDockHover (cursor, PtInRect (&client, cursor) && PtInRect (&engageRect, cursor), stripNowMs))
+            if (m_shell.m_chrome->UpdateDockHover (cursor, isHovering && PtInRect (&engageRect, cursor), stripNowMs))
             {
                 m_d3dRenderer.MarkRedrawNeeded();
             }
@@ -1961,7 +1964,7 @@ void ShellRenderer::PlaceFullscreenStatusBar (bool isStripRunning)
     {
         progress = m_shell.m_scene->m_stripState.SlideProgress (nowMs);
     }
-    else if (GetCursorPos (&cursor) && ScreenToClient (m_shell.m_hwnd, &cursor))
+    else if (m_shell.TryGetHoverPoint (cursor))
     {
         progress = (cursor.y >= client.bottom - edgePx || status.IsHolding (cursor)) ? 1.0f : 0.0f;
     }

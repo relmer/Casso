@@ -754,6 +754,10 @@ private:
     // anywhere but the desk with the monitor.
     bool    AreDrivesOnStrip     () const;
 
+    // The pointer in client pixels, when Casso is the active app and the
+    // pointer is over this window rather than one covering it.
+    bool    TryGetHoverPoint     (POINT & outPt) const;
+
     // A file dropped on a drive or the recorder.
     void          OnFileDropped     (int tag, const std::wstring & path);
     std::wstring  GetDropDriveLabel (int tag);
