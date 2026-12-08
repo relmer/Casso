@@ -518,6 +518,9 @@ that the image is byte-identical afterward.
   with its interleaved 512-byte sectors, the B-Sider tape backup and GS/OS
   drivers are out of scope, as is a standalone floppy diagnostic. Over a link, those drives work as ProDOS block
   devices today.
+- **Apple ///**: A Sider in an Apple /// is out of scope. The Multi-OS ROM
+  and SiderWare are Apple II software, and the Apple /// has no Sider driver.
+  The Apple /// slot list doesn't offer the card (owner, 2026-12-08).
 - **Clean room**: The emulation is written from the ROM's behavior, the
   SiderWare disks, the published Xebec S1410 command set and the manuals.
   MAME's source is consulted for facts about the hardware and none of its
