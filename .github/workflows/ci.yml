@@ -684,6 +684,9 @@ jobs:
           } else {
             $body = "Automated release of commit $env:GITHUB_SHA. See CHANGELOG.md for details."
           }
+          # Which file to download and what to run, ahead of the changes.
+          $guide = (Get-Content Installer/ReleaseDownloads.md -Raw).Replace('{VERSION}', $version)
+          $body  = $guide.TrimEnd() + "`n`n" + $body
           $bodyFile = Join-Path $env:RUNNER_TEMP 'release-body.md'
           Set-Content -Path $bodyFile -Value $body -Encoding utf8
           gh release create $tag (Get-Item artifacts/*).FullName `
