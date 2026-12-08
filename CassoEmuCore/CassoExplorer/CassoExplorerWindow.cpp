@@ -322,6 +322,8 @@ HRESULT CassoExplorerWindow::Open (HINSTANCE instance, const std::wstring & titl
 
     m_opened = true;
 
+    m_parts->walkthroughs.OnWindowShown();
+
 Error:
     return hr;
 }
@@ -487,6 +489,8 @@ void CassoExplorerWindow::Paint (IDxuiPainter & painter, IDxuiTextRenderer & tex
     m_parts->preview.PaintBackground (painter, theme);
 
     DxuiWindow::Paint (painter, text, theme);
+
+    m_parts->walkthroughs.Paint (painter, text, theme);
 }
 
 
@@ -627,6 +631,7 @@ void CassoExplorerWindow::OnWindowClose()
         m_parts->tabManager.CancelTabDrag();
     }
 
+    m_parts->walkthroughs.OnWindowClosing();
     RecordSession();
 
     if (m_context.host != nullptr)
@@ -1084,6 +1089,47 @@ DxuiMessageResult CassoExplorerWindow::OnActivateApp (bool active)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoExplorerWindow::OnSetFocus
+//
+//  A walkthrough queued while the window was behind another or minimized
+//  opens once it is in front.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult CassoExplorerWindow::OnSetFocus()
+{
+    m_parts->walkthroughs.OpenQueued();
+
+    return DxuiMessageResult::NotHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerWindow::IsInFront
+//
+//  The foreground window, not minimized and not disabled by a modal dialog.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoExplorerWindow::IsInFront() const
+{
+    HWND  hwnd = GetHwnd();
+
+
+
+    return hwnd != nullptr && IsWindowEnabled (hwnd) && !IsIconic (hwnd) && GetForegroundWindow() == hwnd;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoExplorerWindow::GetNowMs
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1144,7 +1190,8 @@ DxuiMessageResult CassoExplorerWindow::OnTimer (UINT_PTR timerId)
     barsMoved = ((int) m_parts->preview.TickScrollbars (GetNowMs())
                | (int) m_parts->listPane.Tick (GetNowMs())
                | (int) m_parts->treePane.TickScrollbars (GetNowMs())
-               | (int) m_parts->statusBar.Tick (GetNowMs())) != 0;
+               | (int) m_parts->statusBar.Tick (GetNowMs())
+               | (int) m_parts->walkthroughs.Tick (GetNowMs())) != 0;
 
     //  Tabs slide apart for a dragged tab and back together after it.
     barsMoved = barsMoved || m_parts->tabManager.IsSliding();
@@ -1299,7 +1346,7 @@ bool CassoExplorerWindow::IsTickWanted() const
         || m_parts->toolbars.WantsTick() || m_parts->preview.GetToolbar().WantsTick()
         || GetPopupHost()->GetContextMenu().IsVisible() || GetPopupHost()->GetContextMenu().WantsTick()
         || m_parts->input.HasCaretFocus() || m_parts->statusBar.IsZoomShown() || m_parts->preview.GetText().IsPinging()
-        || m_parts->preview.GetPicture().IsAnimating();
+        || m_parts->preview.GetPicture().IsAnimating() || m_parts->walkthroughs.WantsTick();
 }
 
 
@@ -1344,6 +1391,11 @@ CassoLinkManager & CassoExplorerWindow::GetCassoLinkManager()
 
 LPCWSTR CassoExplorerWindow::GetCursorForPoint (POINT clientPx) const
 {
+    if (m_parts->walkthroughs.IsOpen())
+    {
+        return IDC_ARROW;
+    }
+
     return m_parts->input.GetCursorForPoint (clientPx);
 }
 
@@ -1449,6 +1501,11 @@ bool CassoExplorerWindow::OnMouse (const DxuiMouseEvent & ev)
         return true;
     }
 
+    if (m_parts->walkthroughs.HandleMouse (ev))
+    {
+        return true;
+    }
+
     return m_parts->input.HandleMouse (ev);
 }
 
@@ -1464,5 +1521,10 @@ bool CassoExplorerWindow::OnMouse (const DxuiMouseEvent & ev)
 
 bool CassoExplorerWindow::OnKey (const DxuiKeyEvent & ev)
 {
+    if (m_parts->walkthroughs.HandleKey (ev))
+    {
+        return true;
+    }
+
     return m_parts->input.HandleKey (ev);
 }

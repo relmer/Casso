@@ -283,13 +283,13 @@ void BrowserNavigator::RestoreTabs (const std::vector<Location> & locations)
 
 
 
-    //  Nothing saved -- a first run -- opens one tab at Home, as Explorer
-    //  opens one, rather than leaving the strip empty.
+    //  Nothing saved -- a first run -- opens one tab at the Casso node rather
+    //  than leaving the strip empty.
     if (locations.empty())
     {
         if (m_model.GetTabCount() == 0)
         {
-            m_model.OpenTab (Location());
+            m_model.OpenTab (Location::MakeRoot (TreeModel::kCassoRootId));
             switched = SwitchTab (0);
             IGNORE_RETURN_VALUE (switched, true);
         }
@@ -312,7 +312,7 @@ void BrowserNavigator::RestoreTabs (const std::vector<Location> & locations)
 
     if (m_model.GetTabCount() == 0)
     {
-        m_model.OpenTab (Location());
+        m_model.OpenTab (Location::MakeRoot (TreeModel::kCassoRootId));
     }
 
     switched = SwitchTab (0);
@@ -370,7 +370,7 @@ void BrowserNavigator::RestoreTabs (std::vector<BrowserModel::Tab> tabs, size_t 
 
     if (m_model.GetTabCount() == 0)
     {
-        m_model.OpenTab (Location());
+        m_model.OpenTab (Location::MakeRoot (TreeModel::kCassoRootId));
     }
 
     switched = SwitchTab (showing);

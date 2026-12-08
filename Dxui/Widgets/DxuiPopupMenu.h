@@ -280,6 +280,14 @@ public:
     //  outright. The row index is the item index, separators included.
     int   HitTestRow     (int x, int y) const   { return HitTestIndex (x, y); }
 
+    //  A row's bounds in the menu's coordinates, scroll included.
+    RECT  GetRowRect     (int index) const
+    {
+        int  top = m_boundsDip.top + m_layout.GetRowTopPx (index) - m_layout.GetScrollPx();
+
+        return RECT { m_boundsDip.left, top, m_boundsDip.right, top + m_layout.GetRowHeightPx (index) };
+    }
+
     //  Which of an icon row's buttons is under a point, or -1.
     int  HitTestIconButton (int x, int y) const
     {

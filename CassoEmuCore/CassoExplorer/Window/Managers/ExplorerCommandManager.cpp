@@ -4,6 +4,7 @@
 #include "CassoExplorer/Window/Managers/ExplorerDragDrop.h"
 #include "CassoExplorer/Window/Managers/ExplorerImageTools.h"
 #include "CassoExplorer/Window/Managers/ExplorerVerbs.h"
+#include "CassoExplorer/Window/Managers/ExplorerWalkthroughs.h"
 #include "CassoExplorer/CassoExplorerCopyOptionsDialog.h"
 #include "CassoExplorer/Picker/PickerRequest.h"
 #include "CassoExplorer/Window/Managers/ExplorerCollectionTools.h"
@@ -344,6 +345,12 @@ void ExplorerCommandManager::Dispatch (int id)
     {
         IGNORE_RETURN_VALUE (routed, true);
         m_context.window.Invalidate();
+        return;
+    }
+
+    if (id >= CassoExplorerCommands::kWalkthroughFirst && id < CassoExplorerCommands::kWalkthroughFirst + static_cast<int> (ExplorerTopic::Count))
+    {
+        m_context.walkthroughs.Start (static_cast<ExplorerTopic> (id - CassoExplorerCommands::kWalkthroughFirst));
         return;
     }
 
@@ -808,6 +815,7 @@ void ExplorerCommandManager::ShowOptions()
     choices.enterExpands = m_context.prefs.enterExpandsPreview;
     choices.autoThumbnails = m_context.prefs.autoThumbnails;
     choices.folderThumbnails = m_context.prefs.folderThumbnails;
+    choices.autoWalkthroughs = m_context.prefs.autoWalkthroughs;
     choices.fullSendFolder    = m_context.prefs.fullSendFolder.empty() ? FullSendWindowManager::GetDefaultFullSendFolder() : m_context.prefs.fullSendFolder;
     choices.fullSendExtension = m_context.prefs.fullSendExtension;
     choices.bootSoundPlace    = m_context.prefs.bootSoundPlace;
@@ -881,6 +889,7 @@ void ExplorerCommandManager::ShowOptions()
     m_context.prefs.autoThumbnails      = choices.autoThumbnails;
     m_context.prefs.folderThumbnails    = choices.folderThumbnails;
     m_context.prefs.rawCopyMenu         = choices.rawCopyMenu;
+    m_context.prefs.autoWalkthroughs    = choices.autoWalkthroughs;
     m_context.prefs.fullSendFolder    = choices.fullSendFolder == FullSendWindowManager::GetDefaultFullSendFolder() ? std::wstring() : choices.fullSendFolder;
     m_context.prefs.fullSendExtension = choices.fullSendExtension;
     m_context.prefs.bootSoundPlace    = choices.bootSoundPlace;
@@ -894,6 +903,11 @@ void ExplorerCommandManager::ShowOptions()
     if (sweepChanged && m_context.app.folderThumbnails != nullptr)
     {
         m_context.app.folderThumbnails->ApplySetting();
+    }
+
+    if (choices.resetWalkthroughs)
+    {
+        m_context.walkthroughs.ResetTopics();
     }
 
 

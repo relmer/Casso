@@ -748,6 +748,7 @@
     <ClCompile Include="CassoExplorer\CassoExplorerSessionTests.cpp" />
     <ClCompile Include="CassoExplorer\KnownFolderStoreTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerPrefsTests.cpp" />
+    <ClCompile Include="CassoExplorer\ExplorerWalkthroughsTests.cpp" />
     <ClCompile Include="CassoExplorer\NewFileMarksTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerLinkDialogTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkConnectionsTests.cpp" />
@@ -847,6 +848,7 @@
     <ClCompile Include="EmuTests\GameBootTests.cpp" />
     <ClCompile Include="EmuTests\DiskWritePathTests.cpp" />
     <ClCompile Include="EmuTests\FiveAndThreeGuestReadTests.cpp" />
+    <ClCompile Include="EmuTests\InspectorWalkthroughDrawTests.cpp" />
     <ClCompile Include="EmuTests\InspectorWalkthroughTests.cpp" />
     <ClCompile Include="EmuTests\WriteProtectChangeTests.cpp" />
     <ClCompile Include="EmuTests\Pr3AuxClearTest.cpp" />
@@ -1112,6 +1114,7 @@
     <ClCompile Include="Dxui\DxuiZoomPopupTests.cpp" />
     <ClCompile Include="Dxui\DxuiStackLayoutTests.cpp" />
     <ClCompile Include="Dxui\DxuiViewportTests.cpp" />
+    <ClCompile Include="Dxui\DxuiWalkthroughTests.cpp" />
     <ClCompile Include="Dxui\DxuiWidgetIDxuiControlTests.cpp" />
     <ClCompile Include="Dxui\MockDxuiPainter.cpp" />
     <ClCompile Include="Dxui\MockDxuiTextRenderer.cpp" />

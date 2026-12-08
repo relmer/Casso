@@ -1,5 +1,6 @@
 #include "Pch.h"
 #include "CassoExplorer/CassoExplorerCommands.h"
+#include "CassoExplorer/Model/ExplorerWalkthroughTopics.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -33,6 +34,42 @@ public:
         Assert::IsTrue (items[2].submenu[1].kind == DxuiPopupMenuItem::Kind::Separator);
         Assert::AreEqual ((int) CassoExplorerCommands::kTogglePreview, items[2].submenu[2].command->id);
         Assert::AreEqual (std::wstring (L"Alt+P"), items[2].submenu[2].command->accelerator);
+    }
+
+
+    //  Help starts with Walkthroughs: the general walkthrough, a separator,
+    //  and every other topic. Each row dispatches its topic's id, and none is
+    //  allowed in a picker.
+    TEST_METHOD (Help_HasAWalkthroughsSubmenuOfEveryTopic)
+    {
+        std::vector<int>                                   dispatched;
+        CassoExplorerCommands                              commands ({ [&dispatched] (int id) { dispatched.push_back (id); }, {}, {} });
+        std::vector<DxuiMenuBarItem>                       items    = commands.BuildMenuItems();
+        const DxuiPopupMenuItem                          & help     = items[4].submenu[0];
+        std::span<const ExplorerWalkthroughTopics::Topic>  topics   = ExplorerWalkthroughTopics::GetTopics();
+
+
+
+        Assert::IsTrue   (help.kind == DxuiPopupMenuItem::Kind::Submenu);
+        Assert::AreEqual ((int) CassoExplorerCommands::kWalkthroughs, help.command->id);
+        Assert::IsTrue   (items[4].submenu[1].kind == DxuiPopupMenuItem::Kind::Separator);
+        Assert::AreEqual (topics.size() + 1, help.children.size());
+        Assert::IsTrue   (help.children[1].kind == DxuiPopupMenuItem::Kind::Separator);
+
+        for (size_t i = 0; i < topics.size(); i++)
+        {
+            const DxuiPopupMenuItem  & row = help.children[(i == 0) ? 0 : i + 1];
+
+            Assert::AreEqual ((int) CassoExplorerCommands::kWalkthroughFirst + (int) topics[i].id, row.command->id);
+            Assert::AreEqual (std::wstring (topics[i].menuLabel), row.command->label);
+            Assert::IsFalse  (CassoExplorerCommands::IsAllowedInPicker (row.command->id, false));
+
+            row.command->dispatch();
+        }
+
+        Assert::AreEqual (topics.size(), dispatched.size());
+        Assert::AreEqual ((int) CassoExplorerCommands::kWalkthroughFirst + (int) ExplorerTopic::StorageCards, dispatched.back());
+        Assert::IsFalse  (CassoExplorerCommands::IsAllowedInPicker (CassoExplorerCommands::kWalkthroughs, false));
     }
 
 

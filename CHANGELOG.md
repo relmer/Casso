@@ -10,6 +10,11 @@ Entries before versioning was introduced use dates only.
 
 ### Added
 
+- Walkthroughs in Casso Explorer: a welcome card and a tour of the window on
+  first launch, and a short one for each feature the first time it's used.
+  On cards about a menu or a disk, a pointer makes the clicks. See more >
+  Walkthroughs opens any of them, and Options can turn the automatic ones off.
+- Sample disks in Casso Explorer, under the Casso node.
 - Show a warning in the activity log when writing a WOZ file with variable
   nibble timing to disk
 - A cassette icon for tape recordings in Casso Explorer. In the large icon
@@ -21,6 +26,10 @@ Entries before versioning was introduced use dates only.
 ### Changed
 
 - Removed the red drive activity box from the corner in fullscreen.
+
+### Changed
+
+- Casso Explorer's first window opens on the Casso folder.
 
 ### Fixed
 

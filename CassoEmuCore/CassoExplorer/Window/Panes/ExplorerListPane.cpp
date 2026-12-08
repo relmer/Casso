@@ -8,6 +8,7 @@
 
 #include "CassoExplorer/Picker/StartupDiskPicker.h"
 #include "CassoExplorer/Window/Panes/ExplorerListPane.h"
+#include "CassoExplorer/Window/Managers/ExplorerWalkthroughs.h"
 #include "CassoExplorer/CassoExplorerNamedControl.h"
 #include "CassoExplorer/CassoExplorerWindow.h"
 #include "CassoExplorer/CassoExplorerShell.h"
@@ -1312,6 +1313,7 @@ void ExplorerListPane::FillList()
     {
         m_listLocation = m_context.browser.GetLocation();
         m_context.addressBar.HandleLocationChanged (m_listLocation);
+        m_context.walkthroughs.HandleLocationChanged();
         m_context.toolbars.SetCommandBarDropDowns();
 
         m_list->SetTopRow (m_context.browser.GetTabTopRow());
@@ -1883,6 +1885,8 @@ void ExplorerListPane::SelectArrivals()
     const std::vector<CatalogRow> &  rows     = m_context.browser.GetRows();
     const Location &                 location = m_context.browser.GetLocation();
     std::vector<int>                 found;
+    bool                             listed   = (location.kind == Location::Kind::HostFolder && ExplorerFolderSync::IsSameFolder (location.path, m_arrivalFolder))
+                                             || (location.kind == Location::Kind::DiskImage && _wcsicmp (location.path.c_str(), m_arrivalFolder.c_str()) == 0);
 
 
 
@@ -1891,7 +1895,7 @@ void ExplorerListPane::SelectArrivals()
         return;
     }
 
-    if (GetTickCount64() > m_arrivalUntilMs || location.kind != Location::Kind::HostFolder || !ExplorerFolderSync::IsSameFolder (location.path, m_arrivalFolder))
+    if (GetTickCount64() > m_arrivalUntilMs || !listed)
     {
         m_arrivalNames.clear();
         return;

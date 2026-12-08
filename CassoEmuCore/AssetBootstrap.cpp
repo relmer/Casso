@@ -1560,6 +1560,61 @@ bool AssetBootstrap::IsForeignCheckoutDisk (const fs::path & p)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetDemosDirectory
+//
+//  The Apple2/Demos folder: beside the exe in a release, or up the walk from
+//  a repo build. Empty when neither layout has one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const std::optional<fs::path> & AssetBootstrap::GetDemosDirectory()
+{
+    // Locate Apple2/Demos ONCE per process. Its location is purely a function
+    // of the exe path and what sits around it -- neither changes while we run
+    // -- so a miss can't change at runtime either and we record the absence
+    // rather than re-walking. `std::nullopt` means "no demos dir"; a value is
+    // the resolved directory.
+    static const std::optional<fs::path>  s_demosDir = [] () -> std::optional<fs::path>
+    {
+        fs::path     cursor = PathResolver::GetExecutableDirectory();
+        error_code   ecDir;
+
+        // A release zip puts Apple2/Demos beside the exe, which is the first
+        // candidate tried. A repo build runs from
+        // <repo>/<platform>/<config>/Casso.exe, so keep walking up a few
+        // levels (and also try the working directory).
+        for (int i = 0; i < 4 && !cursor.empty(); ++i)
+        {
+            fs::path  candidate = cursor / L"Apple2" / L"Demos";
+
+            if (fs::is_directory (candidate, ecDir))
+            {
+                return candidate;
+            }
+
+            cursor = cursor.parent_path();
+        }
+
+        fs::path  cwdCandidate = PathResolver::GetWorkingDirectory() / L"Apple2" / L"Demos";
+        if (fs::is_directory (cwdCandidate, ecDir))
+        {
+            return cwdCandidate;
+        }
+
+        return std::nullopt;
+    } ();
+
+
+
+    return s_demosDir;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  AppendBundledDemoDisks
 //
 //  Offers the Apple2/Demos images in the disk picker, so a build always has
@@ -1592,45 +1647,11 @@ bool AssetBootstrap::IsForeignCheckoutDisk (const fs::path & p)
 
 void AssetBootstrap::AppendBundledDemoDisks (std::vector<DiskMru::Entry> & mountable, MediaFilter isWanted)
 {
-    std::vector<fs::path>  demos;
-    error_code             ec;
+    const std::optional<fs::path> &  demosDir = GetDemosDirectory();
+    std::vector<fs::path>            demos;
+    error_code                       ec;
 
 
-
-    // Locate Apple2/Demos ONCE per process. Its location is purely a function
-    // of the exe path and what sits around it -- neither changes while we run
-    // -- so a miss can't change at runtime either and we record the absence
-    // rather than re-walking. `std::nullopt` means "no demos dir"; a value is
-    // the resolved directory.
-    static const std::optional<fs::path>  demosDir = [] () -> std::optional<fs::path>
-    {
-        fs::path     cursor = PathResolver::GetExecutableDirectory();
-        error_code   ecDir;
-
-        // A release zip puts Apple2/Demos beside the exe, which is the first
-        // candidate tried. A repo build runs from
-        // <repo>/<platform>/<config>/Casso.exe, so keep walking up a few
-        // levels (and also try the working directory).
-        for (int i = 0; i < 4 && !cursor.empty(); ++i)
-        {
-            fs::path  candidate = cursor / L"Apple2" / L"Demos";
-
-            if (fs::is_directory (candidate, ecDir))
-            {
-                return candidate;
-            }
-
-            cursor = cursor.parent_path();
-        }
-
-        fs::path  cwdCandidate = PathResolver::GetWorkingDirectory() / L"Apple2" / L"Demos";
-        if (fs::is_directory (cwdCandidate, ecDir))
-        {
-            return cwdCandidate;
-        }
-
-        return std::nullopt;
-    } ();
 
     // Neither layout has one -- nothing to offer, and that will never change.
     if (!demosDir.has_value())

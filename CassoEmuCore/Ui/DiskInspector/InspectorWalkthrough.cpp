@@ -1,20 +1,10 @@
 #include "Pch.h"
 
 #include "Ui/DiskInspector/InspectorWalkthrough.h"
-#include "Ui/DiskInspector/DiskInspectorPalette.h"
 
 
 
 
-
-static constexpr float     s_kPadDip       = 16.0f;
-static constexpr float     s_kGapDip       = 12.0f;
-static constexpr float     s_kTitleDip     = 16.0f;
-static constexpr float     s_kBodyDip      = 13.0f;
-static constexpr float     s_kButtonWDip   = 84.0f;
-static constexpr float     s_kButtonHDip   = 28.0f;
-static constexpr float     s_kOutlineDip   = 2.0f;
-static constexpr uint32_t  s_kDimArgb      = 0xA0000000u;
 
 static const InspectorWalkthrough::Step  s_kSteps[] =
 {
@@ -105,257 +95,22 @@ std::span<const InspectorWalkthrough::Step> InspectorWalkthrough::GetSteps()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  InspectorWalkthrough::Open
+//  InspectorWalkthrough::BuildSteps
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void InspectorWalkthrough::Open()
+std::vector<DxuiWalkthroughStep> InspectorWalkthrough::BuildSteps (bool hasDrives)
 {
-    m_isOpen = true;
-    m_step   = 0;
-}
+    std::vector<DxuiWalkthroughStep>  steps;
 
 
 
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  InspectorWalkthrough::Back
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void InspectorWalkthrough::Back()
-{
-    m_step = std::max (m_step - 1, 0);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  InspectorWalkthrough::Next
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void InspectorWalkthrough::Next()
-{
-    m_isOpen = m_step + 1 < static_cast<int> (std::size (s_kSteps));
-    m_step   = m_isOpen ? m_step + 1 : 0;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  InspectorWalkthrough::GetArea
-//
-////////////////////////////////////////////////////////////////////////////////
-
-WalkthroughArea InspectorWalkthrough::GetArea() const
-{
-    return s_kSteps[std::clamp (m_step, 0, static_cast<int> (std::size (s_kSteps)) - 1)].area;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  InspectorWalkthrough::Paint
-//
-//  The window dimmed in four bands around the area, an outline around it,
-//  then the card: the title, the step count and the text. Close, Back and
-//  Next go along the bottom, in the rectangles from GetButtonRect.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void InspectorWalkthrough::Paint (IDxuiTextRenderer & text, const IDxuiTheme & theme, const DxuiDpiScaler & scaler, const RECT & windowPx, const RECT & areaPx)
-{
-    const Step &  step    = s_kSteps[std::clamp (m_step, 0, static_cast<int> (std::size (s_kSteps)) - 1)];
-    LPCWSTR       body    = (!m_hasDrives && step.fileBody != nullptr) ? step.fileBody : step.body;
-    bool          hasArea = !IsRectEmpty (&areaPx);
-    RECT          hole    = hasArea ? areaPx : RECT { windowPx.left, windowPx.top, windowPx.left, windowPx.top };
-    float         pad     = scaler.ToPxf (s_kPadDip);
-    float         width   = scaler.ToPxf (kCardWidthDip);
-    float         buttonW = scaler.ToPxf (s_kButtonWDip);
-    float         buttonH = scaler.ToPxf (s_kButtonHDip);
-    float         titleH  = scaler.ToPxf (s_kTitleDip) * 1.6f;
-    float         bodyW   = 0.0f;
-    float         bodyH   = 0.0f;
-    float         line    = scaler.ToPxf (s_kOutlineDip);
-    std::wstring  count   = std::format (L"{} of {}", m_step + 1, std::size (s_kSteps));
-    RECT          card    = {};
-    float         x       = 0.0f;
-    float         y       = 0.0f;
-
-
-
-    text.MeasureStringWrapped (body, scaler.ToPxf (s_kBodyDip), DxuiTheme::kBodyFace, width - 2 * pad, bodyW, bodyH);
-
-    if (hasArea)
+    for (const Step & step : s_kSteps)
     {
-        text.FillRect (static_cast<float> (windowPx.left), static_cast<float> (windowPx.top), static_cast<float> (windowPx.right - windowPx.left),
-                       static_cast<float> (hole.top - windowPx.top), s_kDimArgb);
-        text.FillRect (static_cast<float> (windowPx.left), static_cast<float> (hole.bottom), static_cast<float> (windowPx.right - windowPx.left),
-                       static_cast<float> (windowPx.bottom - hole.bottom), s_kDimArgb);
-        text.FillRect (static_cast<float> (windowPx.left), static_cast<float> (hole.top), static_cast<float> (hole.left - windowPx.left),
-                       static_cast<float> (hole.bottom - hole.top), s_kDimArgb);
-        text.FillRect (static_cast<float> (hole.right), static_cast<float> (hole.top), static_cast<float> (windowPx.right - hole.right),
-                       static_cast<float> (hole.bottom - hole.top), s_kDimArgb);
-
-        for (float edge : { static_cast<float> (hole.top), static_cast<float> (hole.bottom) - line })
-        {
-            text.FillRect (static_cast<float> (hole.left), edge, static_cast<float> (hole.right - hole.left), line, theme.Accent());
-        }
-
-        for (float edge : { static_cast<float> (hole.left), static_cast<float> (hole.right) - line })
-        {
-            text.FillRect (edge, static_cast<float> (hole.top), line, static_cast<float> (hole.bottom - hole.top), theme.Accent());
-        }
-    }
-    else
-    {
-        text.FillRect (static_cast<float> (windowPx.left), static_cast<float> (windowPx.top), static_cast<float> (windowPx.right - windowPx.left),
-                       static_cast<float> (windowPx.bottom - windowPx.top), s_kDimArgb);
+        steps.push_back ({ (step.area == WalkthroughArea::None) ? DxuiWalkthroughStep::kNoArea : static_cast<int> (step.area),
+                           step.title,
+                           (!hasDrives && step.fileBody != nullptr) ? step.fileBody : step.body });
     }
 
-    card = PlaceCard (windowPx, hasArea ? areaPx : RECT {}, static_cast<int> (width), static_cast<int> (pad * 3 + titleH + bodyH + buttonH), static_cast<int> (scaler.ToPxf (s_kGapDip)));
-
-    text.FillRect (static_cast<float> (card.left), static_cast<float> (card.top), static_cast<float> (card.right - card.left), static_cast<float> (card.bottom - card.top),
-                   theme.BackgroundElevated());
-
-    for (float edge : { static_cast<float> (card.top), static_cast<float> (card.bottom) - 1.0f })
-    {
-        text.FillRect (static_cast<float> (card.left), edge, static_cast<float> (card.right - card.left), 1.0f, theme.Border());
-    }
-
-    for (float edge : { static_cast<float> (card.left), static_cast<float> (card.right) - 1.0f })
-    {
-        text.FillRect (edge, static_cast<float> (card.top), 1.0f, static_cast<float> (card.bottom - card.top), theme.Border());
-    }
-
-    x = card.left + pad;
-    y = card.top + pad;
-
-    text.DrawString (step.title, x, y, width - 2 * pad, titleH, theme.HeadingForeground(), scaler.ToPxf (s_kTitleDip), DxuiTheme::kBodyFace,
-                     DxuiTextHAlign::Left, DxuiTextVAlign::Top, DxuiFontWeight::SemiBold, false);
-    text.DrawString (count.c_str(), x, y, width - 2 * pad, titleH, theme.ForegroundMuted(), scaler.ToPxf (s_kBodyDip), DxuiTheme::kBodyFace,
-                     DxuiTextHAlign::Right, DxuiTextVAlign::Top, DxuiFontWeight::Normal, false);
-    text.DrawString (body, x, y + titleH, width - 2 * pad, bodyH + pad, theme.Foreground(), scaler.ToPxf (s_kBodyDip), DxuiTheme::kBodyFace,
-                     DxuiTextHAlign::Left, DxuiTextVAlign::Top, DxuiFontWeight::Normal, true);
-
-    y         = card.bottom - pad - buttonH;
-    m_closePx = { static_cast<LONG> (x), static_cast<LONG> (y), static_cast<LONG> (x + buttonW), static_cast<LONG> (y + buttonH) };
-    m_nextPx  = { static_cast<LONG> (card.right - pad - buttonW), static_cast<LONG> (y), static_cast<LONG> (card.right - pad), static_cast<LONG> (y + buttonH) };
-    m_backPx  = { static_cast<LONG> (m_nextPx.left - pad / 2 - buttonW), static_cast<LONG> (y), static_cast<LONG> (m_nextPx.left - pad / 2), static_cast<LONG> (y + buttonH) };
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  InspectorWalkthrough::GetButtonRect
-//
-////////////////////////////////////////////////////////////////////////////////
-
-RECT InspectorWalkthrough::GetButtonRect (WalkthroughButton button) const
-{
-    RECT  rect = {};
-
-
-
-    switch (button)
-    {
-        case WalkthroughButton::Back:  rect = m_backPx;  break;
-        case WalkthroughButton::Next:  rect = m_nextPx;  break;
-        case WalkthroughButton::Close: rect = m_closePx; break;
-        case WalkthroughButton::None:                    break;
-    }
-
-    return rect;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  InspectorWalkthrough::HitTest
-//
-////////////////////////////////////////////////////////////////////////////////
-
-WalkthroughButton InspectorWalkthrough::HitTest (POINT pointPx) const
-{
-    WalkthroughButton  button = WalkthroughButton::None;
-
-
-
-    if (PtInRect (&m_closePx, pointPx))
-    {
-        button = WalkthroughButton::Close;
-    }
-    else if (PtInRect (&m_backPx, pointPx) && m_step > 0)
-    {
-        button = WalkthroughButton::Back;
-    }
-    else if (PtInRect (&m_nextPx, pointPx))
-    {
-        button = WalkthroughButton::Next;
-    }
-
-    return button;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  InspectorWalkthrough::PlaceCard
-//
-////////////////////////////////////////////////////////////////////////////////
-
-RECT InspectorWalkthrough::PlaceCard (const RECT & windowPx, const RECT & areaPx, int widthPx, int heightPx, int gapPx)
-{
-    int   midX     = (windowPx.left + windowPx.right - widthPx) / 2;
-    int   midY     = (windowPx.top + windowPx.bottom - heightPx) / 2;
-    RECT  centered = { midX, midY, midX + widthPx, midY + heightPx };
-    RECT  placed   = centered;
-    int   y        = std::clamp (static_cast<int> (areaPx.top), static_cast<int> (windowPx.top) + gapPx, static_cast<int> (windowPx.bottom) - heightPx - gapPx);
-    int   x        = std::clamp (static_cast<int> (areaPx.left), static_cast<int> (windowPx.left) + gapPx, static_cast<int> (windowPx.right) - widthPx - gapPx);
-
-
-
-    if (IsRectEmpty (&areaPx))
-    {
-        placed = centered;
-    }
-    else if (areaPx.right + gapPx + widthPx <= windowPx.right - gapPx)
-    {
-        placed = { areaPx.right + gapPx, y, areaPx.right + gapPx + widthPx, y + heightPx };
-    }
-    else if (areaPx.left - gapPx - widthPx >= windowPx.left + gapPx)
-    {
-        placed = { areaPx.left - gapPx - widthPx, y, areaPx.left - gapPx, y + heightPx };
-    }
-    else if (areaPx.bottom + gapPx + heightPx <= windowPx.bottom - gapPx)
-    {
-        placed = { x, areaPx.bottom + gapPx, x + widthPx, areaPx.bottom + gapPx + heightPx };
-    }
-    else if (areaPx.top - gapPx - heightPx >= windowPx.top + gapPx)
-    {
-        placed = { x, areaPx.top - gapPx - heightPx, x + widthPx, areaPx.top - gapPx };
-    }
-
-    return placed;
+    return steps;
 }

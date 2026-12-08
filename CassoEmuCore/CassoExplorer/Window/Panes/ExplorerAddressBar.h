@@ -63,11 +63,13 @@ public:
     LPCWSTR      GetCursorForPoint       (POINT clientPx) const;
 
     //  Keys, and focus. The address being edited has its keys first.
-    bool  IsEditing    () const { return m_address->IsEditing(); }
-    void  ShowFocusCue () { m_address->SetFocusCue (true); }
-    bool  IsCaretOn    () const { return m_findBox->IsCaretOn(); }
-    bool  WantsTick    () const { return m_address->WantsTick(); }
-    bool  Tick         (int64_t nowMs);
+    bool  IsEditing        () const { return m_address->IsEditing(); }
+    void  ShowFocusCue     () { m_address->SetFocusCue (true); }
+    bool  IsCaretOn        () const { return m_findBox->IsCaretOn(); }
+    RECT  GetAddressBounds () const { return m_address->GetBounds(); }
+    RECT  GetSearchBounds  () const { return m_findBox->GetBounds(); }
+    bool  WantsTick        () const { return m_address->WantsTick(); }
+    bool  Tick             (int64_t nowMs);
 
     //  Editing the address from a command, and the typed address dropped.
     void                                       BeginEdit                  () { m_address->BeginEdit(); }

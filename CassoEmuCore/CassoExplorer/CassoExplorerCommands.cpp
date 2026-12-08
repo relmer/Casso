@@ -2,6 +2,7 @@
 
 #include "CassoExplorer/CassoExplorerIcons.h"
 #include "CassoExplorer/CassoExplorerCommands.h"
+#include "CassoExplorer/Model/ExplorerWalkthroughTopics.h"
 
 
 
@@ -76,6 +77,30 @@ CassoExplorerCommands::CassoExplorerCommands (Handlers handlers)
                 return m_handlers.isChecked ? m_handlers.isChecked (id) : false;
             };
         }
+
+        m_commands.push_back (std::move (command));
+    }
+
+    //  Help > Walkthroughs has one command per topic, labeled from the topic
+    //  table.
+    for (const ExplorerWalkthroughTopics::Topic & topic : ExplorerWalkthroughTopics::GetTopics())
+    {
+        std::shared_ptr<DxuiCommand>  command = std::make_shared<DxuiCommand>();
+        int                           id      = kWalkthroughFirst + static_cast<int> (topic.id);
+
+        command->id        = id;
+        command->label     = topic.menuLabel;
+        command->dispatch  = [this, id]()
+        {
+            if (m_handlers.dispatch)
+            {
+                m_handlers.dispatch (id);
+            }
+        };
+        command->isEnabled = [this, id]()
+        {
+            return m_handlers.isEnabled ? m_handlers.isEnabled (id) : true;
+        };
 
         m_commands.push_back (std::move (command));
     }
@@ -451,6 +476,10 @@ std::vector<DxuiMenuBarItem> CassoExplorerCommands::BuildMenuItems() const
             {
                 item.submenu.push_back (DxuiPopupMenuItem::ForSeparator());
             }
+            else if (row.id == kWalkthroughs)
+            {
+                item.submenu.push_back (DxuiPopupMenuItem::ForSubmenu (Find (row.id), BuildWalkthroughItems()));
+            }
             else
             {
                 item.submenu.push_back (DxuiPopupMenuItem::ForCommand (Find (row.id)));
@@ -458,6 +487,37 @@ std::vector<DxuiMenuBarItem> CassoExplorerCommands::BuildMenuItems() const
         }
 
         items.push_back (std::move (item));
+    }
+
+    return items;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerCommands::BuildWalkthroughItems
+//
+//  The general walkthrough, a separator, and then the other topics.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiPopupMenuItem> CassoExplorerCommands::BuildWalkthroughItems() const
+{
+    std::vector<DxuiPopupMenuItem>  items;
+
+
+
+    for (const ExplorerWalkthroughTopics::Topic & topic : ExplorerWalkthroughTopics::GetTopics())
+    {
+        items.push_back (DxuiPopupMenuItem::ForCommand (Find (kWalkthroughFirst + static_cast<int> (topic.id))));
+
+        if (topic.id == ExplorerTopic::General)
+        {
+            items.push_back (DxuiPopupMenuItem::ForSeparator());
+        }
     }
 
     return items;
