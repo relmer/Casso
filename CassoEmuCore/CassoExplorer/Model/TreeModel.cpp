@@ -804,7 +804,29 @@ void TreeModel::SetLinks (std::vector<LinkTreeEntry> links)
     }
 
     m_children.erase (kCassoLinkRootId);
-    m_links = std::move (links);
+    m_realLinks = std::move (links);
+    m_links     = m_realLinks;
+    m_links.insert (m_links.end(), m_sampleLinks.begin(), m_sampleLinks.end());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TreeModel::SetSampleLinks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TreeModel::SetSampleLinks (std::vector<LinkTreeEntry> samples)
+{
+    std::vector<LinkTreeEntry>  real = m_realLinks;
+
+
+
+    m_sampleLinks = std::move (samples);
+    SetLinks (std::move (real));
 }
 
 

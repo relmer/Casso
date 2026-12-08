@@ -33,9 +33,7 @@ static const Step  s_kGeneralSteps[] =
       L"open while you follow these walkthroughs." },
 
     { ExplorerArea::CassoLinkNode, L"The CassoLink node",
-      L"Apple computers connected to this PC are listed here. Open one to see its drives. Connect a real Apple with a serial "
-      L"cable, a Wi-Fi modem, an Uthernet II, or the cassette ports. A Casso on this PC is listed automatically when its serial "
-      L"port is set to TCP. Open a drive to see its disk's catalog and copy files and whole disks to or from it.\n\n"
+      L"Apple computers connected to this PC are listed here. Open one to see its drives.\n\n"
       L"Choose Add a CassoLink connection to set one up. The CassoLink walkthrough, in Help > Walkthroughs, covers the rest." },
 
     { ExplorerArea::PreviewPane, L"The preview pane",
@@ -64,28 +62,19 @@ static const Step  s_kGeneralSteps[] =
       L"and Casso Explorer automatically does the correct conversion. Copying files from the PC to an Apple or disk image does "
       L"the reverse." },
 
-    { ExplorerArea::None, L"Insert or boot in Casso",
+    { ExplorerArea::DiskMenu, L"Insert or boot in Casso",
       L"Right-click a disk image and choose Open in Casso to boot it in a new Casso, or insert it into an already-running Casso." },
 
-    { ExplorerArea::None, L"Find duplicates",
+    { ExplorerArea::FolderMenu, L"Find duplicates",
       L"Right-click a folder and choose Find duplicates to search for extra copies of disks and files that might be wasting space "
       L"on your PC. Disk list, on the same menu, lists every disk image in the folder with its file system and volume name." },
 
-    { ExplorerArea::None, L"Full Send",
-      L"Full Send copies a stack of floppies from the Apple to your PC. Start CassoLink on the Apple, press F there, then "
-      L"just keep feeding in new disks as it finishes each one. Each disk arrives in the Full Send folder under CassoLink. "
-      L"Casso Explorer boots each one to check the copy and captures its thumbnail." },
-
-    { ExplorerArea::None, L"The CassoLink ProDOS virtual drive disk",
-      L"Boot the CassoLink ProDOS virtual drive disk on the Apple, and two disk images on this PC appear on the Apple as ProDOS "
-      L"drives, read and written over the CassoLink connection.\n\n"
-      L"Choose the two images in the connection's settings." },
-
-    { ExplorerArea::None, L"The Disk Inspector",
-      L"Select a disk image and choose File > Inspect / repair. The Disk Inspector draws the disk track by track and sector by "
-      L"sector, lists every problem on it, and offers to repair the ones it can. Block-based images, such as 3.5-inch or hard disk "
-      L"images, open in the Block Inspector.\n\n"
-      L"Try it on Disk Inspector Sampler.woz in Sample disks. Help > Walkthroughs has these cards and the others." },
+    { ExplorerArea::InspectorPreview, L"The Disk Inspector",
+      L"Select a disk image and click its picture in the preview pane to open the Disk Inspector. The Inspect / repair button on "
+      L"the command bar opens it too. The Disk Inspector draws the disk track by track and sector by sector, lists every problem "
+      L"on it, and offers to repair the ones it can. Block-based images, such as 3.5-inch or hard disk images, open in the Block "
+      L"Inspector.\n\n"
+      L"Try it on Disk Inspector Sampler.woz in Sample disks." },
 };
 
 
@@ -161,13 +150,14 @@ static const Step  s_kCassoLinkSteps[] =
       L"Boot the CassoLink disk on the Apple. With no disk, choose Bootstrap the Apple on the connection's menu. A small loader "
       L"is automatically entered into the Apple, and then CassoLink starts." },
 
-    { ExplorerArea::CassoLinkNode, L"The Apple's drives",
+    { ExplorerArea::LinkDrives, L"The Apple's drives",
       L"Open a drive to see its disk's catalog, and drag files to and from it. To copy the whole disk to this PC, right-click "
       L"the drive and choose Create image." },
 
     { ExplorerArea::None, L"Full Send",
       L"To copy a stack of floppies, press F in CassoLink on the Apple, then keep feeding in new disks as it finishes each "
-      L"one. Each disk arrives in the Full Send folder under CassoLink." },
+      L"one. Each disk arrives in the Full Send folder under CassoLink. Casso Explorer boots each one to check the copy and "
+      L"captures its thumbnail." },
 
     { ExplorerArea::None, L"The CassoLink ProDOS virtual drive disk",
       L"Boot the CassoLink ProDOS virtual drive disk on the Apple, and two disk images on this PC appear on the Apple as ProDOS "
@@ -287,4 +277,38 @@ std::vector<DxuiWalkthroughStep> ExplorerWalkthroughTopics::BuildSteps (Explorer
     }
 
     return steps;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerWalkthroughTopics::BuildIntro
+//
+//  The welcome card ahead of the general walkthrough when it opens by
+//  itself: take the tour now, later, or not at all, and where to find it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiWalkthroughStep ExplorerWalkthroughTopics::BuildIntro()
+{
+    DxuiWalkthroughStep  intro;
+
+
+
+    intro.title      = L"Welcome to Casso Explorer";
+    intro.body       = L"Casso Explorer helps you manage your Apple II disk images. Click into them like a regular folder and copy or drag "
+                       L"files in and out, just like normal files on your PC.\n\n"
+                       L"CassoLink connects to your Apple II, browses the disks in its drives, and lets you copy individual files or whole "
+                       L"disk images back and forth to your PC. On the Apple, use Full Send to capture disk images in bulk, one after "
+                       L"another, from all the drives on the Apple.\n\n"
+                       L"Would you like a quick tour of the window? To take it later, click See more at the end of the command bar and "
+                       L"choose Walkthroughs.";
+    intro.isIntro    = true;
+    intro.closeLabel = L"No thanks";
+    intro.nextLabel  = L"Take the tour";
+
+    return intro;
 }

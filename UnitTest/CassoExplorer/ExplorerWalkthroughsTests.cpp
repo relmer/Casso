@@ -112,7 +112,7 @@ TEST_CLASS (ExplorerWalkthroughsTests)
 {
 public:
 
-    TEST_METHOD (OnWindowShown_FirstLaunch_OpensTheGeneralWalkthrough)
+    TEST_METHOD (OnWindowShown_FirstLaunch_OpensTheWelcomeCard_ThenTheGeneralWalkthrough)
     {
         ExplorerWindowPartsRig  rig;
 
@@ -122,7 +122,7 @@ public:
         rig.parts->walkthroughs.OnWindowShown();
 
         Assert::IsTrue   (rig.parts->walkthroughs.IsOpen());
-        Assert::AreEqual (StepCount (ExplorerTopic::General), rig.parts->walkthroughs.GetWalkthrough().GetCount());
+        Assert::AreEqual (StepCount (ExplorerTopic::General) + 1, rig.parts->walkthroughs.GetWalkthrough().GetCount(), L"the welcome card and the tour");
     }
 
 
@@ -146,6 +146,34 @@ public:
         rig.parts->walkthroughs.OnWindowShown();
 
         Assert::IsFalse (rig.parts->walkthroughs.IsOpen());
+    }
+
+
+    TEST_METHOD (Later_LeavesTheTopicUnseen_AndOpensItOnlyInTheNextWindow)
+    {
+        ExplorerWindowPartsRig  rig;
+
+
+
+        rig.Open();
+        rig.parts->walkthroughs.OnWindowShown();
+        rig.parts->walkthroughs.NoteReached (ExplorerTopic::Search);
+        rig.parts->walkthroughs.GetWalkthrough().Later();
+
+        Assert::IsTrue  (rig.prefs.walkthroughsSeen.empty());
+        Assert::IsTrue  (rig.parts->walkthroughs.IsOpen(), L"a topic queued behind the general one opens");
+        Assert::AreEqual (StepCount (ExplorerTopic::Search), rig.parts->walkthroughs.GetWalkthrough().GetCount());
+
+        rig.parts->walkthroughs.GetWalkthrough().Later();
+        rig.parts->walkthroughs.OnWindowShown();
+        rig.parts->walkthroughs.NoteReached (ExplorerTopic::Search);
+
+        Assert::IsFalse (rig.parts->walkthroughs.IsOpen(), L"a topic put off doesn't open again in this window");
+        Assert::IsTrue  (rig.prefs.walkthroughsSeen.empty());
+
+        rig.parts->walkthroughs.Start (ExplorerTopic::Search);
+
+        Assert::IsTrue (rig.parts->walkthroughs.IsOpen(), L"Help > Walkthroughs opens it");
     }
 
 
@@ -237,7 +265,7 @@ public:
         rig.parts->walkthroughs.NoteReached (ExplorerTopic::Search);
         rig.parts->walkthroughs.NoteReached (ExplorerTopic::Search);
 
-        Assert::AreEqual (StepCount (ExplorerTopic::General), rig.parts->walkthroughs.GetWalkthrough().GetCount());
+        Assert::AreEqual (StepCount (ExplorerTopic::General) + 1, rig.parts->walkthroughs.GetWalkthrough().GetCount());
 
         rig.parts->walkthroughs.GetWalkthrough().Close();
 
@@ -265,7 +293,7 @@ public:
 
         rig.parts->walkthroughs.OnWindowShown();
 
-        Assert::AreEqual (StepCount (ExplorerTopic::General), rig.parts->walkthroughs.GetWalkthrough().GetCount());
+        Assert::AreEqual (StepCount (ExplorerTopic::General) + 1, rig.parts->walkthroughs.GetWalkthrough().GetCount());
 
         rig.parts->walkthroughs.GetWalkthrough().Close();
 

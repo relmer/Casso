@@ -535,6 +535,44 @@ bool ExplorerTreePane::TryGetRenameRect (const std::wstring & id, RECT & outRect
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExplorerTreePane::GetNodeRowRect
+//
+//  A node's row across the tree, scrolled into view first; empty when the
+//  node isn't listed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT ExplorerTreePane::GetNodeRowRect (const std::wstring & id)
+{
+    int   row    = m_tree->FindRowById (id);
+    int   height = m_tree->GetRowHeight();
+    RECT  tree   = m_tree->GetBounds();
+    int   top    = 0;
+
+
+
+    if (row < 0 || height <= 0)
+    {
+        return RECT {};
+    }
+
+    top = tree.top + (row - m_tree->GetTopRow()) * height;
+
+    if (row < m_tree->GetTopRow() || top + height > tree.bottom)
+    {
+        m_tree->EnsureRowVisible (row);
+        top = tree.top + (row - m_tree->GetTopRow()) * height;
+    }
+
+    return RECT { tree.left, top, tree.right, top + height };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExplorerTreePane::GetNodeBlockRect
 //
 //  A node's row and the rows of its expanded children, across the tree and
