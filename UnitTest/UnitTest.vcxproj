@@ -757,6 +757,8 @@
     <ClCompile Include="CassoExplorer\AppleDriveActionsTests.cpp" />
     <ClCompile Include="CassoExplorer\LinkBootstrapChoicesTests.cpp" />
     <ClCompile Include="CassoExplorer\LinkDiskChoicesTests.cpp" />
+    <ClCompile Include="CassoExplorer\LinkWizardChecklistTests.cpp" />
+    <ClCompile Include="CassoExplorer\LinkWizardRoutesTests.cpp" />
     <ClCompile Include="CassoExplorer\VolumeLabelActionsTests.cpp" />
     <ClCompile Include="CassoExplorer\LinkDiskActionsTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveImageActionsTests.cpp" />

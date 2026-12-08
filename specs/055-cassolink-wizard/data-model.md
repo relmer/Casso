@@ -13,7 +13,7 @@
 | `hasBuiltInSerial` | `bool` | false | checked and locked for //c, //c Plus, IIgs, Apple /// |
 | `hasNullModemCable` | `bool` | false | |
 | `hasWifiModem` | `bool` | false | |
-| `hasAudioCable` | `bool` | false | hidden for the //c and //c Plus, which have no cassette port |
+| `hasAudioCable` | `bool` | false | hidden for the //c, //c Plus, and IIgs, which have no cassette port |
 | `hasUthernet2` | `bool` | false | |
 | `uthernet2Slot` | `int` | 3 | 1 to 7 |
 | `hasUthernet` | `bool` | false | Uthernet or LANceGS |

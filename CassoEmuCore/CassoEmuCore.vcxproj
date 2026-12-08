@@ -699,6 +699,8 @@
     <ClCompile Include="CassoExplorer\Model\CassoLinkShimBuilder.cpp" />
     <ClCompile Include="CassoExplorer\Model\LinkBootstrapChoices.cpp" />
     <ClCompile Include="CassoExplorer\Model\LinkDiskChoices.cpp" />
+    <ClCompile Include="CassoExplorer\Model\LinkWizardChecklist.cpp" />
+    <ClCompile Include="CassoExplorer\Model\LinkWizardRoutes.cpp" />
     <ClCompile Include="CassoExplorer\Model\CassoLinkLogFile.cpp" />
     <ClCompile Include="Machines\Apple2\Common\VolumeImage.cpp" />
     <ClCompile Include="Machines\Apple2\Common\SectorDecodeCache.cpp" />
@@ -2099,6 +2101,8 @@
     <ClInclude Include="CassoExplorer\Model\CassoLinkShimBuilder.h" />
     <ClInclude Include="CassoExplorer\Model\LinkBootstrapChoices.h" />
     <ClInclude Include="CassoExplorer\Model\LinkDiskChoices.h" />
+    <ClInclude Include="CassoExplorer\Model\LinkWizardChecklist.h" />
+    <ClInclude Include="CassoExplorer\Model\LinkWizardRoutes.h" />
     <ClInclude Include="CassoExplorer\Model\CassoLinkLogFile.h" />
     <ClInclude Include="Devices\Disk\IDiskFileIo.h" />
     <ClInclude Include="Machines\Apple2\Common\VolumeImage.h" />

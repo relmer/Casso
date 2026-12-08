@@ -13,6 +13,7 @@
 #include "Config/IFileSystem.h"
 #include "Core/JsonValue.h"
 #include "CassoExplorer/Model/LinkBootstrapChoices.h"
+#include "CassoExplorer/Model/LinkWizardChecklist.h"
 #include "FileTypes/DecodedFile.h"
 
 
@@ -239,6 +240,9 @@ struct CassoExplorerPrefs
     //  The disk inspector windows' state, without the parts specific to
     //  Casso (FR-080).
     DiskInspectorPrefs              diskInspector;
+
+    //  What the CassoLink wizard's checklist last had checked.
+    LinkWizardChecklist             linkWizard;
 
     //  Absent file: defaults, with the theme seeded from the emulator's
     //  preferences when they can be read. Reports the read's own result for
