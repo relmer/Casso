@@ -12,18 +12,20 @@ LOOK. From photographs of a 10 MB Sider, model 9710H, in an eBay listing
 viewed 2026-12-06. The case is a U of sheet metal (top and both long sides)
 between a molded front end cap and a flat back plate, with seams at the
 joints. The front cap has a raised rib down each vertical edge; between
-the ribs, the face is flat, and its lower part is a separate panel with a
-thin gap round it. The blue badge is at the top of that panel, and the
+the ribs, the upper face is set back, and the lower part is a separate
+panel flush with the ribs, with a thin gap round it. The blue badge is at the top of that panel, and the
 small red lamp is above the panel at its left end. Two rows of narrow
 slots cross the top along its length, and one row of vertical slots runs
 along the bottom of each side. The plinth is a low rail with rounded ends,
 stopping short of the case's ends, on six rubber feet.
 
-COLORS AND FINISH. Picked from the photographs: a warm off-white cap
-(#D9D6CC), the body a little grayer, the back plate a lighter gray. The
-cap and its lower panel take the scene's coarse grain and the body its
-fine grain, by the `grain_coarse` and `grain_fine` name prefixes, each
-over the part's color. The plated parts on the back take the `chrome` prefix.
+COLORS AND FINISH. In the photographs, the cap is a warm off-white
+(#D9D6CC), the body a little grayer and the back plate a lighter gray. The model moves
+each about halfway toward the Apple //e's case color (cad_monitor2.py's
+BEIGE), so the drive sits with the computer on the desk. Every part is
+smooth, as the other cases are. The plated parts on the back are a flat
+metal gray: the desk scene draws a `chrome` part only on the cassette
+recorder.
 
 BADGE. A royal blue plate with raised silver lettering: "The" in Garamond
 Italic over "Sider" in Garamond Bold narrowed to the photograph's
@@ -34,8 +36,9 @@ and "PERIPHERALS" in Arial Bold Italic between them. The logo's capitals
 are outlined on the badge; the model has them solid.
 
 BACK. A plate with four Phillips screws; from the top, a window onto a
-20-position box header (cad_header.py), two DC-37 sockets (cad_dsub.py), and a black panel with the
-power switch, the rating lettering and an IEC C14 inlet (cad_iec.py).
+20-position box header (cad_header.py), two DC-37 sockets (cad_dsub.py), and a black panel with the power switch, the
+rating lettering and an IEC C14 inlet (cad_iec.py). The inlet's molding has
+an ear on each side, riveted to the panel.
 The switch is a KCD11-style mini snap-in rocker, its bezel 15 x 10 mm,
 matched to the photograph's proportions; its figures are estimated from
 the common KCD11 drawing. Positions on
@@ -71,17 +74,20 @@ FACE_Y      = RIB_T
 XL, XR      = CX0 + RIB_W, CX1 - RIB_W
 PANEL_GAP   = 0.7
 PANEL_TOP   = H - 67.0
+PANEL_FACE  = 0.0                        # the lower panel, flush with the ribs
 
-CAP         = (0.851, 0.839, 0.800)      # #D9D6CC
-BODY        = (0.816, 0.812, 0.788)      # #D0CFC9
-PLINTH      = (0.851, 0.843, 0.808)
-BACK_PLATE  = (0.870, 0.870, 0.855)
+CAP         = (0.848, 0.818, 0.735)      # #D9D6CC, halfway to the //e's beige
+BODY        = (0.830, 0.804, 0.729)      # #D0CFC9, halfway to the //e's beige
+PLINTH      = (0.848, 0.820, 0.739)
+BACK_PLATE  = (0.862, 0.850, 0.805)
 FOOT        = (0.420, 0.420, 0.430)
 DARK        = (0.060, 0.060, 0.065)
 MESH        = (0.200, 0.200, 0.210)
 BADGE       = (0.184, 0.357, 0.690)      # #2F5BB0
 SILVER      = (0.700, 0.710, 0.735)
-SCREW       = (0.760, 0.765, 0.780)
+SCREW       = (0.600, 0.605, 0.620)
+RIVET       = (0.600, 0.605, 0.620)
+IEC_BODY    = (0.090, 0.090, 0.095)      # cad_iec.py's BODY
 PANEL_BLACK = (0.045, 0.045, 0.050)
 WHITE       = (0.920, 0.920, 0.910)
 ROCKER      = (0.780, 0.080, 0.090)
@@ -228,7 +234,7 @@ for z in DSUB_Z:
 
 body = body.cut(c14_cut(earth_up = True, proud = 0.6, behind = 3.0).translate((BCX, BACK_Y, IEC_Z)))
 
-m.add("grain_fine_body", body, BODY, angular=ANG)
+m.add("body", body, BODY, angular=ANG)
 m.add("top_mesh", compound([box(x, TV_Y0, H - TV_DEEP - 0.1, x + TV_L, TV_Y1, H - TV_DEEP).val() for x in TV_X]), MESH)
 m.add("side_vents", compound([box(CX0 + SV_DEEP - 0.1, SV_Y0, SV_Z0, CX0 + SV_DEEP, SV_Y1, SV_Z1).val(),
                               box(CX1 - SV_DEEP, SV_Y0, SV_Z0, CX1 - SV_DEEP + 0.1, SV_Y1, SV_Z1).val()]), DARK)
@@ -250,12 +256,12 @@ screws = []
 for sx in (-SCREW_X, SCREW_X):
     for z in SCREW_Z:
         head = (cq.Workplane("XZ").circle(3.2).extrude(-1.6).faces(">Y").edges().fillet(1.0)
-                .cut(box(-2.2, 0.9, -0.35, 2.2, 2.0, 0.35))
-                .cut(box(-0.35, 0.9, -2.2, 0.35, 2.0, 2.2))
+                .cut(box(-2.2, 0.2, -0.4, 2.2, 2.0, 0.4))
+                .cut(box(-0.4, 0.2, -2.2, 0.4, 2.0, 2.2))
                 .translate((BCX + sx, D, z)))
         screws.append(head.val())
 
-m.add("chrome_screws", compound(screws), SCREW)
+m.add("screws", compound(screws), SCREW)
 
 # The box header in its window, the notch up.
 m.add("header_window_floor", box(BCX - WIN_W * 0.5, D - WIN_DEEP - 0.1, HDR_Z - WIN_H * 0.5, BCX + WIN_W * 0.5, D - WIN_DEEP, HDR_Z + WIN_H * 0.5), DARK)
@@ -274,6 +280,23 @@ panel = panel.cut(box(BCX - ROCKER_W * 0.5 + 1.0, D - 1.0, ROCKER_Z - ROCKER_H *
 m.add("power_panel", panel, PANEL_BLACK, angular=ANG)
 
 c14(m, "iec", lambda solid: solid.translate((BCX, BACK_Y, IEC_Z)), earth_up = True, proud = 0.6)
+
+# The inlet's ears: its molding widens to a rounded bar across the panel,
+# with a rivet through each end. Measured on the straight-on photograph.
+EAR_W, EAR_H = 44.0, 16.0
+EAR_T        = 0.8
+RIVET_X      = 17.4
+RIVET_R      = 2.2
+
+ears = (box(BCX - EAR_W * 0.5, D + 0.6, IEC_Z - EAR_H * 0.5, BCX + EAR_W * 0.5, D + 0.6 + EAR_T, IEC_Z + EAR_H * 0.5)
+        .edges("|Y").fillet(EAR_H * 0.5 - 0.5)
+        .cut(c14_cut(earth_up = True, proud = 0.6, behind = 3.0).translate((BCX, BACK_Y, IEC_Z))))
+m.add("iec_ears", ears, IEC_BODY, angular=ANG)
+
+rivets = [cq.Workplane("XZ").circle(RIVET_R).extrude(-0.9).faces(">Y").edges().fillet(0.7)
+          .translate((BCX + sx, D + 0.6 + EAR_T, IEC_Z)).val()
+          for sx in (-RIVET_X, RIVET_X)]
+m.add("rivets", compound(rivets), RIVET)
 
 # The rocker: a bezel and the rocker tilted in it, the "I" side pressed.
 bezel = (box(BCX - ROCKER_W * 0.5, D + 0.6, ROCKER_Z - ROCKER_H * 0.5, BCX + ROCKER_W * 0.5, D + 1.8, ROCKER_Z + ROCKER_H * 0.5)
@@ -317,9 +340,9 @@ LAMP_Z0        = PANEL_TOP + 3.5
 
 cap = cap.cut(box(LAMP_X0, FACE_Y - 0.5, LAMP_Z0, LAMP_X0 + LAMP_W, FACE_Y + 1.0, LAMP_Z0 + LAMP_H))
 
-m.add("grain_coarse_front_cap", cap, CAP, angular=ANG)
+m.add("front_cap", cap, CAP, angular=ANG)
 m.add("panel_gap", box(XL, FACE_Y + 0.3, CZ0, XR, FACE_Y + 1.5, PANEL_TOP + PANEL_GAP), DARK)
-m.add("grain_coarse_front_panel", box(XL + PANEL_GAP, FACE_Y - 0.01, CZ0, XR - PANEL_GAP, FACE_Y + 1.4, PANEL_TOP), CAP, angular=ANG)
+m.add("front_panel", box(XL + PANEL_GAP, PANEL_FACE, CZ0, XR - PANEL_GAP, FACE_Y + 1.4, PANEL_TOP), CAP, angular=ANG)
 m.add("lamp", box(LAMP_X0, FACE_Y, LAMP_Z0, LAMP_X0 + LAMP_W, FACE_Y + 1.0, LAMP_Z0 + LAMP_H), KD["drive_lamp"])
 
 # The badge: measured on the close-up as millimeters across from its left
@@ -328,12 +351,12 @@ BG_X0, BG_X1 = XL + (XR - XL) * 0.075, XR - (XR - XL) * 0.075
 BG_W         = BG_X1 - BG_X0
 BG_Z1        = PANEL_TOP - 3.0
 BG_T         = 1.5
-BG_FACE      = FACE_Y - BG_T
+BG_FACE      = PANEL_FACE - BG_T
 S            = BG_W / 55.4                # the close-up's badge is 55.4 x 15.5 mm
 BG_H         = 15.5 * S
 
 m.add("badge",
-      box(BG_X0, BG_FACE, BG_Z1 - BG_H, BG_X1, FACE_Y + 0.1, BG_Z1).edges("|Y").fillet(1.8),
+      box(BG_X0, BG_FACE, BG_Z1 - BG_H, BG_X1, PANEL_FACE + 0.1, BG_Z1).edges("|Y").fillet(1.8),
       BADGE, angular=ANG)
 
 
@@ -341,7 +364,15 @@ def badge_fit(g, a, b, top, bottom):
     return fitted(g, BG_X0 + a * S, BG_X0 + b * S, BG_Z1 - top * S, BG_Z1 - bottom * S)
 
 
-letters = [badge_fit(glyphs("Sider", "Garamond", "bold"), 2.0, 27.4, 1.6, 13.6),
+def without_smallest(g):
+    # The lettering less its smallest solid: for "Sider", the dot over the
+    # i, which on the badge would run into "The" above it.
+    solids = sorted(g.Solids(), key=lambda solid: solid.Volume())
+
+    return cq.Compound.makeCompound(solids[1:])
+
+
+letters = [without_smallest(badge_fit(glyphs("Sider", "Garamond", "bold"), 2.0, 27.4, 1.6, 13.6)),
            badge_fit(glyphs("The", "Garamond", "italic", depth = 0.7), 8.1, 12.8, 1.7, 5.0),
            badge_fit(glyphs("FIRST", "Arial", "bold"), 40.5, 53.1, 1.7, 3.8),
            badge_fit(glyphs("PERIPHERALS", None, path = "C:/Windows/Fonts/arialbi.ttf"), 40.7, 53.8, 4.2, 5.4),

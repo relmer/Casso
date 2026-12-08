@@ -17,20 +17,19 @@ Cannon D series, mouser.com ittcd00029). The middle of each tolerance:
   D      17+16+17   66.93    61.11      52.40         10.72    15.37
 
   - The shell's sides are 10 degrees from vertical, the wide side of the D
-    at the top seen from the front. It projects 6.0 in front of the flange.
+    at the top seen from the front.
   - The contact pitch is 2.77 along a row and 2.84 between rows; each row
     is centered, so the shorter row sits half a pitch over.
-  - The 4-40 jack screws at the mounting holes are 3/16 inch (4.76) hex.
 
-The 37-position socket is shell C (DC-37), not D: D is the three-row
-50-position shell.
+Only the contacts, the flange's width, the mounting holes and the shell's
+width come from the table. Everything else matches cad_floppy35.py's DB-19
+on the Apple 3.5 Drive and UniDisk 3.5, so the D sockets on the desk look
+alike: a metal flange with 1.2 corners, the shell 7.7 high and 3.4 out from
+the flange, a 0.7 wall round an insert with 1.4 corners set 1.2 back, and a
+hex post at each mounting hole.
 
-The insert's face sits 0.5 back from the shell's mouth, and each socket's
-entry is a 1.0 hole with a dark floor. The shell's corner radius, wall and
-the jack screw's length are estimated.
-
-The plated shell and jack screws take a `chrome` name prefix, so the desk
-scene draws them as polished metal.
+The plated parts are a flat metal gray. They do not take the `chrome` name
+prefix: the desk scene draws chrome only on the cassette recorder.
 
 Local frame: X right, Z up, the panel's face at y = 0 looking toward +Y (a
 back panel's outward direction). The flange lies on the panel from y = 0
@@ -52,37 +51,43 @@ SIZES = {
 }
 
 SHELL_ANGLE     = 10.0
-SHELL_OUT       = 6.0
-FLANGE_T        = 0.8
-FLANGE_R        = 1.0
-SHELL_R         = 1.0
-SHELL_WALL      = 0.5
-INSERT_BACK     = 0.5
 PITCH           = 2.77
 ROW_PITCH       = 2.84
-SOCKET_D        = 1.0
-SOCKET_DEEP     = 1.5
-HEX_AF          = 4.76
-HEX_LEN         = 4.8
-HEX_HOLE_D      = 2.2
 
-METAL           = (0.780, 0.780, 0.790)
+# The rest is cad_floppy35.py's DB-19, so every D socket on the desk is drawn
+# alike: the flange's height and corner radius, the shell's height, wall,
+# corner radius and projection, the insert's set-back and holes, and the hex
+# posts.
+FLANGE_T        = 0.8
+FLANGE_H        = 10.2
+FLANGE_R        = 1.2
+SHELL_H         = 7.7
+SHELL_OUT       = 3.4
+INSERT_R        = 1.4
+SHELL_WALL      = 0.7
+INSERT_BACK     = 1.2
+SOCKET_R        = 0.5
+POST_AF         = 4.6
+POST_LEN        = 3.6
+POST_HOLE_R     = 0.9
+
+METAL           = (0.700, 0.700, 0.700)
 INSERT          = (0.740, 0.720, 0.660)
-SOCKET          = (0.050, 0.050, 0.055)
-HEX             = (0.700, 0.705, 0.720)
+DARK            = (0.070, 0.070, 0.075)
 
 
-def d_outline(top, height, r, y0, y1):
-    # The D: a trapezoid, wider at the top, sides SHELL_ANGLE from vertical,
-    # grown from a core by `r` so outlines with the same core are concentric.
-    tan       = math.tan(math.radians(SHELL_ANGLE))
-    core_top  = top - 2.0 * r
-    core_h    = height - 2.0 * r
-    core_bot  = core_top - 2.0 * core_h * tan
+def d_shape(top, offset, y0, y1):
+    # The D: one core trapezoid, wider at the top, sides SHELL_ANGLE from
+    # vertical, grown by `offset`, so the shell and the insert are concentric.
+    # `top` is the shell's outside width at its top.
+    grow      = INSERT_R + SHELL_WALL
+    core_top  = top - 2.0 * grow
+    core_h    = SHELL_H - 2.0 * grow
+    core_bot  = core_top - 2.0 * core_h * math.tan(math.radians(SHELL_ANGLE))
     pts       = [(-core_top * 0.5, core_h * 0.5), (core_top * 0.5, core_h * 0.5),
                  (core_bot * 0.5, -core_h * 0.5), (-core_bot * 0.5, -core_h * 0.5)]
 
-    return (cq.Workplane("XZ").polyline(pts).close().offset2D(r, "arc")
+    return (cq.Workplane("XZ").polyline(pts).close().offset2D(offset, "arc")
             .extrude(-(y1 - y0)).translate((0, y0, 0)))
 
 
@@ -103,44 +108,42 @@ def socket_positions(size):
 def dsub_cut(size, behind = 10.0):
     # The opening the host cuts in its panel for the shell and the body
     # behind it.
-    _, _, _, top, height, _ = SIZES[size]
+    top = SIZES[size][3]
 
-    return d_outline(top + 1.0, height + 1.0, SHELL_R + 0.5, -behind, 1.0)
+    return d_shape(top, INSERT_R + SHELL_WALL + 0.5, -behind, 1.0)
 
 
 def dsub(model, prefix, size, place):
     # Add the receptacle's parts. `place` maps a local solid into the model.
-    _, fw, holes, top, height, fh = SIZES[size]
+    _, fw, holes, top, _, _ = SIZES[size]
+    face   = FLANGE_T + SHELL_OUT - INSERT_BACK
 
-    flange = (cq.Workplane("XY").box(fw, FLANGE_T, fh, centered=(True, False, True))
+    flange = (cq.Workplane("XY").box(fw, FLANGE_T, FLANGE_H, centered=(True, False, True))
               .edges("|Y").fillet(FLANGE_R))
-    shell  = (d_outline(top, height, SHELL_R, 0.0, SHELL_OUT)
-              .cut(d_outline(top - 2.0 * SHELL_WALL, height - 2.0 * SHELL_WALL,
-                             SHELL_R - SHELL_WALL, -1.0, SHELL_OUT + 1.0)))
-    face   = SHELL_OUT - INSERT_BACK
-    insert = d_outline(top - 2.0 * SHELL_WALL, height - 2.0 * SHELL_WALL,
-                       SHELL_R - SHELL_WALL, 0.0, face)
-    floors = []
+    shell  = (d_shape(top, INSERT_R + SHELL_WALL, FLANGE_T, FLANGE_T + SHELL_OUT)
+              .cut(d_shape(top, INSERT_R, FLANGE_T - 0.3, FLANGE_T + SHELL_OUT + 1.0)))
+    insert = d_shape(top, INSERT_R, FLANGE_T + 0.8, face)
 
     for x, z in socket_positions(size):
-        insert = insert.cut(cq.Workplane("XZ").circle(SOCKET_D * 0.5).extrude(-(SOCKET_DEEP + 1.0))
-                            .translate((x, face - SOCKET_DEEP, z)))
-        floors.append(cq.Solid.makeCylinder(SOCKET_D * 0.5, 0.2, cq.Vector(x, face - SOCKET_DEEP, z),
-                                            cq.Vector(0, 1, 0)))
+        insert = insert.cut(cq.Workplane("XZ").circle(SOCKET_R).extrude(-3.0)
+                            .translate((x, FLANGE_T + 0.2, z)))
 
-    posts = None
+    posts = []
 
     for side in (-1, 1):
-        post = (cq.Workplane("XZ").polygon(6, HEX_AF / math.cos(math.radians(30)))
-                .extrude(-HEX_LEN)
-                .cut(cq.Workplane("XZ").circle(HEX_HOLE_D * 0.5).extrude(-(HEX_LEN + 1.0)).translate((0, 1.0, 0)))
-                .translate((side * holes * 0.5, FLANGE_T, 0)))
-        posts = posts.union(post) if posts else post
+        x    = side * holes * 0.5
+        post = (cq.Workplane("XZ").polygon(6, POST_AF).extrude(-POST_LEN)
+                .translate((x, FLANGE_T, 0)))
+        post = post.cut(cq.Workplane("XZ").circle(POST_HOLE_R).extrude(-2.0)
+                        .translate((x, FLANGE_T + POST_LEN - 1.6, 0)))
+        posts.append(post)
 
-    parts = [(f"chrome_{prefix}_shell", flange.union(shell), METAL),
+    parts = [(f"{prefix}_flange", flange, METAL),
+             (f"{prefix}_shell", shell, METAL),
              (f"{prefix}_insert", insert, INSERT),
-             (f"{prefix}_sockets", cq.Workplane("XY").add(cq.Compound.makeCompound(floors)), SOCKET),
-             (f"chrome_{prefix}_jack_screws", posts, HEX)]
+             (f"{prefix}_back", d_shape(top, INSERT_R - 0.1, FLANGE_T, FLANGE_T + 0.8), DARK),
+             (f"{prefix}_post_left", posts[0], METAL),
+             (f"{prefix}_post_right", posts[1], METAL)]
 
     for name, solid, rgb in parts:
         model.add(name, place(solid), rgb)

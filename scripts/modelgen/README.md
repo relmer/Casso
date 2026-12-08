@@ -109,12 +109,11 @@ listing viewed 2026-12-06: the front, back, top, bottom, both sides and
 close-ups of the badge and corners. Positions of the details are measured
 on those photographs.
 
-- Colors are picked from the photographs: the front cap #D9D6CC, the body
+- Colors start from the photographs: the front cap #D9D6CC, the body
   #D0CFC9, the back plate #DEDEDA, the badge #2F5BB0 with silver
-  lettering. The front cap and its lower panel take the scene's coarse
-  grain (part names starting `grain_coarse`) and the body the fine grain
-  (`grain_fine`), each over the part's color. The plinth and the back
-  plate are smooth.
+  lettering. The case colors move about halfway toward the Apple //e's
+  beige, so the drive sits with the computer on the desk. Every part is
+  smooth, as the other cases are.
 - The badge lettering is Garamond Bold ("Sider") and Garamond Italic
   ("The"), stretched to the photograph's proportions, for the badge's
   ITC Garamond Bold Condensed. The logo is Arial Bold ("FIRST", "CLASS")
@@ -122,8 +121,12 @@ on those photographs.
   solid in the model.
 - The back's sockets are two DC-37s (shell C) from `cad_dsub.py`, and the
   inlet is `cad_iec.py`'s C14. The window at the top of the back has a
-  20-position box header from `cad_header.py`. The sockets' plated shells
-  and the screws are drawn as polished metal.
+  20-position box header from `cad_header.py`. Each socket has a hex post
+  at each mounting hole, as on the other D sockets on the desk. The
+  inlet's molding has an ear on each side, with a rivet through each. The
+  sockets' plated shells, the screws and the rivets are a flat metal gray,
+  not `chrome`: the desk scene draws chrome only on the cassette recorder.
 - Estimated: the rocker switch (a KCD11-style mini rocker, 15 x 10 mm
   bezel, matched to the photograph), the header's wall thickness and pin
-  height, the screw heads, the plinth's height and the depth of the front cap.
+  height, the screw heads, the rivets, the plinth's height and the depth
+  of the front cap.

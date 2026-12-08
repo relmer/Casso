@@ -118,26 +118,37 @@ public:
         Assert::IsTrue (drifted.empty(), (L"within kKdEpsilon of a finish:\n" + drifted).c_str());
     }
 
-    //  THE SIDER'S CASE IS GRAINED IN ITS OWN COLORS: the front cap's
-    //  coarse grain and the body's fine grain reach the loaded vertices.
-    TEST_METHOD (Sider_Case_Takes_Its_Grains)
+    //  ONLY THE CASSETTE RECORDER HAS CHROME: the desk scene draws a
+    //  `chrome` part only on the recorder, so on any other model the part
+    //  is loaded and never drawn. Plated parts elsewhere use a metal color.
+    TEST_METHOD (OnlyTheRecorder_HasChromeParts)
     {
-        DeskSceneModel  model;
-        bool            coarse = false;
-        bool            fine   = false;
+        constexpr const char *  kModels[] = { "UniDisk35", "Apple35Drive", "HardDisk20SC", "ProFile", "Sider" };
+        std::wstring            chrome;
 
 
 
-        Assert::AreEqual (S_OK, model.Load (DeskDeviceKind::HardDisk20SC, ReadMesh ("Sider")), L"Sider loads");
-
-        for (const Dxui3DRenderer::Vertex & v : model.OpaqueVerts())
+        for (const char * model : kModels)
         {
-            coarse |= (v.pebble == DeskSceneModel::kGrainCoarse && v.r > 0.5f);
-            fine   |= (v.pebble == DeskSceneModel::kGrainFine && v.r > 0.5f);
+            std::istringstream  mtl (ReadText (ModelPath (model) + ".mtl"));
+            std::string         line;
+
+            while (std::getline (mtl, line))
+            {
+                std::istringstream  fields (line);
+                std::string         key;
+                std::string         part;
+
+                fields >> key >> part;
+
+                if (key == "newmtl" && part.rfind (DeskSceneModel::s_kpszChromePrefix, 0) == 0)
+                {
+                    chrome += std::format (L"{} {}\n", TextEncoding::NarrowToWide (model), TextEncoding::NarrowToWide (part));
+                }
+            }
         }
 
-        Assert::IsTrue (coarse, L"the front cap has the coarse grain");
-        Assert::IsTrue (fine, L"the body has the fine grain");
+        Assert::IsTrue (chrome.empty(), (L"chrome parts the desk never draws:\n" + chrome).c_str());
     }
 
 

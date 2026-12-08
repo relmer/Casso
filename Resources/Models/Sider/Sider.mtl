@@ -1,6 +1,6 @@
 newmtl plinth
 Ka 0 0 0 
-Kd 0.851 0.843 0.808
+Kd 0.848 0.82 0.739
 d 1
 
 newmtl feet
@@ -8,9 +8,9 @@ Ka 0 0 0
 Kd 0.42 0.42 0.43
 d 1
 
-newmtl grain_fine_body
+newmtl body
 Ka 0 0 0 
-Kd 0.816 0.812 0.788
+Kd 0.83 0.804 0.729
 d 1
 
 newmtl top_mesh
@@ -25,7 +25,7 @@ d 1
 
 newmtl back_plate
 Ka 0 0 0 
-Kd 0.87 0.87 0.855
+Kd 0.862 0.85 0.805
 d 1
 
 newmtl back_seam
@@ -33,9 +33,9 @@ Ka 0 0 0
 Kd 0.06 0.06 0.065
 d 1
 
-newmtl chrome_screws
+newmtl screws
 Ka 0 0 0 
-Kd 0.76 0.765 0.78
+Kd 0.6 0.605 0.62
 d 1
 
 newmtl header_window_floor
@@ -58,9 +58,14 @@ Ka 0 0 0
 Kd 0.8 0.7 0.42
 d 1
 
-newmtl chrome_host_0_shell
+newmtl host_0_flange
 Ka 0 0 0 
-Kd 0.78 0.78 0.79
+Kd 0.7 0.7 0.7
+d 1
+
+newmtl host_0_shell
+Ka 0 0 0 
+Kd 0.7 0.7 0.7
 d 1
 
 newmtl host_0_insert
@@ -68,19 +73,29 @@ Ka 0 0 0
 Kd 0.74 0.72 0.66
 d 1
 
-newmtl host_0_sockets
+newmtl host_0_back
 Ka 0 0 0 
-Kd 0.05 0.05 0.055
+Kd 0.07 0.07 0.075
 d 1
 
-newmtl chrome_host_0_jack_screws
+newmtl host_0_post_left
 Ka 0 0 0 
-Kd 0.7 0.705 0.72
+Kd 0.7 0.7 0.7
 d 1
 
-newmtl chrome_host_1_shell
+newmtl host_0_post_right
 Ka 0 0 0 
-Kd 0.78 0.78 0.79
+Kd 0.7 0.7 0.7
+d 1
+
+newmtl host_1_flange
+Ka 0 0 0 
+Kd 0.7 0.7 0.7
+d 1
+
+newmtl host_1_shell
+Ka 0 0 0 
+Kd 0.7 0.7 0.7
 d 1
 
 newmtl host_1_insert
@@ -88,14 +103,19 @@ Ka 0 0 0
 Kd 0.74 0.72 0.66
 d 1
 
-newmtl host_1_sockets
+newmtl host_1_back
 Ka 0 0 0 
-Kd 0.05 0.05 0.055
+Kd 0.07 0.07 0.075
 d 1
 
-newmtl chrome_host_1_jack_screws
+newmtl host_1_post_left
 Ka 0 0 0 
-Kd 0.7 0.705 0.72
+Kd 0.7 0.7 0.7
+d 1
+
+newmtl host_1_post_right
+Ka 0 0 0 
+Kd 0.7 0.7 0.7
 d 1
 
 newmtl power_panel
@@ -128,6 +148,16 @@ Ka 0 0 0
 Kd 0.76 0.765 0.78
 d 1
 
+newmtl iec_ears
+Ka 0 0 0 
+Kd 0.09 0.09 0.095
+d 1
+
+newmtl rivets
+Ka 0 0 0 
+Kd 0.6 0.605 0.62
+d 1
+
 newmtl rocker_bezel
 Ka 0 0 0 
 Kd 0.78 0.08 0.09
@@ -148,9 +178,9 @@ Ka 0 0 0
 Kd 0.92 0.92 0.91
 d 1
 
-newmtl grain_coarse_front_cap
+newmtl front_cap
 Ka 0 0 0 
-Kd 0.851 0.839 0.8
+Kd 0.848 0.818 0.735
 d 1
 
 newmtl panel_gap
@@ -158,9 +188,9 @@ Ka 0 0 0
 Kd 0.06 0.06 0.065
 d 1
 
-newmtl grain_coarse_front_panel
+newmtl front_panel
 Ka 0 0 0 
-Kd 0.851 0.839 0.8
+Kd 0.848 0.818 0.735
 d 1
 
 newmtl lamp
