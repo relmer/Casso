@@ -36,9 +36,14 @@ enum class ExplorerArea
     Search,
     CassoNode,
     CassoLinkNode,
+    LinkDrives,
     NavigationPane,
     PreviewPane,
+    PreviewFile,
     StatusBar,
+    FolderMenu,
+    DiskMenu,
+    InspectorPreview,
     None,
 };
 
@@ -76,4 +81,5 @@ public:
     static std::span<const Topic>            GetTopics  ();
     static const Topic                     & GetTopic   (ExplorerTopic id);
     static std::vector<DxuiWalkthroughStep>  BuildSteps (ExplorerTopic id);
+    static DxuiWalkthroughStep               BuildIntro ();
 };

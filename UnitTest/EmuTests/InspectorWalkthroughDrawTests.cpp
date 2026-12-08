@@ -79,13 +79,13 @@ private:
     static constexpr uint64_t  kFnvBasis      = 14695981039346656037ull;
     static constexpr uint64_t  kFnvPrime      = 1099511628211ull;
 
-    //  Hashes of the records taken before the move into Dxui.
-    static constexpr uint64_t  kHashDrives96  = 0x7D70CC1316B8DAC5ull;
-    static constexpr uint64_t  kHashDrives120 = 0x13FAA907E0DA138Eull;
-    static constexpr uint64_t  kHashDrives144 = 0xCA9A9DAB57D911E9ull;
-    static constexpr uint64_t  kHashFile96    = 0xD3EC433F7694DEC1ull;
-    static constexpr uint64_t  kHashFile120   = 0x1BA1BC9ABDD314A8ull;
-    static constexpr uint64_t  kHashFile144   = 0xBA178906B48EC277ull;
+    //  Hashes of the records with the card's tail.
+    static constexpr uint64_t  kHashDrives96  = 0x2792E900E7DECC94ull;
+    static constexpr uint64_t  kHashDrives120 = 0xB6050D04BCDE0B1Full;
+    static constexpr uint64_t  kHashDrives144 = 0x03549EF30BD3B048ull;
+    static constexpr uint64_t  kHashFile96    = 0x53998B3E9E3F63A7ull;
+    static constexpr uint64_t  kHashFile120   = 0xD73D90864D766212ull;
+    static constexpr uint64_t  kHashFile144   = 0x71ADEF478AE104D5ull;
 
 
 

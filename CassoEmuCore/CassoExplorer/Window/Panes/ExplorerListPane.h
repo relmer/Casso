@@ -149,9 +149,11 @@ private:
         POINT  start   = {};
     };
 
-    bool  HandleListMouse  (const DxuiMouseEvent & ev);
-    bool  HandleRightPress (const DxuiMouseEvent & ev);
-    void  PressRight       (POINT local, POINT point);
+    bool  HandleListMouse     (const DxuiMouseEvent & ev);
+    bool  HandleRightPress    (const DxuiMouseEvent & ev);
+    void  PressRight          (POINT local, POINT point);
+    void  ActivateRow         (int row);
+    void  ActivateRowInNewTab (int row);
 
 
     ExplorerContext            & m_context;

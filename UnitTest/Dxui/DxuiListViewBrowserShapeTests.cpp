@@ -102,6 +102,23 @@ public:
 
 
 
+    static void CtrlClick (DxuiListView & list, int x, int y)
+    {
+        DxuiMouseEvent  ev;
+
+        ev.button      = DxuiMouseButton::Left;
+        ev.positionDip = POINT { x, y };
+        ev.ctrl        = true;
+
+        ev.kind = DxuiMouseEventKind::Down;
+        list.AsControl().OnMouse (ev);
+
+        ev.kind = DxuiMouseEventKind::Up;
+        list.AsControl().OnMouse (ev);
+    }
+
+
+
     TEST_METHOD (TheBodyHoldsRowsAndTheListCanScroll)
     {
         DxuiListView  list;
@@ -154,5 +171,28 @@ public:
 
         Assert::AreEqual (kTopRow + visible, list.GetSelectedRows()[0]);
         Assert::AreEqual (kTopRow, list.GetTopRow());
+    }
+
+
+
+    TEST_METHOD (CtrlDoubleClick_RaisesCtrlActivateWithTheRowSelected)
+    {
+        DxuiListView      list;
+        std::vector<int>  ctrlActivated;
+        int               activations = 0;
+        int               row         = 2;
+
+        ConfigureLikeTheBrowser (list);
+        list.SetOnActivateRow     ([&activations]   (int) { activations++; });
+        list.SetOnCtrlActivateRow ([&ctrlActivated] (int r) { ctrlActivated.push_back (r); });
+
+        CtrlClick (list, kRowX, RowMidY (list, row));
+        Assert::IsTrue (ctrlActivated.empty(), L"One Ctrl+click only toggles the row");
+
+        CtrlClick (list, kRowX, RowMidY (list, row));
+        Assert::AreEqual ((size_t) 1, ctrlActivated.size());
+        Assert::AreEqual (row, ctrlActivated[0]);
+        Assert::AreEqual (0, activations, L"A Ctrl pair doesn't raise the plain activation");
+        Assert::IsTrue   (list.IsRowSelected (row), L"The second click leaves the row selected");
     }
 };

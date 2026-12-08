@@ -62,6 +62,7 @@ public:
     IDxuiControl                    * GetControl           () const { return m_tree; }
     RECT                              GetBounds            () const { return m_tree->GetBounds(); }
     RECT                              GetNodeBlockRect     (const std::wstring & id) const;
+    RECT                              GetNodeRowRect       (const std::wstring & id);
     int                               GetTopRow            () const { return m_tree->GetTopRow(); }
     void                              SetTopRow            (int row) { m_tree->SetTopRow (row); }
     bool                              IsInteracting        () const { return m_tree->IsInteracting(); }
@@ -80,6 +81,7 @@ public:
     const DxuiTreeNode *  GetNodeAt        (int row) const { return m_tree->GetNodeAt (row); }
     int                   GetVisibleCount  () const { return m_tree->GetVisibleCount(); }
     bool                  HasNode          (const std::wstring & id) const { return m_tree->FindRowById (id) >= 0; }
+    int                   GetNodeRow       (const std::wstring & id) const { return m_tree->FindRowById (id); }
     void                  ExpandRowForDrop (int row);
     void                  SetDropRow       (int row) { m_tree->SetDropRow (row); }
     void                  ClearDropTarget  ();

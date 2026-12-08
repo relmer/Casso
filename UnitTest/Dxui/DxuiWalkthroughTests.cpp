@@ -165,6 +165,51 @@ public:
 
 
 
+    TEST_METHOD (Later_ClosesAndCallsTheLaterHandler_NotTheClosedHandler)
+    {
+        DxuiWalkthrough       walkthrough;
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        DxuiTheme             theme       = DxuiTheme::Dark();
+        DxuiDpiScaler         scaler;
+        int                   closedCount = 0;
+        int                   laterCount  = 0;
+        RECT                  later       = {};
+        POINT                 center      = {};
+
+
+
+        walkthrough.SetOnClosed ([&] (bool) { closedCount++; });
+        walkthrough.Open (MakeSteps (kStepCount));
+        walkthrough.Paint (painter, text, theme, scaler, kWindow);
+
+        later = walkthrough.GetButtonRect (DxuiWalkthroughButton::Later);
+
+        Assert::IsFalse (walkthrough.HasLater());
+        Assert::IsTrue  (IsRectEmpty (&later) != FALSE, L"no later handler, no button");
+
+        walkthrough.Later();
+        Assert::IsTrue (walkthrough.IsOpen(), L"Later does nothing without a later handler");
+
+        walkthrough.SetOnLater ([&] () { laterCount++; });
+        walkthrough.Paint (painter, text, theme, scaler, kWindow);
+
+        later  = walkthrough.GetButtonRect (DxuiWalkthroughButton::Later);
+        center = { (later.left + later.right) / 2, (later.top + later.bottom) / 2 };
+
+        Assert::IsTrue (walkthrough.HitTest (center) == DxuiWalkthroughButton::Later);
+
+        walkthrough.OnMouse (Mouse (DxuiMouseEventKind::Move, center));
+        walkthrough.OnMouse (Mouse (DxuiMouseEventKind::Down, center));
+        walkthrough.OnMouse (Mouse (DxuiMouseEventKind::Up,   center));
+
+        Assert::IsFalse  (walkthrough.IsOpen());
+        Assert::AreEqual (1, laterCount);
+        Assert::AreEqual (0, closedCount);
+    }
+
+
+
     TEST_METHOD (AClosedWalkthroughDrawsNothing)
     {
         DxuiWalkthrough       walkthrough;
