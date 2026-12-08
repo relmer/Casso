@@ -165,6 +165,15 @@ struct ActionsTypes
         bool                      damaged = false;
         std::wstring              warning;
 
+        //  The files copied without their load addresses, and the file
+        //  system that has no place for one.
+        std::vector<std::wstring> addressless;
+        std::wstring              addresslessSystem;
+
+        //  The warning with the files copied without their load addresses
+        //  listed after it, the reason given once.
+        std::wstring  GetWarningText () const;
+
         //  An item the user chose not to write, by canceling its prompt or
         //  skipping it at a name clash. A move does not take its source away.
         bool                      skipped = false;

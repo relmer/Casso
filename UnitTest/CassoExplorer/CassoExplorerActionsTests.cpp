@@ -724,6 +724,23 @@ public:
     }
 
 
+    TEST_METHOD (Delete_LockedFile_IsDeletedWhenUnlocking)
+    {
+        Host  host;
+
+        host.OpenImage();
+        host.browser.GetSelection().SetSelectedRows ({ host.Find (L"NOTES") });
+        Assert::IsTrue (host.actions.SetLockedSelected (true).Succeeded());
+
+        host.browser.GetSelection().SetSelectedRows ({ host.Find (L"NOTES") });
+        Assert::IsFalse (host.actions.DeleteSelected().Succeeded(), L"a locked file isn't deleted unasked");
+
+        host.browser.GetSelection().SetSelectedRows ({ host.Find (L"NOTES") });
+        Assert::IsTrue   (host.actions.DeleteSelected (true).Succeeded());
+        Assert::AreEqual (-1, host.Find (L"NOTES"));
+    }
+
+
     TEST_METHOD (Rename_ChangesTheCatalogName)
     {
         Host  host;

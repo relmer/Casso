@@ -557,7 +557,7 @@ public:
         Assert::AreEqual (std::wstring (L"ProDOS"),       sider.groups[2].label);
         Assert::AreEqual (std::wstring (L"Apple Pascal"), sider.groups[3].label);
         Assert::IsTrue   (sider.groups[0].canExpand);
-        Assert::IsTrue   (sider.groups[0].location == Location::MakeDiskImage (L"C:\\Disks\\sider.hdv"));
+        Assert::IsTrue   (sider.groups[0].location == Location::MakeSystemGroup (L"C:\\Disks\\sider.hdv", (int) VolumeKind::Dos33), L"a group lists only its volumes");
 
         dos    = sider.ListGroup (L"DOS 3.3");
         cpm    = sider.ListGroup (L"CP/M");

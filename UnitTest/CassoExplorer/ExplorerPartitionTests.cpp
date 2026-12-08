@@ -9,10 +9,12 @@
 #include "CassoExplorer/Actions/ActionsPartition.h"
 #include "CassoExplorer/CassoExplorerBrowser.h"
 #include "CassoExplorer/Model/BrowserModel.h"
+#include "CassoExplorer/Model/DiskOperations.h"
 #include "CassoExplorer/Model/DiskMessageText.h"
 #include "CassoExplorer/Model/TreeModel.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/Archives/ContainerDiskFileIo.h"
+#include "Devices/Disk/DiskCommandRunner.h"
 #include "Devices/Disk/MemoryBlockStore.h"
 #include "Devices/Disk/Partitions/PartitionAccess.h"
 #include "Devices/Disk/Partitions/PartitionLayout.h"
@@ -193,9 +195,29 @@ public:
     }
 
 
+    TEST_METHOD (List_SiderSystemGroupListsOnlyItsVolumes)
+    {
+        static constexpr const wchar_t *  kSiderPath = L"C:\\Disks\\sider.hdv";
+        static constexpr const char *     kSiderName = "C:\\Disks\\sider.hdv";
+
+        CardHost           host;
+        std::vector<Byte>  bytes;
+
+        AssertSucceeded (SiderImageBuilder::Build (SiderImageBuilder::DefaultDrive(), bytes));
+
+        host.Seed (kSiderPath, kSiderName, bytes);
+        host.browser.GetNavigator().NavigateToLocation (Location::MakeSystemGroup (kSiderPath, (int) VolumeKind::Cpm));
+
+        Assert::AreEqual ((size_t) 4, host.browser.GetRows().size(), L"CP/M A to D only");
+
+        host.browser.GetNavigator().NavigateToLocation (Location::MakeDiskImage (kSiderPath));
+        Assert::IsTrue (host.browser.GetRows().size() > 4, L"the whole drive lists every volume");
+    }
+
+
     //  A Sider's CP/M volume A opens with the disk parameter block of the
     //  Sider's map: 2K blocks, 16-bit block numbers, a 512-entry directory
-    //  in blocks 0 to 7, and no skew.
+    //  in blocks 0 to 7, and no skew. A file on it can be deleted.
     TEST_METHOD (List_SiderCpmPartitionListsItsFile)
     {
         static constexpr const wchar_t *  kSiderPath   = L"C:\\Disks\\sider.hdv";
@@ -243,6 +265,17 @@ public:
 
         Assert::IsTrue (host.browser.GetListError().empty(), host.browser.GetListError().c_str());
         Assert::IsTrue (HasRow (host.browser, L"HELLO.TXT"));
+
+        CommandLineOptions  options = DiskOperations::MakeOptions (CommandLineOptions::DiskOptions::Command::Delete, std::string (kSiderName) + "|" + step);
+        DiskCommandRunner   runner (host.nested);
+        DiskCommandResult   result;
+
+        options.disk.path = "HELLO.TXT";
+        result            = runner.Run (options);
+
+        Assert::AreEqual (0, result.exitStatus, TextEncoding::NarrowToWide (result.diagnostics).c_str());
+
+        Assert::AreEqual ((int) 0xE5, (int) host.io.files[kSiderName][start], L"the file's directory entry is erased");
     }
 
 

@@ -380,7 +380,7 @@ void TreeImageNodes::GroupPartitions (bool underCasso, const std::wstring & path
             group.id        = groupId;
             group.kind      = TreeNode::Kind::Partition;
             group.label     = TextEncoding::NarrowToWide (VolumeImage::GetSystemName (system));
-            group.location  = Location::MakeDiskImage (path);
+            group.location  = Location::MakeSystemGroup (path, (int) system);
             group.canExpand = true;
 
             groups.push_back (group);

@@ -215,10 +215,6 @@ public:
     static std::string  DescribeTemporaryWriteFailure (HRESULT hr);
 
 private:
-    //  The CP/M disk parameter block of a path whose last step is a
-    //  partition, from the map of the image before it.
-    void  ReadPartitionCpm (const std::string & imagePath, OpenedImage & ioOpened);
-
     IDiskFileIo &  m_fileIo;
 
     //  What separates this session's temporaries from any other

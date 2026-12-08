@@ -282,7 +282,7 @@ void DiskCommandRunner::RunBoot (const CommandLineOptions & options, DiskCommand
     CHR (hr);
 
     {
-        std::unique_ptr<IVolume>  volume = VolumeImage::CreateVolume (opened.kind, opened.sectors);
+        std::unique_ptr<IVolume>  volume = VolumeImage::CreatePartitionVolume (opened.kind, opened.sectors, opened.cpm);
 
 
 

@@ -1279,7 +1279,7 @@ const wchar_t * BrowserLoader::GetCassoLinkHelp()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT BrowserLoader::LoadImage (const std::wstring & path, const std::string & directory)
+HRESULT BrowserLoader::LoadImage (const std::wstring & path, const std::string & directory, int system)
 {
     ImageContents  contents;
     HRESULT        hrReadOnly = S_OK;
@@ -1302,7 +1302,7 @@ HRESULT BrowserLoader::LoadImage (const std::wstring & path, const std::string &
         m_parts.list.listing = std::move (contents.listing);
         m_parts.list.kind    = contents.kind;
 
-        if (!contents.result.Succeeded() && AddPartitionRows (path, contents.layout, contents.partitions))
+        if (!contents.result.Succeeded() && AddPartitionRows (path, contents.layout, contents.partitions, system))
         {
             return S_OK;
         }
@@ -1430,12 +1430,13 @@ HRESULT BrowserLoader::LoadCard (const std::wstring & path)
 //
 //  BrowserLoader::AddPartitionRows
 //
-//  The partitions of an image that has no catalog, one row for each. False
-//  for an image with no partitions.
+//  The partitions of an image that has no catalog, one row for each, or with
+//  a `system`, each of that VolumeKind. False for an image with no
+//  partitions.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BrowserLoader::AddPartitionRows (const std::wstring & path, PartitionLayoutKind layout, const std::vector<PartitionEntry> & entries)
+bool BrowserLoader::AddPartitionRows (const std::wstring & path, PartitionLayoutKind layout, const std::vector<PartitionEntry> & entries, int system)
 {
     HRESULT  hrReadOnly = S_OK;
 
@@ -1448,6 +1449,11 @@ bool BrowserLoader::AddPartitionRows (const std::wstring & path, PartitionLayout
 
     for (const PartitionEntry & entry : entries)
     {
+        if (system != 0 && (int) entry.partition.volumeKind != system)
+        {
+            continue;
+        }
+
         CatalogRow  row;
         bool        isVolume = !entry.partition.damaged && !PhysicalCards::IsOnCard (path) && (entry.partition.volumeKind != VolumeKind::Unknown || entry.partition.isHfs);
 

@@ -1,7 +1,10 @@
 #include "Pch.h"
 
 #include "Devices/Disk/Partitions/PartitionAccess.h"
+#include "Devices/Disk/Archives/ContainerPath.h"
 #include "Devices/Disk/Archives/GzipFile.h"
+#include "Devices/Disk/FileBlockStore.h"
+#include "Devices/Disk/IDiskFileIo.h"
 #include "Devices/Disk/Containers/ImageContainer.h"
 #include "Devices/Disk/MemoryBlockStore.h"
 #include "Machines/Apple2/Common/IVolume.h"
@@ -299,6 +302,67 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PartitionAccess::DetectCpmPartition
+//
+//  For a path that isn't a partition, or whose image can't be read,
+//  `outCpm` is empty.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PartitionAccess::DetectCpmPartition (IDiskFileIo & fileIo, const std::string & path, std::optional<CpmDiskParameters> & outCpm)
+{
+    HRESULT            hr          = S_OK;
+    bool               isPartition = false;
+    int                index       = 0;
+    ContainerPath      parsed;
+    ContainerPath      parent;
+    std::string        parentPath;
+    std::vector<Byte>  parentBytes;
+    FileStamp          stamp;
+    HRESULT            statHr      = S_OK;
+
+
+
+    outCpm.reset();
+
+    BAIL_OUT_IF (!ContainerPath::IsNested (path), S_OK);
+
+    parsed      = ContainerPath::Parse (path);
+    isPartition = parsed.steps.size() > 1 && parsed.steps.back().kind == ContainerStep::Kind::Partition &&
+                  TryParseStepName (parsed.steps.back().name, index);
+    BAIL_OUT_IF (!isPartition, S_OK);
+
+    parent.steps.assign (parsed.steps.begin(), parsed.steps.end() - 1);
+    parentPath = parent.ToString();
+
+    statHr = fileIo.Stat (parentPath, stamp);
+
+    if (SUCCEEDED (statHr) && IsBlockFile (parent.steps.back().name, stamp.sizeBytes))
+    {
+        FileBlockStore  store (fileIo, parentPath, 0, (uint32_t) (stamp.sizeBytes / IBlockStore::kBlockBytes));
+
+        hr = GetCpmParameters (store, parent.steps.back().name, index, outCpm);
+        CHR (hr);
+    }
+    else
+    {
+        hr = fileIo.ReadAllBytes (parentPath, parentBytes);
+        CHR (hr);
+
+        hr = GetCpmParameters (parentBytes, parent.steps.back().name, index, outCpm);
+        CHR (hr);
+    }
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PartitionAccess::GetCpmParameters
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -333,6 +397,54 @@ HRESULT PartitionAccess::GetCpmParameters (
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PartitionAccess::GetCpmParameters
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT PartitionAccess::GetCpmParameters (
+    IBlockStore                       & store,
+    const std::string                 & name,
+    int                                 index,
+    std::optional<CpmDiskParameters>  & outCpm)
+{
+    HRESULT      hr = S_OK;
+    Partition    partition;
+    std::string  error;
+
+
+
+    outCpm.reset();
+
+    hr = FindPartition (store, name, index, partition, error);
+    CHR (hr);
+
+    outCpm = partition.cpm;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PartitionAccess::IsBlockFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PartitionAccess::IsBlockFile (const std::string & name, uint64_t byteCount)
+{
+    return ImageContainer::GetKind (name, (size_t) byteCount) == ImageContainerKind::Blocks && byteCount > kFloppyBytes;
 }
 
 
@@ -527,7 +639,7 @@ HRESULT PartitionAccess::OpenBlocks (const std::vector<Byte> & fileBytes, const 
 
 
     outBlocks.clear();
-    outIsRaw = container == ImageContainerKind::Blocks && fileBytes.size() > kFloppyBytes;
+    outIsRaw = IsBlockFile (name, fileBytes.size());
 
     if (outIsRaw)
     {

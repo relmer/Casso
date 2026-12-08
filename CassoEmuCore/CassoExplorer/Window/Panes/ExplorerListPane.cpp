@@ -257,6 +257,13 @@ void ExplorerListPane::Configure()
                 m_context.browser.GetNavigator().NavigateToLocation (Location::MakeHostFolder (item.hostPath));
                 FillList();
             }
+            else if (item.isDiskImage && !item.hostPath.empty())
+            {
+                //  A disk image opens here, as it does in a folder, rather than
+                //  in whatever program Windows has for its extension.
+                m_context.browser.GetNavigator().NavigateToLocation (Location::MakeDiskImage (item.hostPath));
+                FillList();
+            }
             else
             {
                 HRESULT  hr = item.hostPath.empty() ? m_context.shellVerbs.OpenShellItem (m_context.window.GetHwnd(), item.shellId)

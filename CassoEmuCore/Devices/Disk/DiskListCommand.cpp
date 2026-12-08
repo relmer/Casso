@@ -166,7 +166,7 @@ void DiskListCommand::RunList (const CommandLineOptions & options, DiskCommandRe
     isFlat = opened.kind == VolumeKind::Pascal || opened.kind == VolumeKind::Cpm;
 
     {
-        std::unique_ptr<IVolume>  volume = VolumeImage::CreateVolume (opened.kind, opened.sectors);
+        std::unique_ptr<IVolume>  volume = VolumeImage::CreatePartitionVolume (opened.kind, opened.sectors, opened.cpm);
 
 
 

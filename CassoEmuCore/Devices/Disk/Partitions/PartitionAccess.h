@@ -4,6 +4,8 @@
 
 #include "Devices/Disk/Partitions/PartitionLayout.h"
 
+class IDiskFileIo;
+
 
 
 
@@ -128,6 +130,12 @@ public:
                                       int                                 index,
                                       std::optional<CpmDiskParameters>  & outCpm);
 
+    //  The CP/M disk parameter block of a path whose last step is a
+    //  partition, empty for any other path and for a partition that isn't
+    //  CP/M. Checked for every partition opened. When the image before the
+    //  partition is a block image, only the blocks of its map are read.
+    static void  DetectCpmPartition (IDiskFileIo & fileIo, const std::string & path, std::optional<CpmDiskParameters> & outCpm);
+
     //  `partitionBytes` is written over the start of the partition, and may
     //  be shorter than it.
     static HRESULT  Replace (const std::vector<Byte>  & fileBytes,
@@ -148,6 +156,8 @@ public:
 private:
     static constexpr size_t  kFloppyBytes = 143360;
 
+    static bool     IsBlockFile (const std::string & name, uint64_t byteCount);
+    static HRESULT  GetCpmParameters (IBlockStore & store, const std::string & name, int index, std::optional<CpmDiskParameters> & outCpm);
     static HRESULT  OpenBlocks (const std::vector<Byte> & fileBytes, const std::string & name, std::vector<Byte> & outBlocks, bool & outIsRaw);
 
     static HRESULT  FindPartition (IBlockStore        & store,
