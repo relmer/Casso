@@ -82,7 +82,7 @@ std::wstring CpmBlockLayout::GetName (const Byte * entry)
 
     std::wstring  name;
     std::wstring  type;
-    uint32_t      i = 0;
+    uint32_t      i  = 0;
     Byte          ch = 0;
 
 
@@ -132,22 +132,22 @@ std::wstring CpmBlockLayout::GetName (const Byte * entry)
 void CpmBlockLayout::Walk (const BlockImage & image, const CpmDiskParameters & dpb, BlockMap & outMap)
 {
     std::map<std::wstring, int>  owners;
-    uint32_t                     count      = (uint32_t) (image.size() / kBlockBytes);
-    uint32_t                     per        = dpb.GetBlockBytes() / kBlockBytes;
-    uint32_t                     blocks     = dpb.GetBlockCount();
-    uint32_t                     dirBlocks  = (uint32_t) dpb.GetDirectoryBlocks();
-    uint32_t                     entries    = (uint32_t) dpb.GetEntryCount();
-    bool                         isWide     = dpb.HasWideBlockNumbers();
-    uint32_t                     pointers   = isWide ? kAllocBytes / 2 : kAllocBytes;
-    uint32_t                     block      = 0;
-    uint32_t                     i          = 0;
-    uint32_t                     k          = 0;
-    uint32_t                     cpmBlock   = 0;
-    uint32_t                     unit       = 0;
+    uint32_t                     count              = (uint32_t) (image.size() / kBlockBytes);
+    uint32_t                     per                = dpb.GetBlockBytes() / kBlockBytes;
+    uint32_t                     blocks             = dpb.GetBlockCount();
+    uint32_t                     dirBlocks          = (uint32_t) dpb.GetDirectoryBlocks();
+    uint32_t                     entries            = (uint32_t) dpb.GetEntryCount();
+    bool                         isWide             = dpb.HasWideBlockNumbers();
+    uint32_t                     pointers           = isWide ? kAllocBytes / 2 : kAllocBytes;
+    uint32_t                     block              = 0;
+    uint32_t                     i                  = 0;
+    uint32_t                     k                  = 0;
+    uint32_t                     cpmBlock           = 0;
+    uint32_t                     unit               = 0;
     Byte                         entry[kEntryBytes] = {};
-    size_t                       at         = 0;
+    size_t                       at                 = 0;
     std::wstring                 name;
-    int                          owner      = 0;
+    int                          owner              = 0;
 
 
 

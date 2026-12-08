@@ -111,9 +111,9 @@ private:
     static constexpr Word  kDataOffset   = 0x0;
     static constexpr Word  kInputOffset  = 0x1;
 
-    void                WriteControl  (Byte value);
-    bool                IsDrivingBus  () const;
-    ISasiController   & GetActive     () const;
+    void                WriteControl     (Byte value);
+    bool                IsDrivingBus     () const;
+    ISasiController   & GetActive        () const;
     void                ResetControllers ();
 
     int                                                  m_slot        = 0;

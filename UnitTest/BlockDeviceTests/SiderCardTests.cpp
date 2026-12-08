@@ -102,9 +102,9 @@ public:
     {
         Rig                 rig;
         ExpansionRomBus     expansion { rig.bus };
-        std::vector<Byte>   rom      = MakeRom();
-        Byte                expected = 0;
-        Byte                actual   = 0;
+        std::vector<Byte>   rom       = MakeRom();
+        Byte                expected  = 0;
+        Byte                actual    = 0;
 
 
 
@@ -165,7 +165,7 @@ public:
 
         constexpr size_t   kImageBytes = 4096;
         MemoryBus          bus;
-        SiderCard          card { kSlot, bus };
+        SiderCard          card        { kSlot, bus };
         Sink               sink;
         FakeDiskFileIo     io;
         std::wstring       error;

@@ -387,13 +387,13 @@ private:
                         bool                       useDepth,
                         ID3D11DepthStencilState  * depthState);
 
-    HRESULT  CreateShaders      ();
+    HRESULT  CreateShaders       ();
     HRESULT  CreatePipelineState ();
-    HRESULT  EnsureVertexBuffer (size_t requiredVerts);
-    HRESULT  EnsureShadowMap    (int slot, UINT texels);
-    void     IssueShadowDraw    (ID3D11Buffer * vertexBuffer, size_t vertexCount);
-    HRESULT  EnsureOcclusion    (int width, int height);
-    void     IssueOcclusionDraw (ID3D11Buffer * vertexBuffer, size_t vertexCount, const D3D11_VIEWPORT & viewportPx);
+    HRESULT  EnsureVertexBuffer  (size_t requiredVerts);
+    HRESULT  EnsureShadowMap     (int slot, UINT texels);
+    void     IssueShadowDraw     (ID3D11Buffer * vertexBuffer, size_t vertexCount);
+    HRESULT  EnsureOcclusion     (int width, int height);
+    void     IssueOcclusionDraw  (ID3D11Buffer * vertexBuffer, size_t vertexCount, const D3D11_VIEWPORT & viewportPx);
 
     // The occlusion pre-pass's depth, the raw occlusion, and the blurred
     // result the scene shader reads.

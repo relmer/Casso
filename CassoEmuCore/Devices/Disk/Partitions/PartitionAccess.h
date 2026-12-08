@@ -156,9 +156,9 @@ public:
 private:
     static constexpr size_t  kFloppyBytes = 143360;
 
-    static bool     IsBlockFile (const std::string & name, uint64_t byteCount);
+    static bool     IsBlockFile      (const std::string & name, uint64_t byteCount);
     static HRESULT  GetCpmParameters (IBlockStore & store, const std::string & name, int index, std::optional<CpmDiskParameters> & outCpm);
-    static HRESULT  OpenBlocks (const std::vector<Byte> & fileBytes, const std::string & name, std::vector<Byte> & outBlocks, bool & outIsRaw);
+    static HRESULT  OpenBlocks       (const std::vector<Byte> & fileBytes, const std::string & name, std::vector<Byte> & outBlocks, bool & outIsRaw);
 
     static HRESULT  FindPartition (IBlockStore        & store,
                                    const std::string  & name,

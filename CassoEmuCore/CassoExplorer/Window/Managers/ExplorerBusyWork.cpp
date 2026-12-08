@@ -32,10 +32,10 @@ std::vector<ExplorerBusyWork::Request *>    ExplorerBusyWork::s_queue;
 ExplorerBusyWork::Outcome ExplorerBusyWork::Run (ExplorerContext & context, const std::wstring & activity, const Work & work)
 {
     Outcome      outcome;
-    HANDLE       done    = nullptr;
+    HANDLE       done     = nullptr;
     HANDLE       waits[2] = {};
-    DWORD        woke    = 0;
-    HCURSOR      prior   = nullptr;
+    DWORD        woke     = 0;
+    HCURSOR      prior    = nullptr;
     std::thread  worker;
 
 
