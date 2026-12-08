@@ -125,9 +125,8 @@ static const Step  s_kSearchSteps[] =
       L"matches file names only. Put a phrase in quotes to match it exactly." },
 
     { ExplorerArea::Search, L"Windows search syntax",
-      L"You can also use Windows' Advanced Query Syntax, the syntax of File Explorer's search box. Combine words with AND, OR, "
-      L"and NOT. Use name: or content: to match only names or only text. Match properties such as size:>100KB and "
-      L"datemodified:this week.\n\n"
+      L"You can also use Windows' Advanced Query Syntax, the syntax of File Explorer's search box, such as ultima OR wizardry "
+      L"or size:>100KB.\n\n"
       L"Hover over the search box and choose Learn more about search for the full syntax." },
 };
 
