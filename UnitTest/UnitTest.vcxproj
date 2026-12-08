@@ -1047,6 +1047,8 @@
     <ClCompile Include="Dxui\DxuiHwndSourceTests.cpp" />
     <ClCompile Include="Dxui\DxuiPropertyPageTests.cpp" />
     <ClCompile Include="Dxui\DxuiPropertySheetTests.cpp" />
+    <ClCompile Include="Dxui\DxuiProgressBarTests.cpp" />
+    <ClCompile Include="Dxui\DxuiWizardTests.cpp" />
     <ClCompile Include="Dxui\DxuiPointerPathTests.cpp" />
     <ClCompile Include="Dxui\DxuiDialogControllerTests.cpp" />
     <ClCompile Include="Dxui\DxuiWindowSizeMathTests.cpp" />

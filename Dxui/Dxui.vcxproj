@@ -239,6 +239,7 @@
     <ClCompile Include="Widgets\DxuiZoomControl.cpp" />
     <ClCompile Include="Widgets\DxuiZoomPopup.cpp" />
     <ClCompile Include="Widgets\DxuiShimmer.cpp" />
+    <ClCompile Include="Widgets\DxuiProgressBar.cpp" />
     <ClCompile Include="Widgets\DxuiTabSlides.cpp" />
     <ClCompile Include="Widgets\DxuiTabStrip.cpp" />
     <ClCompile Include="Widgets\DxuiTabStripPainter.cpp" />
@@ -283,6 +284,8 @@
     <ClCompile Include="Window\DxuiPropertyPage.cpp" />
     <ClCompile Include="Window\DxuiPagedWindow.cpp" />
     <ClCompile Include="Window\DxuiPropertySheet.cpp" />
+    <ClCompile Include="Window\DxuiWizard.cpp" />
+    <ClCompile Include="Window\DxuiWizardPage.cpp" />
     <ClCompile Include="Window\DxuiDialogController.cpp" />
     <ClCompile Include="Window\DxuiDialogRunner.cpp" />
     <ClCompile Include="Window\DxuiKeyRouter.cpp" />
@@ -410,6 +413,7 @@
     <ClInclude Include="Widgets\DxuiReorderStack.h" />
     <ClInclude Include="Widgets\DxuiTabDragVisual.h" />
     <ClInclude Include="Widgets\DxuiShimmer.h" />
+    <ClInclude Include="Widgets\DxuiProgressBar.h" />
     <ClInclude Include="Widgets\DxuiTabSlides.h" />
     <ClInclude Include="Widgets\DxuiTabStrip.h" />
     <ClInclude Include="Widgets\DxuiTabStripPainter.h" />
@@ -457,6 +461,8 @@
     <ClInclude Include="Window\DxuiButtonRow.h" />
     <ClInclude Include="Window\DxuiPagedWindow.h" />
     <ClInclude Include="Window\DxuiPropertySheet.h" />
+    <ClInclude Include="Window\DxuiWizard.h" />
+    <ClInclude Include="Window\DxuiWizardPage.h" />
     <ClInclude Include="Window\DxuiDialogController.h" />
     <ClInclude Include="Window\DxuiDialogRunner.h" />
     <ClInclude Include="Window\DxuiKeyRouter.h" />
