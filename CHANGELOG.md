@@ -10,36 +10,34 @@ Entries before versioning was introduced use dates only.
 
 ### Added
 
-- Walkthroughs in Casso Explorer: a welcome card and a tour of the window on
-  first launch, and a short one for each feature the first time it's used.
-  On cards about a menu or a disk, a pointer makes the clicks. See more >
-  Walkthroughs opens any of them, and Options can turn the automatic ones off.
-- Sample disks in Casso Explorer, under the Casso node.
+#### Casso Explorer
+
+- Walkthroughs: a welcome card and a tour of the window on first launch, and
+  a short one for each feature the first time it's used. On cards about a
+  menu or a disk, a pointer makes the clicks. See more > Walkthroughs opens
+  any of them, and Options can turn the automatic ones off.
+- Sample disks under the Casso node.
 - Show a warning in the activity log when writing a WOZ file with variable
   nibble timing to disk
-- A cassette icon for tape recordings in Casso Explorer. In the large icon
-  views, the recording's name is handwritten on the label.
-- Ctrl+click a folder in Casso Explorer's tree, or Ctrl+double-click one
-  in its list, to open it in a new tab. New tabs open next to the current
-  tab.
+- A cassette icon for tape recordings. In the large icon views, the
+  recording's name is handwritten on the label.
+- Ctrl+click a folder in the tree, or Ctrl+double-click one in the list, to
+  open it in a new tab. New tabs open next to the current tab.
 
 ### Changed
+
+#### Casso
 
 - Removed the red drive activity box from the corner in fullscreen.
 
-### Changed
+#### Casso Explorer
 
-- Casso Explorer's first window opens on the Casso folder.
+- The first window opens on the Casso folder.
 
 ### Fixed
 
-- Writing a WOZ file to disk skipped tracks stored only as flux.
-- Writing a WOZ file to disk skipped half tracks without adjacent whole
-  tracks, as on Bandits.
-- Disk images under Casso Explorer's Casso node had the stock disk icon
-  instead of their thumbnails.
-- The preview pane stayed blank when Casso Explorer reopened with a file
-  selected that used a Windows in-box previewer.
+#### Casso
+
 - Resolved an MSIX updater deadlock causing a 90-second timeout before the
   update was applied.
 - The Super Serial Card settings left the right side of the Slots tab
@@ -53,6 +51,18 @@ Entries before versioning was introduced use dates only.
   docked again.
 - The zoom in the status bar read 100% at the minimum window size, and it
   took two presses of Ctrl+0 to set 100% zoom.
+
+#### Casso Explorer
+
+- Writing a WOZ file to disk skipped tracks stored only as flux.
+- Writing a WOZ file to disk skipped half tracks without adjacent whole
+  tracks, as on Bandits.
+- Disk images under the Casso node had the stock disk icon instead of their
+  thumbnails.
+- The preview pane stayed blank when Casso Explorer reopened with a file
+  selected that used a Windows in-box previewer.
+- Making a thumbnail of a disk that writes while it boots left a
+  `probe.dsk` file in the current folder.
 
 ## [1.33.1] - 2026-12-05: The one with the disk format and syntax highlighting that time forgot
 
