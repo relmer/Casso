@@ -27,13 +27,14 @@ public:
 
     static constexpr UINT  kShellPreviewTimeoutMs = 5000;   // how long a shell preview has before the bytes replace it
 
-    void  Create    () override {}
-    void  Configure () override;
-    void  Layout    (const RECT & content) override;
-    void  Hide      () override;
-    void  Update    (const PreviewContent & preview, const RECT & content);
-    void  ShowBytes ();
-    bool  IsPicture () const                                 { return m_isPicture; }
+    void  Create     () override {}
+    void  Configure  () override;
+    void  Layout     (const RECT & content) override;
+    void  Hide       () override;
+    void  Update     (const PreviewContent & preview, const RECT & content);
+    void  ShowBytes  ();
+    void  SetCovered (bool covered);
+    bool  IsPicture  () const                                 { return m_isPicture; }
 
     void  HandleResult        ();
     bool  HandleHelperMessage (UINT msg, WPARAM wParam, LPARAM lParam) { return m_shellPreview.OnHelperMessage (msg, wParam, lParam); }
@@ -45,4 +46,6 @@ private:
     std::wstring       m_path;
     RECT               m_pictureRect  = {};
     bool               m_isPicture    = false;   // the shell's preview is a thumbnail in the picture view
+    bool               m_isHostShown  = false;
+    bool               m_isCovered    = false;
 };

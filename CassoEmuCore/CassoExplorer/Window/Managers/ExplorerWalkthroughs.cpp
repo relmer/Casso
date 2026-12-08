@@ -2,6 +2,7 @@
 
 #include "CassoExplorer/Window/Managers/ExplorerWalkthroughs.h"
 #include "CassoExplorer/CassoExplorerBrowser.h"
+#include "CassoExplorer/Model/BrowserModel.h"
 #include "CassoExplorer/Model/CassoExplorerPrefs.h"
 #include "CassoExplorer/Model/SearchQuery.h"
 #include "CassoExplorer/Model/TreeModel.h"
@@ -25,6 +26,8 @@
 
 static constexpr const wchar_t *  s_kpszSampleDisk    = L"Disk Inspector Sampler.woz";
 static constexpr const wchar_t *  s_kpszSampleLink    = L"Example Apple";
+static constexpr const wchar_t *  s_kpszSampleFileDisk = L"DOS 3.3 Sampler.dsk";
+static constexpr const wchar_t *  s_kpszSampleFile    = L"HELLO";
 static constexpr float            s_kMenuOutlineGapDip = 6.0f;
 
 //  The demonstration's pacing: a move, the press of a click, the pause
@@ -127,8 +130,18 @@ void ExplorerWalkthroughs::NoteReached (ExplorerTopic topic)
 void ExplorerWalkthroughs::HandleLocationChanged()
 {
     const Location  & location = m_context.browser.GetLocation();
+    std::wstring      address  = BrowserModel::FormatAddress (location);
 
 
+
+    //  Where a walkthrough's demonstration left the window isn't reached
+    //  until the user goes somewhere else.
+    if (address == m_demoLeftAt)
+    {
+        return;
+    }
+
+    m_demoLeftAt.clear();
 
     if (SearchQuery::IsId (location.path))
     {
@@ -396,6 +409,7 @@ RECT ExplorerWalkthroughs::GetAreaRect (int area) const
         case ExplorerArea::CassoLinkNode:  rect = m_context.treePane.GetNodeBlockRect (std::wstring (TreeModel::kLinkCopyTag) + TreeModel::kCassoLinkRootId); break;
         case ExplorerArea::LinkDrives:     rect = GetSampleLinkRect();                                          break;
         case ExplorerArea::NavigationPane: rect = m_context.treePane.GetBounds();                               break;
+        case ExplorerArea::PreviewFile:
         case ExplorerArea::PreviewPane:    rect = m_context.preview.GetRect();                                  break;
         case ExplorerArea::StatusBar:      rect = m_context.layout.GetStatusBand().GetBounds();                 break;
         case ExplorerArea::FolderMenu:
@@ -425,7 +439,7 @@ RECT ExplorerWalkthroughs::GetAreaRect (int area) const
         InflateRect (&rect, margin, margin);
     }
 
-    if (area == static_cast<int> (ExplorerArea::PreviewPane) && (!m_context.preview.IsShown() || IsRectEmpty (&rect)))
+    if ((area == static_cast<int> (ExplorerArea::PreviewPane) || area == static_cast<int> (ExplorerArea::PreviewFile)) && (!m_context.preview.IsShown() || IsRectEmpty (&rect)))
     {
         rect = {};
 
@@ -508,9 +522,14 @@ void ExplorerWalkthroughs::Paint (IDxuiPainter & painter, IDxuiTextRenderer & te
 {
     m_theme = &theme;
 
+    m_context.preview.GetShell().SetCovered (m_walkthrough.IsOpen());
+
     //  The card waits for the menu, so it appears once, beside its row.
-    m_walkthrough.SetCardHidden (!m_demo.empty() && (m_stepArea == ExplorerArea::InspectorPreview || !m_isMenuBuilt));
+    m_walkthrough.SetCardHidden (!m_demo.empty() && (IsDiskStep() || !m_isMenuBuilt));
     m_walkthrough.SetBusy       (!m_demo.empty());
+
+    //  A menu built ahead of its right-click has no outline until it opens.
+    m_walkthrough.SetOutlineHidden (m_stepMenu.IsVisible() && !m_isMenuShown && !m_demo.empty());
 
     m_walkthrough.Paint (painter, text, theme, m_context.scaler, m_context.window.GetChildPanel().GetBounds());
 
@@ -592,6 +611,7 @@ bool ExplorerWalkthroughs::HandleKey (const DxuiKeyEvent & ev)
 
 void ExplorerWalkthroughs::OnClosed()
 {
+    NoteDemoLeftAt();
     EndDemo (true);
     ShowSampleLink (false);
     MarkSeen();
@@ -622,6 +642,28 @@ void ExplorerWalkthroughs::OnClosed()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExplorerWalkthroughs::NoteDemoLeftAt
+//
+//  A walkthrough that moved the window around leaves it where it is when it
+//  closes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerWalkthroughs::NoteDemoLeftAt()
+{
+    if (m_hasDemoed)
+    {
+        m_demoLeftAt = BrowserModel::FormatAddress (m_context.browser.GetLocation());
+        m_hasDemoed  = false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExplorerWalkthroughs::OnLater
 //
 //  Show later: the topic stays unseen in the prefs, so it opens again in
@@ -631,6 +673,7 @@ void ExplorerWalkthroughs::OnClosed()
 
 void ExplorerWalkthroughs::OnLater()
 {
+    NoteDemoLeftAt();
     EndDemo (true);
     ShowSampleLink (false);
     m_later.insert (m_topic);
@@ -677,15 +720,20 @@ void ExplorerWalkthroughs::OnStep (int area)
     {
         m_stepPath = samples;
     }
-    else if (!samples.empty() && (m_stepArea == ExplorerArea::DiskMenu || m_stepArea == ExplorerArea::InspectorPreview))
+    else if (!samples.empty() && (m_stepArea == ExplorerArea::DiskMenu || m_stepArea == ExplorerArea::InspectorPreview || m_stepArea == ExplorerArea::PreviewPane))
     {
         m_stepPath = (std::filesystem::path (samples) / s_kpszSampleDisk).wstring();
     }
+    else if (!samples.empty() && m_stepArea == ExplorerArea::PreviewFile)
+    {
+        m_stepPath = (std::filesystem::path (samples) / s_kpszSampleFileDisk).wstring();
+    }
 
-    if (!m_stepPath.empty() && m_stepArea == ExplorerArea::InspectorPreview && !m_context.prefs.previewVisible)
+    if (IsDiskStep() && !m_context.preview.IsShown())
     {
         m_context.prefs.previewVisible = true;
         m_context.preview.SetPinned (true);
+        m_context.preview.FillPreview();
         m_context.layout.RecomputeLayout();
     }
 
@@ -784,6 +832,24 @@ RECT ExplorerWalkthroughs::GetSampleLinkRect() const
     }
 
     return rect;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerWalkthroughs::IsDiskStep
+//
+//  A step about the preview pane or the Disk Inspector, which shows a disk
+//  selected in the list rather than a menu.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ExplorerWalkthroughs::IsDiskStep() const
+{
+    return m_stepArea == ExplorerArea::InspectorPreview || m_stepArea == ExplorerArea::PreviewPane || m_stepArea == ExplorerArea::PreviewFile;
 }
 
 
@@ -920,7 +986,7 @@ void ExplorerWalkthroughs::ShowStepMenu (IDxuiTextRenderer & text, const IDxuiTh
         return;
     }
 
-    if (m_stepArea == ExplorerArea::InspectorPreview)
+    if (IsDiskStep())
     {
         m_isMenuBuilt = true;
         return;
@@ -1049,9 +1115,19 @@ void ExplorerWalkthroughs::BuildDemo()
     }
 
     m_demo.push_back ({ [this, folder, name] (POINT & pt) { return TryGetListRowPoint (folder, name, pt); },
-                        [this, folder, name] ()           { SelectListRow (folder, name); m_isMenuWanted = m_stepArea != ExplorerArea::InspectorPreview; } });
+                        [this, folder, name] ()           { SelectListRow (folder, name); m_isMenuWanted = !IsDiskStep(); } });
 
-    if (m_stepArea != ExplorerArea::InspectorPreview)
+    //  A file's preview: the disk is opened, and a file in it selected.
+    if (m_stepArea == ExplorerArea::PreviewFile)
+    {
+        m_demo.push_back ({ [this, folder, name] (POINT & pt) { return TryGetListRowPoint (folder, name, pt); },
+                            [this] ()                         { m_context.browser.GetNavigator().NavigateToLocation (Location::MakeDiskImage (m_stepPath)); m_context.listPane.FillList(); } });
+
+        m_demo.push_back ({ [this] (POINT & pt) { return TryGetListRowPoint (m_stepPath, s_kpszSampleFile, pt); },
+                            [this] ()           { SelectListRow (m_stepPath, s_kpszSampleFile); } });
+    }
+
+    if (!IsDiskStep())
     {
         m_demo.push_back ({ [this, folder, name] (POINT & pt) { return TryGetListRowPoint (folder, name, pt); },
                             [this] ()                         { m_isMenuShown = true; m_context.window.Invalidate(); },
@@ -1067,6 +1143,7 @@ void ExplorerWalkthroughs::BuildDemo()
         m_pointer = POINT { (panel.left + panel.right) / 2, (panel.top + panel.bottom) / 2 };
     }
 
+    m_hasDemoed      = true;
     m_demoAt         = 0;
     m_phase          = DemoPhase::Move;
     m_phaseMs        = -1;
@@ -1316,7 +1393,9 @@ int ExplorerWalkthroughs::FindListRow (const std::wstring & folder, const std::w
 
 
 
-    if (shown.kind != Location::Kind::HostFolder || !ExplorerFolderSync::IsSameFolder (shown.path, folder))
+    //  The folder is a host folder or a disk image's path.
+    if (!(shown.kind == Location::Kind::HostFolder && ExplorerFolderSync::IsSameFolder (shown.path, folder))
+     && !(shown.kind == Location::Kind::DiskImage && _wcsicmp (shown.path.c_str(), folder.c_str()) == 0))
     {
         return -1;
     }

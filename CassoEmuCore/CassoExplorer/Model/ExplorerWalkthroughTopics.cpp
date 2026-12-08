@@ -103,7 +103,7 @@ static const Step  s_kDiskImageSteps[] =
 
 static const Step  s_kPreviewSteps[] =
 {
-    { ExplorerArea::PreviewPane, L"The preview pane",
+    { ExplorerArea::PreviewFile, L"The preview pane",
       L"Shows the contents of the selected file. It can show you the contents of Apple files whether in a disk image or copied "
       L"onto the PC, as well as other types of files on the PC. Try it with Applesoft BASIC files, assembly source files, and "
       L"more." },

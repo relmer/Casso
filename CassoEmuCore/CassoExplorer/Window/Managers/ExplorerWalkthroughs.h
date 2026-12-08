@@ -73,11 +73,13 @@ private:
 
     void  OnClosed                ();
     void  OnLater                 ();
+    void  NoteDemoLeftAt          ();
     void  MarkSeen                ();
     void  OnStep                  (int area);
     void  ShowStepMenu            (IDxuiTextRenderer & text, const IDxuiTheme & theme);
     void  ScrollNodeIntoView      ();
     void  ShowSampleLink          (bool show);
+    bool  IsDiskStep              () const;
     RECT  GetSampleLinkRect       () const;
     int   FindStepRow             () const;
     int   FindListRow             (const std::wstring & folder, const std::wstring & name) const;
@@ -119,5 +121,7 @@ private:
     POINT                           m_from              = {};
     POINT                           m_pointer           = {};
     bool                            m_isPointerShown    = false;
+    bool                            m_hasDemoed         = false;
+    std::wstring                    m_demoLeftAt;
     const IDxuiTheme              * m_theme             = nullptr;
 };

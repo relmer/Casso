@@ -80,12 +80,12 @@ private:
     static constexpr uint64_t  kFnvPrime      = 1099511628211ull;
 
     //  Hashes of the records with the card's tail.
-    static constexpr uint64_t  kHashDrives96  = 0x4C5CB7FAE8353B88ull;
-    static constexpr uint64_t  kHashDrives120 = 0x9D4A403BACD82776ull;
-    static constexpr uint64_t  kHashDrives144 = 0x35A04D83036A6B71ull;
-    static constexpr uint64_t  kHashFile96    = 0x01EFAC1256ECF4FDull;
-    static constexpr uint64_t  kHashFile120   = 0xF7BE56990CD37E8Bull;
-    static constexpr uint64_t  kHashFile144   = 0x1875010187C9AC1Cull;
+    static constexpr uint64_t  kHashDrives96  = 0x2792E900E7DECC94ull;
+    static constexpr uint64_t  kHashDrives120 = 0xB6050D04BCDE0B1Full;
+    static constexpr uint64_t  kHashDrives144 = 0x03549EF30BD3B048ull;
+    static constexpr uint64_t  kHashFile96    = 0x53998B3E9E3F63A7ull;
+    static constexpr uint64_t  kHashFile120   = 0xD73D90864D766212ull;
+    static constexpr uint64_t  kHashFile144   = 0x71ADEF478AE104D5ull;
 
 
 

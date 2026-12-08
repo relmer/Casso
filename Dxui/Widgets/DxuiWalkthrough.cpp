@@ -343,7 +343,7 @@ void DxuiWalkthrough::PaintCard (IDxuiTextRenderer & text, const IDxuiTheme & th
 
     text.MeasureStringWrapped (step.body.c_str(), scaler.ToPxf (s_kBodyDip), DxuiTheme::kBodyFace, width - 2 * pad, bodyW, bodyH);
 
-    if (hasArea)
+    if (hasArea && !m_isOutlineHidden)
     {
         text.FillRect (static_cast<float> (windowPx.left), static_cast<float> (windowPx.top), static_cast<float> (windowPx.right - windowPx.left),
                        static_cast<float> (hole.top - windowPx.top), s_kDimArgb);
@@ -379,14 +379,15 @@ void DxuiWalkthrough::PaintCard (IDxuiTextRenderer & text, const IDxuiTheme & th
         return;
     }
 
-    //  A target the host returns inside the area is level with the card.
+    //  The card is level with the target the host returns inside the area,
+    //  or else with the middle of the area.
     if (hasArea && m_tipFn)
     {
         target = m_tipFn (GetArea());
     }
 
     card = PlaceCard (windowPx, hasArea ? areaPx : RECT {}, static_cast<int> (width + iconW), static_cast<int> (pad * 3 + std::max (titleH + bodyH, iconW - pad) + scaler.ToPxf (s_kSpaceDip) + buttonH), static_cast<int> (scaler.ToPxf (s_kGapDip)),
-                      IsRectEmpty (&target) ? nullptr : &target);
+                      IsRectEmpty (&target) ? &areaPx : &target);
 
     text.FillRect (static_cast<float> (card.left), static_cast<float> (card.top), static_cast<float> (card.right - card.left), static_cast<float> (card.bottom - card.top),
                    theme.BackgroundElevated());

@@ -39,6 +39,7 @@ enum class ExplorerArea
     LinkDrives,
     NavigationPane,
     PreviewPane,
+    PreviewFile,
     StatusBar,
     FolderMenu,
     DiskMenu,

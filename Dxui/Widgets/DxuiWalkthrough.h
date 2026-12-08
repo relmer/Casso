@@ -92,14 +92,18 @@ public:
     void  SetAreaSource (AreaFn areaFn)     { m_areaFn   = std::move (areaFn); }
     void  SetTipSource  (AreaFn tipFn)      { m_tipFn    = std::move (tipFn); }
     void  SetOnStep     (StepFn onStep)     { m_onStep   = std::move (onStep); }
+    void  SetOnClosed   (ClosedFn onClosed) { m_onClosed = std::move (onClosed); }
+    void  SetOnLater    (LaterFn onLater)   { m_onLater  = std::move (onLater); }
 
     //  While the host demonstrates a step: a hidden card isn't drawn, though
     //  the window is dimmed around the area, and a busy card's Next is drawn
     //  as a plain button rather than the default one.
-    void  SetCardHidden (bool hidden)       { m_isCardHidden = hidden; }
-    void  SetBusy       (bool busy)         { m_isBusy       = busy; }
-    void  SetOnClosed   (ClosedFn onClosed) { m_onClosed = std::move (onClosed); }
-    void  SetOnLater    (LaterFn onLater)   { m_onLater  = std::move (onLater); }
+    void  SetCardHidden    (bool hidden)    { m_isCardHidden    = hidden; }
+    void  SetBusy          (bool busy)      { m_isBusy          = busy; }
+
+    //  The whole window dimmed, with no outline, while the area isn't on
+    //  screen yet; the card is placed beside it.
+    void  SetOutlineHidden (bool hidden)    { m_isOutlineHidden = hidden; }
 
     void  Open  (std::vector<DxuiWalkthroughStep> steps);
     void  Close ();
@@ -136,16 +140,17 @@ private:
     ClosedFn                          m_onClosed;
     LaterFn                           m_onLater;
     StepFn                            m_onStep;
-    bool                              m_isOpen       = false;
-    bool                              m_isCardHidden = false;
-    bool                              m_isBusy       = false;
-    int                               m_step         = 0;
-    RECT                              m_backPx       = {};
-    RECT                              m_nextPx       = {};
-    RECT                              m_closePx      = {};
-    RECT                              m_laterPx      = {};
-    DxuiButton                        m_close        { L"Close" };
-    DxuiButton                        m_back         { L"Back" };
-    DxuiButton                        m_next         { L"Next" };
-    DxuiButton                        m_later        { L"Show later" };
+    bool                              m_isOpen          = false;
+    bool                              m_isCardHidden    = false;
+    bool                              m_isBusy          = false;
+    bool                              m_isOutlineHidden = false;
+    int                               m_step            = 0;
+    RECT                              m_backPx          = {};
+    RECT                              m_nextPx          = {};
+    RECT                              m_closePx         = {};
+    RECT                              m_laterPx         = {};
+    DxuiButton                        m_close           { L"Close" };
+    DxuiButton                        m_back            { L"Back" };
+    DxuiButton                        m_next            { L"Next" };
+    DxuiButton                        m_later           { L"Show later" };
 };

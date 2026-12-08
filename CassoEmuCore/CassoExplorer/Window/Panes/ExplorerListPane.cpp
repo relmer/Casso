@@ -1819,6 +1819,8 @@ void ExplorerListPane::SelectArrivals()
     const std::vector<CatalogRow> &  rows     = m_context.browser.GetRows();
     const Location &                 location = m_context.browser.GetLocation();
     std::vector<int>                 found;
+    bool                             listed   = (location.kind == Location::Kind::HostFolder && ExplorerFolderSync::IsSameFolder (location.path, m_arrivalFolder))
+                                             || (location.kind == Location::Kind::DiskImage && _wcsicmp (location.path.c_str(), m_arrivalFolder.c_str()) == 0);
 
 
 
@@ -1827,7 +1829,7 @@ void ExplorerListPane::SelectArrivals()
         return;
     }
 
-    if (GetTickCount64() > m_arrivalUntilMs || location.kind != Location::Kind::HostFolder || !ExplorerFolderSync::IsSameFolder (location.path, m_arrivalFolder))
+    if (GetTickCount64() > m_arrivalUntilMs || !listed)
     {
         m_arrivalNames.clear();
         return;

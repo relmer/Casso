@@ -77,6 +77,35 @@ void PreviewShellView::Layout (const RECT & content)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PreviewShellView::SetCovered
+//
+//  The handler's window is drawn over everything painted in the window, so
+//  while something is painted over the pane, such as a walkthrough, it's
+//  hidden.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PreviewShellView::SetCovered (bool covered)
+{
+    if (covered == m_isCovered)
+    {
+        return;
+    }
+
+    m_isCovered = covered;
+
+    if (m_isHostShown)
+    {
+        m_shellPreview.ShowHost (!covered);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PreviewShellView::Hide
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -174,7 +203,8 @@ void PreviewShellView::HandleResult()
     switch (result.outcome)
     {
         case Win32ShellPreview::Outcome::Shown:
-            m_shellPreview.ShowHost (true);
+            m_isHostShown = true;
+            m_shellPreview.ShowHost (!m_isCovered);
             break;
 
         case Win32ShellPreview::Outcome::Picture:
@@ -225,5 +255,6 @@ void PreviewShellView::Unload()
 {
     m_shellPreview.Unload();
     m_path.clear();
-    m_isPicture = false;
+    m_isPicture   = false;
+    m_isHostShown = false;
 }
