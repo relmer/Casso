@@ -1,0 +1,225 @@
+# Research: Getting started with CassoLink
+
+## R1. Where the page hosting splits from the property sheet
+
+**Decision**: Add `DxuiPagedWindow : DxuiWindow` in `Dxui/Window/`, and derive
+`DxuiPropertySheet` and `DxuiWizard` from it. `DxuiPagedWindow` has:
+
+- the pages: `CreatePage<T>`, `RegisterPage`, `m_pages`, `m_active`,
+  `SetActivePage`, `IndexOfPage`, `GetPageCount`, `GetPage`;
+- the page area and scrolling: `LayoutPages`, `PlacePages`,
+  `UpdateScrollRange`, `ConfigureScrollbar`, `OnPageContentHeightChanged`,
+  `OnPageRevealRequested`, `SetDesignHeightDip`, `SetDesignWidthDip`,
+  `IsPageScrollable`, `GetPageScrollPos`, `GetPageViewportPx`,
+  `SetPageScrollPos`, `ClampScrollPos`, `GetScrollPosToReveal`, the scrollbar,
+  and the clipped `Paint`, `OnMouse`, `GetCursorForPoint`, and
+  `ShowScrollbarMenu`;
+- sizing to the largest page: `GetMaxClientSizePx`, `TryGetMaxClientSizePx`,
+  `TryGetMinClientSizePx`, and `TryGetMaxTrackSizePx`, through a virtual that
+  returns the room the subclass's chrome takes around the page area (the tab
+  strip above it for the sheet, the step list beside it for the wizard);
+- the button row: `LayoutButtonRow` and a helper that lays out a list of
+  buttons right-aligned along the bottom;
+- Tab between a page and the buttons: `OnDialogKeyHandled`, `FindOwningPage`,
+  `IsPage`, and the focus-order refresh in `SetActivePage`, with a virtual for
+  the control focus falls back to (the tab strip in the sheet, Next in the
+  wizard).
+
+These stay in `DxuiPropertySheet`: the tab strip, page presence (`SetPageVisible`,
+`IsPageVisible`, `FindTabOfPage`, and the tab and page index mapping), tab
+measuring (`LayoutTabRects`, `MeasureTabLabelDip`, `kTabMinWidthDip`,
+`kTabPadXDip`), Ctrl+Tab (`OnDialogTabSwitch`), the OK, Cancel, and Apply
+buttons and their customization, dirty tracking and Apply enabling, and the
+commit hooks `OnApply`, `OnOk`, and `OnCancel`. `ComputeMaxClientSizePx` stays
+callable as `DxuiPropertySheet::ComputeMaxClientSizePx` with its current
+parameters.
+
+**Rationale**: Every subclass and test calls these members through
+`DxuiPropertySheet`, so members that move to a public or protected base can
+still be called that way. The split moves code without changing it, and
+the virtuals cover the two places where the sheet and the wizard differ: the
+chrome around the page area, and where focus lands after a page change.
+
+**Alternatives considered**: A `DxuiWizard` deriving from `DxuiPropertySheet`
+with the tab strip hidden. Rejected because the wizard would then have OK, Apply,
+Ctrl+Tab, and presence rules to disable, and the owner asked for the
+split. Composition (a `DxuiPageHost` member in both windows) was
+rejected because the hosting overrides `DxuiWindow` virtuals (`Paint`,
+`OnMouse`, the size limits), which a member cannot override.
+
+## R2. Wizard pages and navigation
+
+**Decision**: `DxuiWizardPage : DxuiPropertyPage` adds:
+
+- `SetNextEnabled (bool)` and `IsNextEnabled ()`, which notify the wizard;
+- `OnEnter ()`, called each time the page becomes the current page, after
+  `OnActivated`;
+- `bool OnNext ()`, called on Next or Finish; false stays on the page;
+- `OnBack ()`, called on Back before the previous page opens;
+- `int GetNextPage () const`, the page index Next goes to; the default, -1,
+  means the page after it in registration order;
+- `int GetStep () const` and `SetStep (int)`, the step list row the page
+  marks.
+
+`DxuiWizard` has a stack of visited page indexes. Next pushes and goes to
+`GetNextPage`; Back pops. A page is the last page when `GetNextPage` returns
+`kFinishPage` or no page follows it; there Next reads Finish and Cancel is
+hidden (FR-004). Finish calls `OnNext` and closes with IDOK. Cancel calls the
+wizard's `OnCancel` hook and closes with IDCANCEL. The buttons are Back, Next,
+and Cancel, right-aligned in that order with Back and Next together.
+
+**Rationale**: These are the Win32 property sheet wizard's notifications
+(PSN_SETACTIVE, PSN_WIZNEXT, PSN_WIZBACK, PSN_WIZFINISH) mapped onto the
+existing page hooks. Page indexes are the existing page identity, so no new
+identifier is added.
+
+## R3. The step list
+
+**Decision**: `DxuiWizard` draws a column on the left, at a fixed width, with
+one row per step label (`SetSteps (std::vector<std::wstring>)`). The row for
+the current page's step is bold with an accent bar; earlier steps are in the
+normal text color and later ones dimmed. The labels can be replaced while the
+wizard is open, so the CassoLink wizard can relabel them for the chosen route
+(FR-027).
+
+**Rationale**: A painted column doesn't take input or focus, and is laid out
+by the wizard's chrome virtual from R1.
+
+## R4. Progress bar
+
+**Decision**: Add `DxuiProgressBar` in `Dxui/Widgets/`: a control with a
+value from 0 to 1, an indeterminate state for "waiting for the Apple," and a
+failed state drawn in the theme's error color. The status line on a route
+page is a `DxuiLabel` beside a `DxuiProgressBar`.
+
+**Rationale**: Dxui has no progress bar; `DxuiShimmer` animates a loading
+placeholder and the job window draws a drive, neither of which is a bar.
+
+## R5. Links on the pages
+
+**Decision**: Use `DxuiButton` with `Variant::Link` for Choose a different
+way, the help links, and Take the CassoLink tour.
+
+**Rationale**: It is the existing hyperlink control.
+
+## R6. The connection the wizard uses before Finish
+
+**Decision**: `CassoLinkConnections` gets a wizard connection:
+`SetWizardLink (const CassoLinkSettings *)` adds one connection to the running
+set without adding it to `CassoExplorerPrefs::links`, and null removes it. It
+is started, bootstrapped, and written to like any other connection, and the
+CassoLink tree doesn't list it. On Finish the wizard adds the settings to
+`prefs.links` (or finds the saved one with the same `CassoLinkSettings::name`,
+which `CassoLinkSettings::MakeName` makes from the settings), then clears the
+wizard link. Cancel only clears it (FR-021, FR-024, SC-005).
+
+**Rationale**: The Send, Write, and boot pages require a live connection, but a
+connection is saved only on the last page. `MakeName` is the identity a saved
+connection already has, so equal settings find the saved one.
+
+**Alternatives considered**: Saving the connection when Send is chosen and
+removing it on Cancel. Rejected because a crash or a closed Casso Explorer
+would result in a saved connection the user didn't finish.
+
+## R7. The ADTPro route
+
+**Decision**: Every CassoLink session serves ADTPro's client (the serial and
+audio links do so on the same line: see `DualCassetteByteStream` and
+`CassoLinkConnections::Start`), so the ADTPro route uses the wizard
+connection, not an ADTPro server connection:
+
+- over a serial cable, the wizard's Serial connection;
+- over an audio cable, the wizard's Cassette connection;
+- over Ethernet, a Udp connection for the ADTPro step. ADTPro's Ethernet
+  client uses UDP for an Uthernet II as well as an Uthernet or LANceGS. For an
+  Uthernet II the wizard switches the wizard link to an Uthernet connection
+  for the boot page.
+
+`CassoLinkConnections::OfferDisk (name, fileName, bytes)` makes an image
+visible to ADTPro on that connection: `ICassoLinkFolder` gains a decorator,
+`CassoLinkOfferFolder`, that lists the offered file first and reads it from
+memory, and `CassoLinkAdtProServer::ServeDirectory` lists a name the folder
+reports through `ICassoLinkFolder::GetPinnedName` first, ahead of the sorted names.
+`CassoLinkAdtProServer::ServeGet` reports each block sent through a new
+`ICassoLinkSessionSink::OnAdtProSend (fileName, blocksSent, totalBlocks)`;
+`CassoLinkConnections` stores the latest as a snapshot the wizard reads in
+its tick (`GetOfferProgress`). `WithdrawDisk (name)` removes the offer. The
+offered name is `CASSOLINK.PO` for an 800K disk and `CASSOLINK.DSK` for a
+140K disk.
+
+**Rationale**: The served folder is the user's, and the offer doesn't write to it.
+The sink is the existing path from the session thread to the window thread,
+and polling matches how the wizard watches for the link (R9).
+
+**Alternatives considered**: Saving the image into the served folder with a
+name that sorts first. Rejected because it writes into the user's folder and
+depends on the user's other file names.
+
+## R8. Bootstrap, write, and save without the modal dialogs
+
+**Decision**: Factor non-modal entry points out of the existing commands:
+
+- `CassoLinkManager::StartBootstrap (name, const LinkBootstrapChoices &,
+  completion)`: the part of `BootstrapConnection` after its dialog, cassette
+  audio included. `BootstrapConnection` calls it.
+- `CassoLinkDriveManager::StartLinkDiskWrite`, made reachable with the kind,
+  drive, and user's disk passed in, and an option that keeps the job window
+  closed for a write the wizard started. Progress is
+  `LinkOperation::progress` from `CassoLinkConnections::GetPendingJobs`.
+- `ActionsLinkDisk::SaveLinkDiskImage`, `SaveLinkSosDisk`: called by the
+  wizard after its own Save As prompt through the existing file dialog seam.
+
+The wizard makes the `LinkDiskChoices::Kind::AppleIIBoot` disk for every
+Apple II model and `Kind::Apple3Boot` for the Apple ///.
+
+**Rationale**: The wizard is itself the dialog for these steps, and the
+existing commands keep working through the same code.
+
+## R9. Detecting that the Apple answered
+
+**Decision**: The wizard polls `CassoLinkManager::IsConnectionReplying (name)`
+in `OnDialogTick`, and a page enables Next when it turns true. A page that
+has waited `kAnswerTimeoutSeconds` (60) without an answer shows what to check
+and Try again (FR-023).
+
+**Rationale**: `LinkState` changes already reach the window thread through
+`HandleConnectionChanged`; reading the state per tick adds no callback.
+
+## R10. Mapping the checklist onto connections and bootstrap choices
+
+**Decision**:
+
+| Checklist | Wizard connection | Bootstrap choices |
+|---|---|---|
+| Serial cable, Super Serial Card in slot N | Serial, the COM port from the connection page | `Port::SuperSerialCard`, `slot = N` |
+| Serial cable, //c or //c Plus | Serial | `Port::AppleIIcSerial`, `iicPort = 2` |
+| Serial cable, IIgs | Serial | `Port::SuperSerialCard`, `slot = 2` (the IIgs modem port answers as a Super Serial Card in slot 2) |
+| Wi-Fi modem | WifiModem | as for the serial port it is plugged into |
+| Audio cable | Cassette, the audio devices from the connection page | `Port::Cassette` |
+| Uthernet II | Uthernet, an address or search | none (ADTPro route only) |
+| Uthernet or LANceGS | Udp | none (ADTPro route only) |
+
+The Apple /// has no bootstrap steps, so its routes are the image routes and
+ADTPro.
+
+## R11. The window and how it opens
+
+**Decision**: `CassoLinkWizard : DxuiWizard` in `CassoEmuCore/CassoExplorer/`
+opens modeless, centered on Casso Explorer, through a single-instance owner,
+`CassoLinkWizardManager`, in `Window/Managers/`, following
+`ExplorerHelp`/`ExplorerHelpWindow`: a second open brings the open window
+forward (FR-003). It opens from the empty state's Get started button and from
+"Get started with CassoLink..." on the CassoLink root's context menu, ahead
+of "Add a CassoLink connection...". Take the CassoLink tour calls
+`ExplorerWalkthroughs::Start (ExplorerTopic::CassoLink)`.
+
+## R12. Where the wizard's rules live
+
+**Decision**: The rules are data-in, data-out classes in
+`CassoEmuCore/CassoExplorer/Model/` with unit tests and no window:
+`LinkWizardChecklist` (the checklist and its JSON), `LinkWizardRoutes` (the
+models' built-in hardware, the route order, what is missing, the disk size and
+kind, the step labels, the connection settings and bootstrap choices). The
+pages only display these and call the managers.
+
+**Rationale**: Constitution VI; the routes are the part most worth asserting.
