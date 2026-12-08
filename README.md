@@ -761,12 +761,25 @@ core. See [docs/testing.md](docs/testing.md).
 
 From the [latest release](https://github.com/relmer/Casso/releases/latest):
 
-- `Casso-<version>.msixbundle` — open it to install. Adds Casso to Start and
-  puts `casso` and `cassocli` on PATH.
-- `Casso-<version>-x64.zip` or `Casso-<version>-ARM64.zip` — unpack and run
-  `Casso.exe`.
+- `Casso-<version>.msixbundle`: start here. It works on Intel, AMD, and ARM
+  PCs. Open it to install. Windows adds the programs to Start and to PATH.
+- `Casso-<version>-x64.zip`: a portable copy for Intel and AMD PCs. Unzip it
+  anywhere. The programs are in its `Casso-x64` folder.
+- `Casso-<version>-ARM64.zip`: a portable copy for ARM PCs, such as Snapdragon
+  laptops. The programs are in its `Casso-ARM64` folder.
 
-Either way, Casso checks for new releases and updates itself in place.
+Casso is also on winget: `winget install relmer.Casso`. Each version goes
+through winget's review first, so winget can lag a few days behind the release.
+
+What to run:
+
+- **Casso**: the Apple II emulator.
+- **CassoExplorer**: browse, open, and convert disk images, and move files on
+  and off them.
+- **CassoCLI**: assemble 6502 code and work with disk images from the command
+  line.
+
+Casso checks for new releases and updates itself in place.
 
 ## Requirements
 
