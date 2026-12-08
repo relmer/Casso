@@ -63,7 +63,9 @@ public:
     // punch a see-through hole revealing the running emulator behind the sheet.
     RECT    GetEmulatorContentScreenRect  ();
 
-    SIZE    GetClientSizeForFramebufferPx (int framebufferWidthDp, int framebufferHeightDp);
+    // fitDriveRow false leaves the width at the picture and its chrome, for
+    // measuring the chrome; otherwise it's never narrower than the drive row.
+    SIZE    GetClientSizeForFramebufferPx (int framebufferWidthDp, int framebufferHeightDp, bool fitDriveRow = true);
 
     static bool  TryGetCursorMonitorWorkArea (RECT & outWork, HMONITOR & outMonitor);
 

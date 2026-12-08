@@ -1015,11 +1015,11 @@ void WindowCommandManager::OnViewCommand (int id)
 
             if (!m_shell.m_renderer->GetD3D().IsFullscreen())
             {
-                SIZE  desired = m_shell.m_window->GetClientSizeForFramebufferPx (
-                                    kFramebufferWidthPx,
-                                    kFramebufferHeightPx);
-
-                SetWindowClientSize ((int) desired.cx, (int) desired.cy);
+                ResizeClientUntilSettled ([this] (SIZE & outTarget)
+                {
+                    outTarget = m_shell.m_window->GetClientSizeForFramebufferPx (kFramebufferWidthPx, kFramebufferHeightPx);
+                    return true;
+                });
             }
 
             break;
@@ -1080,12 +1080,14 @@ void WindowCommandManager::OnViewCommand (int id)
 //
 //  TryGetZoomGeometry
 //
-//  The picture's size at 100%, the chrome around it, and the current zoom,
-//  read from the client width relative to the 100% client size. The chrome
-//  bands around the picture are a fixed size, so only the picture is scaled.
-//  The difference between the client sizes for the framebuffer and twice the
-//  framebuffer is the size of the picture, and the rest is chrome. False
-//  while fullscreen.
+//  The picture's size at 100%, the chrome around it, and the current zoom.
+//  The chrome bands around the picture are a fixed size, so only the picture
+//  is scaled. The difference between the client sizes for the framebuffer
+//  and twice the framebuffer is the size of the picture, and the rest is
+//  chrome. Those sizes are measured without widening the window to the drive
+//  row, which would make the two widths equal. The picture keeps its aspect
+//  ratio, so the zoom is the smaller of the zooms its width and height allow.
+//  False while fullscreen.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1109,8 +1111,8 @@ bool WindowCommandManager::TryGetZoomGeometry (ZoomGeometry & out)
         return false;
     }
 
-    fullClient       = m_shell.m_window->GetClientSizeForFramebufferPx (kFramebufferWidthPx,     kFramebufferHeightPx);
-    doubleClient     = m_shell.m_window->GetClientSizeForFramebufferPx (kFramebufferWidthPx * 2, kFramebufferHeightPx * 2);
+    fullClient       = m_shell.m_window->GetClientSizeForFramebufferPx (kFramebufferWidthPx,     kFramebufferHeightPx,     false);
+    doubleClient     = m_shell.m_window->GetClientSizeForFramebufferPx (kFramebufferWidthPx * 2, kFramebufferHeightPx * 2, false);
     out.framebufferW = (int) (doubleClient.cx - fullClient.cx);
     out.framebufferH = (int) (doubleClient.cy - fullClient.cy);
     out.insetW       = (int) fullClient.cx - out.framebufferW;
@@ -1121,7 +1123,8 @@ bool WindowCommandManager::TryGetZoomGeometry (ZoomGeometry & out)
         return false;
     }
 
-    out.percent = MulDiv (rcClient.right - rcClient.left - out.insetW, kFullZoomPercent, out.framebufferW);
+    out.percent = std::min (MulDiv (rcClient.right - rcClient.left - out.insetW, kFullZoomPercent, out.framebufferW),
+                            MulDiv (rcClient.bottom - rcClient.top - out.insetH, kFullZoomPercent, out.framebufferH));
 
     return true;
 }
@@ -1163,23 +1166,66 @@ int WindowCommandManager::GetZoomPercent()
 
 void WindowCommandManager::SetZoomPercent (int percent)
 {
-    ZoomGeometry  geometry;
-    SIZE          targetClient = {};
-    int           target       = std::clamp (percent, kMinZoomPercent, kMaxZoomPercent);
+    int  target = std::clamp (percent, kMinZoomPercent, kMaxZoomPercent);
 
 
 
-    if (!TryGetZoomGeometry (geometry))
+    ResizeClientUntilSettled ([this, target] (SIZE & outTarget)
     {
-        return;
-    }
+        ZoomGeometry  geometry;
+        bool          hasTarget = TryGetZoomGeometry (geometry);
 
-    targetClient.cx = geometry.insetW + MulDiv (geometry.framebufferW, target, kFullZoomPercent);
-    targetClient.cy = geometry.insetH + MulDiv (geometry.framebufferH, target, kFullZoomPercent);
 
-    if (!IsBelowMinimumClient (targetClient))
+
+        if (hasTarget)
+        {
+            outTarget.cx = geometry.insetW + MulDiv (geometry.framebufferW, target, kFullZoomPercent);
+            outTarget.cy = geometry.insetH + MulDiv (geometry.framebufferH, target, kFullZoomPercent);
+            hasTarget    = !IsBelowMinimumClient (outTarget);
+        }
+
+        return hasTarget;
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ResizeClientUntilSettled
+//
+//  The chrome around the picture is laid out for the window's width: the
+//  toolbar and the drive bar change height as the window narrows. A target
+//  worked out at one width is a little off at another, so the target is
+//  worked out again at the new size, and the window resized again, until it
+//  holds. getTarget returns false when there is no size to go to.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WindowCommandManager::ResizeClientUntilSettled (const std::function<bool (SIZE & outTarget)> & getTarget)
+{
+    SIZE  target    = {};
+    RECT  client    = {};
+    bool  isSettled = false;
+
+
+
+    for (int pass = 0; pass < kMaxResizePasses && !isSettled; pass++)
     {
-        SetWindowClientSize ((int) targetClient.cx, (int) targetClient.cy);
+        if (!getTarget (target))
+        {
+            break;
+        }
+
+        isSettled = GetClientRect (m_shell.m_hwnd, &client) &&
+                    client.right - client.left == target.cx && client.bottom - client.top == target.cy;
+
+        if (!isSettled)
+        {
+            SetWindowClientSize ((int) target.cx, (int) target.cy);
+        }
     }
 }
 
