@@ -18,6 +18,10 @@ Entries before versioning was introduced use dates only.
   in its list, to open it in a new tab. New tabs open next to the current
   tab.
 
+### Changed
+
+- Removed the red drive activity box from the corner in fullscreen.
+
 ### Fixed
 
 - Writing a WOZ file to disk skipped tracks stored only as flux.
