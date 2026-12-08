@@ -239,22 +239,13 @@ HRESULT ShellRenderer::InitializeRenderer()
                                                                    kFramebufferWidth, kFramebufferHeight);
 
                 // Drive overlay strip, in fullscreen or with auto-hide on: the
-                // slid band composed by TryPresentUiFrame's FSM tick, plus the
-                // hidden-state activity glimmer in the corner (FR-015).
+                // slid band composed by TryPresentUiFrame's FSM tick.
                 if (m_shell.AreDrivesOnStrip() &&
                     m_shell.m_scene->m_stripRectPx.bottom > m_shell.m_scene->m_stripRectPx.top)
                 {
                     HRESULT  hrStrip = RenderClippedStrip (m_shell.m_host->GetBackBufferRtv());
 
                     IGNORE_RETURN_VALUE (hrStrip, S_OK);
-                }
-
-                // Fullscreen only, whether the drives are on the strip or
-                // slide up on the desk.
-                if (m_shell.m_scene->m_stripState.ActivityIndicator() && m_d3dRenderer.IsFullscreen())
-                {
-                    m_shell.m_scene->m_deskScene.DrawDebugRect (GetStripGlimmerRect(), m_d3dRenderer.GetBackBufferWidth(),
-                                                                m_d3dRenderer.GetBackBufferHeight(), 0xFFB01818);
                 }
 
                 // Layout diagnosis overlay: scene viewport red, projected
@@ -309,7 +300,7 @@ HRESULT ShellRenderer::InitializeRenderer()
     // composite blacks out the whole back buffer and the drive band's opaque
     // surface would otherwise paint straight over them. The drive row keeps
     // its own depth pass, so it composes onto the finished frame.
-    m_shell.m_host->SetAfterPaintHook ([this] (ID3D11RenderTargetView * rtv, int bbW, int bbH)
+    m_shell.m_host->SetAfterPaintHook ([this] (ID3D11RenderTargetView * rtv, int /*bbW*/, int /*bbH*/)
     {
         HRESULT  hrDrives = S_OK;
 
@@ -335,11 +326,6 @@ HRESULT ShellRenderer::InitializeRenderer()
             if (m_shell.m_scene->m_stripRectPx.bottom > m_shell.m_scene->m_stripRectPx.top)
             {
                 hrDrives = RenderClippedStrip (rtv);
-            }
-
-            if (m_shell.m_scene->m_stripState.ActivityIndicator() && m_d3dRenderer.IsFullscreen())
-            {
-                m_shell.m_scene->m_deskScene.DrawDebugRect (GetStripGlimmerRect(), bbW, bbH, 0xFFB01818);
             }
         }
         else
@@ -548,7 +534,6 @@ bool ShellRenderer::TryPresentUiFrame()
 {
     HRESULT  hr                        = S_OK;
     bool     didPresent                = false;
-    bool     anyDriveLive              = false;
     bool     framebufferDirtyThisFrame = false;
     bool     badgeMoved                = false;
     uint32_t driveSig                  = 0;
@@ -653,8 +638,6 @@ bool ShellRenderer::TryPresentUiFrame()
         bool  motorOn          = st.motorOn.load    (memory_order_relaxed);
         bool  diskActive       = st.diskActive.load (memory_order_relaxed);
         int   headQuarterTrack = st.headQuarterTrack.load  (memory_order_relaxed);
-
-        anyDriveLive = anyDriveLive || motorOn || diskActive;
 
         // Everything about a drive that is VISIBLE, folded into one word so
         // the present vote below can ask whether it moved rather than whether
@@ -940,7 +923,6 @@ bool ShellRenderer::TryPresentUiFrame()
         inputs.guestPointer  = m_shell.m_paddleCaptured    ? GuestPointerMode::Paddle
                              : m_shell.IsGuestMouseLive()    ? GuestPointerMode::Mouse
                              :                       GuestPointerMode::None;
-        inputs.anyDriveActive = anyDriveLive;
 
         effects = m_shell.m_scene->m_stripState.Tick (inputs);
 
@@ -1004,10 +986,7 @@ bool ShellRenderer::TryPresentUiFrame()
             m_shell.m_scene->SyncSceneDriveLabels();
         }
 
-        // The hidden-state glimmer is fullscreen only, so frames are requested
-        // for it only there.
-        if (m_shell.m_scene->m_stripState.Mode() != StripMode::Hidden ||
-            (m_shell.m_scene->m_stripState.ActivityIndicator() && m_d3dRenderer.IsFullscreen()))
+        if (m_shell.m_scene->m_stripState.Mode() != StripMode::Hidden)
         {
             m_d3dRenderer.MarkRedrawNeeded();
         }
@@ -1408,35 +1387,6 @@ void ShellRenderer::ServiceCaptureRequest (CapturePoint atPoint)
     m_pendingCapture.captured = SUCCEEDED (hr);
 
     IGNORE_RETURN_VALUE (hr, S_OK);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  GetStripGlimmerRect
-//
-//  Fullscreen only: in a window the bar looks like a stray red box on the
-//  desk, and the drives are close by at the bottom edge.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-RECT ShellRenderer::GetStripGlimmerRect() const
-{
-    constexpr int  kRightInsetPx  = 12;
-    constexpr int  kBottomInsetPx = 8;
-    constexpr int  kWidthPx       = 22;
-    constexpr int  kHeightPx      = 6;
-    RECT           area           = m_shell.m_chrome->m_driveStripAreaPx;
-
-
-
-    return RECT { area.right  - kRightInsetPx  - kWidthPx,
-                  area.bottom - kBottomInsetPx - kHeightPx,
-                  area.right  - kRightInsetPx,
-                  area.bottom - kBottomInsetPx };
 }
 
 

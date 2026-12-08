@@ -12,18 +12,16 @@
 //
 //  The fullscreen drive overlay strip's state machine: edge-reveal (only while
 //  the host owns the pointer), hotkey summon with guest-capture release and
-//  restore, auto-hide with tooltip/browse pinning, and the hidden-state
-//  activity indicator. A pure FSM -- inputs in, effects out -- so the capture
-//  sequencing rules are property-testable.
+//  restore, and auto-hide with tooltip/browse pinning. A pure FSM -- inputs
+//  in, effects out -- so the capture sequencing rules are property-testable.
 //
-//  Invariants (the data-model's four, enforced here and property-tested):
+//  Invariants (the data-model's, enforced here and property-tested):
 //    - edge-reveal never fires while the guest owns the pointer; only the
 //      hotkey summons then, releasing the capture for the interaction
 //    - Hidden is never entered while pinned (tooltip visible or a browse
 //      dialog open from the strip)
 //    - a capture released at summon is restored EXACTLY once, when the strip
 //      finishes hiding
-//    - the activity indicator shows only while Hidden
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -55,7 +53,6 @@ struct StripInputs
     bool              hotkey              = false;   // edge-triggered: one true per press
     bool              pinned              = false;   // tooltip visible or strip-opened browse dialog up
     GuestPointerMode  guestPointer        = GuestPointerMode::None;
-    bool              anyDriveActive      = false;
 };
 
 
@@ -75,8 +72,7 @@ class FullscreenStripState
 public:
     StripEffects  Tick (const StripInputs & inputs);
 
-    StripMode  Mode              () const { return m_mode; }
-    bool       ActivityIndicator () const { return m_indicator; }
+    StripMode  Mode () const { return m_mode; }
 
     // 0 = fully hidden .. 1 = fully shown, sliding linearly through the
     // Revealing / Hiding animations.
@@ -104,5 +100,4 @@ private:
     int64_t           m_lastEngagedMs    = 0;       // last over-strip / pinned sighting
     bool              m_summonedByHotkey = false;
     GuestPointerMode  m_capturedAtSummon = GuestPointerMode::None;
-    bool              m_indicator        = false;
 };
