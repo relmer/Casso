@@ -13,6 +13,20 @@ have, and the shortest route is chosen from that: a floppy emulator or storage
 card, a PC disk writer, an ADTPro disk, or the one-time setup over a serial or
 audio cable."
 
+## Clarifications
+
+### Session 2026-12-08
+
+- Q: Where does the user enter the PC side of the connection (COM port and
+  baud, the Wi-Fi modem's address, or the Uthernet's address)? → A: On a
+  connection page after the checklist, with only the fields for the checked
+  connection, reusing the connection dialog's fields and defaults.
+- Q: Should the checklist list the original Uthernet and the LANceGS? → A:
+  Yes, as one item, "Uthernet or LANceGS", which leads to the ADTPro route
+  only.
+- Q: May verification launch Casso and Casso Explorer windows? → A: Yes,
+  Debug builds on the portrait monitor, closed when done.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Connect for the first time over a cable (Priority: P1)
@@ -219,8 +233,8 @@ page lists what is missing and Next is disabled.
   II or II Plus, Apple //e, Apple //c, Apple //c Plus, Apple IIgs, Apple ///.
 - **FR-008**: The checklist MUST have these connections: a null-modem serial
   cable with a Super Serial Card (and its slot), the Apple's built-in serial
-  port, an audio cable to the cassette port, an Uthernet II (and its slot), and
-  a Wi-Fi modem.
+  port, an audio cable to the cassette port, an Uthernet II (and its slot), an
+  Uthernet or LANceGS (and its slot), and a Wi-Fi modem.
 - **FR-009**: The checklist MUST have these disks and tools: an ADTPro disk
   that boots on this Apple, blank 5.25" floppies, blank 3.5" disks, a floppy
   emulator or storage card that reads image files (for example Floppy Emu,
@@ -230,6 +244,12 @@ page lists what is missing and Next is disabled.
   hide hardware the model cannot have.
 - **FR-011**: The checklist MUST be saved when the wizard closes and restored
   when it opens.
+- **FR-033**: A connection page MUST follow the checklist, with only the PC
+  side's fields for the connection the route uses: the COM port and speed for
+  a serial cable, the address for a Wi-Fi modem, an Uthernet II, or an
+  Uthernet or LANceGS, and the audio devices for an audio cable. Its fields and
+  defaults MUST match the connection dialog's, and the COM port list MUST
+  contain the PC's ports.
 
 #### Choosing a route
 
@@ -313,7 +333,8 @@ page lists what is missing and Next is disabled.
 - **Route**: One way to get the CassoLink disk onto the Apple: save to a
   device, save for a disk writer, receive in ADTPro, or the one-time setup.
   Each route has the checklist items it requires and its steps.
-- **Connection**: The existing CassoLink connection, saved at the end.
+- **Connection**: The existing CassoLink connection. Its PC side is entered on
+  the connection page, and it is saved at the end.
 - **Wizard page**: One page of the wizard, a Dxui property page with the
   wizard's hooks. The pages in order, and which one follows the route page,
   depend on the checklist and the chosen route.
