@@ -713,6 +713,7 @@ jobs:
           # wingetcreate reads the token from this variable; passing it with
           # --token puts it on the command line, where it can end up in logs.
           WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_PAT }}
+          WORKFLOW_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $version = '${{ steps.ver.outputs.version }}'
           $tag     = '${{ steps.ver.outputs.tag }}'
@@ -758,9 +759,20 @@ jobs:
 
           # `update` can only update a package that EXISTS. The first manifest
           # for relmer.Casso is a `wingetcreate new` submitted by hand once.
-          gh api "repos/microsoft/winget-pkgs/contents/manifests/r/relmer/Casso" *> $null
+          #
+          # Use the workflow's token here, not WINGET_PAT. With an expired PAT,
+          # this call failed and the step reported a published package as
+          # missing. Only a 404 means the package is missing.
+          $env:GH_TOKEN = $env:WORKFLOW_TOKEN
+          $probe = gh api "repos/microsoft/winget-pkgs/contents/manifests/r/relmer/Casso" 2>&1 |
+                   Out-String
           $published = ($LASTEXITCODE -eq 0)
           $global:LASTEXITCODE = 0
+          $env:GH_TOKEN = $env:WINGET_CREATE_GITHUB_TOKEN
+
+          if (-not $published -and $probe -notmatch 'HTTP 404') {
+              throw "Could not check winget-pkgs for ${pkgId}: $($probe.Trim())"
+          }
 
           if (-not $published) {
               if (-not $tokenOk) {
