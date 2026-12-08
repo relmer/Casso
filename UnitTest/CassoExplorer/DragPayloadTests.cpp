@@ -199,6 +199,22 @@ public:
 
 
 
+    TEST_METHOD (CpmTextFile_IsConvertedAndKeepsItsName)
+    {
+        bool  converted = false;
+
+
+
+        Assert::AreEqual (std::wstring (L"NOTES.TXT"),
+                          DragPayload::GetHostName (MakeEntry ("NOTES.TXT", 0), VolumeKind::Cpm, Style::Descriptive, converted));
+        Assert::IsTrue (converted);
+
+        DragPayload::GetHostName (MakeEntry ("GAME.COM", 0), VolumeKind::Cpm, Style::Descriptive, converted);
+        Assert::IsFalse (converted);
+    }
+
+
+
     TEST_METHOD (AppleSingleStyle_NamesEveryFileDotAsUnconverted)
     {
         bool  converted = true;
