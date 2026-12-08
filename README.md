@@ -78,6 +78,25 @@ for either reads as noise on the other. Here it is in three of the built-in them
 The last few releases, in brief. [CHANGELOG.md](CHANGELOG.md) has the granular
 history, and [ARCHITECTURE.md](ARCHITECTURE.md) covers the emulator's internals.
 
+<a id="v1-33-2"></a>
+### [2026-12-08 · 1.33.2] Let me give you the nickel tour
+
+Casso Explorer has walkthroughs now. The first time it opens, a welcome card
+offers a quick tour of the window, a card for each part of it. Each feature
+also has a short walkthrough, which opens the first time you use it. On
+cards about a menu or a disk, a pointer moves through the clicks. Sample
+disks under the Casso node are there to practice on.
+
+To see any walkthrough again, click See more at the end of the command bar
+and choose Walkthroughs. Options turns off the automatic ones.
+
+<table align="center" width="100%">
+<tr>
+  <td valign="top" width="50%" align="center"><img src="Assets/explorer-1-33-2-welcome.png" alt="Casso Explorer in the Dark theme on the Casso node, with the welcome card over the file list. The card is headed Welcome to Casso Explorer, has a paragraph each on disk images and CassoLink, and has No thanks, Show later and Take the tour buttons." width="100%" /><br /><sub>The welcome card on first launch</sub></td>
+  <td valign="top" width="50%" align="center"><img src="Assets/explorer-1-33-2-tour.png" alt="The fourth card of the tour, The Casso node, 4 of 13, pointing at the outlined Casso node in the navigation pane with Stock disks, Demo disks, Sample disks and Disks under it. The card has a paragraph on the folders the node lists and the disks under it, and Close, Show later, Back and Next buttons. The rest of the window is dimmed." width="100%" /><br /><sub>The tour's card on the Casso node</sub></td>
+</tr>
+</table>
+
 <a id="v1-33"></a>
 ### [2026-12-04 · 1.33] The one with the shoebox full of floppies
 
