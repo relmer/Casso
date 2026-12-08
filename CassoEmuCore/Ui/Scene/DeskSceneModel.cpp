@@ -338,37 +338,6 @@ static constexpr float   s_kPadlockOutline[3] = { 0.086f, 0.070f, 0.035f };   //
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DeskSceneModel::GetGrainFinish
-//
-//  The pebble value a part's name requests: kGrainCoarse or kGrainFine for
-//  a `grain_coarse` or `grain_fine` prefix, and 0 for any other part.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-float DeskSceneModel::GetGrainFinish (const std::string & part)
-{
-    float  grain = 0.0f;
-
-
-
-    if (part.rfind (s_kpszGrainCoarsePrefix, 0) == 0)
-    {
-        grain = kGrainCoarse;
-    }
-    else if (part.rfind (s_kpszGrainFinePrefix, 0) == 0)
-    {
-        grain = kGrainFine;
-    }
-
-    return grain;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  DeskSceneModel::ColorMatches
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -812,21 +781,6 @@ HRESULT DeskSceneModel::Load (DeskDeviceKind kind, std::span<const uint8_t> mesh
                 m_opaque[i].er = s_kAcPinGlintRgb[0];
                 m_opaque[i].eg = s_kAcPinGlintRgb[1];
                 m_opaque[i].eb = s_kAcPinGlintRgb[2];
-            }
-        }
-        else if (GetGrainFinish (part) > 0.0f)
-        {
-            // A grained finish on the part's color: the tint is the part's
-            // Kd, and the grain value goes in the pebble field.
-            float   grain = GetGrainFinish (part);
-            size_t  first = m_opaque.size();
-
-            opaqueTris.push_back (t);
-            AppendLitTri (m_opaque, tri, corners);
-
-            for (size_t i = first; i < m_opaque.size(); i++)
-            {
-                m_opaque[i].pebble = grain;
             }
         }
         else if (ColorMatches (tri.r, tri.g, tri.b, kPlatePebbledKd) ||

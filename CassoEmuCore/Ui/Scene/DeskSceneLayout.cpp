@@ -2760,7 +2760,8 @@ bool DeskSceneLayout::TryMakeLabelQuad (const DeskSceneComposition & comp,
                                         const SIZE                 & labelPx,
                                         int                          gapPx,
                                         float                        outCorners[4][3],
-                                        int                          offsetXPx)
+                                        int                          offsetXPx,
+                                        const float                * world)
 {
     float          right[3] = {};
     float          up[3]    = {};
@@ -2788,6 +2789,34 @@ bool DeskSceneLayout::TryMakeLabelQuad (const DeskSceneComposition & comp,
     }
 
     GetCameraBasis (comp.view, right, up);
+
+    // With a model's world matrix, the quad lies in the model's front plane
+    // (model X across, model Z up), so it turns with the scene like the
+    // label on the face does.
+    if (world != nullptr)
+    {
+        static constexpr float  kModelX[3] = { 1.0f, 0.0f, 0.0f };
+        static constexpr float  kModelZ[3] = { 0.0f, 0.0f, 1.0f };
+        float                   lenR       = 0.0f;
+        float                   lenU       = 0.0f;
+
+        SceneCamera::TransformVector (world, kModelX, right);
+        SceneCamera::TransformVector (world, kModelZ, up);
+
+        lenR = std::sqrt (right[0] * right[0] + right[1] * right[1] + right[2] * right[2]);
+        lenU = std::sqrt (up[0]    * up[0]    + up[1]    * up[1]    + up[2]    * up[2]);
+
+        if (lenR <= 0.0f || lenU <= 0.0f)
+        {
+            return false;
+        }
+
+        for (int axis = 0; axis < 3; axis++)
+        {
+            right[axis] /= lenR;
+            up[axis]    /= lenU;
+        }
+    }
 
     for (int corner = 0; corner < 4; corner++)
     {

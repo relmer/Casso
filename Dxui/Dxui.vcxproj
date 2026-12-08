@@ -540,6 +540,39 @@
       <DisableOptimizations>$(CassoShaderDebug)</DisableOptimizations>
       <EnableDebuggingInformation>$(CassoShaderDebug)</EnableDebuggingInformation>
     </FxCompile>
+    <FxCompile Include="Render\Shaders\Occlusion.vs.hlsl">
+      <ShaderType>Vertex</ShaderType>
+      <ShaderModel>4.0</ShaderModel>
+      <EntryPointName>main</EntryPointName>
+      <VariableName>g_OcclusionVs</VariableName>
+      <HeaderFileOutput>$(IntDir)Shaders\Occlusion.vs.h</HeaderFileOutput>
+      <ObjectFileOutput>
+      </ObjectFileOutput>
+      <DisableOptimizations>$(CassoShaderDebug)</DisableOptimizations>
+      <EnableDebuggingInformation>$(CassoShaderDebug)</EnableDebuggingInformation>
+    </FxCompile>
+    <FxCompile Include="Render\Shaders\Occlusion.ps.hlsl">
+      <ShaderType>Pixel</ShaderType>
+      <ShaderModel>4.0</ShaderModel>
+      <EntryPointName>main</EntryPointName>
+      <VariableName>g_OcclusionPs</VariableName>
+      <HeaderFileOutput>$(IntDir)Shaders\Occlusion.ps.h</HeaderFileOutput>
+      <ObjectFileOutput>
+      </ObjectFileOutput>
+      <DisableOptimizations>$(CassoShaderDebug)</DisableOptimizations>
+      <EnableDebuggingInformation>$(CassoShaderDebug)</EnableDebuggingInformation>
+    </FxCompile>
+    <FxCompile Include="Render\Shaders\OcclusionBlur.ps.hlsl">
+      <ShaderType>Pixel</ShaderType>
+      <ShaderModel>4.0</ShaderModel>
+      <EntryPointName>main</EntryPointName>
+      <VariableName>g_OcclusionBlurPs</VariableName>
+      <HeaderFileOutput>$(IntDir)Shaders\OcclusionBlur.ps.h</HeaderFileOutput>
+      <ObjectFileOutput>
+      </ObjectFileOutput>
+      <DisableOptimizations>$(CassoShaderDebug)</DisableOptimizations>
+      <EnableDebuggingInformation>$(CassoShaderDebug)</EnableDebuggingInformation>
+    </FxCompile>
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Ehm\Ehm.vcxproj">

@@ -448,8 +448,6 @@ public:
     static constexpr const char *  s_kpszSlotBack       = "slot_back";      // a 3.5-inch drive's slot
     static constexpr const char *  s_kpszBrandAnchor = "brand_anchor";
     static constexpr const char *  s_kpszFrontAnchor = "front_anchor";
-    static constexpr const char *  s_kpszGrainCoarsePrefix = "grain_coarse";   // a coarse grain on the part's color
-    static constexpr const char *  s_kpszGrainFinePrefix   = "grain_fine";     // a fine grain on the part's color
 
     // Sub-mesh identity colors, shared with scripts/modelgen/. Matching is
     // by value with kKdEpsilon, exactly as Printer3DScene matches its LEDs,
@@ -492,17 +490,6 @@ public:
     // and down is where the light is not. No geometry fixes that. What has to
     // carry the bottom edge is the pocket being visibly deeper, which is also
     // what a photograph of the real drive shows: the finger recess is black.
-    // A grained finish on a part of ANY color, requested by the part's name
-    // rather than its Kd, so the part keeps its color. `grain_coarse...`
-    // widens the grain for a stucco finish; `grain_fine...` keeps the base
-    // pitch and makes the grain shallow. The value goes to the per-vertex
-    // pebble field, which the shader reads as a scale past 1 and a depth
-    // under 1; the black plastic's marker sets exactly 1.
-    static constexpr float  kGrainCoarse = 3.0f;
-    static constexpr float  kGrainFine   = 0.45f;
-
-    static float  GetGrainFinish (const std::string & part);
-
     static constexpr float  kPlateRecessKd[3]  = { 0.115f, 0.112f, 0.132f };
     static constexpr float  kPlateRecessRgb[3] = { 0.013f, 0.013f, 0.015f };
     static constexpr float  kDriveLatchKd[3]   = { 0.230f, 0.230f, 0.250f };

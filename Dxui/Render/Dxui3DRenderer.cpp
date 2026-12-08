@@ -9,6 +9,9 @@
 // in Render/Shaders/, where they can be edited and diffed.
 #include "Scene.vs.h"
 #include "Scene.ps.h"
+#include "Occlusion.vs.h"
+#include "Occlusion.ps.h"
+#include "OcclusionBlur.ps.h"
 
 
 
@@ -166,7 +169,27 @@ void Dxui3DRenderer::Shutdown()
     m_resolveTex.Reset();
     m_resolveSrv.Reset();
     m_savedRtv.Reset();
+    m_occDepthTex.Reset();
+    m_occDsv.Reset();
+    m_occDepthSrv.Reset();
+    m_occRawTex.Reset();
+    m_occRawRtv.Reset();
+    m_occRawSrv.Reset();
+    m_occTex.Reset();
+    m_occRtv.Reset();
+    m_occSrv.Reset();
+    m_occVs.Reset();
+    m_occPs.Reset();
+    m_occBlurPs.Reset();
+    m_occBuffer.Reset();
+    m_occSavedRtv.Reset();
+    m_occSavedDsv.Reset();
 
+    m_occWidth             = 0;
+    m_occHeight            = 0;
+    m_occPassOn            = false;
+    m_occReady             = false;
+    m_occlusionOn          = false;
     m_msaaWidth            = 0;
     m_msaaHeight           = 0;
     m_inMsaaScene          = false;
@@ -236,6 +259,27 @@ HRESULT Dxui3DRenderer::CreateShaders()
                                       g_SceneVs, sizeof (g_SceneVs),
                                       m_layout.GetAddressOf());
     CHR (hr);
+
+    hr = m_device->CreateVertexShader (g_OcclusionVs, sizeof (g_OcclusionVs), nullptr, m_occVs.GetAddressOf());
+    CHR (hr);
+
+    hr = m_device->CreatePixelShader (g_OcclusionPs, sizeof (g_OcclusionPs), nullptr, m_occPs.GetAddressOf());
+    CHR (hr);
+
+    hr = m_device->CreatePixelShader (g_OcclusionBlurPs, sizeof (g_OcclusionBlurPs), nullptr, m_occBlurPs.GetAddressOf());
+    CHR (hr);
+
+    {
+        D3D11_BUFFER_DESC   desc = {};
+
+        desc.ByteWidth      = 36 * sizeof (float);
+        desc.Usage          = D3D11_USAGE_DYNAMIC;
+        desc.BindFlags      = D3D11_BIND_CONSTANT_BUFFER;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+
+        hr = m_device->CreateBuffer (&desc, nullptr, m_occBuffer.GetAddressOf());
+        CHR (hr);
+    }
 
 Error:
     return hr;
@@ -994,6 +1038,266 @@ void Dxui3DRenderer::IssueShadowDraw (ID3D11Buffer * vertexBuffer, size_t vertex
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EnsureOcclusion
+//
+//  The pre-pass depth, readable as a texture, and the two single-channel
+//  occlusion targets, all at the size of the scene's target.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Dxui3DRenderer::EnsureOcclusion (int width, int height)
+{
+    HRESULT   hr = S_OK;
+
+
+
+    if (m_occDepthTex != nullptr && m_occWidth == width && m_occHeight == height)
+    {
+        return S_OK;
+    }
+
+    m_occDepthTex.Reset();
+    m_occDsv.Reset();
+    m_occDepthSrv.Reset();
+    m_occRawTex.Reset();
+    m_occRawRtv.Reset();
+    m_occRawSrv.Reset();
+    m_occTex.Reset();
+    m_occRtv.Reset();
+    m_occSrv.Reset();
+    m_occWidth  = 0;
+    m_occHeight = 0;
+    m_occReady  = false;
+
+    {
+        D3D11_TEXTURE2D_DESC              desc = {};
+        D3D11_DEPTH_STENCIL_VIEW_DESC     dsv  = {};
+        D3D11_SHADER_RESOURCE_VIEW_DESC   srv  = {};
+
+        desc.Width            = (UINT) width;
+        desc.Height           = (UINT) height;
+        desc.MipLevels        = 1;
+        desc.ArraySize        = 1;
+        desc.Format           = DXGI_FORMAT_R32_TYPELESS;
+        desc.SampleDesc.Count = 1;
+        desc.Usage            = D3D11_USAGE_DEFAULT;
+        desc.BindFlags        = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
+
+        hr = m_device->CreateTexture2D (&desc, nullptr, m_occDepthTex.GetAddressOf());
+        CHR (hr);
+
+        dsv.Format        = DXGI_FORMAT_D32_FLOAT;
+        dsv.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
+
+        hr = m_device->CreateDepthStencilView (m_occDepthTex.Get(), &dsv, m_occDsv.GetAddressOf());
+        CHR (hr);
+
+        srv.Format              = DXGI_FORMAT_R32_FLOAT;
+        srv.ViewDimension       = D3D11_SRV_DIMENSION_TEXTURE2D;
+        srv.Texture2D.MipLevels = 1;
+
+        hr = m_device->CreateShaderResourceView (m_occDepthTex.Get(), &srv, m_occDepthSrv.GetAddressOf());
+        CHR (hr);
+
+        desc.Format    = DXGI_FORMAT_R8_UNORM;
+        desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+
+        hr = m_device->CreateTexture2D (&desc, nullptr, m_occRawTex.GetAddressOf());
+        CHR (hr);
+
+        hr = m_device->CreateRenderTargetView (m_occRawTex.Get(), nullptr, m_occRawRtv.GetAddressOf());
+        CHR (hr);
+
+        hr = m_device->CreateShaderResourceView (m_occRawTex.Get(), nullptr, m_occRawSrv.GetAddressOf());
+        CHR (hr);
+
+        hr = m_device->CreateTexture2D (&desc, nullptr, m_occTex.GetAddressOf());
+        CHR (hr);
+
+        hr = m_device->CreateRenderTargetView (m_occTex.Get(), nullptr, m_occRtv.GetAddressOf());
+        CHR (hr);
+
+        hr = m_device->CreateShaderResourceView (m_occTex.Get(), nullptr, m_occSrv.GetAddressOf());
+        CHR (hr);
+    }
+
+    m_occWidth  = width;
+    m_occHeight = height;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BeginOcclusionPass
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Dxui3DRenderer::BeginOcclusionPass (int width, int height)
+{
+    HRESULT                   hr    = S_OK;
+    ID3D11RenderTargetView *  noRtv = nullptr;
+
+
+
+    CBREx (m_device != nullptr && m_context != nullptr, E_UNEXPECTED);
+    CBREx (width > 0 && height > 0, E_INVALIDARG);
+    CBREx (!m_occPassOn && m_shadowSlot < 0, E_UNEXPECTED);
+
+    hr = EnsureOcclusion (width, height);
+    CHR (hr);
+
+    m_occSavedRtv.Reset();
+    m_occSavedDsv.Reset();
+    m_context->OMGetRenderTargets (1, m_occSavedRtv.GetAddressOf(), m_occSavedDsv.GetAddressOf());
+
+    m_context->OMSetRenderTargets    (1, &noRtv, m_occDsv.Get());
+    m_context->ClearDepthStencilView (m_occDsv.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0);
+
+    m_occPassOn = true;
+    m_occReady  = false;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IssueOcclusionDraw
+//
+//  Depth only, with the caller's viewport so the pixels line up with the
+//  color pass.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Dxui3DRenderer::IssueOcclusionDraw (ID3D11Buffer * vertexBuffer, size_t vertexCount, const D3D11_VIEWPORT & viewportPx)
+{
+    UINT   stride = sizeof (Vertex);
+    UINT   offset = 0;
+
+
+
+    if (m_hasScissor)
+    {
+        m_context->RSSetScissorRects (1, &m_scissor);
+    }
+
+    m_context->RSSetViewports         (1, &viewportPx);
+    m_context->OMSetDepthStencilState (m_depthStateTest.Get(), 0);
+    m_context->RSSetState             (m_hasScissor ? m_rasterStateScissor.Get() : m_rasterState.Get());
+
+    m_context->IASetInputLayout       (m_layout.Get());
+    m_context->IASetPrimitiveTopology (D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    m_context->IASetVertexBuffers     (0, 1, &vertexBuffer, &stride, &offset);
+
+    m_context->VSSetShader            (m_vs.Get(), nullptr, 0);
+    m_context->VSSetConstantBuffers   (0, 1, m_mvpBuffer.GetAddressOf());
+    m_context->PSSetShader            (nullptr, nullptr, 0);
+
+    m_context->Draw ((UINT) vertexCount, 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EndOcclusionPass
+//
+//  Computes the raw occlusion from the pre-pass depth, blurs it into the
+//  texture the scene shader reads, and puts the caller's targets back.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Dxui3DRenderer::EndOcclusionPass (const float proj[16], const float invProj[16])
+{
+    HRESULT                     hr          = S_OK;
+    D3D11_MAPPED_SUBRESOURCE    mapped      = {};
+    D3D11_VIEWPORT              full        = {};
+    float                       cb[36]      = {};
+    ID3D11RenderTargetView    * rtv         = nullptr;
+    ID3D11ShaderResourceView  * nullSrvs[2] = {};
+    ID3D11ShaderResourceView  * srvs[2]     = {};
+
+
+
+    CBREx (m_occPassOn, E_UNEXPECTED);
+
+    m_occPassOn = false;
+
+    memcpy (&cb[0],  proj,    16 * sizeof (float));
+    memcpy (&cb[16], invProj, 16 * sizeof (float));
+    cb[32] = (float) m_occWidth;
+    cb[33] = (float) m_occHeight;
+    cb[34] = kOcclusionRadius;
+    cb[35] = kOcclusionStrength;
+
+    hr = m_context->Map (m_occBuffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped);
+    CHR (hr);
+    memcpy (mapped.pData, cb, sizeof (cb));
+    m_context->Unmap (m_occBuffer.Get(), 0);
+
+    full.Width    = (float) m_occWidth;
+    full.Height   = (float) m_occHeight;
+    full.MaxDepth = 1.0f;
+
+    m_context->RSSetViewports         (1, &full);
+    m_context->RSSetState             (nullptr);
+    m_context->OMSetBlendState        (nullptr, nullptr, 0xFFFFFFFF);
+    m_context->OMSetDepthStencilState (m_depthState.Get(), 0);
+    m_context->IASetInputLayout       (nullptr);
+    m_context->IASetPrimitiveTopology (D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    m_context->VSSetShader            (m_occVs.Get(), nullptr, 0);
+    m_context->PSSetConstantBuffers   (0, 1, m_occBuffer.GetAddressOf());
+
+    // Raw occlusion from depth.
+    rtv     = m_occRawRtv.Get();
+    srvs[0] = m_occDepthSrv.Get();
+
+    m_context->OMSetRenderTargets   (1, &rtv, nullptr);
+    m_context->PSSetShader          (m_occPs.Get(), nullptr, 0);
+    m_context->PSSetShaderResources (0, 1, srvs);
+    m_context->Draw (3, 0);
+    m_context->PSSetShaderResources (0, 2, nullSrvs);
+
+    // Blurred, on one surface at a time.
+    rtv     = m_occRtv.Get();
+    srvs[0] = m_occRawSrv.Get();
+    srvs[1] = m_occDepthSrv.Get();
+
+    m_context->OMSetRenderTargets   (1, &rtv, nullptr);
+    m_context->PSSetShader          (m_occBlurPs.Get(), nullptr, 0);
+    m_context->PSSetShaderResources (0, 2, srvs);
+    m_context->Draw (3, 0);
+    m_context->PSSetShaderResources (0, 2, nullSrvs);
+
+    m_occReady = true;
+
+Error:
+    rtv = m_occSavedRtv.Get();
+    m_context->OMSetRenderTargets (1, &rtv, m_occSavedDsv.Get());
+    m_occSavedRtv.Reset();
+    m_occSavedDsv.Reset();
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SetScissor
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1312,7 +1616,7 @@ HRESULT Dxui3DRenderer::DrawTriangles (const Vertex   * verts,
     HRESULT                     hr         = S_OK;
     D3D11_MAPPED_SUBRESOURCE    mapped     = {};
     ID3D11ShaderResourceView  * srv        = nullptr;
-    bool                        useDepth   = depthTest && m_depthDsv != nullptr;
+    bool                        useDepth   = depthTest && (m_depthDsv != nullptr || m_occPassOn);
     ID3D11DepthStencilState   * depthState = m_depthState.Get();
 
 
@@ -1388,7 +1692,7 @@ HRESULT Dxui3DRenderer::DrawStatic (StaticMesh           & mesh,
 {
     HRESULT                    hr         = S_OK;
     ID3D11ShaderResourceView * srv        = nullptr;
-    bool                       useDepth   = depthTest && m_depthDsv != nullptr;
+    bool                       useDepth   = depthTest && (m_depthDsv != nullptr || m_occPassOn);
     ID3D11DepthStencilState  * depthState = m_depthState.Get();
 
 
@@ -1466,6 +1770,8 @@ HRESULT Dxui3DRenderer::IssueDraw (ID3D11Buffer             * vertexBuffer,
     UINT                      stride         = sizeof (Vertex);
     UINT                      offset         = 0;
     float                     blendFactor[4] = {};
+    bool                      readOcclusion  = m_occlusionOn && m_occReady && !m_occPassOn
+                                               && m_shadowSlot < 0 && m_envFace < 0;
 
 
 
@@ -1501,7 +1807,7 @@ HRESULT Dxui3DRenderer::IssueDraw (ID3D11Buffer             * vertexBuffer,
         lightCb[72] = (m_shadowSlot >= 0) ? 0.0f : m_lighting.shadowTexel;
         lightCb[73] = m_lighting.shadowBias;
         lightCb[74] = m_lighting.shadowStrength;
-        lightCb[75] = 0.0f;
+        lightCb[75] = readOcclusion ? 1.0f : 0.0f;
 
         memcpy (&lightCb[76], m_lighting.lampShadow, 16 * sizeof (float));
 
@@ -1543,6 +1849,17 @@ HRESULT Dxui3DRenderer::IssueDraw (ID3D11Buffer             * vertexBuffer,
     if (m_shadowSlot >= 0)
     {
         IssueShadowDraw (vertexBuffer, vertexCount);
+
+        return S_OK;
+    }
+
+    // Inside the occlusion pre-pass only solid, depth-writing draws count.
+    if (m_occPassOn)
+    {
+        if (useDepth && depthState == m_depthStateTest.Get())
+        {
+            IssueOcclusionDraw (vertexBuffer, vertexCount, viewportPx);
+        }
 
         return S_OK;
     }
@@ -1606,14 +1923,20 @@ HRESULT Dxui3DRenderer::IssueDraw (ID3D11Buffer             * vertexBuffer,
         m_context->PSSetShaderResources (2 + kShadowLights, 1, &envSrv);
     }
 
+    {
+        ID3D11ShaderResourceView *  occSrv = readOcclusion ? m_occSrv.Get() : nullptr;
+
+        m_context->PSSetShaderResources (3 + kShadowLights, 1, &occSrv);
+    }
+
     m_context->Draw ((UINT) vertexCount, 0);
 
     // Unbind the SRVs so a later frame binding one as a render target -- which
     // the shadow pass genuinely does -- never hits a read/write hazard.
     {
-        ID3D11ShaderResourceView *  nullSrvs[3 + kShadowLights] = {};
+        ID3D11ShaderResourceView *  nullSrvs[4 + kShadowLights] = {};
 
-        m_context->PSSetShaderResources (0, 3 + kShadowLights, nullSrvs);
+        m_context->PSSetShaderResources (0, 4 + kShadowLights, nullSrvs);
     }
 
 Error:

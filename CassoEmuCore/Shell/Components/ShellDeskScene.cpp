@@ -1789,9 +1789,13 @@ void ShellDeskScene::SyncSceneDriveLabels()
         }
     }
 
-    for (int i = 0; hoverOnly && i < kMaxDeskExtras; i++)
+    // The labels of an extra drive left on the desk, outside the dock, are
+    // drawn only under the pointer, even while the dock is up.
+    for (int i = 0; !onStrip && i < kMaxDeskExtras; i++)
     {
-        if (m_sceneLabelHover != s_kSceneExtraNameCell + i)
+        bool  isDocked = !hoverOnly && i < comp.extraCount && comp.extraDocked[i] != 0;
+
+        if (!isDocked && m_sceneLabelHover != s_kSceneExtraNameCell + i)
         {
             fullNames[(size_t) (s_kSceneExtraNameCell + i)].clear();
             fullNames[(size_t) (s_kSceneExtraCaptionCell + i)].clear();
@@ -1920,6 +1924,102 @@ void ShellDeskScene::SetStripLabelMarquee (DxuiShadowedText & label, int cell, c
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDeskScene::IsOverDriveFront
+//
+//  Model space is X right, Y back from the front, Z up, so the front face
+//  is the rectangle at the model's lowest y.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDeskScene::IsOverDriveFront (const DeskSceneComposition & comp, bool isExtra, int index, int xPx, int yPx) const
+{
+    static constexpr float    kFront[3]    = { 0.0f, -1.0f, 0.0f };
+    float                     boundsMin[3] = {};
+    float                     boundsMax[3] = {};
+    const float             * world        = nullptr;
+    float                     center[3]    = {};
+    float                     normal[3]    = {};
+    float                   screen[4][2] = {};
+    bool                    isMade       = false;
+    bool                    isInside     = true;
+    float                   side         = 0.0f;
+
+
+
+    if (isExtra)
+    {
+        isMade = index >= 0 && index < comp.extraCount && index < kMaxDeskExtras &&
+                 m_deskScene.GetExtraModelBounds (index, boundsMin, boundsMax);
+        world  = isMade ? comp.extraWorld[index] : nullptr;
+    }
+    else if (index >= 0 && index < comp.driveCount && index < 2)
+    {
+        m_deskScene.DriveModel().BoundsMin (boundsMin);
+        m_deskScene.DriveModel().BoundsMax (boundsMax);
+        world  = comp.driveWorld[index];
+        isMade = true;
+    }
+
+    // Corners in order around the face: bottom-left, bottom-right,
+    // top-right, top-left.
+    for (int corner = 0; isMade && corner < 4; corner++)
+    {
+        float  model[3] = { (corner == 1 || corner == 2) ? boundsMax[0] : boundsMin[0],
+                            boundsMin[1],
+                            (corner >= 2) ? boundsMax[2] : boundsMin[2] };
+        float  worldPt[3] = {};
+        float  px[2]      = {};
+
+        isMade = SceneCamera::TransformPoint (world, model, worldPt) &&
+                 SceneCamera::ProjectToScreen (comp.viewProj, worldPt, comp.viewportPx, px);
+
+        for (int axis = 0; isMade && axis < 3; axis++)
+        {
+            center[axis] += worldPt[axis] * 0.25f;
+        }
+
+        screen[corner][0] = px[0];
+        screen[corner][1] = px[1];
+    }
+
+    if (!isMade)
+    {
+        return false;
+    }
+
+    SceneCamera::TransformVector (world, kFront, normal);
+
+    if (DeskSceneLayout::GetFacing (comp.viewProj, center, normal) <= 0.0f)
+    {
+        return false;
+    }
+
+    // Inside a convex quad: the point is on the same side of all four edges.
+    for (int edge = 0; isInside && edge < 4; edge++)
+    {
+        const float  * a     = screen[edge];
+        const float  * b     = screen[(edge + 1) % 4];
+        float          cross = (b[0] - a[0]) * ((float) yPx - a[1]) - (b[1] - a[1]) * ((float) xPx - a[0]);
+
+        if (side == 0.0f)
+        {
+            side = cross;
+        }
+        else if (cross * side < 0.0f)
+        {
+            isInside = false;
+        }
+    }
+
+    return isInside;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDeskScene::UpdateSceneLabelHover
 //
 //  Which desk drive the pointer is on, by its face or its name, so that
@@ -1948,21 +2048,19 @@ bool ShellDeskScene::UpdateSceneLabelHover (int x, int y, int64_t nowMs)
         int             extra  = GetExtraAt (x, y, extraT);
         SceneHitResult  hit    = DeskSceneHit (x, y);
 
+        // A drive's name is drawn only while the pointer is on the drive's
+        // front, so it is hidden whenever the front is turned away.
         if (extra >= 0 && extra < kMaxDeskExtras && GetExtraUnder (hit, x, y) == extra)
         {
-            hovered = s_kSceneExtraNameCell + extra;
+            if (IsOverDriveFront (comp, true, extra, x, y))
+            {
+                hovered = s_kSceneExtraNameCell + extra;
+            }
         }
-        else if (hit.target == SceneHitResult::Target::Drive && hit.driveIndex >= 0 && hit.driveIndex < comp.driveCount)
+        else if (hit.target == SceneHitResult::Target::Drive && hit.driveIndex >= 0 && hit.driveIndex < comp.driveCount &&
+                 IsOverDriveFront (comp, false, hit.driveIndex, x, y))
         {
             hovered = hit.driveIndex;
-        }
-
-        for (int i = 0; hovered < 0 && i < comp.driveCount && i < (int) m_sceneDriveLabelRect.size(); i++)
-        {
-            if (PtInRect (&m_sceneDriveLabelRect[i], pt))
-            {
-                hovered = i;
-            }
         }
 
         if (hovered < 0 && (PtInRect (&comp.recorderRectPx, pt) || PtInRect (&m_sceneTapeNameRect, pt)))
@@ -2551,7 +2649,7 @@ bool ShellDeskScene::TryMakeDriveRowQuad (const DeskSceneComposition & comp, boo
 
     if (!isCovered)
     {
-        return DeskSceneLayout::TryMakeLabelQuad (comp, anchor, size, rowGapPx, corners, offsetXPx);
+        return DeskSceneLayout::TryMakeLabelQuad (comp, anchor, size, rowGapPx, corners, offsetXPx, world);
     }
 
     isMade = size.cy > 0 &&
