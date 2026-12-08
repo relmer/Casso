@@ -281,6 +281,7 @@
     <ClCompile Include="Window\DxuiDialogWindow.cpp" />
     <ClCompile Include="Window\DxuiMessageBox.cpp" />
     <ClCompile Include="Window\DxuiPropertyPage.cpp" />
+    <ClCompile Include="Window\DxuiPagedWindow.cpp" />
     <ClCompile Include="Window\DxuiPropertySheet.cpp" />
     <ClCompile Include="Window\DxuiDialogController.cpp" />
     <ClCompile Include="Window\DxuiDialogRunner.cpp" />
@@ -454,6 +455,7 @@
     <ClInclude Include="Window\DxuiMessageBox.h" />
     <ClInclude Include="Window\DxuiPropertyPage.h" />
     <ClInclude Include="Window\DxuiButtonRow.h" />
+    <ClInclude Include="Window\DxuiPagedWindow.h" />
     <ClInclude Include="Window\DxuiPropertySheet.h" />
     <ClInclude Include="Window\DxuiDialogController.h" />
     <ClInclude Include="Window\DxuiDialogRunner.h" />
