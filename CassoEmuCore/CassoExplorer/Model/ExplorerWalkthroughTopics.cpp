@@ -140,7 +140,7 @@ static const Step  s_kCassoLinkSteps[] =
       L"copy files and whole disks to or from them." },
 
     { ExplorerArea::None, L"Connecting the Apple",
-      L"Connect an Apple with a null-modem serial cable, a serial Wi-Fi modem, an Uthernet II on your network. You can also use "
+      L"Connect an Apple with a null-modem serial cable, a serial Wi-Fi modem, or an Uthernet II on your network. You can also use "
       L"audio cables to the cassette port. Choose Add a CassoLink connection under CassoLink and pick how the Apple is connected." },
 
     { ExplorerArea::None, L"Starting CassoLink on the Apple",
@@ -180,7 +180,7 @@ static const Step  s_kFullSendSteps[] =
 
     { ExplorerArea::None, L"Where the images go",
       L"The images are saved in the Full Send folder under CassoLink. To change the folder or the image type, see "
-      L"View > Options > Full Send." },
+      L"See more > Options > Full Send." },
 };
 
 
