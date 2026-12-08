@@ -28,6 +28,7 @@ Entries before versioning was introduced use dates only.
   update was applied.
 - The Super Serial Card settings left the right side of the Slots tab
   empty.
+- The theme picker's rows wrapped while previewing Phosphor.
 
 ## [1.33.1] - 2026-12-05: The one with the disk format and syntax highlighting that time forgot
 
