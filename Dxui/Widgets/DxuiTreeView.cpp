@@ -411,7 +411,7 @@ bool DxuiTreeView::OnLButtonDown (int x, int y)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DxuiTreeView::OnLButtonUp (int x, int y)
+bool DxuiTreeView::OnLButtonUp (int x, int y, bool ctrl)
 {
     int   row      = HitTestRow (x, y);
     int   pressed  = m_pressedRow;
@@ -438,6 +438,12 @@ bool DxuiTreeView::OnLButtonUp (int x, int y)
         {
             ToggleRow (row);
             consumed = true;
+        }
+        else if (ctrl && m_onCtrlClick && GetNodeAt (row) != nullptr)
+        {
+            m_lastClickRow = -1;
+            m_onCtrlClick (GetNodeAt (row)->id);
+            consumed       = true;
         }
         else
         {
@@ -2015,7 +2021,7 @@ bool DxuiTreeView::OnMouse (const DxuiMouseEvent & ev)
         }
         else if (ev.button == DxuiMouseButton::Left)
         {
-            handled = OnLButtonUp (ev.positionDip.x, ev.positionDip.y);
+            handled = OnLButtonUp (ev.positionDip.x, ev.positionDip.y, ev.ctrl);
         }
 
         break;

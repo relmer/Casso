@@ -260,16 +260,20 @@ TapeDeckView ShellTapeDeck::GetTapeView() const
 //  Once a frame: refreshes the flat recorder and lays it out where the drive
 //  row placed it, right of the drives. It is hidden on a machine without
 //  cassette jacks, when the desk scene draws the recorder instead, and when
-//  the band has no drives to line up with.
+//  the band has no drives to line up with. Docked on a flat theme's drive
+//  bar, it shows while the bar does, whichever Disk II drive is in front.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ShellTapeDeck::SyncTapeChrome()
 {
-    RECT           drive   = m_shell.m_disks->GetDriveChrome()[0].GetOuterRect();
-    bool           isShown = IsTapeRecorderShown() && m_hasTapeAnchor &&
-                             (m_shell.DeskSceneActive() ? IsRecorderDocked() : !IsRectEmpty (&drive));
-    TapeDeckView   view    = GetTapeView();
+    RECT           drive    = m_shell.m_disks->GetDriveChrome()[0].GetOuterRect();
+    bool           isOnBar  = !m_shell.DeskSceneActive() && IsRecorderDocked();
+    bool           isShown  = IsTapeRecorderShown() && m_hasTapeAnchor &&
+                              (m_shell.DeskSceneActive() ? IsRecorderDocked()
+                               : isOnBar                 ? m_shell.m_chrome->GetDriveBarFan().IsVisible()
+                               :                           !IsRectEmpty (&drive));
+    TapeDeckView   view     = GetTapeView();
 
 
 

@@ -141,13 +141,35 @@ size_t BrowserNavigator::InsertTab (size_t index, BrowserModel::Tab tab)
 
 size_t BrowserNavigator::OpenInNewTab (const Location & location)
 {
-    size_t  index = m_model.OpenTab (location);
+    return OpenTabAfter (m_model.GetActiveIndex(), location);
+}
 
 
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BrowserNavigator::OpenTabAfter
+//
+//  Next to the tab it came from, as a browser opens a link in a new tab,
+//  rather than at the end of the strip. With no tabs, it is the first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t BrowserNavigator::OpenTabAfter (size_t index, const Location & location)
+{
+    BrowserModel::Tab  tab;
+    size_t             at  = m_model.HasTabs() ? index + 1 : 0;
+
+
+
+    tab.location = location;
+    at           = m_model.InsertTab (at, std::move (tab));
 
     m_listing.ReloadAfterNavigation();
 
-    return index;
+    return at;
 }
 
 
@@ -169,7 +191,7 @@ size_t BrowserNavigator::DuplicateTab (size_t index)
         return m_model.GetActiveIndex();
     }
 
-    return OpenInNewTab (m_model.GetTab (index).location);
+    return OpenTabAfter (index, m_model.GetTab (index).location);
 }
 
 

@@ -156,32 +156,6 @@ public:
         Assert::AreEqual (0, restores);
     }
 
-    TEST_METHOD (Indicator_Shows_Only_While_Hidden)
-    {
-        FullscreenStripState  fsm;
-        StripInputs           inputs;
-        int64_t               now = 1000;
-
-
-
-        inputs.anyDriveActive = true;
-        RunFor (fsm, inputs, now, 200);
-        Assert::IsTrue (fsm.ActivityIndicator());
-
-        // Revealed: the drives themselves are visible; no indicator.
-        inputs.pointerAtBottomEdge = true;
-        RunFor (fsm, inputs, now, FullscreenStripState::kSlideMs * 3);
-        Assert::IsTrue  (fsm.Mode() == StripMode::Shown);
-        Assert::IsFalse (fsm.ActivityIndicator());
-
-        // Idle drives while hidden: no indicator either.
-        inputs.pointerAtBottomEdge = false;
-        inputs.anyDriveActive      = false;
-        RunFor (fsm, inputs, now, 20000);
-        Assert::IsTrue  (fsm.Mode() == StripMode::Hidden);
-        Assert::IsFalse (fsm.ActivityIndicator());
-    }
-
     TEST_METHOD (Reengaging_While_Hiding_Reverses_Without_Restoring)
     {
         FullscreenStripState  fsm;

@@ -208,10 +208,6 @@ private:
     // entries a mode emits is decided by the composer in core.
     ScreenshotFacts  BuildScreenshotFacts (ScreenshotMode mode, const SYSTEMTIME & when) const;
 
-    // The red bar in the bottom-right corner of the strip's area that lights
-    // while a hidden drive is busy.
-    RECT     GetStripGlimmerRect () const;
-
     // Draws the 3D drive strip cropped to the picture area.
     HRESULT  RenderClippedStrip  (ID3D11RenderTargetView * rtv);
 

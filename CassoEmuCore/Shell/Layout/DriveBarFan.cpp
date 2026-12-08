@@ -18,7 +18,7 @@ std::vector<std::vector<DeskDrive>> DriveBarFan::Group (const std::vector<DeskDr
 
 
 
-    for (DeskDriveClass driveClass : { DeskDriveClass::Floppy, DeskDriveClass::HardDisk })
+    for (DeskDriveClass driveClass : { DeskDriveClass::HardDisk, DeskDriveClass::Floppy })
     {
         std::vector<DeskDrivePlacement>  members;
         std::vector<DeskDrive>           drives;
@@ -146,16 +146,18 @@ int DriveBarFan::GetRowWidth (int classCount, int slotWidthPx, int gapPx)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-float DriveBarFan::GetFittingZoom (int classCount, int boxWidthPx, int clientWidthPx, int edgePx, int minBoxGapPx)
+float DriveBarFan::GetFittingZoom (int classCount, int boxWidthPx, int recorderBoxPx, int clientWidthPx, int edgePx, int minBoxGapPx)
 {
-    float  zoom = kMaxZoom;
-    int    room = clientWidthPx - 2 * edgePx - (classCount - 1) * minBoxGapPx;
+    float  zoom      = kMaxZoom;
+    int    boxCount  = classCount + ((recorderBoxPx > 0) ? 1 : 0);
+    int    boxesPx   = classCount * boxWidthPx + recorderBoxPx;
+    int    room      = clientWidthPx - 2 * edgePx - (boxCount - 1) * minBoxGapPx;
 
 
 
-    if (classCount > 0 && boxWidthPx > 0)
+    if (boxCount > 0 && boxesPx > 0)
     {
-        zoom = std::max (0.0f, (float) room / (float) (classCount * boxWidthPx));
+        zoom = std::max (0.0f, (float) room / (float) boxesPx);
     }
 
     return zoom;
@@ -171,17 +173,18 @@ float DriveBarFan::GetFittingZoom (int classCount, int boxWidthPx, int clientWid
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int DriveBarFan::GetFittingGap (int classCount, int slotWidthPx, int boxExtraPx, int gapPx, int clientWidthPx, int edgePx, int minBoxGapPx)
+int DriveBarFan::GetFittingGap (int classCount, int slotWidthPx, int boxExtraPx, int recorderBoxPx, int gapPx, int clientWidthPx, int edgePx, int minBoxGapPx)
 {
-    int  gap  = gapPx;
-    int  room = 0;
+    int  gap      = gapPx;
+    int  gapCount = classCount - 1 + ((recorderBoxPx > 0 && classCount > 0) ? 1 : 0);
+    int  room     = 0;
 
 
 
-    if (classCount > 1)
+    if (gapCount > 0)
     {
-        room = clientWidthPx - 2 * edgePx - classCount * (slotWidthPx + boxExtraPx);
-        gap  = std::min (gapPx, std::max (minBoxGapPx, room / (classCount - 1)) + boxExtraPx);
+        room = clientWidthPx - 2 * edgePx - classCount * (slotWidthPx + boxExtraPx) - recorderBoxPx;
+        gap  = std::min (gapPx, std::max (minBoxGapPx, room / gapCount) + boxExtraPx);
     }
 
     return gap;
