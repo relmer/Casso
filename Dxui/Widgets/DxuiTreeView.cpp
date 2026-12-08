@@ -376,8 +376,9 @@ bool DxuiTreeView::OnLButtonDown (int x, int y)
     //  release and does not select it, so the highlight does not move to it.
     if (isHit)
     {
-        m_pressedRow = row;
-        m_highlight  = (HitTestTwisty (x, y, row) || HitTestToggle (x, y, row)) ? m_highlight : row;
+        m_pressedRow  = row;
+        m_preClickRow = m_highlight;
+        m_highlight   = (HitTestTwisty (x, y, row) || HitTestToggle (x, y, row)) ? m_highlight : row;
     }
 
     return isHit;
@@ -442,6 +443,7 @@ bool DxuiTreeView::OnLButtonUp (int x, int y, bool ctrl)
         else if (ctrl && m_onCtrlClick && GetNodeAt (row) != nullptr)
         {
             m_lastClickRow = -1;
+            m_highlight    = m_preClickRow;
             m_onCtrlClick (GetNodeAt (row)->id);
             consumed       = true;
         }

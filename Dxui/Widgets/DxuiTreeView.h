@@ -372,6 +372,7 @@ private:
     int                        m_hoverRow       = -1;
     int                        m_dropRow        = -1;
     int                        m_pressedRow     = -1;
+    int                        m_preClickRow    = -1;
     int                        m_lastClickRow   = -1;
     ULONGLONG                  m_lastClickMs    = 0;
     bool                       m_enabled        = true;
