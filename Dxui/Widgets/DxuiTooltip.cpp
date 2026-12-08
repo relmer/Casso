@@ -418,6 +418,13 @@ void DxuiTooltip::RequestShow (const RECT & anchor, const std::wstring & text, i
         m_anchor = anchor;
         m_text   = text;
 
+        //  The pointer is back on the control: a tip with a link that was
+        //  about to go stays up.
+        if (!changed && !m_linkText.empty())
+        {
+            m_hideAtMs = GetHideAtMs (nowMs);
+        }
+
         // THE DEADLINE SURVIVES A RE-REQUEST for the same tip. Consumers
         // re-issue RequestShow on every mouse-move over the same control, so
         // clearing the hide time here meant a resting pointer wiped it
@@ -589,7 +596,7 @@ void DxuiTooltip::RequestHide (int64_t nowMs)
 
     if (m_visible)
     {
-        m_hideAtMs = nowMs + (int64_t) m_dwellCloseMs;
+        m_hideAtMs = nowMs + (int64_t) (m_linkText.empty() ? m_dwellCloseMs : std::max (m_dwellCloseMs, kLinkGraceMs));
     }
 }
 
@@ -628,6 +635,12 @@ void DxuiTooltip::Tick (int64_t nowMs)
 
         ShowPopup();
 
+    }
+
+    //  A tip with a link stays up while the pointer is on it.
+    if (m_visible && m_hideAtMs != 0 && nowMs >= m_hideAtMs && !m_fadingOut && !m_linkText.empty() && IsPointerOverPopup())
+    {
+        m_hideAtMs = nowMs + (int64_t) kLinkGraceMs;
     }
 
     // Time up: start the fade rather than vanish on the frame. The tip stays
@@ -793,6 +806,16 @@ void DxuiTooltip::ShowPopup()
                                           ? kFadeMs : 0;
         showParams.revealFade       = true;
         showParams.renderContent    = [this] (IDxuiPainter & p, IDxuiTextRenderer & t) { RenderPopup (p, t); };
+
+        if (!m_linkText.empty())
+        {
+            m_isLinkHot                = false;
+            showParams.input           = DxuiPopupInput::Interactive;
+            showParams.grabsCapture    = false;
+            showParams.onMoveInside    = [this] (POINT localPx) { OnPopupMove (localPx); };
+            showParams.onClickInside   = [this] (POINT localPx) { OnPopupClick (localPx); };
+        }
+
         //  When the host closes the balloon on its own, as when another popup
         //  takes its place, the tip is marked hidden, so the next request
         //  opens it again. A balloon this tip releases is no longer the active
@@ -997,6 +1020,22 @@ void DxuiTooltip::MeasureBox (RECT & outAnchorScreen, SIZE & outSizeDip)
             textWPx      = std::max (textWPx, tableWPx);
             textHPx      = std::ceil (textHPx) + m_lineHeightPx * s_kTableTopLines + tableHPx;
         }
+    }
+
+    //  Put the link on a separate line, half a line under the text.
+    if (!m_linkText.empty())
+    {
+        hr = m_activePopup->MeasureTextWrapped (m_linkText.c_str(), fontPx, GetFace(), maxWPx, m_linkWPx, m_linkHPx);
+
+        if (FAILED (hr) || m_linkHPx <= 0.0f)
+        {
+            m_linkWPx = std::min ((float) m_linkText.size() * fontPx * s_kEstCharWidthEm, maxWPx);
+            m_linkHPx = m_lineHeightPx;
+        }
+
+        m_linkTopPx = padYPx + std::ceil (textHPx) + m_lineHeightPx / 2.0f;
+        textWPx     = std::max (textWPx, m_linkWPx);
+        textHPx     = std::ceil (textHPx) + m_lineHeightPx / 2.0f + m_linkHPx;
     }
 
     boxWPx = std::ceil (textWPx) + padXPx * 2.0f + GetSwatchColumnPx();
@@ -1212,6 +1251,124 @@ void DxuiTooltip::SetLineColors (const std::vector<uint32_t> & argbs)
 {
     m_isSwatchChanged = m_isSwatchChanged || argbs != m_lineArgbs;
     m_lineArgbs       = argbs;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetLink
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTooltip::SetLink (const std::wstring & text, LinkFn onClick)
+{
+    m_linkText  = text;
+    m_onLink    = std::move (onClick);
+    m_isLinkHot = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsPointerOverPopup
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTooltip::IsPointerOverPopup() const
+{
+    POINT  pointer = {};
+    RECT   placed  = {};
+
+
+
+    if (m_activePopup == nullptr || m_activePopup->GetHwnd() == nullptr || !GetCursorPos (&pointer))
+    {
+        return false;
+    }
+
+    return GetWindowRect (m_activePopup->GetHwnd(), &placed) && PtInRect (&placed, pointer);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsOverLink
+//
+//  The link's line, in the popup's pixels.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTooltip::IsOverLink (POINT localPx) const
+{
+    float  left = m_scaler.ToPxf (s_kPadXDip) + GetSwatchColumnPx();
+
+
+
+    return !m_linkText.empty()
+        && (float) localPx.x >= left && (float) localPx.x < left + m_linkWPx
+        && (float) localPx.y >= m_linkTopPx && (float) localPx.y < m_linkTopPx + m_linkHPx;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnPopupMove
+//
+//  The link is underlined while the pointer is on it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTooltip::OnPopupMove (POINT localPx)
+{
+    bool  hot = IsOverLink (localPx);
+
+
+
+    if (hot != m_isLinkHot && m_activePopup != nullptr)
+    {
+        m_isLinkHot = hot;
+        m_activePopup->MarkDirty();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnPopupClick
+//
+//  A click on the link hides the tip and then calls the link's function,
+//  which can open a window over the tip's place.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTooltip::OnPopupClick (POINT localPx)
+{
+    LinkFn  onLink;
+
+
+
+    if (IsOverLink (localPx) && m_onLink)
+    {
+        onLink = m_onLink;
+
+        HideImmediate();
+        onLink();
+    }
 }
 
 
@@ -1471,13 +1628,25 @@ void DxuiTooltip::RenderPopup (IDxuiPainter & painter, IDxuiTextRenderer & text)
         painter.OutlineRect (padX, top, swatch, swatch, borderPx, m_borderArgb);
     }
 
+    if (!m_linkText.empty())
+    {
+        hr = text.DrawString (m_linkText.c_str(), padX + GetSwatchColumnPx(), m_linkTopPx, m_linkWPx + 1.0f, m_linkHPx,
+                              m_linkArgb, fontPx, GetFace(), DxuiTextHAlign::Left, DxuiTextVAlign::Top, DxuiFontWeight::Normal, false);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        if (m_isLinkHot)
+        {
+            painter.FillRect (padX + GetSwatchColumnPx(), m_linkTopPx + m_linkHPx - borderPx, m_linkWPx, borderPx, m_linkArgb);
+        }
+    }
+
     if (isWrapped && !(IsTextBlank() && !m_table.empty()))
     {
         hr = text.DrawString (m_text.c_str(),
                               padX + GetSwatchColumnPx(),
                               padY,
                               width  - padX * 2.0f - GetSwatchColumnPx(),
-                              (m_table.empty() ? height - padY : m_tableTopPx) - padY,
+                              (!m_linkText.empty() ? m_linkTopPx : m_table.empty() ? height - padY : m_tableTopPx) - padY,
                               m_textArgb,
                               fontPx,
                               GetFace());

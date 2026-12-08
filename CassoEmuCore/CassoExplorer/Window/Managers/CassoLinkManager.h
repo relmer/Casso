@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "CassoExplorer/Model/ExplorerHelpTopics.h"
 #include "CassoExplorer/Model/Location.h"
 #include "CassoExplorer/Model/NewFileMarks.h"
 
@@ -99,6 +100,8 @@ private:
     void  AddConnectionGroup   (std::vector<DxuiPopupMenuItem> & items, const std::string & name, bool saved);
     void  AddBootstrapRow      (std::vector<DxuiPopupMenuItem> & items, const std::string & name);
     void  AddSaveDiskRow       (std::vector<DxuiPopupMenuItem> & items, const std::string & name);
+    void  AddAdtProHelpRow     (std::vector<DxuiPopupMenuItem> & items, const std::string & name);
+    void  ShowHelp             (ExplorerHelpTopic topic);
     void  AddSubmenu           (std::vector<DxuiPopupMenuItem> & items, const wchar_t * label, std::vector<DxuiPopupMenuItem> children);
 
     ExplorerContext  & m_context;

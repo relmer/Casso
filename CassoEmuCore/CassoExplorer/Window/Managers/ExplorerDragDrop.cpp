@@ -1706,11 +1706,6 @@ void ExplorerDragDrop::BeginDragOut()
         return;
     }
 
-    if (!m_context.browser.GetLoader().PrepareCassoLinkItems())
-    {
-        return;
-    }
-
     //  Files on the disk, and items the shell lists, drag as File Explorer's
     //  do: the shell's own data object, with its thumbnails, its drop words,
     //  and what each target does with it. Only an image's entries need the

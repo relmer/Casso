@@ -749,6 +749,7 @@
     <ClCompile Include="CassoExplorer\KnownFolderStoreTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerPrefsTests.cpp" />
     <ClCompile Include="CassoExplorer\ExplorerWalkthroughsTests.cpp" />
+    <ClCompile Include="CassoExplorer\ExplorerHelpTopicsTests.cpp" />
     <ClCompile Include="CassoExplorer\NewFileMarksTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerLinkDialogTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkConnectionsTests.cpp" />

@@ -575,6 +575,7 @@
     <ClCompile Include="CassoExplorer\Window\Panes\ExplorerListPane.cpp" />
     <ClCompile Include="CassoExplorer\Window\Panes\ExplorerListColumns.cpp" />
     <ClCompile Include="CassoExplorer\Window\Panes\ExplorerListBars.cpp" />
+    <ClCompile Include="CassoExplorer\Window\Panes\CassoLinkEmptyState.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerListMenus.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerPickerMenus.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerMenus.cpp" />
@@ -607,6 +608,9 @@
     <ClCompile Include="CassoExplorer\Model\CassoTargeting.cpp" />
     <ClCompile Include="CassoExplorer\Model\CassoExplorerPrefs.cpp" />
     <ClCompile Include="CassoExplorer\Model\ExplorerWalkthroughTopics.cpp" />
+    <ClCompile Include="CassoExplorer\Model\ExplorerHelpTopics.cpp" />
+    <ClCompile Include="CassoExplorer\ExplorerHelpWindow.cpp" />
+    <ClCompile Include="Ui\Dialogs\MarkdownPane.cpp" />
     <ClCompile Include="CassoExplorer\Model\NewFileMarks.cpp" />
     <ClCompile Include="CassoExplorer\Model\GroupChoices.cpp" />
     <ClCompile Include="CassoExplorer\Model\RowGrouping.cpp" />
@@ -1957,6 +1961,7 @@
     <ClInclude Include="CassoExplorer\Window\Panes\ExplorerListPane.h" />
     <ClInclude Include="CassoExplorer\Window\Panes\ExplorerListColumns.h" />
     <ClInclude Include="CassoExplorer\Window\Panes\ExplorerListBars.h" />
+    <ClInclude Include="CassoExplorer\Window\Panes\CassoLinkEmptyState.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerListMenus.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerPickerMenus.h" />
     <ClInclude Include="CassoExplorer\Window\Panes\ExplorerPane.h" />
@@ -1990,6 +1995,10 @@
     <ClInclude Include="CassoExplorer\Model\CassoTargeting.h" />
     <ClInclude Include="CassoExplorer\Model\CassoExplorerPrefs.h" />
     <ClInclude Include="CassoExplorer\Model\ExplorerWalkthroughTopics.h" />
+    <ClInclude Include="CassoExplorer\Model\ExplorerHelpTopics.h" />
+    <ClInclude Include="CassoExplorer\ExplorerHelpWindow.h" />
+    <ClInclude Include="CassoExplorer\IExplorerHelp.h" />
+    <ClInclude Include="Ui\Dialogs\MarkdownPane.h" />
     <ClInclude Include="CassoExplorer\Model\NewFileMarks.h" />
     <ClInclude Include="CassoExplorer\Model\GroupChoices.h" />
     <ClInclude Include="CassoExplorer\Model\RowGrouping.h" />

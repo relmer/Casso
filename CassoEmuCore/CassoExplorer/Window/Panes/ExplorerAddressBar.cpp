@@ -4,6 +4,7 @@
 #include "CassoExplorer/Window/Panes/ExplorerAddressBar.h"
 #include "CassoExplorer/Window/Panes/ExplorerPickerSearch.h"
 #include "CassoExplorer/CassoExplorerShell.h"
+#include "CassoExplorer/IExplorerHelp.h"
 #include "CassoExplorer/Model/SearchQuery.h"
 #include "CassoExplorer/Window/ExplorerMetrics.h"
 #include "CassoExplorer/Window/Managers/ExplorerMenus.h"
@@ -378,7 +379,7 @@ bool ExplorerAddressBar::HandleAddressMouse (const DxuiMouseEvent & ev)
 //  ExplorerAddressBar::HandleFindBoxMouse
 //
 //  The search box's mouse handler. Over the box while it isn't being typed
-//  in, a tip has the syntax a walked search takes.
+//  in, a tip has a sentence about search and a link to its help.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -400,7 +401,13 @@ bool ExplorerAddressBar::HandleFindBoxMouse (const DxuiMouseEvent & ev)
 
         if (ExplorerLayout::Contains (m_findBox->GetBounds(), point) && !m_findBox->IsFocused() && !m_findBox->IsClearHovered())
         {
-            m_context.tips.ShowHoverTip (ExplorerTips::TipOwner::Search, m_findBox->GetBounds(), kSearchSyntaxTip, kSearchSyntaxTipDip);
+            m_context.tips.ShowLinkTip (ExplorerTips::TipOwner::Search, m_findBox->GetBounds(), kSearchTip, kSearchTipLink, [this]()
+            {
+                if (m_context.app.help != nullptr)
+                {
+                    m_context.app.help->ShowHelp (ExplorerHelpTopic::Search, m_context.window.GetHwnd(), m_context.theme);
+                }
+            });
         }
         else
         {

@@ -335,7 +335,7 @@ public:
     static constexpr const wchar_t *  kLinkRootTag   = L"link:";
 
     //  CassoLink's root, after This PC, and its copy after Casso: every
-    //  linked Apple, with CassoLink.dsk and its help beside them in the list.
+    //  linked Apple.
     static constexpr const wchar_t *  kCassoLinkRootId = L"cassolink:";
 
     //  A picker's "Stock disks" node, the first child of the Casso node.
