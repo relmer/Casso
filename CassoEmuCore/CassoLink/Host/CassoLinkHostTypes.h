@@ -38,4 +38,8 @@ struct CassoLinkHostTypes
     //  Where each of ADTPro's requests is reported, as a line of text, once
     //  it is served.
     using ActivityFn = std::function<void (const std::string & text)>;
+
+    //  Where each block run of an ADTPro Get is reported once it is sent: the
+    //  file's name, the blocks sent so far, and the file's blocks.
+    using SendProgressFn = std::function<void (const std::string & fileName, int blocksSent, int totalBlocks)>;
 };

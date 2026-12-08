@@ -887,31 +887,53 @@ Error:
 //  CassoLinkDriveManager::StartLinkDiskWrite
 //
 //  The write job for the disk. A drive with no disk in it when the job runs
-//  gets an error with Try again, which starts the write again, and Cancel.
-//  The error opens after the job's completion, not during it.
+//  calls onNoDisk, or with none, gets an error with Try again, which starts
+//  the write again, and Cancel. The error opens after the job's completion,
+//  not during it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CassoLinkDriveManager::StartLinkDiskWrite (const std::wstring & title, const std::string & link, int number, LinkDiskChoices::Kind kind, const std::wstring & usersDisk)
+void CassoLinkDriveManager::StartLinkDiskWrite (
+    const std::wstring     & title,
+    const std::string      & link,
+    int                      number,
+    LinkDiskChoices::Kind    kind,
+    const std::wstring     & usersDisk,
+    std::function<void()>    onNoDisk,
+    bool                     showJobWindow)
 {
     CassoExplorerActions::Outcome  outcome;
-    std::function<void()>          onNoDisk;
 
 
 
-    onNoDisk = [this, title, link, number, kind, usersDisk]()
+    //  A write with no job window is the wizard's: the wizard reads its
+    //  result and the empty drive, so no message box opens for either.
+    if (!showJobWindow)
     {
-        m_context.cassoLinkManager.Defer ([this, title, link, number, kind, usersDisk]()
-        {
-            std::wstring  message = std::format (L"There's no disk in {}.\n\nPut a disk in the drive, then choose Try again.", title);
+        m_context.app.links->SetQuietWrite (link);
 
-            if (DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, message.c_str(), L"Write CassoLink disk",
-                                MB_RETRYCANCEL | MB_ICONERROR, { L"Try again", L"Cancel" }) == IDRETRY)
+        if (!onNoDisk)
+        {
+            onNoDisk = []() {};
+        }
+    }
+
+    if (!onNoDisk)
+    {
+        onNoDisk = [this, title, link, number, kind, usersDisk]()
+        {
+            m_context.cassoLinkManager.Defer ([this, title, link, number, kind, usersDisk]()
             {
-                StartLinkDiskWrite (title, link, number, kind, usersDisk);
-            }
-        });
-    };
+                std::wstring  message = std::format (L"There's no disk in {}.\n\nPut a disk in the drive, then choose Try again.", title);
+
+                if (DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, message.c_str(), L"Write CassoLink disk",
+                                    MB_RETRYCANCEL | MB_ICONERROR, { L"Try again", L"Cancel" }) == IDRETRY)
+                {
+                    StartLinkDiskWrite (title, link, number, kind, usersDisk);
+                }
+            });
+        };
+    }
 
     switch (kind)
     {
@@ -928,7 +950,18 @@ void CassoLinkDriveManager::StartLinkDiskWrite (const std::wstring & title, cons
             break;
     }
 
-    if (!outcome.Succeeded())
+    //  CassoLinkJobManager::Update reads the pending jobs on the window's
+    //  thread, so the job just submitted isn't tracked yet.
+    if (!showJobWindow && outcome.Succeeded())
+    {
+        m_context.linkJobs.HideNextJobWindow (link);
+    }
+
+    if (!outcome.Succeeded() && !showJobWindow)
+    {
+        m_context.app.links->FailWrite (link, outcome.message);
+    }
+    else if (!outcome.Succeeded())
     {
         m_context.window.ShowMessage (outcome.message, MB_ICONERROR);
     }

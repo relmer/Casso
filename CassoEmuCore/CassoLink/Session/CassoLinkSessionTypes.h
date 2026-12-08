@@ -247,6 +247,10 @@ public:
 
     //  An operation the Apple started, so the window can track and cancel it.
     virtual void  OnOperationQueued (const std::shared_ptr<LinkOperation> & operation) { UNREFERENCED_PARAMETER (operation); }
+
+    //  A run of blocks of an ADTPro Get sent: the file's name, the blocks
+    //  sent so far, and the file's blocks. Called on the session's thread.
+    virtual void  OnAdtProSend (const std::string & fileName, int blocksSent, int totalBlocks) { UNREFERENCED_PARAMETER (fileName); UNREFERENCED_PARAMETER (blocksSent); UNREFERENCED_PARAMETER (totalBlocks); }
 };
 
 

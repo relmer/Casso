@@ -53,6 +53,9 @@ public:
     //  filespec matches every name.
     static bool                 MatchesFilespec    (const std::string & name, const std::string & filespec);
 
+    //  The pinned name moved to the front of a sorted listing.
+    static void                 PutPinnedFirst     (const std::string & pinned, std::vector<std::string> & ioNames);
+
     //  One revolution of a nibble track from a capture of two: from the first
     //  address field, as long as the track turns, padded with sync bytes to
     //  kNibbleTrackSize.
@@ -107,4 +110,6 @@ private:
     std::atomic<HRESULT>              m_lastResult         { S_OK };
     CassoLinkHostTypes::ActivityFn    m_activity;
     std::vector<std::string>          m_listing;   // the last DIR's names, which ADTPro's file chooser picks from by page and row
+
+    CassoLinkHostTypes::SendProgressFn  m_sendProgress;
 };

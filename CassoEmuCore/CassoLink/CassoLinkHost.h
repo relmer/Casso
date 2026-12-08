@@ -49,6 +49,10 @@ public:
     //  Bytes written over the file's at offset, for a VSDrive write of one block.
     virtual HRESULT      WriteAt         (const std::string & name, uint64_t offset, std::span<const Byte> bytes) = 0;
     virtual HRESULT      ChangeDirectory (const std::string & name)                                  = 0;
+
+    //  A file listed first in a directory listing, ahead of the sorted
+    //  names; empty for none.
+    virtual std::string  GetPinnedName   () const                                                    { return std::string(); }
 };
 
 
@@ -267,6 +271,9 @@ public:
     void     ReportActivity    (const std::string & text) { if (m_adtProServer.m_activity) { m_adtProServer.m_activity (text); } }
     void     ReportVirtualDrop (bool sized) { if (!sized) { ReportActivity ("Dropped a virtual drive request: damaged, the Apple sends it again"); } }
     void     ReportNak         (const CassoLinkPacket & packet, const std::string & item) { if (!packet.payload.empty() && packet.payload[0] == CassoLinkCodec::kNak) { ReportActivity ("Resent " + item + ": damaged on the Apple"); } }
+
+    //  Each run of blocks an ADTPro Get sends, reported once it is sent.
+    void  SetSendProgressSink (SendProgressFn sink) { m_adtProServer.m_sendProgress = std::move (sink); }
 
     //  Each packet sent and received, as CassoLinkPacketText describes it, for
     //  a log; sent is false for one received. A pause's report of no key, once

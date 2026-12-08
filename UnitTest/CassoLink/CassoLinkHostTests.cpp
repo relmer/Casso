@@ -9,6 +9,7 @@
 #include "Core/TextEncoding.h"
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/CassoLinkHost.h"
+#include "CassoLink/CassoLinkOfferFolder.h"
 #include "CassoLink/Host/CassoLinkVirtualDrives.h"
 #include "Seams/InProcessByteStream.h"
 
@@ -1190,5 +1191,131 @@ public:
         Assert::AreEqual ((Byte) 6,  CassoLinkHost::ComputeFormatGap (192.0),  L"312.5 rpm");
         Assert::AreEqual ((Byte) 4,  CassoLinkHost::ComputeFormatGap (180.0),  L"too fast for any gap: the least");
         Assert::AreEqual ((Byte) 40, CassoLinkHost::ComputeFormatGap (250.0),  L"very slow: the most");
+    }
+
+
+    //  A disk image offered from memory lists first on the directory's first
+    //  page, ahead of the folder's sorted names.
+    TEST_METHOD (AnOfferedImage_ListsFirst_OnTheFirstDirectoryPage)
+    {
+        InMemoryCassoLinkFolder  folder;
+        CassoLinkOfferFolder     offer    { folder };
+        std::vector<Byte>        expected;
+        Session                  session  (offer);
+
+        folder.path = "C:\\Disks\\";
+        folder.files["A.DSK"] = std::vector<Byte> (512, 0);
+        folder.files["B.PO"]  = std::vector<Byte> (512, 0);
+        offer.Offer ("CASSOLINK.PO", TestImage (4));
+
+        AssertSucceeded (CassoLinkCodec::EncodeImageData (0, CassoLinkAdtProServer::BuildDirectoryPage ("C:\\Disks\\", { "CASSOLINK.PO", "A.DSK", "B.PO" }, 0), expected));
+
+        session.Send (Packet (CassoLinkCodec::kDirectory, { 0x00 }));
+        Assert::IsTrue (session.Receive (expected.size()) == expected, L"the offered image, then the sorted names");
+    }
+
+
+    //  The pinned name moves to the front of a sorted listing without regard
+    //  to case; a listing without it is left in its order.
+    TEST_METHOD (PutPinnedFirst_MovesOnlyThePinnedName)
+    {
+        std::vector<std::string>  names   = { "A.DSK", "B.PO", "cassolink.po", "D.PO" };
+        std::vector<std::string>  without = { "A.DSK", "B.PO" };
+
+        CassoLinkAdtProServer::PutPinnedFirst ("CASSOLINK.PO", names);
+        CassoLinkAdtProServer::PutPinnedFirst ("CASSOLINK.PO", without);
+
+        Assert::IsTrue (names   == std::vector<std::string> ({ "cassolink.po", "A.DSK", "B.PO", "D.PO" }));
+        Assert::IsTrue (without == std::vector<std::string> ({ "A.DSK", "B.PO" }));
+    }
+
+
+    //  A Get of the offered image reports each run of blocks sent, up to the
+    //  last block, and reads the image from memory: the folder gets no write.
+    TEST_METHOD (AGetOfTheOfferedImage_ReportsProgressToTheLastBlock)
+    {
+        InMemoryCassoLinkFolder                folder;
+        CassoLinkOfferFolder                   offer    { folder };
+        std::vector<Byte>                      image    = TestImage (4);
+        std::vector<Byte>                      payload  = Name ("CASSOLINK.PO");
+        std::vector<Byte>                      wire;
+        std::vector<Byte>                      first;
+        std::vector<Byte>                      second;
+        std::mutex                             lock;
+        std::vector<std::pair<int, int>>       reports;
+        std::string                            reported;
+        Session                                session  (offer);
+
+        offer.Offer ("CASSOLINK.PO", image);
+        session.host->SetSendProgressSink ([&] (const std::string & fileName, int blocksSent, int totalBlocks)
+        {
+            std::lock_guard<std::mutex>  guard (lock);
+
+            reported = fileName;
+            reports.push_back ({ blocksSent, totalBlocks });
+        });
+
+        AssertSucceeded (CassoLinkCodec::EncodeImageData (0, std::span<const Byte> (image).first (1024), first));
+        AssertSucceeded (CassoLinkCodec::EncodeImageData (2, std::span<const Byte> (image).subspan (1024, 1024), second));
+
+        payload.push_back (2);
+        AssertSucceeded (CassoLinkCodec::Encode (CassoLinkCodec::kGet, payload, wire));
+        session.Send (wire);
+        Assert::IsTrue (session.Receive (1) == std::vector<Byte> ({ CassoLinkHost::kReplyOk }));
+
+        for (Word block : { (Word) 0, (Word) 2, (Word) 4 })
+        {
+            wire.clear();
+            AssertSucceeded (CassoLinkCodec::EncodeAcknowledge (CassoLinkCodec::kAck, block, wire));
+            session.Send (wire);
+
+            if (block == 0) { Assert::IsTrue (session.Receive (first.size())  == first,  L"blocks 0 and 1"); }
+            if (block == 2) { Assert::IsTrue (session.Receive (second.size()) == second, L"blocks 2 and 3"); }
+        }
+
+        //  A Size after the Get ends is served once the host has made every
+        //  report of the Get.
+        wire.clear();
+        AssertSucceeded (CassoLinkCodec::Encode (CassoLinkCodec::kSize, Name ("CASSOLINK.PO"), wire));
+        session.Send (wire);
+        Assert::IsTrue (session.Receive (3) == std::vector<Byte> ({ 0x04, 0x00, CassoLinkHost::kReplyOk }), L"the offered image's 4 blocks");
+
+        {
+            std::lock_guard<std::mutex>  guard (lock);
+
+            Assert::AreEqual (std::string ("CASSOLINK.PO"), reported);
+            Assert::IsTrue (reports == std::vector<std::pair<int, int>> ({ { 2, 4 }, { 4, 4 } }), L"each run sent, to the last block");
+        }
+
+        Assert::AreEqual (0, folder.writes);
+        Assert::IsFalse (folder.files.contains ("CASSOLINK.PO"), L"the offered image isn't in the folder");
+    }
+
+
+    //  A put of the offered image's name fails instead of writing it to the
+    //  folder; any other name is written there.
+    TEST_METHOD (TheOfferedImage_IsNeverWrittenToTheFolder)
+    {
+        InMemoryCassoLinkFolder  folder;
+        CassoLinkOfferFolder     offer  { folder };
+        std::vector<Byte>        image  = TestImage (2);
+        std::vector<Byte>        read;
+
+        offer.Offer ("CASSOLINK.PO", image);
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_ACCESS_DENIED), offer.Write ("cassolink.po", image));
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_ACCESS_DENIED), offer.WriteAt ("CASSOLINK.PO", 0, image));
+        Assert::AreEqual (0, folder.writes);
+        Assert::AreEqual (0, folder.blockWrites);
+
+        AssertSucceeded (offer.Read ("CASSOLINK.PO", read));
+        Assert::IsTrue (read == image);
+
+        AssertSucceeded (offer.Write ("OTHER.PO", image));
+        Assert::AreEqual (1, folder.writes);
+
+        offer.Withdraw();
+        Assert::IsFalse (offer.Exists ("CASSOLINK.PO"));
+        Assert::AreEqual (std::string(), offer.GetPinnedName());
     }
 };

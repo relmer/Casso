@@ -287,6 +287,7 @@
     <ClCompile Include="CassoLink\CassoLinkClient.cpp" />
     <ClCompile Include="CassoLink\CassoLinkCodec.cpp" />
     <ClCompile Include="CassoLink\CassoLinkFolder.cpp" />
+    <ClCompile Include="CassoLink\CassoLinkOfferFolder.cpp" />
     <ClCompile Include="CassoLink\CassoLinkHost.cpp" />
     <ClCompile Include="CassoLink\CassoLinkHostBlocks.cpp" />
     <ClCompile Include="CassoLink\CassoLinkHostModules.cpp" />
@@ -2000,6 +2001,7 @@
     <ClInclude Include="CassoExplorer\Model\ExplorerHelpTopics.h" />
     <ClInclude Include="CassoExplorer\ExplorerHelpWindow.h" />
     <ClInclude Include="CassoExplorer\IExplorerHelp.h" />
+    <ClInclude Include="CassoExplorer\ILinkWizardHost.h" />
     <ClInclude Include="Ui\Dialogs\MarkdownPane.h" />
     <ClInclude Include="CassoExplorer\Model\NewFileMarks.h" />
     <ClInclude Include="CassoExplorer\Model\GroupChoices.h" />
@@ -2343,6 +2345,7 @@
     <ClInclude Include="CassoLink\CassoLinkClient.h" />
     <ClInclude Include="CassoLink\CassoLinkCodec.h" />
     <ClInclude Include="CassoLink\CassoLinkFolder.h" />
+    <ClInclude Include="CassoLink\CassoLinkOfferFolder.h" />
     <ClInclude Include="CassoLink\CassoLinkHost.h" />
     <ClInclude Include="CassoLink\CassoLinkPacketText.h" />
     <ClInclude Include="CassoLink\Host\BlockStrideTuner.h" />

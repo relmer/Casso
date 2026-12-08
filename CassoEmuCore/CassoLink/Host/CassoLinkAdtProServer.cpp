@@ -521,7 +521,9 @@ Error:
 //  CassoLinkAdtProServer::ServeDirectory
 //
 //  Sorted without regard to case, as ADTPro's server sorts the list on
-//  Windows. With no folder open, the page has no path and no files.
+//  Windows. The folder's pinned name, when the filespec matches it, comes
+//  first, ahead of the sorted names. With no folder open, the page has no
+//  path and no files.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -532,6 +534,7 @@ HRESULT CassoLinkAdtProServer::ServeDirectory (const CassoLinkPacket & packet)
     size_t                    end      = 0;
     std::string               filespec = ReadName (packet.payload, end);
     std::string               path;
+    std::string               pinned;
     std::vector<std::string>  names;
     std::vector<Byte>         wire;
 
@@ -543,13 +546,15 @@ HRESULT CassoLinkAdtProServer::ServeDirectory (const CassoLinkPacket & packet)
 
     if (m_host.m_folder.IsOpen())
     {
-        path = m_host.m_folder.GetPath();
-        hr   = m_host.m_folder.List (names);
+        path   = m_host.m_folder.GetPath();
+        pinned = m_host.m_folder.GetPinnedName();
+        hr     = m_host.m_folder.List (names);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
     std::erase_if (names, [&filespec] (const std::string & name) { return !MatchesFilespec (name, filespec); });
     std::ranges::sort (names, [] (const std::string & a, const std::string & b) { return _stricmp (a.c_str(), b.c_str()) < 0; });
+    PutPinnedFirst (pinned, names);
 
     m_listing = names;
 
@@ -615,7 +620,8 @@ Error:
 //
 //  Each packet goes out in reply to the client's acknowledgement of the
 //  block to send next, and a NAK has the same block sent again. An
-//  acknowledgement of the block past the end completes the transfer.
+//  acknowledgement of the block past the end completes the transfer. Each
+//  packet sent is reported to the send progress sink.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -686,10 +692,40 @@ HRESULT CassoLinkAdtProServer::ServeGet (const CassoLinkPacket & packet)
 
         hr = m_host.Send (wire);
         CHR (hr);
+
+        if (m_sendProgress)
+        {
+            m_sendProgress (name, (int) (block + count), (int) blocks);
+        }
     }
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkAdtProServer::PutPinnedFirst
+//
+//  The pinned name moved to the front of the names, compared without regard
+//  to case; the names are as they were when none matches it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkAdtProServer::PutPinnedFirst (const std::string & pinned, std::vector<std::string> & ioNames)
+{
+    auto  found = std::find_if (ioNames.begin(), ioNames.end(), [&pinned] (const std::string & name) { return !pinned.empty() && _stricmp (name.c_str(), pinned.c_str()) == 0; });
+
+
+
+    if (found != ioNames.end())
+    {
+        std::rotate (ioNames.begin(), found, found + 1);
+    }
 }
 
 
