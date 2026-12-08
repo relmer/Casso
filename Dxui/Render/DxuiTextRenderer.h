@@ -82,6 +82,10 @@ public:
     static void     SetTextGlow               (uint8_t alpha, float radiusEm);
     static void     SetMonochromeGlyphsForced (bool forced) { s_monochromeGlyphsForced = forced; }
 
+    // Incremented whenever the body face changes. A layout measured at an
+    // older value is out of date and is measured again.
+    static uint32_t GetTypographyGeneration   ()            { return s_typographyGeneration; }
+
     HRESULT  BindBackBuffer   (IDXGISurface * pBackBufferSurface,
                                UINT           dpiX,
                                UINT           dpiY);

@@ -414,6 +414,7 @@ private:
                               const RECT                     & hostClient);
     void             AcquirePopup         (const RECT & anchor, Anchoring anchoring);
     void             SetHover             (int index);
+    void             RefitToTypography    ();
     void             ArmChild             (int index);
     void             DisarmChild          ();
     void             OpenChild            (int index, bool highlightFirst);
@@ -475,6 +476,7 @@ private:
     int                  m_cardPadPx        = 0;
     int                  m_minWidthPx       = 0;
     bool                 m_reopenGuard      = true;
+    uint32_t             m_faceGeneration   = 0;       // the body face the rows were measured in
 
     bool                 m_colorsSet   = false;
     Palette              m_colors;
