@@ -680,6 +680,62 @@ void Win32ShellPreview::SetRect (const RECT & rectPx)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Win32ShellPreview::SetCutout
+//
+//  The handler's window is another process's child window, which no control
+//  can paint over, so the control's rect is cut out of the host's region.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Win32ShellPreview::SetCutout (const RECT & cutoutPx)
+{
+    RECT  host   = {};
+    RECT  cutout = cutoutPx;
+    HRGN  region = nullptr;
+    HRGN  cut    = nullptr;
+
+
+
+    if (m_host != nullptr && IsRectEmpty (&cutout))
+    {
+        SetWindowRgn (m_host, nullptr, TRUE);
+    }
+    else if (m_host != nullptr)
+    {
+        GetWindowRect (m_host, &host);
+        MapWindowPoints (nullptr, GetParent (m_host), reinterpret_cast<POINT *> (&host), 2);
+        OffsetRect (&cutout, -host.left, -host.top);
+
+        region = CreateRectRgn (0, 0, host.right - host.left, host.bottom - host.top);
+        cut    = CreateRectRgn (cutout.left, cutout.top, cutout.right, cutout.bottom);
+
+        if (region != nullptr && cut != nullptr)
+        {
+            CombineRgn (region, region, cut, RGN_DIFF);
+
+            //  The window takes the region and frees it.
+            SetWindowRgn (m_host, region, TRUE);
+            region = nullptr;
+        }
+
+        if (region != nullptr)
+        {
+            DeleteObject (region);
+        }
+
+        if (cut != nullptr)
+        {
+            DeleteObject (cut);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Win32ShellPreview::Unload
 //
 //  A new number makes any load on its way stale.

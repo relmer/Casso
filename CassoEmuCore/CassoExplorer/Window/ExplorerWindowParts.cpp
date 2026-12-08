@@ -179,6 +179,7 @@ void ExplorerWindowParts::CreateControls()
     toolbars.CreateCommandBar();
     preview.CreateToolbar();
     toolbars.Create();
+    statusBar.CreateZoom();
 
     toolbars.SetCommandBarDropDowns();
     tips.Create (window.GetPopupHost());

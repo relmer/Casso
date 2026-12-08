@@ -572,9 +572,12 @@ bool ExplorerTreePane::TryGetRenameRect (const std::wstring & id, RECT & outRect
 //  view. RefreshTree re-reads the tree, keeping what was open,
 //  highlighted and on screen; ReloadChildren re-reads one node's.
 //
+//  With onDisk set, the folder's place on disk is highlighted even when a
+//  node elsewhere, such as Full Send under CassoLink, has the same location.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExplorerTreePane::RevealLocationInTree()
+void ExplorerTreePane::RevealLocationInTree (bool onDisk)
 {
     Location              location = m_context.browser.GetLocation();
     std::wstring          path     = location.path;
@@ -653,7 +656,7 @@ void ExplorerTreePane::RevealLocationInTree()
 
     //  A node the user clicked that is at the location, a directory inside an
     //  image among them, stays highlighted.
-    if (m_context.browser.TryGetNodeLocation (current, highlighted) && highlighted == location)
+    if (!onDisk && m_context.browser.TryGetNodeLocation (current, highlighted) && highlighted == location)
     {
         ScrollTreeToRow (m_tree->GetHighlight());
         return;
@@ -697,7 +700,7 @@ void ExplorerTreePane::RevealLocationInTree()
     //  A node the user clicked already shows the location, possibly under the
     //  Casso root rather than This PC, so it stays highlighted and in view. It
     //  isn't expanded; its arrow expands it.
-    if (current.size() >= path.size() && _wcsicmp (current.c_str() + current.size() - path.size(), path.c_str()) == 0)
+    if (!onDisk && current.size() >= path.size() && _wcsicmp (current.c_str() + current.size() - path.size(), path.c_str()) == 0)
     {
         ScrollTreeToRow (m_tree->GetHighlight());
         return;
@@ -705,10 +708,28 @@ void ExplorerTreePane::RevealLocationInTree()
 
     //  A click on an ADTPro server's folder node, under its connection,
     //  highlights that node, so no other is searched for.
-    if (TreeModel::StripLinkCopy (current) == TreeModel::kAdtProId + path)
+    if (!onDisk && TreeModel::StripLinkCopy (current) == TreeModel::kAdtProId + path)
     {
         ScrollTreeToRow (m_tree->GetHighlight());
         return;
+    }
+
+    //  For a folder opened from the CassoLink list, such as Full Send, its node
+    //  under CassoLink is selected rather than the folder's place on disk.
+    if (!onDisk && TreeModel::StripLinkCopy (current) == TreeModel::kCassoLinkRootId)
+    {
+        std::wstring  tag   = current.substr (0, current.size() - wcslen (TreeModel::kCassoLinkRootId));
+        std::wstring  child = tag + TreeModel::kAdtProId + path;
+
+        m_tree->SetRowExpanded (m_tree->FindRowById (current), true);
+        row = m_tree->FindRowById (child);
+
+        if (row >= 0)
+        {
+            m_tree->HighlightRow (row);
+            ScrollTreeToRow (row);
+            return;
+        }
     }
 
     //  Casso's known folders come first: the deepest one that holds the
@@ -1091,6 +1112,27 @@ void ExplorerTreePane::RefreshTreeIcons()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExplorerTreePane::GoToFolderOnDisk
+//
+//  Opens `folder` and highlights its place under This PC, for a node such as
+//  Full Send whose location is a folder elsewhere.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerTreePane::GoToFolderOnDisk (const std::wstring & folder)
+{
+    m_context.browser.GetNavigator().NavigateToLocation (Location::MakeHostFolder (folder));
+    RevealLocationInTree (true);
+    m_context.listPane.FillList();
+    m_context.window.Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExplorerTreePane::ShowTreeContextMenu
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1163,6 +1205,9 @@ void ExplorerTreePane::ShowTreeContextMenu (int x, int y, const std::wstring & i
     if (hasLocation && TreeModel::StripLinkCopy (id).starts_with (TreeModel::kAdtProId) && _wcsicmp (location.path.c_str(), m_context.fullSendWindows.GetFullSendFolder().c_str()) == 0)
     {
         m_context.menus.AddMenuCommand (items, L"Full Send &status", [this]() { m_context.fullSendWindows.ShowFullSendWindow (true); });
+        m_context.menus.GetMenuCommands().back()->menuSvg = m_context.menus.GetMenuSvg (L"casso.fullsend");
+        m_context.menus.AddMenuCommand (items, L"&Go to target", [this, folder = location.path]() { GoToFolderOnDisk (folder); });
+        m_context.menus.GetMenuCommands().back()->menuSvg = m_context.menus.GetMenuSvg (L"link");
     }
 
     //  A storage card is erased and given an Apple layout. It doesn't have a

@@ -33,6 +33,7 @@ public:
     void  Hide      () override;
     void  Update    (const PreviewContent & preview, const RECT & content);
     void  ShowBytes ();
+    void  SetCutout (const RECT & cutoutPx) { m_shellPreview.SetCutout (cutoutPx); }
     bool  IsPicture () const                                 { return m_isPicture; }
 
     void  HandleResult        ();

@@ -43,6 +43,7 @@ public:
     static bool                     IsFavorite          (const std::vector<std::wstring> & labels) { return std::find (labels.begin(), labels.end(), L"Remove from Favorites") != labels.end(); }
 
     bool                            IsListVerbOffered      (CassoExplorerActions::Verb verb) const;
+    bool                            IsFullSendFileSelected () const;
 
     //  The selection's verbs, built again when the location or the selected
     //  rows change, or after InvalidateOfferedVerbs. The toolbar's buttons

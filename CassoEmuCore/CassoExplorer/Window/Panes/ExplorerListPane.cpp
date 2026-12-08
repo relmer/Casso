@@ -1764,9 +1764,10 @@ void ExplorerListPane::HandleHomeRowAction (int row, int action)
 
 
 
-    CatalogRow  item;
-    POINT       screen = {};
-    HRESULT     hr     = S_OK;
+    CatalogRow    item;
+    std::wstring  path;
+    POINT         screen = {};
+    HRESULT       hr     = S_OK;
 
 
 
@@ -1776,12 +1777,21 @@ void ExplorerListPane::HandleHomeRowAction (int row, int action)
     }
 
     item = m_context.browser.GetRows()[(size_t) row];
+    path = item.hostPath;
 
-    if (action == s_kOpenLocation && !item.hostPath.empty())
+    //  A file in a folder listing, as in Full Send, has no path in its row, so
+    //  the path is read from the listing. Home's items are opened by the shell.
+    if (path.empty() && !m_context.browser.IsHomeLocation() && !BrowserRowPaths::TryGetRowPath (m_context.browser.GetRowListing(), row, path))
     {
-        std::wstring  folder = BrowserRowPaths::GetParentFolder (item.hostPath);
+        path.clear();
+    }
+
+    if (action == s_kOpenLocation && !path.empty())
+    {
+        std::wstring  folder = BrowserRowPaths::GetParentFolder (path);
 
         m_context.browser.GetNavigator().NavigateToLocation (Location::MakeHostFolder (folder));
+        m_context.treePane.RevealLocationInTree (true);
         FillList();
         SelectWhenListed (folder, { item.name });
     }

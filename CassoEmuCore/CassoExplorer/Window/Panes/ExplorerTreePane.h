@@ -64,7 +64,8 @@ public:
     int                               GetTopRow            () const { return m_tree->GetTopRow(); }
     void                              SetTopRow            (int row) { m_tree->SetTopRow (row); }
     bool                              IsInteracting        () const { return m_tree->IsInteracting(); }
-    void                              RevealLocationInTree ();
+    void                              RevealLocationInTree (bool onDisk = false);
+    void                              GoToFolderOnDisk     (const std::wstring & folder);
     void                              RefreshTree          ();
     void                              RefreshTreeIcons     ();
     void                              ReloadChildren       (const std::wstring & id);

@@ -51,6 +51,7 @@ public:
     static constexpr float   kActivityTipWidthDip = 720.0f;   // a log line, time and link and all, on one line
 
     void  Create      ();
+    void  CreateZoom  ();
     void  Configure   ();
     void  Layout      (const RECT & band);
     void  SetHidden   (bool hidden) { m_status->SetVisible (!hidden); m_zoom->SetVisible (!hidden); }
@@ -78,6 +79,7 @@ private:
     ExplorerContext  & m_context;
     DxuiStatusBar    * m_status  = nullptr;
     DxuiZoomControl  * m_zoom    = nullptr;
+    RECT               m_cutout  = {};   // the zoom panel's rect cut out of a shell preview
 
     //  The text of the CassoLink line's tip, for as long as the tip is up.
     std::wstring           m_activityTip;

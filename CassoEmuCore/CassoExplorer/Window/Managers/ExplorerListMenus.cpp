@@ -35,6 +35,8 @@
 #include "CassoExplorer/Window/Managers/ExplorerImageTools.h"
 #include "Machines/Apple2/Common/DiskImageConverter.h"
 #include "CassoExplorer/Window/Managers/ExplorerThumbnails.h"
+#include "CassoExplorer/Window/Managers/FullSendWindowManager.h"
+#include "CassoExplorer/Window/Panes/ExplorerTreePane.h"
 
 
 
@@ -342,32 +344,50 @@ void ExplorerListMenus::AddHomeItemRows (std::vector<DxuiPopupMenuItem> & items,
 //
 //  ExplorerListMenus::AddOpenLocationRow
 //
-//  Open file location, ahead of Add to Favorites and Compress to, where File
-//  Explorer lists it among Windows' commands.
+//  Open file location, at the end of the menu so far.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ExplorerListMenus::AddOpenLocationRow (std::vector<DxuiPopupMenuItem> & items, int row)
 {
-    std::vector<DxuiPopupMenuItem>  rows;
-    size_t                          place = items.size();
+    m_context.menus.AddMenuCommand (items, L"Open file &location", [this, row]() { m_pane.HandleHomeRowAction (row, 0); });
+    m_context.menus.GetMenuCommands().back()->menuSvg = m_context.menus.GetMenuSvg (L"windows.shortcut.opencontaining");
+}
 
 
 
-    for (size_t index = items.size(); index > 0; index--)
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerListMenus::IsFullSendFileSelected
+//
+//  True for one file selected in the Full Send folder.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ExplorerListMenus::IsFullSendFileSelected() const
+{
+    const Location &      location = m_context.browser.GetLocation();
+    std::wstring          folder   = m_context.fullSendWindows.GetFullSendFolder();
+    const auto &          selected = m_context.browser.GetSelectedRows();
+
+
+
+    if (location.kind != Location::Kind::HostFolder || folder.empty() || _wcsicmp (location.path.c_str(), folder.c_str()) != 0)
     {
-        const DxuiPopupMenuItem &  item = items[index - 1];
-
-        if (item.command != nullptr && (item.command->label.find (L"Favorites") != std::wstring::npos || item.command->label.starts_with (L"Compress")))
-        {
-            place = index - 1;
-        }
+        return false;
     }
 
-    m_context.menus.AddMenuCommand (rows, L"Open file &location", [this, row]() { m_pane.HandleHomeRowAction (row, 0); });
-    m_context.menus.GetMenuCommands().back()->menuSvg = m_context.menus.GetMenuSvg (L"windows.shortcut.opencontaining");
+    if (selected.size() != 1 || selected[0] < 0 || (size_t) selected[0] >= m_context.browser.GetRows().size())
+    {
+        return false;
+    }
 
-    items.insert (items.begin() + (std::ptrdiff_t) place, std::make_move_iterator (rows.begin()), std::make_move_iterator (rows.end()));
+    std::wstring  path;
+
+    return m_context.browser.GetRows()[(size_t) selected[0]].imagePath.empty()
+        && BrowserRowPaths::TryGetRowPath (m_context.browser.GetRowListing(), selected[0], path);
 }
 
 
@@ -881,14 +901,6 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group)
             AddHomeItemRows (items, m_context.browser.GetRows()[(size_t) m_context.browser.GetSelectedRows()[0]].shellId);
         }
 
-        //  A file in a search, a disk list, duplicates or the Casso node opens
-        //  its folder with it selected, as File Explorer's Open file location
-        //  does in a search.
-        if (m_context.browser.GetSelection().CanOpenSelectedRowLocation())
-        {
-            AddOpenLocationRow (items, m_context.browser.GetSelectedRows()[0]);
-        }
-
         //  Drives, from This PC or wherever they are listed, by each row's path.
         {
             std::vector<std::wstring>  rowPaths;
@@ -909,6 +921,30 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group)
             if (!selectedDrives)
             {
                 m_context.menus.AddFileActions (items, rowPaths);
+            }
+        }
+
+        //  A file in a search, a disk list, duplicates, the Casso node or Full
+        //  Send opens its folder with it selected, as File Explorer's Open
+        //  file location does in a search. It goes just above Copy as path.
+        if (m_context.browser.GetSelection().CanOpenSelectedRowLocation() || IsFullSendFileSelected())
+        {
+            AddOpenLocationRow (items, m_context.browser.GetSelectedRows()[0]);
+        }
+
+        //  Go to target, on the Full Send row in the CassoLink list, opens its folder.
+        {
+            Location  rowLocation;
+            Location  shown       = m_context.browser.GetLocation();
+            bool      isLinkRoot  = shown.kind == Location::Kind::Root && shown.path == TreeModel::kCassoLinkRootId;
+
+            if (isLinkRoot && m_context.browser.GetSelectedRows().size() == 1
+                && BrowserRowPaths::TryGetRowLocation (m_context.browser.GetRowListing(), m_context.browser.GetSelectedRows()[0], rowLocation)
+                && rowLocation.kind == Location::Kind::HostFolder
+                && _wcsicmp (rowLocation.path.c_str(), m_context.fullSendWindows.GetFullSendFolder().c_str()) == 0)
+            {
+                m_context.menus.AddMenuCommand (items, L"&Go to target", [this, folder = rowLocation.path]() { m_context.treePane.GoToFolderOnDisk (folder); });
+                m_context.menus.GetMenuCommands().back()->menuSvg = m_context.menus.GetMenuSvg (L"link");
             }
         }
 

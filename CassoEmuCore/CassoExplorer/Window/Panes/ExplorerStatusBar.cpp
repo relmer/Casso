@@ -56,17 +56,32 @@ void ExplorerStatusBar::Create()
         return HandleSummaryClick (ev) || HandleActivityClick (ev) || m_status->OnMouse (ev);
     });
 
-    //  The preview's zoom, over the bar's last field, with the preferences'
-    //  range and the zoom commands' step.
+    m_status->SetDividers (false);
+    m_status->SetLeadDip  (ExplorerMetrics::kStatusLeadDip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerStatusBar::CreateZoom
+//
+//  The preview's zoom, over the bar's last field, with the preferences'
+//  range and the zoom commands' step. It is created after the other controls
+//  so its panel is drawn over the preview pane.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerStatusBar::CreateZoom()
+{
     m_zoom = m_context.window.CreateChild<DxuiZoomControl>();
     m_zoom->SetRange     (CassoExplorerPrefs::kMinPreviewZoom / 100.0, CassoExplorerPrefs::kMaxPreviewZoom / 100.0, false);
     m_zoom->SetResetZoom (CassoExplorerPrefs::kDefaultPreviewZoom / 100.0);
     m_zoom->SetShowBox   (false);
     m_zoom->SetOnStep    ([] (double zoom, int steps) { return zoom + steps * ExplorerCommandManager::kPreviewZoomStep / 100.0; });
     m_zoom->SetOnZoom    ([this] (double zoom) { m_context.preview.SetPreviewZoom ((int) std::lround (zoom * 100.0)); });
-
-    m_status->SetDividers (false);
-    m_status->SetLeadDip  (ExplorerMetrics::kStatusLeadDip);
 }
 
 
@@ -94,13 +109,25 @@ void ExplorerStatusBar::Configure()
 //  ExplorerStatusBar::Tick
 //
 //  The zoom's panel opens and closes by where the cursor is; true while it
-//  moves.
+//  moves. A shell preview is another process's window, so the open panel is
+//  cut out of it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ExplorerStatusBar::Tick (int64_t nowMs)
 {
-    return m_zoom->Follow (m_context.window.GetHwnd(), m_context.preview.GetShownZoom() / 100.0, nowMs);
+    bool  moved  = m_zoom->Follow (m_context.window.GetHwnd(), m_context.preview.GetShownZoom() / 100.0, nowMs);
+    RECT  cutout = m_zoom->IsPanelShown() ? m_zoom->GetBounds() : RECT {};
+
+
+
+    if (!EqualRect (&cutout, &m_cutout))
+    {
+        m_cutout = cutout;
+        m_context.preview.GetShell().SetCutout (cutout);
+    }
+
+    return moved;
 }
 
 

@@ -57,6 +57,10 @@ public:
     uint64_t  Load    (const std::wstring & path, const RECT & rectPx, COLORREF background, COLORREF text);
     void      SetRect (const RECT & rectPx);
 
+    //  Cuts `cutoutPx`, in the owner's client area, out of the host, so a
+    //  control drawn there is visible; an empty rect removes the cut.
+    void      SetCutout (const RECT & cutoutPx);
+
     //  Makes the host visible over the pane, once a handler draws in it.
     void  ShowHost (bool show);
     void  Unload   ();

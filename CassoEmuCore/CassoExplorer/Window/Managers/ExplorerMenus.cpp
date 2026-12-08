@@ -510,6 +510,7 @@ const std::string * ExplorerMenus::GetMenuSvg (const wchar_t * name)
             { L"casso.about",     kAboutSvg     },
             { L"casso.lock",      kLockSvg      },
             { L"casso.unlock",    kUnlockSvg    },
+            { L"casso.fullsend",  kFullSendSvg  },
         };
 
         for (const auto & [artName, art] : s_kArt)
