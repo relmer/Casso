@@ -49,6 +49,7 @@ public:
     //  The column headings' version in the saved options: widths saved for
     //  older headings are for other columns, and are dropped.
     static constexpr int  kHeadingsVersion = 3;
+    static constexpr int  kMaxDrive        = 4;
 
     enum Kind : size_t
     {

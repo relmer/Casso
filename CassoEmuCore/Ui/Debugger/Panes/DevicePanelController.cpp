@@ -5,6 +5,8 @@
 
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/PaneBarSlot.h"
+#include "Ui/Debugger/Panes/CharacterSetView.h"
+#include "Ui/Debugger/Panes/DacMeterView.h"
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
 #include "Ui/Debugger/Panes/DiagnosticsPane.h"
 #include "Ui/Debugger/Panes/DiskHeadView.h"
@@ -82,27 +84,31 @@ const std::wstring & DevicePanelController::GetId() const
 
 void DevicePanelController::CreateControls()
 {
-    DxuiPanel       & parent = m_paneWindow;
-    DxuiListView    * list   = parent.CreateChild<DxuiListView>();
-    MemoryMapBar    * map    = parent.CreateChild<MemoryMapBar>();
-    DiskHeadView    * head   = parent.CreateChild<DiskHeadView>();
-    MeterBar        * meters = parent.CreateChild<MeterBar>();
-    SoundBoardView  * board  = parent.CreateChild<SoundBoardView>();
+    DxuiPanel         & parent  = m_paneWindow;
+    DxuiListView      * list    = parent.CreateChild<DxuiListView>();
+    MemoryMapBar      * map     = parent.CreateChild<MemoryMapBar>();
+    DiskHeadView      * head    = parent.CreateChild<DiskHeadView>();
+    MeterBar          * meters  = parent.CreateChild<MeterBar>();
+    SoundBoardView    * board   = parent.CreateChild<SoundBoardView>();
+    CharacterSetView  * charset = parent.CreateChild<CharacterSetView>();
+    DacMeterView      * dac     = parent.CreateChild<DacMeterView>();
 
 
 
     m_bar = std::make_unique<PaneBarSlot> (m_parts, GetId(), m_title + L" toolbar");
     m_bar->Create();
 
-    m_model = std::make_unique<DiagnosticsPane> (m_panelId, m_title, list, map, head, meters, board, m_bar->GetSlot());
+    m_model = std::make_unique<DiagnosticsPane> (m_panelId, m_title, list, map, head, meters, board, m_bar->GetSlot(), charset, dac);
     list->SetVisible (false);
 
     //  A press on a graphic focuses the pane, so Ctrl+Plus, Ctrl+Minus and
     //  Ctrl+0 size its text as Ctrl+wheel does.
-    map->SetFocusable    (true);
-    head->SetFocusable   (true);
-    meters->SetFocusable (true);
-    board->SetFocusable  (true);
+    map->SetFocusable     (true);
+    head->SetFocusable    (true);
+    meters->SetFocusable  (true);
+    board->SetFocusable   (true);
+    charset->SetFocusable (true);
+    dac->SetFocusable     (true);
 
     board->SetOnMute ([this] (int channel, bool isMuted)
     {
@@ -132,10 +138,11 @@ void DevicePanelController::Configure()
     m_model->Configure();
     m_bar->Configure();
 
-    m_model->GetHead()->SetChoice (FromText ((host != nullptr) ? host->GetDebuggerDiskDrives() : std::string()));
+    m_model->GetHead()->SetChoice (GetOfferedChoice (FromText ((host != nullptr) ? host->GetDebuggerDiskDrives() : std::string())));
     SetDriveBarEntries();
 
-    for (IDxuiControl * control : { (IDxuiControl *) m_model->GetMap(), (IDxuiControl *) m_model->GetHead(), (IDxuiControl *) m_model->GetBoard() })
+    for (IDxuiControl * control : { (IDxuiControl *) m_model->GetMap(),          (IDxuiControl *) m_model->GetHead(), (IDxuiControl *) m_model->GetBoard(),
+                                    (IDxuiControl *) m_model->GetCharacterSet(), (IDxuiControl *) m_model->GetDac() })
     {
         if (control != nullptr)
         {
@@ -152,28 +159,40 @@ void DevicePanelController::Configure()
 //
 //  DevicePanelController::SetDriveBarEntries
 //
-//  The Disk II panel's drives: D1, D2 or both, one of them checked.
+//  The Disk II panel's drives: D1, D2 or both, one of them checked. The
+//  Apple /// panel has D1 to D4 and all four.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DevicePanelController::SetDriveBarEntries()
 {
     using Choice = DiskHeadView::DriveChoice;
+    using Entry  = std::tuple<int, const wchar_t *, const wchar_t *, Choice>;
 
-    static constexpr std::tuple<int, const wchar_t *, const wchar_t *, Choice>  s_kChoices[] =
+    static constexpr Entry  s_kDiskIiChoices[] =
     {
         { 1, L"D1",   L"Show drive 1",          Choice::Drive1 },
         { 2, L"D2",   L"Show drive 2",          Choice::Drive2 },
         { 3, L"Both", L"Show both drives",      Choice::Both   },
     };
 
+    static constexpr Entry  s_kApple3Choices[] =
+    {
+        { 1, L"D1",   L"Show drive 1",          Choice::Drive1 },
+        { 2, L"D2",   L"Show drive 2",          Choice::Drive2 },
+        { 3, L"D3",   L"Show drive 3",          Choice::Drive3 },
+        { 4, L"D4",   L"Show drive 4",          Choice::Drive4 },
+        { 5, L"All",  L"Show all four drives",  Choice::All    },
+    };
+
+    std::span<const Entry>           choices = IsApple3Disk() ? std::span<const Entry> (s_kApple3Choices) : std::span<const Entry> (s_kDiskIiChoices);
     std::vector<DxuiToolbar::Entry>  entries;
 
 
 
     m_commands.clear();
 
-    for (const auto & [id, label, tip, choice] : s_kChoices)
+    for (const auto & [id, label, tip, choice] : choices)
     {
         std::shared_ptr<DxuiCommand>  command = std::make_shared<DxuiCommand>();
         DxuiToolbar::Entry            entry;
@@ -238,6 +257,9 @@ std::string DevicePanelController::ToText (DiskHeadView::DriveChoice choice)
     {
     case DiskHeadView::DriveChoice::Drive1:  return "1";
     case DiskHeadView::DriveChoice::Drive2:  return "2";
+    case DiskHeadView::DriveChoice::Drive3:  return "3";
+    case DiskHeadView::DriveChoice::Drive4:  return "4";
+    case DiskHeadView::DriveChoice::All:     return "all";
     default:                                 return "both";
     }
 }
@@ -264,7 +286,67 @@ DiskHeadView::DriveChoice DevicePanelController::FromText (const std::string & t
         return DiskHeadView::DriveChoice::Drive2;
     }
 
+    if (text == "3")
+    {
+        return DiskHeadView::DriveChoice::Drive3;
+    }
+
+    if (text == "4")
+    {
+        return DiskHeadView::DriveChoice::Drive4;
+    }
+
+    if (text == "all")
+    {
+        return DiskHeadView::DriveChoice::All;
+    }
+
     return DiskHeadView::DriveChoice::Both;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DevicePanelController::IsApple3Disk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DevicePanelController::IsApple3Disk() const
+{
+    return m_panelId == "apple3.disk";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DevicePanelController::GetOfferedChoice
+//
+//  A choice the panel's bar does not offer, such as drive 3 saved from the
+//  Apple /// panel and read by a Disk II panel, is the panel's default: Both
+//  for a Disk II, All for the Apple ///.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskHeadView::DriveChoice DevicePanelController::GetOfferedChoice (DiskHeadView::DriveChoice choice) const
+{
+    using Choice = DiskHeadView::DriveChoice;
+
+    bool  isApple3Only = choice == Choice::Drive3 || choice == Choice::Drive4 || choice == Choice::All;
+
+
+
+    if (IsApple3Disk())
+    {
+        return (choice == Choice::Both || choice == Choice::Selected) ? Choice::All : choice;
+    }
+
+    return isApple3Only ? Choice::Both : choice;
 }
 
 
@@ -574,6 +656,11 @@ bool DevicePanelController::TryGetTipAt (POINT clientPx, DxuiTip & tip)
         return true;
     }
 
+    if (TryGetGraphicTipAt (clientPx, tip))
+    {
+        return true;
+    }
+
     //  The tip is placed at the pointer where it first opens, and isn't moved
     //  while the pointer is over a part with the same tip. Moving the balloon
     //  with every move of the pointer lagged a frame behind it.
@@ -607,6 +694,38 @@ bool DevicePanelController::TryGetTipAt (POINT clientPx, DxuiTip & tip)
     tip.placement = DxuiTip::Placement::AtPointer;
     tip.anchor    = RECT { clientPx.x, clientPx.y, clientPx.x + 1, clientPx.y + 1 };
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DevicePanelController::TryGetGraphicTipAt
+//
+//  Over a glyph of the character set, its code; over the DAC meter or its
+//  waveform, the level there.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DevicePanelController::TryGetGraphicTipAt (POINT clientPx, DxuiTip & tip)
+{
+    CharacterSetView  * charset = m_model->GetCharacterSet();
+    DacMeterView      * dac     = m_model->GetDac();
+    bool                isShown = false;
+
+
+
+    isShown = charset != nullptr && m_paneRouting.IsRoutable (charset) && charset->IsVisible() && charset->TryGetTipAt (clientPx, tip.text);
+    isShown = isShown || (dac != nullptr && m_paneRouting.IsRoutable (dac) && dac->IsVisible() && dac->TryGetTipAt (clientPx, tip.text));
+
+    if (isShown)
+    {
+        tip.placement = DxuiTip::Placement::FollowPointer;
+    }
+
+    return isShown;
 }
 
 

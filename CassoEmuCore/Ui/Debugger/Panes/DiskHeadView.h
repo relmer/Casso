@@ -44,22 +44,27 @@ public:
 
     static constexpr int      kSideBySideDip = 300;    // the narrowest a drive is drawn beside the other
 
-    //  Which drive the view draws: the selected one, drive 1, drive 2, or
-    //  both, side by side where each has kSideBySideDip and one over the
-    //  other where not.
+    //  Which drive the view draws: the selected one, a numbered drive, the
+    //  first two (Both), or every drive the payload has (All). Several are
+    //  side by side in two columns where each has kSideBySideDip, and one
+    //  over the next where not.
     enum class DriveChoice
     {
         Selected,
         Drive1,
         Drive2,
         Both,
+        Drive3,
+        Drive4,
+        All,
     };
 
     void                         SetHead   (const DiagnosticsDiskHead & head);
     const DiagnosticsDiskHead  & GetHead   () const                         { return m_head; }
     void                         SetChoice (DriveChoice choice);
     DriveChoice                  GetChoice () const                         { return m_choice; }
-    const DiskHeadView         * GetOther  () const                         { return m_other.get(); }
+    const DiskHeadView         * GetOther  () const                         { return m_others.empty() ? nullptr : m_others.front().get(); }
+    int                          GetViewCount () const;
 
     //  One drive's head from the payload: the selected drive's as it is, the
     //  other's at its quarter track with its phases and motor off.
@@ -110,12 +115,13 @@ private:
     float         GetLampScale  (float widthPx) const;
 
     void  SetDriveHead (const DiagnosticsDiskHead & head);
+    void  SetOtherCount (int count);
 
-    DiagnosticsDiskHead            m_head;
-    DiagnosticsDiskHead            m_payload;
-    DriveChoice                    m_choice  = DriveChoice::Selected;
-    std::unique_ptr<DiskHeadView>  m_other;
-    DxuiDpiScaler                  m_scaler;
+    DiagnosticsDiskHead                         m_head;
+    DiagnosticsDiskHead                         m_payload;
+    DriveChoice                                 m_choice  = DriveChoice::Selected;
+    std::vector<std::unique_ptr<DiskHeadView>>  m_others;      // the drives after the first, when several are drawn
+    DxuiDpiScaler                               m_scaler;
     float                          m_fontDip = 12.0f;   // the label's font, as last painted
 
     bool                         m_placed    = false;               // the marker has a position yet
