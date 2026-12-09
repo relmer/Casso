@@ -247,6 +247,7 @@
     <ClInclude Include="BasicRenumber.h" />
     <ClInclude Include="BasicCommandRunner.h" />
     <ClInclude Include="Disassembler.h" />
+    <ClInclude Include="IDisassemblyMachine.h" />
     <ClInclude Include="Sha1.h" />
     <ClInclude Include="Debugger\DebugFile.h" />
     <ClInclude Include="Debugger\DebugFileReader.h" />

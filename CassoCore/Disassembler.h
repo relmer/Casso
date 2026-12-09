@@ -5,6 +5,7 @@
 #include "GlobalAddressingModes.h"
 
 
+class IDisassemblyMachine;
 class Microcode;
 
 
@@ -122,6 +123,14 @@ public:
     explicit Disassembler (const Microcode * instructionSet);
 
     static constexpr size_t  kMaxInstructionBytes = 3;
+
+    //  An inline call's opcode, call number and parameter list address. A
+    //  caller that sets a machine passes this many bytes where it has them.
+    static constexpr size_t  kInlineCallBytes     = 4;
+
+    //  The machine whose resolved accesses and inline calls DisassembleOne
+    //  includes; none by default.
+    void     SetMachine      (const IDisassemblyMachine * machine) { m_machine = machine; }
 
     size_t   GetLength       (Byte opcode) const;
     HRESULT  DisassembleOne  (Word                      address,
@@ -248,5 +257,10 @@ private:
                                     DisassembledInstruction              & instruction);
     static bool  IsAddressAt       (const std::string & operand, size_t at, size_t length);
 
-    const Microcode * m_instructionSet = nullptr;
+    void  ApplyMachine (Word                      address,
+                        std::span<const Byte>     bytes,
+                        DisassembledInstruction & instruction) const;
+
+    const Microcode            * m_instructionSet = nullptr;
+    const IDisassemblyMachine  * m_machine        = nullptr;
 };
