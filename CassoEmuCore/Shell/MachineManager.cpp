@@ -882,3 +882,21 @@ void MachineManager::PowerCycle()
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Reboot
+//
+//  A reset to the debugger, since memory survives it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineManager::Reboot()
+{
+    m_shell.m_machine.Reboot();
+    m_shell.m_debugger->NotifyDebugReset (false);
+}
+
+
+
+
+

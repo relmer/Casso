@@ -1087,6 +1087,7 @@
     <ClCompile Include="EmuTests\VolumeAttributesTests.cpp" />
     <ClCompile Include="EmuTests\ProDosModifiedDateTests.cpp" />
     <ClCompile Include="EmuTests\FrameClockTests.cpp" />
+    <ClCompile Include="EmuTests\MachineRebootTests.cpp" />
     <ClCompile Include="EmuTests\OpenAppleResetTests.cpp" />
     <ClCompile Include="EmuTests\AcceleratorTableTests.cpp" />
     <ClCompile Include="EmuTests\CpuCommandDispatcherTests.cpp" />

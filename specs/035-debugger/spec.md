@@ -396,6 +396,7 @@ Settled from the request sent by the disk inspector work (spec 040) on the owner
 - Q: The cards in a saved state differ from the machine's cards in settings. Which are used? -> A: The saved state's: "Saved state wins--load the saved state and set up the machine to match it." No dialog appears first, and settings don't change: they apply when the machine next starts fresh. Replaces the 2026-12-06 answers to FR-421 and FR-422.
 - Q: How does the user discard a saved state and start fresh with the cards in settings? -> A: Turning the machine off, after a warning: "Maybe we map 'power off' to discarding state. We'd need a warning dialog for that." Quitting Casso is not turning the machine off, and saves the state. FR-424.
 - Q: How does the user restart the machine without discarding its cards? -> A: A Reboot button on the toolbar, "because it's awkward to hit ctrl-open apple-reset with the key mapping for reset." It reboots at the emulator level on every model, keeping the running cards, rather than sending Ctrl+Open Apple+Reset, which the II and II+ don't have. FR-425.
+- Q: Is Reboot a power cycle? -> A: No: "power cycle literally means disconnecting from power." Reboot cold-starts the software with memory, cards and disks kept, as Ctrl+Open Apple+Reset does on a //e or //c, with the equivalent on a ][+ and a ][. FR-425.
 - Q: A card edit already rebuilds and power-cycles the machine. Does it apply at once or at the next power-on? -> A: At once, after the same warning as turning the machine off, since it discards the state. FR-426.
 - Q: How do settings appear while the machine runs on saved cards that differ from them? -> A: The Machine page shows the cards in settings, with a notice that the machine runs on the cards it was saved with until it next starts fresh, and each slot or port that differs shows the running card. FR-427.
 
@@ -4180,10 +4181,14 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   delete its automatic state, and turning it on again MUST start fresh with
   the cards in settings. The warning MUST NOT have a choice to stop showing
   it. Quitting Casso MUST NOT turn the machine off, and saves its state.
-- **FR-425**: The toolbar MUST have a Reboot button that power-cycles the
-  machine at the emulator level on every model: memory is cleared, the
-  running cards are kept, and the machine boots as at power-on. It MUST NOT
-  apply the cards in settings and MUST NOT show a warning.
+- **FR-425**: The toolbar MUST have a Reboot button that cold-starts the
+  software on every model without a power cycle: memory, the running cards
+  and the inserted disks are kept. A //e or //c MUST do what Ctrl+Open
+  Apple+Reset does. A ][+ MUST make the power-up byte at $03F4 fail the
+  Autostart ROM's warm-start check and then reset, so the ROM boots. A ][
+  MUST reset and then start the startup disk controller's ROM at $Cn00. It
+  MUST NOT apply the cards in settings, MUST NOT show a warning, and MUST be
+  journaled as a reset, so a replay of history reboots the same way.
 - **FR-426**: A card edit in settings while the machine is on MUST show the
   FR-424 warning first; Turn off applies the edit at once, rebuilding and
   power-cycling the machine, and Cancel doesn't apply the edit.

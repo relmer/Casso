@@ -261,6 +261,10 @@ public:
     void  SoftReset  ();
     void  PowerCycle ();
 
+    // The Reboot button: a cold start of the software. Memory and cards stay.
+    // MachineHost::Reboot contains the steps for each model.
+    void  Reboot     () override;
+
     // The disk inspector window for the disk in a drive: the window that
     // inspects that disk, or a new one.
     void OpenDiskInspector (int drive);
