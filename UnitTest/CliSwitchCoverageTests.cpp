@@ -371,6 +371,10 @@ namespace CliSwitchCoverageTests
               [] (const CommandLineOptions & o) { return o.disk.filesystem == "cpm"; },
               "--filesystem selects CP/M for an image with no recognized file system" },
 
+            { "disk", "partition", { "CassoCli", "disk", "list", "d.sider", "--partition", "HARD1" },
+              [] (const CommandLineOptions & o) { return o.disk.partition == "HARD1"; },
+              "--partition selects one partition of a hard disk image" },
+
             { "disk", "volume", { "CassoCli", "disk", "create", "d.dsk", "--volume", "42" },
               [] (const CommandLineOptions & o) { return o.disk.volumeName == "42"; },
               "--volume names or numbers the volume" },

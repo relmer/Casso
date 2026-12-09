@@ -6,6 +6,7 @@
 #include "Devices/Disk/DiskCommandRunner.h"
 #include "DiskRunnerFixtures.h"
 #include "SiderImageBuilder.h"
+#include "Devices/Disk/Partitions/PartitionAccess.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -59,8 +60,82 @@ public:
 
         Assert::AreEqual (DiskCommandResult::kClean, result.exitStatus);
         Assert::IsTrue (result.output.find ("Sider partitions") != std::string::npos);
-        Assert::IsTrue (result.output.find ("|#1.do") != std::string::npos);
+        Assert::IsTrue (result.output.find ("--partition") != std::string::npos);
         Assert::IsTrue (result.output.find ("HARD1") != std::string::npos);
+    }
+
+    static vector<Byte> MakeSiderDrive (FakeDiskFileIo & io)
+    {
+        vector<Byte>  drive;
+
+        AssertSucceeded (SiderImageBuilder::Build (SiderImageBuilder::DefaultDrive(), drive));
+
+        io.files[DiskRunnerFixtures::kImage]  = drive;
+        io.stamps[DiskRunnerFixtures::kImage] = FileStamp { drive.size(), 1 };
+
+        return drive;
+    }
+
+    //  --partition with a number opens that partition.
+    TEST_METHOD (Partition_ByNumber_ListsThatVolume)
+    {
+        FakeDiskFileIo      io;
+        DiskCommandRunner   runner (io);
+        DiskCommandResult   result;
+        CommandLineOptions  options = DiskRunnerFixtures::MakeOptions (CommandLineOptions::DiskOptions::Command::List);
+
+        vector<Byte>        drive = MakeSiderDrive (io);
+        vector<Byte>        volume;
+        std::string         error;
+        std::string         path  = std::string (DiskRunnerFixtures::kImage) + "|#3.do";
+
+        //  The fake opens no containers, so the partition's bytes are a file
+        //  at its path.
+        AssertSucceeded (PartitionAccess::Extract (drive, DiskRunnerFixtures::kImage, 3, volume, error));
+        io.files[path]  = volume;
+        io.stamps[path] = FileStamp { volume.size(), 1 };
+
+        options.disk.partition = "3";
+
+        result = runner.Run (options);
+
+        Assert::AreEqual (DiskCommandResult::kClean, result.exitStatus);
+        Assert::IsTrue (result.output.find ("DISK VOLUME 3") != std::string::npos);
+    }
+
+    //  A volume name that more than one partition has is an error that lists
+    //  their numbers.
+    TEST_METHOD (Partition_BySharedName_AsksForTheNumber)
+    {
+        FakeDiskFileIo      io;
+        DiskCommandRunner   runner (io);
+        DiskCommandResult   result;
+        CommandLineOptions  options = DiskRunnerFixtures::MakeOptions (CommandLineOptions::DiskOptions::Command::List);
+
+        MakeSiderDrive (io);
+        options.disk.partition = "hard1";
+
+        result = runner.Run (options);
+
+        Assert::AreEqual (DiskCommandResult::kNoOutput, result.exitStatus);
+        Assert::IsTrue (result.diagnostics.find ("more than one partition") != std::string::npos);
+    }
+
+    //  A name no partition has is an error.
+    TEST_METHOD (Partition_UnknownName_IsAnError)
+    {
+        FakeDiskFileIo      io;
+        DiskCommandRunner   runner (io);
+        DiskCommandResult   result;
+        CommandLineOptions  options = DiskRunnerFixtures::MakeOptions (CommandLineOptions::DiskOptions::Command::List);
+
+        MakeSiderDrive (io);
+        options.disk.partition = "NOSUCH";
+
+        result = runner.Run (options);
+
+        Assert::AreEqual (DiskCommandResult::kNoOutput, result.exitStatus);
+        Assert::IsTrue (result.diagnostics.find ("has no partition NOSUCH") != std::string::npos);
     }
 
     TEST_METHOD (UnrecognizedFilesystem_IsRefusedRatherThanGuessed)

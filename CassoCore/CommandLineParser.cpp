@@ -253,6 +253,7 @@ static constexpr const char *  s_kpszDiskOptions[] =
     "basic",
     "format",
     "filesystem",
+    "partition",
     "volume",
     "size",
     "bootable",
@@ -1134,7 +1135,8 @@ bool CommandLineParser::IsDiskOptionNeedingValue (const std::string & arg)
 {
     return arg == "--out"  || arg == "--as"   || arg == "--type"
         || arg == "--load" || arg == "--exec" || arg == "--on-change"
-        || arg == "--index" || arg == "--filesystem" || arg == "--user";
+        || arg == "--index" || arg == "--filesystem" || arg == "--user"
+        || arg == "--partition";
 }
 
 
@@ -1601,6 +1603,13 @@ void CommandLineParser::ParseDiskOptions (
         if (arg == "--filesystem" && hasValue)
         {
             options.disk.filesystem = argv[i + 1];
+            i++;
+            continue;
+        }
+
+        if (arg == "--partition" && hasValue)
+        {
+            options.disk.partition = argv[i + 1];
             i++;
             continue;
         }

@@ -9,6 +9,7 @@
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 
 enum class VolumeKind;
+struct PartitionEntry;
 
 
 
@@ -186,9 +187,20 @@ public:
     //  A section's heading among those lines, at the left edge, ending in a colon.
     static std::string  FormatDetailHeading (const char * heading);
 
-    //  An image's partitions, one line each with the path step that opens
-    //  it, as "drive.sider|#28.po". Empty for an image without partitions.
+    //  An image's partitions, one line each with its number, file system,
+    //  volume name, and size. Empty for an image without partitions.
     static std::string  DescribePartitions (const std::vector<Byte> & fileBytes, const std::string & imagePath);
+
+    //  The path of the partition `partition` selects, by its number or by its
+    //  volume name, as "drive.sider|#28.po". A name that more than one
+    //  partition has is an error that lists them.
+    static const char *  GetPartitionSystem (const PartitionEntry & entry);
+
+    static HRESULT  ResolvePartition (const std::vector<Byte>  & fileBytes,
+                                      const std::string        & imagePath,
+                                      const std::string        & partition,
+                                      std::string              & outPath,
+                                      std::string              & outError);
 
     //  A WOZ requires_machine value, as 2|2e+, as the machines' names.
     static std::string  DescribeMachines (const std::string & codes);

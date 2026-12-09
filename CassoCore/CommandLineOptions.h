@@ -182,6 +182,7 @@ struct CommandLineOptions
         std::string  sizeName;                         // --size: 140K-32M, or 400K-4G for HFS
         std::string  formatName;                       // --format: dos33, prodos, none
         std::string  filesystem;                       // --filesystem: cpm, for an image with no recognized file system
+        std::string  partition;                        // --partition: a partition's number or volume name
         std::string  volumeName;                       // --volume: a DOS number or a ProDOS name
 
         //  TWO WAYS TO BOOT, AND THEY ARE NOT THE SAME MECHANISM, which is
