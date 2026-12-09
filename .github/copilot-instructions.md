@@ -843,6 +843,17 @@ the pre-merge gate.
     `DiskCommandRunner`, `DiskImageStore`, `VolumeImage`
   - `CassoEmuCore/Devices/Disk2Controller` -- the drive and its sequencer
   - `CassoCore/ApplesoftTokenizer` -- the bytes Applesoft itself would store
+  - `CassoEmuCore/CassoLink/` -- the Apple sources (`Shim.s`, `Program.s`,
+    `Modules/*.s`), `LinkProgram`, the host and the session code. Every link
+    scenario starts the same shim and program, so a change to either can
+    break a capture or a transfer that the change never touched. Run at
+    least `-Filter CassoLink` and `-Filter CaptureProgram` for a link change.
+- **This applies to every disk or CassoLink change, however small.** A small
+  change merged to master can skip `RunMergeGate.ps1`, but not the scenario
+  classes for its area. Commit `c10c26abe` changed only the shim's startup and
+  shipped in v1.33.0 through v1.33.2 with
+  `CaptureProgramScenarioTests::TwoTracks_CaptureToAWozOfTheSameTracks`
+  failing, because nothing ran it.
 - **The scenario suite is not run by CI and nothing else triggers it**, which
   is the whole reason this rule exists. CI runs `UnitTest.dll` only, and no
   task or hook invokes the scenario binary. Six cases once sat in the unit
