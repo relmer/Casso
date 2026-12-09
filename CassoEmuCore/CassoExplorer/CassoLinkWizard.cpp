@@ -2,12 +2,14 @@
 
 #include "CassoExplorer/CassoLinkWizard.h"
 #include "CassoExplorer/ILinkWizardHost.h"
+#include "CassoExplorer/LinkWizard/LinkWizardAdtProPage.h"
 #include "CassoExplorer/LinkWizard/LinkWizardBootPage.h"
 #include "CassoExplorer/LinkWizard/LinkWizardChecklistPage.h"
 #include "CassoExplorer/LinkWizard/LinkWizardConnectionPage.h"
 #include "CassoExplorer/LinkWizard/LinkWizardFinishPage.h"
 #include "CassoExplorer/LinkWizard/LinkWizardIntroPage.h"
 #include "CassoExplorer/LinkWizard/LinkWizardRoutePage.h"
+#include "CassoExplorer/LinkWizard/LinkWizardSavePage.h"
 #include "CassoExplorer/LinkWizard/LinkWizardSetupPage.h"
 #include "CassoExplorer/LinkWizard/LinkWizardWritePage.h"
 
@@ -109,8 +111,8 @@ void CassoLinkWizard::OnBuildPages()
     CreatePage<LinkWizardChecklistPage>  (L"What you have",   *this);
     CreatePage<LinkWizardConnectionPage> (L"Connection",      *this);
     CreatePage<LinkWizardRoutePage>      (L"How to connect",  *this);
-    CreatePage<LinkWizardPageBase>       (L"Save",            *this);
-    CreatePage<LinkWizardPageBase>       (L"ADTPro",          *this);
+    CreatePage<LinkWizardSavePage>       (L"Save",            *this);
+    CreatePage<LinkWizardAdtProPage>     (L"ADTPro",          *this);
     CreatePage<LinkWizardSetupPage>      (L"Start CassoLink", *this);
     CreatePage<LinkWizardWritePage>      (L"Write",           *this);
     CreatePage<LinkWizardBootPage>       (L"Boot",            *this);

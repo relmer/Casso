@@ -2,7 +2,9 @@
 
 #include "CassoExplorer/CassoLinkWizard.h"
 #include "CassoExplorer/ILinkWizardHost.h"
+#include "CassoExplorer/LinkWizard/LinkWizardAdtProPage.h"
 #include "CassoExplorer/LinkWizard/LinkWizardRoutePage.h"
+#include "CassoExplorer/LinkWizard/LinkWizardSavePage.h"
 #include "CassoExplorer/LinkWizard/LinkWizardSetupPage.h"
 #include "CassoExplorer/LinkWizard/LinkWizardWritePage.h"
 
@@ -329,6 +331,144 @@ public:
         Assert::AreEqual ((size_t) 1, host.added.size());
         Assert::IsTrue   (host.added[0].transport == LinkTransport::Serial);
         Assert::IsTrue   (host.IsLinkCleared());
+    }
+
+
+    TEST_METHOD (SaveRoute_PagesInOrderAnd800KForTheIIcPlus)
+    {
+        FakeLinkWizardHost     host;
+        LinkWizardChecklist    checklist;
+        TestWizard           * wizard = nullptr;
+
+        checklist.model             = AppleModel::AppleIIcPlus;
+        checklist.hasNullModemCable = true;
+        checklist.hasFloppyEmulator = true;
+
+        wizard = new TestWizard (host, checklist);
+        wizard->Build();
+        GoToRoute (*wizard);
+
+        Assert::IsTrue ((int) LinkWizardRoute::SaveToDevice == (int) wizard->GetRoute());
+
+        wizard->GoNext();
+        Assert::AreEqual ((int) Page::Save, wizard->GetActiveIndex());
+        Assert::IsFalse  (wizard->IsNextEnabled(), L"Next is disabled until the image is saved");
+
+        wizard->GetPageAs<LinkWizardSavePage> (Page::Save)->Save();
+        Assert::AreEqual (1, host.saves);
+        Assert::IsTrue   (host.savedSize == LinkDiskChoices::Size::Disk35);
+        Assert::IsTrue   (wizard->IsNextEnabled());
+
+        wizard->GoNext();
+        Assert::AreEqual ((int) Page::Boot, wizard->GetActiveIndex());
+
+        host.replying = true;
+        wizard->Poll (0);
+        wizard->GoNext();
+        Assert::AreEqual ((int) Page::Finish, wizard->GetActiveIndex());
+
+        delete wizard;
+    }
+
+
+    TEST_METHOD (AdtProRoute_OffersTheDiskThenSwitchesToTheUthernet2)
+    {
+        FakeLinkWizardHost      host;
+        LinkWizardChecklist     checklist;
+        TestWizard            * wizard = nullptr;
+
+        checklist.model         = AppleModel::AppleIIe;
+        checklist.hasUthernet2  = true;
+        checklist.hasAdtProDisk = true;
+        checklist.hasBlank525   = true;
+
+        wizard = new TestWizard (host, checklist);
+        wizard->Build();
+        GoToRoute (*wizard);
+
+        Assert::IsTrue ((int) LinkWizardRoute::AdtPro == (int) wizard->GetRoute());
+
+        wizard->GoNext();
+        Assert::AreEqual ((int) Page::AdtPro, wizard->GetActiveIndex());
+        Assert::IsTrue   (host.links.back()->transport == LinkTransport::Udp, L"ADTPro's client uses UDP");
+        Assert::AreEqual ((size_t) 1, host.offered.size());
+        Assert::AreEqual ("CASSOLINK.DSK", host.offered[0].c_str());
+        Assert::IsFalse  (wizard->IsNextEnabled());
+
+        host.offer.totalBlocks = 280;
+        host.offer.blocksSent  = 140;
+        wizard->Poll (0);
+        Assert::IsFalse (wizard->IsNextEnabled(), L"Next is disabled until the last block is sent");
+
+        host.offer.blocksSent = 280;
+        host.offer.isDone     = true;
+        wizard->Poll (0);
+        Assert::IsTrue (wizard->IsNextEnabled());
+
+        wizard->GoNext();
+        Assert::AreEqual ((int) Page::Boot, wizard->GetActiveIndex());
+        Assert::IsTrue   (host.links.back()->transport == LinkTransport::Uthernet, L"the boot page uses the Uthernet II");
+        Assert::IsTrue   (host.withdrawals > 0, L"the offer is withdrawn");
+
+        delete wizard;
+    }
+
+
+    TEST_METHOD (ChooseADifferentWay_SwitchesTheRouteAndSteps)
+    {
+        FakeLinkWizardHost     host;
+        LinkWizardChecklist    checklist = MakeSerialChecklist();
+        TestWizard           * wizard    = nullptr;
+        LinkWizardRoutePage  * page      = nullptr;
+
+        checklist.hasFloppyEmulator = true;
+
+        wizard = new TestWizard (host, checklist);
+        wizard->Build();
+        GoToRoute (*wizard);
+
+        page = wizard->GetPageAs<LinkWizardRoutePage> (Page::Route);
+        Assert::IsTrue   ((int) LinkWizardRoute::SaveToDevice == (int) wizard->GetRoute());
+        Assert::AreEqual (L"Save the disk image", wizard->GetSteps()[CassoLinkWizard::kRouteStepCount].c_str());
+        Assert::AreEqual ((size_t) 1, page->GetOtherRoutes().size(), L"only the routes the checklist allows");
+        Assert::IsTrue   ((int) LinkWizardRoute::Bootstrap == (int) page->GetOtherRoutes()[0]);
+
+        page->ShowOthers();
+        page->ChooseOther (0);
+
+        Assert::IsTrue   ((int) LinkWizardRoute::Bootstrap == (int) wizard->GetRoute());
+        Assert::AreEqual (L"Start CassoLink", wizard->GetSteps()[CassoLinkWizard::kRouteStepCount].c_str());
+
+        wizard->GoNext();
+        Assert::AreEqual ((int) Page::Setup, wizard->GetActiveIndex());
+
+        delete wizard;
+    }
+
+
+    TEST_METHOD (NoRoute_ListsWhatIsMissingAndDisablesNext)
+    {
+        FakeLinkWizardHost     host;
+        LinkWizardChecklist    checklist;
+        TestWizard           * wizard = nullptr;
+        LinkWizardRoutePage  * page   = nullptr;
+
+        checklist.model        = AppleModel::AppleIIe;
+        checklist.hasUthernet2 = true;
+
+        wizard = new TestWizard (host, checklist);
+        wizard->Build();
+        GoToRoute (*wizard);
+
+        page = wizard->GetPageAs<LinkWizardRoutePage> (Page::Route);
+        Assert::IsFalse (wizard->HasRoute());
+        Assert::IsFalse (wizard->IsNextEnabled());
+        Assert::IsFalse (page->GetMissingText().empty());
+
+        wizard->GoNext();
+        Assert::AreEqual ((int) Page::Route, wizard->GetActiveIndex(), L"Next does nothing");
+
+        delete wizard;
     }
 };
 

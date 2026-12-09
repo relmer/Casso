@@ -88,56 +88,56 @@ at the top, blank-line counts, column alignment, banners). Add every new
 **Independent test**: quickstart.md section 3.
 
 - [ ] T029a [US1] Add `CassoEmuCore/CassoExplorer/ILinkWizardHost.h` per research.md R12, the wizard's only calls into CassoLink
-- [ ] T030 [US1] Add `CassoEmuCore/CassoExplorer/CassoLinkWizard.h/.cpp`: `CassoLinkWizard : DxuiWizard`, modeless, centered on Casso Explorer, a fixed design size, the Options dialog's frame and theme (FR-026); the wizard state in data-model.md; a tick that polls the link state and the job and offer progress through `ILinkWizardHost` (R9); the page order from `GetPageSequence`
-- [ ] T031 [US1] Add `CassoEmuCore/CassoExplorer/Window/Managers/CassoLinkWizardManager.h/.cpp`, which implements `ILinkWizardHost` over the managers: one wizard per process, a second open brings it forward (FR-003), the checklist saved on close (FR-011), the wizard link cleared on Cancel (FR-024)
-- [ ] T032 [P] [US1] Intro page in `CassoEmuCore/CassoExplorer/CassoLinkWizardPages.h/.cpp` (FR-005)
-- [ ] T033 [US1] Checklist page: the model list, connections, disks and tools, locks and hides per `LinkWizardRoutes` (FR-007 to FR-010); Super Serial Card, Uthernet II, and Uthernet slots
-- [ ] T034 [US1] Connection page (FR-033): only the medium's fields, from `CassoExplorerLinkChoices`, with the PC's COM ports and audio devices; for a Wi-Fi modem, no fields and the PC's addresses and port 6400 to dial
-- [ ] T035 [US1] Route page: the chosen route in a sentence, its steps, relabels the step list (FR-013, FR-027)
-- [ ] T036 [US1] Setup page: `LinkBootstrapSteps` for the checklist's port and slot, commands in `CassoLinkCommandBox`, a dial step first for a Wi-Fi modem, Send through `StartBootstrap`, status line with `DxuiProgressBar`, an error when the COM port is in use (FR-018, FR-028)
-- [ ] T037 [US1] Write page: the Apple's drives, Write through the factored write, progress, Try again for an empty drive (FR-019)
-- [ ] T038 [US1] Boot page: steps to boot the CassoLink disk, waits for the Apple, what to check and Try again after the timeout (FR-020, FR-023)
-- [ ] T039 [US1] Last page: saves or reuses the connection, lists the Apple's drives, Take the CassoLink tour, Finish (FR-021, FR-022)
-- [ ] T040 [US1] Replace the empty state's text with FR-001's and add Get started in `CassoEmuCore/CassoExplorer/Window/Panes/CassoLinkEmptyState.h/.cpp`
-- [ ] T041 [US1] Add "Get started with CassoLink..." ahead of "Add a CassoLink connection..." in `CassoLinkManager::AddConnectionRows` (FR-002)
-- [ ] T042 [US1] Tests for the wizard's page flow with a fake `ILinkWizardHost`: setup route order, Next disabled until the link is up, Cancel adds no connection (SC-005), in `UnitTest/CassoExplorer/CassoLinkWizardTests.cpp`
+- [x] T030 [US1] Add `CassoEmuCore/CassoExplorer/CassoLinkWizard.h/.cpp`: `CassoLinkWizard : DxuiWizard`, modeless, centered on Casso Explorer, a fixed design size, the Options dialog's frame and theme (FR-026); the wizard state in data-model.md; a tick that polls the link state and the job and offer progress through `ILinkWizardHost` (R9); the page order from `GetPageSequence`
+- [x] T031 [US1] Add `CassoEmuCore/CassoExplorer/Window/Managers/CassoLinkWizardManager.h/.cpp`, which implements `ILinkWizardHost` over the managers: one wizard per process, a second open brings it forward (FR-003), the checklist saved on close (FR-011), the wizard link cleared on Cancel (FR-024)
+- [x] T032 [P] [US1] Intro page in `CassoEmuCore/CassoExplorer/CassoLinkWizardPages.h/.cpp` (FR-005)
+- [x] T033 [US1] Checklist page: the model list, connections, disks and tools, locks and hides per `LinkWizardRoutes` (FR-007 to FR-010); Super Serial Card, Uthernet II, and Uthernet slots
+- [x] T034 [US1] Connection page (FR-033): only the medium's fields, from `CassoExplorerLinkChoices`, with the PC's COM ports and audio devices; for a Wi-Fi modem, no fields and the PC's addresses and port 6400 to dial
+- [x] T035 [US1] Route page: the chosen route in a sentence, its steps, relabels the step list (FR-013, FR-027)
+- [x] T036 [US1] Setup page: `LinkBootstrapSteps` for the checklist's port and slot, commands in `CassoLinkCommandBox`, a dial step first for a Wi-Fi modem, Send through `StartBootstrap`, status line with `DxuiProgressBar`, an error when the COM port is in use (FR-018, FR-028)
+- [x] T037 [US1] Write page: the Apple's drives, Write through the factored write, progress, Try again for an empty drive (FR-019)
+- [x] T038 [US1] Boot page: steps to boot the CassoLink disk, waits for the Apple, what to check and Try again after the timeout (FR-020, FR-023)
+- [x] T039 [US1] Last page: saves or reuses the connection, lists the Apple's drives, Take the CassoLink tour, Finish (FR-021, FR-022)
+- [x] T040 [US1] Replace the empty state's text with FR-001's and add Get started in `CassoEmuCore/CassoExplorer/Window/Panes/CassoLinkEmptyState.h/.cpp`
+- [x] T041 [US1] Add "Get started with CassoLink..." ahead of "Add a CassoLink connection..." in `CassoLinkManager::AddConnectionRows` (FR-002)
+- [x] T042 [US1] Tests for the wizard's page flow with a fake `ILinkWizardHost`: setup route order, Next disabled until the link is up, Cancel adds no connection (SC-005), in `UnitTest/CassoExplorer/CassoLinkWizardTests.cpp`
 - [ ] T043 [US1] Launch Debug Casso Explorer and an emulated //e with a Super Serial Card on the portrait monitor and run quickstart.md section 3; capture each page and time the run (SC-001)
-- [ ] T044 [US1] Commit: `feat(explorer): Add the Getting started with CassoLink wizard`
+- [x] T044 [US1] Commit: `feat(explorer): Add the Getting started with CassoLink wizard`
 
 ---
 
 ## Phase 7: User Story 2: floppy emulator, storage card, or disk writer (P2)
 
-- [ ] T045 [US2] Save page in `CassoLinkWizardPages.cpp`: Save As through the file dialog seam, `SaveLinkDiskImage` or `SaveLinkSosDisk` at `GetDiskSize`, then the steps for the device or the disk writer (FR-015, FR-016)
-- [ ] T046 [US2] Apple ///: the SOS disk item on the checklist and its path, required by every route
-- [ ] T047 [US2] Tests: the save route's page order and size in `CassoLinkWizardTests.cpp`
-- [ ] T048 [US2] Commit: `feat(explorer): Save the CassoLink disk for a floppy emulator`
+- [x] T045 [US2] Save page in `CassoLinkWizardPages.cpp`: Save As through the file dialog seam, `SaveLinkDiskImage` or `SaveLinkSosDisk` at `GetDiskSize`, then the steps for the device or the disk writer (FR-015, FR-016)
+- [x] T046 [US2] Apple ///: the SOS disk item on the checklist and its path, required by every route
+- [x] T047 [US2] Tests: the save route's page order and size in `CassoLinkWizardTests.cpp`
+- [x] T048 [US2] Commit: `feat(explorer): Save the CassoLink disk for a floppy emulator`
 
 ---
 
 ## Phase 8: User Story 3: use an ADTPro disk (P2)
 
 - [ ] T048a [US3] Confirm from ADTPro's source that its Uthernet II client uses UDP and that a Udp connection serves it; if not, the ADTPro route over an Uthernet II is listed as missing instead, and research.md R7 and `LinkWizardRoutes` are updated
-- [ ] T049 [US3] ADTPro page: the steps in ADTPro, `OfferDisk` on the wizard link (a Udp link for Ethernet, switched to Uthernet for an Uthernet II before the boot page), the bar from `GetOfferProgress`, Next on the last block, `WithdrawDisk` on leaving, an error when the COM port is in use (FR-017)
-- [ ] T050 [US3] Tests: ADTPro route order and the Ethernet switch in `CassoLinkWizardTests.cpp`
+- [x] T049 [US3] ADTPro page: the steps in ADTPro, `OfferDisk` on the wizard link (a Udp link for Ethernet, switched to Uthernet for an Uthernet II before the boot page), the bar from `GetOfferProgress`, Next on the last block, `WithdrawDisk` on leaving, an error when the COM port is in use (FR-017)
+- [x] T050 [US3] Tests: ADTPro route order and the Ethernet switch in `CassoLinkWizardTests.cpp`
 - [ ] T051 [US3] Run ADTPro's client in an emulated Apple on a serial connection and receive the offered disk; capture the page
-- [ ] T052 [US3] Commit: `feat(explorer): Offer the CassoLink disk to ADTPro`
+- [x] T052 [US3] Commit: `feat(explorer): Offer the CassoLink disk to ADTPro`
 
 ---
 
 ## Phase 9: User Story 4: choose a different route (P3)
 
-- [ ] T053 [US4] Choose a different way on the route page: lists every other allowed route, switches the steps and step labels; Back from a failed route returns with the checklist as left (FR-013, FR-006)
-- [ ] T054 [US4] Tests in `CassoLinkWizardTests.cpp`
-- [ ] T055 [US4] Commit: `feat(explorer): Choose another way to get CassoLink`
+- [x] T053 [US4] Choose a different way on the route page: lists every other allowed route, switches the steps and step labels; Back from a failed route returns with the checklist as left (FR-013, FR-006)
+- [x] T054 [US4] Tests in `CassoLinkWizardTests.cpp`
+- [x] T055 [US4] Commit: `feat(explorer): Choose another way to get CassoLink`
 
 ---
 
 ## Phase 10: User Story 5: find out what is missing (P3)
 
-- [ ] T056 [US5] Missing page state on the route page: the `GetMissing` list, a link to the CassoLink help, Next disabled (FR-014)
-- [ ] T057 [US5] Tests in `CassoLinkWizardTests.cpp`
-- [ ] T058 [US5] Commit: `feat(explorer): List what is missing for CassoLink`
+- [x] T056 [US5] Missing page state on the route page: the `GetMissing` list, a link to the CassoLink help, Next disabled (FR-014)
+- [x] T057 [US5] Tests in `CassoLinkWizardTests.cpp`
+- [x] T058 [US5] Commit: `feat(explorer): List what is missing for CassoLink`
 
 ---
 

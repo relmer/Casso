@@ -618,6 +618,8 @@
     <ClCompile Include="CassoExplorer\LinkWizard\LinkWizardChecklistPage.cpp" />
     <ClCompile Include="CassoExplorer\LinkWizard\LinkWizardConnectionPage.cpp" />
     <ClCompile Include="CassoExplorer\LinkWizard\LinkWizardRoutePage.cpp" />
+    <ClCompile Include="CassoExplorer\LinkWizard\LinkWizardSavePage.cpp" />
+    <ClCompile Include="CassoExplorer\LinkWizard\LinkWizardAdtProPage.cpp" />
     <ClCompile Include="CassoExplorer\LinkWizard\LinkWizardSetupPage.cpp" />
     <ClCompile Include="CassoExplorer\LinkWizard\LinkWizardWritePage.cpp" />
     <ClCompile Include="CassoExplorer\LinkWizard\LinkWizardBootPage.cpp" />
@@ -2018,6 +2020,8 @@
     <ClInclude Include="CassoExplorer\LinkWizard\LinkWizardChecklistPage.h" />
     <ClInclude Include="CassoExplorer\LinkWizard\LinkWizardConnectionPage.h" />
     <ClInclude Include="CassoExplorer\LinkWizard\LinkWizardRoutePage.h" />
+    <ClInclude Include="CassoExplorer\LinkWizard\LinkWizardSavePage.h" />
+    <ClInclude Include="CassoExplorer\LinkWizard\LinkWizardAdtProPage.h" />
     <ClInclude Include="CassoExplorer\LinkWizard\LinkWizardSetupPage.h" />
     <ClInclude Include="CassoExplorer\LinkWizard\LinkWizardWritePage.h" />
     <ClInclude Include="CassoExplorer\LinkWizard\LinkWizardBootPage.h" />
