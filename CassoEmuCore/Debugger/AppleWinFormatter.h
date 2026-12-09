@@ -38,6 +38,9 @@ public:
     // An entry's opcode bytes, as many as its instruction has ("8D 00 04").
     static std::string  FormatTraceBytes (const TraceRecord & record);
 
+    // An entry's access address, with its bank when it is in one.
+    static std::string  FormatTraceAccess (const TraceRecord & record);
+
     // A breakpoint's kind and place in words, as BPL lists it.
     static std::string  DescribeBreakpoint (const BreakpointInfo & breakpoint);
 

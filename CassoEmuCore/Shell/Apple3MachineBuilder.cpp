@@ -111,6 +111,7 @@ void Apple3MachineBuilder::CreateCpu()
 
 
     m_host.SetCpu (std::make_unique<EmuCpu> (m_host.GetMemoryBus(), std::move (cpu)));
+    m_host.GetCpu()->GetCpu6502()->GetTrace().SetBankSource (&m_host.GetApple3()->GetMmu());
 
     if (m_services.GetTraceCapacity() > 0)
     {

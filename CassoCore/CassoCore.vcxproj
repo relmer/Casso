@@ -220,6 +220,7 @@
     <ClInclude Include="UsageText.h" />
     <ClInclude Include="Cpu.h" />
     <ClInclude Include="CpuTrace.h" />
+    <ClInclude Include="ITraceBankSource.h" />
     <ClInclude Include="CpuFetchObservers.h" />
     <ClInclude Include="CpuStepPrinter.h" />
     <ClInclude Include="CpuOperandInfo.h" />
