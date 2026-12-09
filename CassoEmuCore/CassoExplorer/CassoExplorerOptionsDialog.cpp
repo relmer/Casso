@@ -153,7 +153,11 @@ void CassoExplorerGeneralPage::Layout (const RECT & boundsDip, const DxuiDpiScal
     int  thumbsEnd    = thumbsTop + fieldH;
     int  foldersTop   = thumbsEnd;
     int  foldersEnd   = foldersTop + fieldH;
-    int  devTop       = foldersEnd + groupGap;
+    int  walkTop      = foldersEnd + groupGap;
+    int  walkEnd      = walkTop + fieldH;
+    int  resetTop     = walkEnd;
+    int  resetEnd     = resetTop + fieldH;
+    int  devTop       = resetEnd + groupGap;
     int  devEnd       = devTop + fieldH;
 
 
@@ -167,13 +171,16 @@ void CassoExplorerGeneralPage::Layout (const RECT & boundsDip, const DxuiDpiScal
     m_rawCopyMenu->Layout (RECT { boundsDip.left, rawCopyTop, boundsDip.right, rawCopyEnd }, scaler);
     m_thumbnails->Layout  (RECT { boundsDip.left, thumbsTop, boundsDip.right, thumbsEnd }, scaler);
     m_folderThumbs->Layout (RECT { boundsDip.left + scaler.ToPx (kNoteIndentDip), foldersTop, boundsDip.right, foldersEnd }, scaler);
+    m_walkthroughs->Layout (RECT { boundsDip.left, walkTop, boundsDip.right, walkEnd }, scaler);
+    m_resetTopics->Layout  (RECT { boundsDip.left + scaler.ToPx (kNoteIndentDip), resetTop,
+                                   boundsDip.left + scaler.ToPx (kNoteIndentDip) + scaler.ToPx (DxuiButtonRow::GetWidthForLabel (m_resetTopics->GetAccessibleName())), resetEnd }, scaler);
 
     if (m_devRegister != nullptr)
     {
         m_devRegister->Layout (RECT { boundsDip.left, devTop, boundsDip.left + scaler.ToPx (DxuiButtonRow::GetWidthForLabel (m_devRegister->GetAccessibleName())), devEnd }, scaler);
     }
 
-    SetContentHeightPx (((m_devRegister != nullptr) ? devEnd : foldersEnd) - boundsDip.top);
+    SetContentHeightPx (((m_devRegister != nullptr) ? devEnd : resetEnd) - boundsDip.top);
 }
 
 
@@ -189,7 +196,7 @@ void CassoExplorerGeneralPage::Layout (const RECT & boundsDip, const DxuiDpiScal
 bool CassoExplorerGeneralPage::OnMouse (const DxuiMouseEvent & ev)
 {
     return m_autoPreview->OnMouse (ev) || m_enterExpands->OnMouse (ev) || m_register->OnMouse (ev) || m_rawCopyMenu->OnMouse (ev) || m_thumbnails->OnMouse (ev)
-        || m_folderThumbs->OnMouse (ev) || (m_devRegister != nullptr && m_devRegister->OnMouse (ev));
+        || m_folderThumbs->OnMouse (ev) || m_walkthroughs->OnMouse (ev) || m_resetTopics->OnMouse (ev) || (m_devRegister != nullptr && m_devRegister->OnMouse (ev));
 }
 
 
@@ -705,6 +712,18 @@ void CassoExplorerOptionsDialog::OnBuildPages()
 
     m_general->Init (m_previewNote, m_autoPreview, m_enterExpands, m_register, m_rawCopyMenu, m_autoThumbnails, m_folderThumbnails);
 
+    m_autoWalkthroughs.SetLabel   (L"Show walkthroughs automatically");
+    m_autoWalkthroughs.SetChecked (m_choices.autoWalkthroughs);
+
+    m_resetWalkthroughs.SetLabel   (L"Reset walkthroughs");
+    m_resetWalkthroughs.SetOnClick ([this]()
+    {
+        m_choices.resetWalkthroughs = true;
+        m_resetWalkthroughs.SetEnabled (false);
+    });
+
+    m_general->SetWalkthroughs (m_autoWalkthroughs, m_resetWalkthroughs);
+
     if (m_display.registerShellExtension)
     {
         m_devRegister.SetLabel   (L"DEBUG: Register CassoShellExtension");
@@ -1218,6 +1237,7 @@ HRESULT CassoExplorerOptionsDialog::OnOk()
     m_choices.enterExpands = m_enterExpands.IsChecked();
     m_choices.autoThumbnails = m_autoThumbnails.IsChecked();
     m_choices.folderThumbnails = m_folderThumbnails.IsChecked();
+    m_choices.autoWalkthroughs = m_autoWalkthroughs.IsChecked();
     m_choices.fullSendExtension = s_kFullSendFormats[(size_t) GetFormatIndex (m_fullSendFormat.list.GetSelectedIndex())].extension;
     m_choices.bootSoundPlace    = m_fullSendSounds.GetSelected();
     m_choices.verifyReads       = m_verifyRows[0].toggle.IsChecked();

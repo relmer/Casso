@@ -28,14 +28,14 @@ const McpTools::Tool McpTools::s_kTools[] =
     { "list_instances", "List the running Casso instances whose debugger is open: process id, title, machine and disks.",
       R"({"type":"object","properties":{}})", &McpTools::ListInstances },
 
-    { "launch", "Start Casso with its debugger open and attach to it. The other tools then act on it, and close can close it.",
-      R"({"type":"object","properties":{"machine":{"type":"string","description":"Machine name, such as Apple2eEnhanced or Apple2c"},"disk1":{"type":"string","description":"Disk image for drive 1"},"disk2":{"type":"string","description":"Disk image for drive 2"},"title":{"type":"string","description":"Window title prefix"}}})", &McpTools::Launch },
+    { "launch", "Start Casso with its debugger open and attach to it. The other tools then act on it, and close can close it. To debug or test something, pass saved_state \"keep\", or close waits on a \"Replace the saved machine state?\" prompt.",
+      R"({"type":"object","properties":{"machine":{"type":"string","description":"Machine name, such as Apple2eEnhanced or Apple2c"},"disk1":{"type":"string","description":"Disk image for drive 1"},"disk2":{"type":"string","description":"Disk image for drive 2"},"title":{"type":"string","description":"Window title prefix"},"saved_state":{"type":"string","enum":["keep","replace","ask"],"description":"When Casso starts with a disk, whether closing it replaces the machine state saved by an earlier session: keep, replace, or ask in a prompt. The default is ask."}}})", &McpTools::Launch },
 
     { "attach", "Choose the Casso the other tools act on, by process id.",
       R"({"type":"object","properties":{"pid":{"type":"integer"}},"required":["pid"]})", &McpTools::Attach },
 
-    { "close", "Close a Casso this server launched.",
-      R"({"type":"object","properties":{}})", &McpTools::Close },
+    { "close", "Close a Casso this server launched. Pass saved_state \"keep\" unless the launch did, or close waits on a \"Replace the saved machine state?\" prompt.",
+      R"({"type":"object","properties":{"saved_state":{"type":"string","enum":["keep","replace","ask"],"description":"Whether to replace the machine state saved by an earlier session, for this close: keep, replace, or ask in a prompt. The default is the launch's choice."}}})", &McpTools::Close },
 
     { "command", "Run one debugger command line, as typed in the debugger's console, and return its reply. A command that writes a host file fails when the file exists, unless overwrite is true.",
       R"({"type":"object","properties":{"line":{"type":"string"},"overwrite":{"type":"boolean","description":"Let a write replace a file that exists; false by default"},"mode":{"type":"string","enum":["applewin","monitor","gssquared","windbg","casso"],"description":"Command mode; applewin by default"}},"required":["line"]})", &McpTools::Command },
@@ -609,6 +609,7 @@ void McpTools::Launch (const JsonValue & arguments, McpToolResult & result)
 {
     std::wstring           commandLine = L"--debugger";
     std::string            error;
+    std::string            savedState;
     uint32_t               processId   = 0;
     ULONGLONG              waited      = 0;
     ULONGLONG              total       = 0;
@@ -629,6 +630,14 @@ void McpTools::Launch (const JsonValue & arguments, McpToolResult & result)
         }
     }
 
+    if (!TryGetSavedState (arguments, "ask", savedState, error))
+    {
+        result.Fail (error);
+        return;
+    }
+
+    commandLine += std::format (L" --saved-state {}", TextEncoding::NarrowToWide (savedState));
+
     processId = m_launcher.Launch (commandLine, error);
 
     if (processId == 0)
@@ -637,7 +646,7 @@ void McpTools::Launch (const JsonValue & arguments, McpToolResult & result)
         return;
     }
 
-    m_launched.insert (processId);
+    m_launched[processId] = savedState;
 
     //  The time a dialog is open, such as the ROM downloads, doesn't count
     //  toward the timeout, up to kLaunchDialogTimeoutMs in all.
@@ -684,6 +693,37 @@ void McpTools::Launch (const JsonValue & arguments, McpToolResult & result)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  McpTools::TryGetSavedState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool McpTools::TryGetSavedState (
+    const JsonValue    & arguments,
+    const std::string  & fallback,
+    std::string        & savedState,
+    std::string        & error)
+{
+    bool  isValid = true;
+
+
+
+    savedState = GetString (arguments, "saved_state", fallback);
+
+    if (savedState != "keep" && savedState != "replace" && savedState != "ask")
+    {
+        error   = std::format ("saved_state is keep, replace or ask, not \"{}\".", savedState);
+        isValid = false;
+    }
+
+    return isValid;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  McpTools::Attach
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -720,15 +760,18 @@ void McpTools::Attach (const JsonValue & arguments, McpToolResult & result)
 //
 //  McpTools::Close
 //
-//  EXIT, then the process waited for. A Casso the user started stays open.
+//  EXIT with the saved state choice, then the process waited for. A Casso
+//  the user started stays open.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void McpTools::Close (const JsonValue &, McpToolResult & result)
+void McpTools::Close (const JsonValue & arguments, McpToolResult & result)
 {
-    uint32_t           processId = m_processId;
+    uint32_t           processId  = m_processId;
     McpChannelResult   channel;
-    ULONGLONG          waited    = 0;
+    ULONGLONG          waited     = 0;
+    std::string        savedState;
+    std::string        error;
 
 
 
@@ -738,7 +781,15 @@ void McpTools::Close (const JsonValue &, McpToolResult & result)
         return;
     }
 
-    m_channel->Execute ("EXIT", "applewin", kDefaultBudget, false, kCommandTimeoutMs, channel);
+    if (!TryGetSavedState (arguments, m_launched[processId], savedState, error))
+    {
+        result.Fail (error);
+        return;
+    }
+
+    std::ranges::transform (savedState, savedState.begin(), [] (char c) { return (char) std::toupper ((unsigned char) c); });
+
+    m_channel->Execute ("EXIT " + savedState, "applewin", kDefaultBudget, false, kCommandTimeoutMs, channel);
     m_channel.reset();
 
     for (waited = 0; waited < kCloseTimeoutMs && m_launcher.IsRunning (processId); waited += kPollMs)

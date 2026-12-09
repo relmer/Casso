@@ -145,6 +145,8 @@ private:
     bool     m_rowPressed            = false;   // set by a press on a row in the list; a release without one is ignored
     int      m_lastClickRow          = -1;
     int64_t  m_lastClickMs           = 0;
+    int      m_lastCtrlClickRow      = -1;
+    int64_t  m_lastCtrlClickMs       = 0;
     bool     m_selectOnCheckPress    = true;
 
     //  GetReadableInk's results, by ink and fill.

@@ -241,7 +241,7 @@ HRESULT ShellRenderer::InitializeRenderer()
 
                 // Drive overlay strip, in fullscreen or with auto-hide on, and the
                 // hidden strip's activity glimmer (FR-015).
-                m_shell.m_scene->RenderStripOverlay (m_shell.m_host->GetBackBufferRtv(), bbW, bbH);
+                m_shell.m_scene->RenderStripOverlay (m_shell.m_host->GetBackBufferRtv());
 
                 m_shell.m_scene->DrawLayoutDebug (bbW, bbH);
             }
@@ -274,7 +274,7 @@ HRESULT ShellRenderer::InitializeRenderer()
     // composite blacks out the whole back buffer and the drive band's opaque
     // surface would otherwise paint straight over them. The drive row keeps
     // its own depth pass, so it composes onto the finished frame.
-    m_shell.m_host->SetAfterPaintHook ([this] (ID3D11RenderTargetView * rtv, int bbW, int bbH)
+    m_shell.m_host->SetAfterPaintHook ([this] (ID3D11RenderTargetView * rtv, int /*bbW*/, int /*bbH*/)
     {
         HRESULT  hrDrives = S_OK;
 
@@ -297,7 +297,7 @@ HRESULT ShellRenderer::InitializeRenderer()
             // Fullscreen without the monitor, or auto-hide on: the drives
             // live in the slide-up overlay strip, same as they do with the
             // monitor on.
-            m_shell.m_scene->RenderStripOverlay (rtv, bbW, bbH);
+            m_shell.m_scene->RenderStripOverlay (rtv);
         }
         else
         {
@@ -505,7 +505,6 @@ bool ShellRenderer::TryPresentUiFrame()
 {
     HRESULT  hr                        = S_OK;
     bool     didPresent                = false;
-    bool     anyDriveLive              = false;
     bool     framebufferDirtyThisFrame = false;
     bool     badgeMoved                = false;
     uint32_t driveSig                  = 0;
@@ -609,8 +608,6 @@ bool ShellRenderer::TryPresentUiFrame()
         bool  motorOn          = st.motorOn.load    (memory_order_relaxed);
         bool  diskActive       = st.diskActive.load (memory_order_relaxed);
         int   headQuarterTrack = st.headQuarterTrack.load  (memory_order_relaxed);
-
-        anyDriveLive = anyDriveLive || motorOn || diskActive;
 
         // Everything about a drive that is VISIBLE, folded into one word so
         // the present vote below can ask whether it moved rather than whether
@@ -718,7 +715,7 @@ bool ShellRenderer::TryPresentUiFrame()
 
     // The drive overlay strip, in fullscreen or with auto-hide on, and the
     // desk's slide (FR-015).
-    m_shell.m_scene->TickStrip (anyDriveLive);
+    m_shell.m_scene->TickStrip();
 
     // Keep presenting while the drives' visible state is CHANGING, plus the
     // one frame after it settles so the last change actually reaches the

@@ -676,6 +676,7 @@ void DebugSession::OnUserPaused()
     }
 
     m_state = RunState::Paused;
+    NoteStopCycle();
     UpdateHookInstalled();
     m_callRecords.Settle();
 
@@ -685,6 +686,24 @@ void DebugSession::OnUserPaused()
 
     m_files.TryGetSourceLine (stop.pc, stop.sourceFile, stop.sourceLine);
     m_sink.OnStopped (stop);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::NoteStopCycle
+//
+//  The machine stopped here, so the stop before becomes the previous one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::NoteStopCycle()
+{
+    m_previousStopCycle = m_lastStopCycle;
+    m_lastStopCycle     = m_target.GetHistoryCycleCount();
 }
 
 
@@ -785,6 +804,7 @@ void DebugSession::OnStopped (const StopEvent & stop)
 
     m_lastStopReason     = event.reason;
     m_lastStopBreakpoint = event.breakpointId;
+    NoteStopCycle();
     m_callRecords.NoteStopPc (event.pc);
 
     m_stops.OnStopped();

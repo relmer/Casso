@@ -8,10 +8,12 @@
 #include "Debugger/HeatMapOptions.h"
 #include "Debugger/Reply.h"
 #include "Debugger/Reverse/HistoryStatus.h"
+#include "Debugger/TraceFinder.h"
 #include "Ui/Debugger/MemoryRegionKeys.h"
 
 class HeatMapSymbols;
 class Microcode;
+class TraceFindProgress;
 struct HeatAccessHover;
 
 class DebugSession;
@@ -418,6 +420,7 @@ struct DebuggerViewSnapshot
     std::vector<AutoWatchLine>            autoWatches;
     std::optional<SourceState>            source;
     TraceState                            trace;
+    TraceFindState                        traceFind;      // the trace pane's find over history
 
     //  The file names of the loaded debug and symbol files whose program
     //  isn't in memory; their source lines and labels are hidden.
@@ -505,6 +508,11 @@ struct DebuggerViewSnapshot
     //  empty for none. The window offers it once, when the serial changes.
     std::string                           suggestion;
     uint32_t                              suggestionSerial = 0;
+
+    //  The progress of a HISTORY FIND run from the console, which the window
+    //  reads while the search runs and cancels on Escape. The same object in
+    //  every snapshot.
+    std::shared_ptr<TraceFindProgress>    findProgress;
 
     //  Every device of the machine that publishes a panel, whether its panel
     //  is open, and the rows of each open one.

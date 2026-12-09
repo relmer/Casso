@@ -69,6 +69,8 @@ public:
     bool  IsWriteProtected () const { return m_disk != nullptr && m_disk->IsWriteProtected(); }
     bool  IsWoz            () const { return m_disk != nullptr && m_disk->IsWoz(); }
 
+    DiskImage *  GetWozImage () { return (m_disk != nullptr) ? m_disk->GetWozImage() : nullptr; }
+
     const std::string &  GetImagePath () const;
     int                  GetSides     () const { return m_sides; }
 
@@ -91,6 +93,12 @@ public:
     void      SetSel    (bool sel);
 
     bool  IsMotorOn  () const { return m_motorOn && HasDisk(); }
+
+    //  Whether a cell was read or written since the last call, with the disk
+    //  turning and the drive not set to load at real speed. Clears the flag.
+    bool  ConsumeDataActivity ();
+    void  SetRealSpeed        (bool isOn) { m_isRealSpeed.store (isOn); }
+    bool  IsRealSpeed         () const    { return m_isRealSpeed.load(); }
 
     //  Nothing changes with time alone: the motor is off and no step or
     //  eject is under way.
@@ -143,6 +151,8 @@ private:
     bool                                        m_motorOn    = false;
     bool                                        m_enabled    = true;
     bool                                        m_diskSwitched = true;
+    std::atomic<bool>                           m_isRealSpeed  { false };
+    bool                                        m_hasDataActivity = false;
     int                                         m_track      = 0;
     uint64_t                                    m_stepLeftNs = 0;
     uint64_t                                    m_spinLeftNs = 0;

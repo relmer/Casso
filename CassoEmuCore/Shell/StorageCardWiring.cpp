@@ -321,7 +321,6 @@ void StorageCardWiring::WireApple35Card (const SlotConfig & slot, Apple35Control
     for (size_t port = 0; port < slot.ports.size() && port < (size_t) Apple35CardMemory::kDrives; port++)
     {
         const PortConfig  & entry = slot.ports[port];
-        std::wstring        error;
 
 
 
@@ -330,15 +329,12 @@ void StorageCardWiring::WireApple35Card (const SlotConfig & slot, Apple35Control
             continue;
         }
 
-        hr = card.GetCardMemory().GetDrive ((int) port).Insert (m_host.GetStorage().GetBlockMediaFileIo(), entry.image, m_host.GetStorage().ProbeBlockMedia (entry.image), error);
-
-        if (FAILED (hr))
-        {
-            m_host.GetStorage().GetBlockMediaProblems().push_back (std::format (L"Slot {}, drive {}: {}", slot.slot, port + 1, error));
-        }
+        m_host.GetRefs().startupFloppies.push_back ({ slot.slot, (int) port, entry.image, std::format (L"Slot {}, drive {}", slot.slot, port + 1) });
     }
 
     m_host.GetRefs().apple35Cards.push_back (&card);
+    m_host.GetRefs().floppy35Drives.push_back (&card.GetCardMemory().GetDrive (0));
+    m_host.GetRefs().floppy35Drives.push_back (&card.GetCardMemory().GetDrive (1));
     m_host.GetRefs().floppy35Sources.push_back (&card);
     m_host.GetRefs().catchUpDevices.push_back (&card);
     m_host.GetRefs().replayMediaSources.push_back (&card);
@@ -386,7 +382,6 @@ void StorageCardWiring::WireLironCard (const SlotConfig & slot, LironCard & card
         const PortConfig                & entry = slot.ports[port];
         std::unique_ptr<UniDisk35Drive>   drive;
         vector<Byte>                      driveRom;
-        std::wstring                      error;
 
 
 
@@ -411,12 +406,7 @@ void StorageCardWiring::WireLironCard (const SlotConfig & slot, LironCard & card
 
         if (!entry.image.empty())
         {
-            hr = drive->GetMechanism().Insert (m_host.GetStorage().GetBlockMediaFileIo(), entry.image, m_host.GetStorage().ProbeBlockMedia (entry.image), error);
-
-            if (FAILED (hr))
-            {
-                m_host.GetStorage().GetBlockMediaProblems().push_back (std::format (L"Slot {}, drive {}: {}", slot.slot, port + 1, error));
-            }
+            m_host.GetRefs().startupFloppies.push_back ({ slot.slot, (int) card.GetDriveCount(), entry.image, std::format (L"Slot {}, drive {}", slot.slot, port + 1) });
         }
 
         card.AddDrive (std::move (drive));
@@ -460,7 +450,7 @@ void StorageCardWiring::WireDiskPortChain (Disk2Controller & controller)
         hasFloppy = port.chain.back().device == kpszDiskIicDevice;
         chain     = std::make_unique<Apple2cSmartPort> (hasFloppy);
 
-        AddChainDrives (port, chain->GetPort());
+        AddChainDrives (port, chain->GetPort(), 0);
 
         controller.SetPortHook (chain.get());
         m_host.GetRefs().apple2cSmartPort = chain.get();
@@ -486,14 +476,13 @@ void StorageCardWiring::WireDiskPortChain (Disk2Controller & controller)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void StorageCardWiring::AddChainDrives (const PortConfig & port, SmartPortHost & host)
+void StorageCardWiring::AddChainDrives (const PortConfig & port, SmartPortHost & host, int firstDrive)
 {
     for (size_t index = 0; index < port.chain.size(); index++)
     {
         const PortConfig                & entry = port.chain[index];
         std::unique_ptr<UniDisk35Drive>   drive;
         vector<Byte>                      driveRom;
-        std::wstring                      error;
         HRESULT                           hr    = S_OK;
 
 
@@ -525,14 +514,10 @@ void StorageCardWiring::AddChainDrives (const PortConfig & port, SmartPortHost &
 
         if (!entry.image.empty())
         {
-            hr = drive->GetMechanism().Insert (m_host.GetStorage().GetBlockMediaFileIo(), entry.image, m_host.GetStorage().ProbeBlockMedia (entry.image), error);
-
-            if (FAILED (hr))
-            {
-                m_host.GetStorage().GetBlockMediaProblems().push_back (std::format (L"Disk port, drive {}: {}", index + 1, error));
-            }
+            m_host.GetRefs().startupFloppies.push_back ({ 0, firstDrive + (int) host.GetDriveCount(), entry.image, std::format (L"Disk port, drive {}", index + 1) });
         }
 
+        m_host.GetRefs().floppy35Drives.push_back (&drive->GetMechanism());
         host.AddDrive (std::move (drive));
     }
 }
@@ -557,19 +542,9 @@ void StorageCardWiring::WireApple2cPlusDrives (Apple2cPlusDiskPort & port)
 {
     for (const PortConfig & entry : m_host.GetConfig().ports)
     {
-        std::wstring  error;
-        HRESULT       hr = S_OK;
-
-
-
         if (entry.name == "internal" && !entry.image.empty())
         {
-            hr = port.GetInternalDrive().Insert (m_host.GetStorage().GetBlockMediaFileIo(), entry.image, m_host.GetStorage().ProbeBlockMedia (entry.image), error);
-
-            if (FAILED (hr))
-            {
-                m_host.GetStorage().GetBlockMediaProblems().push_back (std::format (L"Internal drive: {}", error));
-            }
+            m_host.GetRefs().startupFloppies.push_back ({ 0, 0, entry.image, L"Internal drive" });
         }
 
         for (size_t i = 0; i < entry.chain.size() && entry.chain[i].device == kpszApple35DriveDevice; i++)
@@ -582,24 +557,26 @@ void StorageCardWiring::WireApple2cPlusDrives (Apple2cPlusDiskPort & port)
 
             if (!external.image.empty())
             {
-                hr = port.GetExternalDrive ((int) i).Insert (m_host.GetStorage().GetBlockMediaFileIo(), external.image, m_host.GetStorage().ProbeBlockMedia (external.image), error);
-
-                if (FAILED (hr))
-                {
-                    m_host.GetStorage().GetBlockMediaProblems().push_back (std::format (L"Disk port, drive {}: {}", i + 1, error));
-                }
+                m_host.GetRefs().startupFloppies.push_back ({ 0, (int) i + 1, external.image, std::format (L"Disk port, drive {}", i + 1) });
             }
         }
 
         if (!entry.chain.empty())
         {
-            AddChainDrives (entry, port.GetPort());
+            AddChainDrives (entry, port.GetPort(), 1 + port.GetExternalCount());
         }
     }
 
     port.SetFloppyCount (m_host.GetConfig().CountDiskPortFloppies());
 
     m_host.GetRefs().apple2cPlusDiskPort = &port;
+    m_host.GetRefs().floppy35Drives.push_back (&port.GetInternalDrive());
+
+    for (int i = 0; i < Apple2cPlusDiskPort::kMaxExternal; i++)
+    {
+        m_host.GetRefs().floppy35Drives.push_back (&port.GetExternalDrive (i));
+    }
+
     m_host.GetRefs().floppy35Sources.push_back (&port);
     m_host.GetRefs().catchUpDevices.push_back (&port);
     m_host.GetRefs().replayMediaSources.push_back (&port);

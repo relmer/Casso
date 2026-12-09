@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "HardwarePage.h"
+#include "SettingsInfoTip.h"
 
 #include "Core/UnicodeSymbols.h"
 #include "Ui/Chrome/EmulatorCommands.h"
@@ -145,6 +146,19 @@ HardwarePage::HardwarePage(std::wstring title)
     Adopt (m_drivesDropdown);
     Adopt (m_proFileLabel);
     Adopt (m_proFileDropdown);
+
+    m_runningNotice.SetSeverity (DxuiInfoBar::Severity::Warning);
+    Adopt (m_runningNotice);
+
+    for (DxuiLabel & row : m_runningRows)
+    {
+        Adopt (row);
+    }
+
+    for (DxuiInfoTip & tip : m_runningTips)
+    {
+        Adopt (tip);
+    }
 }
 
 
@@ -246,6 +260,9 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
     m_sectionGap = sectionGap;
     m_scaler     = scaler;
 
+    // The running cards' infobar is above everything else on the page.
+    y = LayoutRunningNotice (x, y, rect.right);
+
     // Machine + CPU-speed selectors above the read-only spec block.
     m_machineLabel.SetRect (MakeRect (x, y, labelWidth, rowHeight));
     m_machineLabel.SetText (L"Machine:");
@@ -285,7 +302,11 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
     // Hardware spec block starts below the selectors.
     m_infoTop = y;
 
-    m_infoLabels[s_kCpuRow].SetText    (L"CPU:");
+    // CPU is a heading over the clock speed and memory rows. It has no value.
+    m_infoLabels[s_kCpuRow].SetText     (L"CPU");
+    m_infoLabels[s_kCpuRow].SetTextRole (DxuiTextRole::Heading);
+    m_infoValues[s_kCpuRow].SetVisible  (false);
+
     m_infoLabels[s_kClockRow].SetText  (L"Clock speed:");
     m_infoLabels[s_kMemoryRow].SetText (L"Memory:");
 
@@ -336,6 +357,8 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
         y += (int) m_memoryRowsInUse * rowHeight;
     }
 
+    y = LayoutRunningCards (x, y, rect.right - pad);
+
     treeRect.left = x;
     treeRect.top  = y + sectionGap;
     m_tree.SetRect (treeRect);
@@ -383,6 +406,8 @@ void HardwarePage::SetState (SettingsPanelState * state)
 
 void HardwarePage::SetPopupHost (DxuiHwndSource * host)
 {
+    m_popupHost = host;
+
     m_machineDropdown.SetPopupHost (host);
     m_speed.SetPopupHost           (host);
 
@@ -394,6 +419,11 @@ void HardwarePage::SetPopupHost (DxuiHwndSource * host)
     m_memoryDropdown.SetPopupHost  (host);
     m_drivesDropdown.SetPopupHost  (host);
     m_proFileDropdown.SetPopupHost (host);
+
+    for (DxuiInfoTip & tip : m_runningTips)
+    {
+        tip.SetPopupHost (host);
+    }
 }
 
 
@@ -422,9 +452,8 @@ void HardwarePage::Rebuild()
 
     if (state != nullptr)
     {
-        std::wstring  cpuDisplay;
-        size_t        rowsInUse  = 0;
-        size_t        i          = 0;
+        size_t  rowsInUse = 0;
+        size_t  i         = 0;
 
         // Machine + CPU-speed selectors.
         m_speed.SetSelected           ((int) state->GetPrefs().speedMode);
@@ -447,7 +476,8 @@ void HardwarePage::Rebuild()
         entries = state->GetHardware();
 
         RebuildSerialPorts (*state);
-        RebuildBanked      (*state);
+        RebuildBanked       (*state);
+        RebuildRunningCards ();
 
         // Comma-grouped clock speed (e.g. "1,020,484 Hz"). std::format with
         // the "L" locale-aware flag requires a locale; build the grouped
@@ -465,13 +495,6 @@ void HardwarePage::Rebuild()
             return s;
         };
 
-        cpuDisplay = Widen (info->cpu);
-        if (! info->cpuManufacturer.empty())
-        {
-            cpuDisplay = Widen (info->cpuManufacturer) + L" " + cpuDisplay;
-        }
-
-        m_infoValues[s_kCpuRow].SetText    (cpuDisplay);
         m_infoValues[s_kClockRow].SetText  (FormatGrouped (info->cpuClockSpeed != 0 ? info->cpuClockSpeed : info->clockSpeed) + L" Hz");
         m_infoValues[s_kMemoryRow].SetText (m_showBanked ? std::wstring() : Widen (info->ramSummary));   // RAM total on the header line, or the Apple ///'s size dropdown
 
@@ -1117,4 +1140,263 @@ std::wstring HardwarePage::DescribeSerialDevice (const std::string & device)
     }
 
     return label;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::SetRunningCardChanges
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::SetRunningCardChanges (
+    const std::string                     & machineId,
+    const std::wstring                    & machineDisplayName,
+    const std::vector<MachineCardChange>  & changes)
+{
+    m_runningMachineId   = machineId;
+    m_runningNoticeText  = MakeRunningCardsNotice (machineDisplayName);
+    m_runningMachineName = machineDisplayName;
+    m_runningChanges     = changes;
+
+    Rebuild();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::RebuildRunningCards
+//
+//  The infobar and rows are visible only while the page has the running
+//  machine. A machine with a Slots tab has its slots' running cards there,
+//  so only its ports have rows here. Past the last row, the rest of the
+//  changes aren't listed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::RebuildRunningCards()
+{
+    constexpr const char *          kpszSlotPlace    = "Slot ";
+    bool                            isRunningMachine = m_state != nullptr && m_state->GetMachineName() == m_runningMachineId;
+    bool                            hasSlotsTab      = m_state != nullptr && !m_state->GetMachineInfo().supportsExternalDrive;
+    bool                            isNoticeShown    = isRunningMachine && !m_runningChanges.empty();
+    std::vector<MachineCardChange>  rows;
+    size_t                          rowsInUse        = 0;
+    size_t                          i                = 0;
+
+
+
+    for (const MachineCardChange & change : m_runningChanges)
+    {
+        if (isRunningMachine && !(hasSlotsTab && change.place.starts_with (kpszSlotPlace)))
+        {
+            rows.push_back (change);
+        }
+    }
+
+    rowsInUse = std::min (rows.size(), kMaxRunningCardRows);
+
+    m_runningNotice.SetText    (m_runningNoticeText);
+    m_runningNotice.SetVisible (isNoticeShown);
+
+    for (i = 0; i < kMaxRunningCardRows; ++i)
+    {
+        m_runningRows[i].SetText    ((i < rowsInUse) ? MakeRunningCardLabel (rows[i]) : std::wstring());
+        m_runningRows[i].SetVisible (i < rowsInUse);
+        m_runningTips[i].SetText    ((i < rowsInUse) ? MakeRunningCardTip (rows[i], m_runningMachineName) : std::wstring());
+        m_runningTips[i].SetVisible (i < rowsInUse);
+    }
+
+    if (rowsInUse != m_runningRowsInUse || isNoticeShown != m_isRunningNoticeShown)
+    {
+        m_runningRowsInUse     = rowsInUse;
+        m_isRunningNoticeShown = isNoticeShown;
+        SetRect (m_baseRect, m_scaler);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::LayoutRunningNotice
+//
+//  The infobar is as tall as its wrapped text, with a section gap below it.
+//  Returns the y below the gap, or y when the infobar is hidden.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int HardwarePage::LayoutRunningNotice (int x, int y, int right)
+{
+    int  noticeH = 0;
+
+
+
+    if (m_isRunningNoticeShown)
+    {
+        noticeH = (int) std::ceil (m_runningNotice.GetPreferredHeightPx ((float) (right - x), m_scaler));
+        m_runningNotice.SetRect (MakeRect (x, y, right - x, noticeH));
+        y += noticeH + m_sectionGap;
+    }
+
+    m_runningNotice.Layout (m_runningNotice.GetBounds(), m_scaler);
+
+    return y;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::LayoutRunningCards
+//
+//  A row for each listed change, with an info tip just past the end of each
+//  row's text. Returns the y below them, or y when there are none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int HardwarePage::LayoutRunningCards (int x, int y, int right)
+{
+    size_t  i = 0;
+
+
+
+    if (m_runningRowsInUse > 0)
+    {
+        y += m_sectionGap;
+    }
+
+    for (i = 0; i < m_runningRowsInUse; ++i)
+    {
+        m_runningRows[i].SetRect (MakeRect (x, y, right - x, m_rowHeight));
+        m_runningTips[i].SetRect (SettingsInfoTip::GetRect (m_runningRows[i], m_scaler, GetMeasuringRenderer()));
+        y += m_rowHeight;
+    }
+
+    for (DxuiLabel & row : m_runningRows)
+    {
+        row.Layout (row.GetBounds(), m_scaler);
+    }
+
+    for (DxuiInfoTip & tip : m_runningTips)
+    {
+        tip.Layout (tip.GetBounds(), m_scaler);
+    }
+
+    return y;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::MakeRunningCardsNotice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring HardwarePage::MakeRunningCardsNotice (const std::wstring & machineDisplayName)
+{
+    return std::format (L"The {} is running with the slot configuration from its saved history. Changes take effect when it's power-cycled.",
+                        machineDisplayName);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::MakeRunningCardLabel
+//
+//  The slot or port and its running card. A change lists the running card as
+//  saved and the one in settings as current.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring HardwarePage::MakeRunningCardLabel (const MachineCardChange & change)
+{
+    return std::format (L"{}: {}", Widen (change.place), Widen (change.saved));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::MakeRunningCardTip
+//
+//  The card in the saved history, then the one in settings that the next
+//  power cycle builds. A slot contains a card; a port has a device attached.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring HardwarePage::MakeRunningCardTip (
+    const MachineCardChange  & change,
+    const std::wstring       & machineDisplayName)
+{
+    constexpr const char *  kpszEmpty     = "Empty";
+    constexpr const char *  kpszPortPlace = "Port ";
+
+
+
+    bool          isPort        = change.place.starts_with (kpszPortPlace);
+    bool          isSavedEmpty  = change.saved == kpszEmpty;
+    bool          isFutureEmpty = change.current == kpszEmpty;
+    std::wstring  saved         = Widen (change.saved);
+    std::wstring  current       = Widen (change.current);
+    std::wstring  now;
+    std::wstring  next;
+
+
+
+    if (isPort)
+    {
+        now  = isSavedEmpty  ? std::wstring (L"Nothing is attached to this port")
+                             : std::format (L"{} is attached to this port", saved);
+        next = isFutureEmpty ? std::wstring (L"nothing will be attached to this port")
+                             : std::format (L"{} will be attached to this port", current);
+    }
+    else
+    {
+        now  = isSavedEmpty  ? std::wstring (L"This slot is empty")
+                             : std::format (L"This slot contains {}", saved);
+        next = isFutureEmpty ? std::wstring (L"this slot will be empty")
+                             : std::format (L"this slot will contain {}", current);
+    }
+
+    return std::format (L"{} in the saved history that loaded with this machine. When the {} is power-cycled, {}.",
+                        now,
+                        machineDisplayName,
+                        next);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::GetMeasuringRenderer
+//
+//  The popup host's renderer, which Layout measures a row's text with to
+//  place its info tip. Null before the host has one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IDxuiTextRenderer * HardwarePage::GetMeasuringRenderer() const
+{
+    return (m_popupHost != nullptr) ? m_popupHost->GetTextRenderer() : nullptr;
 }

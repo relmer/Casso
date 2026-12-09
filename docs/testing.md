@@ -177,6 +177,35 @@ the folder from the test assembly in the checkout's output folder, the same
 `%LOCALAPPDATA%\Casso\HarteTests`, since no build reads them at run time and
 every checkout shares them.
 
+## Testing an MSIX update
+
+Windows only upgrades a signed MSIX, so an update to an MSIX install otherwise
+gets its first run on a live release. `scripts/TestMsixUpdate.ps1` runs one in
+Windows Sandbox instead:
+
+```powershell
+scripts\TestMsixUpdate.ps1
+```
+
+It builds Release x64, signs the binaries with a test certificate, and packs
+two bundles from them: the version in `CassoCore/Version.h` and the next patch
+version. The sandbox trusts the certificate, installs the older bundle, sets
+`CASSO_UPDATE_FEED` to a feed that offers the newer one, and starts Casso. Check
+for updates and choose **Update now**.
+
+The certificate has the real publisher's subject, because Casso and Windows
+both compare it. Only the sandbox trusts it. The script deletes it from this
+machine's certificate store after exporting it.
+
+The offered bundle is built with `VERSION_PATCH` bumped in `Version.h`, which
+the script restores afterward, so the relaunched copy reports the new
+version. The feed's CHANGELOG is the tree's, with `[Unreleased]` renamed to
+the offered version so that release notes appear in the dialog. The
+sandbox discards everything when it closes, so each run starts from a clean
+install. Pass `-SkipBuild` to pack the last Release build into both bundles
+(the relaunched copy then offers the update again), or `-NoLaunch` to
+prepare `artifacts\MsixUpdateTest` without starting the sandbox.
+
 ## What the suite is made of
 
 | Layer | What it proves |

@@ -57,6 +57,11 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             targets.machine.SoftReset();
             break;
 
+        case IDM_MACHINE_REBOOT:
+            targets.disks.RemountDisks();
+            targets.machine.Reboot();
+            break;
+
         case IDM_MACHINE_POWERCYCLE:
             targets.machine.PowerCycle();
             targets.disks.RemountDisks();
@@ -89,6 +94,10 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             DispatchSerialCardSwitches (cmd.payload, targets.machine);
             break;
 
+
+        case IDM_FLOPPY_REALSPEED:
+            DispatchRealSpeed (cmd.payload, targets.disks);
+            break;
 
         case IDM_DISK_RESOLVE_CHANGE:
             DispatchResolveChange (cmd.payload, targets.disks);
@@ -280,11 +289,13 @@ void CpuCommandDispatcher::DispatchDiskDrive (const EmulatorCommand & cmd, ICpuD
 //
 //  TryGetJournalInput
 //
-//  The commands that change what the machine computes: reset, power cycle,
-//  and a disk mount, eject or write-protect change. Each is recorded with the
-//  drive in value, and a reset with the Apple keys it holds in detail, so a
-//  replay can make the same call. Everything else -- audio, the debugger,
-//  a machine switch, which replaces the whole machine -- is not an input.
+//  The commands that change what the machine computes: reset, reboot, power
+//  cycle, and a disk mount, eject or write-protect change. Each is recorded
+//  with the drive in value, and a reset with the Apple keys it holds in
+//  detail, so a replay can make the same call. A reboot is a reset with
+//  kResetReboots in detail, since memory survives it. Everything else --
+//  audio, the debugger, a machine switch, which replaces the whole machine --
+//  is not an input.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -311,6 +322,11 @@ bool CpuCommandDispatcher::TryGetJournalInput (const EmulatorCommand & cmd, Inpu
                 input.detail |= kResetHoldsClosedApple;
             }
 
+            break;
+
+        case IDM_MACHINE_REBOOT:
+            input.kind   = InputKind::Reset;
+            input.detail = kResetReboots;
             break;
 
         case IDM_MACHINE_POWERCYCLE:
@@ -672,6 +688,36 @@ void CpuCommandDispatcher::DispatchNetworkConfigure (const std::string & payload
 
 Error:
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DispatchRealSpeed
+//
+//  The payload is "medium slot drive 0|1".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuCommandDispatcher::DispatchRealSpeed (const std::string & payload, ICpuDiskCommands & disks)
+{
+    int  medium = 0;
+    int  slot   = 0;
+    int  drive  = 0;
+    int  isOn   = 0;
+    int  fields = sscanf_s (payload.c_str(), "%d %d %d %d", &medium, &slot, &drive, &isOn);
+
+
+
+    if (fields != 4)
+    {
+        return;
+    }
+
+    disks.SetDiskRealSpeed (static_cast<FloppyMedium> (medium), slot, drive, isOn != 0);
 }
 
 

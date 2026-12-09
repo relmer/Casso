@@ -4,9 +4,11 @@
 
 #include "Devices/BlockDevice/IReplayMedia.h"
 #include "Devices/Disk/IDiskImage.h"
+#include "Shell/FloppyMedium.h"
 
 class DiskImageStore;
 class IDiskFileIo;
+class MountDiagnosis;
 struct MachineConfig;
 struct MachineParts;
 class Sony35Drive;
@@ -61,8 +63,15 @@ public:
     //  slot or drive without one. Inserting or ejecting runs on the CPU
     //  thread.
     Sony35Drive  * FindFloppy35   (int slot, int drive);
-    HRESULT        InsertFloppy35 (int slot, int drive, const std::string & path, std::wstring & outError);
     HRESULT        EjectFloppy35  (int slot, int drive);
+
+    //  Every floppy insert goes through this, for either medium. A 5.25-inch
+    //  failure sets outDiagnosis, a 3.5-inch one sets outError.
+    HRESULT  InsertFloppy (FloppyMedium medium, int slot, int drive, const std::string & path,
+                           MountDiagnosis & outDiagnosis, std::wstring & outError);
+
+    //  The machine config's 3.5-inch disks, inserted at the end of the build.
+    void  InsertStartupFloppies();
 
     //  A hard disk's image, by its card's slot and the drive's SCSI ID (0 for
     //  a ProFile), with the machine build's checks. When an image fails them,

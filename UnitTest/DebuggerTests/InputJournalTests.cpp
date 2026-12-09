@@ -158,6 +158,17 @@ public:
     }
 
 
+    TEST_METHOD (ARebootIsAResetInputThatReboots)
+    {
+        EmulatorCommand  cmd   = { IDM_MACHINE_REBOOT, "" };
+        InputRecord      input;
+
+        Assert::IsTrue (CpuCommandDispatcher::TryGetJournalInput (cmd, input));
+        Assert::IsTrue (input.kind == InputKind::Reset, L"a reboot keeps memory, so it is a reset, not a power cycle");
+        Assert::AreEqual<uint16_t> (CpuCommandDispatcher::kResetReboots, input.detail);
+    }
+
+
     TEST_METHOD (DiskChangesAreInputsWithTheirDriveAndPath)
     {
         EmulatorCommand  mount   = { IDM_DISK_INSERT2, "C:\\disks\\game.woz" };

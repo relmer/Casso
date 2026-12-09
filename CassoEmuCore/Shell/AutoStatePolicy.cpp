@@ -2,6 +2,7 @@
 
 #include "Shell/AutoStatePolicy.h"
 #include "Shell/MachineStateFile.h"
+#include "Core/TextEncoding.h"
 
 
 
@@ -23,6 +24,26 @@ bool AutoStatePolicy::ShouldResumeAtStartup (
     bool  hasAutoState)
 {
     return isEnabled && !hasCommandLineMedia && hasAutoState;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AutoStatePolicy::ShouldOfferBootDisk
+//
+//  The boot-disk picker appears only for a cold start with no disk on the
+//  command line. A resumed machine starts with the disks in its state.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AutoStatePolicy::ShouldOfferBootDisk (
+    bool  hasCommandLineDisk,
+    bool  isResumingAutoState)
+{
+    return !hasCommandLineDisk && !isResumingAutoState;
 }
 
 
@@ -99,14 +120,16 @@ bool AutoStatePolicy::IsRebuild (
 //  switch away from it. The machine a command-line launch started with its
 //  own media replaces an existing automatic state only after a prompt,
 //  since that state is the user's earlier session; with none there, it is
-//  written with no prompt.
+//  written with no prompt. With --saved-state keep the earlier state isn't
+//  replaced, and with --saved-state replace it is, with no prompt.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 AutoStateSave AutoStatePolicy::GetSaveAction (
-    bool  isEnabled,
-    bool  isCommandLineMediaMachine,
-    bool  hasAutoState)
+    bool              isEnabled,
+    bool              isCommandLineMediaMachine,
+    bool              hasAutoState,
+    SavedStateChoice  choice)
 {
     AutoStateSave  action = AutoStateSave::Write;
 
@@ -116,7 +139,11 @@ AutoStateSave AutoStatePolicy::GetSaveAction (
     {
         action = AutoStateSave::Skip;
     }
-    else if (isCommandLineMediaMachine && hasAutoState)
+    else if (isCommandLineMediaMachine && hasAutoState && choice == SavedStateChoice::Keep)
+    {
+        action = AutoStateSave::Skip;
+    }
+    else if (isCommandLineMediaMachine && hasAutoState && choice == SavedStateChoice::Ask)
     {
         action = AutoStateSave::PromptFirst;
     }
@@ -202,6 +229,59 @@ std::wstring AutoStatePolicy::FormatResumeFailure (
     }
 
     return std::format (L"Could not resume the {} because its saved state is {}.", machineDisplayName, reason);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AutoStatePolicy::ChooseResumeCards
+//
+//  A state saved with other cards resumes on the cards it was saved with, and
+//  settings don't change. Empty saved cards are a state that couldn't be
+//  read, which then fails to resume as any other would.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ResumeCards AutoStatePolicy::ChooseResumeCards (
+    const std::string  & savedCards,
+    const std::string  & settingsCards,
+    bool                 canBuildSaved)
+{
+    ResumeCards  choice = ResumeCards::Settings;
+
+
+
+    if (!savedCards.empty() && savedCards != settingsCards)
+    {
+        choice = canBuildSaved ? ResumeCards::Saved : ResumeCards::Fresh;
+    }
+
+    return choice;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AutoStatePolicy::FormatFreshStart
+//
+//  The notice for a machine that started fresh because its automatic state's
+//  cards can't be built, with the reason from the config loader.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring AutoStatePolicy::FormatFreshStart (
+    const std::wstring  & machineDisplayName,
+    const std::string   & problem)
+{
+    return std::format (L"The saved history for the {} couldn't be loaded because the cards it was saved with can't be built. {}",
+                        machineDisplayName,
+                        TextEncoding::NarrowToWide (problem));
 }
 
 

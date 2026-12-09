@@ -3,7 +3,7 @@
 #include "Pch.h"
 
 #include "Devices/Disk/DiskImageStore.h"
-
+#include "Shell/FloppyMedium.h"
 #include "Devices/Disk/BayChange.h"
 
 
@@ -68,11 +68,12 @@ public:
     Disk2Controller *   FindSlot6Controller    ();
     bool                HasSlot6Controller     () { return FindSlot6Controller() != nullptr; }
 
-    HRESULT  MountDiskInSlot6       (int drive, const std::string & path);
+    //  The one floppy mount, for either medium. A 5.25-inch drive is slot 6's.
+    HRESULT  MountFloppy            (FloppyMedium medium, int slot, int drive, const std::string & path);
 
     //  Called after any attempted mount, whatever started it: the command
     //  line, the picker, a machine switch, session restore. Every mount funnels
-    //  through MountDiskInSlot6, so hooking it here is what makes "report a
+    //  through MountFloppy, so hooking it here is what makes "report a
     //  damaged image" cover all of them rather than the one path someone
     //  remembered. DiskManager owns no UI, so the shell supplies the reaction.
     //
@@ -85,8 +86,7 @@ public:
     //  time the shell has the outcome, the bytes and the loader that judged
     //  them are gone, so a reason not carried here is a reason nothing can
     //  reconstruct.
-    void     SetMountCompletedCallback (
-                 std::function<void (int, const std::string &, HRESULT, const MountDiagnosis &)> cb)
+    void     SetMountCompletedCallback (std::function<void (const FloppyMountReport &)> cb)
     {
         m_onMountCompleted = std::move (cb);
     }
@@ -167,7 +167,7 @@ public:
         m_onWriteProtectChanged = std::move (cb);
     }
 
-    std::function<void (int, const std::string &, HRESULT, const MountDiagnosis &)>  m_onMountCompleted;
+    std::function<void (const FloppyMountReport &)>  m_onMountCompleted;
     std::function<void (const std::wstring &)>                                        m_onWriteProtectChanged;
 
     // Probes whether the host file at `path` can be written back. Sets

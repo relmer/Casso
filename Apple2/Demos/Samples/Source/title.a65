@@ -1,0 +1,26 @@
+; ============================================================================
+;  title.a65 -- the title screen of the DOS 3.3 sample disk
+;
+;  CassoCli's direct-boot loader reads this page and the hi-res picture
+;  after it into $1F00-$3FFF and jumps here. The disk has no DOS. This
+;  code turns on hi-res page 1, where the picture is, turns off the drive
+;  motor and loops.
+; ============================================================================
+
+    .org $1F00
+
+STORE80OFF= $C000          ; 80STORE off (write-only)
+TXTOFF    = $C050
+MIXOFF    = $C052
+PG2OFF    = $C054
+HIRESON   = $C057
+MOTOROFF  = $C0E8          ; slot 6 Disk II motor off
+
+    sta STORE80OFF
+    lda TXTOFF
+    lda MIXOFF
+    lda PG2OFF
+    lda HIRESON
+    lda MOTOROFF
+forever:
+    jmp forever

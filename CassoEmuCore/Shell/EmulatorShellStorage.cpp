@@ -1194,6 +1194,14 @@ void EmulatorShell::ShowFloppyContextMenu (const DeskDrive & drive, int x, int y
         items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (DiskDriveCommands::GetCommand (Kind::Salvage,           menu))));
         items.push_back (DxuiPopupMenuItem::ForCommand (MakeRelabeled (commands.Find (DiskDriveCommands::GetCommand (Kind::Inspect,   menu)), L"Inspect &disk...")));
         items.push_back (DxuiPopupMenuItem::ForCommand (MakeRelabeled (commands.Find (DiskDriveCommands::GetCommand (Kind::Thumbnail, menu)), L"Save screenshot as the disk's thu&mbnail")));
+
+        auto  realSpeed = std::make_shared<DxuiCommand>();
+
+        realSpeed->label     = L"Load at &real speed";
+        realSpeed->dispatch  = [this, drive] () { m_disks->ToggleRealSpeed (FloppyMedium::FiveQuarterInch, 6, drive.drive); };
+        realSpeed->isChecked = [this, drive] () { return m_disks->IsRealSpeed (FloppyMedium::FiveQuarterInch, 6, drive.drive); };
+        realSpeed->isEnabled = [this, drive] () { return !m_disks->GetMountedImagePath (drive.drive).empty(); };
+        items.push_back (DxuiPopupMenuItem::ForCommand (realSpeed));
     }
     else
     {
@@ -1210,6 +1218,20 @@ void EmulatorShell::ShowFloppyContextMenu (const DeskDrive & drive, int x, int y
 
         items.push_back (DxuiPopupMenuItem::ForCommand (insert));
         items.push_back (DxuiPopupMenuItem::ForCommand (eject));
+
+        if (drive.model == DeskDriveModel::UniDisk35 || drive.model == DeskDriveModel::Apple35Drive ||
+            drive.model == DeskDriveModel::Apple35Plus)
+        {
+            auto  realSpeed = std::make_shared<DxuiCommand>();
+
+
+
+            realSpeed->label     = L"Load at &real speed";
+            realSpeed->dispatch  = [this, drive] () { m_disks->ToggleRealSpeed (FloppyMedium::ThreePointFiveInch, drive.slot, drive.drive); };
+            realSpeed->isChecked = [this, drive] () { return m_disks->IsRealSpeed (FloppyMedium::ThreePointFiveInch, drive.slot, drive.drive); };
+            realSpeed->isEnabled = [this, drive] () { return !m_scene->GetDriveImagePath (drive).empty(); };
+            items.push_back (DxuiPopupMenuItem::ForCommand (realSpeed));
+        }
     }
 
     if (DiskPortChainRule::IsOffered (m_machine.GetConfig()))

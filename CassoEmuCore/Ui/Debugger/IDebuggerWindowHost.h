@@ -7,6 +7,7 @@
 #include "Debugger/Reverse/HistoryThumbnails.h"
 #include "Debugger/Reverse/ReplayControl.h"
 #include "Debugger/Source/SourceService.h"
+#include "Debugger/TraceFinder.h"
 #include "Seams/IHostDialogs.h"
 #include "Ui/Debugger/DebuggerActions.h"
 #include "Ui/Debugger/DebuggerViewState.h"
@@ -62,6 +63,12 @@ public:
 
     //  Where the trace pane reads from: an entry, or the newest when empty.
     virtual void  SetDebuggerTraceTop     (std::optional<uint64_t> first) = 0;
+
+    //  A find in the trace pane over all of history, run in the background by
+    //  the machine's thread, and the one under way stopped. A host with no
+    //  machine runs none.
+    virtual void  StartDebuggerTraceFind  (const TraceFindRequest & request) { (void) request; }
+    virtual void  CancelDebuggerTraceFind () {}
 
     //  An event log pane's request for the machine. And every delta for the
     //  panes made since the last call. A host with no machine, as a test's

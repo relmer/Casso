@@ -64,6 +64,7 @@ void DebuggerViewCommands::AddRequests (DebuggerViewSnapshot & snapshot) const
 
     snapshot.suggestion       = m_suggestion;
     snapshot.suggestionSerial = m_suggestionSerial;
+    snapshot.findProgress     = m_findProgress;
 
     snapshot.canUndoBreakpoints  = m_breakpointHistory.CanUndo();
     snapshot.canRedoBreakpoints  = m_breakpointHistory.CanRedo();
@@ -106,7 +107,8 @@ Reply DebuggerViewCommands::ExecuteLine (DebugSession & session, const std::stri
 //  The echo takes the prompt of the mode the line was typed in, as batch
 //  writes it, not the mode a MODE line leaves in force. A line sent with its
 //  own mode runs in that mode alone and leaves the session's as it was.
-//  The files the reply writes out are links in the console.
+//  The files the reply writes out are links in the console. HISTORY FIND
+//  reports its progress to the window and can be canceled from it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -115,13 +117,16 @@ std::vector<std::string> DebuggerViewCommands::ExecuteConsoleLine (
     const std::string           & line,
     std::optional<CommandMode>    lineMode)
 {
-    CommandMode               mode  = lineMode.value_or (session.GetMode());
-    std::vector<std::string>  lines;
-    Reply                     reply;
+    CommandMode                 mode     = lineMode.value_or (session.GetMode());
+    TraceFindProgress         * previous = session.GetFindProgress();
+    std::vector<std::string>    lines;
+    Reply                       reply;
 
 
 
+    session.SetFindProgress (m_findProgress.get());
     reply = ExecuteWindowLine (session, line, mode);
+    session.SetFindProgress (previous);
 
     m_suggestion = reply.suggestion;
     ++m_suggestionSerial;

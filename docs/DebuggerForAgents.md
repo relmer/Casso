@@ -190,6 +190,13 @@ detail. The results of `wait`, `reset`, `type_text` and `press_keys` have a
 line when the machine is paused, since a paused machine doesn't read what is
 typed: call `resume`.
 
+When Casso starts with a disk on its command line, closing it can replace the
+machine state an earlier session saved, after a prompt, and `close` waits on
+that prompt. To debug or test something, pass `"saved_state": "keep"` to
+`launch`, which passes `--saved-state keep`. `replace` replaces the state with
+no prompt, and `ask`, the default, prompts. A `saved_state` passed to `close`
+applies to that close only.
+
 `type_text` returns once the guest has read all of the text, or fails after
 `timeout_seconds` (30 by default) with the characters left to type. Pass
 `"wait": false` to return at once.

@@ -8,6 +8,7 @@
 #include "Devices/BlockDevice/ProFileCard.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/MountDiagnosis.h"
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
 #include "Devices/Floppy35/Apple2cSmartPort.h"
 #include "Devices/Floppy35/Apple35ControllerCard.h"
@@ -207,17 +208,31 @@ Sony35Drive * MachineStorage::FindFloppy35 (int slot, int drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MachineStorage::InsertFloppy35
+//  MachineStorage::InsertFloppy
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT MachineStorage::InsertFloppy35 (int slot, int drive, const std::string & path, std::wstring & outError)
+HRESULT MachineStorage::InsertFloppy (
+    FloppyMedium         medium,
+    int                  slot,
+    int                  drive,
+    const std::string  & path,
+    MountDiagnosis     & outDiagnosis,
+    std::wstring       & outError)
 {
     HRESULT        hr     = S_OK;
-    Sony35Drive  * target = FindFloppy35 (slot, drive);
+    Sony35Drive  * target = nullptr;
 
 
 
+    if (medium == FloppyMedium::FiveQuarterInch)
+    {
+        hr = m_diskStore.Mount (slot, drive, path, outDiagnosis);
+        CHR (hr);
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    target = FindFloppy35 (slot, drive);
     CBREx (target != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
 
     hr = target->Insert (GetBlockMediaFileIo(), path, ProbeBlockMedia (path), outError);
@@ -225,6 +240,35 @@ HRESULT MachineStorage::InsertFloppy35 (int slot, int drive, const std::string &
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::InsertStartupFloppies
+//
+//  After every drive is registered, so each address resolves.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::InsertStartupFloppies()
+{
+    for (const StartupFloppy & floppy : m_parts.refs.startupFloppies)
+    {
+        MountDiagnosis  diagnosis;
+        std::wstring    error;
+        HRESULT         hr = InsertFloppy (FloppyMedium::ThreePointFiveInch, floppy.slot, floppy.drive, floppy.path, diagnosis, error);
+
+
+
+        if (FAILED (hr))
+        {
+            m_blockMediaProblems.push_back (std::format (L"{}: {}", floppy.where, error));
+        }
+    }
 }
 
 

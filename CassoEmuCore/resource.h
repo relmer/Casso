@@ -22,6 +22,9 @@
 #define IDM_EDIT_COPY_SCREENSHOT    40006
 #define IDM_EDIT_PASTE              40007
 
+//  Cold-starts the software without a power cycle: memory, the cards and the
+//  inserted disks stay. MachineHost::Reboot contains the steps for each model.
+#define IDM_MACHINE_REBOOT          40009
 #define IDM_MACHINE_RESET           40010
 #define IDM_MACHINE_POWERCYCLE      40011
 #define IDM_MACHINE_PAUSE           40012
@@ -254,6 +257,10 @@
 #define IDM_DISK_THUMBNAIL4         40611
 #define IDM_DISK_WRITEPROTECT3      40612
 #define IDM_DISK_WRITEPROTECT4      40613
+
+// Set a floppy drive's real speed mark on the CPU thread. Not a menu row.
+// The payload is "medium slot drive 0|1".
+#define IDM_FLOPPY_REALSPEED        40614
 
 #define IDM_HELP_KEYMAP             40040
 #define IDM_HELP_CHECK_UPDATES      40041

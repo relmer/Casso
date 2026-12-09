@@ -29,6 +29,7 @@ namespace TraceHistoryTests
     {
     public:
         static constexpr uint64_t  kRunCycles = 3'000'000;
+        static constexpr size_t    kRing      = 100'000;
 
         TestMachine        machine    { "Apple2eEnhanced" };
         ReverseController  controller { machine };
@@ -49,6 +50,7 @@ namespace TraceHistoryTests
             logs.Start (&controller);
             logs.GetTraceHistory().SetIsStopped ([] { return true; });
 
+            trace.SetWindowLength (kRing);
             trace.On();
             machine.GetRunner().RunCycles (kRunCycles);
 
@@ -111,7 +113,7 @@ namespace TraceHistoryTests
 
 
 
-            Assert::AreEqual ((uint64_t) TraceController::kCapacity, (uint64_t) size, L"the run filled the ring");
+            Assert::AreEqual ((uint64_t) TraceRig::kRing, (uint64_t) size, L"the run filled the ring");
             Assert::IsTrue   (rig.logs.GetTraceHistory().TryGetEntries (position - size, position, rebuilt), L"history rebuilds the ring's span");
             Assert::AreEqual (size, rebuilt.size());
 
@@ -147,7 +149,7 @@ namespace TraceHistoryTests
             rig.trace.SetHistory (&rig.logs.GetTraceHistory());
 
             Assert::AreEqual ((uint64_t) (rig.machine.GetRunner().GetPosition() - oldest), (uint64_t) rig.trace.GetSize(), L"every instruction since history began");
-            Assert::IsTrue   (rig.trace.GetSize() > TraceController::kCapacity, L"more than the ring's capacity");
+            Assert::IsTrue   (rig.trace.GetSize() > TraceRig::kRing, L"more than the ring's capacity");
 
             rig.trace.GetWindow (0, 3, window);
 
@@ -164,9 +166,8 @@ namespace TraceHistoryTests
         //
         //  ARequestOverMoreStretchesThanTheCacheIsRebuiltWhole
         //
-        //  All of history at once, as in TRACE SAVE, covers more stretches
-        //  than TraceHistory::kRebuiltStretches; every one is rebuilt and
-        //  returned.
+        //  All of history at once, as in TRACE SAVE, covers more entries than
+        //  the window length; every one is rebuilt and returned.
         //
         ////////////////////////////////////////////////////////////////////////////////
 
@@ -180,7 +181,8 @@ namespace TraceHistoryTests
 
 
 
-            Assert::IsTrue (rig.controller.GetKeyframes().GetArena().GetCount() > TraceHistory::kRebuiltStretches, L"more stretches than the cache");
+            rig.logs.GetTraceHistory().SetWindowLength (TraceRig::kRing);
+            Assert::IsTrue (position - oldest > TraceRig::kRing, L"more entries than the window");
 
             Assert::IsTrue   (rig.logs.GetTraceHistory().TryGetEntries (oldest, position, rebuilt), L"all of history is rebuilt");
             Assert::AreEqual (position - oldest, (uint64_t) rebuilt.size());
@@ -300,6 +302,327 @@ namespace TraceHistoryTests
 
             Assert::IsTrue (rig.GetCpu()->GetTrace().TryGetEntry (rig.GetCpu()->GetTrace().GetSize() - 1, ringLast));
             Assert::IsTrue (window[2].cycles > ringLast.cycles, L"newer than the ring's last");
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
+        //  AParallelRebuildMatchesOneWorker
+        //
+        //  All of history split among four workers, each on a separate scratch
+        //  machine, rebuilds the same instructions as one worker.
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (AParallelRebuildMatchesOneWorker)
+        {
+            static constexpr size_t          kWorkers = 4;
+            TraceRig                         rig;
+            TraceHistory                   & history  = rig.logs.GetTraceHistory();
+            std::vector<TraceHistoryEntry>   parallel;
+            std::vector<TraceHistoryEntry>   single;
+            uint64_t                         oldest   = rig.controller.GetKeyframes().GetArena().GetInfo (0).position;
+            uint64_t                         position = rig.machine.GetRunner().GetPosition();
+            size_t                           i        = 0;
+
+
+
+            history.SetWorkerCount (kWorkers);
+            Assert::IsTrue   (history.TryGetEntries (oldest, position, parallel), L"rebuilt on four workers");
+            Assert::AreEqual (kWorkers, history.GetWorkersUsed(), L"four scratch machines");
+
+            history.OnHistoryChanged();
+            history.SetWorkerCount (1);
+            Assert::IsTrue   (history.TryGetEntries (oldest, position, single), L"rebuilt on one worker");
+            Assert::AreEqual (single.size(), parallel.size());
+
+            for (i = 0; i < single.size(); i++)
+            {
+                Assert::IsTrue (single[i].isAvailable && parallel[i].isAvailable, std::format (L"entry {} available", i).c_str());
+                Assert::IsTrue (TraceRig::IsSame (single[i].entry, parallel[i].entry), std::format (L"entry {} matches", i).c_str());
+            }
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
+        //  ASearchFindsTheFirstMatchInCycleOrder
+        //
+        //  A search over all of history, on four workers, for any instruction
+        //  at a PC from an old instruction's cycle on, finds the old one, the
+        //  first match in cycle order, and reports where it is in the trace.
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (ASearchFindsTheFirstMatchInCycleOrder)
+        {
+            static constexpr size_t     kTarget  = 5000;
+            TraceRig                    rig;
+            TraceHistory              & history  = rig.logs.GetTraceHistory();
+            std::vector<TraceRecord>    window;
+            size_t                      index    = 0;
+            size_t                      calls    = 0;
+            TraceSearchOutcome          outcome  = TraceSearchOutcome::Failed;
+
+
+
+            rig.trace.SetHistory (&history);
+            history.SetWorkerCount (4);
+
+            rig.trace.GetWindow (kTarget, 1, window, true);
+            Assert::AreEqual ((size_t) 1, window.size());
+
+            outcome = rig.trace.Search (0,
+                                        [&window] (const CpuTrace::Entry & entry) { return entry.pc == window[0].pc && entry.cycles >= window[0].cycles; },
+                                        [&calls]  (uint64_t, uint64_t)          { calls++; return true; },
+                                        index);
+
+            Assert::IsTrue   (outcome == TraceSearchOutcome::Found);
+            Assert::AreEqual (kTarget, index, L"the old instruction, not a later one at the same PC");
+            Assert::IsTrue   (calls > 0, L"progress reported");
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
+        //  ASearchReportsProgressAndCanBeCanceled
+        //
+        //  A search that finds nothing reports every instruction searched by
+        //  its end; one canceled from its first report stops there.
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (ASearchReportsProgressAndCanBeCanceled)
+        {
+            TraceRig              rig;
+            TraceHistory        & history  = rig.logs.GetTraceHistory();
+            uint64_t              oldest   = rig.controller.GetKeyframes().GetArena().GetInfo (0).position;
+            uint64_t              position = 0;
+            uint64_t              searched = 0;
+            uint64_t              total    = 0;
+            size_t                calls    = 0;
+            TraceSearchOutcome    outcome  = TraceSearchOutcome::Failed;
+
+
+
+            history.SetWorkerCount (2);
+
+            outcome = history.Search (oldest,
+                                      [] (const CpuTrace::Entry &)  { return false; },
+                                      [&] (uint64_t done, uint64_t all) { searched = done; total = all; return true; },
+                                      position);
+
+            Assert::IsTrue   (outcome == TraceSearchOutcome::NotFound);
+            Assert::IsTrue   (total > 0);
+            Assert::AreEqual (total, searched, L"every instruction searched");
+
+            outcome = history.Search (oldest,
+                                      [] (const CpuTrace::Entry &)  { return false; },
+                                      [&] (uint64_t, uint64_t)      { calls++; return false; },
+                                      position);
+
+            Assert::IsTrue   (outcome == TraceSearchOutcome::Canceled);
+            Assert::AreEqual ((size_t) 1, calls, L"stopped at the first report");
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
+        //  WaitForSearch
+        //
+        //  Polls a background search until it ends, or for a minute at most.
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        static TraceSearchStatus  WaitForSearch (TraceController & trace, size_t & outIndex)
+        {
+            constexpr auto     kLimit   = std::chrono::minutes (1);
+            auto               deadline = std::chrono::steady_clock::now() + kLimit;
+            TraceSearchStatus  status;
+
+
+
+            do
+            {
+                std::this_thread::sleep_for (std::chrono::milliseconds (1));
+                trace.PollSearch (status, outIndex);
+            } while (status.outcome == TraceSearchOutcome::Running && std::chrono::steady_clock::now() < deadline);
+
+            return status;
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
+        //  ABackgroundSearchFindsTheNearestMatchEachWay
+        //
+        //  On four workers, a search from the start toward newer instructions
+        //  finds the old instruction at a PC, not a later one; a search back
+        //  from far past it finds the newest one at or before its cycle.
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (ABackgroundSearchFindsTheNearestMatchEachWay)
+        {
+            static constexpr size_t     kTarget  = 5000;
+            TraceRig                    rig;
+            TraceHistory              & history  = rig.logs.GetTraceHistory();
+            std::vector<TraceRecord>    window;
+            TraceSearchStatus           status;
+            size_t                      index    = 0;
+            Word                        pc       = 0;
+            uint64_t                    cycle    = 0;
+
+
+
+            rig.trace.SetHistory (&history);
+            history.SetWorkerCount (4);
+
+            rig.trace.GetWindow (kTarget, 1, window, true);
+            Assert::AreEqual ((size_t) 1, window.size());
+
+            pc    = window[0].pc;
+            cycle = window[0].cycles;
+
+            rig.trace.StartSearch (0, true, [pc, cycle] (const CpuTrace::Entry & entry) { return entry.pc == pc && entry.cycles >= cycle; });
+            status = WaitForSearch (rig.trace, index);
+
+            Assert::IsTrue   (status.outcome == TraceSearchOutcome::Found, L"found going forward");
+            Assert::AreEqual (kTarget, index);
+            Assert::AreEqual (cycle, status.cycle);
+
+            rig.trace.StartSearch (rig.trace.GetSize() - 1, false, [pc, cycle] (const CpuTrace::Entry & entry) { return entry.pc == pc && entry.cycles <= cycle; });
+            status = WaitForSearch (rig.trace, index);
+
+            Assert::IsTrue   (status.outcome == TraceSearchOutcome::Found, L"found going back");
+            Assert::AreEqual (kTarget, index, L"the newest match before the start, not an older one");
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
+        //  ABackgroundSearchReachesTheStartOfHistoryOrIsCanceled
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (ABackgroundSearchReachesTheStartOfHistoryOrIsCanceled)
+        {
+            TraceRig              rig;
+            TraceHistory        & history = rig.logs.GetTraceHistory();
+            TraceSearchStatus     status;
+            size_t                index   = 0;
+
+
+
+            rig.trace.SetHistory (&history);
+            history.SetWorkerCount (2);
+
+            rig.trace.StartSearch (rig.trace.GetSize(), false, [] (const CpuTrace::Entry &) { return false; });
+            status = WaitForSearch (rig.trace, index);
+
+            Assert::IsTrue   (status.outcome == TraceSearchOutcome::NotFound, L"back to the start with no match");
+            Assert::AreEqual ((uint64_t) rig.trace.GetSize(), status.total, L"all of the trace");
+            Assert::AreEqual (status.total, status.searched);
+
+            rig.trace.StartSearch (0, true, [] (const CpuTrace::Entry &) { return false; });
+            rig.trace.CancelSearch();
+            rig.trace.PollSearch (status, index);
+
+            Assert::IsTrue   (status.outcome != TraceSearchOutcome::Running, L"canceled");
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
+        //  ARebuildLeavesTheRunningMachineAlone
+        //
+        //  Every rebuild replays on scratch machines, each with a separate
+        //  runner, so the machine being debugged is where it was: the same
+        //  position, cycle and registers.
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (ARebuildLeavesTheRunningMachineAlone)
+        {
+            TraceRig                         rig;
+            TraceHistory                   & history   = rig.logs.GetTraceHistory();
+            std::vector<TraceHistoryEntry>   entries;
+            uint64_t                         oldest    = rig.controller.GetKeyframes().GetArena().GetInfo (0).position;
+            uint64_t                         position  = rig.machine.GetRunner().GetPosition();
+            uint64_t                         cycles    = rig.machine.GetCpu()->GetHistoryCycles();
+            Cpu6502Registers                 registers = rig.GetCpu()->GetRegisters();
+            Cpu6502Registers                 after     = {};
+
+
+
+            history.SetWorkerCount (4);
+            Assert::IsTrue (history.TryGetEntries (oldest, position, entries));
+
+            after = rig.GetCpu()->GetRegisters();
+
+            Assert::AreEqual (position, rig.machine.GetRunner().GetPosition(),     L"the same position");
+            Assert::AreEqual (cycles,   rig.machine.GetCpu()->GetHistoryCycles(),  L"the same cycle");
+            Assert::IsTrue   (registers.pc == after.pc && registers.a == after.a && registers.x == after.x &&
+                              registers.y == after.y && registers.sp == after.sp && registers.p == after.p, L"the same registers");
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
+        //  TheCacheKeepsTheWindowLength
+        //
+        //  With a window of one entry, a second request evicts the first's
+        //  stretch, so a request for it again while the machine runs queues a
+        //  rebuild and returns nothing, while the second's is cached.
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (TheCacheKeepsTheWindowLength)
+        {
+            static constexpr uint64_t        kRows    = 10;
+            TraceRig                         rig;
+            TraceHistory                   & history  = rig.logs.GetTraceHistory();
+            std::vector<TraceHistoryEntry>   entries;
+            const KeyframeArena            & arena    = rig.controller.GetKeyframes().GetArena();
+            uint64_t                         oldest   = arena.GetInfo (0).position;
+            uint64_t                         newest   = arena.GetInfo (arena.GetCount() - 1).position;
+
+
+
+            history.SetWindowLength (1);
+
+            Assert::IsTrue (history.TryGetEntries (oldest, oldest + kRows, entries));
+            Assert::IsTrue (history.TryGetEntries (newest - kRows, newest, entries));
+            Assert::IsTrue (history.GetCachedCount() < newest - oldest, L"not all of history");
+
+            history.SetIsStopped ([] { return false; });
+
+            Assert::IsTrue  (history.TryGetEntries (newest - kRows, newest, entries),     L"the newer stretch is cached");
+            Assert::IsFalse (history.TryGetEntries (oldest, oldest + kRows, entries),     L"the oldest went from the cache");
         }
     };
 }

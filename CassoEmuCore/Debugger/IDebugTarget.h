@@ -4,6 +4,7 @@
 #include "Debugger/DebugMemoryImage.h"
 #include "Debugger/DiagnosticsSnapshot.h"
 #include "Debugger/HeatTypes.h"
+#include "Debugger/ITraceHistory.h"
 #include "Debugger/Reply.h"
 
 class AccessHeatMap;
@@ -261,10 +262,29 @@ public:
     virtual size_t              GetTraceSize      () const = 0;
     virtual void                GetTraceWindow    (size_t first, size_t count, std::vector<TraceRecord> & entries) const = 0;
 
+    //  As GetTraceWindow, with every entry rebuilt from history before it
+    //  returns, so none is a placeholder for one being rebuilt.
+    virtual void                GetTraceWindowNow (size_t first, size_t count, std::vector<TraceRecord> & entries) const { GetTraceWindow (first, count, entries); }
+
+    //  The most entries in memory for the trace, live and rebuilt; HISTORY SAVE
+    //  with no span writes the newest this many.
+    virtual size_t              GetTraceWindowLength () const { return GetTraceSize(); }
+
     //  The index of the trace's first entry at or after cycle, when the
     //  target can find it faster than a search through its entries; false
     //  otherwise.
     virtual bool                TryFindTraceCycle (uint64_t cycle, size_t & outIndex) const { (void) cycle; (void) outIndex; return false; }
+
+    //  A search in the background of the trace's entries from first on, or
+    //  with isForward false of those before it, nearest first; matches gets
+    //  each entry's raw fields, on other threads, a copy on each. Poll
+    //  returns where it is and the match's place once found. A target with
+    //  no trace to search fails it.
+    using TraceMatchFn = std::function<bool (const TraceRecord &)>;
+
+    virtual void                StartTraceSearch  (size_t first, bool isForward, const TraceMatchFn & matches) { (void) first; (void) isForward; (void) matches; }
+    virtual void                PollTraceSearch   (TraceSearchStatus & outStatus, size_t & outIndex) { outStatus = { TraceSearchOutcome::Failed }; outIndex = 0; }
+    virtual void                CancelTraceSearch () {}
 
     // The access heat map. On, every bus access and opcode fetch is counted;
     // off frees it, and the machine does no work for it. Fold brings the heat

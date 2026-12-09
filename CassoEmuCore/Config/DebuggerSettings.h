@@ -34,6 +34,13 @@ struct DebuggerSettings
     int          reverseBudgetMb          = 64;
     int          reverseIntervalFrames    = 10;
 
+    // THE INSTRUCTION TRACE'S WINDOW: the most entries in memory, live and
+    // rebuilt from history. The rest of history is rebuilt on request.
+    static constexpr int  kMinTraceWindowEntries = 1000;
+    static constexpr int  kMaxTraceWindowEntries = 100'000'000;
+
+    int          traceWindowEntries       = 1'000'000;
+
     // The debugger window's keyboard scheme, by name: "VisualStudio",
     // "AppleWin" or "GSSquared". Stored as the name so a reordering of the
     // schemes never repoints a saved choice; the window reads an unknown name

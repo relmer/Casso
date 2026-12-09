@@ -693,6 +693,28 @@ public:
 
 
 
+    TEST_METHOD (Deploy_Now_StopEndsTheWaitForWindows)
+    {
+        Rig  rig;
+
+
+
+        rig.deployer.waitsForStop = true;
+
+        AssertSucceeded (rig.service->StartDeploy (L"C:\\x.msixbundle"));
+
+        while (!rig.deployer.isWaiting)
+        {
+            Sleep (1);
+        }
+
+        rig.service->Stop();
+
+        Assert::AreEqual ((size_t) 0, rig.poster.results.size(), L"shutdown posts nothing");
+    }
+
+
+
     //  after a zip update
 
     TEST_METHOD (Cleanup_WaitsForTheOldProcessThenRemovesOldFiles)

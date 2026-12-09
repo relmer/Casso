@@ -74,6 +74,9 @@ public:
     bool                     traceOn          = false;
     std::vector<TraceRecord> trace;
     int                      traceClears      = 0;
+    size_t                   traceWindow      = SIZE_MAX;
+    size_t                   syntheticTrace   = 0;      // when set, the trace has this many entries, entry i at cycle i, in place of trace
+    mutable int              traceNowReads    = 0;      // GetTraceWindowNow's calls
 
     std::vector<const IDiagnosticsProvider *>  diagnosticsProviders;
 
@@ -203,17 +206,87 @@ public:
     void              SetTraceOn        (bool on) override   { traceOn = on; }
     bool              IsTraceOn         () const override    { return traceOn; }
     void              ClearTrace        () override          { traceOn = false; trace.clear(); ++traceClears; }
-    size_t            GetTraceSize      () const override    { return trace.size(); }
+    size_t            GetTraceSize      () const override    { return (syntheticTrace != 0) ? syntheticTrace : trace.size(); }
+
+    size_t            GetTraceWindowLength () const override { return std::min (traceWindow, trace.size()); }
+
+    void GetTraceWindowNow (size_t first, size_t count, std::vector<TraceRecord> & entries) const override
+    {
+        traceNowReads++;
+        GetTraceWindow (first, count, entries);
+    }
 
     void GetTraceWindow (size_t first, size_t count, std::vector<TraceRecord> & entries) const override
     {
         entries.clear();
+
+        for (size_t index = first; index < syntheticTrace && index - first < count; index++)
+        {
+            entries.emplace_back();
+            entries.back().cycles = index;
+        }
 
         for (size_t index = first; index < trace.size() && index - first < count; index++)
         {
             entries.push_back (trace[index]);
         }
     }
+
+    //  A trace search over trace, done at once unless traceSearchHeld keeps
+    //  it running.
+    TraceSearchStatus  traceSearch;
+    size_t             traceSearchIndex   = 0;
+    bool               traceSearchHeld    = false;
+    int                traceSearchCancels = 0;
+
+    //  Called on each poll, as a window's Escape would arrive mid-search.
+    std::function<void()>  onTraceSearchPoll;
+
+    void StartTraceSearch (size_t first, bool isForward, const TraceMatchFn & matches) override
+    {
+        TraceMatchFn  copy = matches;   // as a search thread has
+        size_t        step = 0;
+        size_t        size = trace.size();
+
+        traceSearch          = TraceSearchStatus();
+        traceSearch.outcome  = TraceSearchOutcome::NotFound;
+        traceSearch.total    = isForward ? size - std::min (first, size) : std::min (first, size);
+
+        for (step = 0; step < traceSearch.total; step++)
+        {
+            size_t  index = isForward ? first + step : first - 1 - step;
+
+            if (copy (trace[index]))
+            {
+                traceSearch.outcome = TraceSearchOutcome::Found;
+                traceSearch.cycle   = trace[index].cycles;
+                traceSearchIndex    = index;
+                break;
+            }
+        }
+
+        traceSearch.searched = step;
+
+        if (traceSearchHeld)
+        {
+            traceSearch.outcome  = TraceSearchOutcome::Running;
+            traceSearch.searched = traceSearch.total / 2;
+            traceSearch.reached  = trace.empty() ? 0 : trace[size / 2].cycles;
+        }
+    }
+
+    void PollTraceSearch (TraceSearchStatus & outStatus, size_t & outIndex) override
+    {
+        if (onTraceSearchPoll)
+        {
+            onTraceSearchPoll();
+        }
+
+        outStatus = traceSearch;
+        outIndex  = traceSearchIndex;
+    }
+
+    void CancelTraceSearch () override                                             { ++traceSearchCancels; traceSearch.outcome = TraceSearchOutcome::Canceled; }
 
     std::vector<const IDiagnosticsProvider *>  GetDiagnosticsProviders () const override { return diagnosticsProviders; }
 

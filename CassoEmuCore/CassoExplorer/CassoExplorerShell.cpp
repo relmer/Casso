@@ -1055,6 +1055,10 @@ Error:
 
 void CassoExplorerShell::ConfigureBrowser (CassoExplorerBrowser & browser)
 {
+    const std::optional<std::filesystem::path> &  demos = AssetBootstrap::GetDemosDirectory();
+
+
+
     browser.GetTreeModel().SetKnownFolders (m_knownFolders);
     browser.GetTreeModel().SetDrives (HostFolderNames::GetDriveRoots());
     browser.GetHostFolders().SetLocalizedNameLookup (&HostFolderNames::GetLocalizedFolderName);
@@ -1067,6 +1071,12 @@ void CassoExplorerShell::ConfigureBrowser (CassoExplorerBrowser & browser)
     browser.GetTreeModel().SetStockDisksShown (true);
     browser.SetDemoDisks (StartupDiskPicker::GetEveryDemoDisk (browser.GetFileIo()));
     browser.GetTreeModel().SetDemoDisksShown (true);
+
+    if (demos.has_value())
+    {
+        browser.GetTreeModel().SetSampleDisksFolder ((*demos / L"Samples").wstring());
+    }
+
     browser.GetTreeModel().SetDirectoryProbe (&HostFolderNames::IsReadableDirectory);
     browser.GetTreeModel().SetMediaProbe (&HostFolderNames::IsMediaPresent);
 }

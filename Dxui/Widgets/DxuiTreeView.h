@@ -101,6 +101,9 @@ public:
     void  SetOnSelect       (SelectFn fn)        { m_onSelect       = std::move (fn); }
     void  SetOnExpand       (ExpandFn fn)        { m_onExpand       = std::move (fn); }
 
+    //  A Ctrl+click on a row's label calls this instead of selecting the row.
+    void  SetOnCtrlClick    (SelectFn fn)        { m_onCtrlClick    = std::move (fn); }
+
     //  A row wider than the tree scrolls it sideways; without the bar, the
     //  row is cut off at the tree's edge instead.
     void  SetHorizontalScrollEnabled (bool enabled) { m_hScrollEnabled = enabled; }
@@ -235,7 +238,7 @@ public:
     //  the origin; and the fill behind them, opaque.
     void      PaintLabel   (int flatRow, IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) const;
     uint32_t  GetLabelFill (int flatRow, const IDxuiTheme & theme) const;    bool  OnLButtonDown   (int x, int y);
-    bool      OnLButtonUp  (int x, int y);
+    bool      OnLButtonUp  (int x, int y, bool ctrl = false);
     bool      OnKey        (WPARAM vk);
 
     //  Scrolling. The tree scrolls by whole rows, so the first row drawn is
@@ -356,6 +359,7 @@ private:
     ChildProviderFn            m_childProvider;
     SelectFn                   m_onSelect;
     ExpandFn                   m_onExpand;
+    SelectFn                   m_onCtrlClick;
     std::wstring               m_openWhenFilled;   // asked open before its children were read
     int                        m_rowHeightPx    = 22;
     int                        m_indentDip      = kIndentDip;
@@ -369,6 +373,7 @@ private:
     int                        m_hoverRow       = -1;
     int                        m_dropRow        = -1;
     int                        m_pressedRow     = -1;
+    int                        m_preClickRow    = -1;
     int                        m_lastClickRow   = -1;
     ULONGLONG                  m_lastClickMs    = 0;
     bool                       m_enabled        = true;

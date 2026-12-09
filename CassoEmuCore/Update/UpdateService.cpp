@@ -1065,7 +1065,7 @@ void UpdateService::RunApply (ApplyJob job)
         // Casso has exited; nothing here needs the UI thread's flush first.
         if (job.timing == DeployTiming::WhenClosed)
         {
-            hr = m_deps.deployer->DeployBundle (result->bundlePath, DeployTiming::WhenClosed, L"");
+            hr = m_deps.deployer->DeployBundle (result->bundlePath, DeployTiming::WhenClosed, L"", m_stopping);
             CHRF (hr, result->failure = UpdateFailure::InstallFailed);
 
             result->kind      = UpdateResultKind::Applied;
@@ -1108,7 +1108,7 @@ void UpdateService::RunDeploy (std::wstring bundlePath)
     isOtherOpen = m_deps.host->IsOtherInstanceRunning();
     CBRF (!isOtherOpen, result->failure = UpdateFailure::OtherInstanceRunning);
 
-    hr = m_deps.deployer->DeployBundle (bundlePath, DeployTiming::Now, MakeRestartArgs (m_relaunchArgs));
+    hr = m_deps.deployer->DeployBundle (bundlePath, DeployTiming::Now, MakeRestartArgs (m_relaunchArgs), m_stopping);
     CHRF (hr, result->failure = UpdateFailure::InstallFailed);
 
 Error:

@@ -34,6 +34,7 @@ class IInstructionObserver;
 class IIoEventSource;
 class IMachineControl;
 class ITapeControl;
+class TraceFindProgress;
 struct DebugSessionView;
 enum class HostAccess;
 
@@ -290,6 +291,11 @@ public:
     StopReason          GetLastStopReason     () const { return m_lastStopReason; }
     std::optional<int>  GetLastStopBreakpoint () const { return m_lastStopBreakpoint; }
 
+    //  The cycle on history's clock the run up to now began at: the stop
+    //  before this one while paused, the last stop while running, and 0
+    //  before any.
+    uint64_t            GetLastRunStart       () const { return (m_state == RunState::Paused) ? m_previousStopCycle : m_lastStopCycle; }
+
     //  A line about how the last run was made, such as a step out with no
     //  call on record to return from, empty when there is nothing to report.
     //  The next run clears it.
@@ -306,6 +312,13 @@ public:
 
     void                       SetScriptLineRunner (ScriptLineRunner runner)       { m_scriptLineRunner = std::move (runner); }
     const ScriptLineRunner   & GetScriptLineRunner () const                        { return m_scriptLineRunner; }
+
+    // HISTORY FIND reports how far it is and checks for a cancel through the
+    // progress when one is set, as the window's console sets it, and runs with
+    // no time limit unless LIMIT is given. Without one, as for MCP, it stops at
+    // its time limit.
+    void                       SetFindProgress     (TraceFindProgress * progress)      { m_findProgress = progress; }
+    TraceFindProgress        * GetFindProgress     () const                            { return m_findProgress; }
 
     // The rest of a script whose line started a run that goes on after the
     // line returns, as G does in the window: the host runs it once the
@@ -415,6 +428,7 @@ private:
     void     ExecuteStepFilter       (const DebugCommand & command, Reply & reply);
     void     ExecuteBasicStep        (const DebugCommand & command, Reply & reply);
     void     UpdateHookInstalled     ();
+    void     NoteStopCycle           ();
     void     RefreshHookFilter       ();
     bool     IsProfiling             () const;
     void     PauseForNextStep        () override;
@@ -467,8 +481,10 @@ private:
     DebugHookFilter                       m_hookFilter;
 
     //  Why the machine last stopped.
-    StopReason                            m_lastStopReason = StopReason::Pause;
+    StopReason                            m_lastStopReason    = StopReason::Pause;
     std::optional<int>                    m_lastStopBreakpoint;
+    uint64_t                              m_lastStopCycle     = 0;
+    uint64_t                              m_previousStopCycle = 0;
 
     DebugLineInterpreter          m_interpreter        { *this };
     ScriptLineRunner              m_scriptLineRunner;
@@ -479,6 +495,8 @@ private:
     StateFileRequester            m_stateFileRequester;
     ProjectRequester              m_projectRequester;
     HistoryGuard                  m_historyGuard;
+
+    TraceFindProgress   * m_findProgress = nullptr;
 
     //  A counted step over, step out or source step runs as that many single
     //  steps: the one to start after each step completes, how many are left,

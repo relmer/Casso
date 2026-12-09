@@ -1557,7 +1557,10 @@ public:
 
 
 
+        rig.Seed ("CassoExplorer/dos33.dsk", L"C:\\Disks\\a.dsk");
         rig.Open();
+        Assert::IsTrue (rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks"));
+        rig.parts->listPane.FillList();
 
         list = rig.parts->listPane.GetListView()->GetBounds();
         tree = rig.parts->treePane.GetBounds();

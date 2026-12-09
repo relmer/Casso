@@ -671,7 +671,7 @@ int DxuiListColumns::GetColumnContentWidthPx (IDxuiTextRenderer & text, size_t c
 
     padPx = GetCellPadLeftPx (c) + GetCellPadRightPx();
 
-    wasGdi = text.SetGdiClassicText (true);
+    wasGdi = text.SetGdiClassicText (m_list.m_gdiTextMetrics);
 
     if (m_list.m_showHeader && !m_list.m_columns[c].title.empty())
     {
@@ -977,7 +977,7 @@ void DxuiListColumns::ApplyPendingFit (IDxuiTextRenderer & text)
     m_pendingVisibleGrows.clear();
     m_pendingGrows.clear();
 
-    wasGdi = text.SetGdiClassicText (true);
+    wasGdi = text.SetGdiClassicText (m_list.m_gdiTextMetrics);
 
     for (const auto & [idx, visibleRows, growOnly, report] : pending)
     {

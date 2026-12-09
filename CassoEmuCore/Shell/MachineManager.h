@@ -6,6 +6,7 @@
 class EmulatorShell;
 class JsonValue;
 struct MachineConfig;
+struct MachineCardChange;
 
 
 
@@ -40,7 +41,7 @@ public:
     void     ShowMachinePicker    ();
 
     //  With cards from MachineCards::Write, the machine is built with them in
-    //  place of its own, and they are saved as its cards in settings.
+    //  place of the ones in settings, and settings don't change.
     HRESULT  SwitchMachine        (const std::wstring & machineName, const std::string & cards = std::string());
 
     //  The machine's cards in settings, and whether it can be built with
@@ -49,11 +50,17 @@ public:
     HRESULT  CheckCards           (const std::wstring & machineName, const std::string & cards, std::string & outCurrentCards, std::string & outError);
 
     //  UI thread, before a switch to another machine: CardReconciler's dialog
-    //  for its cards and for the automatic state the switch resumes.
+    //  for its cards.
     HRESULT  ReconcileCards       (const std::wstring & machineName);
+
+    //  Each slot or port whose running card differs from the one in
+    //  settings, as MachineCards::Compare lists them with the running cards
+    //  as saved.
+    HRESULT  GetRunningCardChanges (std::vector<MachineCardChange> & outChanges);
 
     void     SoftReset            ();
     void     PowerCycle           ();
+    void     Reboot               ();
 
 private:
     static WORD                   ResolveMachineSpeedCommand (const JsonValue & mergedJson);

@@ -33,6 +33,7 @@ public:
     virtual void                           SaveSession     ()                                  = 0;
     virtual void                           ArmTick         ()                                  = 0;
     virtual void                           CloseWindow     ()                                  = 0;
+    virtual bool                           IsInFront       () const                            = 0;
     //  A control of the window. ExplorerInput offers it the mouse where it
     //  is, as a panel offers its children theirs, so a control made here
     //  takes clicks with nothing more written.

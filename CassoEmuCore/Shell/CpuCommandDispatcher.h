@@ -6,6 +6,7 @@
 #include "Debugger/Events/DebugLogDelta.h"
 #include "Debugger/HeatAccessJump.h"
 #include "Debugger/Reverse/ReverseCommand.h"
+#include "Debugger/TraceFinder.h"
 #include "Shell/CpuCommandTargets.h"
 
 struct EmulatorCommand;
@@ -66,6 +67,10 @@ public:
 
     //  Where the trace pane reads from: an entry, or the newest when empty.
     virtual void     SetDebugTraceView        (std::optional<uint64_t> first)                   = 0;
+
+    //  A find in the trace pane started, or the one under way stopped.
+    virtual void     StartDebugTraceFind      (const TraceFindRequest & request)                { (void) request; }
+    virtual void     CancelDebugTraceFind     ()                                                {}
 
     //  An event log pane's request.
     virtual void     SetDebugEventLog         (DebugLogKind kind, const DebugLogRequest & request) { (void) kind; (void) request; }
@@ -157,6 +162,7 @@ public:
 
     static constexpr uint16_t  kResetHoldsOpenApple   = 1;
     static constexpr uint16_t  kResetHoldsClosedApple = 2;
+    static constexpr uint16_t  kResetReboots          = 4;     // the Reboot button's reset, which cold-starts the ROM
 
 private:
 
@@ -164,6 +170,7 @@ private:
     static bool  TryGetDiskDriveInput       (const EmulatorCommand & cmd, InputRecord & input);
     static void  DispatchResolveChange      (const std::string & payload, ICpuDiskCommands & disks);
     static void  DispatchFloppy35           (const EmulatorCommand & cmd, ICpuDiskCommands & disks);
+    static void  DispatchRealSpeed          (const std::string & payload, ICpuDiskCommands & disks);
     static void  DispatchHardDiskAttach     (const EmulatorCommand & cmd, const CpuCommandTargets & targets);
     static void  DispatchSerialCardSwitches (const std::string & payload, ICpuMachineCommands & machine);
     static void  DispatchDriveVolumes       (const std::string & payload, ICpuDriveAudioCommands & driveAudio);

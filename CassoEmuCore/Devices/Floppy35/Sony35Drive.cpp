@@ -386,6 +386,26 @@ void Sony35Drive::Advance (uint64_t elapsedNs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ConsumeDataActivity
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Sony35Drive::ConsumeDataActivity()
+{
+    bool  had = m_hasDataActivity;
+
+
+
+    m_hasDataActivity = false;
+    return had;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReadCell
 //
 //  The bit under the head, then the disk turns one cell. A stopped motor or
@@ -406,6 +426,8 @@ Byte Sony35Drive::ReadCell (uint64_t cellEndNs)
     {
         return 0;
     }
+
+    m_hasDataActivity = m_hasDataActivity || !m_isRealSpeed;
 
     m_unreadNs -= std::min<uint64_t> (m_unreadNs, kCellNs);
 
@@ -448,6 +470,8 @@ void Sony35Drive::WriteCell (Byte bit, uint64_t cellEndNs)
     {
         return;
     }
+
+    m_hasDataActivity = m_hasDataActivity || !m_isRealSpeed;
 
     m_unreadNs -= std::min<uint64_t> (m_unreadNs, kCellNs);
 

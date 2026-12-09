@@ -156,6 +156,8 @@ HRESULT MachineBuilder::Build (const MachineConfig & config)
     WireFloatingBus();
     MarkVideoWatchPages();
 
+    m_host.GetStorage().InsertStartupFloppies();
+
     // A journal that was on before a machine switch records against the new
     // devices too.
     m_host.AttachDevices();
@@ -737,6 +739,11 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
     for (auto & dev : m_host.GetOwnedDevices())
     {
         Disk2Controller *  dc = dynamic_cast<Disk2Controller *> (dev.get());
+
+        if (dc != nullptr)
+        {
+            m_host.GetRefs().diskControllers.push_back (dc);
+        }
 
         if (dc != nullptr && (m_host.GetRefs().diskController == nullptr || dc->GetSlot() == 6))
         {

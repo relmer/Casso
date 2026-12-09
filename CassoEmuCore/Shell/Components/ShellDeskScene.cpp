@@ -4794,13 +4794,11 @@ Error:
 //  ShellDeskScene::RenderStripOverlay
 //
 //  The drive strip, in fullscreen or with auto-hide on: the slid band
-//  TickStrip composed. In fullscreen, while the strip is hidden, the activity
-//  glimmer in the corner (FR-015), whether the drives are on the strip or
-//  slide up on the desk.
+//  TickStrip composed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDeskScene::RenderStripOverlay (ID3D11RenderTargetView * rtv, int backBufferW, int backBufferH)
+void ShellDeskScene::RenderStripOverlay (ID3D11RenderTargetView * rtv)
 {
     if (m_shell.AreDrivesOnStrip() && m_stripRectPx.bottom > m_stripRectPx.top)
     {
@@ -4808,40 +4806,6 @@ void ShellDeskScene::RenderStripOverlay (ID3D11RenderTargetView * rtv, int backB
 
         IGNORE_RETURN_VALUE (hrStrip, S_OK);
     }
-
-    if (m_stripState.ActivityIndicator() && m_shell.m_renderer->GetD3D().IsFullscreen())
-    {
-        m_deskScene.DrawDebugRect (GetStripGlimmerRect(), backBufferW, backBufferH, 0xFFB01818);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ShellDeskScene::GetStripGlimmerRect
-//
-//  The red bar in the bottom-right corner of the strip's area that lights
-//  while a hidden drive is busy.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-RECT ShellDeskScene::GetStripGlimmerRect() const
-{
-    constexpr int  kRightInsetPx  = 12;
-    constexpr int  kBottomInsetPx = 8;
-    constexpr int  kWidthPx       = 22;
-    constexpr int  kHeightPx      = 6;
-    RECT           area           = m_shell.m_chrome->GetDriveStripAreaPx();
-
-
-
-    return RECT { area.right  - kRightInsetPx  - kWidthPx,
-                  area.bottom - kBottomInsetPx - kHeightPx,
-                  area.right  - kRightInsetPx,
-                  area.bottom - kBottomInsetPx };
 }
 
 
@@ -5099,7 +5063,7 @@ void ShellDeskScene::SyncDeviceVisuals (bool badgeMoved)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDeskScene::TickStrip (bool anyDriveLive)
+void ShellDeskScene::TickStrip()
 {
     // The desk slide also raises the 3.5-inch drives, so a desk with only
     // those has drives to reveal too.
@@ -5118,6 +5082,7 @@ void ShellDeskScene::TickStrip (bool anyDriveLive)
         RECT          area       = m_shell.m_chrome->GetDriveStripAreaPx();
         bool          deskSlide  = m_shell.IsDeskSlideActive();
         RECT          engageRect = deskSlide ? m_shell.m_chrome->GetDeskSlideCoverPx() : m_stripRectPx;
+        bool          isHovering = false;
         int64_t       stripNowMs = (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
                                        std::chrono::steady_clock::now().time_since_epoch()).count();
 
@@ -5130,7 +5095,9 @@ void ShellDeskScene::TickStrip (bool anyDriveLive)
         // (the screen's bottom in fullscreen, the bottom of the center band
         // in a window), or the bottom half of the free space under the
         // monitor when that is more than two inches.
-        if (DxuiInputState::GetCursorPos (&cursor) && ScreenToClient (m_shell.m_hwnd, &cursor) && PtInRect (&client, cursor))
+        isHovering = m_shell.TryGetHoverPoint (cursor) && PtInRect (&client, cursor);
+
+        if (isHovering)
         {
             LONG  edgeTop = m_shell.m_chrome->GetDeskSlideRevealTopPx();
 
@@ -5166,7 +5133,6 @@ void ShellDeskScene::TickStrip (bool anyDriveLive)
         inputs.guestPointer  = m_shell.m_input->GetMouseInput().IsPaddleCaptured()    ? GuestPointerMode::Paddle
                              : m_shell.m_input->GetMouseInput().IsGuestMouseLive()    ? GuestPointerMode::Mouse
                              :                       GuestPointerMode::None;
-        inputs.anyDriveActive = anyDriveLive;
 
         effects = m_stripState.Tick (inputs);
 
@@ -5206,7 +5172,7 @@ void ShellDeskScene::TickStrip (bool anyDriveLive)
             }
 
             // The dock magnifies under the pointer once it is up.
-            if (m_shell.m_chrome->UpdateDockHover (cursor, PtInRect (&client, cursor) && PtInRect (&engageRect, cursor), stripNowMs))
+            if (m_shell.m_chrome->UpdateDockHover (cursor, isHovering && PtInRect (&engageRect, cursor), stripNowMs))
             {
                 m_shell.m_renderer->GetD3D().MarkRedrawNeeded();
             }
@@ -5230,10 +5196,7 @@ void ShellDeskScene::TickStrip (bool anyDriveLive)
             SyncSceneDriveLabels();
         }
 
-        // The hidden-state glimmer is fullscreen only, so frames are requested
-        // for it only there.
-        if (m_stripState.Mode() != StripMode::Hidden ||
-            (m_stripState.ActivityIndicator() && m_shell.m_renderer->GetD3D().IsFullscreen()))
+        if (m_stripState.Mode() != StripMode::Hidden)
         {
             m_shell.m_renderer->GetD3D().MarkRedrawNeeded();
         }
@@ -5286,7 +5249,7 @@ void ShellDeskScene::PlaceFullscreenStatusBar (bool isStripRunning)
     {
         progress = m_stripState.SlideProgress (nowMs);
     }
-    else if (DxuiInputState::GetCursorPos (&cursor) && ScreenToClient (m_shell.m_hwnd, &cursor))
+    else if (m_shell.TryGetHoverPoint (cursor))
     {
         progress = (cursor.y >= client.bottom - edgePx || status.IsHolding (cursor)) ? 1.0f : 0.0f;
     }

@@ -470,6 +470,28 @@ public:
     }
 
 
+    TEST_METHOD (FastFloppyLoading_DefaultsOnAndRoundTrips)
+    {
+        SettingsPanelState  st;
+        JsonValue           v       = ParseOrFail (kFixtureJson);
+        RecordingSink       sink;
+        JsonValue           outJson;
+        SettingsUiPrefs     reloaded;
+
+        st.LoadFromMachine ("X", v, v);
+        Assert::IsTrue (st.GetPrefs().fastFloppyLoading, L"on when the machine has never saved it");
+
+        st.SetFastFloppyLoading (false);
+        Assert::IsTrue (st.IsDirty());
+
+        AssertSucceeded (st.Apply (sink, outJson));
+        Assert::IsFalse (sink.lastFastFloppyLoading, L"Apply hands the setting to the shell");
+
+        AssertSucceeded (SettingsJson::ExtractUiPrefs (outJson, reloaded));
+        Assert::IsFalse (reloaded.fastFloppyLoading, L"and writes it");
+    }
+
+
     // The full round trip that exposed the bug: open a machine that has never
     // saved a color, change something unrelated, and press OK. The sheet must
     // apply and write the monitor's green, not the struct's default color.

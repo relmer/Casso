@@ -238,6 +238,10 @@ public:
     //  pattern, so the machine comes up with what a real one would have.
     void  PowerCycle();
 
+    //  The Reboot button: a cold start of the software. Memory, cards and
+    //  disks stay.
+    void  Reboot();
+
     //  A hash of every ROM image the machine was built with, computed again
     //  after a ROM image is patched or replaced.
     uint64_t  GetRomIdentity() const override;
@@ -250,6 +254,7 @@ private:
 
     void  OnMediaChanged        ();
     void  ApplyPowerOnOverrides ();
+    int   GetStartupDiskSlot    () const;
 
     MachineParts                       m_parts;
     std::string                        m_characterRomOverride;

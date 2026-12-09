@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Settings/DiskPortPage.h"
+#include "Ui/Settings/SettingsApplyController.h"
 
 #include "Core/JsonParser.h"
 
@@ -128,6 +129,27 @@ public:
 
         Assert::IsTrue (st.GetDiskPortChain() == std::vector<std::string> { "unidisk35" });
         Assert::IsTrue (st.RequiresReset());
+    }
+
+    //  A change that rebuilds the running machine discards its memory, so the
+    //  turn-off warning appears before OK applies it.
+    TEST_METHOD (AChainChangeWarnsBeforeOk)
+    {
+        SettingsPanelState       st;
+        DiskPortPage             page;
+        SettingsApplyController  apply;
+
+
+
+        Load (st, "Apple2c");
+        page.SetState (&st);
+        apply.Bind (&st, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+
+        Assert::IsFalse (apply.ShouldWarnBeforeOk(), L"nothing to apply");
+
+        page.AddDrive (1);   // UniDisk 3.5
+
+        Assert::IsTrue (apply.ShouldWarnBeforeOk());
     }
 
     TEST_METHOD (TheStagedDrivesSurviveTheRereadOnOk)

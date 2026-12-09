@@ -128,7 +128,9 @@ JsonValue McpServer::Initialize (const JsonValue & params)
                                 { "capabilities",    JsonValue (Members { { "tools", JsonValue (Members { { "listChanged", JsonValue (false) } }) } }) },
                                 { "serverInfo",      JsonValue (Members { { "name", JsonValue (std::string ("casso")) }, { "version", JsonValue (std::string (VERSION_STRING)) } }) },
                                 { "instructions",    JsonValue (std::string ("Tools for Casso, an Apple II emulator, through its debugger. Call launch to start one, or "
-                                                                             "list_instances and attach for one the user started. Addresses are hex.")) } });
+                                                                             "list_instances and attach for one the user started. Addresses are hex. "
+                                                                             "When launching Casso to debug or test something, pass saved_state \"keep\" to launch, "
+                                                                             "or close waits on a \"Replace the saved machine state?\" prompt.")) } });
 }
 
 

@@ -207,6 +207,22 @@ once the machine has been stopped for a moment with no step, so it costs
 nothing while you step; until then, and while the machine runs, the find
 searches the rows on screen.
 
+In the Trace pane, typing searches the rows already read, as in any list. Enter,
+F3 and the down arrow search all of history from the selected row toward newer
+instructions, and Shift+Enter, Shift+F3 and the up arrow toward older ones,
+rebuilding from history the rows not rebuilt yet. The search runs in the
+background on all of the host's cores, and the debugger and the machine go on
+running. While it runs, the bar has "Searching... 40%". The match is
+selected and scrolled to, and the bar has its cycle ("Match at cycle
+1,234,567") in place of a count, since counting every match would replay all
+of history. A search stops at either end of history rather than going round,
+and the bar has "No more matches back to the start of history" or "No more
+matches up to the newest instruction". Escape stops a running search, and the bar has
+"Search canceled"; the next Escape closes the bar, and closing the bar
+stops the search too. The match case, whole word and regular expression
+toggles apply, and only the visible columns are searched, with the text in the
+rows.
+
 ### Menus
 
 - **File**: Open source file..., Open symbol or debug file..., Unload symbol
@@ -896,7 +912,7 @@ batch run replies that they are not available.
 | `DISK INSERT [D1\|D2] file`, `DISK EJECT [D1\|D2]` | inserts or ejects a disk, drive 1 by default |
 | `SCREEN` | lists the text screen as displayed, 40 or 80 columns |
 | `SCREENSHOT [file]` | saves the machine's picture as a PNG file, by default `casso-screenshot-` and the date and time in the current directory |
-| `EXIT` | closes Casso, as File > Exit does |
+| `EXIT [KEEP\|REPLACE\|ASK]` | closes Casso, as File > Exit does. `KEEP` or `REPLACE` keeps or replaces the machine state an earlier session saved, with no prompt, and `ASK` prompts first |
 
 A paused machine doesn't read the keyboard, so the text `PASTE` types stays in
 the paste buffer until the machine runs again.
@@ -2043,29 +2059,66 @@ the second, and `CYCLES PART` reports the cycles in between.
 ### The instruction trace
 
 With `HISTORY ON`, every instruction the machine runs is saved, up to the
-newest 100,000: the cycle count, the registers before it, and the memory access it
+newest 1,000,000: the cycle count, the registers before it, and the memory access it
 made, with symbols. `HISTORY OFF` stops recording without clearing the trace.
 
 While history recording is on, the trace starts where history starts,
 `HISTORY ON` or not, and the window's Trace switch is unavailable: the window
 turns the live ring on only while the trace pane is visible and the machine
 runs at 1x, the only time the newest instructions are watched as they come.
-Older instructions are rebuilt from history by replaying it, at once while the
-machine is stopped and in the background while it runs, and the 100,000 newest
-are a cache that makes the newest quick to list. While the machine runs, the
-trace ends at history's newest keyframe unless `HISTORY ON` is set, and then
-the ring has the instructions since. A row history cannot replay, because its
-disks were changed since, reads "Not available". `HISTORY SAVE` writes at most
-the newest 1,000,000 entries.
+Older instructions are rebuilt from history by replaying it, on every core of
+the host, at once while the machine is stopped and in the background while it
+runs. The 1,000,000 newest are a cache that makes the newest quick to list,
+and the rebuilt ones a cache of up to as many again; the debugger setting
+`traceWindowEntries` sets both. While the machine runs, the trace ends at
+history's newest keyframe unless `HISTORY ON` is set, and then the ring has
+the instructions since. A row history cannot replay, because its disks were
+changed since, reads "Not available".
+
+`HISTORY SAVE` with no span writes the newest 1,000,000 entries. With a span
+in cycles, or `LAST` for the instructions since the last stop, it writes at
+most 5,000,000. For a longer run, start Casso with `--trace`. A window or a span that
+starts before history reports the cycle history starts at.
 
 ```text
 HISTORY                  the newest 20 entries
 HISTORY 1175751201 40    40 entries from the first at or after that cycle (decimal)
-HISTORY SAVE run.txt     every retained entry
+HISTORY SAVE run.txt     the newest 1,000,000 entries
+HISTORY SAVE run.txt 1175751201:1176000000
+                         the entries from the first cycle up to the second
+HISTORY SAVE run.txt LAST
+                         the entries since the last stop
 ```
 
 Each entry is identified by its cycle count, which no later instruction
 changes.
+
+`HISTORY FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT seconds] text`
+searches all of history for text in the trace pane's visible columns, as the
+pane's find does, ignoring case unless `CASE` is given. It searches from the
+oldest entry toward the newest, or with `BACK` from the newest toward the
+oldest; `FROM` starts at a cycle instead, and `BACK FROM` searches the entries
+before it. Each match is listed as `HISTORY` lists it, up to `MAX` matches (1
+by default, 100 at most), followed by "No more matches up to the newest
+instruction." or "No more matches back to the start of history." when the
+search gets to the end ("No matches ..." when nothing matched).
+
+Typed in the console, the search has no time limit unless `LIMIT` is given.
+While it runs, the percentage of history searched and the matches so far
+appear on a line under the output, and Esc in the command box cancels it. The
+matches found are listed, then "Search canceled at cycle N, 2 matches found.
+To go on, use HISTORY FIND FROM N ..." with the command to continue.
+
+Through MCP and in other callers that wait for the reply, the search stops
+after `LIMIT` seconds, 10 by default, with "Stopped after 10 seconds, 40%
+searched, at cycle N. To go on, use HISTORY FIND FROM N ..." and the command
+to continue. Through MCP, run it with the `command` tool.
+
+```
+HISTORY FIND JSR $FDED           the oldest call to COUT
+HISTORY FIND BACK MAX 5 STA $C0  the five newest matches
+HISTORY FIND FROM 1175751201 LIMIT 60 ROMIN
+```
 
 The trace costs nothing while it is off.
 

@@ -18,6 +18,7 @@
 #include "Ui/Settings/SerialCardPage.h"
 #include "Core/MachineConfig.h"
 #include "Core/TextEncoding.h"
+#include "Core/MachineCards.h"
 #include "AssetBootstrap.h"
 #include "Shell/Components/ShellUpdater.h"
 #include "Config/GlobalUserPrefs.h"
@@ -183,8 +184,11 @@ HRESULT SettingsSheet::OpenModeless (
     EmulatorShell   & emuShell,
     IFileSystem     & fs)
 {
-    HRESULT                   hr = S_OK;
-    DxuiWindow::CreateParams  params;
+    HRESULT                         hr          = S_OK;
+    DxuiWindow::CreateParams        params;
+    std::string                     runningId;
+    std::wstring                    runningName;
+    std::vector<MachineCardChange>  changes;
 
 
 
@@ -316,6 +320,14 @@ HRESULT SettingsSheet::OpenModeless (
     m_hardwarePage->SetState (&m_state);
     m_diskPage->SetState     (&m_state);
     m_displayPage->SetState  (&m_state);
+
+    runningId   = TextEncoding::WideToNarrow (emuShell.GetCurrentMachineName());
+    runningName = TextEncoding::NarrowToWide (emuShell.GetMachine().GetConfig().name);
+    changes     = emuShell.GetRunningCardChanges();
+
+    m_hardwarePage->SetRunningCardChanges (runningId, runningName, changes);
+    m_slotsPage->SetRunningCardChanges    (runningId, runningName, changes);
+
     m_networkPage->SetFirewall (&emuShell.GetFirewall(), [&emuShell] () { return emuShell.GetGuestInboundPorts(); });
     m_networkPage->SetListenProblem ([&emuShell] () { return emuShell.GetNetworkCard().GetListenProblem(); });
     m_networkPage->SetOnFocusRequest ([this] (IDxuiControl * control) { FocusControl (control); });
@@ -986,21 +998,43 @@ void SettingsSheet::ActivateControllersPage()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OnOk / OnCancel
+//  OnOk
 //
-//  Commit hooks from DxuiPropertySheet's button row. OnOk runs the apply
-//  controller's full commit pipeline then closes (return S_OK); OnCancel
-//  rolls back live-preview CRT edits + an "Apply now" theme, then the base
-//  closes with IDCANCEL.
+//  Commit hook from DxuiPropertySheet's button row. OnOk runs the apply
+//  controller's full commit pipeline then closes (return S_OK).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT SettingsSheet::OnOk()
 {
+    HRESULT  hr        = S_OK;
+    bool     isWarning = m_apply.ShouldWarnBeforeOk() && m_emuShell != nullptr;
+    bool     isTurnOff = !isWarning || m_emuShell->ConfirmTurnOff();
+
+
+
+    // After Cancel in the warning, the sheet stays open and the edit isn't
+    // applied.
+    BAIL_OUT_IF (!isTurnOff, HRESULT_FROM_WIN32 (ERROR_CANCELLED));
+
     m_apply.CommitApply();
-    return S_OK;
+
+Error:
+    return hr;
 }
 
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnCancel
+//
+//  Rolls back live-preview CRT edits and an "Apply now" theme, then the base
+//  closes with IDCANCEL.
+//
+////////////////////////////////////////////////////////////////////////////////
 
 void SettingsSheet::OnCancel()
 {

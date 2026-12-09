@@ -1,0 +1,26 @@
+; ============================================================================
+;  hello.a65 -- the PROGRAMS/HELLO binary on the sample disks
+;
+;  Clears the screen and prints one line through the monitor's COUT, so its
+;  disassembly has the monitor's labels.
+; ============================================================================
+
+    .org $6000
+
+HOME      = $FC58          ; clear the text screen
+COUT      = $FDED          ; print the character in A
+
+    jsr HOME
+    ldx #0
+loop:
+    lda message,x
+    beq done
+    ora #$80
+    jsr COUT
+    inx
+    bne loop
+done:
+    rts
+
+message:
+    .byte "HELLO FROM THE CASSO SAMPLE DISK", $8D, 0

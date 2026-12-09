@@ -144,6 +144,18 @@ public:
     }
 
 
+    TEST_METHOD (RebootRemountsTheDisksAndRebootsWithoutAPowerCycle)
+    {
+        Notebook  target;
+
+        Dispatch (IDM_MACHINE_REBOOT, "", target);
+
+        Assert::AreEqual ((size_t) 2, target.calls.size(), L"a reboot is a remount and a reboot, nothing else");
+        Assert::AreEqual (std::string ("RemountDisks"), target.calls[0]);
+        Assert::AreEqual (std::string ("Reboot"),       target.calls[1]);
+    }
+
+
     TEST_METHOD (AResetCarriesTheAppleKeysThatWereDownWhenItWasAskedFor)
     {
         Notebook  target;
@@ -531,6 +543,7 @@ private:
         }
 
         void     PowerCycle() override      { calls.push_back ("PowerCycle"); }
+        void     Reboot() override          { calls.push_back ("Reboot"); }
         void     StepInstruction() override { calls.push_back ("StepInstruction"); }
         void     SaveTrace() override       { calls.push_back ("SaveTrace"); }
 
@@ -575,6 +588,11 @@ private:
         {
             calls.push_back (std::format ("ToggleImageWriteProtect {}", drive));
             return S_OK;
+        }
+
+        void  SetDiskRealSpeed (FloppyMedium medium, int slot, int drive, bool isRealSpeed) override
+        {
+            calls.push_back (std::format ("SetDiskRealSpeed {} {} {} {}", (int) medium, slot, drive, isRealSpeed));
         }
 
         void     ResolvePendingChange (int slot, int drive, int action, const std::string & savePath) override

@@ -4,6 +4,7 @@
 #include "Ui/Debugger/DebuggerStatusText.h"
 
 #include "Debugger/AppleWinFormatter.h"
+#include "Debugger/TraceRowText.h"
 #include "Core/TextEncoding.h"
 
 
@@ -184,11 +185,12 @@ void TracePane::SetPcStyle (std::shared_ptr<const DxuiIconImage> marker, uint32_
 
 void TracePane::ProvideRow (int row, std::vector<DxuiListView::Cell> & out) const
 {
-    static constexpr size_t  kColumns = 7;
+    static constexpr size_t  kColumns = TraceRowText::kColumns;
     uint64_t                 index    = (uint64_t) row;
     const TraceRecord      * record   = nullptr;
-    std::string              access;
     std::string              bytes;
+    TraceRowText::Cells      cells;
+    size_t                   c        = 0;
 
 
 
@@ -240,26 +242,12 @@ void TracePane::ProvideRow (int row, std::vector<DxuiListView::Cell> & out) cons
         return;
     }
 
-    if (record->hasAccess)
+    //  The same text a search of all of history matches.
+    TraceRowText::GetCells (*record, cells);
+
+    for (c = 0; c < kColumns; c++)
     {
-        access = std::format ("{} {:04X}={:02X} {}", record->accessIsWrite ? 'W' : 'R',
-                              record->accessAddress, record->accessData, record->accessSymbol);
-    }
-
-    bytes = AppleWinFormatter::FormatTraceBytes (*record);
-
-    out[0].icon = m_blankMarker;
-    out[0].text = DebuggerStatusText::FormatCount (record->cycles);
-    out[1].text = std::format (L"{:04X}", record->pc);
-    out[2].text = TextEncoding::NarrowToWide (bytes);
-    out[3].text = TextEncoding::NarrowToWide (record->symbol);
-    out[4].text = TextEncoding::NarrowToWide (record->instruction);
-    out[5].text = std::format (L"A={:02X} X={:02X} Y={:02X} SP={:02X} ", record->a, record->x, record->y, record->sp);
-    out[6].text = TextEncoding::NarrowToWide (access);
-
-    for (char ch : AppleWinFormatter::FormatFlags (record->p))
-    {
-        out[5].text += (wchar_t) ch;
+        out[c].text = std::move (cells[c]);
     }
 
     AddColors (out, m_colors);

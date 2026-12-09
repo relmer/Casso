@@ -243,9 +243,17 @@ public:
     //  again on the next expand.
     void  SetLinks           (std::vector<LinkTreeEntry> links);
 
+    //  Connections listed after the real ones, such as a walkthrough's example.
+    void  SetSampleLinks     (std::vector<LinkTreeEntry> samples);
+
     //  Where every connection's Full Send sessions write, listed under CassoLink once it
     //  exists.
     void  SetFullSendFolder  (std::wstring folder);
+
+    //  The sample disks' folder, listed as "Sample disks" under the Casso node
+    //  after the stock and demo disks, once the folder exists.
+    void                   SetSampleDisksFolder (std::wstring folder);
+    const std::wstring  &  GetSampleDisksFolder () const { return m_sampleDisksFolder; }
 
     //  Whether a folder is one disks arrive in over CassoLink: the Full Send
     //  folder, or an ADTPro server's shared folder.
@@ -438,7 +446,10 @@ private:
     bool                                             m_showStockDisks = false;
     bool                                             m_showDemoDisks  = false;
     std::vector<LinkTreeEntry>                       m_links;
+    std::vector<LinkTreeEntry>                       m_realLinks;
+    std::vector<LinkTreeEntry>                       m_sampleLinks;
     std::wstring                                     m_fullSendFolder;
+    std::wstring                                     m_sampleDisksFolder;
 
     //  Last, so its worker stops before the members its checks read.
     TreeChildChecks                                  m_childChecks;

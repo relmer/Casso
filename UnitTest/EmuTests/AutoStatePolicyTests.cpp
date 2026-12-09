@@ -38,6 +38,14 @@ public:
     }
 
 
+    TEST_METHOD (AResumedStartupSkipsTheBootDiskPicker)
+    {
+        Assert::IsTrue  (AutoStatePolicy::ShouldOfferBootDisk (false, false), L"cold start, no disk on the command line");
+        Assert::IsFalse (AutoStatePolicy::ShouldOfferBootDisk (false, true),  L"the automatic state resumes");
+        Assert::IsFalse (AutoStatePolicy::ShouldOfferBootDisk (true,  false), L"a disk on the command line");
+    }
+
+
     TEST_METHOD (AStateWithoutItsCardsIsDeletedInsteadOfResumed)
     {
         Assert::IsTrue  (AutoStatePolicy::ShouldDeleteUnresumed (MachineStateFile::kOldFormat),   L"saved before the cards were stored");
@@ -69,22 +77,32 @@ public:
 
     TEST_METHOD (TheStateIsWrittenAtExitWhenTheSettingIsOn)
     {
-        Assert::IsTrue (AutoStatePolicy::GetSaveAction (true, false, true)  == AutoStateSave::Write, L"replacing an earlier state");
-        Assert::IsTrue (AutoStatePolicy::GetSaveAction (true, false, false) == AutoStateSave::Write, L"the first state");
+        Assert::IsTrue (AutoStatePolicy::GetSaveAction (true, false, true,  SavedStateChoice::Ask) == AutoStateSave::Write, L"replacing an earlier state");
+        Assert::IsTrue (AutoStatePolicy::GetSaveAction (true, false, false, SavedStateChoice::Ask) == AutoStateSave::Write, L"the first state");
     }
 
 
     TEST_METHOD (NothingIsWrittenWhenTheSettingIsOff)
     {
-        Assert::IsTrue (AutoStatePolicy::GetSaveAction (false, false, true) == AutoStateSave::Skip, L"an ordinary session");
-        Assert::IsTrue (AutoStatePolicy::GetSaveAction (false, true,  true) == AutoStateSave::Skip, L"a command-line session");
+        Assert::IsTrue (AutoStatePolicy::GetSaveAction (false, false, true, SavedStateChoice::Ask) == AutoStateSave::Skip, L"an ordinary session");
+        Assert::IsTrue (AutoStatePolicy::GetSaveAction (false, true,  true, SavedStateChoice::Ask) == AutoStateSave::Skip, L"a command-line session");
     }
 
 
     TEST_METHOD (ACommandLineSessionPromptsBeforeReplacingAnEarlierState)
     {
-        Assert::IsTrue (AutoStatePolicy::GetSaveAction (true, true, true)  == AutoStateSave::PromptFirst, L"an earlier state exists");
-        Assert::IsTrue (AutoStatePolicy::GetSaveAction (true, true, false) == AutoStateSave::Write,       L"no earlier state to protect");
+        Assert::IsTrue (AutoStatePolicy::GetSaveAction (true, true, true,  SavedStateChoice::Ask) == AutoStateSave::PromptFirst, L"an earlier state exists");
+        Assert::IsTrue (AutoStatePolicy::GetSaveAction (true, true, false, SavedStateChoice::Ask) == AutoStateSave::Write,       L"no earlier state to protect");
+    }
+
+
+    TEST_METHOD (KeepAndReplaceSkipThePrompt)
+    {
+        Assert::IsTrue (AutoStatePolicy::GetSaveAction (true,  true,  true,  SavedStateChoice::Keep)    == AutoStateSave::Skip,  L"keep the earlier state");
+        Assert::IsTrue (AutoStatePolicy::GetSaveAction (true,  true,  true,  SavedStateChoice::Replace) == AutoStateSave::Write, L"replace the earlier state");
+        Assert::IsTrue (AutoStatePolicy::GetSaveAction (true,  true,  false, SavedStateChoice::Keep)    == AutoStateSave::Write, L"no earlier state to keep");
+        Assert::IsTrue (AutoStatePolicy::GetSaveAction (true,  false, true,  SavedStateChoice::Keep)    == AutoStateSave::Write, L"a session without command-line media");
+        Assert::IsTrue (AutoStatePolicy::GetSaveAction (false, true,  true,  SavedStateChoice::Replace) == AutoStateSave::Skip,  L"the setting is off");
     }
 
 
@@ -120,6 +138,34 @@ public:
                           AutoStatePolicy::FormatResumeFailure (L"Apple //c", "different ROM images"));
         Assert::AreEqual (std::wstring (L"Could not resume the Apple //c because its saved state is unreadable."),
                           AutoStatePolicy::FormatResumeFailure (L"Apple //c", "file not read"));
+    }
+
+
+    TEST_METHOD (AStateWithOtherCardsResumesWithTheCardsItWasSavedWith)
+    {
+        Assert::IsTrue (AutoStatePolicy::ChooseResumeCards ("saved", "settings", true) == ResumeCards::Saved, L"the saved cards");
+    }
+
+
+    TEST_METHOD (AStateWithTheCardsInSettingsResumesWithThem)
+    {
+        Assert::IsTrue (AutoStatePolicy::ChooseResumeCards ("same", "same", true)  == ResumeCards::Settings, L"the same cards");
+        Assert::IsTrue (AutoStatePolicy::ChooseResumeCards ("same", "same", false) == ResumeCards::Settings, L"without building them");
+        Assert::IsTrue (AutoStatePolicy::ChooseResumeCards ("",     "settings", true) == ResumeCards::Settings, L"a state whose cards weren't read");
+    }
+
+
+    TEST_METHOD (SavedCardsThatCantBeBuiltStartTheMachineFresh)
+    {
+        Assert::IsTrue (AutoStatePolicy::ChooseResumeCards ("saved", "settings", false) == ResumeCards::Fresh);
+    }
+
+
+    TEST_METHOD (AFreshStartGivesTheReason)
+    {
+        Assert::AreEqual (std::wstring (L"The saved history for the Apple //e couldn't be loaded because the cards it was saved with can't be built. "
+                                        L"ROM file not found: Mockingboard.rom"),
+                          AutoStatePolicy::FormatFreshStart (L"Apple //e", "ROM file not found: Mockingboard.rom"));
     }
 };
 

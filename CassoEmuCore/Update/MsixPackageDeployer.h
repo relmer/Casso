@@ -22,9 +22,10 @@
 class MsixPackageDeployer : public IPackageDeployer
 {
 public:
-    HRESULT              DeployBundle  (const std::wstring  & bundlePath,
-                                        DeployTiming          timing,
-                                        const std::wstring  & restartArgs) override;
+    HRESULT              DeployBundle  (const std::wstring        & bundlePath,
+                                        DeployTiming                timing,
+                                        const std::wstring        & restartArgs,
+                                        const std::atomic<bool>   & isStopping) override;
 
     static std::wstring  MakeFileUri   (const std::wstring & path);
 
@@ -35,6 +36,6 @@ private:
     using CompletedHandler = ABI::Windows::Foundation::IAsyncOperationWithProgressCompletedHandler<DeployResult *, DeployProgress>;
 
     static HRESULT       CreateUri     (const std::wstring & uriText, ABI::Windows::Foundation::IUriRuntimeClass ** ppUri);
-    static HRESULT       WaitForDeploy (DeployOperation * operation);
+    static HRESULT       WaitForDeploy (DeployOperation * operation, const std::atomic<bool> & isStopping);
     static HRESULT       AddWhenClosed (IInspectable * packageManager, ABI::Windows::Foundation::IUriRuntimeClass * uri, DeployOperation ** ppOperation);
 };

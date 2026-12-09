@@ -179,7 +179,7 @@ public:
                                                         const CrtUvRect           & uv,
                                                         int                         framebufferW,
                                                         int                         framebufferH);
-    void                        RenderStripOverlay     (ID3D11RenderTargetView * rtv, int backBufferW, int backBufferH);
+    void                        RenderStripOverlay     (ID3D11RenderTargetView * rtv);
     void                        DrawLayoutDebug        (int backBufferW, int backBufferH);
     HRESULT                     RenderDriveRow         (ID3D11RenderTargetView * rtv);
 
@@ -188,7 +188,7 @@ public:
     // true while it requests presents. WantsAnimationTick is true while the
     // compass repeats or its hint fades.
     void  SyncDeviceVisuals  (bool badgeMoved);
-    void  TickStrip          (bool anyDriveLive);
+    void  TickStrip          ();
     void  PlaceStripSlide    (int64_t nowMs);
     bool  TickCompass        (int64_t nowMs);
     bool  WantsAnimationTick () const;
@@ -530,10 +530,6 @@ public:
                    "every baked label the shell makes needs a slot in the scene");
 
 private:
-    // The red bar in the bottom-right corner of the strip's area that lights
-    // while a hidden drive is busy.
-    RECT     GetStripGlimmerRect  () const;
-
     // Draws the 3D drive strip cropped to the picture area.
     HRESULT  RenderClippedStrip   (ID3D11RenderTargetView * rtv);
 

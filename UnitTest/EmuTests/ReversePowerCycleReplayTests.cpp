@@ -3,6 +3,7 @@
 #include "EmuTests/ReverseSessionRig.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "HResultAssert.h"
+#include "Shell/CpuCommandDispatcher.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -45,7 +46,8 @@ public:
 //  the drives must go back to the disks in the bays, live and in a replay
 //  alike, and a keyframe loaded after a replayed power cycle must find them
 //  there too, or the first keyframe after it fails its checksum and history
-//  is cut.
+//  is cut. A reboot is journaled as a reset that reboots, and its replay
+//  must reboot the same way.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -103,6 +105,40 @@ public:
         Assert::IsTrue (result.outcome == ReverseOutcome::AtHistoryStart, L"nothing stopped it, so it reached the start");
         Assert::AreEqual<uint64_t> (oldest, machine.GetRunner().GetPosition(), L"at the oldest position");
         Assert::AreEqual<size_t>   (keyframes, controller.GetKeyframes().GetArena().GetCount(), L"no keyframe was dropped");
+    }
+
+
+    TEST_METHOD (AReplayedRebootMatchesEveryKeyframeAfterIt)
+    {
+        TestMachine        machine    ("Apple2e");
+        ReverseController  controller (machine);
+        NeverStops         neverStops;
+        ReverseResult      result;
+        HRESULT            hr         = S_OK;
+        size_t             keyframes  = 0;
+
+
+
+        ReverseSessionRig::Prepare (machine);
+
+        hr = controller.Start (ReverseSessionRig::MakeSettings (1));
+        AssertSucceeded (hr, L"Start");
+
+        machine.GetRunner().RunCycles (s_kPowerCycleWarmupCycles);
+
+        machine.GetHostInput().Record (InputKind::Reset, 0, CpuCommandDispatcher::kResetReboots, {});
+        machine.Reboot();
+
+        machine.GetRunner().RunCycles (s_kPowerCycleAfterCycles);
+
+        keyframes = controller.GetKeyframes().GetArena().GetCount();
+
+        hr = controller.GetSeeker().ReverseContinue (neverStops, result);
+        AssertSucceeded (hr, L"ReverseContinue over the whole history");
+
+        Assert::IsTrue (result.outcome != ReverseOutcome::HistoryCut, L"the replay matched every keyframe after the reboot");
+        Assert::IsTrue (result.outcome == ReverseOutcome::AtHistoryStart, L"nothing stopped it, so it reached the start");
+        Assert::AreEqual<size_t> (keyframes, controller.GetKeyframes().GetArena().GetCount(), L"no keyframe was dropped");
     }
 
 

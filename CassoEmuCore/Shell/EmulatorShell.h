@@ -188,6 +188,11 @@ public:
     // is not paused, so a client can attach to a program already running.
     void SetOpenDebuggerAtStart (bool open)   { m_openDebuggerAtStart = open; }
 
+    // --saved-state, and EXIT KEEP or EXIT REPLACE from the debug channel:
+    // whether closing replaces an earlier automatic state that a launch with
+    // media from the command line didn't resume. Any thread.
+    void SetSavedStateChoice (SavedStateChoice choice) { m_savedStateChoice = choice; }
+
     // --serial-log: every byte on a bridged serial port is written to the file,
     // for protocol captures. Called before Initialize builds the machine.
     HRESULT OpenSerialLog (const std::filesystem::path & path);
@@ -263,6 +268,10 @@ public:
     void  SoftReset  ();
     void  PowerCycle ();
 
+    // The Reboot button: a cold start of the software. Memory and cards stay.
+    // MachineHost::Reboot contains the steps for each model.
+    void  Reboot     () override;
+
     // The disk inspector window for the disk in a drive: the window that
     // inspects that disk, or a new one.
     void OpenDiskInspector (int drive);
@@ -279,6 +288,19 @@ public:
     static DialogDefinition  MakeHardDiskChangeDialog (const std::wstring & driveTitle, const std::wstring & fileName);
     static DialogDefinition  MakePortDriveDialog      (PortDriveChange change, const std::string & device);
     static const wchar_t   * GetPortDriveText         (const std::string & device);
+
+    // The warning before the machine is turned off: Turn off returns
+    // kTurnOff and Cancel 0.
+    static constexpr int  kTurnOff = 1;
+
+    static DialogDefinition  MakeTurnOffDialog (const std::wstring & machineDisplayName);
+
+    // UI thread. ConfirmTurnOff opens the turn-off warning, and on Turn off
+    // the automatic state is deleted. TryTurnOff then starts the machine
+    // fresh with the cards in settings. Both return whether the user turned
+    // the machine off.
+    bool  ConfirmTurnOff ();
+    bool  TryTurnOff     ();
 private:
 
     //  The shell the EHM notification sink forwards to. One per process; set
@@ -431,6 +453,11 @@ public:
     void                   PromptToReplaceAutoState ();
     void                   ReconcileCards           (const std::wstring & machineName);
 
+    // UI thread. Each slot or port whose running card differs from the one
+    // in settings, the running card as saved and the one in settings as
+    // current. Empty when the machine runs on the cards in settings.
+    std::vector<struct MachineCardChange>  GetRunningCardChanges();
+
     // The folder of the automatic states, the user's state folder when
     // empty, and what reports a save that failed at exit, a system box when
     // empty. Tests set both, so they write none of the user's states and
@@ -445,8 +472,9 @@ private:
     static std::wstring  FormatAutoStateTime (uint64_t savedAtUtc, const std::filesystem::path & path);
 
 
-    // Engages or releases the fast-load override from the tape governor.
-    void ApplyTapeTurbo ();
+    // Engages or releases the fast-load override from the floppy and tape
+    // governors.
+    void ApplyLoadTurbo ();
 
     void  OnCpuThreadStart      ();
     void  OnCpuThreadStop       ();
@@ -649,6 +677,10 @@ private:
     // The drives are on the slide-up strip at the bottom edge: auto-hidden
     // anywhere but the desk with the monitor.
     bool    AreDrivesOnStrip     () const;
+
+    // The pointer in client pixels, when Casso is the active app and the
+    // pointer is over this window rather than one covering it.
+    bool    TryGetHoverPoint     (POINT & outPt) const;
 
 public:
     // A file dropped on a drive, the recorder or the rest of the window.
@@ -968,13 +1000,14 @@ private:
     // Automatic machine states: whether this launch's command line mounted a
     // disk or a tape (true until the user switches away from its machine), the
     // user's choice in the prompt that protects the earlier automatic state,
-    // whether the switch in progress is loading a state file, and the folder
+    // whether to keep or replace that state with no prompt, whether the switch in progress is loading a state file, and the folder
     // and exit report a test sets.
-    bool                   m_isCommandLineMediaSession  = false;
-    std::atomic<bool>      m_isAutoStateReplaceApproved { false };
-    bool                   m_isLoadingStateSwitch       = false;
-    std::filesystem::path  m_stateFolder;
-    ExitReport             m_exitReport;
+    bool                           m_isCommandLineMediaSession  = false;
+    std::atomic<bool>              m_isAutoStateReplaceApproved { false };
+    std::atomic<SavedStateChoice>  m_savedStateChoice           { SavedStateChoice::Ask };
+    bool                           m_isLoadingStateSwitch       = false;
+    std::filesystem::path          m_stateFolder;
+    ExitReport                     m_exitReport;
 
 
     // Keyboard focus ring across the painted chrome ("Z" Tab order, left

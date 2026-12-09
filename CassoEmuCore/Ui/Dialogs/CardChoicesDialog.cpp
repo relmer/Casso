@@ -18,21 +18,12 @@ void CardChoicesPanel::Init (const Children & children)
 {
     m_kids = children;
 
-    if (!m_kids.picks.empty())
-    {
-        Adopt (*m_kids.conflictPrompt);
-    }
+    Adopt (*m_kids.conflictPrompt);
 
     for (size_t i = 0; i < m_kids.picks.size(); i++)
     {
         Adopt (*m_kids.places[i]);
         Adopt (*m_kids.picks[i]);
-    }
-
-    if (m_kids.list != nullptr)
-    {
-        Adopt (*m_kids.statePrompt);
-        Adopt (*m_kids.list);
     }
 }
 
@@ -44,7 +35,7 @@ void CardChoicesPanel::Init (const Children & children)
 //
 //  CardChoicesPanel::Layout
 //
-//  The conflict rows at the top, then the list to the bottom.
+//  The prompt, then a row for each conflict.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -60,27 +51,14 @@ void CardChoicesPanel::Layout (const RECT & boundsPx, const DxuiDpiScaler & scal
 
     SetBounds (boundsPx);
 
-    if (!m_kids.picks.empty())
+    m_kids.conflictPrompt->Layout (RECT { boundsPx.left, y, boundsPx.right, y + prompt }, scaler);
+    y += prompt;
+
+    for (size_t i = 0; i < m_kids.picks.size(); i++)
     {
-        m_kids.conflictPrompt->Layout (RECT { boundsPx.left, y, boundsPx.right, y + prompt }, scaler);
-        y += prompt;
-
-        for (size_t i = 0; i < m_kids.picks.size(); i++)
-        {
-            m_kids.places[i]->Layout (RECT { boundsPx.left,         y + gap / 4, boundsPx.left + place, y + row - gap / 4 }, scaler);
-            m_kids.picks[i]->Layout  (RECT { boundsPx.left + place, y + gap / 4, boundsPx.right,        y + row - gap / 4 }, scaler);
-            y += row;
-        }
-
-        y += gap;
-    }
-
-    if (m_kids.list != nullptr)
-    {
-        m_kids.statePrompt->Layout (RECT { boundsPx.left, y, boundsPx.right, y + prompt }, scaler);
-        y += prompt;
-
-        m_kids.list->Layout (RECT { boundsPx.left, y, boundsPx.right, boundsPx.bottom }, scaler);
+        m_kids.places[i]->Layout (RECT { boundsPx.left,         y + gap / 4, boundsPx.left + place, y + row - gap / 4 }, scaler);
+        m_kids.picks[i]->Layout  (RECT { boundsPx.left + place, y + gap / 4, boundsPx.right,        y + row - gap / 4 }, scaler);
+        y += row;
     }
 }
 
@@ -92,46 +70,32 @@ void CardChoicesPanel::Layout (const RECT & boundsPx, const DxuiDpiScaler & scal
 //
 //  CardChoicesDialog::Run
 //
-//  The height fits the rows, with up to eight in the list before it scrolls.
+//  The height fits the rows, and the width the longest text.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 CardDecision CardChoicesDialog::Run (
-    HWND                                   owner,
-    const IDxuiTheme                     * theme,
-    const std::wstring                   & machineName,
-    const CardChoices                    & choices,
-    const CardReconciler::DifferencesFn  & getDifferences)
+    HWND                 owner,
+    const IDxuiTheme   * theme,
+    const CardChoices  & choices)
 {
-    constexpr int             kChromeDip   = 120;
-    constexpr int             kListRowDip  = 24;
-    constexpr int             kMaxListRows = 8;
-    HRESULT                   hr           = S_OK;
+    constexpr int             kChromeDip = 120;
+    HRESULT                   hr         = S_OK;
     CardChoicesDialog         dialog;
     DxuiWindow::CreateParams  params;
-    int                       height       = kChromeDip;
+    int                       height     = kChromeDip;
 
 
 
-    dialog.m_theme          = theme;
-    dialog.m_machineName    = machineName;
-    dialog.m_choices        = choices;
-    dialog.m_getDifferences = getDifferences;
+    dialog.m_theme   = theme;
+    dialog.m_choices = choices;
 
-    if (!choices.conflicts.empty())
-    {
-        height += CardChoicesPanel::kPromptDip + (int) choices.conflicts.size() * CardChoicesPanel::kRowDip + CardChoicesPanel::kGapDip;
-    }
-
-    if (!choices.differences.empty())
-    {
-        height += CardChoicesPanel::kPromptDip + (std::min ((int) choices.differences.size(), kMaxListRows) + 1) * kListRowDip + 8;
-    }
+    height += CardChoicesPanel::kPromptDip + (int) choices.conflicts.size() * CardChoicesPanel::kRowDip + CardChoicesPanel::kGapDip;
 
     params.title                    = L"Cards changed";
     params.hInstance                = GetModuleHandleW (nullptr);
     params.ownerHwnd                = owner;
-    params.initialSizeDip           = { 640, height };
+    params.initialSizeDip           = { GetWidthDip (choices), height };
     params.minSizeDip               = { 480, height };
     params.resizable                = true;
     params.insetContentBelowCaption = true;
@@ -146,7 +110,7 @@ CardDecision CardChoicesDialog::Run (
     }
 
     dialog.SetTheme (theme);
-    dialog.ShowModalDialog (kCurrent);
+    dialog.ShowModalDialog (IDCANCEL);
 
     return dialog.m_decision;
 }
@@ -173,20 +137,54 @@ std::vector<std::wstring> CardChoicesDialog::GetPickItems (const MachineCardConf
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CardChoicesDialog::GetWidthDip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int CardChoicesDialog::GetWidthDip (const CardChoices & choices)
+{
+    constexpr int  kCharDip     = 7;
+    constexpr int  kComboPadDip = 48;
+    constexpr int  kEdgeDip     = 64;
+    constexpr int  kMinDip      = 640;
+    constexpr int  kMaxDip      = 1200;
+    size_t         pick         = 0;
+    int            width        = 0;
+
+
+
+    width = (int) std::wcslen (L"This version of Casso changed cards you changed too. Choose the card for each:") * kCharDip;
+
+    for (const MachineCardConflict & conflict : choices.conflicts)
+    {
+        for (const std::wstring & item : GetPickItems (conflict))
+        {
+            pick = std::max (pick, item.size());
+        }
+    }
+
+    width = std::max (width, CardChoicesPanel::kPlaceDip + CardChoicesPanel::kGapDip + (int) pick * kCharDip + kComboPadDip);
+
+    return std::clamp (width + kEdgeDip, kMinDip, kMaxDip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CardChoicesDialog::OnCreate
 //
-//  Each button reads the picks before the dialog ends; closing it reads
-//  none, so m_decision has the user's card for each conflict.
+//  OK reads the picks before the dialog ends. Closing it doesn't read them,
+//  so m_decision has the user's card for each conflict.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void CardChoicesDialog::OnCreate()
 {
-    CardChoicesPanel::Children         kids;
-    std::vector<DxuiListView::Column>  columns;
-    DxuiButton                       * resume  = nullptr;
-    DxuiButton                       * current = nullptr;
-    DxuiButton                       * ok      = nullptr;
+    CardChoicesPanel::Children    kids;
+    DxuiButton                  * ok   = nullptr;
 
 
 
@@ -208,7 +206,6 @@ void CardChoicesDialog::OnCreate()
         pick.SetPopupHost (GetPopupHost());
         pick.SetItems     (GetPickItems (conflict));
         pick.SetSelected  (0);
-        pick.SetSelect    ([this] (int) { FillList(); });
 
         kids.places.push_back (&place);
         kids.picks.push_back  (&pick);
@@ -216,59 +213,16 @@ void CardChoicesDialog::OnCreate()
 
     kids.conflictPrompt = &m_conflictPrompt;
 
-    if (!m_choices.differences.empty())
-    {
-        m_statePrompt.SetTextRole  (DxuiTextRole::Body);
-        m_statePrompt.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
-        m_statePrompt.SetText      (std::format (L"The {} was saved with other cards. Resume it with them?", m_machineName));
-
-        columns.push_back ({ L"Slot or port",        0, false, DxuiTextRenderer::HAlign::Left });
-        columns.push_back ({ L"Saved with",          0, false, DxuiTextRenderer::HAlign::Left });
-        columns.push_back ({ L"In settings",         0, false, DxuiTextRenderer::HAlign::Left });
-
-        m_list.SetTheme          (m_theme);
-        m_list.SetOwnerWindow    (GetHwnd());
-        m_list.SetShowHeader     (true);
-        m_list.SetColumns        (std::move (columns));
-        m_list.SetPreciseAutoFit (true);
-
-        kids.statePrompt = &m_statePrompt;
-        kids.list        = &m_list;
-
-        FillList();
-    }
-
     m_body = CreateDialogContent<CardChoicesPanel>();
     m_body->Init (kids);
 
-    if (!m_choices.differences.empty())
+    ok = AddDialogButton (L"OK", IDOK);
+
+    ok->SetOnClick ([this]()
     {
-        resume  = AddDialogButton (L"Resume with the saved cards", kResume);
-        current = AddDialogButton (L"Start with the cards in settings", kCurrent);
-
-        resume->SetOnClick ([this]()
-        {
-            ReadPicks();
-            m_decision.isResumingSaved = true;
-            EndDialog (kResume);
-        });
-
-        current->SetOnClick ([this]()
-        {
-            ReadPicks();
-            EndDialog (kCurrent);
-        });
-    }
-    else
-    {
-        ok = AddDialogButton (L"OK", IDOK);
-
-        ok->SetOnClick ([this]()
-        {
-            ReadPicks();
-            EndDialog (IDOK);
-        });
-    }
+        ReadPicks();
+        EndDialog (IDOK);
+    });
 }
 
 
@@ -289,47 +243,4 @@ void CardChoicesDialog::ReadPicks()
     {
         m_decision.takeStock.push_back (pick.GetSelectedIndex() == 1);
     }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  CardChoicesDialog::FillList
-//
-//  The differences for the picks selected in the dropdowns.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void CardChoicesDialog::FillList()
-{
-    std::vector<std::vector<DxuiListView::Cell>>  rows;
-    std::vector<MachineCardChange>                differences = m_choices.differences;
-
-
-
-    if (m_choices.differences.empty())
-    {
-        return;
-    }
-
-    if (!m_picks.empty() && m_getDifferences)
-    {
-        ReadPicks();
-        differences = m_getDifferences (m_decision.takeStock);
-        m_decision.takeStock.clear();
-    }
-
-    for (const MachineCardChange & change : differences)
-    {
-        rows.push_back ({ { TextEncoding::Utf8ToWide (change.place),   false, {} },
-                          { TextEncoding::Utf8ToWide (change.saved),   false, {} },
-                          { TextEncoding::Utf8ToWide (change.current), false, {} } });
-    }
-
-    m_list.SetRows (std::move (rows));
-    m_list.UpdateAutoFitFromRows();
-    Invalidate();
 }
