@@ -1043,8 +1043,8 @@ void EmulatorShell::ShowFloppyContextMenu (const DeskDrive & drive, int x, int y
         auto  realSpeed = std::make_shared<DxuiCommand>();
 
         realSpeed->label     = L"Load at &real speed";
-        realSpeed->dispatch  = [this, drive] () { m_disks->ToggleRealSpeed (drive.drive); };
-        realSpeed->isChecked = [this, drive] () { return m_disks->IsRealSpeed (drive.drive); };
+        realSpeed->dispatch  = [this, drive] () { m_disks->ToggleRealSpeed (FloppyMedium::FiveQuarterInch, 6, drive.drive); };
+        realSpeed->isChecked = [this, drive] () { return m_disks->IsRealSpeed (FloppyMedium::FiveQuarterInch, 6, drive.drive); };
         realSpeed->isEnabled = [this, drive] () { return !m_disks->GetMountedImagePath (drive.drive).empty(); };
         items.push_back (DxuiPopupMenuItem::ForCommand (realSpeed));
     }
@@ -1072,8 +1072,8 @@ void EmulatorShell::ShowFloppyContextMenu (const DeskDrive & drive, int x, int y
 
 
             realSpeed->label     = L"Load at &real speed";
-            realSpeed->dispatch  = [this, drive] () { m_disks->ToggleFloppy35RealSpeed (drive.slot, drive.drive); };
-            realSpeed->isChecked = [this, drive] () { return m_disks->IsFloppy35RealSpeed (drive.slot, drive.drive); };
+            realSpeed->dispatch  = [this, drive] () { m_disks->ToggleRealSpeed (FloppyMedium::ThreePointFiveInch, drive.slot, drive.drive); };
+            realSpeed->isChecked = [this, drive] () { return m_disks->IsRealSpeed (FloppyMedium::ThreePointFiveInch, drive.slot, drive.drive); };
             realSpeed->isEnabled = [this, drive] () { return !m_scene->GetDriveImagePath (drive).empty(); };
             items.push_back (DxuiPopupMenuItem::ForCommand (realSpeed));
         }

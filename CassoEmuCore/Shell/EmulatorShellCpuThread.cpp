@@ -496,7 +496,6 @@ void EmulatorShell::ApplyLoadTurbo()
 
 
 
-    m_disks->RefreshFloppy35RealSpeed (refs.floppy35Drives);
     floppyTurbo.Observe (hadActivity, now);
 
     isFloppy = floppyTurbo.ShouldRunAtMaximum (isEnabled, now, clockHz);

@@ -144,6 +144,8 @@ HRESULT MachineBuilder::Build (const MachineConfig & config)
 
     MarkVideoWatchPages();
 
+    m_host.InsertStartupFloppies();
+
 Error:
     return hr;
 }

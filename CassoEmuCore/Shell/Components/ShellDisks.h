@@ -91,8 +91,7 @@ public:
     HRESULT  MountDisk               (int drive, const std::string & path) override;
     void     EjectDisk               (int drive) override;
     HRESULT  ToggleImageWriteProtect (int drive) override;
-    void     ApplyRealSpeed          (int drive) override;
-    void     SetDiskRealSpeed        (int drive, bool isRealSpeed) override;
+    void     SetDiskRealSpeed        (FloppyMedium medium, int slot, int drive, bool isRealSpeed) override;
     void     ResolvePendingChange    (int slot, int drive, int action, const std::string & savePath) override;
     void     InsertFloppy35          (int slot, int drive, const std::string & path) override;
     void     EjectFloppy35           (int slot, int drive) override;
@@ -180,21 +179,9 @@ public:
     WriteProtectInfo      GetDriveWriteProtect (int driveIndex) const;
     void                  SampleDriveActivity  (int driveIndex, DriveWidgetState & outState) const;
 
-    // One attempted mount's outcome, carried from the thread that ran the
-    // mount to the UI thread that reacts to it. Plain data, and used only as
-    // a parameter, so it rides along in this header.
-    //
-    // The path stays in the narrow form the store and the DiskManager use.
-    // Widening it here and narrowing it again for the message would be a
-    // round-trip through the platform encoding for no gain, and that is the
-    // trip that mangles a non-ASCII filename.
-    struct MountCompletion
-    {
-        std::string     path;
-        MountDiagnosis  diagnosis;
-        HRESULT         result = S_OK;
-        int             drive  = 0;
-    };
+    // One attempted mount's outcome, posted from the thread that ran the
+    // mount to the UI thread that reacts to it.
+    using MountCompletion = FloppyMountReport;
 
     // The UI-thread half: a successful mount enters the recent-disks list and
     // is checked for damage, a failed one is reported to the user. Posting to
@@ -268,16 +255,11 @@ public:
 
     //  The disks set to load at real speed. Seeded once the prefs load;
     //  toggled from the drive menu on the UI thread, which saves the prefs
-    //  and posts ApplyRealSpeed for the drive.
-    void  SeedRealSpeedDisks (const std::vector<RealSpeedDiskEntry> & entries) { m_realSpeedDisks.SetEntries (entries); }
-    void  ToggleRealSpeed    (int drive);
-    bool  IsRealSpeed        (int drive) const;
-
-    //  The same for 3.5-inch drives, by card slot and drive. The CPU thread
-    //  applies the list to each drive whenever its disk or the list changes.
-    void  RefreshFloppy35RealSpeed (std::span<Sony35Drive * const> drives);
-    void  ToggleFloppy35RealSpeed  (int slot, int drive);
-    bool  IsFloppy35RealSpeed      (int slot, int drive);
+    //  and posts SetDiskRealSpeed for the drive.
+    void  SeedRealSpeedDisks    (const std::vector<RealSpeedDiskEntry> & entries) { m_realSpeedDisks.SetEntries (entries); }
+    void  ToggleRealSpeed       (FloppyMedium medium, int slot, int drive);
+    bool  IsRealSpeed           (FloppyMedium medium, int slot, int drive);
+    void  ApplyStartupRealSpeed ();
 
     // Offers a mouse event to the message bar, if one is up.
     //
@@ -293,8 +275,7 @@ private:
     // mount -- the CPU thread for anything the user started, the UI thread for
     // the command-line disks -- and does nothing but get the outcome onto the
     // UI thread, where the MRU and the dialogs live.
-    void  OnMountCompleted (int drive, const std::string & path, HRESULT mountResult,
-                            const MountDiagnosis & diagnosis);
+    void  OnMountCompleted (const FloppyMountReport & report);
 
     // Shows a dialog whose body is a caller-built panel rather than text runs,
     // for content a string cannot carry (here: an aligned figures table and a
@@ -315,14 +296,22 @@ private:
     //  Closes the change band and gives its height back to the picture.
     void  HideChangeBanner ();
 
-    //  The path and SHA-256 of the disk in a Disk II drive. False when the
-    //  drive is empty.
-    bool  TryGetDriveDiskKey     (int drive, std::string & outPath, std::string & outSha256);
-    bool  TryReadFile            (const std::string & path, std::vector<Byte> & outBytes, std::string & outSha256);
-    bool  IsMarkedRealSpeed      (const std::vector<Byte> & fileBytes, const std::string & path, const std::string & sha256);
-    void  WriteRealSpeedTag      (const std::string & path, DiskImage & image, bool isRealSpeed);
-    void  SaveRealSpeedDisks     ();
-    void  RefreshChangedFloppy35 (std::span<Sony35Drive * const> drives);
+    //  The disk in a floppy drive, for the real speed lookup.
+    struct DiskKey
+    {
+        std::string        path;
+        std::vector<Byte>  bytes;
+        std::string        sha256;
+        DiskImage        * image = nullptr;
+    };
+
+    bool  TryGetDiskKey       (FloppyMedium medium, int slot, int drive, DiskKey & outKey);
+    bool  IsMarkedRealSpeed   (const DiskKey & key);
+    void  WriteRealSpeedTag   (const std::string & path, DiskImage & image, bool isRealSpeed);
+    void  SetDriveRealSpeed   (FloppyMedium medium, int slot, int drive, bool isRealSpeed);
+    void  ApplyRealSpeed      (FloppyMedium medium, int slot, int drive);
+    void  SaveRealSpeedDisks  ();
+    void  ReportFloppy35Mount (const FloppyMountReport & report);
 
     EmulatorShell                    & m_shell;
 
@@ -332,22 +321,6 @@ private:
     FloppyTurboGovernor                m_floppyTurbo;
     RealSpeedDiskList                  m_realSpeedDisks;
     std::array<std::atomic<bool>, 2>   m_isDriveRealSpeed  {};
-
-    // 3.5-inch drives: each drive's disk when it was last looked up, and the
-    // list change count it was looked up at.
-    std::atomic<uint32_t>     m_realSpeedGeneration { 0 };
-    uint32_t                  m_floppy35Generation  = 0;
-    std::vector<std::string>  m_floppy35Paths;
-
-    // WOZ keys toggled on the UI thread, written on the CPU thread.
-    struct PendingTagWrite
-    {
-        std::string  path;
-        bool         isRealSpeed = false;
-    };
-
-    std::mutex                    m_pendingTagLock;
-    std::vector<PendingTagWrite>  m_pendingTagWrites;
 
     // Live per-drive user write-protect preference; see GetUserWriteProtect.
     std::array<bool, 2>                m_userWriteProtect { { false, false } };

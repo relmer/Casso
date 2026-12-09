@@ -161,10 +161,9 @@ void ShellDisks::Initialize (UserConfigStore & configStore, IFileSystem & fileSy
 void ShellDisks::InstallMountReporting()
 {
     m_diskManager->SetMountCompletedCallback (
-        [this] (int drive, const std::string & path, HRESULT mountResult,
-                const MountDiagnosis & diagnosis)
+        [this] (const FloppyMountReport & report)
         {
-            OnMountCompleted (drive, path, mountResult, diagnosis);
+            OnMountCompleted (report);
         });
 
     m_diskManager->SetWriteProtectChangedCallback (
@@ -367,24 +366,18 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::OnMountCompleted (int drive, const std::string & path, HRESULT mountResult,
-                                   const MountDiagnosis & diagnosis)
+void ShellDisks::OnMountCompleted (const FloppyMountReport & report)
 {
     MountCompletion *  carried  = nullptr;
-    MountCompletion    fallback;
+    MountCompletion    fallback = report;
     bool               isPosted = false;
 
 
 
-    fallback.path      = path;
-    fallback.diagnosis = diagnosis;
-    fallback.result    = mountResult;
-    fallback.drive     = drive;
-
     // On the thread that mounted, before the guest can read the disk.
-    if (SUCCEEDED (mountResult))
+    if (SUCCEEDED (report.result))
     {
-        ApplyRealSpeed (drive);
+        ApplyRealSpeed (report.medium, report.slot, report.drive);
     }
 
     if (m_shell.m_hwnd != nullptr)
@@ -435,6 +428,13 @@ void ShellDisks::HandleMountCompletion (const MountCompletion & completion)
     bool          handedOff = false;
 
 
+
+    // A 3.5-inch drive has no recent list, intent reply, or damage check.
+    if (completion.medium == FloppyMedium::ThreePointFiveInch)
+    {
+        ReportFloppy35Mount (completion);
+        return;
+    }
 
     handedOff = m_intentReplies.TryTakeInsert (completion.drive, completion.path, replyTo);
     IGNORE_RETURN_VALUE (handedOff, true);
@@ -882,7 +882,7 @@ void ShellDisks::RunSalvageFlow (int drive)
 
     if (choice == 1)
     {
-        HRESULT  hrMount = m_diskManager->MountDiskInSlot6 (drive, assessment.suggestedPath);
+        HRESULT  hrMount = m_diskManager->MountFloppy (FloppyMedium::FiveQuarterInch, 6, drive, assessment.suggestedPath);
 
         IGNORE_RETURN_VALUE (hrMount, S_OK);
     }
@@ -1017,7 +1017,7 @@ void ShellDisks::SetDriveUserWriteProtect (int drive, bool wp)
 
     // Apply to whatever is mounted right now so the toggle takes effect
     // without a remount; a later mount re-applies the standing preference
-    // via DiskManager::MountDiskInSlot6.
+    // via DiskManager::MountFloppy.
     image = m_shell.m_machine.GetDiskStore().GetImage (6, drive);
 
     if (image != nullptr)
@@ -1755,7 +1755,7 @@ void ShellDisks::RemountDisks()
 
 HRESULT ShellDisks::MountDisk (int drive, const std::string & path)
 {
-    return m_diskManager->MountDiskInSlot6 (drive, path);
+    return m_diskManager->MountFloppy (FloppyMedium::FiveQuarterInch, 6, drive, path);
 }
 
 
@@ -1796,27 +1796,51 @@ HRESULT ShellDisks::ToggleImageWriteProtect (int drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  TryGetDriveDiskKey
+//  TryGetDiskKey
 //
-//  The image's bytes as they were read from its file, so the hash is the
-//  file's and doesn't change as the guest writes until the next mount.
+//  The disk's path, its file's bytes, their SHA-256, and its loaded image
+//  when there is one. A 5.25-inch disk's bytes are the ones read at mount,
+//  so the hash doesn't change as the guest writes until the next mount. A
+//  3.5-inch disk's are read from its file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool ShellDisks::TryGetDriveDiskKey (
-    int            drive,
-    std::string  & outPath,
-    std::string  & outSha256)
+bool ShellDisks::TryGetDiskKey (
+    FloppyMedium         medium,
+    int                  slot,
+    int                  drive,
+    DiskKey            & outKey)
 {
-    HRESULT      hr    = S_OK;
-    DiskImage  * image = m_shell.m_machine.GetDiskStore().GetImage (6, drive);
+    HRESULT        hr     = S_OK;
+    DiskImage    * image  = nullptr;
+    Sony35Drive  * target = nullptr;
+    bool           hasKey = false;
 
 
 
-    CBR (image != nullptr);
+    if (medium == FloppyMedium::FiveQuarterInch)
+    {
+        image  = m_shell.m_machine.GetDiskStore().GetImage (slot, drive);
+        hasKey = image != nullptr;
+        CBR (hasKey);
 
-    outPath = m_shell.m_machine.GetDiskStore().GetSourcePath (6, drive);
-    hr      = DiskIdentity::ComputeFile (image->GetSourceBytes(), outSha256);
+        outKey.path  = m_shell.m_machine.GetDiskStore().GetSourcePath (slot, drive);
+        outKey.bytes = image->GetSourceBytes();
+    }
+    else
+    {
+        target = m_shell.m_machine.FindFloppy35 (slot, drive);
+        hasKey = target != nullptr && target->HasDisk();
+        CBR (hasKey);
+
+        image      = target->GetWozImage();
+        outKey.path = target->GetImagePath();
+        hr          = m_shell.m_machine.GetBlockMediaFileIo().ReadAllBytes (outKey.path, outKey.bytes);
+        CHR (hr);
+    }
+
+    outKey.image = image;
+    hr           = DiskIdentity::ComputeFile (outKey.bytes, outKey.sha256);
     CHR (hr);
 
 Error:
@@ -1836,21 +1860,18 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool ShellDisks::IsMarkedRealSpeed (
-    const std::vector<Byte>  & fileBytes,
-    const std::string        & path,
-    const std::string        & sha256)
+bool ShellDisks::IsMarkedRealSpeed (const DiskKey & key)
 {
     bool  isTagged = false;
 
 
 
-    if (WozRealSpeedTag::TryRead (fileBytes, isTagged))
+    if (WozRealSpeedTag::TryRead (key.bytes, isTagged))
     {
         return isTagged;
     }
 
-    return m_realSpeedDisks.Match (path, sha256);
+    return m_realSpeedDisks.Match (key.path, key.sha256);
 }
 
 
@@ -1905,70 +1926,37 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ApplyRealSpeed
-//
-//  CPU thread, after a mount, and on the UI thread for the command-line
-//  disks before the CPU thread starts.
+//  SetDriveRealSpeed
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::ApplyRealSpeed (int drive)
+void ShellDisks::SetDriveRealSpeed (
+    FloppyMedium  medium,
+    int           slot,
+    int           drive,
+    bool          isRealSpeed)
 {
     Disk2Controller  * controller = m_diskManager ? m_diskManager->FindSlot6Controller() : nullptr;
-    DiskImage        * image      = m_shell.m_machine.GetDiskStore().GetImage (6, drive);
-    std::string        path;
-    std::string        sha256;
-    bool               isMarked   = false;
+    Sony35Drive      * target     = nullptr;
     bool               inRange    = drive >= 0 && drive < (int) m_isDriveRealSpeed.size();
 
 
 
-    if (!inRange)
+    if (medium == FloppyMedium::ThreePointFiveInch)
     {
+        target = m_shell.m_machine.FindFloppy35 (slot, drive);
+
+        if (target != nullptr)
+        {
+            target->SetRealSpeed (isRealSpeed);
+        }
+
         return;
     }
-
-    if (image != nullptr && TryGetDriveDiskKey (drive, path, sha256))
-    {
-        isMarked = IsMarkedRealSpeed (image->GetSourceBytes(), path, sha256);
-    }
-
-    m_isDriveRealSpeed[(size_t) drive].store (isMarked);
-
-    if (controller != nullptr)
-    {
-        controller->SetRealSpeed (drive, isMarked);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SetDiskRealSpeed
-//
-//  CPU thread, from the menu toggle. The prefs list is already changed.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ShellDisks::SetDiskRealSpeed (int drive, bool isRealSpeed)
-{
-    Disk2Controller  * controller = m_diskManager ? m_diskManager->FindSlot6Controller() : nullptr;
-    DiskImage        * image      = m_shell.m_machine.GetDiskStore().GetImage (6, drive);
-    bool               inRange    = drive >= 0 && drive < (int) m_isDriveRealSpeed.size();
-
-
 
     if (!inRange)
     {
         return;
-    }
-
-    if (image != nullptr)
-    {
-        WriteRealSpeedTag (m_shell.m_machine.GetDiskStore().GetSourcePath (6, drive), *image, isRealSpeed);
     }
 
     m_isDriveRealSpeed[(size_t) drive].store (isRealSpeed);
@@ -1985,35 +1973,117 @@ void ShellDisks::SetDiskRealSpeed (int drive, bool isRealSpeed)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ToggleRealSpeed
+//  ApplyRealSpeed
 //
-//  UI thread. Changes the list and saves the prefs here, then posts the
-//  change to the CPU thread for the file and the controller.
+//  After a mount, on the thread that ran it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::ToggleRealSpeed (int drive)
+void ShellDisks::ApplyRealSpeed (
+    FloppyMedium  medium,
+    int           slot,
+    int           drive)
 {
-    HRESULT      hr       = S_OK;
-    std::string  path;
-    std::string  sha256;
-    bool         isMarked = false;
-    bool         inRange  = drive >= 0 && drive < (int) m_isDriveRealSpeed.size();
-    bool         hasKey   = false;
+    DiskKey  key;
+    bool     isMarked = false;
 
 
 
-    CBR (inRange);
+    if (TryGetDiskKey (medium, slot, drive, key))
+    {
+        isMarked = IsMarkedRealSpeed (key);
+    }
 
-    hasKey = TryGetDriveDiskKey (drive, path, sha256);
+    SetDriveRealSpeed (medium, slot, drive, isMarked);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplyStartupRealSpeed
+//
+//  After a machine build, for the 3.5-inch disks in its config.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::ApplyStartupRealSpeed()
+{
+    for (const StartupFloppy & floppy : m_shell.m_machine.GetRefs().startupFloppies)
+    {
+        ApplyRealSpeed (FloppyMedium::ThreePointFiveInch, floppy.slot, floppy.drive);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetDiskRealSpeed
+//
+//  CPU thread, from the menu toggle. The prefs list is already changed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::SetDiskRealSpeed (
+    FloppyMedium  medium,
+    int           slot,
+    int           drive,
+    bool          isRealSpeed)
+{
+    DiskKey  key;
+
+
+
+    if (TryGetDiskKey (medium, slot, drive, key) && key.image != nullptr)
+    {
+        WriteRealSpeedTag (key.path, *key.image, isRealSpeed);
+    }
+
+    SetDriveRealSpeed (medium, slot, drive, isRealSpeed);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ToggleRealSpeed
+//
+//  UI thread. Changes the list and saves the prefs here, then posts the
+//  change to the CPU thread for the file and the drive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::ToggleRealSpeed (
+    FloppyMedium  medium,
+    int           slot,
+    int           drive)
+{
+    HRESULT  hr       = S_OK;
+    DiskKey  key;
+    bool     isMarked = false;
+    bool     hasKey   = TryGetDiskKey (medium, slot, drive, key);
+
+
+
     CBR (hasKey);
 
-    isMarked = !m_isDriveRealSpeed[(size_t) drive].load();
-    m_realSpeedDisks.SetMarked (path, sha256, isMarked);
-    m_isDriveRealSpeed[(size_t) drive].store (isMarked);
+    isMarked = !IsRealSpeed (medium, slot, drive);
+    m_realSpeedDisks.SetMarked (key.path, key.sha256, isMarked);
     SaveRealSpeedDisks();
 
-    m_shell.PostCommand (static_cast<WORD> ((drive == 0) ? IDM_DISK_REALSPEED1 : IDM_DISK_REALSPEED2), isMarked ? "1" : "0");
+    if (medium == FloppyMedium::FiveQuarterInch && drive >= 0 && drive < (int) m_isDriveRealSpeed.size())
+    {
+        m_isDriveRealSpeed[(size_t) drive].store (isMarked);
+    }
+
+    m_shell.PostCommand (IDM_FLOPPY_REALSPEED, std::format ("{} {} {} {}", (int) medium, slot, drive, isMarked ? 1 : 0));
 
 Error:
     return;
@@ -2046,193 +2116,26 @@ void ShellDisks::SaveRealSpeedDisks()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  TryReadFile
+//  IsRealSpeed
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool ShellDisks::TryReadFile (
-    const std::string  & path,
-    std::vector<Byte>  & outBytes,
-    std::string        & outSha256)
+bool ShellDisks::IsRealSpeed (
+    FloppyMedium  medium,
+    int           slot,
+    int           drive)
 {
-    HRESULT  hr      = S_OK;
-    bool     hasPath = !path.empty();
+    Sony35Drive  * target  = nullptr;
+    bool           inRange = drive >= 0 && drive < (int) m_isDriveRealSpeed.size();
 
 
 
-    CBR (hasPath);
-
-    hr = m_shell.m_machine.GetBlockMediaFileIo().ReadAllBytes (path, outBytes);
-    CHR (hr);
-
-    hr = DiskIdentity::ComputeFile (outBytes, outSha256);
-    CHR (hr);
-
-Error:
-    return SUCCEEDED (hr);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  RefreshFloppy35RealSpeed
-//
-//  CPU thread, once per slice. Writes the keys the menu toggled first, then
-//  looks up again only a drive whose disk changed, or every drive after the
-//  list changed.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ShellDisks::RefreshFloppy35RealSpeed (std::span<Sony35Drive * const> drives)
-{
-    uint32_t                      generation = m_realSpeedGeneration.load();
-    bool                          isStale    = generation != m_floppy35Generation || m_floppy35Paths.size() != drives.size();
-    std::vector<PendingTagWrite>  writes;
-
-
-
-    if (!isStale)
+    if (medium == FloppyMedium::FiveQuarterInch)
     {
-        return RefreshChangedFloppy35 (drives);
+        return inRange && m_isDriveRealSpeed[(size_t) drive].load();
     }
 
-    {
-        std::lock_guard<std::mutex>  guard (m_pendingTagLock);
-
-
-
-        writes.swap (m_pendingTagWrites);
-    }
-
-    for (const PendingTagWrite & write : writes)
-    {
-        for (Sony35Drive * drive : drives)
-        {
-            if (drive->IsWoz() && drive->GetImagePath() == write.path)
-            {
-                WriteRealSpeedTag (write.path, *drive->GetWozImage(), write.isRealSpeed);
-            }
-        }
-    }
-
-    m_floppy35Paths.assign (drives.size(), std::string());
-    m_floppy35Generation = generation;
-    RefreshChangedFloppy35 (drives);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  RefreshChangedFloppy35
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ShellDisks::RefreshChangedFloppy35 (std::span<Sony35Drive * const> drives)
-{
-    for (size_t i = 0; i < drives.size(); i++)
-    {
-        std::string        path     = drives[i]->HasDisk() ? drives[i]->GetImagePath() : std::string();
-        std::string        sha256;
-        std::vector<Byte>  bytes;
-        bool               isMarked = false;
-
-
-
-        if (path == m_floppy35Paths[i])
-        {
-            continue;
-        }
-
-        m_floppy35Paths[i] = path;
-
-        if (!path.empty())
-        {
-            if (!TryReadFile (path, bytes, sha256))
-            {
-                sha256.clear();
-            }
-
-            isMarked = IsMarkedRealSpeed (bytes, path, sha256);
-        }
-
-        drives[i]->SetRealSpeed (isMarked);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ToggleFloppy35RealSpeed
-//
-//  UI thread. Changes the list and saves the prefs. The CPU thread writes the
-//  WOZ key and applies the change at its next slice.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ShellDisks::ToggleFloppy35RealSpeed (int slot, int drive)
-{
-    HRESULT            hr       = S_OK;
-    Sony35Drive      * target   = m_shell.m_machine.FindFloppy35 (slot, drive);
-    std::string        path;
-    std::string        sha256;
-    std::vector<Byte>  bytes;
-    bool               isMarked = false;
-    bool               hasDisk  = target != nullptr && target->HasDisk();
-
-
-
-    CBR (hasDisk);
-
-    path = target->GetImagePath();
-
-    if (!TryReadFile (path, bytes, sha256))
-    {
-        sha256.clear();
-    }
-
-    isMarked = !target->IsRealSpeed();
-    m_realSpeedDisks.SetMarked (path, sha256, isMarked);
-    SaveRealSpeedDisks();
-
-    {
-        std::lock_guard<std::mutex>  guard (m_pendingTagLock);
-
-
-
-        m_pendingTagWrites.push_back ({ path, isMarked });
-    }
-
-    m_realSpeedGeneration.fetch_add (1);
-
-Error:
-    return;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IsFloppy35RealSpeed
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool ShellDisks::IsFloppy35RealSpeed (int slot, int drive)
-{
-    Sony35Drive  * target = m_shell.m_machine.FindFloppy35 (slot, drive);
-
-
-
+    target = m_shell.m_machine.FindFloppy35 (slot, drive);
     return target != nullptr && target->IsRealSpeed();
 }
 
@@ -2242,17 +2145,22 @@ bool ShellDisks::IsFloppy35RealSpeed (int slot, int drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  IsRealSpeed
+//  ReportFloppy35Mount
+//
+//  UI thread. A 3.5-inch disk that went in adds its folder to the Casso
+//  list. One that didn't is reported in a notice, and the drive is empty.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool ShellDisks::IsRealSpeed (int drive) const
+void ShellDisks::ReportFloppy35Mount (const FloppyMountReport & report)
 {
-    bool  inRange = drive >= 0 && drive < (int) m_isDriveRealSpeed.size();
+    if (SUCCEEDED (report.result))
+    {
+        RecordKnownFolder (report.path);
+        return;
+    }
 
-
-
-    return inRange && m_isDriveRealSpeed[(size_t) drive].load();
+    m_shell.m_chrome->PostNotice (report.error.empty() ? std::wstring (L"The disk could not be inserted.") : report.error);
 }
 
 
@@ -2285,19 +2193,11 @@ void ShellDisks::ResolvePendingChange (int slot, int drive, int action, const st
 
 void ShellDisks::InsertFloppy35 (int slot, int drive, const std::string & path)
 {
-    std::wstring  error;
-    HRESULT       hr = m_shell.m_machine.InsertFloppy35 (slot, drive, path, error);
+    HRESULT  hr = m_diskManager->MountFloppy (FloppyMedium::ThreePointFiveInch, slot, drive, path);
 
 
 
-    if (FAILED (hr))
-    {
-        m_shell.m_chrome->PostNotice (error.empty() ? std::wstring (L"The disk could not be inserted.") : error);
-    }
-    else
-    {
-        RecordKnownFolder (path);
-    }
+    IGNORE_RETURN_VALUE (hr, S_OK);
 }
 
 

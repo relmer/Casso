@@ -1288,6 +1288,8 @@ HRESULT EmulatorShell::BuildMachineDevices (const MachineConfig & config)
 
     QueueUthernetNotices();
 
+    m_disks->ApplyStartupRealSpeed();
+
 Error:
     return hr;
 }

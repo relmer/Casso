@@ -42,7 +42,7 @@ public:
     static bool  RejectFloppyImage (BlockDeviceMedia & media, std::wstring & outError);
 
 private:
-    void  AddChainDrives (const PortConfig & port, SmartPortHost & host);
+    void  AddChainDrives (const PortConfig & port, SmartPortHost & host, int firstDrive);
 
     template <typename TCard>
     void  UseCassoFirmware (const SlotConfig & slot, TCard & card, const wchar_t * cardName);

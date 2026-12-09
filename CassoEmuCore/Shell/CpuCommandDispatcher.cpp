@@ -104,10 +104,8 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             IGNORE_RETURN_VALUE (hr, S_OK);
             break;
 
-        case IDM_DISK_REALSPEED1:
-        case IDM_DISK_REALSPEED2:
-            targets.disks.SetDiskRealSpeed ((cmd.id == IDM_DISK_REALSPEED1) ? 0 : 1,
-                                            !cmd.payload.empty() && cmd.payload[0] == '1');
+        case IDM_FLOPPY_REALSPEED:
+            DispatchRealSpeed (cmd.payload, targets.disks);
             break;
 
         case IDM_DISK_RESOLVE_CHANGE:
@@ -427,6 +425,36 @@ void CpuCommandDispatcher::DispatchNetworkConfigure (const std::string & payload
 
 Error:
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DispatchRealSpeed
+//
+//  The payload is "medium slot drive 0|1".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuCommandDispatcher::DispatchRealSpeed (const std::string & payload, ICpuDiskCommands & disks)
+{
+    int  medium = 0;
+    int  slot   = 0;
+    int  drive  = 0;
+    int  isOn   = 0;
+    int  fields = sscanf_s (payload.c_str(), "%d %d %d %d", &medium, &slot, &drive, &isOn);
+
+
+
+    if (fields != 4)
+    {
+        return;
+    }
+
+    disks.SetDiskRealSpeed (static_cast<FloppyMedium> (medium), slot, drive, isOn != 0);
 }
 
 
