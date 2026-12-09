@@ -72,6 +72,11 @@ public:
     const std::string & GetPendingMachine () const { return m_pendingMachine; }
 
     bool  IsResetRequired     () const;
+
+    // True when OK rebuilds the running machine, which discards its memory
+    // and its automatic state, so the turn-off warning comes first.
+    bool  ShouldWarnBeforeOk  () const;
+
     void  CommitApply         ();
     void  Cancel              (SettingsPreviewController & preview);
 

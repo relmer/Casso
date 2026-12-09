@@ -997,8 +997,20 @@ void SettingsSheet::ActivateControllersPage()
 
 HRESULT SettingsSheet::OnOk()
 {
+    HRESULT  hr        = S_OK;
+    bool     isWarning = m_apply.ShouldWarnBeforeOk() && m_emuShell != nullptr;
+    bool     isTurnOff = !isWarning || m_emuShell->ConfirmTurnOff();
+
+
+
+    // After Cancel in the warning, the sheet stays open and the edit isn't
+    // applied.
+    BAIL_OUT_IF (!isTurnOff, HRESULT_FROM_WIN32 (ERROR_CANCELLED));
+
     m_apply.CommitApply();
-    return S_OK;
+
+Error:
+    return hr;
 }
 
 

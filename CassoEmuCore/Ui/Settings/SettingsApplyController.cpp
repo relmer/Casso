@@ -322,6 +322,24 @@ bool SettingsApplyController::IsResetRequired() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShouldWarnBeforeOk
+//
+//  A switch to another machine saves the running machine's automatic state,
+//  so it has no warning.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SettingsApplyController::ShouldWarnBeforeOk() const
+{
+    return !WillMachineChange() && IsResetRequired();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommitApply
 //
 //  Runs the full apply pipeline:
