@@ -72,6 +72,9 @@ public:
 
     bool               operator==       (const DebugAddress & other) const = default;
 
+    bool               IsSameSpace      (const DebugAddress & other) const { return m_space == other.m_space && m_bank == other.m_bank; }
+    bool               IsInScope        (const DebugAddress & access) const { return IsCurrentView() || IsSameSpace (access); }
+
     bool               Matches          (const DebugAddress & access) const;
 
     static HRESULT     Parse            (std::string_view text, char separator, DebugAddress & out);

@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "Debugger/DebugAddress.h"
+
 
 
 
@@ -35,6 +37,7 @@ struct WatchItem
     std::string  basicName;
     Kind         kind    = Kind::Address;
     std::string  expression;
+    DebugAddress space;                   // the space address is in; the current view for a machine without banks
 
     //  The width of a text's `.b`, `.w` or `.s` suffix, in either case: 1
     //  for a byte, 2 for a word, kTextWidth for text, 0 for none; base is the
@@ -63,10 +66,10 @@ struct WatchItem
 class WatchTable
 {
 public:
-    int   Add           (Word address);
+    int   Add           (const DebugAddress & address);
     int   AddBasic      (const std::string & name);
     int   AddTyped      (WatchItem item);
-    int   AddAt         (int id, Word address);
+    int   AddAt         (int id, const DebugAddress & address);
     bool  TryClear      (int id);
     void  ClearAll      ();
     bool  TrySetEnabled (int id, bool enabled);

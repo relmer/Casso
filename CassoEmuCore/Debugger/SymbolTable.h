@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Debugger/DebugAddress.h"
 #include "Debugger/Reply.h"
 #include "Debugger/SymbolFileReader.h"
 
@@ -29,7 +30,7 @@ public:
 
     SymbolTable();
 
-    void     Add          (SymbolTableId table, const std::string & name, Word address, bool isConstant = false, Word size = 0);
+    void     Add          (SymbolTableId table, const std::string & name, const DebugAddress & address, bool isConstant = false, Word size = 0);
     bool     TryRemove    (SymbolTableId table, const std::string & name);
     void     Clear        (SymbolTableId table);
     void     SetEnabled   (SymbolTableId table, bool enabled);
@@ -44,6 +45,10 @@ public:
     void     GetAll       (SymbolTableId table, std::vector<SymbolInfo> & symbols) const;
 
     bool     TryResolve   (const std::string & name, Word & address, SymbolTableId & table) const;
+
+    //  The space a symbol was defined in, the current view for one defined
+    //  without a bank; false for a name no enabled table has.
+    bool     TryGetSpace  (const std::string & name, DebugAddress & space) const;
     bool     TryFindName  (Word address, std::string & name, SymbolTableId & table) const;
 
     //  The symbol at the address, or the nearest one up to maxBack bytes
@@ -93,6 +98,7 @@ private:
         Word         address    = 0;
         bool         isConstant = false;
         Word         size       = 0;
+        DebugAddress space;
     };
 
     static uint64_t  TakeRevision ();

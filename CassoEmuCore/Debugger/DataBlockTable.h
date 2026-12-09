@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Debugger/DebugAddress.h"
 #include "Debugger/Reply.h"
 
 
@@ -21,6 +22,7 @@ struct DataBlockEntry
     Word           last    = 0;
     DataBlockKind  kind    = DataBlockKind::Bytes;
     int            perLine = 8;
+    DebugAddress   space;                 // the space first and last are in
 };
 
 
@@ -42,7 +44,7 @@ struct DataBlockEntry
 class DataBlockTable
 {
 public:
-    void   Add       (const std::string & name, Word first, Word last, DataBlockKind kind, int perLine);
+    void   Add       (const std::string & name, const DebugAddress & first, Word last, DataBlockKind kind, int perLine);
     void   Insert    (const DataBlockEntry & entry);
     void   Remove    (Word first, Word last);
     void   Clear     ();

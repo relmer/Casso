@@ -85,7 +85,7 @@ void WatchpointTable::SetValueBreakpoints (BreakpointTable * breakpoints)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int WatchpointTable::Add (WatchAccess access, Word first, Word last, WatchMode mode, const Expression & condition)
+int WatchpointTable::Add (WatchAccess access, const DebugAddress & first, Word last, WatchMode mode, const Expression & condition)
 {
     Watchpoint  entry;
 
@@ -93,7 +93,8 @@ int WatchpointTable::Add (WatchAccess access, Word first, Word last, WatchMode m
 
     entry.id        = m_nextId++;
     entry.access    = access;
-    entry.first     = first;
+    entry.first     = first.GetAddress();
+    entry.space     = first;
     entry.last      = last;
     entry.mode      = mode;
     entry.condition = condition;
@@ -445,7 +446,7 @@ bool WatchpointTable::TryMatchBefore (Word pc, const AccessPrediction & predicti
     {
         for (Watchpoint & entry : m_entries)
         {
-            bool                    isInRange = touch.address >= entry.first && touch.address <= entry.last;
+            bool                    isInRange = touch.address >= entry.first && touch.address <= entry.last && IsInSpace (entry, touch.address);
             std::optional<int32_t>  conditionValue;
 
 
@@ -505,7 +506,7 @@ bool WatchpointTable::IsStopBefore (const AccessPrediction & prediction) const
     {
         for (const Watchpoint & entry : m_entries)
         {
-            bool  isInRange = touch.address >= entry.first && touch.address <= entry.last;
+            bool  isInRange = touch.address >= entry.first && touch.address <= entry.last && IsInSpace (entry, touch.address);
 
 
 
@@ -542,7 +543,7 @@ bool WatchpointTable::IsStopOnAccess (Word address, Byte value, BusAccess access
 
     for (const Watchpoint & entry : m_entries)
     {
-        bool  isInRange = address >= entry.first && address <= entry.last;
+        bool  isInRange = address >= entry.first && address <= entry.last && IsInSpace (entry, address);
 
 
 
@@ -731,7 +732,8 @@ void WatchpointTable::OnWatchedAccess (Word address, Byte value, BusAccess acces
 
     for (Watchpoint & entry : m_entries)
     {
-        if (isSuppressed || !entry.enabled || entry.mode != WatchMode::After || address < entry.first || address > entry.last || !IsAccessMatch (entry.access, access))
+        if (isSuppressed || !entry.enabled || entry.mode != WatchMode::After || address < entry.first || address > entry.last || !IsAccessMatch (entry.access, access) ||
+            !IsInSpace (entry, address))
         {
             continue;
         }
@@ -976,3 +978,30 @@ void WatchpointTable::Publish()
         m_target->SetWatchedPages (GetWatchedPages());
     }
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchpointTable::IsInSpace
+//
+//  An entry in the current view matches its addresses in every bank. One in
+//  a bank or space matches only when the access resolves there.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WatchpointTable::IsInSpace (const Watchpoint & entry, Word address) const
+{
+    if (entry.space.IsCurrentView())
+    {
+        return true;
+    }
+
+    return m_target != nullptr && entry.space.IsInScope (m_target->ResolveCurrentView (address));
+}
+
+
+
+

@@ -177,7 +177,7 @@ debugger tests pass with their expectations as they were.
 
 ### Tests
 
-- [ ] T061 [P] [US7] Write bank-qualified stop tests (breakpoint, data breakpoint and watch in a bank; all-banks entries; 1,000 alternating executions for SC-007) in `UnitTest/DebuggerTests/BankBreakpointTests.cpp`
+- [x] T061 [P] [US7] Write bank-qualified stop tests (breakpoint, data breakpoint and watch in a bank; all-banks entries; 1,000 alternating executions for SC-007) in `UnitTest/DebuggerTests/BankBreakpointTests.cpp`
 - [ ] T062 [P] [US7] Write command tests for the text form in each of the four modes (accept, print, the "illegal address" errors) in `UnitTest/DebuggerTests/BankAddressCommandTests.cpp`
 - [ ] T063 [P] [US7] Write disassembly tests for the extended access annotation and for SOS calls in `UnitTest/DebuggerTests/Apple3DisassemblyTests.cpp`
 - [ ] T064 [P] [US7] Write stack tests (stack pane, call stack, step over and step out across a zero page change and the alternate stack bit) in `UnitTest/DebuggerTests/Apple3StackTests.cpp`
@@ -187,7 +187,7 @@ debugger tests pass with their expectations as they were.
 ### Implementation
 
 - [x] T065 [US7] Implement the `DebugAddress` target methods for the Apple /// (any bank, the system bank, ROM, with no side effects) in `CassoEmuCore/Debugger/MachineDebugTarget.cpp` and `DebugMemoryView.cpp`
-- [ ] T066 [US7] Store `DebugAddress` in `BreakpointTable`, `WatchpointTable`, `WatchTable`, `SymbolTable`, `DataBlockTable` and bookmarks in `CassoEmuCore/Debugger/`, with the matching rule from `data-model.md`
+- [ ] T066 [US7] Store `DebugAddress` in `BreakpointTable`, `WatchpointTable`, `WatchTable`, `SymbolTable`, `DataBlockTable` and bookmarks in `CassoEmuCore/Debugger/`, with the matching rule from `data-model.md`. Done: every table stores the space, and breakpoints, value breakpoints and data breakpoints match by it. Left: a project saves the space only once T069 prints it in the saved commands; watches, symbols, data blocks and bookmarks store the space but nothing reads through it yet; an extended access is not resolved to its bank for a data breakpoint, and a replay resolves with the machine as it is now
 - [ ] T067 [US7] Add the bank of the program counter and the `DebugAddress` of the data access to `Cpu::TraceEntry` in `CassoCore/Cpu.h` and `TraceRecord` in `CassoEmuCore/Debugger/Reply.h`, and raise the state format version with a load path for older states
 - [ ] T068 [US7] Add numbered banks to `HeatSpace` and resolve them in `CassoEmuCore/Debugger/HeatBankMap.cpp`, the profiler and the heat map panes (FR-046)
 - [ ] T069 [US7] Parse and print the text form in the command parsers and formatters of the Casso, Apple II Monitor, GSSquared and WinDbg modes, the debug channel JSON and the MCP adapter, per `contracts/debugger-addresses.md`

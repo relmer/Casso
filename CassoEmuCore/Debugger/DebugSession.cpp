@@ -46,6 +46,7 @@ DebugSession::DebugSession (IDebugTarget & target, IDebugNotificationSink & sink
     m_watchpoints.SetContext          (this);
     m_watchpoints.SetValueBreakpoints (&m_breakpoints);
     m_watchpoints.SetTarget           (&m_target);
+    m_breakpoints.SetTarget           (&m_target);
     m_diskMonitor.SetNotice           ([this] (const std::string & line) { m_sink.OnDiskNotice (line); });
     m_watchpoints.SetVectorWriteSink  ([this] { ResolveDiskCalls(); });
     RefreshHookFilter();
@@ -181,6 +182,7 @@ void DebugSession::SetLabelCheck (SymbolTableId table)
 DebugSession::~DebugSession()
 {
     m_watchpoints.SetTarget    (nullptr);
+    m_breakpoints.SetTarget    (nullptr);
     m_target.SetWatchSink      (nullptr);
     m_target.SetStopConditions (nullptr);
     m_target.SetRunObserver    (nullptr);
