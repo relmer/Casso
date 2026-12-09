@@ -166,6 +166,7 @@ public:
     // The mode of the line being run, which a pipe request sets for itself;
     // the session's mode outside a line.
     CommandMode                GetLineMode     () const { return m_interpreter.GetLineMode().value_or (m_mode); }
+    char                       GetSeparator    () const;
     OutputFormat               GetOutputFormat () const { return m_outputFormat; }
     void                       SetOutputFormat (OutputFormat format) { m_outputFormat = format; }
     std::optional<uint64_t>    GetBudget       () const { return m_budget; }

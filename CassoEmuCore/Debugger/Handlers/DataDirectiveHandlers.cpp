@@ -66,7 +66,7 @@ Word DataDirectiveHandlers::Disassemble (DebugSession & session, Word first, std
 
 
 
-    disassembler.SetMachine (target.GetDisassemblyMachine (true, DebugAddress::kColon));
+    disassembler.SetMachine (target.GetDisassemblyMachine (true, session.GetSeparator()));
 
     while ((int) data.lines.size() < count && (!last.has_value() || address <= *last) && address <= 0xFFFF)
     {

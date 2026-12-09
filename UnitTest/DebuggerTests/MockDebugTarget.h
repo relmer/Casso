@@ -46,6 +46,7 @@ public:
     std::vector<DebugMemorySpace>  spaces;                                      // MAIN and AUX where a test lists them
     bool                           isAuxSelected = false;
     std::vector<std::string>       spaceSelections;
+    mutable std::vector<char>      disassemblySeparators;
 
     std::vector<DebugMachineRegister>  machineRegisters;   // E, B and Z where a test lists them
     Byte                               spaceByte = 0x5A;   // what every byte of a listed space reads
@@ -173,6 +174,8 @@ public:
         isAuxSelected = (word == "AUX");
         return word.empty() || std::ranges::any_of (spaces, [&] (const DebugMemorySpace & space) { return space.word == word; });
     }
+
+    const IDisassemblyMachine * GetDisassemblyMachine (bool, char separator) const override { disassemblySeparators.push_back (separator); return nullptr; }
 
     Byte ReadIo  (Word address) override             { ioReads.push_back (address); return 0; }
     void WriteIo (Word address, Byte) override       { ioWrites.push_back (address); }

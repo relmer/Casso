@@ -51,7 +51,7 @@ void TraceHandlers::Describe (DebugSession & session, std::vector<TraceRecord> &
     const Microcode          * instructionSet    = session.GetTarget().GetInstructionSet();
     bool                       hasInstructionSet = instructionSet != nullptr;
     Disassembler               disassembler      (instructionSet);
-    TraceDisassemblyMachine    machine           (session.GetTarget().GetDisassemblyMachine (false, DebugAddress::kColon));
+    TraceDisassemblyMachine    machine           (session.GetTarget().GetDisassemblyMachine (false, session.GetSeparator()));
     DisassemblyLine            line;
     SymbolTableId              table             = SymbolTableId::Main;
     HRESULT                    hr                = S_OK;

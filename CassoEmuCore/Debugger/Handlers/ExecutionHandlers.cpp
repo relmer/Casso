@@ -1432,7 +1432,7 @@ void ExecutionHandlers::RecordTrace (DebugSession & session, Word pc)
         bytes[i] = Peek (target, (Word) (pc + i));
     }
 
-    disassembler.SetMachine (target.GetDisassemblyMachine (pc == registers.pc, DebugAddress::kColon));
+    disassembler.SetMachine (target.GetDisassemblyMachine (pc == registers.pc, session.GetSeparator()));
 
     hr = disassembler.DisassembleOne (pc, bytes, instruction);
     IGNORE_RETURN_VALUE (hr, S_OK);

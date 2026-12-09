@@ -399,6 +399,29 @@ const char * DebugSession::GetPrompt (CommandMode mode)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebugSession::GetSeparator
+//
+//  The character between a space word and an address in the line's mode:
+//  `/` in the Monitor and GSSquared modes, where `:` is the deposit
+//  command, and `:` in the others.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+char DebugSession::GetSeparator() const
+{
+    CommandMode  mode = GetLineMode();
+
+
+
+    return (mode == CommandMode::Monitor || mode == CommandMode::GSSquared) ? DebugAddress::kSlash : DebugAddress::kColon;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebugSession::FormatReply
 //
 //  In the session's output format, which MODE sets and OUTPUT changes.
