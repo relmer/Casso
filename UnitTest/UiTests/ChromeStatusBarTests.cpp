@@ -144,7 +144,7 @@ public:
     }
 
 
-    TEST_METHOD (SpeedFace_ReadsMaxWithTheLoadsIcon)
+    TEST_METHOD (SpeedFace_ReadsMax_WithTheLoadsIcon)
     {
         EmulatorCommands  commands;
         TurboReason       reason = TurboReason::None;
@@ -155,15 +155,19 @@ public:
         commands.SetTurboQuery ([&reason] () { return reason; });
 
         Assert::AreEqual (std::wstring (L"1 MHz"), commands.Find (EmulatorCommands::kIdSpeed)->GetShortText());
+        Assert::IsNull   (commands.Find (EmulatorCommands::kIdSpeed)->glyph);
 
         reason = TurboReason::Floppy;
-        Assert::AreEqual (std::format (L"{} Max", s_kpszFloppyDisk), commands.Find (EmulatorCommands::kIdSpeed)->GetShortText());
+        Assert::AreEqual (std::wstring (L"Max"), commands.Find (EmulatorCommands::kIdSpeed)->GetShortText());
+        Assert::AreEqual (std::wstring (L"\uE74E"), std::wstring (commands.Find (EmulatorCommands::kIdSpeed)->glyph), L"a floppy icon, not an emoji in the text");
 
         reason = TurboReason::Tape;
-        Assert::AreEqual (std::format (L"{} Max", s_kpszCassette), commands.Find (EmulatorCommands::kIdSpeed)->GetShortText());
+        Assert::AreEqual (std::wstring (L"Max"), commands.Find (EmulatorCommands::kIdSpeed)->GetShortText());
+        Assert::AreEqual (std::wstring (L"\uE8D6"), std::wstring (commands.Find (EmulatorCommands::kIdSpeed)->glyph));
 
         reason = TurboReason::None;
         Assert::AreEqual (std::wstring (L"1 MHz"), commands.Find (EmulatorCommands::kIdSpeed)->GetShortText(), L"the user's speed once the load ends");
+        Assert::IsNull   (commands.Find (EmulatorCommands::kIdSpeed)->glyph);
     }
 
 
