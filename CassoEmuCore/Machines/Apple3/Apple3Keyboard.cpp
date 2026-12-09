@@ -6,6 +6,7 @@
 #include "Debugger/DiagnosticsSnapshot.h"
 #include "Core/StateWriter.h"
 #include "Debugger/Reverse/InputJournal.h"
+#include "Devices/IInputEventSink.h"
 
 
 
@@ -319,7 +320,10 @@ Byte Apple3Keyboard::Read (Word address)
             ObserveKbPort();
         }
 
-        return GetKbPort();
+        value = GetKbPort();
+        NoteKbPortRead (address, value);
+
+        return value;
     }
 
     value = AppleKeyboard::Read (address);
@@ -373,7 +377,33 @@ void Apple3Keyboard::Reset()
     m_strokeControl.store (false, memory_order_release);
     m_strokeSpecial.store (false, memory_order_release);
 
+    m_lastKbPort = kNoKbPort;
+
     UpdateInterruptLine();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoteKbPortRead
+//
+//  The input log lists a read of the KB port only when its value differs
+//  from the last read of it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3Keyboard::NoteKbPortRead (Word address, Byte value)
+{
+    if (!GetInputSinks().IsAny() || (int) value == m_lastKbPort)
+    {
+        return;
+    }
+
+    m_lastKbPort = value;
+    GetInputSinks().ForEach ([&] (IInputEventSink & sink) { sink.OnApple3KbPortRead (address, value); });
 }
 
 

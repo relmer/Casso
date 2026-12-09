@@ -32,6 +32,7 @@ struct MachineRefs
     class RamDevice *             mainRamDev       = nullptr;
     class Disk2Controller *       diskController   = nullptr;
     class Apple3DiskController *  apple3Disk       = nullptr;
+    class Apple3AnalogInputs *    apple3Analog     = nullptr;
     class MockingboardCard *      mockingboard     = nullptr;
     class VideoOutput *           activeVideoMode  = nullptr;
     class SuperSerialCard *       superSerialCard  = nullptr;

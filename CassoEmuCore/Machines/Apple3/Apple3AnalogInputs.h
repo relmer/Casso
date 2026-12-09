@@ -3,9 +3,11 @@
 #include "Pch.h"
 
 #include "Core/IMachineState.h"
+#include "Core/ObserverSlots.h"
 #include "Debugger/IDiagnosticsProvider.h"
 
 class Apple3TimeBase;
+class IInputEventSink;
 class InputJournal;
 struct InputRecord;
 
@@ -43,6 +45,7 @@ public:
     static constexpr Word      kLastButton       = 0xC063;
     static constexpr int       kAxisCount        = 4;          // port A X, port B X, port A Y, port B Y
     static constexpr int       kButtonCount      = 4;
+    static constexpr size_t    kReadSlotCount    = 8;          // $C060-$C067
     static constexpr uint32_t  kOffsetMicros     = 360;
     static constexpr uint32_t  kMicrosPerStep    = 8;
     static constexpr Byte      kCentered         = 128;
@@ -75,6 +78,12 @@ public:
     //  the current values as the last read.
     void      SetInputJournal  (InputJournal * journal);
     void      ObserveButton    (Word address);
+
+    //  The debugger's input log: a read of a joystick switch or of the A/D
+    //  timeout is reported when its bit 7 differs from the last read of it.
+    void      SetInputEventSink (ObserverSlot slot, IInputEventSink * sink) { m_inputSinks.Set (slot, sink); }
+    void      NoteSwitchRead    (Word address, Byte value);
+
     void      SampleHostInputs ();
     bool      ApplyInput       (const InputRecord & record);
 
@@ -97,6 +106,9 @@ private:
     InputJournal                 * m_inputJournal   = nullptr;
     std::array<Byte, kAxisCount>   m_observedAxis   = { kCentered, kCentered, kCentered, kCentered };
     std::array<bool, kButtonCount> m_observedButton = {};
+
+    ObserverSlots<IInputEventSink>    m_inputSinks;
+    std::array<Byte, kReadSlotCount>  m_lastSwitchBit = {};   // per address from $C060: 0 not read yet, 1 bit 7 clear, 2 set
 
     void      ObserveAxis      (int axis);
     void      ObserveSwitch    (int button);

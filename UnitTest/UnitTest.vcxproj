@@ -345,6 +345,7 @@
     <ClCompile Include="DebuggerTests\MemoryWindowViewsTests.cpp" />
     <ClCompile Include="DebuggerTests\DebuggerCommandLinesTests.cpp" />
     <ClCompile Include="DebuggerTests\DebuggerViewCommandsTests.cpp" />
+    <ClCompile Include="DebuggerTests\Apple3PanelTests.cpp" />
     <ClCompile Include="DebuggerTests\DevicePanelViewsTests.cpp" />
     <ClCompile Include="DebuggerTests\DebuggerActionTests.cpp" />
     <ClCompile Include="DebuggerTests\DebuggerPaneActionTests.cpp" />

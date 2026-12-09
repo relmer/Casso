@@ -6,6 +6,7 @@
 #include "Debugger/DiagnosticsSnapshot.h"
 #include "Core/StateWriter.h"
 #include "Debugger/Reverse/InputJournal.h"
+#include "Devices/IInputEventSink.h"
 
 
 
@@ -316,6 +317,51 @@ void Apple3AnalogInputs::SetInputJournal (InputJournal * journal)
     m_inputJournal   = journal;
     m_observedAxis   = m_axes;
     m_observedButton = m_buttons;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoteSwitchRead
+//
+//  The A/D timeout is $C066; the joystick switches are $C060-$C063. A read
+//  of one is reported when its bit 7, the input, differs from the last read
+//  of that address. The slot request lines at $C064 and $C065 are not
+//  joystick inputs.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3AnalogInputs::NoteSwitchRead (Word address, Byte value)
+{
+    constexpr Word  kAdTimeout = 0xC066;
+    constexpr Byte  kBit7      = 0x80;
+    size_t          index      = (size_t) (address - kFirstButton);
+    bool            isSwitch   = address >= kFirstButton && address <= kLastButton;
+    Byte            bit        = ((value & kBit7) != 0) ? (Byte) 2 : (Byte) 1;
+
+
+
+    if (!m_inputSinks.IsAny() || (!isSwitch && address != kAdTimeout) || m_lastSwitchBit[index] == bit)
+    {
+        return;
+    }
+
+    m_lastSwitchBit[index] = bit;
+
+    m_inputSinks.ForEach ([&] (IInputEventSink & sink)
+    {
+        if (isSwitch)
+        {
+            sink.OnApple3SwitchRead (address, value);
+        }
+        else
+        {
+            sink.OnApple3AnalogRead (address, value);
+        }
+    });
 }
 
 

@@ -154,7 +154,8 @@ HRESULT Apple3MachineBuilder::CreateSystem (const MachineConfig & config)
 
     system.GetDiskController().SetExternalDriveCount (config.externalDrives);
 
-    m_host.GetRefs().keyboard = &system.GetKeyboard();
+    m_host.GetRefs().keyboard     = &system.GetKeyboard();
+    m_host.GetRefs().apple3Analog = &system.GetAnalogInputs();
 
 Error:
     return hr;

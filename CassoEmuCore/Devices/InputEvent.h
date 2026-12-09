@@ -92,6 +92,11 @@ enum class InputEventType : uint8_t
     HostMouseMove   = 12,   // payload.motion
     HostMouseButton = 13,   // payload.io.value: 1 down, 0 up
     HostSerialByte  = 14,   // payload.io.address: the serial chip's index, payload.io.value: the byte
+
+    // Guest-side, the Apple ///'s addresses
+    Apple3KbPortRead = 15,  // $C008 read: the KB port's modifier lines
+    Apple3SwitchRead = 16,  // $C060-$C063 read: a joystick switch in bit 7
+    Apple3AnalogRead = 17,  // $C066 read: the A/D timeout in bit 7
 };
 
 

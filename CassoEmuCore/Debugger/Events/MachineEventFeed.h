@@ -101,14 +101,17 @@ public:
     void  OnDiskEjected          (int drive) override;
 
     // IInputEventSink: the History slot reports the guest's reads alone.
-    void  OnKbdDataRead    (Word address, Byte value, bool strobeSet) override;
-    void  OnKbdStrobe      (Word address, Byte value, bool clearedStrobe) override;
-    void  OnButtonRead     (Word address, Byte value) override;
-    void  OnPaddleTrigger  (Word address) override;
-    void  OnPaddleRead     (Word address, Byte value) override;
-    void  OnHostAutoRepeat (Byte asciiChar) override;
-    void  OnHostKeyDown    (Byte asciiChar) override;
-    void  OnHostKeyUp      (Byte asciiChar) override;
+    void  OnKbdDataRead      (Word address, Byte value, bool strobeSet) override;
+    void  OnKbdStrobe        (Word address, Byte value, bool clearedStrobe) override;
+    void  OnButtonRead       (Word address, Byte value) override;
+    void  OnPaddleTrigger    (Word address) override;
+    void  OnPaddleRead       (Word address, Byte value) override;
+    void  OnHostAutoRepeat   (Byte asciiChar) override;
+    void  OnApple3KbPortRead (Word address, Byte value) override;
+    void  OnApple3SwitchRead (Word address, Byte value) override;
+    void  OnApple3AnalogRead (Word address, Byte value) override;
+    void  OnHostKeyDown      (Byte asciiChar) override;
+    void  OnHostKeyUp        (Byte asciiChar) override;
 
     // IIoAccessSink
     void  OnIoAccess       (Word address, Byte value, bool isWrite) override;

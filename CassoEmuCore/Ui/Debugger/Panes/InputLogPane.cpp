@@ -236,6 +236,14 @@ InputLogPane::GamePort InputLogPane::GetGamePort (const InputEvent & event)
             port = (address == kPaddle0 || address == kPaddle1) ? GamePort::Pair0 : (address == kPaddle2 || address == kPaddle3) ? GamePort::Pair1 : GamePort::None;
             break;
 
+        case InputEventType::Apple3SwitchRead:
+            port = (address == kApple3PortASwitch0 || address == kApple3PortASwitch1) ? GamePort::Pair0 : GamePort::Pair1;
+            break;
+
+        case InputEventType::Apple3AnalogRead:
+            port = GamePort::Both;
+            break;
+
         case InputEventType::PaddleTrigger:
             port = GamePort::Both;
             break;
@@ -435,6 +443,32 @@ void InputLogPane::FormatEvent (
                                                                  : L"");
             break;
 
+        case InputEventType::Apple3KbPortRead:
+            out.address = std::format (L"${:04X}", address);
+            out.input   = L"KB port";
+            out.value   = std::format (L"${:02X}", value);
+            out.meaning = std::format (L"Read KB port {} -> {}  any key={} Shift={} Control={} Alpha Lock={} Apple 1={} Apple 2={} special key={}",
+                                       out.address, out.value,
+                                       ((value & kKbAnyKey)    != 0) ? 1 : 0, ((value & kKbShift)     != 0) ? 1 : 0,
+                                       ((value & kKbControl)   == 0) ? 1 : 0, ((value & kKbAlphaLock) == 0) ? 1 : 0,
+                                       ((value & kKbApple1)    == 0) ? 1 : 0, ((value & kKbApple2)    == 0) ? 1 : 0,
+                                       ((value & kHighBit)     != 0) ? 1 : 0);
+            break;
+
+        case InputEventType::Apple3SwitchRead:
+            out.address = std::format (L"${:04X}", address);
+            out.input   = GetApple3SwitchName (address);
+            out.value   = std::format (L"${:02X}", value);
+            out.meaning = std::format (L"Switch read {} -> {}  {} pressed={}", out.address, out.value, out.input, ((value & kHighBit) != 0) ? 1 : 0);
+            break;
+
+        case InputEventType::Apple3AnalogRead:
+            out.address = std::format (L"${:04X}", address);
+            out.input   = L"A/D timeout";
+            out.value   = std::format (L"${:02X}", value);
+            out.meaning = std::format (L"Read A/D timeout {} -> {}  ramp running={}", out.address, out.value, ((value & kHighBit) != 0) ? 1 : 0);
+            break;
+
         case InputEventType::PaddleTrigger:
             out.address = std::format (L"${:04X}", address);
             out.input   = L"PTRIG";
@@ -453,6 +487,31 @@ void InputLogPane::FormatEvent (
             break;
     }
 
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetApple3SwitchName
+//
+//  The Apple ///'s joystick switches: $C060 is port B's switch 1, $C061
+//  port A's switch 0, $C062 port B's switch 0 and $C063 port A's switch 1.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring InputLogPane::GetApple3SwitchName (Word address)
+{
+    switch (address)
+    {
+        case kApple3PortBSwitch1: return L"Port B switch 1";
+        case kApple3PortASwitch0: return L"Port A switch 0";
+        case kApple3PortBSwitch0: return L"Port B switch 0";
+        case kApple3PortASwitch1: return L"Port A switch 1";
+        default:                  return L"Switch";
+    }
 }
 
 
@@ -671,7 +730,7 @@ bool InputLogPane::Matches (
             break;
 
         case GamePort::Both:
-            isShown = (m_lanes[kJoystick] || m_lanes[kPaddle]) && index < m_isTriggerRead.size() && m_isTriggerRead[index];
+            isShown = (m_lanes[kJoystick] || m_lanes[kPaddle]) && (event.type == InputEventType::Apple3AnalogRead || (index < m_isTriggerRead.size() && m_isTriggerRead[index]));
             break;
 
         case GamePort::Pair0:
