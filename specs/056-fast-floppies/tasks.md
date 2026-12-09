@@ -39,10 +39,10 @@
 ## Phase 6: User Story 4 - Opt-out per disk or machine (P2)
 
 - [x] T016 [US4] Add `fastFloppies` (default true) to `CassoEmuCore/Core/MachineConfig.{h,cpp}`; the governor returns false when it is off. Test reading the flag, absent and false
-- [ ] T017 [P] [US4] Tests in `UnitTest/RealSpeedDiskListTests.cpp`: add, remove, lookup, `hasMore` uses the file hash
-- [ ] T018 [US4] Implement the `ui.realSpeedDisks` list (SHA-256 keys from `DiskIdentity`) in CassoEmuCore config
-- [ ] T019 [US4] Compute the disk identity at insert and cache `isRealSpeed` on the drive; the governor skips such drives
-- [ ] T020 [US4] Add the checkable "Load at real speed" item to the drive context menu in `CassoEmuCore/Ui/Chrome/DriveWidget.cpp`
+- [x] T017 [P] [US4] Tests in `UnitTest/RealSpeedDiskListTests.cpp`: add, remove, lookup, `hasMore` uses the file hash
+- [x] T018 [US4] Implement the `ui.realSpeedDisks` list (SHA-256 keys from `DiskIdentity`) in CassoEmuCore config
+- [x] T019 [US4] Compute the disk identity at insert and cache `isRealSpeed` on the drive; the governor skips such drives
+- [x] T020 [US4] Add the checkable "Load at real speed" item to the drive context menu in `CassoEmuCore/Ui/Chrome/DriveWidget.cpp`
 
 ## Phase 7: User Story 5 - Drive sounds while fast (P3)
 

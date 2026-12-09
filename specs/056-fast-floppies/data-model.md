@@ -12,12 +12,13 @@
 
 ## Real-speed disk list
 
-- `UserPrefs.json` → `ui.realSpeedDisks`: array of lowercase SHA-256 hex
-  strings.
-- Key: `DiskIdentity::Volume::sha256`, or the file SHA-256 when
-  `Volume::hasMore` is set.
-- Toggled from the drive's context menu. Removing the last entry removes the
-  key.
+- `UserPrefs.json` → `realSpeedDisks`: array of `{ "path", "sha256" }`
+  objects, where `sha256` is the image file's SHA-256 at mount
+  (`DiskIdentity::ComputeFile`).
+- A disk matches an entry by path or by hash, so a mark follows a moved file
+  or a file the guest wrote to. A match updates the entry to the disk as it is
+  now.
+- Toggled from a Disk II drive's context menu.
 
 ## Drive activity
 

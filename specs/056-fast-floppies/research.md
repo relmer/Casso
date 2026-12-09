@@ -36,13 +36,12 @@
 
 ## R4. Per-disk mark
 
-- **Decision**: A `realSpeedDisks` array of SHA-256 strings in
-  `UserPrefs.json`, using `DiskIdentity::ComputeVolume`. For a WOZ whose
-  `hasMore` is set, use the SHA-256 of the whole file
-  (`DiskIdentity::ComputeFile`), since protected tracks are what the mark is
-  usually for.
-- **Rationale**: Clarification 2026-12-09. Survives moves and renames, and
-  doesn't modify the image.
+- **Decision**: A `realSpeedDisks` array in `UserPrefs.json` of path and
+  file SHA-256 pairs (`DiskIdentity::ComputeFile`). A disk matches by either.
+- **Rationale**: Clarification 2026-12-09. The file hash survives moves and
+  renames, and doesn't modify the image. A file hash alone breaks when the
+  guest writes to the disk, so the path covers that case. A volume hash
+  ignores protected tracks, which are what the mark is usually for.
 - **Alternatives**: WOZ metadata (fails for .dsk and .po), path key (breaks on
   move).
 
