@@ -158,6 +158,16 @@ public:
     }
 
 
+    TEST_METHOD (ARebootIsAPowerCycleInput)
+    {
+        EmulatorCommand  cmd   = { IDM_MACHINE_REBOOT, "" };
+        InputRecord      input;
+
+        Assert::IsTrue (CpuCommandDispatcher::TryGetJournalInput (cmd, input));
+        Assert::IsTrue (input.kind == InputKind::PowerCycle);
+    }
+
+
     TEST_METHOD (DiskChangesAreInputsWithTheirDriveAndPath)
     {
         EmulatorCommand  mount   = { IDM_DISK_INSERT2, "C:\\disks\\game.woz" };

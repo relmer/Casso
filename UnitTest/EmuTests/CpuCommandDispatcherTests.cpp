@@ -122,6 +122,18 @@ public:
     }
 
 
+    TEST_METHOD (RebootPowerCyclesTheMachineAndRemountsTheDisksAfter)
+    {
+        Notebook  target;
+
+        Dispatch (IDM_MACHINE_REBOOT, "", target);
+
+        Assert::AreEqual ((size_t) 2, target.calls.size(), L"a reboot is a power cycle and a remount, nothing else");
+        Assert::AreEqual (std::string ("PowerCycle"),   target.calls[0]);
+        Assert::AreEqual (std::string ("RemountDisks"), target.calls[1]);
+    }
+
+
     TEST_METHOD (AResetCarriesTheAppleKeysThatWereDownWhenItWasAskedFor)
     {
         Notebook  target;

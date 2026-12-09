@@ -22,6 +22,9 @@
 #define IDM_EDIT_COPY_SCREENSHOT    40006
 #define IDM_EDIT_PASTE              40007
 
+//  Power-cycles the machine without rebuilding it: memory is cleared, the cards
+//  and the inserted disks stay.
+#define IDM_MACHINE_REBOOT          40009
 #define IDM_MACHINE_RESET           40010
 #define IDM_MACHINE_POWERCYCLE      40011
 #define IDM_MACHINE_PAUSE           40012

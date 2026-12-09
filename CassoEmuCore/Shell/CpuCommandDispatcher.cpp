@@ -56,6 +56,7 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             targets.machine.SoftReset();
             break;
 
+        case IDM_MACHINE_REBOOT:
         case IDM_MACHINE_POWERCYCLE:
             targets.machine.PowerCycle();
             targets.disks.RemountDisks();
@@ -285,6 +286,7 @@ bool CpuCommandDispatcher::TryGetJournalInput (const EmulatorCommand & cmd, Inpu
 
             break;
 
+        case IDM_MACHINE_REBOOT:
         case IDM_MACHINE_POWERCYCLE:
             input.kind = InputKind::PowerCycle;
             break;

@@ -33,6 +33,7 @@ static constexpr EmulatorMenuEntry  s_kMenuEntries[] =
     { IDM_EDIT_PASTE,               MainMenuId::Edit,    L"&Paste",                 L"Ctrl+V"        },
     { IDM_MACHINE_RESET,            MainMenuId::Machine, L"&Reset",                 L"Ctrl+Shift+R"  },
     { IDM_MACHINE_POWERCYCLE,       MainMenuId::Machine, L"Po&wer cycle",           L"Ctrl+Shift+P"  },
+    { IDM_MACHINE_REBOOT,           MainMenuId::Machine, L"Re&boot",                nullptr          },
     { IDM_MACHINE_PAUSE,            MainMenuId::Machine, L"P&ause",                 L"Pause"         },
     { IDM_MACHINE_ARROWS_JOYSTICK,  MainMenuId::Machine, L"Map arrows to &joystick", L"Ctrl+Shift+J",  true   },
     { IDM_MACHINE_ARROWS_PADDLE,    MainMenuId::Machine, L"Map mouse to &paddle",   nullptr,          true   },
@@ -131,6 +132,7 @@ static constexpr const wchar_t * s_kGlyphSettings   = L"\uE713";   // gear
 static constexpr const wchar_t * s_kGlyphScreenshot = L"\uE722";   // camera
 static constexpr const wchar_t * s_kGlyphReset      = L"\uE72C";   // refresh arrow
 static constexpr const wchar_t * s_kGlyphPower      = L"\uE7E8";   // power symbol
+static constexpr const wchar_t * s_kGlyphReboot     = L"\uE895";   // two arrows in a loop
 static constexpr const wchar_t * s_kGlyphVolume     = L"\uE767";   // speaker
 static constexpr const wchar_t * s_kGlyphMuted      = L"\uE74F";   // muted speaker
 static constexpr const wchar_t * s_kGlyphPrint      = L"\uE749";   // printer (monoline, matches the set)
@@ -161,15 +163,16 @@ static constexpr DxuiVectorIcon  s_kExplorerIcon =
 
 static constexpr ToolbarRow  s_kToolbarRows[] =
 {
-    { IDM_MACHINE_POWERCYCLE,       DxuiToolbar::Kind::Command,  0, s_kGlyphPower,      L"Power",          nullptr, 9, 9, false },
-    { IDM_MACHINE_RESET,            DxuiToolbar::Kind::Command,  0, s_kGlyphReset,      L"Reset",          nullptr, 8, 8, false },
-    { IDM_MACHINE_PAUSE,            DxuiToolbar::Kind::Command,  0, s_kGlyphPause,      L"Pause",          nullptr, 2, 2, false },
-    { IDM_DISK_OPEN_CASSO_EXPLORER, DxuiToolbar::Kind::Command,  1, s_kGlyphExplorer,   L"Casso Explorer", nullptr, 7, 7, false },
-    { IDM_EDIT_PASTE,               DxuiToolbar::Kind::Command,  1, s_kGlyphPaste,      L"Paste",          nullptr, 3, 3, false },
-    { IDM_EDIT_COPY_SCREENSHOT,     DxuiToolbar::Kind::Command,  1, s_kGlyphScreenshot, L"Screenshot",     nullptr, 4, 4, false },
-    { IDM_VIEW_FULLSCREEN,          DxuiToolbar::Kind::Command,  2, s_kGlyphFullscreen, L"Full screen",    nullptr, 6, 6, false },
-    { IDM_PRINTER_PREVIEW,          DxuiToolbar::Kind::Command,  2, s_kGlyphPrint,      L"Printer",        nullptr, 5, 5, false },
-    { IDM_VIEW_SETTINGS,            DxuiToolbar::Kind::Command,  3, s_kGlyphSettings,   L"Settings",       nullptr, 0, 0, true  },
+    { IDM_MACHINE_POWERCYCLE,       DxuiToolbar::Kind::Command,  0, s_kGlyphPower,      L"Power",          nullptr,  9,  9, false },
+    { IDM_MACHINE_RESET,            DxuiToolbar::Kind::Command,  0, s_kGlyphReset,      L"Reset",          nullptr,  8,  8, false },
+    { IDM_MACHINE_REBOOT,           DxuiToolbar::Kind::Command,  0, s_kGlyphReboot,     L"Reboot",         nullptr, 10, 10, false },
+    { IDM_MACHINE_PAUSE,            DxuiToolbar::Kind::Command,  0, s_kGlyphPause,      L"Pause",          nullptr,  2,  2, false },
+    { IDM_DISK_OPEN_CASSO_EXPLORER, DxuiToolbar::Kind::Command,  1, s_kGlyphExplorer,   L"Casso Explorer", nullptr,  7,  7, false },
+    { IDM_EDIT_PASTE,               DxuiToolbar::Kind::Command,  1, s_kGlyphPaste,      L"Paste",          nullptr,  3,  3, false },
+    { IDM_EDIT_COPY_SCREENSHOT,     DxuiToolbar::Kind::Command,  1, s_kGlyphScreenshot, L"Screenshot",     nullptr,  4,  4, false },
+    { IDM_VIEW_FULLSCREEN,          DxuiToolbar::Kind::Command,  2, s_kGlyphFullscreen, L"Full screen",    nullptr,  6,  6, false },
+    { IDM_PRINTER_PREVIEW,          DxuiToolbar::Kind::Command,  2, s_kGlyphPrint,      L"Printer",        nullptr,  5,  5, false },
+    { IDM_VIEW_SETTINGS,            DxuiToolbar::Kind::Command,  3, s_kGlyphSettings,   L"Settings",       nullptr,  0,  0, true  },
 };
 
 // The machine, speed, monitor color and zoom cells have no glyph, so they are
@@ -842,8 +845,14 @@ void EmulatorCommands::RebuildActionTips()
                                                 : std::wstring (L"Open Apple");
     std::shared_ptr<DxuiCommand>  reset   = FindMutable (IDM_MACHINE_RESET);
     std::shared_ptr<DxuiCommand>  power   = FindMutable (IDM_MACHINE_POWERCYCLE);
+    std::shared_ptr<DxuiCommand>  reboot  = FindMutable (IDM_MACHINE_REBOOT);
 
 
+
+    if (reboot != nullptr)
+    {
+        reboot->tip = L"Reboot the " + machine;
+    }
 
     if (reset != nullptr)
     {

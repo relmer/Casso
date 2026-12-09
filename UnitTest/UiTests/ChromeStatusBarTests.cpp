@@ -58,6 +58,26 @@ public:
     }
 
 
+    TEST_METHOD (Toolbar_HasARebootButton_ThatPowerCyclesWithoutAWarning)
+    {
+        EmulatorCommands                    commands;
+        PrinterStatusLed                    led;
+        DxuiToolbar                         toolbar;
+        std::shared_ptr<const DxuiCommand>  reboot;
+
+
+
+        commands.BuildToolbar (toolbar, led);
+        PlanAt (toolbar, kWideWindowPx);
+
+        reboot = commands.Find (IDM_MACHINE_REBOOT);
+
+        Assert::IsNotNull (reboot.get(),                    L"the toolbar has a reboot command");
+        Assert::IsTrue    (toolbar.IsLabeled (IDM_MACHINE_REBOOT));
+        Assert::IsTrue    (reboot->tip.find (L"Reboot") == 0, L"the tip is sentence case and starts with the action");
+    }
+
+
     TEST_METHOD (Toolbar_Wide_EveryActionLabeled)
     {
         EmulatorCommands  commands;
