@@ -101,7 +101,7 @@ at the top, blank-line counts, column alignment, banners). Add every new
 - [x] T040 [US1] Replace the empty state's text with FR-001's and add Get started in `CassoEmuCore/CassoExplorer/Window/Panes/CassoLinkEmptyState.h/.cpp`
 - [x] T041 [US1] Add "Get started with CassoLink..." ahead of "Add a CassoLink connection..." in `CassoLinkManager::AddConnectionRows` (FR-002)
 - [x] T042 [US1] Tests for the wizard's page flow with a fake `ILinkWizardHost`: setup route order, Next disabled until the link is up, Cancel adds no connection (SC-005), in `UnitTest/CassoExplorer/CassoLinkWizardTests.cpp`
-- [ ] T043 [US1] Launch Debug Casso Explorer and an emulated //e with a Super Serial Card on the portrait monitor and run quickstart.md section 3; capture each page and time the run (SC-001)
+- [ ] T043 [US1] Launch Debug Casso Explorer and an emulated //e with a Super Serial Card on the portrait monitor and run quickstart.md section 3; capture each page and time the run (SC-001). Open: Casso reaches an emulated Apple as a running Casso, not over a COM port, and the wizard skips a running Casso, so this needs a real Apple or a virtual COM port pair. Every page was captured by posted input on 2026-12-08
 - [x] T044 [US1] Commit: `feat(explorer): Add the Getting started with CassoLink wizard`
 
 ---
@@ -120,7 +120,7 @@ at the top, blank-line counts, column alignment, banners). Add every new
 - [x] T048a [US3] Confirm from ADTPro's source that its Uthernet II client uses UDP and that a Udp connection serves it; if not, the ADTPro route over an Uthernet II is listed as missing instead, and research.md R7 and `LinkWizardRoutes` are updated
 - [x] T049 [US3] ADTPro page: the steps in ADTPro, `OfferDisk` on the wizard link (a Udp link for Ethernet, switched to Uthernet for an Uthernet II before the boot page), the bar from `GetOfferProgress`, Next on the last block, `WithdrawDisk` on leaving, an error when the COM port is in use (FR-017)
 - [x] T050 [US3] Tests: ADTPro route order and the Ethernet switch in `CassoLinkWizardTests.cpp`
-- [ ] T051 [US3] Run ADTPro's client in an emulated Apple on a serial connection and receive the offered disk; capture the page
+- [ ] T051 [US3] Run ADTPro's client in an emulated Apple on a serial connection and receive the offered disk; capture the page. Open for the same reason as T043
 - [x] T052 [US3] Commit: `feat(explorer): Offer the CassoLink disk to ADTPro`
 
 ---
@@ -145,7 +145,7 @@ at the top, blank-line counts, column alignment, banners). Add every new
 
 - [x] T059 [P] Update the CassoLink walkthrough steps in `CassoEmuCore/CassoExplorer/Model/ExplorerWalkthroughTopics.cpp` and the CassoLink help in `ExplorerHelpTopics.cpp` to mention Get started
 - [ ] T060 [P] CHANGELOG entry, terse and categorized
-- [ ] T061 Run `scripts/CheckStyle.ps1 -Mode Tree`, the analysis build, and the full unit tests
+- [x] T061 Run `scripts/CheckStyle.ps1 -Mode Tree`, the analysis build, and the full unit tests
 - [ ] T062 Send the owner every page's text and captures for approval (FR-025)
 - [ ] T063 Update tasks.md checkboxes and commit
 
