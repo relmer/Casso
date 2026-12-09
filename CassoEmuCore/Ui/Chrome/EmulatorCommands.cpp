@@ -134,6 +134,8 @@ static constexpr const wchar_t * s_kGlyphPause      = L"\uE769";   // two bars
 static constexpr const wchar_t * s_kGlyphResume     = L"\uE768";   // play triangle
 static constexpr const wchar_t * s_kGlyphPaste      = L"\uE77F";   // clipboard
 static constexpr const wchar_t * s_kGlyphExplorer   = L"\uE8B7";   // folder
+static constexpr const wchar_t * s_kGlyphFloppy     = L"\uE74E";   // floppy disk
+static constexpr const wchar_t * s_kGlyphTape       = L"\uE8D6";   // music notes, since the font has no cassette
 
 // Casso Explorer's button: its app icon in outline, a folder with the tab at
 // its top left and the spine down its left side in the accent.
@@ -402,7 +404,7 @@ void EmulatorCommands::BindStatusFaces()
     if (speed != nullptr)
     {
         speed->tip       = speed->label;
-        speed->labelText = [this] () { return GetSpeedLabel(); };
+        speed->labelText = [this, cell = speed.get()] () { cell->glyph = GetSpeedGlyph(); return GetSpeedLabel(); };
     }
 
     if (color != nullptr)
@@ -429,14 +431,50 @@ void EmulatorCommands::BindStatusFaces()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EmulatorCommands::GetSpeedGlyph
+//
+//  A floppy or tape icon while a load runs at Maximum speed, else none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const wchar_t * EmulatorCommands::GetSpeedGlyph() const
+{
+    TurboReason  reason = m_turboReason ? m_turboReason() : TurboReason::None;
+
+
+
+    if (reason == TurboReason::Floppy)
+    {
+        return s_kGlyphFloppy;
+    }
+
+    return (reason == TurboReason::Tape) ? s_kGlyphTape : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EmulatorCommands::GetSpeedLabel / GetThemeLabel
 //
-//  The status cells' faces. Speed is the checked speed row's label.
+//  The status cells' faces. Speed is the checked speed row's label, or Max
+//  while a load runs at Maximum over it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring EmulatorCommands::GetSpeedLabel() const
 {
+    TurboReason  reason = m_turboReason ? m_turboReason() : TurboReason::None;
+
+
+
+    if (reason != TurboReason::None)
+    {
+        return L"Max";
+    }
+
     for (const SpeedRow & speed : s_kSpeedRows)
     {
         if (m_isChecked && m_isChecked (speed.commandId))

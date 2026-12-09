@@ -37,11 +37,27 @@ public:
         return kindIcon;
     }
 
+    std::shared_ptr<const DxuiIconImage>  GetForDiskImage (const std::wstring & path) override
+    {
+        diskPaths.push_back (path);
+        return diskIcon;
+    }
+
+    std::shared_ptr<const DxuiIconImage>  GetForTapeImage (const std::wstring & title) override
+    {
+        tapeTitles.push_back (title);
+        return tapeIcon;
+    }
+
     std::vector<std::wstring>             paths;
     std::vector<bool>                     directoryFlags;
     std::vector<Kind>                     kinds;
+    std::vector<std::wstring>             diskPaths;
+    std::vector<std::wstring>             tapeTitles;
     std::shared_ptr<const DxuiIconImage>  pathIcon = std::make_shared<DxuiIconImage>();
     std::shared_ptr<const DxuiIconImage>  kindIcon = std::make_shared<DxuiIconImage>();
+    std::shared_ptr<const DxuiIconImage>  diskIcon = std::make_shared<DxuiIconImage>();
+    std::shared_ptr<const DxuiIconImage>  tapeIcon = std::make_shared<DxuiIconImage>();
 };
 
 
@@ -138,6 +154,99 @@ public:
         Assert::AreEqual ((size_t) 2, icons.kinds.size());
         Assert::IsTrue (icons.kinds[0] == IShellIcons::Kind::Folder, L"A directory gets the plain folder");
         Assert::IsTrue (icons.kinds[1] == IShellIcons::Kind::File,   L"and a file the plain file");
+    }
+
+
+    //  The Casso node lists images from several folders, so each image's
+    //  picture is found by its file's path. An image in a ZIP isn't a separate
+    //  file, so it gets the floppy.
+    TEST_METHOD (DiskImageOutsideAHostFolder_AsksForItsPicture)
+    {
+        RecordingShellIcons  icons;
+        CatalogRow           image;
+        CatalogRow           zipped;
+        Location             at = Location::MakeRoot (TreeModel::kCassoRootId);
+
+
+
+        image.name           = L"Sixies.po";
+        image.hostPath       = L"C:\\Disks\\Sixies.po";
+        image.isDiskImage    = true;
+        zipped.name          = L"Games.dsk";
+        zipped.containerPath = L"C:\\Disks\\Games.zip|Games.dsk";
+        zipped.isDiskImage   = true;
+
+        Assert::IsTrue (BrowserCells::GetRowIcon (image,  at, icons) == icons.diskIcon, L"An image file gets its picture");
+        Assert::IsTrue (BrowserCells::GetRowIcon (zipped, at, icons) == icons.kindIcon, L"and an image in a ZIP the floppy");
+
+        Assert::AreEqual ((size_t) 1, icons.diskPaths.size());
+        Assert::AreEqual (image.hostPath, icons.diskPaths[0], L"The picture is looked up by the file's path");
+        Assert::AreEqual ((size_t) 1, icons.kinds.size());
+        Assert::IsTrue (icons.kinds[0] == IShellIcons::Kind::DiskImage);
+    }
+
+
+    //  A tape recording has the cassette in a folder, at the Casso node and
+    //  inside a ZIP, titled with its file's name, and no picture is looked up
+    //  for it. A disk image beside it gets the floppy.
+    TEST_METHOD (TapeRecording_GetsTheCassetteWithItsTitle)
+    {
+        RecordingShellIcons  icons;
+        CatalogRow           tape;
+        CatalogRow           zipped;
+        CatalogRow           disk;
+        Location             folder = Location::MakeHostFolder (L"C:\\Tapes");
+        Location             casso  = Location::MakeRoot (TreeModel::kCassoRootId);
+
+
+
+        tape.name            = L"Lemonade Stand.WAV";
+        tape.hostPath        = L"C:\\Tapes\\Lemonade Stand.WAV";
+        tape.isDiskImage     = true;
+        zipped.name          = L"Tapes.ogg";
+        zipped.containerPath = L"C:\\Tapes\\Tapes.zip|Tapes.ogg";
+        zipped.isDiskImage   = true;
+        disk.name            = L"Games.dsk";
+        disk.containerPath   = L"C:\\Tapes\\Tapes.zip|Games.dsk";
+        disk.isDiskImage     = true;
+
+        Assert::IsTrue (BrowserCells::GetRowIcon (tape,   folder, icons) == icons.tapeIcon);
+        Assert::IsTrue (BrowserCells::GetRowIcon (tape,   casso,  icons) == icons.tapeIcon);
+        Assert::IsTrue (BrowserCells::GetRowIcon (zipped, casso,  icons) == icons.tapeIcon);
+        Assert::IsTrue (BrowserCells::GetRowIcon (disk,   casso,  icons) == icons.kindIcon);
+
+        Assert::IsTrue (icons.diskPaths.empty(), L"A recording has no screen picture to look up");
+        Assert::AreEqual ((size_t) 3, icons.tapeTitles.size());
+        Assert::AreEqual (std::wstring (L"Lemonade Stand"), icons.tapeTitles[0], L"In a folder, the title is the name less its extension");
+        Assert::AreEqual (std::wstring (L"Lemonade Stand"), icons.tapeTitles[1], L"at the Casso node");
+        Assert::AreEqual (std::wstring (L"Tapes"),          icons.tapeTitles[2], L"and inside a ZIP");
+        Assert::AreEqual ((size_t) 1, icons.kinds.size());
+        Assert::IsTrue (icons.kinds[0] == IShellIcons::Kind::DiskImage, L"while a disk image has the floppy");
+    }
+
+
+    //  An open recording's address bar and tree node have the cassette too.
+    TEST_METHOD (OpenTapeRecording_AddressAndNodeGetTheCassette)
+    {
+        RecordingShellIcons  icons;
+        TreeNode             node;
+        Location             tape = Location::MakeDiskImage (L"C:\\Tapes\\Lemonade Stand.wav");
+        Location             disk = Location::MakeDiskImage (L"C:\\Disks\\Games.wav.dsk");
+        DxuiTreeNode         out;
+
+
+
+        node.kind     = TreeNode::Kind::DiskImage;
+        node.location = tape;
+        out           = BrowserCells::ToTreeNode (node, &icons);
+
+        Assert::IsTrue ((bool) BrowserCells::GetLocationIcon (tape, icons));
+        Assert::IsTrue ((bool) BrowserCells::GetLocationIcon (disk, icons));
+
+        Assert::AreEqual ((size_t) 3, icons.kinds.size());
+        Assert::IsTrue (icons.kinds[0] == IShellIcons::Kind::TapeImage, L"The tree node");
+        Assert::IsTrue (icons.kinds[1] == IShellIcons::Kind::TapeImage, L"the address bar");
+        Assert::IsTrue (icons.kinds[2] == IShellIcons::Kind::DiskImage, L"and only the last extension counts");
     }
 
 

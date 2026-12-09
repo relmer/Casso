@@ -31,7 +31,6 @@
 #include "Ui/DiskInspector/Components/InspectorCommandSet.h"
 #include "Ui/DiskInspector/Components/InspectorWindowLayout.h"
 #include "Ui/DiskInspector/Components/ScreenNotes.h"
-#include "Ui/DiskInspector/Components/WalkthroughPart.h"
 #include "Ui/DiskInspector/Components/InspectorDialogs.h"
 #include "Ui/DiskInspector/Components/InspectorTooltips.h"
 #include "Ui/DiskInspector/Components/SelectionPart.h"
@@ -270,7 +269,42 @@ void DiskInspectorWindow::Relayout()
 
 void DiskInspectorWindow::OpenWalkthrough()
 {
-    m_walkthrough->Open();
+    m_walkthrough.Open (InspectorWalkthrough::BuildSteps (m_session.host->GetDriveCount() > 0));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskInspectorWindow::GetWalkthroughArea
+//
+//  The rectangle of a walkthrough step's area, a WalkthroughArea.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DiskInspectorWindow::GetWalkthroughArea (int area) const
+{
+    RECT  rect   = {};
+    RECT  header = m_session.views.header->GetBounds();
+    RECT  row    = m_session.views.sectorRow->GetBounds();
+
+
+
+    switch (static_cast<WalkthroughArea> (area))
+    {
+        case WalkthroughArea::Platter: rect = m_session.layout.platterArea; break;
+        case WalkthroughArea::Toolbar: rect = m_session.layout.toolbar;     break;
+        case WalkthroughArea::Track:   UnionRect (&rect, &header, &row);    break;
+        case WalkthroughArea::Tabs:
+            rect = { m_session.layout.trackArea.left, m_session.layout.trackArea.bottom, m_session.layout.trackArea.right, m_session.layout.diskContent.bottom };
+            break;
+        case WalkthroughArea::Strip:   rect = m_session.layout.stripArea;   break;
+        case WalkthroughArea::None:                                         break;
+    }
+
+    return rect;
 }
 
 
@@ -733,7 +767,7 @@ void DiskInspectorWindow::OnCreate()
     m_editing     = std::make_unique<EditingPart> (m_session, GetHost(), *m_session.views.sectors);
     m_editing->Create();
     m_notes       = std::make_unique<ScreenNotes> (m_session);
-    m_walkthrough = std::make_unique<WalkthroughPart> (m_session);
+    m_walkthrough.SetAreaSource ([this] (int area) { return GetWalkthroughArea (area); });
     m_dialogs     = std::make_unique<InspectorDialogs> (m_session, GetHost());
     m_tables      = std::make_unique<ViewTables> (m_session, GetHost());
     m_selection   = std::make_unique<SelectionPart> (m_session, GetHost(), *m_dialogs, *m_findPart, *m_stripControls);
@@ -1136,7 +1170,7 @@ void DiskInspectorWindow::Paint (IDxuiPainter & painter, IDxuiTextRenderer & tex
                              static_cast<float> (focus.bottom - focus.top), m_session.scaler.ToPxf (2.0f), theme.FocusRing());
     }
 
-    m_walkthrough->Paint (painter, text, theme, m_boundsDip);
+    m_walkthrough.Paint (painter, text, theme, m_session.scaler, m_boundsDip);
 
     InspectorMarquee::SetPart (InspectorMarquee::Part::Whole);
     m_frameDueMs = DxuiFrameRequest::Take();
@@ -1197,7 +1231,7 @@ bool DiskInspectorWindow::CanSweepOnTop() const
 
 
     return GetPopupHost() != nullptr && GetPopupHost()->HasTopLayerHook() && m_session.context.hasDisk && !m_session.is35 && !m_session.isFindOpen
-           && !m_walkthrough->IsOpen() && !m_session.context.IsErrorSelected() && !isFileMap && !isFlux;
+           && !m_walkthrough.IsOpen() && !m_session.context.IsErrorSelected() && !isFileMap && !isFlux;
 }
 
 
@@ -1297,7 +1331,7 @@ bool DiskInspectorWindow::OnMouse (const DxuiMouseEvent & ev)
     NoteActivity();
 
     //  While the walkthrough is open it takes all input (FR-153).
-    if (m_walkthrough->OnWalkthroughMouse (ev))
+    if (m_walkthrough.OnMouse (ev))
     {
         return true;
     }
@@ -1516,7 +1550,7 @@ bool DiskInspectorWindow::OnKey (const DxuiKeyEvent & ev)
 
     NoteActivity();
 
-    if (m_walkthrough->OnWalkthroughKey (ev))
+    if (m_walkthrough.OnKey (ev))
     {
         return true;
     }

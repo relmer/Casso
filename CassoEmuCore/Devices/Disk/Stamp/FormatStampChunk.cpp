@@ -2,6 +2,7 @@
 
 #include "Devices/Disk/Stamp/FormatStampChunk.h"
 
+#include "Devices/Disk/Stamp/CassSettings.h"
 #include "Devices/Disk/Stamp/FormatStamp.h"
 #include "Devices/Disk/Stamp/FormatStampJson.h"
 #include "Machines/Apple2/Common/WozChunkWalker.h"
@@ -23,24 +24,21 @@
 
 StampState FormatStampChunk::GetStamp (const WozMetadata & meta, FormatStamp & outStamp)
 {
-    HRESULT     hr    = S_OK;
-    StampState  state = StampState::Absent;
+    HRESULT      hr    = S_OK;
+    StampState   state = StampState::Absent;
+    std::string  text;
 
 
 
     outStamp = FormatStamp();
 
-    for (const WozChunk & chunk : meta.passThrough)
+    if (!TryGetText (meta, text) || CassSettings::IsSettingsOnly (text))
     {
-        if (memcmp (chunk.id, kId, sizeof (kId)) != 0)
-        {
-            continue;
-        }
-
-        hr    = FormatStampJson::Parse (std::string_view ((const char *) chunk.payload.data(), chunk.payload.size()), outStamp);
-        state = SUCCEEDED (hr) ? StampState::Readable : StampState::Unreadable;
-        break;
+        return state;
     }
+
+    hr    = FormatStampJson::Parse (text, outStamp);
+    state = SUCCEEDED (hr) ? StampState::Readable : StampState::Unreadable;
 
     return state;
 }
@@ -75,33 +73,22 @@ bool FormatStampChunk::HasStampChunk (const WozMetadata & meta)
 
 HRESULT FormatStampChunk::SetStamp (WozMetadata & ioMeta, const FormatStamp & stamp)
 {
-    HRESULT                     hr       = S_OK;
-    std::string                 text;
-    WozChunk                    chunk;
-    bool                        isSmall  = false;
-    vector<WozChunk>::iterator  existing;
+    HRESULT      hr  = S_OK;
+    std::string  old;
+    std::string  text;
 
 
 
-    hr = FormatStampJson::Write (stamp, text);
+    if (!TryGetText (ioMeta, old))
+    {
+        old.clear();
+    }
+
+    hr = WriteStampText (stamp, old, text);
     CHR (hr);
 
-    isSmall = text.size() <= FormatStamp::kMaxBytes;
-    CBRAEx (isSmall, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
-
-    memcpy (chunk.id, kId, sizeof (kId));
-    chunk.payload.assign (text.begin(), text.end());
-
-    existing = std::find_if (ioMeta.passThrough.begin(), ioMeta.passThrough.end(), [] (const WozChunk & candidate) { return memcmp (candidate.id, kId, sizeof (kId)) == 0; });
-
-    if (existing != ioMeta.passThrough.end())
-    {
-        existing->payload = std::move (chunk.payload);
-    }
-    else
-    {
-        ioMeta.passThrough.push_back (std::move (chunk));
-    }
+    hr = SetText (ioMeta, text);
+    CHR (hr);
 
 Error:
     return hr;
@@ -115,13 +102,36 @@ Error:
 //
 //  FormatStampChunk::RemoveStamp
 //
-//  Removes every CASS chunk.
+//  Removes every CASS chunk, then adds one with the settings alone when the
+//  first had settings.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void FormatStampChunk::RemoveStamp (WozMetadata & ioMeta)
 {
+    HRESULT      hr          = S_OK;
+    std::string  old;
+    std::string  text;
+    JsonValue    settings;
+    bool         hasOld      = TryGetText (ioMeta, old);
+    bool         hasSettings = false;
+
+
+
     std::erase_if (ioMeta.passThrough, [] (const WozChunk & chunk) { return memcmp (chunk.id, kId, sizeof (kId)) == 0; });
+
+    settings    = hasOld ? CassSettings::GetSettings (old) : JsonValue();
+    hasSettings = settings.GetType() == JsonType::Object;
+    CBR (hasSettings);
+
+    hr = CassSettings::MakeSettingsOnly (settings, text);
+    CHR (hr);
+
+    hr = SetText (ioMeta, text);
+    CHR (hr);
+
+Error:
+    return;
 }
 
 
@@ -182,6 +192,12 @@ HRESULT FormatStampChunk::GetStampFromFile (std::span<const Byte> file, std::str
         }
 
         outText.assign ((const char *) file.data() + chunk.payload, chunk.size);
+
+        if (CassSettings::IsSettingsOnly (outText))
+        {
+            break;
+        }
+
         hr       = FormatStampJson::Parse (outText, outStamp);
         outState = SUCCEEDED (hr) ? StampState::Readable : StampState::Unreadable;
         hr       = S_OK;
@@ -212,13 +228,53 @@ Error:
 
 HRESULT FormatStampChunk::SetStampInFile (vector<Byte> & ioFile, const FormatStamp & stamp)
 {
+    HRESULT      hr  = S_OK;
+    std::string  old;
+    std::string  text;
+
+
+
+    if (!TryGetTextInFile (ioFile, old))
+    {
+        old.clear();
+    }
+
+    hr = WriteStampText (stamp, old, text);
+    CHR (hr);
+
+    hr = SetTextInFile (ioFile, text);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FormatStampChunk::SetTextInFile
+//
+//  Puts the text in a WOZ file's CASS chunk: removes the chunk it has,
+//  appends the new one after the last chunk, and computes the header CRC
+//  again. Every other byte stays where it is. Fails, leaving the bytes as
+//  they were, with ERROR_CRC for a file whose CRC doesn't match, since a new
+//  CRC would hide the damage; and ERROR_NOT_SUPPORTED when removing the old
+//  chunk would move a FLUX chunk off the block INFO points to, or when the
+//  file has bytes after its last chunk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT FormatStampChunk::SetTextInFile (vector<Byte> & ioFile, const std::string & text)
+{
     constexpr Byte          kFlux[4]  = { 'F', 'L', 'U', 'X' };
     HRESULT                 hr        = S_OK;
     vector<Byte>            bytes     = ioFile;
     vector<WozChunkSpan>    chunks;
     const WozChunkSpan    * old       = nullptr;
     const WozChunkSpan    * flux      = nullptr;
-    std::string             text;
     size_t                  end       = 0;
     size_t                  at        = 0;
     uint32_t                stored    = 0;
@@ -236,9 +292,6 @@ HRESULT FormatStampChunk::SetStampInFile (vector<Byte> & ioFile, const FormatSta
     stored   = WozChunkWalker::ReadSize (bytes.data() + WozChunkWalker::kCrcOffset);
     isIntact = stored == 0 || stored == WozChunkWalker::ComputeCrc (bytes);
     CBREx (isIntact, HRESULT_FROM_WIN32 (ERROR_CRC));
-
-    hr = FormatStampJson::Write (stamp, text);
-    CHR (hr);
 
     isSmall = text.size() <= FormatStamp::kMaxBytes;
     CBRAEx (isSmall, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
@@ -272,6 +325,141 @@ HRESULT FormatStampChunk::SetStampInFile (vector<Byte> & ioFile, const FormatSta
     WozChunkWalker::UpdateCrc   (bytes);
 
     ioFile.swap (bytes);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FormatStampChunk::TryGetText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FormatStampChunk::TryGetText (const WozMetadata & meta, std::string & outText)
+{
+    for (const WozChunk & chunk : meta.passThrough)
+    {
+        if (memcmp (chunk.id, kId, sizeof (kId)) == 0)
+        {
+            outText.assign ((const char *) chunk.payload.data(), chunk.payload.size());
+            return true;
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FormatStampChunk::TryGetTextInFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FormatStampChunk::TryGetTextInFile (std::span<const Byte> file, std::string & outText)
+{
+    vector<WozChunkSpan>  chunks;
+    size_t                end    = 0;
+
+
+
+    if (!IsWozFile (file))
+    {
+        return false;
+    }
+
+    WozChunkWalker::Walk (file, chunks, end);
+
+    for (const WozChunkSpan & chunk : chunks)
+    {
+        if (WozChunkWalker::IsChunk (chunk, kId))
+        {
+            outText.assign ((const char *) file.data() + chunk.payload, chunk.size);
+            return true;
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FormatStampChunk::SetText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT FormatStampChunk::SetText (WozMetadata & ioMeta, const std::string & text)
+{
+    HRESULT                     hr       = S_OK;
+    WozChunk                    chunk;
+    bool                        isSmall  = text.size() <= FormatStamp::kMaxBytes;
+    vector<WozChunk>::iterator  existing;
+
+
+
+    CBRAEx (isSmall, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    memcpy (chunk.id, kId, sizeof (kId));
+    chunk.payload.assign (text.begin(), text.end());
+
+    existing = std::find_if (ioMeta.passThrough.begin(), ioMeta.passThrough.end(), [] (const WozChunk & candidate) { return memcmp (candidate.id, kId, sizeof (kId)) == 0; });
+
+    if (existing != ioMeta.passThrough.end())
+    {
+        existing->payload = std::move (chunk.payload);
+    }
+    else
+    {
+        ioMeta.passThrough.push_back (std::move (chunk));
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FormatStampChunk::WriteStampText
+//
+//  The stamp's text. When the stamp has no settings, the settings of the
+//  chunk it replaces are copied in.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT FormatStampChunk::WriteStampText (const FormatStamp & stamp, const std::string & oldText, std::string & outText)
+{
+    HRESULT      hr      = S_OK;
+    FormatStamp  copy    = stamp;
+    bool         isSmall = false;
+
+
+
+    if (copy.settings.GetType() != JsonType::Object)
+    {
+        copy.settings = CassSettings::GetSettings (oldText);
+    }
+
+    hr = FormatStampJson::Write (copy, outText);
+    CHR (hr);
+
+    isSmall = outText.size() <= FormatStamp::kMaxBytes;
+    CBRAEx (isSmall, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
 Error:
     return hr;

@@ -552,6 +552,30 @@ public:
         Assert::AreEqual (-1, tv.FindRowById (L"nowhere"));
     }
 
+    TEST_METHOD (CtrlClick_OnLabelReportsTheRowWithoutSelectingIt)
+    {
+        int                        fetches = 0;
+        DxuiTreeView               tv      = MakeNavigationTree (fetches);
+        std::vector<std::wstring>  selected;
+        std::vector<std::wstring>  ctrlClicked;
+
+        tv.SetOnSelect    ([&selected]    (const std::wstring & id) { selected.push_back (id); });
+        tv.SetOnCtrlClick ([&ctrlClicked] (const std::wstring & id) { ctrlClicked.push_back (id); });
+
+        Assert::IsTrue   (tv.OnLButtonDown (100, 5));
+        Assert::IsTrue   (tv.OnLButtonUp   (100, 5, true));
+        Assert::AreEqual ((size_t) 1, ctrlClicked.size());
+        Assert::AreEqual (std::wstring (L"casso:"), ctrlClicked.back());
+        Assert::IsTrue   (selected.empty());
+        Assert::AreEqual (-1, tv.GetHighlight());
+
+        //  Without Ctrl, the same click selects.
+        Assert::IsTrue   (tv.OnLButtonDown (100, 5));
+        Assert::IsTrue   (tv.OnLButtonUp   (100, 5));
+        Assert::AreEqual (std::wstring (L"casso:"), selected.back());
+        Assert::AreEqual ((size_t) 1, ctrlClicked.size());
+    }
+
     TEST_METHOD (HiddenCheckboxes_AreNotHitAndNeverToggle)
     {
         int           fetches = 0;

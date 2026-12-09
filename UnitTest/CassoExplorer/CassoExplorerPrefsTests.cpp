@@ -357,6 +357,39 @@ public:
 
 
 
+    //  The topics seen and the automatic setting round-trip; with neither
+    //  stored, nothing is seen and walkthroughs open automatically; a key
+    //  this build doesn't know is written back.
+    TEST_METHOD (Walkthroughs_RoundTrip_AndDefault)
+    {
+        CassoExplorerPrefs  saved;
+        CassoExplorerPrefs  loaded;
+        CassoExplorerPrefs  empty;
+        JsonValue           json;
+        std::string         savedText;
+        std::string         loadedText;
+
+
+
+        AssertSucceeded (empty.FromJson (JsonValue (std::vector<std::pair<std::string, JsonValue>> {})));
+        Assert::IsTrue (empty.walkthroughsSeen.empty());
+        Assert::IsTrue (empty.autoWalkthroughs);
+
+        saved.walkthroughsSeen = { "general", "search", "a-later-topic" };
+        saved.autoWalkthroughs = false;
+        json                   = saved.ToJson();
+
+        AssertSucceeded (loaded.FromJson (json));
+
+        Assert::IsTrue  (loaded.walkthroughsSeen == saved.walkthroughsSeen, L"an unknown key is kept");
+        Assert::IsFalse (loaded.autoWalkthroughs);
+        AssertSucceeded (saved.ToText (savedText));
+        AssertSucceeded (loaded.ToText (loadedText));
+        Assert::AreEqual (savedText, loadedText, L"and written back");
+    }
+
+
+
     TEST_METHOD (NavPaneOptions_FollowExplorerUntilSet)
     {
         CassoExplorerPrefs  saved;

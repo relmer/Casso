@@ -97,6 +97,7 @@ public:
     void                             ShowAbout             () override;
     void                             ArmTick               () override;
     void                             CloseWindow           () override                         { OnWindowClose(); }
+    bool                             IsInFront             () const override;
     const IDxuiTheme               * GetDialogTheme        () const;
     void                             ShowUpdateTip         (const RECT & anchorPx, const std::wstring & text);
     void                             HideUpdateTip         ();
@@ -121,6 +122,7 @@ protected:
     void               OnWindowClose   () override;
     DxuiMessageResult  OnCopyData      (WPARAM sender, LPARAM data) override;
     DxuiMessageResult  OnActivateApp   (bool active) override;
+    DxuiMessageResult  OnSetFocus      () override;
     DxuiMessageResult  OnTimer         (UINT_PTR timerId) override;
     DxuiMessageResult  OnSize          (UINT widthPx, UINT heightPx) override;
     void               OnExitSizeMove  () override;

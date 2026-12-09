@@ -638,7 +638,7 @@ void ShellChrome::TickFullscreenTopChrome()
     toolbarH = m_shell.m_scaler.ToPx (m_toolbar.GetBandDp());
     bandH    = menuH + toolbarH;
 
-    if (GetCursorPos (&cursor) && ScreenToClient (m_shell.m_hwnd, &cursor) && PtInRect (&client, cursor))
+    if (m_shell.TryGetHoverPoint (cursor) && PtInRect (&client, cursor))
     {
         // The edge zone summons; the whole band holds it open, so the
         // pointer can travel down onto the buttons without dismissing them.

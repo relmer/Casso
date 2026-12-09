@@ -140,6 +140,31 @@ void ExplorerTreePane::Configure()
         m_context.listPane.FillList();
     });
 
+    //  Ctrl+click opens a folder or an image in a new tab. A node with no
+    //  location, such as Add a CassoLink connection, is selected instead.
+    m_tree->SetOnCtrlClick ([this] (const std::wstring & id)
+    {
+        int                   row      = m_tree->FindRowById (id);
+        const DxuiTreeNode *  node     = m_tree->GetNodeAt (row);
+        Location              location;
+
+
+
+        if (node == nullptr || node->dimmed)
+        {
+            return;
+        }
+
+        if (TreeModel::StripLinkCopy (id) != TreeModel::kAddLinkId && m_context.browser.TryGetNodeLocation (id, location))
+        {
+            m_context.browser.GetNavigator().OpenInNewTab (location);
+            m_context.listPane.FillList();
+            return;
+        }
+
+        m_tree->SelectRow (row);
+    });
+
     //  Opening or closing a folder changes which folders are on screen. The
     //  states of Casso and of CassoLink at the top of the pane, not its copy
     //  under This PC, are saved in the preferences.
@@ -527,6 +552,96 @@ bool ExplorerTreePane::TryGetRenameRect (const std::wstring & id, RECT & outRect
     outRect.right = (std::max) (outRect.right, (LONG) tree.right - m_context.scaler.ToPx (kRenameEdgeDip));
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerTreePane::GetNodeRowRect
+//
+//  A node's row across the tree, scrolled into view first; empty when the
+//  node isn't listed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT ExplorerTreePane::GetNodeRowRect (const std::wstring & id)
+{
+    int   row    = m_tree->FindRowById (id);
+    int   height = m_tree->GetRowHeight();
+    RECT  tree   = m_tree->GetBounds();
+    int   top    = 0;
+
+
+
+    if (row < 0 || height <= 0)
+    {
+        return RECT {};
+    }
+
+    top = tree.top + (row - m_tree->GetTopRow()) * height;
+
+    if (row < m_tree->GetTopRow() || top + height > tree.bottom)
+    {
+        m_tree->EnsureRowVisible (row);
+        top = tree.top + (row - m_tree->GetTopRow()) * height;
+    }
+
+    return RECT { tree.left, top, tree.right, top + height };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerTreePane::GetNodeBlockRect
+//
+//  A node's row and the rows of its expanded children, across the tree and
+//  clipped to it; empty when the node is not in view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT ExplorerTreePane::GetNodeBlockRect (const std::wstring & id) const
+{
+    int   row    = m_tree->FindRowById (id);
+    int   last   = row;
+    int   parent = -1;
+    int   height = m_tree->GetRowHeight();
+    RECT  tree   = m_tree->GetBounds();
+    int   top    = tree.top + (row - m_tree->GetTopRow()) * height;
+    RECT  block  = {};
+
+
+
+    if (row < m_tree->GetTopRow() || top + height > tree.bottom)
+    {
+        return block;
+    }
+
+    for (int next = row + 1; next < m_tree->GetVisibleCount(); next++)
+    {
+        parent = m_tree->GetParentRow (next);
+
+        while (parent > row)
+        {
+            parent = m_tree->GetParentRow (parent);
+        }
+
+        if (parent != row)
+        {
+            break;
+        }
+
+        last = next;
+    }
+
+    block = RECT { tree.left, top, tree.right, (std::min) (tree.bottom, static_cast<LONG> (top + (last - row + 1) * height)) };
+
+    return block;
 }
 
 

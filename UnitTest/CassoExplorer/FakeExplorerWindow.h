@@ -33,6 +33,7 @@ public:
     void                           SaveSession     () override                          { sessionsSaved++; }
     void                           ArmTick         () override                          {}
     void                           CloseWindow     () override                          { closed = true; }
+    bool                           IsInFront       () const override                    { return inFront; }
 
     DxuiPanel                      panel;
     mutable MockDxuiTextRenderer   text;
@@ -41,4 +42,5 @@ public:
     int                            themesSet     = 0;
     int                            sessionsSaved = 0;
     bool                           closed        = false;
+    bool                           inFront       = true;
 };

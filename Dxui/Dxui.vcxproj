@@ -252,6 +252,7 @@
     <ClCompile Include="Widgets\DxuiTooltip.cpp" />
     <ClCompile Include="Widgets\DxuiFieldError.cpp" />
     <ClCompile Include="Widgets\DxuiTreeView.cpp" />
+    <ClCompile Include="Widgets\DxuiWalkthrough.cpp" />
     <ClCompile Include="Widgets\DxuiSplitter.cpp" />
     <ClCompile Include="Widgets\DxuiStatusBar.cpp" />
     <ClCompile Include="Widgets\DxuiFramebufferView.cpp" />
@@ -421,6 +422,7 @@
     <ClInclude Include="Widgets\DxuiFieldError.h" />
     <ClInclude Include="Render\DxuiStroke.h" />
     <ClInclude Include="Widgets\DxuiTreeView.h" />
+    <ClInclude Include="Widgets\DxuiWalkthrough.h" />
     <ClInclude Include="Widgets\DxuiSplitter.h" />
     <ClInclude Include="Widgets\DxuiStatusBar.h" />
     <ClInclude Include="Widgets\DxuiFramebufferView.h" />

@@ -131,6 +131,14 @@ public:
     //  also enables the drives (IDiskPortHook). Caller-owned.
     void   SetPortHook (IDiskPortHook * hook) { m_portHook = hook; }
 
+    // Whether the guest moved data through the latch since the last call: an
+    // access to the Q6 or Q7 switches with a floppy enabled, its motor on,
+    // and the drive not set to load at real speed. Clears the flag. It is
+    // polled once per slice, and a load runs at Maximum while it is set.
+    bool   ConsumeDataActivity ()                       { bool was = m_hasDataActivity; m_hasDataActivity = false; return was; }
+    void   SetRealSpeed        (int drive, bool isOn)   { m_isRealSpeed[(size_t) drive] = isOn; }
+    bool   IsRealSpeed         (int drive) const        { return m_isRealSpeed[(size_t) drive]; }
+
     // Motor-idle auto-flush hook. Invoked on the CPU thread at the exact
     // moment the motor spins down (the true->false transition in Tick) --
     // i.e. right after a disk operation completes and ~1 second after the
@@ -196,6 +204,7 @@ public:
 
 private:
     bool  PollFloppyEnable      ();
+    void  NoteDataAccess        (int offset, bool isEnabled);
     void  HandleSwitch          (int offset);
     void  HandlePhase           (int phase, bool on);
     void  OnLatchLoad           ();
@@ -235,6 +244,10 @@ private:
     std::array<std::array<uint32_t, kMaxQuarterTrack + 1>, kDriveCount>  m_visits         = {};
     std::array<DiskAccessLog, kDriveCount>                                m_access;
     std::array<bool, kDriveCount>                                         m_isWriteBlocked = {};
+    std::array<bool, kDriveCount>                                         m_isRealSpeed    = {};
+
+    // Set by an access that moves data; cleared by ConsumeDataActivity.
+    bool                 m_hasDataActivity = false;
 
     // Issue #67 deliverable 1: motor spin-up window remainder.
     // Constant kMotorSpinupCycles lives in the public section

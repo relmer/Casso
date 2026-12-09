@@ -69,6 +69,32 @@ public:
 
 
 
+    TEST_METHOD (OpenInNewTab_InsertsAfterTheActiveTab)
+    {
+        Rig  rig;
+
+
+
+        rig.navigator.NavigateToLocation (Location::MakeHostFolder (L"C:\\A"));
+        rig.navigator.OpenInNewTab       (Location::MakeHostFolder (L"C:\\B"));
+        rig.navigator.OpenInNewTab       (Location::MakeHostFolder (L"C:\\C"));
+        rig.navigator.SwitchTab (0);
+
+        Assert::AreEqual ((size_t) 1, rig.navigator.OpenInNewTab (Location::MakeHostFolder (L"C:\\D")));
+        Assert::AreEqual ((size_t) 1, rig.model.GetActiveIndex());
+        Assert::AreEqual (std::wstring (L"C:\\A"), rig.model.GetTab (0).location.path);
+        Assert::AreEqual (std::wstring (L"C:\\D"), rig.model.GetTab (1).location.path);
+        Assert::AreEqual (std::wstring (L"C:\\B"), rig.model.GetTab (2).location.path);
+        Assert::AreEqual (std::wstring (L"C:\\C"), rig.model.GetTab (3).location.path);
+
+        //  A copy goes beside the tab it copies.
+        Assert::AreEqual ((size_t) 3, rig.navigator.DuplicateTab (2));
+        Assert::AreEqual (std::wstring (L"C:\\B"), rig.model.GetTab (3).location.path);
+        Assert::AreEqual (std::wstring (L"C:\\C"), rig.model.GetTab (4).location.path);
+    }
+
+
+
     TEST_METHOD (GoBackAndForward_MoveThroughHistory)
     {
         Rig  rig;

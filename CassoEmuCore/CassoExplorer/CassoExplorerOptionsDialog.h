@@ -20,8 +20,8 @@ class DisplayPage;
 //  CassoExplorerGeneralPage
 //
 //  Automatic preview, its description below its box, then the disk image
-//  types, File Explorer's raw copy menu item, and automatic thumbnails, with
-//  whole folders' thumbnails indented under them.
+//  types, File Explorer's raw copy menu item, automatic thumbnails, with
+//  whole folders' thumbnails indented under them, and the walkthroughs.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -39,6 +39,9 @@ public:
     //  extension.
     void  SetDevButton (DxuiButton & button) { m_devRegister = &button; Adopt (button); }
 
+    //  Automatic walkthroughs, and the button that marks every topic unseen.
+    void  SetWalkthroughs (DxuiCheckbox & autoWalkthroughs, DxuiButton & reset) { m_walkthroughs = &autoWalkthroughs; m_resetTopics = &reset; Adopt (autoWalkthroughs); Adopt (reset); }
+
     static constexpr int  kNoteHeightDip = 40;
     static constexpr int  kNoteIndentDip = 22;   // under the checkbox's label
     static constexpr int  kGroupGapDip   = 30;   // between the preview, File Explorer and thumbnail options
@@ -52,6 +55,8 @@ private:
     DxuiCheckbox  * m_thumbnails   = nullptr;
     DxuiCheckbox  * m_folderThumbs = nullptr;
     DxuiButton    * m_devRegister  = nullptr;
+    DxuiCheckbox  * m_walkthroughs = nullptr;
+    DxuiButton    * m_resetTopics  = nullptr;
 };
 
 
@@ -281,6 +286,11 @@ public:
         bool  autoThumbnails   = true;
         bool  folderThumbnails = true;
 
+        //  Whether a topic's walkthrough opens the first time its feature is
+        //  used, and whether Reset walkthroughs was clicked.
+        bool  autoWalkthroughs  = true;
+        bool  resetWalkthroughs = false;
+
         //  A Full Send's folder and its extension, each empty for the default.
         std::wstring  fullSendFolder;
         std::string   fullSendExtension;
@@ -373,6 +383,8 @@ private:
     DxuiCheckbox                                   m_register;
     DxuiCheckbox                                   m_rawCopyMenu;
     DxuiButton                                     m_devRegister;
+    DxuiCheckbox                                   m_autoWalkthroughs;
+    DxuiButton                                     m_resetWalkthroughs;
     DxuiLabel                                      m_fullSendNote;
     DxuiLabel                                      m_fullSendFolderLabel;
     DxuiLabel                                      m_fullSendFolder;

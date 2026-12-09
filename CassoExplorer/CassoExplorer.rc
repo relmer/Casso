@@ -18,6 +18,9 @@ IDI_APPLE_MACHINE_OFFLINE           ICON "..\\Resources\\Icons\\Casso-apple-mach
 IDI_PARTITION_DARK                  ICON "..\\Resources\\Icons\\Casso-partition-dark.ico"
 IDI_PARTITION_LIGHT                 ICON "..\\Resources\\Icons\\Casso-partition-light.ico"
 
+// A tape recording's icon in the trees and lists: a compact cassette.
+IDI_TAPE_IMAGE                      ICON "..\\Resources\\Icons\\Casso-tape-image.ico"
+
 // The application's icon, which the About box shows beside what it is.
 IDR_CASSO_EXPLORER_PICTURE_PNG      RCDATA "Assets\\CassoExplorer.png"
 

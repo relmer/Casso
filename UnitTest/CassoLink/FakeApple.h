@@ -1196,7 +1196,7 @@ public:
     std::atomic<int>  connections { 0 };
 
     //  The Apple end of the last line, when answer was clear.
-    std::shared_ptr<InProcessByteStream>  GetUnansweredEnd () const { return m_unanswered; }
+    std::shared_ptr<InProcessByteStream>  GetUnansweredEnd () const { std::lock_guard<std::mutex> lock (m_unansweredLock); return m_unanswered; }
     std::atomic<bool> answer      { true };
 
     //  Booted is an Apple that booted the CassoLink ProDOS disk: it doesn't
@@ -1331,8 +1331,13 @@ public:
             m_apple.Attach (appleEnd);
         }
 
-        m_unanswered = appleEnd;
-        outStream    = std::make_unique<SharedStream> (pcEnd, peerReady, peerLagReads, peerReads, peerGlitchEvery);
+        {
+            std::lock_guard<std::mutex>  lock (m_unansweredLock);
+
+            m_unanswered = appleEnd;
+        }
+
+        outStream = std::make_unique<SharedStream> (pcEnd, peerReady, peerLagReads, peerReads, peerGlitchEvery);
         return S_OK;
     }
 
@@ -1377,6 +1382,7 @@ private:
     FakeApple                                          & m_apple;
     std::shared_ptr<InProcessByteStream::VirtualClock>   m_clock = std::make_shared<InProcessByteStream::VirtualClock>();
     std::shared_ptr<InProcessByteStream>                 m_unanswered;
+    mutable std::mutex                                   m_unansweredLock;
     std::vector<std::shared_ptr<InProcessByteStream>>    m_ends;
     std::vector<std::shared_ptr<InProcessByteStream>>    m_silent;
 };

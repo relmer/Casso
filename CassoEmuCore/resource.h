@@ -190,6 +190,10 @@
 #define IDM_DISK_INSPECT3           40604
 #define IDM_DISK_THUMBNAIL3         40605
 
+// Set a floppy drive's real speed mark on the CPU thread. Not a menu row.
+// The payload is "medium slot drive 0|1".
+#define IDM_FLOPPY_REALSPEED        40606
+
 // Start once from a slot, given as the payload, when the machine next stops
 // in slot 6's ROM or at the monitor's prompt, as C600G does.
 #define IDM_START_FROM_SLOT_ONCE    40620
@@ -225,6 +229,8 @@
 // A partition's icon in the trees and lists, for dark and light surfaces.
 #define IDI_PARTITION_DARK                 112
 #define IDI_PARTITION_LIGHT                113
+// A tape recording's icon in the trees and lists: a compact cassette.
+#define IDI_TAPE_IMAGE                     114
 #define IDR_CASSO_EXPLORER_CASSOWARY_PNG   603
 
 // Embedded default machine configs (RCDATA) — extracted to disk on

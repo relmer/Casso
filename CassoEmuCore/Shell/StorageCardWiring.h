@@ -60,7 +60,7 @@ public:
     static HRESULT  CheckChdImage (IDiskFileIo & fileIo, const std::string & path, bool isSider, std::string_view driveLabel, std::wstring & outError);
 
 private:
-    void  AddChainDrives (const PortConfig & port, SmartPortHost & host);
+    void  AddChainDrives (const PortConfig & port, SmartPortHost & host, int firstDrive);
 
     template <typename TCard>
     void  UseCassoFirmware (const SlotConfig & slot, TCard & card, const wchar_t * cardName);

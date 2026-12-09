@@ -217,6 +217,12 @@ private:
     uint64_t              m_currentCycle  = 0;
     bool                  m_seekMode      = false;
 
+    // A step less than this many samples (10 ms) into the running click
+    // doesn't restart it. At Maximum speed, steps that are
+    // far apart in cycles arrive within one audio buffer, and restarting
+    // the click for each one buzzes.
+    uint32_t              m_minRestartSamples = 441;
+
     // Boot-recalibrate ratchet. When the head is pinned against the
     // track-0 stop, the controller fires a steady ~52 Hz stream of bumps
     // (one per phase-on, ~19,690 cycles apart). Rendering every one as a

@@ -1495,17 +1495,31 @@ Sony35Drive * MachineHost::FindFloppy35 (int slot, int drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MachineHost::InsertFloppy35
+//  MachineHost::InsertFloppy
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT MachineHost::InsertFloppy35 (int slot, int drive, const std::string & path, std::wstring & outError)
+HRESULT MachineHost::InsertFloppy (
+    FloppyMedium         medium,
+    int                  slot,
+    int                  drive,
+    const std::string  & path,
+    MountDiagnosis     & outDiagnosis,
+    std::wstring       & outError)
 {
     HRESULT        hr     = S_OK;
-    Sony35Drive  * target = FindFloppy35 (slot, drive);
+    Sony35Drive  * target = nullptr;
 
 
 
+    if (medium == FloppyMedium::FiveQuarterInch)
+    {
+        hr = m_diskStore->Mount (slot, drive, path, outDiagnosis);
+        CHR (hr);
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    target = FindFloppy35 (slot, drive);
     CBREx (target != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
 
     hr = target->Insert (GetBlockMediaFileIo(), path, ProbeBlockMedia (path), outError);
@@ -1513,6 +1527,35 @@ HRESULT MachineHost::InsertFloppy35 (int slot, int drive, const std::string & pa
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::InsertStartupFloppies
+//
+//  After every drive is registered, so each address resolves.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::InsertStartupFloppies()
+{
+    for (const StartupFloppy & floppy : m_refs.startupFloppies)
+    {
+        MountDiagnosis  diagnosis;
+        std::wstring    error;
+        HRESULT         hr = InsertFloppy (FloppyMedium::ThreePointFiveInch, floppy.slot, floppy.drive, floppy.path, diagnosis, error);
+
+
+
+        if (FAILED (hr))
+        {
+            m_blockMediaProblems.push_back (std::format (L"{}: {}", floppy.where, error));
+        }
+    }
 }
 
 

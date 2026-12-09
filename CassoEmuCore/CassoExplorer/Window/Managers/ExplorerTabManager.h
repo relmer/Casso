@@ -33,6 +33,7 @@ public:
     void                   Layout             (const RECT & rect);
     IDxuiControl         * GetControl         () const { return m_tabs; }
     RECT                   GetBounds          () const { return m_tabs->GetBounds(); }
+    RECT                   GetTabRect         (int index) const { return m_tabs->GetTabScreenRect (index); }
     int                    HitTest            (POINT client) const;
     bool                   IsDragging         () const { return m_tabs->IsDragging(); }
     bool                   IsSliding          () const { return m_tabs->IsSliding(); }

@@ -46,6 +46,7 @@
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Apple2c/Apple2cRomBank.h"
 #include "Machines/MachineDefinitions.h"
+#include "Shell/FloppyTurboGovernor.h"
 #include "Shell/FramePacing.h"
 #include "Shell/Input/AppleKeyMapping.h"
 #include "Shell/Layout/DriveRowLayout.h"
@@ -488,32 +489,55 @@ void EmulatorShell::RequestReset()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ApplyTapeTurbo
+//  ApplyLoadTurbo
 //
-//  Runs a tape load, or a SiderWare install, at Maximum speed while the
-//  governor returns true or m_isInstallTurbo is set, and restores the user's
-//  speed as soon as neither is. Only a change is written.
+//  Runs a floppy or tape load at Maximum speed while its governor returns
+//  true, or a SiderWare install while m_isInstallTurbo is set, and
+//  restores the user's speed as soon as none does. A floppy load
+//  takes precedence, for the status bar's icon. Only a change is written.
+//  The clock is the CPU's cycle count, not the bus cycle, which advances only
+//  on an I/O access and stops in a loop that doesn't touch I/O.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::ApplyTapeTurbo()
+void EmulatorShell::ApplyLoadTurbo()
 {
-    uint64_t  now    = *m_machine.GetCpu()->GetBusCyclePtr();
-    bool      isFast = TapeTurboGovernor::ShouldRunAtMaximum (m_tapeDeck->IsFastTapeLoading(),
-                                                              m_machine.GetTapeDeck(),
-                                                              now,
-                                                              (double) m_machine.GetConfig().clockSpeed);
+    MachineRefs          & refs        = m_machine.GetRefs();
+    FloppyTurboGovernor  & floppyTurbo = m_disks->GetFloppyTurbo();
+    uint64_t               now         = *m_machine.GetCpu()->GetCycleCounterPtr();
+    double                 clockHz     = (double) m_machine.GetConfig().clockSpeed;
+    bool                   isEnabled   = m_disks->IsFastFloppyLoading() && m_machine.GetConfig().fastFloppies;
+    bool                   hadActivity = FloppyTurboGovernor::ConsumeActivity (refs.diskControllers, refs.floppy35Drives);
+    bool                   isFloppy    = false;
+    bool                   isTape      = false;
+    TurboReason            reason      = TurboReason::None;
 
 
+
+    floppyTurbo.Observe (hadActivity, now);
+
+    isFloppy = floppyTurbo.ShouldRunAtMaximum (isEnabled, now, clockHz);
+    isTape   = TapeTurboGovernor::ShouldRunAtMaximum (m_tapeDeck->IsFastTapeLoading(), m_machine.GetTapeDeck(), now, clockHz);
+
+    if (isFloppy)
+    {
+        reason = TurboReason::Floppy;
+    }
+    else if (isTape)
+    {
+        reason = TurboReason::Tape;
+    }
+    else if (m_isInstallTurbo.load (std::memory_order_acquire))
+    {
+        reason = TurboReason::Install;
+    }
 
     // Not silenced. At Maximum speed the audio path keeps only what fits in
-    // real time and drops the rest, faded at each cut, so the load plays as
-    // slices of the tape at its true pitch -- the data's rasp, not a chirp.
-    isFast = isFast || m_isInstallTurbo.load (std::memory_order_acquire);
-
-    if (isFast != m_cpuManager.IsMaximumOverride())
+    // real time and drops the rest, faded at each cut, so the sound of a load
+    // is slices of the tape or the drive at true pitch, not a chirp.
+    if (reason != m_cpuManager.GetTurboReason())
     {
-        m_cpuManager.SetMaximumOverride (isFast);
+        m_cpuManager.SetTurboReason (reason);
     }
 }
 
@@ -771,7 +795,7 @@ void EmulatorShell::ExecuteCpuSlices()
         // The recorder stops itself at the end of the tape and refreshes what
         // the deck shows, on emulated time like everything else here.
         m_machine.GetTapeDeck().Update (*m_machine.GetCpu()->GetBusCyclePtr());
-        ApplyTapeTurbo();
+        ApplyLoadTurbo();
 
         if (m_machine.GetTapeDeck().HasPendingRecording())
         {

@@ -388,8 +388,9 @@ private:
     // from any of them.
     void     RequestReset ();
 
-    // Engages or releases the fast-load override from the tape governor.
-    void ApplyTapeTurbo ();
+    // Engages or releases the fast-load override from the floppy and tape
+    // governors.
+    void ApplyLoadTurbo ();
 
     // Set while the SiderWare installer runs, from its restart until its
     // partitions are formatted, to run it at Maximum speed.
@@ -758,6 +759,10 @@ private:
     // The drives are on the slide-up strip at the bottom edge: auto-hidden
     // anywhere but the desk with the monitor.
     bool    AreDrivesOnStrip     () const;
+
+    // The pointer in client pixels, when Casso is the active app and the
+    // pointer is over this window rather than one covering it.
+    bool    TryGetHoverPoint     (POINT & outPt) const;
 
     // A file dropped on a drive or the recorder.
     void          OnFileDropped     (int tag, const std::wstring & path);

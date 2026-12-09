@@ -24,14 +24,15 @@ class IShellIcons
 public:
     //  Icons for things with no path of their own: an entry inside a disk
     //  image, the This PC root, the emulator the browser belongs to, and a
-    //  disk image, which has Casso's floppy wherever it shows. An
-    //  entry of a known Apple file type has its type's icon: text, Applesoft,
-    //  Integer BASIC, binary, system or relocatable.
+    //  disk image, which has Casso's floppy wherever it is listed, and a tape
+    //  recording, which has a cassette. An entry of a known Apple file type
+    //  has its type's icon: text, Applesoft, Integer BASIC, binary, system or
+    //  relocatable.
     enum class Kind
     {
         ThisPc, Folder, File, Casso, RecycleBin, DiskImage, AppleMachine, AppleMachineOffline,
         AppleText, AppleApplesoft, AppleInteger, AppleBinary, AppleSystem, AppleRelocatable,
-        Search, Partition,
+        Search, Partition, TapeImage,
     };
 
     virtual ~IShellIcons () = default;
@@ -48,6 +49,10 @@ public:
     //  A disk image in a folder: the picture of its screen once booted where
     //  the implementation has one, and Casso's floppy otherwise.
     virtual std::shared_ptr<const DxuiIconImage>  GetForDiskImage    (const std::wstring & path)      { (void) path; return GetForKind (Kind::DiskImage); }
+
+    //  A tape recording: the cassette with `title` written on its label where
+    //  the implementation writes one, and the plain cassette otherwise.
+    virtual std::shared_ptr<const DxuiIconImage>  GetForTapeImage    (const std::wstring & title)     { (void) title; return GetForKind (Kind::TapeImage); }
     virtual std::shared_ptr<const DxuiIconImage>  GetForExtension    (const std::wstring & extension) { (void) extension; return nullptr; }
     virtual std::shared_ptr<const DxuiIconImage>  GetForIconResource (const std::wstring & resource)  { (void) resource; return nullptr; }
     virtual void                                  SetSizePx          (int sizePx)                     { (void) sizePx; }

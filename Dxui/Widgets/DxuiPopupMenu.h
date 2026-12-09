@@ -280,6 +280,14 @@ public:
     //  outright. The row index is the item index, separators included.
     int   HitTestRow     (int x, int y) const   { return HitTestIndex (x, y); }
 
+    //  A row's bounds in the menu's coordinates, scroll included.
+    RECT  GetRowRect     (int index) const
+    {
+        int  top = m_boundsDip.top + m_layout.GetRowTopPx (index) - m_layout.GetScrollPx();
+
+        return RECT { m_boundsDip.left, top, m_boundsDip.right, top + m_layout.GetRowHeightPx (index) };
+    }
+
     //  Which of an icon row's buttons is under a point, or -1.
     int  HitTestIconButton (int x, int y) const
     {
@@ -414,6 +422,7 @@ private:
                               const RECT                     & hostClient);
     void             AcquirePopup         (const RECT & anchor, Anchoring anchoring);
     void             SetHover             (int index);
+    void             RefitToTypography    ();
     void             ArmChild             (int index);
     void             DisarmChild          ();
     void             OpenChild            (int index, bool highlightFirst);
@@ -475,6 +484,7 @@ private:
     int                  m_cardPadPx        = 0;
     int                  m_minWidthPx       = 0;
     bool                 m_reopenGuard      = true;
+    uint32_t             m_faceGeneration   = 0;       // the body face the rows were measured in
 
     bool                 m_colorsSet   = false;
     Palette              m_colors;

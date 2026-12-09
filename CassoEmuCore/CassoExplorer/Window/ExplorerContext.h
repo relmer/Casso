@@ -40,6 +40,7 @@ class ExplorerStatusBar;
 class ExplorerTabManager;
 class ExplorerThemes;
 class ExplorerTips;
+class ExplorerWalkthroughs;
 class ExplorerToolbars;
 class ExplorerTreePane;
 class FirewallMonitor;
@@ -161,6 +162,7 @@ public:
     ExplorerPickerMode          & pickerMode;
     ExplorerPickerBar           & pickerBar;
     ExplorerPickerSearch        & pickerSearch;
+    ExplorerWalkthroughs        & walkthroughs;
 
     //  Whether the window is a picker, which lists and chooses and changes
     //  no file.
