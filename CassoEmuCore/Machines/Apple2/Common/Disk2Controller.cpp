@@ -588,18 +588,21 @@ bool Disk2Controller::PollFloppyEnable()
 //  Sets the data activity flag for an access that moves data: the Q6 and Q7
 //  switches, read or written, with a floppy enabled and its motor on. A
 //  motor left on with no such access, and the spindown after the last one,
-//  don't set it. Neither does a drive set to load at real speed.
+//  don't set it. Neither does an empty drive, which the boot ROM reads
+//  forever while it waits for a disk, nor a drive set to load at real speed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disk2Controller::NoteDataAccess (int offset, bool isEnabled)
 {
-    constexpr int  kFirstDataSwitch = 0xC;
-    bool           isData           = offset >= kFirstDataSwitch;
+    constexpr int        kFirstDataSwitch = 0xC;
+    bool                 isData           = offset >= kFirstDataSwitch;
+    const DiskImage    * disk             = m_activeDisk[(size_t) m_activeDrive];
+    bool                 hasDisk          = disk != nullptr && disk->IsLoaded();
 
 
 
-    if (isEnabled && isData && m_motorOn && !m_isRealSpeed[(size_t) m_activeDrive])
+    if (isEnabled && isData && hasDisk && m_motorOn && !m_isRealSpeed[(size_t) m_activeDrive])
     {
         m_hasDataActivity = true;
     }
