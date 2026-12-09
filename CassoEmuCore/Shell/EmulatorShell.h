@@ -387,8 +387,9 @@ private:
     // from any of them.
     void     RequestReset ();
 
-    // Engages or releases the fast-load override from the tape governor.
-    void ApplyTapeTurbo ();
+    // Engages or releases the fast-load override from the floppy and tape
+    // governors.
+    void ApplyLoadTurbo ();
 
     void  OnCpuThreadStart       ();
     void  OnCpuThreadStop        ();

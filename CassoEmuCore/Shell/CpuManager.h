@@ -73,12 +73,13 @@ public:
     SpeedMode  GetSpeedMode  () const noexcept;
     void       SetSpeedMode  (SpeedMode mode) noexcept;
 
-    //  The speed the emulator actually runs at: Maximum while a fast tape load
-    //  has the override set, the user's choice otherwise. The user's choice
-    //  is never overwritten, so it applies again when the override ends.
-    SpeedMode  GetEffectiveSpeedMode () const noexcept;
-    void       SetMaximumOverride    (bool isOn) noexcept { m_maximumOverride.store (isOn, std::memory_order_release); }
-    bool       IsMaximumOverride     () const noexcept   { return m_maximumOverride.load (std::memory_order_acquire); }
+    //  The speed the emulator actually runs at: Maximum while a fast tape or
+    //  floppy load has a turbo reason set, the user's choice otherwise. The
+    //  user's choice is never overwritten, so it applies again when the load
+    //  ends.
+    SpeedMode    GetEffectiveSpeedMode () const noexcept;
+    void         SetTurboReason        (TurboReason reason) noexcept { m_turboReason.store (reason, std::memory_order_release); }
+    TurboReason  GetTurboReason        () const noexcept             { return m_turboReason.load (std::memory_order_acquire); }
 
     // Shared storage exposed for ClipboardManager wiring. The paste
     // buffer is guarded by the same mutex as the command queue so
@@ -97,7 +98,8 @@ private:
     std::atomic<bool>             m_running    { true };
     std::atomic<bool>             m_paused     { false };
     std::atomic<SpeedMode>        m_speedMode  { SpeedMode::Authentic };
-    std::atomic<bool>             m_maximumOverride { false };
+
+    std::atomic<TurboReason>      m_turboReason { TurboReason::None };
 
     std::mutex                    m_pauseMutex;
     std::condition_variable       m_pauseCV;

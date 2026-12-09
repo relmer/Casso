@@ -4,6 +4,7 @@
 
 #include "Shell/EmulatorShell.h"
 #include "Shell/Components/ShellAudio.h"
+#include "Shell/Components/ShellDisks.h"
 #include "Shell/Components/ShellPrinter.h"
 #include "Shell/Components/ShellTapeDeck.h"
 #include "Core/JsonWriter.h"
@@ -93,6 +94,23 @@ void SettingsApplyAdapter::ApplyFloppySound (bool enabled)
 void SettingsApplyAdapter::ApplyFastTapeLoading (bool enabled)
 {
     m_shell.GetTapeDeck().SetFastTapeLoading (enabled);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplyFastFloppyLoading
+//
+//  The CPU thread reads the flag each slice, so no command is posted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsApplyAdapter::ApplyFastFloppyLoading (bool enabled)
+{
+    m_shell.GetDisks().SetFastFloppyLoading (enabled);
 }
 
 

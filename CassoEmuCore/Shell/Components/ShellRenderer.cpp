@@ -1994,11 +1994,17 @@ void ShellRenderer::PlaceStripSlide (int64_t nowMs)
             // near-level default: the band angle is what shows the
             // drives' tops, and the fullscreen strip is the same
             // drives-only row the windowed band composes.
-            hrStrip = DeskSceneLayout::ComputeStrip (driveRow, m_shell.m_scaler.GetDpi(),
-                                                     m_shell.m_scene->DeskSceneDriveCount(),
-                                                     m_shell.m_scene->m_deskScene.Metrics(), m_shell.m_scene->m_stripComp,
-                                                     DeskSceneLayout::kDriveBandGazeDownRad);
-            IGNORE_RETURN_VALUE (hrStrip, S_OK);
+            // With the drives on the drive bar, there is no row to compose.
+            m_shell.m_scene->m_stripComp = {};
+
+            if (m_shell.m_scene->DeskSceneDriveCount() > 0)
+            {
+                hrStrip = DeskSceneLayout::ComputeStrip (driveRow, m_shell.m_scaler.GetDpi(),
+                                                         m_shell.m_scene->DeskSceneDriveCount(),
+                                                         m_shell.m_scene->m_deskScene.Metrics(), m_shell.m_scene->m_stripComp,
+                                                         DeskSceneLayout::kDriveBandGazeDownRad);
+                IGNORE_RETURN_VALUE (hrStrip, S_OK);
+            }
         }
         else if (!m_shell.m_scene->AreDrivesOnBar())
         {

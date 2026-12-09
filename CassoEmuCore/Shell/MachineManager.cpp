@@ -345,9 +345,9 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
                     m_shell.m_mouseConnected = mouseConn;
 
                     // The cassette recorder: the switched-to machine's own
-                    // setting, connected unless it was disconnected.
+                    // setting, disconnected unless it was connected.
                     {
-                        bool  recorder = true;
+                        bool  recorder = false;
 
                         if (extPrefs != nullptr)
                         {
@@ -549,7 +549,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
     //
     // If the new machine has no Disk II controller at slot 6 (future
     // non-Apple-II family), drop the carry rather than silently relying
-    // on MountDiskInSlot6's nullptr CBR. The disk in DiskImageStore
+    // on MountFloppy's nullptr CBR. The disk in DiskImageStore
     // was already flushed above, so no user data is lost.
     if (!m_shell.m_disks->GetManager()->HasSlot6Controller())
     {

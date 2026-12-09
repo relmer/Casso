@@ -1208,6 +1208,7 @@ void EmulatorShell::PrimeChromeThemeEarly()
     }
 
 Error:
+    m_disks->SeedRealSpeedDisks (m_settings->GetPrefs().realSpeedDisks);
     m_scene->ApplyChromeThemeByName (m_settings->GetPrefs().activeTheme);
     return;
 }
@@ -1286,6 +1287,8 @@ HRESULT EmulatorShell::BuildMachineDevices (const MachineConfig & config)
     }
 
     QueueUthernetNotices();
+
+    m_disks->ApplyStartupRealSpeed();
 
 Error:
     return hr;

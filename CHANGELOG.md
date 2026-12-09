@@ -8,12 +8,40 @@ Entries before versioning was introduced use dates only.
 
 ## [Unreleased]
 
+### Added
+
+#### Casso
+
+- Fast floppies: floppy reads and writes run at Maximum speed, on by
+  default. The status bar reads Max with a floppy or cassette icon during a
+  fast load.
+- A switch for fast floppy loading on the Disk page in Settings, and a
+  `fastFloppies` key in machine configs.
+- Load at real speed, in a floppy drive's right-click menu, for
+  copy-protected disks that check drive timing. A writable WOZ disk also
+  stores the choice in its metadata.
+
 ### Changed
 
 #### Casso
 
 - Casso downloads ROMs and disks from a backup site when the first site is
   down or has the wrong file. The site in use appears in the download dialog.
+- More realistic 5.25-inch drive speed. No real drive turns at exactly 300
+  rpm, so the emulated drives read about 0.2% slow, well within Apple's
+  tolerance. Disk capture and copy software that relies on that drift
+  works as it does on real hardware.
+
+### Fixed
+
+#### Casso
+
+- Fix buzzing Disk II seek sounds at Maximum speed.
+
+#### Casso Explorer
+
+- Fix a raw capture from an emulated Apple taking many extra reads of some
+  tracks.
 
 ## [1.33.2] - 2026-12-08: The one with a guided tour
 

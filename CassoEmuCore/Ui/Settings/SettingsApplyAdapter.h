@@ -41,6 +41,7 @@ public:
     void ApplyColorMode              (SettingsColorMode mode)                override;
     void ApplyFloppySound            (bool enabled)                          override;
     void ApplyFastTapeLoading        (bool enabled)                          override;
+    void ApplyFastFloppyLoading      (bool enabled)                          override;
     void ApplyTapeVolume             (float gain)                            override;
     void ApplyTapeAutoStop           (bool enabled)                          override;
     void ApplyTapeIdleStop           (bool enabled)                          override;

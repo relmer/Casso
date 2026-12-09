@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Config/GlobalUserPrefs.h"
+#include "Config/RealSpeedDiskList.h"
 
 
 #include "Config/MachineInputPrefs.h"
@@ -75,6 +76,7 @@ static const std::set<std::string>  s_kKnownTopLevel = {
     "colorMonitorTextCustom",
     "recentDisks",
     "recentDiskLoadedAt",
+    "realSpeedDisks",
     "crt",                        // legacy v1 block; consumed by the conversion, no longer emitted
     "crtOverrides",
     "monitorTilt",
@@ -1150,6 +1152,7 @@ JsonValue GlobalUserPrefs::ToJson() const
     // DiskMru itself before we get here.
     root.emplace_back ("recentDisks", RecentDisksToJson (recentDisks));
     root.emplace_back ("recentDiskLoadedAt", RecentDiskTimesToJson (recentDiskLoadedAt));
+    root.emplace_back ("realSpeedDisks", RealSpeedDiskList::EntriesToJson (realSpeedDisks));
 
     // Printing (host print services, FR-011).
     root.emplace_back ("printOutputDpi",   JsonValue ((double) printOutputDpi));
@@ -1250,6 +1253,7 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
     const JsonValue *   placementsObj = nullptr;
     const JsonValue *   recentArr     = nullptr;
     const JsonValue *   loadedArr     = nullptr;
+    const JsonValue *   realSpeedArr  = nullptr;
     const JsonValue *   inspectorObj  = nullptr;
     std::string         inputModeStr;
     std::string         textModeStr;
@@ -1394,6 +1398,12 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
     if (v.HasArray ("recentDiskLoadedAt", loadedArr))
     {
         RecentDiskTimesFromJson (*loadedArr, recentDiskLoadedAt);
+    }
+
+    realSpeedDisks.clear();
+    if (v.HasArray ("realSpeedDisks", realSpeedArr))
+    {
+        RealSpeedDiskList::EntriesFromJson (*realSpeedArr, realSpeedDisks);
     }
 
     // Printing (host print services, FR-011); absent keys keep struct defaults.

@@ -6,6 +6,7 @@
 #include "Config/CrtTypes.h"
 #include "Config/DiskInspectorPrefs.h"
 #include "Config/IFileSystem.h"
+#include "Config/RealSpeedDiskList.h"
 #include "Ui/UiCommandTypes.h"
 #include "Ui/ColorUtil.h"
 
@@ -217,6 +218,10 @@ struct GlobalUserPrefs
     // recentDisks. A legacy prefs file without this key loads as empty,
     // so every recent disk starts with an unknown (0) load time.
     std::vector<std::int64_t>  recentDiskLoadedAt;
+
+    // The disks that load at real speed while fast floppies are on, matched
+    // by path or by contents.
+    std::vector<RealSpeedDiskEntry>  realSpeedDisks;
 
     // The folder the last created disk image landed in (UTF-8 absolute
     // path). The create dialog opens here next time; empty or vanished

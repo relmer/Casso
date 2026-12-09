@@ -424,13 +424,13 @@ void DiskManager::MountCommandLineDisks (
     // nothing else.
     if (!resolvedDisk2.empty())
     {
-        hr = MountDiskInSlot6 (1, resolvedDisk2);
+        hr = MountFloppy (FloppyMedium::FiveQuarterInch, 6, 1, resolvedDisk2);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
     if (!resolvedDisk1.empty())
     {
-        hr = MountDiskInSlot6 (0, resolvedDisk1);
+        hr = MountFloppy (FloppyMedium::FiveQuarterInch, 6, 0, resolvedDisk1);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 }
@@ -441,9 +441,9 @@ void DiskManager::MountCommandLineDisks (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MountDiskInSlot6
+//  MountFloppy
 //
-//  Routes the mount through the DiskImageStore so dirty writes
+//  A 5.25-inch mount goes through the DiskImageStore, which routes the mount through the DiskImageStore so dirty writes
 //  auto-flush back to the host filesystem on Eject, SwitchMachine,
 //  PowerCycle, and Shutdown. The controller's nibble engine is then
 //  re-pointed at the store-owned DiskImage via SetExternalDisk so the
@@ -463,37 +463,38 @@ void DiskManager::MountCommandLineDisks (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT DiskManager::MountDiskInSlot6 (int drive, const std::string & path)
+HRESULT DiskManager::MountFloppy (
+    FloppyMedium         medium,
+    int                  slot,
+    int                  drive,
+    const std::string  & path)
 {
-    HRESULT              hr         = S_OK;
-    Disk2Controller  *   controller = FindSlot6Controller();
-    bool                 attempted  = false;
-    MountDiagnosis       diagnosis;
+    HRESULT            hr        = S_OK;
+    bool               isDiskIi  = medium == FloppyMedium::FiveQuarterInch;
+    bool               hasDrive  = !isDiskIi || FindSlot6Controller() != nullptr;
+    bool               attempted = false;
+    FloppyMountReport  report;
 
 
 
-    CBR (controller != nullptr);
+    CBR (hasDrive);
 
     // Past here a mount was genuinely attempted, so its outcome is reported
     // whichever way it goes.
     attempted = true;
 
-    // The diagnosis rides out with the outcome. Without it the shell would be
-    // left re-deriving a reason from the file name, which can only ever tell
-    // an unreadable extension from everything else.
-    // The store announces the insert through its bay-change sink, so
-    // re-pointing the controller, re-applying write protection, the debug
-    // event, and the door and its sound all happen in OnBayChange -- fired
-    // from inside this call, before it returns. Cold-boot suppression of the
-    // sound lives there too.
-    hr = m_diskStore.Mount (6, drive, path, diagnosis);
+    // For a 5.25-inch disk, the store reports the insert to its bay-change
+    // sink, so re-pointing the controller, re-applying write protection, the
+    // debug event, and the door and its sound all happen in OnBayChange,
+    // from inside this call. Cold-boot suppression of the sound is there too.
+    hr = m_machine.InsertFloppy (medium, slot, drive, path, report.diagnosis, report.error);
     CHR (hr);
 
     // Persist this drive's mount path so the next launch / next time
     // this machine is selected auto-mounts the same disk. Don't
     // pollute hr with the registry result -- a missing key is
     // non-fatal.
-    if (!m_currentMachineName.empty())
+    if (isDiskIi && !m_currentMachineName.empty())
     {
         std::wstring  wPath = fs::path (path).wstring();
         HRESULT       hrReg = DiskSettings::WriteSavedDiskPath (m_userConfigStore, m_fileSystem,
@@ -507,7 +508,12 @@ Error:
     // mounted, or left as the failure left it.
     if (attempted && m_onMountCompleted)
     {
-        m_onMountCompleted (drive, path, hr, diagnosis);
+        report.medium = medium;
+        report.slot   = slot;
+        report.drive  = drive;
+        report.path   = path;
+        report.result = hr;
+        m_onMountCompleted (report);
     }
 
     return hr;
@@ -576,7 +582,7 @@ void DiskManager::OnBayChange (int slot, int drive, BayChange change)
 
     //  Insert and swap sounds are held during the cold-boot mount window and a
     //  programmatic remount (reset / power-cycle rebuild); an eject sound
-    //  always plays. This is the pre-central rule of MountDiskInSlot6 and
+    //  is never suppressed. This is the pre-central rule of MountFloppy and
     //  EjectDiskInSlot6, kept in one place.
     suppressFx = m_coldBootMountWindow || m_programmaticRemount;
 
@@ -692,7 +698,7 @@ void DiskManager::RemountSlot6Disks()
     {
         if (!savedDisk[drive].empty())
         {
-            hrMount = MountDiskInSlot6 (drive, savedDisk[drive]);
+            hrMount = MountFloppy (FloppyMedium::FiveQuarterInch, 6, drive, savedDisk[drive]);
             IGNORE_RETURN_VALUE (hrMount, S_OK);
         }
     }

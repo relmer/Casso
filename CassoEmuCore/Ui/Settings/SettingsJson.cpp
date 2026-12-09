@@ -556,6 +556,7 @@ HRESULT SettingsJson::ExtractUiPrefs (
     outPrefs.floppySoundEnabled = TryGetBoolOpt   (*uiObj, "floppySoundEnabled",  true);
     outPrefs.floppyMechanism    = GetStringOpt (*uiObj, "floppyMechanism",     "shugart");
     outPrefs.fastTapeLoading    = TryGetBoolOpt   (*uiObj, "fastTapeLoading",     true);
+    outPrefs.fastFloppyLoading  = TryGetBoolOpt   (*uiObj, "fastFloppyLoading",   true);
     outPrefs.tapeAutoStop       = TryGetBoolOpt   (*uiObj, "tapeAutoStop",        true);
     outPrefs.tapeIdleStop       = TryGetBoolOpt   (*uiObj, "tapeIdleStop",        true);
     outPrefs.tapeEightBit       = TryGetBoolOpt   (*uiObj, "tapeEightBit",        false);
@@ -1689,6 +1690,7 @@ JsonValue SettingsJson::BuildJson (
     uiObj.emplace_back ("floppySoundEnabled", JsonValue (prefs.floppySoundEnabled));
     uiObj.emplace_back ("floppyMechanism",    JsonValue (prefs.floppyMechanism));
     uiObj.emplace_back ("fastTapeLoading",    JsonValue (prefs.fastTapeLoading));
+    uiObj.emplace_back ("fastFloppyLoading",  JsonValue (prefs.fastFloppyLoading));
     uiObj.emplace_back ("tapeVolume",         JsonValue ((double) prefs.tapeVolume));
     uiObj.emplace_back ("tapeAutoStop",       JsonValue (prefs.tapeAutoStop));
     uiObj.emplace_back ("tapeIdleStop",       JsonValue (prefs.tapeIdleStop));
@@ -1826,6 +1828,7 @@ bool SettingsJson::ArePrefsEqual (
         && a.floppySoundEnabled     == b.floppySoundEnabled
         && a.floppyMechanism        == b.floppyMechanism
         && a.fastTapeLoading        == b.fastTapeLoading
+        && a.fastFloppyLoading      == b.fastFloppyLoading
         && a.tapeVolume             == b.tapeVolume
         && a.tapeAutoStop           == b.tapeAutoStop
         && a.tapeIdleStop           == b.tapeIdleStop

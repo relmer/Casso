@@ -51,6 +51,11 @@ HRESULT FormatStampJson::Write (const FormatStamp & stamp, std::string & outText
     root.push_back ({ "notes",          MakeNotes (stamp.notes) });
     root.push_back ({ "tracks",         JsonValue (std::move (tracks)) });
 
+    if (stamp.settings.GetType() == JsonType::Object)
+    {
+        root.push_back ({ "settings", stamp.settings });
+    }
+
     hr = JsonWriter::Write (JsonValue (std::move (root)), options, outText);
     CHRA (hr);
 
@@ -82,6 +87,7 @@ HRESULT FormatStampJson::Parse (std::string_view text, FormatStamp & outStamp)
     const JsonValue    * tracks      = nullptr;
     const JsonValue    * ranges      = nullptr;
     const JsonValue    * capture     = nullptr;
+    const JsonValue    * settings    = nullptr;
     size_t               count       = 0;
     bool                 isSmall     = text.size() <= FormatStamp::kMaxBytes;
     bool                 isShallow   = false;
@@ -116,6 +122,11 @@ HRESULT FormatStampJson::Parse (std::string_view text, FormatStamp & outStamp)
 
             outStamp.decodeRanges.push_back (range);
         }
+    }
+
+    if (root.HasObject ("settings", settings))
+    {
+        outStamp.settings = *settings;
     }
 
     if (root.HasObject ("capture", capture))

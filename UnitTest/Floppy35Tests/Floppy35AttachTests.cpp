@@ -36,6 +36,7 @@ public:
         FakeDiskFileIo     attachedIo;
         FakeDiskFileIo     droppedIo;
         std::vector<Byte>  image (Gcr35Track::kBlocksTwoSides * 2 * Gcr35Track::kDataBytes, 0x5A);
+        MountDiagnosis     diagnosis;
         std::wstring       error;
         HRESULT            hr = S_OK;
 
@@ -49,7 +50,7 @@ public:
 
         Assert::AreEqual ((size_t) 1, attached.GetBlockMediaProblems().size(), L"the Machine tab's image isn't attached");
 
-        hr = dropped.InsertFloppy35 (kSlot, 0, kBigPath, error);
+        hr = dropped.InsertFloppy (FloppyMedium::ThreePointFiveInch, kSlot, 0, kBigPath, diagnosis, error);
         Assert::IsTrue (FAILED (hr), L"the dropped image isn't inserted");
         Assert::IsFalse (error.empty());
         Assert::IsTrue (attached.GetBlockMediaProblems()[0].find (error) != std::wstring::npos,
@@ -66,6 +67,7 @@ public:
     TEST_METHOD (Insert_MissingFile_LeavesTheDriveEmpty)
     {
         FakeDiskFileIo  io;
+        MountDiagnosis  diagnosis;
         std::wstring    error;
         HRESULT         hr = S_OK;
 
@@ -73,7 +75,7 @@ public:
 
         TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { UniDiskCard (1, "") }, io);
 
-        hr = machine.InsertFloppy35 (kSlot, 0, "gone.po", error);
+        hr = machine.InsertFloppy (FloppyMedium::ThreePointFiveInch, kSlot, 0, "gone.po", diagnosis, error);
         Assert::IsTrue  (FAILED (hr));
         Assert::IsFalse (error.empty(), L"an error for the notice");
         Assert::IsFalse (machine.FindFloppy35 (kSlot, 0)->HasDisk());
@@ -85,6 +87,7 @@ public:
     {
         FakeDiskFileIo     io;
         std::vector<Byte>  image (Gcr35Track::kBlocksTwoSides * Gcr35Track::kDataBytes, 0);
+        MountDiagnosis     diagnosis;
         std::wstring       error;
         HRESULT            hr = S_OK;
 
@@ -94,12 +97,33 @@ public:
 
         TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { UniDiskCard (2, "") }, io);
 
-        AssertSucceeded (machine.InsertFloppy35 (kSlot, 0, kDiskPath, error));
-        hr = machine.InsertFloppy35 (kSlot, 1, kDiskPath, error);
+        AssertSucceeded (machine.InsertFloppy (FloppyMedium::ThreePointFiveInch, kSlot, 0, kDiskPath, diagnosis, error));
+        hr = machine.InsertFloppy (FloppyMedium::ThreePointFiveInch, kSlot, 1, kDiskPath, diagnosis, error);
         Assert::IsTrue  (FAILED (hr));
         Assert::IsTrue  (error.find (L"another drive") != std::wstring::npos, error.c_str());
         Assert::IsTrue  (machine.FindFloppy35 (kSlot, 0)->HasDisk());
         Assert::IsFalse (machine.FindFloppy35 (kSlot, 1)->HasDisk());
+    }
+
+
+    //  A MACHINE CONFIG'S DISK goes in the drive its port specifies, once
+    //  the build finishes.
+    TEST_METHOD (ConfigImage_GoesInItsDrive)
+    {
+        FakeDiskFileIo           io;
+        std::vector<Byte>        image (Gcr35Track::kBlocksTwoSides * Gcr35Track::kDataBytes, 0);
+        TestMachine::BlockCard   card  = UniDiskCard (2, "");
+
+
+
+        AddFile (io, kDiskPath, image);
+        card.ports[1].image = kDiskPath;
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { card }, io);
+
+        Assert::AreEqual ((size_t) 0, machine.GetBlockMediaProblems().size());
+        Assert::IsFalse (machine.FindFloppy35 (kSlot, 0)->HasDisk());
+        Assert::IsTrue  (machine.FindFloppy35 (kSlot, 1)->HasDisk());
     }
 
 
