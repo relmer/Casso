@@ -114,7 +114,7 @@ namespace DebuggerTests
 
             Assert::AreEqual ((int) CommandStatus::Ok, (int) Run (rig, "bp BANK1/4000", CommandMode::GSSquared).status);
             AssertOneBreakpointAt (rig, DebugAddress::MakeBank (1, 0x4000), "bp BANK1/4000");
-            Assert::IsTrue (JoinText (Run (rig, "bp", CommandMode::GSSquared)).find ("BANK1/") != std::string::npos, TextEncoding::NarrowToWide (JoinText (Run (rig, "bp", CommandMode::GSSquared))).c_str());
+            Assert::IsTrue (JoinText (Run (rig, "bp", CommandMode::GSSquared)).find ("BANK1/4000") != std::string::npos && JoinText (Run (rig, "bp", CommandMode::GSSquared)).find ("/00/") == std::string::npos, TextEncoding::NarrowToWide (JoinText (Run (rig, "bp", CommandMode::GSSquared))).c_str());
         }
 
 

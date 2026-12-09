@@ -115,14 +115,20 @@ namespace DebuggerTests
 
         TEST_METHOD (GSSquared_WatchListPrintsTheBankWithASlash)
         {
-            WatchRig  rig;
+            WatchRig     rig;
+            std::string  text;
 
 
 
             ListApple3Spaces (rig.target);
             Run (rig, "watch BANK2/3000", CommandMode::GSSquared);
 
-            AssertContains (Run (rig, "watch", CommandMode::GSSquared), "BANK2/");
+            Run (rig, "watch 00/4000", CommandMode::GSSquared);
+
+            text = Run (rig, "watch", CommandMode::GSSquared);
+            AssertContains (text, "[0] BANK2/3000");
+            AssertContains (text, "[1] 00/4000");
+            Assert::IsTrue (rig.session.GetWatches().GetAll().at (1).space.IsCurrentView());
         }
 
 

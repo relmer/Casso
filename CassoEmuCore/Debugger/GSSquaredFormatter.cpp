@@ -219,7 +219,7 @@ void GSSquaredFormatter::FormatBreakpointList (const BreakpointListData & data, 
 
     for (const BreakpointInfo & breakpoint : data.breakpoints)
     {
-        std::string  place       = breakpoint.space.FormatPrefix (DebugAddress::kSlash) + FormatAddress (breakpoint.address);
+        std::string  place       = FormatAddress (breakpoint.space, breakpoint.address);
         std::string  text;
         bool         isDescribed = false;
 
@@ -340,7 +340,7 @@ void GSSquaredFormatter::FormatWatchList (const WatchListData & data, bool isAdd
     {
         lines.push_back (std::format ("[{}] {}", entry.id, !entry.basicName.empty()  ? entry.basicName  :
                                                            !entry.expression.empty() ? entry.expression :
-                                                           entry.space.FormatPrefix (DebugAddress::kSlash) + FormatAddress (entry.address)));
+                                                           FormatAddress (entry.space, entry.address)));
     }
 }
 
@@ -361,7 +361,7 @@ void GSSquaredFormatter::FormatSymbols (const SymbolData & data, Lines & lines)
 {
     for (const SymbolInfo & symbol : data.symbols)
     {
-        lines.push_back (std::format ("{}{}: {}{}", symbol.space.FormatPrefix (DebugAddress::kSlash), FormatAddress (symbol.address), symbol.name, symbol.isConstant ? " (constant)" : ""));
+        lines.push_back (std::format ("{}: {}{}", FormatAddress (symbol.space, symbol.address), symbol.name, symbol.isConstant ? " (constant)" : ""));
     }
 }
 
@@ -378,6 +378,24 @@ void GSSquaredFormatter::FormatSymbols (const SymbolData & data, Lines & lines)
 std::string GSSquaredFormatter::FormatAddress (Word address)
 {
     return std::format ("00/{:04X}", address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GSSquaredFormatter::FormatAddress
+//
+//  An address in an Apple /// space has the space's word in place of
+//  GSSquared's `00` bank, as `BANK2/3000`.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string GSSquaredFormatter::FormatAddress (const DebugAddress & space, Word address)
+{
+    return space.IsCurrentView() ? FormatAddress (address) : DebugAddress::MakeInSpace (space, address).Format (DebugAddress::kSlash);
 }
 
 

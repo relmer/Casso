@@ -52,11 +52,11 @@ const McpTools::Tool McpTools::s_kTools[] =
     { "step", "Step into, over or out of instructions.",
       R"({"type":"object","properties":{"kind":{"type":"string","enum":["into","over","out"]},"count":{"type":"integer"}}})", &McpTools::Step },
 
-    { "registers", "Show the CPU registers and flags.",
+    { "registers", "Show the CPU registers and flags, and on the Apple /// the environment (E), bank (B) and zero page (Z) registers.",
       R"({"type":"object","properties":{}})", &McpTools::Registers },
 
-    { "set_registers", "Set CPU registers: any of A, X, Y, S and P as a byte and PC as a word, each as hex text or a number. Returns the registers as they then are.",
-      R"({"type":"object","properties":{"a":{"type":["string","integer"]},"x":{"type":["string","integer"]},"y":{"type":["string","integer"]},"s":{"type":["string","integer"]},"p":{"type":["string","integer"]},"pc":{"type":["string","integer"],"description":"Hex, such as 3A00"}}})", &McpTools::SetRegisters },
+    { "set_registers", "Set CPU registers: any of A, X, Y, S and P as a byte and PC as a word, each as hex text or a number. On the Apple ///, E, B and Z (the environment, bank and zero page registers) take a byte too. Returns the registers as they then are.",
+      R"({"type":"object","properties":{"a":{"type":["string","integer"]},"x":{"type":["string","integer"]},"y":{"type":["string","integer"]},"s":{"type":["string","integer"]},"p":{"type":["string","integer"]},"e":{"type":["string","integer"],"description":"Apple /// only"},"b":{"type":["string","integer"],"description":"Apple /// only"},"z":{"type":["string","integer"],"description":"Apple /// only"},"pc":{"type":["string","integer"],"description":"Hex, such as 3A00"}}})", &McpTools::SetRegisters },
 
     { "read_memory", "Read bytes of memory.",
       R"({"type":"object","properties":{"address":{"type":"string","description":"Hex address or symbol, such as 0300 or $C000"},"bank":{"type":"string","description":"MAIN or AUX for $0000-$BFFF, or LC1, LC2, AUXLC1 or AUXLC2 for a language card bank at $D000-$FFFF, or on the Apple /// BANK0-BANKE for a bank at $2000-$9FFF, SYSTEM or ROM; the memory the CPU has switched in by default"},"length":{"type":"integer","description":"Bytes; 16 by default, at most 4096"}},"required":["address"]})", &McpTools::ReadMemory },
@@ -897,7 +897,8 @@ void McpTools::Registers (const JsonValue &, McpToolResult & result)
 //
 //  McpTools::SetRegisters
 //
-//  One R command for each register given, in the order A, X, Y, S, P, PC.
+//  One R command for each register given, in the order A, X, Y, S, P, PC,
+//  E, B, Z.
 //  The first that fails is the result; otherwise the last, which lists the
 //  registers as they then are.
 //
@@ -911,7 +912,7 @@ void McpTools::SetRegisters (const JsonValue & arguments, McpToolResult & result
 
 
 
-    for (const char * name : { "a", "x", "y", "s", "p", "pc" })
+    for (const char * name : { "a", "x", "y", "s", "p", "pc", "e", "b", "z" })
     {
         std::string  upper = name;
 
@@ -931,7 +932,7 @@ void McpTools::SetRegisters (const JsonValue & arguments, McpToolResult & result
 
     if (lines.empty())
     {
-        result.Fail ("set_registers requires at least one of a, x, y, s, p and pc.");
+        result.Fail ("set_registers requires at least one of a, x, y, s, p, pc, e, b and z.");
         return;
     }
 

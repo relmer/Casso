@@ -1,5 +1,6 @@
 #pragma once
 
+class DebugAddress;
 struct MemoryData;
 struct DisassemblyData;
 struct BreakpointInfo;
@@ -39,6 +40,7 @@ public:
 
     //  `00/0300`, the form every GSSquared address takes.
     static std::string  FormatAddress (Word address);
+    static std::string  FormatAddress (const DebugAddress & space, Word address);
 
 private:
     using Lines = std::vector<std::string>;
