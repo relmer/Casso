@@ -2,6 +2,7 @@
 
 #include "I6502DebugInfo.h"
 #include "Debugger/Basic/ApplesoftProgram.h"
+#include "Debugger/DebugAddress.h"
 #include "Debugger/DebugCommand.h"
 #include "Debugger/Reverse/ReverseOutcome.h"
 #include "Debugger/RoutineProfile.h"
@@ -557,14 +558,18 @@ enum class CallSiteState
 // source is a key for the memory mapped at the call site when the call was
 // made (CallRecordKeeper::GetSourceKey), 0 where not known; site is whether
 // the call is in memory now, and siteSymbol the call site as the nearest
-// symbol and an offset, as main_loop+6.
+// symbol and an offset, as main_loop+6. stack is the memory mapped at the
+// stack page when the call was made; the Apple /// can move the stack.
 struct CallStackFrame
 {
+    static constexpr Word  kStackPage = 0x0100;
+
     Word            callSite    = 0;
     Word            target      = 0;
     CallFrameKind   kind        = CallFrameKind::Call;
     CallProvenance  provenance  = CallProvenance::Recorded;
     Byte            stackLevel  = 0;
+    DebugAddress    stack       = DebugAddress (kStackPage);
     uint64_t        cycle       = 0;        // the cycle count the call began at; recorded frames only
     bool            isVerified  = true;
     bool            isRewritten = false;

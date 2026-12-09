@@ -116,6 +116,7 @@ private:
     static HRESULT   ReadCount         (Reader & reader, size_t & outCount);
     static HRESULT   ReadText          (Reader & reader, std::string & outText);
     static HRESULT   ReadFrame         (Reader & reader, CallStackFrame & outFrame);
+    static HRESULT   ReadStack         (Reader & reader, DebugAddress & outStack);
     static HRESULT   ReadBreak         (Reader & reader, CallStackRecorder::Break & outBreak);
 
     std::vector<Entry>  m_entries;               // sorted by position; those before m_first are gone

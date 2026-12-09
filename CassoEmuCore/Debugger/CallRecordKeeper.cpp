@@ -24,6 +24,7 @@ CallRecordKeeper::CallRecordKeeper (IDebugTarget & target, WatchpointTable & wat
     m_recorder.SetWriterLocator    ([this] { return FindStoreInProgress(); });
     m_recorder.SetSourceLocator    ([this] (Word address) { return GetSourceKey (m_target, address); });
     m_recorder.SetClock            ([this] { return m_target.GetHistoryCycleCount(); });
+    m_recorder.SetStackLocator     ([this] { return m_target.ResolveCurrentView (CallStackFrame::kStackPage); });
     CallStackRecorder::MarkOpcodes (m_opcodes.data());
 }
 
@@ -356,7 +357,7 @@ void CallRecordKeeper::SetStepOutFrame (RunRequest & request, std::string & outN
         return std::none_of (frames.begin(), frames.end(), [&frame] (const CallStackFrame & each)
         {
             return each.callSite == frame.callSite && each.target == frame.target &&
-                   each.kind == frame.kind && each.stackLevel == frame.stackLevel;
+                   each.kind == frame.kind && each.stackLevel == frame.stackLevel && each.stack == frame.stack;
         });
     };
 }

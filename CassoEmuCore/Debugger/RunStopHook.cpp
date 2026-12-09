@@ -83,6 +83,7 @@ void RunStopHook::Begin (const RunRequest & request)
     m_reason       = StopReason::Pause;
     m_instructions = 0;
     m_startSp      = m_host.GetCpu()->GetSP();
+    m_startStack   = GetStack();
     m_lastOpcode   = 0;
     m_overCall     = request.kind == RunKind::StepOver && PeekOpcode (pc) == kJsr;
     m_callSp.reset();
@@ -230,8 +231,9 @@ bool RunStopHook::ShouldStopBefore (Word pc)
         {
             if (m_isInterruptTaken && !m_interruptSp.has_value() && IsRunThroughInterrupts())
             {
-                m_interruptSp = sp;
-                m_interruptPc = pc;
+                m_interruptSp    = sp;
+                m_interruptStack = GetStack();
+                m_interruptPc    = pc;
             }
 
             m_lastOpcode = m_isInterruptTaken ? kNoOpcode : PeekOpcode (pc);
@@ -405,7 +407,7 @@ bool RunStopHook::IsRunComplete (Word pc, Byte sp) const
 
     case RunKind::StepOut:
         isComplete = m_request.hasLeftFrame ? m_request.hasLeftFrame (pc, sp)
-                                            : sp > m_startSp && IsTransfer (m_lastOpcode);
+                                            : GetStack() == m_startStack && sp > m_startSp && IsTransfer (m_lastOpcode);
         break;
 
     case RunKind::Go:
@@ -450,7 +452,7 @@ bool RunStopHook::IsSourceStepComplete (Word pc, Byte sp) const
         break;
 
     case RunKind::StepOver:
-        isComplete = !m_callSp.has_value() && (isNewLine || (sp > m_startSp && IsTransfer (m_lastOpcode)));
+        isComplete = !m_callSp.has_value() && (isNewLine || (GetStack() == m_startStack && sp > m_startSp && IsTransfer (m_lastOpcode)));
         break;
 
     default:
@@ -489,15 +491,39 @@ void RunStopHook::TrackCall (Word pc, Byte sp)
 
 
 
-    if (m_callSp.has_value() && sp >= *m_callSp && IsTransfer (m_lastOpcode))
+    if (m_callSp.has_value() && GetStack() == m_callStack && sp >= *m_callSp && IsTransfer (m_lastOpcode))
     {
         m_callSp.reset();
     }
 
     if (!m_callSp.has_value() && m_lastOpcode == kJsr && (m_request.kind == RunKind::StepOver || isFiltered))
     {
-        m_callSp = (Byte) (sp + kReturnAddressBytes);
+        m_callSp    = (Byte) (sp + kReturnAddressBytes);
+        m_callStack = GetStack();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunStopHook::GetStack
+//
+//  The memory mapped at the stack page now: page $01 on an Apple II, and on the
+//  Apple /// the page the zero page register and the alternate stack bit
+//  select.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugAddress RunStopHook::GetStack() const
+{
+    static constexpr Word  kStackPage = 0x0100;
+
+
+
+    return m_view.ResolveCurrentView (kStackPage);
 }
 
 
@@ -535,7 +561,7 @@ bool RunStopHook::IsRunThroughInterrupts() const
 
 bool RunStopHook::HasLeftInterrupt (Byte sp) const
 {
-    return sp >= *m_interruptSp && IsTransfer (m_lastOpcode);
+    return GetStack() == m_interruptStack && sp >= *m_interruptSp && IsTransfer (m_lastOpcode);
 }
 
 
