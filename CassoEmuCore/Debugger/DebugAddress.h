@@ -64,6 +64,9 @@ public:
     static DebugAddress  MakeSystem (Word address);
     static DebugAddress  MakeRom    (Word address);
 
+    //  An address in the same space and bank as space.
+    static DebugAddress  MakeInSpace (const DebugAddress & space, Word address) { DebugAddress result = space; result.m_address = address; return result; }
+
     Word               GetAddress       () const { return m_address; }
     DebugAddressSpace  GetSpace         () const { return m_space;   }
     Byte               GetBank          () const { return m_bank;    }
@@ -79,6 +82,7 @@ public:
 
     static HRESULT     Parse            (std::string_view text, char separator, DebugAddress & out);
     std::string        Format           (char separator) const;
+    std::string        FormatPrefix     (char separator) const;
     HRESULT            Validate         (size_t bankCount) const;
 
     static std::string FormatBankRule   (size_t bankCount);

@@ -59,16 +59,16 @@ const McpTools::Tool McpTools::s_kTools[] =
       R"({"type":"object","properties":{"a":{"type":["string","integer"]},"x":{"type":["string","integer"]},"y":{"type":["string","integer"]},"s":{"type":["string","integer"]},"p":{"type":["string","integer"]},"pc":{"type":["string","integer"],"description":"Hex, such as 3A00"}}})", &McpTools::SetRegisters },
 
     { "read_memory", "Read bytes of memory.",
-      R"({"type":"object","properties":{"address":{"type":"string","description":"Hex address or symbol, such as 0300 or $C000"},"bank":{"type":"string","description":"MAIN or AUX for $0000-$BFFF, or LC1, LC2, AUXLC1 or AUXLC2 for a language card bank at $D000-$FFFF; the memory the CPU has switched in by default"},"length":{"type":"integer","description":"Bytes; 16 by default, at most 4096"}},"required":["address"]})", &McpTools::ReadMemory },
+      R"({"type":"object","properties":{"address":{"type":"string","description":"Hex address or symbol, such as 0300 or $C000"},"bank":{"type":"string","description":"MAIN or AUX for $0000-$BFFF, or LC1, LC2, AUXLC1 or AUXLC2 for a language card bank at $D000-$FFFF, or on the Apple /// BANK0-BANKE for a bank at $2000-$9FFF, SYSTEM or ROM; the memory the CPU has switched in by default"},"length":{"type":"integer","description":"Bytes; 16 by default, at most 4096"}},"required":["address"]})", &McpTools::ReadMemory },
 
     { "write_memory", "Write bytes to memory.",
-      R"({"type":"object","properties":{"address":{"type":"string"},"bank":{"type":"string","description":"MAIN or AUX for $0000-$BFFF, or LC1, LC2, AUXLC1 or AUXLC2 for a language card bank at $D000-$FFFF; the memory the CPU has switched in by default"},"bytes":{"type":"array","items":{"type":"integer","minimum":0,"maximum":255}}},"required":["address","bytes"]})", &McpTools::WriteMemory },
+      R"({"type":"object","properties":{"address":{"type":"string"},"bank":{"type":"string","description":"MAIN or AUX for $0000-$BFFF, or LC1, LC2, AUXLC1 or AUXLC2 for a language card bank at $D000-$FFFF, or on the Apple /// BANK0-BANKE for a bank at $2000-$9FFF, SYSTEM or ROM; the memory the CPU has switched in by default"},"bytes":{"type":"array","items":{"type":"integer","minimum":0,"maximum":255}}},"required":["address","bytes"]})", &McpTools::WriteMemory },
 
     { "disassemble", "Disassemble memory, at the PC by default.",
       R"({"type":"object","properties":{"address":{"type":"string"},"length":{"type":"integer","description":"Bytes to disassemble"}}})", &McpTools::Disassemble },
 
     { "set_breakpoint", "Set an execution breakpoint at an address, a symbol or a source line (file:line), with an optional condition.",
-      R"({"type":"object","properties":{"location":{"type":"string"},"condition":{"type":"string","description":"An expression, such as A == 41"}},"required":["location"]})", &McpTools::SetBreakpoint },
+      R"({"type":"object","properties":{"location":{"type":"string","description":"An address, a symbol or file:line; on the Apple ///, BANK2:3000, SYSTEM:A000 or ROM:F000 stops in that bank only"},"condition":{"type":"string","description":"An expression, such as A == 41"}},"required":["location"]})", &McpTools::SetBreakpoint },
 
     { "breakpoint_messages", "List the last messages logging breakpoints (BPLOG) wrote at their hits, oldest first. The structured result has them as data.messages.",
       R"({"type":"object","properties":{"count":{"type":"integer","description":"Messages; 20 by default, at most 1000"}}})", &McpTools::BreakpointMessages },

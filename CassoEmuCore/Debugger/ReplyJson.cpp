@@ -1176,6 +1176,11 @@ JsonValue ReplyJson::MakeBreakpoint (const BreakpointInfo & breakpoint)
     {
         members.emplace_back ("address", MakeNumber (breakpoint.address));
         members.emplace_back ("last",    MakeNumber (breakpoint.last));
+
+        if (!breakpoint.space.IsCurrentView())
+        {
+            members.emplace_back ("at", MakeString (DebugAddress::MakeInSpace (breakpoint.space, breakpoint.address).Format (DebugAddress::kColon)));
+        }
     }
 
     if (breakpoint.kind == BreakpointKind::Opcode)

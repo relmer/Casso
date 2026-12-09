@@ -418,9 +418,10 @@ void WinDbgFormatter::FormatBreakpoints (const BreakpointListData & data, Lines 
 {
     for (const BreakpointInfo & breakpoint : data.breakpoints)
     {
+        std::string  prefix  = breakpoint.space.FormatPrefix (DebugAddress::kColon);
         std::string  address = (breakpoint.last > breakpoint.address)
-                             ? std::format ("{:04x}-{:04x}", breakpoint.address, breakpoint.last)
-                             : std::format ("{:04x}", breakpoint.address);
+                             ? std::format ("{}{:04x}-{}{:04x}", prefix, breakpoint.address, prefix, breakpoint.last)
+                             : std::format ("{}{:04x}", prefix, breakpoint.address);
         std::string  kind;
         std::string  text;
 

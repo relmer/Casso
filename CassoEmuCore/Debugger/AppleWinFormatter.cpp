@@ -284,15 +284,19 @@ std::string AppleWinFormatter::FormatFlags (Byte p)
 //
 //  AppleWinFormatter::FormatAddress
 //
-//  A single address or an inclusive range.
+//  A single address or an inclusive range, each with its bank in front.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string AppleWinFormatter::FormatAddress (const BreakpointInfo & breakpoint)
 {
+    std::string  prefix = breakpoint.space.FormatPrefix (DebugAddress::kColon);
+
+
+
     return (breakpoint.last > breakpoint.address)
-         ? std::format ("${:04X}-${:04X}", breakpoint.address, breakpoint.last)
-         : std::format ("${:04X}", breakpoint.address);
+         ? std::format ("{}${:04X}-{}${:04X}", prefix, breakpoint.address, prefix, breakpoint.last)
+         : std::format ("{}${:04X}", prefix, breakpoint.address);
 }
 
 

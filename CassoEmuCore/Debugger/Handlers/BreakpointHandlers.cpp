@@ -129,6 +129,7 @@ BreakpointInfo BreakpointHandlers::MakeInfo (const Breakpoint & entry)
     info.disk      = entry.disk;
     info.resolved  = entry.resolved;
     info.basicName = entry.basicName;
+    info.space     = entry.space;
     return info;
 }
 
@@ -162,6 +163,7 @@ BreakpointInfo BreakpointHandlers::MakeInfo (const Watchpoint & entry)
     info.name      = entry.name;
     info.log       = entry.log;
     info.group     = entry.group;
+    info.space     = entry.space;
     return info;
 }
 
@@ -183,9 +185,10 @@ BreakpointInfo BreakpointHandlers::MakeInfo (const Watchpoint & entry)
 std::string BreakpointHandlers::MakeDefinition (const BreakpointInfo & info)
 {
     static constexpr const char * kAccessNames[] = { "BPMR", "BPMW", "BPM" };
+    std::string                   prefix         = info.space.FormatPrefix (DebugAddress::kColon);
     std::string                   range          = (info.last > info.address)
-                                                 ? std::format ("{:04X}:{:04X}", info.address, info.last)
-                                                 : std::format ("{:04X}", info.address);
+                                                 ? std::format ("{}{:04X}:{}{:04X}", prefix, info.address, prefix, info.last)
+                                                 : std::format ("{}{:04X}", prefix, info.address);
     size_t                        op             = info.condition.find_first_of ("<>=!");
     std::string                   clause         = info.condition.empty() ? std::string() : " IF " + info.condition;
 
@@ -274,9 +277,10 @@ void BreakpointHandlers::FollowSymbols (DebugSession & session, std::vector<std:
 std::string BreakpointHandlers::Describe (const BreakpointInfo & info)
 {
     static constexpr const char * kAccessWords[] = { "read", "write", "read/write" };
+    std::string                   prefix         = info.space.FormatPrefix (DebugAddress::kColon);
     std::string                   range          = (info.last > info.address)
-                                                 ? std::format ("{:04X}:{:04X}", info.address, info.last)
-                                                 : std::format ("{:04X}", info.address);
+                                                 ? std::format ("{}{:04X}:{}{:04X}", prefix, info.address, prefix, info.last)
+                                                 : std::format ("{}{:04X}", prefix, info.address);
 
 
 
@@ -325,7 +329,7 @@ void BreakpointHandlers::SetAddress (DebugSession & session, const DebugCommand 
     for (const Breakpoint & existing : command.isDuplicateAllowed ? std::vector<Breakpoint>() : session.GetBreakpoints().GetAll())
     {
         if (existing.kind == BreakpointKind::Address && existing.first == command.a1 && existing.last == last &&
-            existing.condition.text == command.expression.text)
+            existing.condition.text == command.expression.text && existing.space.IsSameSpace (session.MakeCommandAddress (command.a1)))
         {
             reply.SetError (CommandStatus::Error, "breakpoint already set",
                             std::format ("Breakpoint #{} is already set at ${:04X}.", existing.id, command.a1));
@@ -333,7 +337,7 @@ void BreakpointHandlers::SetAddress (DebugSession & session, const DebugCommand 
         }
     }
 
-    id = session.GetBreakpoints().AddAddress (command.a1, last, command.expression);
+    id = session.GetBreakpoints().AddAddress (session.MakeCommandAddress (command.a1), last, command.expression);
     session.GetBreakpoints().TrySetSymbol (id, command.symbol);
     session.OnStopConditionsChanged();
     session.GetBreakpoints().TryFind (id, entry);
@@ -535,7 +539,7 @@ void BreakpointHandlers::SetWatchpoint (DebugSession & session, const DebugComma
         return;
     }
 
-    id = session.GetWatchpoints().Add (access, command.a1, last, mode, command.expression);
+    id = session.GetWatchpoints().Add (access, session.MakeCommandAddress (command.a1), last, mode, command.expression);
     session.OnStopConditionsChanged();
     session.GetWatchpoints().TryFind (id, entry);
     reply.data = BreakpointSetData { MakeInfo (entry) };
@@ -567,7 +571,7 @@ void BreakpointHandlers::SetValue (DebugSession & session, const DebugCommand & 
         return;
     }
 
-    id = session.GetBreakpoints().AddMemoryValue (command.a1, command.hasA2 ? command.a2 : command.a1, value, command.expression);
+    id = session.GetBreakpoints().AddMemoryValue (session.MakeCommandAddress (command.a1), command.hasA2 ? command.a2 : command.a1, value, command.expression);
     session.OnStopConditionsChanged();
     session.GetBreakpoints().TryFind (id, entry);
     reply.data = BreakpointSetData { MakeInfo (entry) };
@@ -630,8 +634,8 @@ bool BreakpointHandlers::TryValidateCondition (
 void BreakpointHandlers::SetBoth (DebugSession & session, const DebugCommand & command, Reply & reply)
 {
     Word                last     = command.hasA2 ? command.a2 : command.a1;
-    int                 first    = session.GetBreakpoints().AddAddress (command.a1, last);
-    int                 second   = session.GetWatchpoints().Add (WatchAccess::ReadWrite, command.a1, last);
+    int                 first    = session.GetBreakpoints().AddAddress (session.MakeCommandAddress (command.a1), last);
+    int                 second   = session.GetWatchpoints().Add (WatchAccess::ReadWrite, session.MakeCommandAddress (command.a1), last);
     BreakpointListData  list;
     Breakpoint          breakpoint;
     Watchpoint          watchpoint;

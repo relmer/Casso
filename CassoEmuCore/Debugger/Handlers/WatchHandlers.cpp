@@ -210,15 +210,15 @@ void WatchHandlers::Add (DebugSession & session, const DebugCommand & command, W
     }
     else if (TryGetSlot (command.sourceName, slot))
     {
-        id = table.AddAt (slot, address);
+        id = table.AddAt (slot, session.MakeCommandAddress (address));
     }
     else if (kind != WatchListKind::ZeroPage)
     {
-        id = table.Add (address);
+        id = table.Add (session.MakeCommandAddress (address));
     }
     else if (TryGetFreeSlot (table, slot))
     {
-        id = table.AddAt (slot, address);
+        id = table.AddAt (slot, session.MakeCommandAddress (address));
     }
     else
     {

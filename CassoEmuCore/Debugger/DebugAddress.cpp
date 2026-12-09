@@ -283,6 +283,28 @@ std::string DebugAddress::Format (char separator) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FormatPrefix
+//
+//  The space word and separator that go in front of an address, as in
+//  `BANK2:`; empty in the current view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DebugAddress::FormatPrefix (char separator) const
+{
+    std::string  text = Format (separator);
+
+
+
+    return text.substr (0, text.size() - std::string ("0000").size());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Validate
 //
 //  A bank is allowed only on an address in $2000-$9FFF, and only a bank the

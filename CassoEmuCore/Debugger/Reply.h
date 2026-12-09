@@ -2,6 +2,7 @@
 
 #include "I6502DebugInfo.h"
 #include "Debugger/Basic/ApplesoftProgram.h"
+#include "Debugger/DebugAddress.h"
 #include "Debugger/DebugCommand.h"
 #include "Debugger/Reverse/ReverseOutcome.h"
 #include "Debugger/RoutineProfile.h"
@@ -199,6 +200,9 @@ struct BreakpointInfo
     // Kind UnwrittenRead: true once the heat map tracks which RAM has been
     // written, which starts at a power cycle.
     bool                          isTracking = false;
+
+    // The space address and last are in; the current view for every bank.
+    DebugAddress                  space;
 };
 
 struct BreakpointSetData

@@ -1820,24 +1820,38 @@ void DebugSession::SetError (
 //  DebugSession::ExecuteInSpace
 //
 //  A memory command with a bank prefix runs with the target reading and
-//  writing that space, then the target returns to the current view. The
-//  prefix is an illegal address on a command that doesn't read or write
-//  memory, on a machine without the space, and outside the space's ranges.
+//  writing that space, then the target returns to the current view. A
+//  command that stores an address, such as a breakpoint or a bookmark, with
+//  an Apple /// space stores the address in that space. The prefix is an
+//  illegal address on any other command, on a machine without the space,
+//  and outside the space's ranges.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 Reply DebugSession::ExecuteInSpace (const DebugCommand & command, Reply & reply)
 {
     std::vector<DebugMemorySpace>  spaces;
-    DebugCommand                   inner   = command;
-    bool                           isKnown = false;
+    DebugCommand                   inner     = command;
+    DebugAddress                   fixed;
+    HRESULT                        parsed    = S_OK;
+    bool                           isKnown   = false;
+    bool                           isAddress = false;
 
 
 
     m_target.GetMemorySpaces (spaces);
-    isKnown = std::ranges::any_of (spaces, [&] (const DebugMemorySpace & space) { return space.word == command.space; });
+    isKnown   = std::ranges::any_of (spaces, [&] (const DebugMemorySpace & space) { return space.word == command.space; });
+    parsed    = DebugAddress::Parse (command.space + DebugAddress::kColon + '0', DebugAddress::kColon, fixed);
+    isAddress = IsAddressVerb (command.verb) && SUCCEEDED (parsed);
 
-    if (!IsMemoryVerb (command.verb))
+    if (isAddress && isKnown && (!command.hasA1 || IsInSpace (spaces, command.space, command.a1)) && (!command.hasA2 || IsInSpace (spaces, command.space, command.a2)))
+    {
+        inner.space    = std::string();
+        m_commandSpace = fixed;
+        reply          = Execute (inner);
+        m_commandSpace = DebugAddress();
+    }
+    else if (!IsMemoryVerb (command.verb) && !isAddress)
     {
         SetError (reply, CommandStatus::Error, "illegal address", std::format ("A bank prefix works only in memory commands, not {}.", command.sourceName));
     }
@@ -1892,6 +1906,39 @@ bool DebugSession::IsMemoryVerb (DebugVerb verb)
     case DebugVerb::Verify:
     case DebugVerb::ReadFile:
     case DebugVerb::WriteFile:
+        return true;
+
+    default:
+        return false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::IsAddressVerb
+//
+//  The commands that store the address typed, which a bank prefix puts in
+//  that bank.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::IsAddressVerb (DebugVerb verb)
+{
+    switch (verb)
+    {
+    case DebugVerb::SetBreakpoint:
+    case DebugVerb::SetConditionalBreakpoint:
+    case DebugVerb::SetBreakpointAndWatchpoint:
+    case DebugVerb::SetMemoryWatchpoint:
+    case DebugVerb::SetReadWatchpoint:
+    case DebugVerb::SetWriteWatchpoint:
+    case DebugVerb::SetValueBreakpoint:
+    case DebugVerb::AddWatch:
+    case DebugVerb::AddBookmark:
         return true;
 
     default:

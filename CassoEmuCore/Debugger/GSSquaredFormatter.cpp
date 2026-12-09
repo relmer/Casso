@@ -219,7 +219,7 @@ void GSSquaredFormatter::FormatBreakpointList (const BreakpointListData & data, 
 
     for (const BreakpointInfo & breakpoint : data.breakpoints)
     {
-        std::string  place       = FormatAddress (breakpoint.address);
+        std::string  place       = breakpoint.space.FormatPrefix (DebugAddress::kSlash) + FormatAddress (breakpoint.address);
         std::string  text;
         bool         isDescribed = false;
 

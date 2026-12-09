@@ -383,6 +383,10 @@ public:
     bool   ShouldStopAtRunStart     (Word pc) override { return m_stops.ShouldStopAtRunStart (pc); }
     bool   ShouldStopAfterInterrupt (Word pc) override { return m_stops.ShouldStopAfterInterrupt (pc); }
 
+    //  An address a command typed, in the Apple /// space its bank prefix
+    //  selects, or in the current view without one.
+    DebugAddress  MakeCommandAddress (Word address) const { return DebugAddress::MakeInSpace (m_commandSpace, address); }
+
     // IRunObserver
     void  OnStopped      (const StopEvent & stop) override;
     void  OnFreeRunSlice () override;
@@ -399,6 +403,7 @@ private:
     Reply    ExecuteInSpace          (const DebugCommand & command, Reply & reply);
 
     static bool         IsMemoryVerb  (DebugVerb verb);
+    static bool         IsAddressVerb (DebugVerb verb);
     static bool         IsInSpace     (const std::vector<DebugMemorySpace> & spaces, const std::string & word, Word address);
     static std::string  DescribeSpace (const std::vector<DebugMemorySpace> & spaces, const std::string & word);
 
@@ -427,6 +432,7 @@ private:
     ITapeControl                        * m_tapeControl         = nullptr;
     IMachineControl                     * m_machineControl      = nullptr;
     DebugHostFiles                        m_hostFiles;
+    DebugAddress                          m_commandSpace;
 
     int                                   m_nextId        = 0;
     BreakpointTable                       m_breakpoints   { m_nextId };
