@@ -157,12 +157,13 @@ public:
     static constexpr int       kSerialPortCount   = 2;
 
 private:
-    static RECT                    MakeRect           (int l, int t, int w, int h);
-    static DxuiTreeCapabilityFlag  MapFlag            (CapabilityFlag flag);
-    static std::wstring            Widen              (const std::string & narrow);
-    void                           RebuildSerialPorts (SettingsPanelState & state);
-    void                           RebuildRunningCards();
-    int                            LayoutRunningCards (int x, int y, int right);
+    static RECT                    MakeRect            (int l, int t, int w, int h);
+    static DxuiTreeCapabilityFlag  MapFlag             (CapabilityFlag flag);
+    static std::wstring            Widen               (const std::string & narrow);
+    void                           RebuildSerialPorts  (SettingsPanelState & state);
+    void                           RebuildRunningCards ();
+    int                            LayoutRunningNotice (int x, int y, int right);
+    int                            LayoutRunningCards  (int x, int y, int right);
 
     IDxuiTextRenderer  * GetMeasuringRenderer() const;
     // The spec block is CPU / Clock / Memory-header (3 fixed rows) + N dynamic

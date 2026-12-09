@@ -671,6 +671,14 @@ public:
     }
 
 
+    //  A slot's note follows the running card's tip after a blank line,
+    //  and a slot without a note has the running card's tip alone.
+    TEST_METHOD (RunningCards_TipIncludesTheSlotNote)
+    {
+        Assert::AreEqual (std::wstring (L"Running.\n\nNote."), SlotsPage::MakeRunningSlotTip (L"Running.", L"Note."));
+        Assert::AreEqual (std::wstring (L"Running."),          SlotsPage::MakeRunningSlotTip (L"Running.", L""));
+    }
+
     //  A slot whose running card differs lists the running card, with an
     //  info tip that contains the card in settings, and the page has the
     //  infobar. Slot 4 in settings has its card.
@@ -694,6 +702,7 @@ public:
         Assert::IsTrue   (page.GetRunningTip (4).IsFocusable(), L"the tip is a tab stop");
         Assert::AreEqual (HardwarePage::MakeRunningCardTip (change, L"Apple //e"), page.GetRunningTip (4).GetText());
         Assert::IsFalse  (page.GetRunningTip (6).IsVisible());
+        Assert::IsFalse  (page.GetAdviceTip (4).IsVisible(), L"the running tip includes the note");
         Assert::IsTrue   (page.GetRunningCardsNotice().IsVisible());
         Assert::AreEqual (HardwarePage::MakeRunningCardsNotice (L"Apple //e"), page.GetRunningCardsNotice().GetText());
         Assert::IsTrue   (st.IsSlotFilled (4), L"slot 4 is filled in settings");

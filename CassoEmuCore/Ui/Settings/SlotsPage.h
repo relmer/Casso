@@ -136,6 +136,10 @@ public:
     // when none of the choices is that card. Exposed for unit tests.
     static int  FindRunningChoice (const std::vector<SlotCardChoice> & choices, const std::string & running);
 
+    // A slot's tip with a running card: the running card's tip, then the
+    // slot's note after a blank line. Exposed for unit tests.
+    static std::wstring  MakeRunningSlotTip (const std::wstring & runningTip, const std::wstring & note);
+
 private:
     static RECT          MakeRect               (int l, int t, int w, int h);
     static std::wstring  Widen                  (const std::string & narrow);
@@ -179,7 +183,7 @@ private:
     std::array<DxuiLabel,    kSlotCount>  m_rowLabels;      // "Slot n:"
     std::array<DxuiComboBox, kSlotCount>  m_rowDropdowns;   // each slot's card
     std::array<DxuiInfoTip,  kSlotCount>  m_adviceTips;     // each slot's note icon, just past its card's name
-    std::array<DxuiInfoTip,  kSlotCount>  m_runningTips;    // each slot's card in settings, past its note icon
+    std::array<DxuiInfoTip,  kSlotCount>  m_runningTips;    // each slot's card in settings and its note, in place of its note icon
     DxuiInfoBar                           m_runningNotice;
     DxuiLabel                             m_promptLabel;
     std::function<void()>                 m_onLayoutChanged;
