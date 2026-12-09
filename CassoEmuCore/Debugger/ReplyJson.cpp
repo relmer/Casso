@@ -551,6 +551,23 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
 
         members.insert (members.begin(), { "kind", MakeString ("registers") });
         members.emplace_back ("flags", JsonValue (std::move (flags)));
+
+        //  The machine's registers outside the CPU, as the Apple ///'s E, B
+        //  and Z, by name; absent on a machine without them.
+        if (!v->machine.empty())
+        {
+            Members  machine;
+
+
+
+            for (const DebugMachineRegister & reg : v->machine)
+            {
+                machine.emplace_back (reg.name, JsonValue ((double) reg.value));
+            }
+
+            members.emplace_back ("machine", JsonValue (std::move (machine)));
+        }
+
         return JsonValue (std::move (members));
     }
 

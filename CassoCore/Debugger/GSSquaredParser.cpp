@@ -781,13 +781,14 @@ void GSSquaredParser::AddSymbolCommand (Line & line, const std::string & word, D
 //
 //  GSSquared's r takes nothing, so r with arguments sets a register as
 //  AppleWin's R does: `r a 41`, `r a=41` and `r pc = fa62`, as `bpd` with one
-//  argument disables a breakpoint as AppleWin's BPD does.
+//  argument disables a breakpoint as AppleWin's BPD does. E, B and Z are the
+//  Apple ///'s environment, bank and zero page registers.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void GSSquaredParser::ParseRegister (Line & line)
 {
-    static constexpr const char * kRegisters[] = { "A", "X", "Y", "P", "S", "PC" };
+    static constexpr const char * kRegisters[] = { "A", "X", "Y", "P", "S", "PC", "E", "B", "Z" };
     DebugCommand                  command      = MakeCommand (DebugVerb::SetRegister, "r");
     std::string                   joined;
     std::string                   name;

@@ -31,6 +31,8 @@ public:
     Cpu6502Registers    GetRegisters      () const override { return m_capture->registers; }
     void                SetRegisters      (const Cpu6502Registers &) override {}
 
+    void                GetMachineRegisters   (std::vector<DebugMachineRegister> & registers) const override { registers = m_capture->machineRegisters; }
+
     bool                TryPeek           (Word address, Byte & value) const override;
     bool                TryPeekIo         (Word address, Byte & value) const override;
     bool                TryPoke           (Word, Byte) override { return false; }

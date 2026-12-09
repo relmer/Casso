@@ -117,6 +117,11 @@ public:
     virtual Cpu6502Registers    GetRegisters      () const = 0;
     virtual void                SetRegisters      (const Cpu6502Registers & registers) = 0;
 
+    //  The machine's registers outside the CPU, as the Apple ///'s E, B and
+    //  Z, and a write to one by its name. The default list is empty.
+    virtual void                GetMachineRegisters   (std::vector<DebugMachineRegister> & registers) const { registers.clear(); }
+    virtual bool                TrySetMachineRegister (const std::string & name, Byte value)                { (void) name; (void) value; return false; }
+
     virtual bool                TryPeek           (Word address, Byte & value) const = 0;
 
     //  A $C000-$C0FF switch's byte from its device's side-effect-free peek

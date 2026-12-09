@@ -97,6 +97,10 @@ struct DebuggerViewSnapshot
     {
         std::string  name;
         std::string  value;
+
+        //  A machine register's bits, one line each, for its tip; empty for
+        //  the CPU's registers.
+        std::string  bits;
     };
 
     //  Where the video beam is: the scanline, and the cycle within it.

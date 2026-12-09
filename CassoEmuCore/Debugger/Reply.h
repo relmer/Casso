@@ -112,6 +112,15 @@ struct BreakpointMessagesData
     std::vector<std::string>  messages;
 };
 
+//  A register of the machine outside the CPU, as the Apple ///'s environment
+//  register E, and a description of its bits, one line each.
+struct DebugMachineRegister
+{
+    std::string  name;
+    Byte         value = 0;
+    std::string  bits;
+};
+
 struct RegistersData
 {
     Cpu6502Registers  registers = {};
@@ -119,6 +128,10 @@ struct RegistersData
     //  One register to show, as WinDbg's `r a` asks for: A, X, Y, S, PC or P.
     //  Empty for all of them.
     std::string       only;
+
+    //  The machine's registers outside the CPU, after the 6502's; none on an
+    //  Apple II.
+    std::vector<DebugMachineRegister>  machine;
 };
 
 struct MemoryRow

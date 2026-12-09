@@ -75,7 +75,37 @@ StackData RegisterHandlers::MakeStackData (IDebugTarget & target)
 
 void RegisterHandlers::ShowRegisters (IDebugTarget & target, const std::string & only, Reply & reply)
 {
-    reply.data = RegistersData { target.GetRegisters(), only };
+    if (!only.empty() && !IsCpuRegister (only) && !IsMachineRegister (target, only))
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments",
+                        std::format ("{} is not a register. The registers are {}.", only, FormatRegisterNames (target)));
+        return;
+    }
+
+    reply.data = MakeRegistersData (target, target.GetRegisters(), only);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RegisterHandlers::MakeRegistersData
+//
+//  The CPU's registers and the machine's, for the register commands'
+//  replies.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RegistersData RegisterHandlers::MakeRegistersData (const IDebugTarget & target, const Cpu6502Registers & registers, const std::string & only)
+{
+    RegistersData  data = { registers, only };
+
+
+
+    target.GetMachineRegisters (data.machine);
+    return data;
 }
 
 
@@ -87,7 +117,8 @@ void RegisterHandlers::ShowRegisters (IDebugTarget & target, const std::string &
 //  RegisterHandlers::SetRegister
 //
 //  A, X, Y and P take a byte. S takes a byte, or a stack address $0100-$01FF
-//  whose low byte is the pointer. PC takes a word. The reply shows the
+//  whose low byte is the pointer. PC takes a word. The machine's registers,
+//  as the Apple ///'s E, B and Z, take a byte. The reply has the
 //  registers as they now are.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -103,6 +134,12 @@ void RegisterHandlers::SetRegister (IDebugTarget & target, const DebugCommand & 
 
 
 
+    if (!IsCpuRegister (command.text))
+    {
+        SetMachineRegister (target, command, reply);
+        return;
+    }
+
     if (isByte && value > kMaxByte && !isStackAddress)
     {
         reply.SetError (CommandStatus::Error, "value out of range",
@@ -116,16 +153,128 @@ void RegisterHandlers::SetRegister (IDebugTarget & target, const DebugCommand & 
     else if (command.text == "Y")  { registers.y  = (Byte) value; }
     else if (command.text == "P")  { registers.p  = (Byte) value; }
     else if (command.text == "S")  { registers.sp = (Byte) value; }
-    else if (command.text == "PC") { registers.pc = value; }
-    else
+    else                           { registers.pc = value; }
+
+    target.SetRegisters (registers);
+    reply.data = MakeRegistersData (target, registers);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RegisterHandlers::SetMachineRegister
+//
+//  A register outside the CPU, set through the target, which maps memory
+//  again for a new environment register.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RegisterHandlers::SetMachineRegister (IDebugTarget & target, const DebugCommand & command, Reply & reply)
+{
+    bool  isSet = false;
+
+
+
+    if (!IsMachineRegister (target, command.text))
     {
         reply.SetError (CommandStatus::Error, "invalid arguments",
-                        std::format ("{} is not a register. The registers are A, X, Y, P, S, and PC.", command.text));
+                        std::format ("{} is not a register. The registers are {}.", command.text, FormatRegisterNames (target)));
         return;
     }
 
-    target.SetRegisters (registers);
-    reply.data = RegistersData { registers };
+    if (command.a1 > kMaxByte)
+    {
+        reply.SetError (CommandStatus::Error, "value out of range", std::format ("{} takes a byte, $00-$FF.", command.text));
+        return;
+    }
+
+    isSet = target.TrySetMachineRegister (command.text, (Byte) command.a1);
+
+    if (!isSet)
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments", std::format ("{} could not be set.", command.text));
+        return;
+    }
+
+    reply.data = MakeRegistersData (target, target.GetRegisters());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RegisterHandlers::IsCpuRegister
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RegisterHandlers::IsCpuRegister (const std::string & name)
+{
+    static constexpr std::string_view  kNames[] = { "A", "X", "Y", "P", "S", "PC" };
+
+
+
+    return std::ranges::find (kNames, name) != std::end (kNames);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RegisterHandlers::IsMachineRegister
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RegisterHandlers::IsMachineRegister (const IDebugTarget & target, const std::string & name)
+{
+    std::vector<DebugMachineRegister>  registers;
+
+
+
+    target.GetMachineRegisters (registers);
+    return std::ranges::any_of (registers, [&] (const DebugMachineRegister & machine) { return machine.name == name; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RegisterHandlers::FormatRegisterNames
+//
+//  `A, X, Y, P, S, and PC`, with the machine's registers after PC.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string RegisterHandlers::FormatRegisterNames (const IDebugTarget & target)
+{
+    std::vector<DebugMachineRegister>  machine;
+    std::vector<std::string>           names = { "A", "X", "Y", "P", "S", "PC" };
+    std::string                        text;
+
+
+
+    target.GetMachineRegisters (machine);
+
+    for (const DebugMachineRegister & reg : machine)
+    {
+        names.push_back (reg.name);
+    }
+
+    for (size_t i = 0; i < names.size(); i++)
+    {
+        text += (i == 0) ? "" : (i + 1 == names.size()) ? ", and " : ", ";
+        text += names[i];
+    }
+
+    return text;
 }
 
 
@@ -153,7 +302,7 @@ void RegisterHandlers::ChangeFlag (IDebugTarget & target, const DebugCommand & c
 
     registers.p = isSet ? (Byte) (registers.p | bit) : (Byte) (registers.p & ~bit);
     target.SetRegisters (registers);
-    reply.data = RegistersData { registers };
+    reply.data = MakeRegistersData (target, registers);
 }
 
 
@@ -192,7 +341,7 @@ void RegisterHandlers::Pop (IDebugTarget & target, bool isWord, Reply & reply)
     }
 
     target.SetRegisters (registers);
-    reply.data = RegistersData { registers };
+    reply.data = MakeRegistersData (target, registers);
 }
 
 

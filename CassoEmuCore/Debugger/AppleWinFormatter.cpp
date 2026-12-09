@@ -395,12 +395,18 @@ void AppleWinFormatter::FormatData (const ReplyData & data, Lines & lines)
 
 void AppleWinFormatter::FormatRegisters (const RegistersData & data, Lines & lines)
 {
-    const Cpu6502Registers & r = data.registers;
+    const Cpu6502Registers  & r    = data.registers;
+    std::string               text = std::format ("A:{:02X} X:{:02X} Y:{:02X} P:{:02X} S:{:02X} PC:{:04X}",
+                                                  r.a, r.x, r.y, r.p, r.sp, r.pc);
 
 
 
-    lines.push_back (std::format ("A:{:02X} X:{:02X} Y:{:02X} P:{:02X} S:{:02X} PC:{:04X}  {}",
-                                  r.a, r.x, r.y, r.p, r.sp, r.pc, FormatFlags (r.p)));
+    for (const DebugMachineRegister & reg : data.machine)
+    {
+        text += std::format (" {}:{:02X}", reg.name, reg.value);
+    }
+
+    lines.push_back (std::format ("{}  {}", text, FormatFlags (r.p)));
 }
 
 

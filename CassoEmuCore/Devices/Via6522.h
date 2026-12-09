@@ -190,6 +190,11 @@ public:
     Byte     GetDdra       () const { return m_ddra; }
     Byte     GetDdrb       () const { return m_ddrb; }
 
+    // A debugger's edit of an output register, without the handshake and
+    // flag changes of a CPU write.
+    void     SetOra        (Byte value) { m_ora = value; }
+    void     SetOrb        (Byte value) { m_orb = value; }
+
     // A debugger panel's rows for this chip, as one group, and each timer's
     // remaining count from 0 to 1 for the panel's meters, or "running" for a
     // timer a once-a-frame sample cannot follow.

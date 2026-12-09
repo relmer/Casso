@@ -73,6 +73,12 @@ public:
     //  reads high.
     bool     IsLockedOut      () const;
 
+    //  A debugger's edit of the environment, zero page and bank registers:
+    //  the VIA output that drives each, then the memory map from them.
+    void     SetEnvironment   (Byte value);
+    void     SetZeroPage      (Byte value);
+    void     SetBank          (Byte value);
+
     Via6522        & GetD ()       { return m_d; }
     Via6522        & GetE ()       { return m_e; }
     const Via6522  & GetD () const { return m_d; }

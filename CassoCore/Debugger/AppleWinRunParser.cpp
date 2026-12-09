@@ -113,12 +113,14 @@ bool AppleWinRunParser::TryParseRunArguments (const AppleWinArguments & args, De
 //  AppleWinRunParser::TryParseRegisterArguments
 //
 //  R alone shows the registers. `R A 41`, `R A=41` and `R PC = FA62` set one.
+//  E, B and Z are the Apple ///'s environment, bank and zero page registers;
+//  setting one on a machine without them is an error.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool AppleWinRunParser::TryParseRegisterArguments (const AppleWinArguments & args, DebugCommand & command, std::string & error)
 {
-    static constexpr const char * kRegisters[] = { "A", "X", "Y", "P", "S", "PC" };
+    static constexpr const char * kRegisters[] = { "A", "X", "Y", "P", "S", "PC", "E", "B", "Z" };
     std::string  joined = args.rest;
     size_t       split  = 0;
     std::string  name;

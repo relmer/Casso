@@ -39,7 +39,7 @@ public:
     //  step display. Any other stop adds the reason and the PC after them.
     static std::string  FormatStop      (const StopEvent & stop);
 
-    static std::string  FormatRegisters (const Cpu6502Registers & registers);
+    static std::string  FormatRegisters (const Cpu6502Registers & registers, const std::vector<DebugMachineRegister> & machine = {});
 
 private:
     using Lines = std::vector<std::string>;

@@ -36,6 +36,9 @@ public:
     Cpu6502Registers    GetRegisters      () const override;
     void                SetRegisters      (const Cpu6502Registers & registers) override;
 
+    void                GetMachineRegisters   (std::vector<DebugMachineRegister> & registers) const override;
+    bool                TrySetMachineRegister (const std::string & name, Byte value) override;
+
     bool          TryPeek                (Word address, Byte & value) const override;
     bool          TryPeekIo              (Word address, Byte & value) const override;
     bool          TryPeekRom             (Word address, Byte & value) const override;

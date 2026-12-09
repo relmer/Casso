@@ -13,7 +13,9 @@
 #include "Machines/Apple2/Common/AppleSoftSwitchBank.h"
 #include "Machines/Apple2/Common/CassettePort.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple3/Apple3DebugRegisters.h"
 #include "Machines/Apple3/Apple3DiskController.h"
+#include "Machines/Apple3/Apple3System.h"
 #include "Machines/Apple2/Common/ExpansionRomBus.h"
 #include "Machines/Apple2/Common/LanguageCard.h"
 #include "Machines/Apple2/Common/MockingboardCard.h"
@@ -388,6 +390,59 @@ void MachineDebugTarget::SetRegisters (const Cpu6502Registers & registers)
 {
     m_host.GetCpu()->GetCpu6502()->SetRegisters (registers);
     m_host.NoteDebuggerEdit();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::GetMachineRegisters
+//
+//  The Apple ///'s E, B and Z; none on an Apple II.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineDebugTarget::GetMachineRegisters (std::vector<DebugMachineRegister> & registers) const
+{
+    Apple3System  * apple3 = m_host.GetApple3();
+
+
+
+    registers.clear();
+
+    if (apple3 != nullptr)
+    {
+        Apple3DebugRegisters::GetRegisters (*apple3, registers);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::TrySetMachineRegister
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineDebugTarget::TrySetMachineRegister (const std::string & name, Byte value)
+{
+    Apple3System  * apple3 = m_host.GetApple3();
+    bool            isSet  = false;
+
+
+
+    isSet = apple3 != nullptr && Apple3DebugRegisters::TrySetRegister (*apple3, name, value);
+
+    if (isSet)
+    {
+        m_host.NoteDebuggerEdit();
+    }
+
+    return isSet;
 }
 
 
