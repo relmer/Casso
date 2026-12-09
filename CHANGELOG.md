@@ -12,6 +12,15 @@ Entries before versioning was introduced use dates only.
 
 - Show a warning in the activity log when writing a WOZ file with variable
   nibble timing to disk
+- First Class Peripherals Sider hard drives, 10 MB and 20 MB, on a slot
+  card with the Multi-OS ROM, with a model on the desk
+- New Sider images with SiderWare's default partitions, made in a second,
+  or blank, with the machine restarted into the SiderWare installer
+- SiderWare disks in the Disk ][ picker's stock disks on a machine with a
+  Sider
+- Every DOS 3.3, CP/M, ProDOS and Pascal partition of a Sider drive in Casso
+  Explorer, for image files and for a Sider on an Apple linked by CassoLink
+- MAME CHD hard disk images (`.chd`), version 5
 
 ### Fixed
 

@@ -253,8 +253,8 @@ run in the last phase.
 ## Phase 10: Polish and merge gates
 
 - [ ] T060 Walk every section of `quickstart.md` in a Debug build and write the results into `specs/054-sider-hard-drive/validation.md`
-- [ ] T061 Check SC-009: run the existing scenario tests and the idle-cost test for a machine without the card and a linked Apple without a Sider
-- [ ] T062 Update `docs/file-formats/sider-layout.md` with everything found (FR-007) and the "Card and ROM" section with the entry points of `research.md` R1
+- [x] T061 Check SC-009: run the existing scenario tests and the idle-cost test for a machine without the card and a linked Apple without a Sider
+- [x] T062 Update `docs/file-formats/sider-layout.md` with everything found (FR-007) and the "Card and ROM" section with the entry points of `research.md` R1
 - [ ] T063 Write the `CHANGELOG.md` and `README.md` entries, last, and run Check-Prose on them. Take them to the owner before push
 - [x] T070 Run the MAME tests (`CASSO_SIDER_EMULATOR=mame`): `SiderMameTests` and `CassoLinkMameSiderTests`, and write the results into `validation.md`
 - [ ] T064 Merge master into the branch, then run `scripts/CheckStyle.ps1 -Mode Tree`, the full unit tests, the scenario tests with a time limit and the analysis build
@@ -276,6 +276,14 @@ run in the last phase.
 - [X] T095 Decline CHD files of versions before 5 with the message "Casso supports CHD v5 only. This file is v{n}."
 - [X] T096 Reword the version, size and codec messages, with messages for CD-ROM and LaserDisc files
 - [X] T097 Move the CHD notes to `docs/file-formats/chd.md`, and widen FR-040 to every hard disk
+## Phase 12: New Sider images
+
+- [x] T098 Add a Partitions choice, Default or Custom, to Casso Explorer's save picker, for a new Sider image (`PickerRequest`, `FileDialogSpec`, `ExplorerPickerBar`)
+- [x] T099 Build a new image with SiderWare's default partitions without running the installer: `SiderDefaultImage` puts the boot area together from the downloaded installer and DOS 3.3 support disks and the machine's monitor ROM, copies the support disk to DOS volume 254, and formats the empty volumes. Scenario test: the 20 MB and 10 MB images equal `default.raw` and `default-10mb.raw` byte for byte
+- [x] T100 For Custom partitions, write the image blank and restart into the SiderWare installer from slot 6 (`IDM_START_FROM_SLOT_ONCE`). Answer the introduction, subsystem and size screens for the user (`ClipboardManager::QueueTypingSteps`), and run at Maximum speed until the installer prompts for the support disk
+- [x] T101 List the SiderWare disks in the Disk ][ picker's Stock disks on a machine with a Sider
+- [x] T102 Show a hard drive's size in the header of its right-click menu, as "Sider 20 MB, drive 1"
+
 ---
 
 ## Apple ///

@@ -99,3 +99,43 @@ than two hours.
 
 CP/M and Pascal weren't checked in MAME. The `IIeSider` target has no Z80
 card.
+
+## Quickstart walk (T060)
+
+Walked 2026-12-09 in a Debug build. Each section's automated tests ran, and
+the desk was captured from a running copy. Steps that take clicks in a
+window weren't walked.
+
+| Section | Checked by | Result |
+|---|---|---|
+| 0. Sider report | `SiderReportTests`, and `TheReport_ReadsTheCardAndEveryPartition_OnASiderInMame` | pass |
+| 1. Casso Explorer on an image | `SiderLayoutTests`, `CpmGeometryTests`, `PartitionTests`, and the MAME file tests | pass |
+| 2. Install and run in Casso | `SiderInstallTests`, `XebecS1410Tests`, `SiderCardTests`, `CassoInstall_BootsInMame` and `MameInstall_BootsInCasso` | pass |
+| 3. Desk | `DeskModelAssetTests`, `DeskDrivePlanTests`, and a capture of the desk with a 20 MB Sider booted to its main menu | pass. The drive bar and the right-click menus weren't checked |
+| 4. Link | `FakeApple` tests and the eight MAME Sider tests | pass |
+
+Not walked: the Machine tab steps of section 2, the Pascal Filer
+check, the right-click menus of section 3, and an interrupted pull in
+section 4.
+
+## SC-009: machines and links without a Sider (T061)
+
+Checked 2026-12-09. `IdleDevicePerformanceTests` and the CassoLink unit
+tests succeed. `TwoTracks_CaptureToAWozOfTheSameTracks` gets 15 progress
+reports, not the 6 it asserts, and fails the same way on
+master at `531c88be7`, so it isn't from this work. The `OnDemand_` tests
+fail without their hardware settings and aren't part of the suite's result.
+
+## New Sider images (T098 to T101)
+
+Checked 2026-12-09 in a Debug build.
+
+| Check | Result |
+|---|---|
+| `DefaultImage_MatchesTheInstalledDrive`: a 20 MB and a 10 MB image built from the SiderWare disks equal `default.raw` and `default-10mb.raw` byte for byte, in about a second | pass |
+| `default.raw` equals the owner's `SiderDesk.sider`, which the installer made in Casso with the default partitions | pass |
+| Clipboard, command dispatcher and picker unit tests | pass |
+
+Not checked: the Custom flow in a window (the typed answers and the switch
+back from Maximum speed), and a drive 2 install by the real installer,
+whose boot area may differ from what Default writes.
