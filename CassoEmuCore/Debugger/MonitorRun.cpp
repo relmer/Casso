@@ -3,6 +3,7 @@
 #include "Debugger/MonitorRun.h"
 
 #include "Disassembler.h"
+#include "Debugger/DebugAddress.h"
 #include "Debugger/DebugStopMonitor.h"
 #include "Debugger/IDebugTarget.h"
 
@@ -92,9 +93,9 @@ DisassemblyData MonitorRun::GetStepLine (IDebugTarget & target)
     Disassembler     disassembler (target.GetInstructionSet());
     DisassemblyData  data;
     DisassemblyLine  shown;
-    Byte             bytes[Disassembler::kMaxInstructionBytes] = {};
-    Word             pc                                        = target.GetRegisters().pc;
-    HRESULT          hr                                        = S_OK;
+    Byte             bytes[Disassembler::kInlineCallBytes] = {};
+    Word             pc                                    = target.GetRegisters().pc;
+    HRESULT          hr                                    = S_OK;
 
 
 
@@ -102,6 +103,8 @@ DisassemblyData MonitorRun::GetStepLine (IDebugTarget & target)
     {
         target.TryPeek ((Word) (pc + i), bytes[i]);
     }
+
+    disassembler.SetMachine (target.GetDisassemblyMachine (true, DebugAddress::kSlash));
 
     hr = disassembler.DisassembleOne (pc, bytes, shown.instruction);
     IGNORE_RETURN_VALUE (hr, S_OK);

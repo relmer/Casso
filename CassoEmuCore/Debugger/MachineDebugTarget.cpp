@@ -14,6 +14,7 @@
 #include "Machines/Apple2/Common/CassettePort.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple3/Apple3DebugRegisters.h"
+#include "Machines/Apple3/Apple3DisassemblyMachine.h"
 #include "Machines/Apple3/Apple3DiskController.h"
 #include "Machines/Apple3/Apple3System.h"
 #include "Machines/Apple2/Common/ExpansionRomBus.h"
@@ -33,10 +34,11 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 MachineDebugTarget::MachineDebugTarget (MachineHost & host) :
-    m_host    (host),
-    m_view    (host),
-    m_runHook (host, m_view),
-    m_trace   (host)
+    m_host               (host),
+    m_view               (host),
+    m_runHook            (host, m_view),
+    m_trace              (host),
+    m_disassemblyMachine (std::make_unique<Apple3DisassemblyMachine>())
 {
 }
 
@@ -1507,6 +1509,72 @@ bool MachineDebugTarget::TryGetMockingboardBase (Word & base) const
     return true;
 }
 
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::GetDisassemblyMachine
+//
+//  The Apple ///'s SOS calls, and at a stop the extended access of the
+//  instruction at the PC. None on an Apple II.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const IDisassemblyMachine * MachineDebugTarget::GetDisassemblyMachine (bool isAtStop, char separator) const
+{
+    Apple3System      * apple3    = m_host.GetApple3();
+    Cpu6502Registers    registers = {};
+
+
+
+    if (apple3 == nullptr)
+    {
+        return nullptr;
+    }
+
+    m_disassemblyMachine->SetSeparator (separator);
+    m_disassemblyMachine->ClearStop();
+
+    if (isAtStop)
+    {
+        registers = GetRegisters();
+
+        m_disassemblyMachine->SetStop (apple3->GetMmu(),
+                                       registers.pc,
+                                       registers.x,
+                                       registers.y,
+                                       [this] (Word address) { return PeekView (address); });
+    }
+
+    return m_disassemblyMachine.get();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::PeekView
+//
+//  A byte of the CPU's view, with no side effects; 0 where nothing reads.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte MachineDebugTarget::PeekView (Word address) const
+{
+    Byte  value  = 0;
+    bool  isRead = false;
+
+
+
+    isRead = m_view.TryPeek (address, value);
+    IGNORE_RETURN_VALUE (isRead, false);
+
+    return value;
+}
 
 
 

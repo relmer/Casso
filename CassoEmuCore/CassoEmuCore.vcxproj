@@ -456,6 +456,7 @@
     <ClCompile Include="Debugger\IoEventLog.cpp" />
     <ClCompile Include="Debugger\Reverse\InputJournal.cpp" />
     <ClCompile Include="Debugger\TraceController.cpp" />
+    <ClCompile Include="Debugger\TraceDisassemblyMachine.cpp" />
     <ClCompile Include="Debugger\TraceLookahead.cpp" />
     <ClCompile Include="Debugger\Reverse\HistoryTimeline.cpp" />
     <ClCompile Include="Debugger\Reverse\KeyframeCodec.cpp" />
@@ -2375,6 +2376,7 @@
     <ClInclude Include="Debugger\Reverse\InputJournal.h" />
     <ClInclude Include="Debugger\Reverse\IReverseStopTest.h" />
     <ClInclude Include="Debugger\TraceController.h" />
+    <ClInclude Include="Debugger\TraceDisassemblyMachine.h" />
     <ClInclude Include="Debugger\TraceLookahead.h" />
     <ClInclude Include="Debugger\Reverse\HistoryTimeline.h" />
     <ClInclude Include="Debugger\Reverse\KeyframeCodec.h" />

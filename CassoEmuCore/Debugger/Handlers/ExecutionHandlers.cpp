@@ -6,6 +6,7 @@
 
 #include "Config/IFileSystem.h"
 #include "Debugger/AppleWinFormatter.h"
+#include "Debugger/DebugAddress.h"
 #include "Debugger/DebugSession.h"
 #include "Disassembler.h"
 #include "Machines/Apple2/Common/VideoTiming.h"
@@ -1417,7 +1418,7 @@ void ExecutionHandlers::RecordTrace (DebugSession & session, Word pc)
     DisassembledInstruction  instruction;
     std::string              line;
     HRESULT                  hr        = S_OK;
-    Byte                     bytes[Disassembler::kMaxInstructionBytes];
+    Byte                     bytes[Disassembler::kInlineCallBytes];
 
 
 
@@ -1431,6 +1432,8 @@ void ExecutionHandlers::RecordTrace (DebugSession & session, Word pc)
         bytes[i] = Peek (target, (Word) (pc + i));
     }
 
+    disassembler.SetMachine (target.GetDisassemblyMachine (pc == registers.pc, DebugAddress::kColon));
+
     hr = disassembler.DisassembleOne (pc, bytes, instruction);
     IGNORE_RETURN_VALUE (hr, S_OK);
 
@@ -1438,10 +1441,11 @@ void ExecutionHandlers::RecordTrace (DebugSession & session, Word pc)
          ? std::format ("V{:03} H{:02} ", video.scanline, video.cycleInLine)
          : std::format ("{:08} ", target.GetCycleCount());
 
-    line += std::format ("A={:02X} X={:02X} Y={:02X} SP={:02X} {}  {:04X}: {} {}\n",
+    line += std::format ("A={:02X} X={:02X} Y={:02X} SP={:02X} {}  {:04X}: {} {}{}\n",
                          registers.a, registers.x, registers.y, registers.sp,
                          AppleWinFormatter::FormatFlags (registers.p),
-                         pc, instruction.mnemonic, instruction.operand);
+                         pc, instruction.mnemonic, instruction.operand,
+                         instruction.comment.empty() ? std::string() : "  ; " + instruction.comment);
 
     m_trace.lines += line;
 }

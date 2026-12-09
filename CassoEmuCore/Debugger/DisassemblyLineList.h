@@ -3,6 +3,8 @@
 #include "Debugger/DebugMemoryImage.h"
 #include "Debugger/ProgramCheck.h"
 
+class IDisassemblyMachine;
+
 
 
 
@@ -62,6 +64,7 @@ public:
         std::vector<Word>                       labels;      // an instruction not at the PC is cut at each
         std::optional<Word>                     pc;          // starts a line even inside another known instruction
         DataLineFn                              dataLine;
+        const IDisassemblyMachine             * machine    = nullptr;   // its inline calls are one line
     };
 
     void   Build    (const Inputs & inputs);
@@ -80,6 +83,8 @@ public:
     Word   StepLines (Word address, int count) const;
 
 private:
+    static bool  IsInlineCall (const Inputs & inputs, uint32_t address);
+
     std::vector<Line>  m_lines;
     uint64_t           m_version = 0;
 };

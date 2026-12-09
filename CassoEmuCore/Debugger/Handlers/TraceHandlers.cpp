@@ -4,8 +4,10 @@
 
 #include "Config/IFileSystem.h"
 #include "Debugger/AppleWinFormatter.h"
+#include "Debugger/DebugAddress.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/Handlers/DataDirectiveHandlers.h"
+#include "Debugger/TraceDisassemblyMachine.h"
 #include "Disassembler.h"
 
 
@@ -49,11 +51,14 @@ void TraceHandlers::Describe (DebugSession & session, std::vector<TraceRecord> &
     const Microcode          * instructionSet    = session.GetTarget().GetInstructionSet();
     bool                       hasInstructionSet = instructionSet != nullptr;
     Disassembler               disassembler      (instructionSet);
+    TraceDisassemblyMachine    machine           (session.GetTarget().GetDisassemblyMachine (false, DebugAddress::kColon));
     DisassemblyLine            line;
     SymbolTableId              table             = SymbolTableId::Main;
     HRESULT                    hr                = S_OK;
 
 
+
+    disassembler.SetMachine (&machine);
 
     for (TraceRecord & record : entries)
     {
@@ -69,6 +74,7 @@ void TraceHandlers::Describe (DebugSession & session, std::vector<TraceRecord> &
         if (hasInstructionSet)
         {
             line = DisassemblyLine();
+            machine.SetRecord (record);
 
             hr = disassembler.DisassembleOne (record.pc, bytes, line.instruction);
             IGNORE_RETURN_VALUE (hr, S_OK);
@@ -81,6 +87,11 @@ void TraceHandlers::Describe (DebugSession & session, std::vector<TraceRecord> &
             record.instruction = line.instruction.operand.empty() ? line.instruction.mnemonic
                                                                   : line.instruction.mnemonic + " " + line.GetShownOperand();
             record.length      = (Byte) line.instruction.bytes.size();
+
+            if (!line.instruction.comment.empty())
+            {
+                record.instruction += "  ; " + line.instruction.comment;
+            }
         }
 
         record.symbol.clear();

@@ -1,6 +1,10 @@
 #include "Pch.h"
 
 #include "Debugger/DebugAddress.h"
+#include "Debugger/DisassemblyLineList.h"
+#include "Debugger/MachineDebugTarget.h"
+#include "Debugger/Reply.h"
+#include "Debugger/TraceDisassemblyMachine.h"
 #include "Disassembler.h"
 #include "IDisassemblyMachine.h"
 #include "Machines/Apple3/Apple3DisassemblyMachine.h"
@@ -228,10 +232,127 @@ namespace DebuggerTests
             machine.ClearStop();
             Assert::IsFalse (machine.TryGetResolvedAccess (0xB000, text), L"no stop");
         }
+
+
+        TEST_METHOD (TraceMachine_ListsTheRecordedAccessOfAnIndirectInstruction)
+        {
+            FakeDisassemblyMachine   live;
+            TraceDisassemblyMachine  machine (&live);
+            TraceRecord              record;
+            std::string              text;
+
+
+
+            record.pc          = 0x3040;
+            record.opcode      = 0xB1;
+            record.hasAccess   = true;
+            record.accessSpace = DebugAddress::MakeBank (3, 0x4A10);
+            machine.SetRecord (record);
+
+            Assert::IsTrue   (machine.TryGetResolvedAccess (0x3040, text));
+            Assert::AreEqual (std::string ("BANK3:4A10"), text);
+            Assert::IsFalse  (machine.TryGetResolvedAccess (0x3042, text), L"another line");
+
+            record.opcode = 0xAD;
+            machine.SetRecord (record);
+            Assert::IsFalse (machine.TryGetResolvedAccess (0x3040, text), L"not indirect");
+
+            record.opcode      = 0xB1;
+            record.accessSpace = DebugAddress (0x4A10);
+            machine.SetRecord (record);
+            Assert::IsFalse (machine.TryGetResolvedAccess (0x3040, text), L"current view");
+        }
+
+
+        TEST_METHOD (TraceMachine_WithoutALiveMachine_AddsNothing)
+        {
+            TraceDisassemblyMachine  machine (nullptr);
+            TraceRecord              record;
+            std::string              text;
+            std::string              mnemonic;
+            std::string              name;
+
+
+
+            record.pc          = 0x3040;
+            record.opcode      = 0xB1;
+            record.hasAccess   = true;
+            record.accessSpace = DebugAddress::MakeBank (3, 0x4A10);
+            machine.SetRecord (record);
+
+            Assert::IsFalse (machine.TryGetResolvedAccess (0x3040, text));
+            Assert::IsFalse (machine.TryGetInlineCall (0x00, 0xC8, mnemonic, name));
+        }
+
+
+        TEST_METHOD (TraceMachine_InlineCallsComeFromTheLiveMachine)
+        {
+            FakeDisassemblyMachine   live;
+            TraceDisassemblyMachine  machine (&live);
+            std::string              mnemonic;
+            std::string              name;
+
+
+
+            Assert::IsTrue   (machine.TryGetInlineCall (0x00, 0xC8, mnemonic, name));
+            Assert::AreEqual (std::string ("OPEN"), name);
+        }
+
+
+        TEST_METHOD (DebugTarget_HasNoDisassemblyMachineOnAnAppleII)
+        {
+            MachineHost         host;
+            MachineDebugTarget  target (host);
+
+
+
+            Assert::IsNull (target.GetDisassemblyMachine (false, DebugAddress::kColon));
+        }
+
+
+        TEST_METHOD (DebugTarget_ListsSosCallsOnAnApple3)
+        {
+            MachineHost                  host;
+            auto                         system  = std::make_unique<Apple3System> (host.GetMemoryBus());
+            std::vector<Byte>            rom (Apple3Mmu::kRomBytes, kRomFill);
+            MachineDebugTarget           target (host);
+            const IDisassemblyMachine  * machine = nullptr;
+            std::string                  mnemonic;
+            std::string                  name;
+
+
+
+            Assert::AreEqual (S_OK, system->Initialize (host.GetInterruptController(), Apple3Mmu::kRam128K, rom));
+            host.SetApple3 (std::move (system));
+
+            machine = target.GetDisassemblyMachine (false, DebugAddress::kColon);
+            Assert::IsNotNull (machine);
+            Assert::IsTrue    (machine->TryGetInlineCall (0x00, 0xC8, mnemonic, name));
+        }
+
+
+        TEST_METHOD (LineList_InlineCallIsOneLine)
+        {
+            auto                         image  = std::make_unique<DebugMemoryImage>();
+            FakeDisassemblyMachine       machine;
+            DisassemblyLineList          list;
+            DisassemblyLineList::Inputs  inputs;
+            const Byte                   call[] = { 0x00, 0xC8, 0x40, 0x31 };
+
+
+
+            image->bytes.fill (0xEA);
+            std::ranges::copy (call, image->bytes.begin() + 0x3120);
+            inputs.image = image.get();
+            inputs.lengths.fill (1);
+
+            list.Build (inputs);
+            Assert::AreEqual ((int) 1, (int) list.GetLines()[(size_t) list.FindLine (0x3120)].length, L"no machine");
+
+            inputs.machine = &machine;
+            list.Build (inputs);
+            Assert::AreEqual ((int) Disassembler::kInlineCallBytes, (int) list.GetLines()[(size_t) list.FindLine (0x3120)].length);
+            Assert::AreEqual ((Word) 0x3124, list.GetLines()[(size_t) list.FindLine (0x3124)].address, L"the next line starts after the call");
+        }
     };
 }
-
-
-
-
-

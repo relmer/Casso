@@ -7,6 +7,7 @@
 #include "Debugger/RunStopHook.h"
 #include "Debugger/TraceController.h"
 
+class Apple3DisassemblyMachine;
 class IRunDriver;
 class MachineHost;
 
@@ -124,10 +125,12 @@ public:
 
     std::vector<const IDiagnosticsProvider *>  GetDiagnosticsProviders () const override;
     bool                                       TryGetMockingboardBase  (Word & base) const override;
+    const IDisassemblyMachine                * GetDisassemblyMachine   (bool isAtStop, char separator) const override;
 
 private:
     static void         ConfigureBankMap  (MachineHost & host, HeatBankMap & bankMap);
     void                NoteDebuggerWrite (const DebugAddress & address);
+    Byte                PeekView          (Word address) const;
 
     MachineHost       & m_host;
     DebugMemoryView     m_view;
@@ -137,4 +140,6 @@ private:
     HeatHistory         m_heatHistory   { m_host, m_heat };
     IRunDriver        * m_driver        = nullptr;
     IRunObserver      * m_observer      = nullptr;
+
+    std::unique_ptr<Apple3DisassemblyMachine>  m_disassemblyMachine;
 };
