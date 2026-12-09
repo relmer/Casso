@@ -9,6 +9,7 @@
 #include "Machines/Apple2/Common/AppleKeyboard.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/UthernetCard.h"
+#include "Machines/Apple3/Apple3AnalogInputs.h"
 #include "Shell/MachineParts.h"
 
 
@@ -50,6 +51,11 @@ void MachineObserverWiring::AttachObservers (const MachineObservers & observers,
     if (refs.gamePort != nullptr)
     {
         refs.gamePort->SetInputEventSink (slot, observers.input);
+    }
+
+    if (refs.apple3Analog != nullptr)
+    {
+        refs.apple3Analog->SetInputEventSink (slot, observers.input);
     }
 
     if (m_parts.memoryBus != nullptr)

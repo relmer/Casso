@@ -72,6 +72,12 @@ public:
     virtual void OnPaddleRead (Word address, Byte value) = 0;
     virtual void OnHostAutoRepeat (Byte asciiChar) = 0;
 
+    // CPU thread: the Apple ///'s reads of the KB port ($C008), the joystick
+    // switches ($C060-$C063) and the A/D timeout ($C066).
+    virtual void OnApple3KbPortRead (Word address, Byte value) {}
+    virtual void OnApple3SwitchRead (Word address, Byte value) {}
+    virtual void OnApple3AnalogRead (Word address, Byte value) {}
+
     // UI thread (staging buffer).
     virtual void OnHostKeyDown (Byte asciiChar) = 0;
     virtual void OnHostKeyUp (Byte asciiChar) = 0;

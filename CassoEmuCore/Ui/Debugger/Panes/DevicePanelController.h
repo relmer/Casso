@@ -54,14 +54,18 @@ public:
     void                        PlaceBar            () override;
     bool                        RouteBarMouse       (const DxuiMouseEvent & ev) override;
 
-    //  The Disk II panel's choice of drives as it is saved, "1", "2" or
-    //  "both", and back; anything else reads as both.
+    //  The disk panels' choice of drives as it is saved, "1" to "4", "both" or
+    //  "all", and back; anything else reads as both.
     static std::string                   ToText   (DiskHeadView::DriveChoice choice);
     static DiskHeadView::DriveChoice     FromText (const std::string & text);
 
 private:
     void  SetDriveBarEntries ();
     void  SetDrives          (DiskHeadView::DriveChoice choice);
+    bool  IsApple3Disk       () const;
+    bool  TryGetGraphicTipAt (POINT clientPx, DxuiTip & tip);
+
+    DiskHeadView::DriveChoice  GetOfferedChoice (DiskHeadView::DriveChoice choice) const;
 
     IDebuggerWindowHost * const                & m_windowHost;
     DxuiWindow                                 & m_paneWindow;

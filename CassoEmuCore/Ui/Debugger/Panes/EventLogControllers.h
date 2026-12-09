@@ -110,6 +110,7 @@ protected:
     //  a Disk II controller.
     uint64_t                                     m_shownBefore = UINT64_MAX;
     bool                                         m_isTwoC      = false;
+    bool                                         m_isApple3    = false;
     bool                                         m_hasDisk     = true;
 };
 

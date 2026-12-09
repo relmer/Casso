@@ -99,6 +99,9 @@ public:
     static std::wstring  GetKeyName  (uint8_t ascii);
     std::wstring         GetAxisName (int axis) const;
 
+    //  An Apple /// joystick switch by its address, "Port A switch 0".
+    static std::wstring  GetApple3SwitchName (Word address);
+
 protected:
     ColumnSpecs            GetColumnSpecs  () const override;
     void                   PrepareView     (const std::vector<Row> & rows, size_t from) override;
@@ -118,6 +121,19 @@ private:
     static constexpr Word     kPaddle2     = 0xC066;
     static constexpr Word     kPaddle3     = 0xC067;
     static constexpr uint8_t  kHighBit     = 0x80;
+
+    //  The Apple ///'s joystick switches and the KB port's lines.
+    static constexpr Word     kApple3PortBSwitch1 = 0xC060;
+    static constexpr Word     kApple3PortASwitch0 = 0xC061;
+    static constexpr Word     kApple3PortBSwitch0 = 0xC062;
+    static constexpr Word     kApple3PortASwitch1 = 0xC063;
+    static constexpr uint8_t  kKbAnyKey           = 0x01;
+    static constexpr uint8_t  kKbShift            = 0x02;
+    static constexpr uint8_t  kKbControl          = 0x04;
+    static constexpr uint8_t  kKbAlphaLock        = 0x08;
+    static constexpr uint8_t  kKbApple1           = 0x10;
+    static constexpr uint8_t  kKbApple2           = 0x20;
+
     static constexpr int      kAxesPerPair = 2;
     static constexpr int      kAxisCount   = 4;
 

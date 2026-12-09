@@ -90,6 +90,7 @@ void Apple3Sound::SetDacPort (Byte portB)
     }
 
     m_latestLevel = level;
+    NoteTrace (level);
 
     if (m_changes.size() >= s_kMaxDacChanges)
     {
@@ -100,6 +101,26 @@ void Apple3Sound::SetDacPort (Byte portB)
     }
 
     m_changes.push_back (DacChange { GetNow(), level });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoteTrace
+//
+//  The panel's waveform: the last kTraceLength levels the DAC took, a ring
+//  that overwrites the oldest.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3Sound::NoteTrace (Byte level)
+{
+    m_trace[m_traceNext] = level;
+    m_traceNext          = (m_traceNext + 1) % kTraceLength;
+    m_traceCount         = std::min (m_traceCount + 1, (size_t) kTraceLength);
 }
 
 
@@ -287,8 +308,8 @@ Error:
 //
 //  Apple3Sound::GetDiagnostics
 //
-//  The speaker's level, whether the beeper is sounding, and the DAC's value,
-//  which is also the panel's meter.
+//  The speaker's level, whether the beeper is sounding, and the DAC's value.
+//  The panel's graphic is the DAC's level and its recent levels.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -296,9 +317,9 @@ void Apple3Sound::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
 {
     using P = IDiagnosticsProvider;
 
-    DiagnosticsGroup   group  { "Sound", {} };
-    DiagnosticsMeters  meters;
-    float              dacMax = (float) (kDacLevels - 1);
+    DiagnosticsGroup     group { "Sound", {} };
+    DiagnosticsDacTrace  trace;
+    size_t               first = (m_traceNext + kTraceLength - m_traceCount) % kTraceLength;
 
 
 
@@ -306,8 +327,13 @@ void Apple3Sound::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
     group.rows.push_back (P::MakeFlagRow ("Beeper",        IsBeeping()));
     group.rows.push_back (P::MakeHexRow  ("DAC value",     m_latestLevel, P::kByteDigits));
 
-    meters.levels.push_back ({ "DAC", (float) m_latestLevel / dacMax, {} });
+    trace.value = m_latestLevel;
+
+    for (size_t i = 0; i < m_traceCount; i++)
+    {
+        trace.recent.push_back (m_trace[(first + i) % kTraceLength]);
+    }
 
     snapshot.groups.push_back (std::move (group));
-    snapshot.visual = std::move (meters);
+    snapshot.visual = std::move (trace);
 }

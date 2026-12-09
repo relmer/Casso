@@ -64,13 +64,13 @@ void DiskLogPane::SetSeverityFills (uint32_t warningArgb, uint32_t errorArgb)
 //
 //  SetDrive
 //
-//  0 for every drive, else drive 1 or 2.
+//  0 for every drive, else drive 1 to 4 (an Apple /// has four).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskLogPane::SetDrive (int drive)
 {
-    m_drive = std::clamp (drive, 0, 2);
+    m_drive = std::clamp (drive, 0, kMaxDrive);
     MarkDirty();
 }
 
@@ -265,7 +265,7 @@ void DiskLogPane::SetOptionsText (const std::string & text)
                 m_severities[i] = value[i] == '1';
             }
         }
-        else if (key == "drive" && value.size() == 1 && value[0] >= '0' && value[0] <= '2')
+        else if (key == "drive" && value.size() == 1 && value[0] >= '0' && value[0] <= '0' + kMaxDrive)
         {
             m_drive = value[0] - '0';
         }
@@ -367,7 +367,7 @@ const wchar_t * DiskLogPane::GetKindTip (Kind kind)
         L"Data-field sector reads",
         L"Data-field sector writes",
         L"Disks inserted and ejected",
-        L"Soft-switch drive selection (drive 1 or drive 2)",
+        L"Soft-switch drive selection (drive 1 to 4)",
     };
 
 

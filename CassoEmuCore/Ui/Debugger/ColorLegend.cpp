@@ -2,6 +2,7 @@
 
 #include "Ui/Debugger/ColorLegend.h"
 #include "Ui/Debugger/Panes/HeatMapView.h"
+#include "Ui/Debugger/Panes/MemoryMapBar.h"
 #include "Ui/Debugger/HeatStrip.h"
 #include "Core/TextEncoding.h"
 
@@ -59,6 +60,11 @@ const std::vector<ColorLegend::Entry> & ColorLegend::GetEntries()
         { Pane::MemoryMap,      Meaning::MapRom,            Swatch::Fill    },
         { Pane::MemoryMap,      Meaning::MapSlotRom,        Swatch::Fill    },
         { Pane::MemoryMap,      Meaning::MapIo,             Swatch::Fill    },
+        { Pane::BankedMemoryMap, Meaning::MapSystemBank,    Swatch::Fill    },
+        { Pane::BankedMemoryMap, Meaning::MapBank,          Swatch::Fill    },
+        { Pane::BankedMemoryMap, Meaning::MapRom,           Swatch::Fill    },
+        { Pane::BankedMemoryMap, Meaning::MapIo,            Swatch::Fill    },
+        { Pane::BankedMemoryMap, Meaning::MapProtectedRam,  Swatch::Fill    },
         { Pane::HeatMap,        Meaning::HeatCode,          Swatch::Ramp    },
         { Pane::HeatMap,        Meaning::HeatRead,          Swatch::Ramp    },
         { Pane::HeatMap,        Meaning::HeatWrite,         Swatch::Ramp    },
@@ -166,7 +172,8 @@ const wchar_t * ColorLegend::GetPaneTitle (Pane pane)
     case Pane::Stack:       return L"Stack";
     case Pane::CallStack:   return L"Call stack";
     case Pane::Memory:      return L"Memory";
-    case Pane::MemoryMap:   return L"Memory map";
+    case Pane::MemoryMap:
+    case Pane::BankedMemoryMap: return L"Memory map";
     case Pane::HeatMap:
     case Pane::HeatMapBlend:
     case Pane::HeatMapCode:
@@ -252,6 +259,9 @@ const wchar_t * ColorLegend::GetText (Meaning meaning)
     case Meaning::MapRom:             return L"ROM";
     case Meaning::MapSlotRom:         return L"Slot ROM";
     case Meaning::MapIo:              return L"I/O";
+    case Meaning::MapSystemBank:      return L"System bank";
+    case Meaning::MapBank:            return L"Numbered bank, with its number";
+    case Meaning::MapProtectedRam:    return L"Write-protected RAM: writes are ignored";
     case Meaning::HeatCode:           return L"Run as code";
     case Meaning::HeatRead:           return L"Read";
     case Meaning::HeatWrite:          return L"Written";
@@ -340,6 +350,9 @@ uint32_t ColorLegend::GetArgb (Meaning meaning, const Palette & palette)
     case Meaning::MapRom:             return palette.text.mapRom;
     case Meaning::MapSlotRom:         return palette.text.mapSlotRom;
     case Meaning::MapIo:              return palette.text.mapIo;
+    case Meaning::MapSystemBank:      return MemoryMapBar::GetSourceColor (MemorySource::SystemBank);
+    case Meaning::MapBank:            return MemoryMapBar::GetSourceColor (MemorySource::Bank);
+    case Meaning::MapProtectedRam:    return MemoryMapBar::GetSourceColor (MemorySource::ProtectedRam);
     case Meaning::HeatCode:
     case Meaning::HeatRead:
     case Meaning::HeatWrite:          return GetRampStops (meaning, palette).back();

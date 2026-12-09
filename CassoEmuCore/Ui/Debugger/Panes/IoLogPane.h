@@ -59,6 +59,10 @@ public:
 
     bool  IsVideo      () const { return m_isVideo; }
 
+    //  On an Apple ///, each row's event text ends with the function of its
+    //  address, "Speaker toggle".
+    void  SetIsApple3  (bool isApple3) { m_isApple3 = isApple3; }
+
     void  SetLaneShown (Lane lane, bool isShown);
     bool  IsLaneShown  (Lane lane) const { return m_lanes[lane]; }
 
@@ -88,8 +92,9 @@ private:
     //  from Scanline and Line cycle on.
     static constexpr int  kHeadingsVersion = 2;
 
-    bool                          m_isVideo = false;
-    std::array<bool, kLaneCount>  m_lanes   = { true, true, true, true };
+    bool                          m_isVideo  = false;
+    bool                          m_isApple3 = false;
+    std::array<bool, kLaneCount>  m_lanes    = { true, true, true, true };
 
     //  For each row, the cycles since the last entry of the same.
     std::vector<std::optional<uint64_t>>  m_since;

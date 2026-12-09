@@ -261,6 +261,7 @@
     <ClCompile Include="Ui\Debugger\StopFocus.cpp" />
     <ClCompile Include="Debugger\Events\DebugEventHistory.cpp" />
     <ClCompile Include="Debugger\Events\KeyframeStretches.cpp" />
+    <ClCompile Include="Debugger\Events\Apple3IoLabels.cpp" />
     <ClCompile Include="Debugger\Events\IoEventDecoder.cpp" />
     <ClCompile Include="Debugger\Events\MachineEventFeed.cpp" />
     <ClCompile Include="Shell\DebugEventLogs.cpp" />
@@ -378,6 +379,8 @@
     <ClCompile Include="Ui\Debugger\Panes\DiagnosticsPane.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\MemoryMapBar.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\DiskHeadView.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\CharacterSetView.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\DacMeterView.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\MeterBar.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\SoundBoardLayout.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\SoundBoardTips.cpp" />
@@ -2177,6 +2180,7 @@
     <ClInclude Include="Debugger\Events\DebugLogDelta.h" />
     <ClInclude Include="Debugger\Events\ICommEventSink.h" />
     <ClInclude Include="Debugger\Events\IIoEventSource.h" />
+    <ClInclude Include="Debugger\Events\Apple3IoLabels.h" />
     <ClInclude Include="Debugger\Events\IoEventDecoder.h" />
     <ClInclude Include="Debugger\Events\MachineEventFeed.h" />
     <ClInclude Include="Shell\DebugEventLogs.h" />
@@ -2288,6 +2292,8 @@
     <ClInclude Include="Ui\Debugger\IDebuggerWindowHost.h" />
     <ClInclude Include="Ui\Debugger\Panes\ProfileTimeline.h" />
     <ClInclude Include="Ui\Debugger\Panes\DiskHeadView.h" />
+    <ClInclude Include="Ui\Debugger\Panes\CharacterSetView.h" />
+    <ClInclude Include="Ui\Debugger\Panes\DacMeterView.h" />
     <ClInclude Include="Ui\Debugger\Panes\MeterBar.h" />
     <ClInclude Include="Ui\Debugger\Panes\SoundBoardLayout.h" />
     <ClInclude Include="Ui\Debugger\Panes\SoundBoardTips.h" />

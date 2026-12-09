@@ -59,6 +59,9 @@ enum class MemorySource
     Rom,
     SlotRom,
     Io,
+    SystemBank,     // the Apple ///'s bank at $0000-$1FFF and $A000-$FFFF
+    Bank,           // one of the Apple ///'s numbered banks; the page has its number
+    ProtectedRam,   // RAM that ignores writes
     Count,
 };
 
@@ -76,12 +79,35 @@ struct DiagnosticsMemoryMap
 
     struct Page
     {
-        MemorySource  read  = MemorySource::None;
-        MemorySource  write = MemorySource::None;
+        MemorySource  read      = MemorySource::None;
+        MemorySource  write     = MemorySource::None;
+        Byte          readBank  = 0;    // the number of a Bank source
+        Byte          writeBank = 0;
     };
 
     std::array<Page, kPageCount>  pages         = {};
     int                           expansionSlot = 0;     // the card's slot at $C800-$CEFF, 0 for none
+    bool                          isBanked      = false; // the pages' sources are an Apple ///'s
+};
+
+//  The Apple ///'s character generator RAM: 128 glyphs of 8 rows, row 0 first,
+//  with the dots of a row in its low seven bits.
+struct DiagnosticsCharacterSet
+{
+    static constexpr int  kGlyphCount = 128;
+    static constexpr int  kRowCount   = 8;
+
+    std::array<Byte, (size_t) kGlyphCount * kRowCount>  rows          = {};
+    bool                                                isDownloading = false;
+};
+
+//  The 6-bit DAC: its level now, and its last levels, oldest first.
+struct DiagnosticsDacTrace
+{
+    static constexpr int  kMaxLevel = 63;
+
+    Byte                value = 0;
+    std::vector<Byte>   recent;
 };
 
 struct DiagnosticsDiskHead
@@ -93,8 +119,11 @@ struct DiagnosticsDiskHead
     int   drive           = 0;
 
     //  Each drive's quarter track: the selected drive's is quarterTrack,
-    //  and the other's is where its head was left.
-    std::array<int, 2>  quarterTracks = {};
+    //  and the others' are where their heads were left.
+    static constexpr size_t  kMaxDrives = 4;
+
+    std::array<int, kMaxDrives>  quarterTracks = {};
+    int                          driveCount    = 2;
 };
 
 struct DiagnosticsMeters
@@ -228,7 +257,8 @@ struct DiagnosticsSoundBoard
     std::optional<DiagnosticsSoundVoice>  voice;
 };
 
-using DiagnosticsVisual = std::variant<std::monostate, DiagnosticsMemoryMap, DiagnosticsDiskHead, DiagnosticsMeters, DiagnosticsSoundBoard>;
+using DiagnosticsVisual = std::variant<std::monostate, DiagnosticsMemoryMap, DiagnosticsDiskHead, DiagnosticsMeters, DiagnosticsSoundBoard,
+                                       DiagnosticsCharacterSet, DiagnosticsDacTrace>;
 
 
 

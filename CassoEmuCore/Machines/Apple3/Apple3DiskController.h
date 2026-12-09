@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Core/IMachineState.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 #include "Debugger/IDiagnosticsProvider.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 
@@ -131,6 +132,8 @@ private:
         uint64_t             writeNibbles = 0;
         std::vector<Byte>    engineState;
     };
+
+    DiagnosticsDiskHead  GetDiskHead() const;
 
     void     HandleSelect         (Word address);
     void     CatchUpToAccess      ();

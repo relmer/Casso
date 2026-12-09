@@ -451,6 +451,7 @@ void EventLogController::Apply (const DebuggerViewSnapshot & snapshot)
 {
     m_shownBefore = snapshot.history.isBehindLive ? snapshot.history.position : UINT64_MAX;
     m_isTwoC      = snapshot.machine.find ("2c") != std::string::npos || snapshot.machine.find ("//c") != std::string::npos;
+    m_isApple3    = std::ranges::any_of (snapshot.panels, [] (const DebuggerViewSnapshot::PanelInfo & panel) { return panel.id == "apple3.memory"; });
     m_hasDisk     = std::ranges::any_of (snapshot.panels, [] (const DebuggerViewSnapshot::PanelInfo & panel) { return panel.id == "disk"; });
 }
 
@@ -1341,6 +1342,7 @@ void IoLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWind
 
     m_model->SetShown       (isWindowVisible && m_panePlaces.IsPaneOpen (m_id));
     m_model->SetShownBefore (m_shownBefore);
+    m_model->SetIsApple3    (m_isApple3);
     m_model->Refresh();
     m_model->FollowScroll();
 }

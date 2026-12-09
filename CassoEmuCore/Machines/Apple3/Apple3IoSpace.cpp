@@ -201,6 +201,11 @@ Byte Apple3IoSpace::Access (Word address, bool isWrite, Byte value)
     {
         m_analog.ObserveButton (address);
         result = ReadSwitch (address);
+
+        if (!isWrite)
+        {
+            m_analog.NoteSwitchRead (address, result);
+        }
     }
 
     return result;

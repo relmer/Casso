@@ -86,6 +86,7 @@ private:
     static void   ShareHeight       (std::vector<Run> & runs, float top, float height, float minimum);
     const Run *   FindRunAt         (float y, bool isWrite) const;
     MemorySource  GetSourceOf       (int page, bool isWrite) const;
+    Byte          GetBankOf         (int page, bool isWrite) const;
     bool          IsInExpansionRom  (int page, bool isWrite) const;
     bool          IsSameRun         (int page, int other, bool isWrite) const;
     std::wstring  GetRunLabel       (int first, bool isWrite) const;

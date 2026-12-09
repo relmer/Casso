@@ -129,9 +129,15 @@ private:
     //  The value of each KB port line at the CPU thread's last read, journal
     //  attached.
     static constexpr int  kObservedLineCount = 8;
+    static constexpr int  kNoKbPort          = -1;
 
     std::array<bool, kObservedLineCount>  m_observedLine = {};
 
+    //  The KB port's value at its last read the input log listed, or
+    //  kNoKbPort.
+    int  m_lastKbPort = kNoKbPort;
+
+    void      NoteKbPortRead      (Word address, Byte value);
     void      ObserveKbPort       ();
     void      ObserveLine         (int index, bool isOn);
     bool      GetHostLine         (int index) const;

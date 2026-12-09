@@ -28,15 +28,77 @@ void DiskHeadView::SetHead (const DiagnosticsDiskHead & head)
     {
     case DriveChoice::Drive1:  drive = 0; break;
     case DriveChoice::Both:    drive = 0; break;
+    case DriveChoice::All:     drive = 0; break;
     case DriveChoice::Drive2:  drive = 1; break;
+    case DriveChoice::Drive3:  drive = 2; break;
+    case DriveChoice::Drive4:  drive = 3; break;
     default:                   break;
     }
 
     SetDriveHead (MakeDriveHead (head, drive));
+    SetOtherCount (GetViewCount() - 1);
 
-    if (m_choice == DriveChoice::Both && m_other != nullptr)
+    for (size_t i = 0; i < m_others.size(); i++)
     {
-        m_other->SetHead (MakeDriveHead (head, 1));
+        m_others[i]->SetHead (MakeDriveHead (head, (int) i + 1));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskHeadView::GetViewCount
+//
+//  How many drives are drawn: one, the two of Both, or the payload's drives
+//  for All.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DiskHeadView::GetViewCount() const
+{
+    if (m_choice == DriveChoice::Both)
+    {
+        return 2;
+    }
+
+    if (m_choice == DriveChoice::All)
+    {
+        return std::clamp (m_payload.driveCount, 1, (int) DiagnosticsDiskHead::kMaxDrives);
+    }
+
+    return 1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskHeadView::SetOtherCount
+//
+//  The views for the drives after the first, one for each drive drawn
+//  beside it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskHeadView::SetOtherCount (int count)
+{
+    size_t  wanted = (size_t) std::max (0, count);
+
+
+
+    while (m_others.size() > wanted)
+    {
+        m_others.pop_back();
+    }
+
+    while (m_others.size() < wanted)
+    {
+        m_others.push_back (std::make_unique<DiskHeadView>());
     }
 }
 
@@ -53,11 +115,6 @@ void DiskHeadView::SetHead (const DiagnosticsDiskHead & head)
 void DiskHeadView::SetChoice (DriveChoice choice)
 {
     m_choice = choice;
-
-    if (choice == DriveChoice::Both && m_other == nullptr)
-    {
-        m_other = std::make_unique<DiskHeadView>();
-    }
 
     SetHead (m_payload);
 }
@@ -179,9 +236,9 @@ void DiskHeadView::Tick (int64_t nowMs)
 
     std::erase_if (m_trail, [nowMs] (const auto & left) { return nowMs - left.second > kFadeMs; });
 
-    if (m_choice == DriveChoice::Both && m_other != nullptr)
+    for (std::unique_ptr<DiskHeadView> & other : m_others)
     {
-        m_other->Tick (nowMs);
+        other->Tick (nowMs);
     }
 }
 
@@ -258,14 +315,25 @@ uint32_t DiskHeadView::GetHeadColor (const IDxuiTheme & theme) const
 std::wstring DiskHeadView::GetColorTipAt (POINT clientPx) const
 {
     ColorLegend::Meaning  meaning = ColorLegend::Meaning::HeadSettled;
+    std::wstring          tip;
     bool                  inside  = clientPx.x >= m_boundsDip.left && clientPx.x < m_boundsDip.right &&
                                     clientPx.y >= m_boundsDip.top  && clientPx.y < m_boundsDip.bottom;
 
 
 
-    if (m_choice == DriveChoice::Both && m_other != nullptr && !inside)
+    if (!m_others.empty() && !inside)
     {
-        return m_visible ? m_other->GetColorTipAt (clientPx) : std::wstring();
+        for (const std::unique_ptr<DiskHeadView> & other : m_others)
+        {
+            tip = m_visible ? other->GetColorTipAt (clientPx) : std::wstring();
+
+            if (!tip.empty())
+            {
+                break;
+            }
+        }
+
+        return tip;
     }
 
     if (!m_visible || !inside)
@@ -307,22 +375,15 @@ std::wstring DiskHeadView::GetColorTipAt (POINT clientPx) const
 
 int DiskHeadView::GetPreferredHeightPx (int widthPx, const DxuiDpiScaler & scaler) const
 {
-    int   gap  = scaler.ToPx (kLabelGapDip);
-    int   half = (widthPx - gap) / 2;
-    auto  one  = [&scaler] (int width)
-    {
-        (void) width;
-        return scaler.ToPx (kRulerDip + kGapDip + kRowDip);
-    };
+    int  gap     = scaler.ToPx (kLabelGapDip);
+    int  one     = scaler.ToPx (kRulerDip + kGapDip + kRowDip);
+    int  count   = GetViewCount();
+    int  columns = IsSideBySide (widthPx, scaler) ? 2 : 1;
+    int  rows    = (count + columns - 1) / columns;
 
 
 
-    if (m_choice != DriveChoice::Both)
-    {
-        return one (widthPx);
-    }
-
-    return IsSideBySide (widthPx, scaler) ? one (half) : one (widthPx) * 2 + gap;
+    return rows * one + (rows - 1) * gap;
 }
 
 
@@ -452,33 +513,43 @@ float DiskHeadView::GetHeadWidth() const
 
 void DiskHeadView::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
 {
-    int   width = (int) (boundsPx.right - boundsPx.left);
-    int   gap   = scaler.ToPx (kLabelGapDip);
-    RECT  other = boundsPx;
+    int   width   = (int) (boundsPx.right - boundsPx.left);
+    int   height  = (int) (boundsPx.bottom - boundsPx.top);
+    int   gap     = scaler.ToPx (kLabelGapDip);
+    int   columns = IsSideBySide (width, scaler) ? 2 : 1;
+    int   count   = GetViewCount();
+    int   rows    = (count + columns - 1) / columns;
+    int   cellW   = (width - gap * (columns - 1)) / columns;
+    int   cellH   = (height - gap * (rows - 1)) / rows;
+    RECT  cell    = {};
 
 
 
     m_boundsDip = boundsPx;
     m_scaler    = scaler;
 
-    if (m_choice != DriveChoice::Both || m_other == nullptr)
+    if (m_others.empty())
     {
         return;
     }
 
-    if (IsSideBySide (width, scaler))
-    {
-        m_boundsDip.right = boundsPx.left + (width - gap) / 2;
-        other.left        = m_boundsDip.right + gap;
-    }
-    else
-    {
-        m_boundsDip.bottom = boundsPx.top + (int) (boundsPx.bottom - boundsPx.top - gap) / 2;
-        other.top          = m_boundsDip.bottom + gap;
-    }
+    m_boundsDip.right  = boundsPx.left + cellW;
+    m_boundsDip.bottom = boundsPx.top  + cellH;
 
-    m_other->SetVisible (true);
-    m_other->Layout     (other, scaler);
+    for (size_t i = 0; i < m_others.size(); i++)
+    {
+        int  place = (int) i + 1;
+
+
+
+        cell.left   = boundsPx.left + (place % columns) * (cellW + gap);
+        cell.top    = boundsPx.top  + (place / columns) * (cellH + gap);
+        cell.right  = cell.left + cellW;
+        cell.bottom = cell.top  + cellH;
+
+        m_others[i]->SetVisible (true);
+        m_others[i]->Layout     (cell, scaler);
+    }
 }
 
 
@@ -505,9 +576,9 @@ void DiskHeadView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
     PaintRuler (painter, theme);
     PaintLamps (painter, text, theme);
 
-    if (m_choice == DriveChoice::Both && m_other != nullptr)
+    for (std::unique_ptr<DiskHeadView> & other : m_others)
     {
-        m_other->Paint (painter, text, theme);
+        other->Paint (painter, text, theme);
     }
 }
 
