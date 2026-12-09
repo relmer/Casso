@@ -67,6 +67,10 @@ public:
     DxuiDialogWindow  () = default;
     ~DxuiDialogWindow () override = default;
 
+    //  Sets a dialog button's label and lays out the button row again, so
+    //  the button widens or narrows to fit the new label.
+    void  SetDialogButtonLabel (DxuiButton * button, const std::wstring & label);
+
 
 protected:
     //

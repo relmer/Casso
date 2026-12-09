@@ -853,7 +853,7 @@ StartupDownloadResult StartupDownloadDialog::Show (HINSTANCE                hIns
                 {
                     state.downloading = true;
                     state.showStatus  = true;
-                    dlg.GetDownloadButton()->SetLabel   (L"Downloading...");
+                    dlg.SetDialogButtonLabel (dlg.GetDownloadButton(), L"Downloading...");
                     dlg.GetDownloadButton()->SetEnabled (false);
 
                     if (dlg.GetSkipButton() != nullptr)
