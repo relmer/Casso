@@ -7,6 +7,7 @@
 #include "Debugger/IDebugExpressionContext.h"
 #include "Debugger/IDebugTarget.h"
 #include "Debugger/DebugExpressionEvaluator.h"
+#include "Debugger/RegisterChangeSpecText.h"
 
 
 
@@ -639,6 +640,28 @@ int BreakpointTable::AddBasicError()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BreakpointTable::AddRegisterChange
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int BreakpointTable::AddRegisterChange (const RegisterChangeSpec & spec, const Expression & condition)
+{
+    Breakpoint  entry;
+
+
+
+    entry.kind           = BreakpointKind::RegisterChange;
+    entry.registerChange = spec;
+    entry.condition      = condition;
+    return Add (entry);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BreakpointTable::TryMatchBasic
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -671,6 +694,72 @@ bool BreakpointTable::TryMatchBasic (const std::function<bool (const Breakpoint 
     }
 
     return isHit;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointTable::TryMatchRegisterChange
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BreakpointTable::TryMatchRegisterChange (
+    ChangedRegister                 reg,
+    Byte                            previous,
+    Byte                            value,
+    const IDebugExpressionContext & context,
+    int                           & hitId)
+{
+    bool                    isHit          = false;
+    std::optional<int32_t>  conditionValue;
+
+
+
+    for (Breakpoint & entry : m_entries)
+    {
+        bool  isEntry = entry.enabled && entry.kind == BreakpointKind::RegisterChange && entry.registerChange.has_value() &&
+                        entry.registerChange->reg == reg;
+
+
+
+        if (!isEntry || !RegisterChangeSpecText::IsMatch (*entry.registerChange, previous, value) ||
+            !ConditionContext::IsMet (entry.condition, context, std::nullopt, std::nullopt, conditionValue))
+        {
+            continue;
+        }
+
+        ++entry.hits;
+        NoteLog (entry, context);
+
+        if (!entry.stops || isHit)
+        {
+            continue;
+        }
+
+        hitId                = entry.id;
+        m_lastConditionValue = conditionValue;
+        isHit                = true;
+    }
+
+    return isHit;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointTable::HasRegisterChange
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BreakpointTable::HasRegisterChange() const
+{
+    return std::ranges::any_of (m_entries, [] (const Breakpoint & entry) { return entry.enabled && entry.kind == BreakpointKind::RegisterChange; });
 }
 
 

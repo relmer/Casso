@@ -85,6 +85,7 @@ public:
     TapeDeck          * GetTapeDeck            () override;
 
     void                       SetDiskEventSink      (IDisk2EventSink * sink) override;
+    void                       SetRegisterChangeSink (IRegisterChangeSink * sink) override;
     bool                       TryGetDiskState       (DebugDiskState & state) const override;
     const Disk2NibbleRecord  * GetDiskRecord         () const override;
     bool                       PeekDiskNibbles       (int drive, int count, std::vector<Byte> & nibbles, bool & isRandom) const override;

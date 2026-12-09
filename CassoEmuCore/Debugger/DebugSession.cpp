@@ -1718,6 +1718,7 @@ void DebugSession::UpdateHookInstalled()
 
     m_diskMonitor.Refresh();
     m_diskMonitor.SetPaused (m_state == RunState::Paused);
+    m_stops.RefreshRegisterChanges();
     ResolveDiskCalls();
 
     if (shouldInstall != m_hookInstalled)

@@ -2,6 +2,7 @@
 
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/DiskBreakSpec.h"
+#include "Debugger/RegisterChangeSpec.h"
 
 
 
@@ -119,6 +120,7 @@ enum class DebugVerb
     SetBasicLineBreakpoint,
     SetBasicVariableBreakpoint,
     BreakOnBasicError,
+    SetRegisterChangeBreakpoint,
     ClearBreakpoint,
     DisableBreakpoint,
     EnableBreakpoint,
@@ -315,7 +317,8 @@ struct DebugCommand
     CommandMode              mode               = CommandMode::AppleWin;
     OutputFormat             output             = OutputFormat::AppleWin;
 
-    std::optional<DiskBreakSpec>  disk;    // BPDISK
+    std::optional<DiskBreakSpec>       disk;             // BPDISK
+    std::optional<RegisterChangeSpec>  registerChange;   // BPREG
 
     //  BPEDIT from the debugger window: the breakpoint's new definition as
     //  the command that would set it, in place of text to parse.

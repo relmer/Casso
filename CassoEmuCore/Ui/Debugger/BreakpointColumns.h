@@ -80,6 +80,9 @@ public:
         UnwrittenRead,
         VideoLine,
         Beam,
+        EnvironmentChange,
+        BankChange,
+        ZeroPageChange,
         Count,
     };
 
@@ -136,6 +139,7 @@ private:
     static std::string  GetData          (const BreakpointInfo & info);
     static std::string  GetDiskData      (const DebuggerViewSnapshot & snapshot, const BreakpointInfo & info);
     static std::string  GetDiskName      (const BreakpointInfo & info);
+    static std::string  GetChangeName    (const BreakpointInfo & info);
     static std::string  GetDiskAddress   (const BreakpointInfo & info);
     static std::string  GetRange         (const BreakpointInfo & info);
     static std::string  GetWhenHit       (const BreakpointInfo & info);

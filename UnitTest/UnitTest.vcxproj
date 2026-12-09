@@ -247,6 +247,7 @@
     <ClCompile Include="DebuggerTests\BankListCommandTests.cpp" />
     <ClCompile Include="DebuggerTests\MachineRegisterCommandTests.cpp" />
     <ClCompile Include="DebuggerTests\BankBreakpointTests.cpp" />
+    <ClCompile Include="DebuggerTests\RegisterChangeBreakpointTests.cpp" />
     <ClCompile Include="DebuggerTests\BankSourceBindingTests.cpp" />
     <ClCompile Include="DebuggerTests\BreakpointTableTests.cpp" />
     <ClCompile Include="DebuggerTests\WatchpointTableTests.cpp" />

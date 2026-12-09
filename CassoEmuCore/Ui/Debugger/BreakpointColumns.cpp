@@ -3,6 +3,7 @@
 #include "Ui/Debugger/BreakpointColumns.h"
 
 #include "Debugger/DiskBreakSpecText.h"
+#include "Debugger/RegisterChangeSpecText.h"
 #include "Core/TextEncoding.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 
@@ -90,8 +91,9 @@ BreakpointColumns::Cells BreakpointColumns::GetCells (const DebuggerViewSnapshot
 
 BreakpointColumns::RowKind BreakpointColumns::GetRowKind (const BreakpointInfo & info)
 {
-    static constexpr RowKind  kDataKinds[] = { RowKind::DataRead, RowKind::DataWrite, RowKind::DataReadOrWrite };
-    static constexpr RowKind  kDiskKinds[] =
+    static constexpr RowKind  kDataKinds[]     = { RowKind::DataRead, RowKind::DataWrite, RowKind::DataReadOrWrite };
+    static constexpr RowKind  kRegisterKinds[] = { RowKind::EnvironmentChange, RowKind::BankChange, RowKind::ZeroPageChange };
+    static constexpr RowKind  kDiskKinds[]     =
     {
         RowKind::DiskSectorRead, RowKind::DiskAddressField, RowKind::DiskHead,      RowKind::DiskWrite,  RowKind::DiskWrite,
         RowKind::DiskWrite,      RowKind::DiskDosSector,    RowKind::DiskBlock,     RowKind::DiskRwts,   RowKind::DiskDriver,
@@ -102,20 +104,21 @@ BreakpointColumns::RowKind BreakpointColumns::GetRowKind (const BreakpointInfo &
 
     switch (info.kind)
     {
-    case BreakpointKind::Opcode:        return RowKind::Opcode;
-    case BreakpointKind::Register:      return RowKind::Register;
-    case BreakpointKind::Memory:        return kDataKinds[(size_t) info.access];
-    case BreakpointKind::Brk:           return RowKind::Brk;
-    case BreakpointKind::Interrupt:     return RowKind::Interrupt;
-    case BreakpointKind::MemoryValue:   return RowKind::DataValue;
-    case BreakpointKind::Disk:          return kDiskKinds[(size_t) info.disk.value_or (DiskBreakSpec {}).event];
-    case BreakpointKind::BasicLine:     return RowKind::BasicLine;
-    case BreakpointKind::BasicVariable: return RowKind::BasicVariable;
-    case BreakpointKind::BasicError:    return RowKind::BasicError;
-    case BreakpointKind::UnwrittenRead: return RowKind::UnwrittenRead;
-    case BreakpointKind::VideoLine:     return RowKind::VideoLine;
-    case BreakpointKind::Beam:          return RowKind::Beam;
-    case BreakpointKind::Address:       return info.symbol.empty() ? RowKind::Execution : RowKind::Function;
+    case BreakpointKind::Opcode:         return RowKind::Opcode;
+    case BreakpointKind::Register:       return RowKind::Register;
+    case BreakpointKind::Memory:         return kDataKinds[(size_t) info.access];
+    case BreakpointKind::Brk:            return RowKind::Brk;
+    case BreakpointKind::Interrupt:      return RowKind::Interrupt;
+    case BreakpointKind::MemoryValue:    return RowKind::DataValue;
+    case BreakpointKind::Disk:           return kDiskKinds[(size_t) info.disk.value_or (DiskBreakSpec {}).event];
+    case BreakpointKind::BasicLine:      return RowKind::BasicLine;
+    case BreakpointKind::BasicVariable:  return RowKind::BasicVariable;
+    case BreakpointKind::BasicError:     return RowKind::BasicError;
+    case BreakpointKind::UnwrittenRead:  return RowKind::UnwrittenRead;
+    case BreakpointKind::VideoLine:      return RowKind::VideoLine;
+    case BreakpointKind::Beam:           return RowKind::Beam;
+    case BreakpointKind::RegisterChange: return kRegisterKinds[(size_t) info.registerChange.value_or (RegisterChangeSpec {}).reg];
+    case BreakpointKind::Address:        return info.symbol.empty() ? RowKind::Execution : RowKind::Function;
     }
 
     return RowKind::Execution;
@@ -140,7 +143,8 @@ std::string BreakpointColumns::GetKindText (RowKind kind)
                                                 "Register", "Opcode", "BRK", "Interrupt",
                                                 "Disk", "Disk", "Disk", "Disk", "Disk", "Disk",
                                                 "Disk", "Disk", "Disk", "Disk", "Disk", "Disk",
-                                                "BASIC", "BASIC", "BASIC", "Memory", "Video", "Video" };
+                                                "BASIC", "BASIC", "BASIC", "Memory", "Video", "Video",
+                                                "Register", "Register", "Register" };
 
 
 
@@ -169,7 +173,8 @@ std::string BreakpointColumns::GetTriggerText (RowKind kind)
                                                 "Condition", "Execute", "Execute", "IRQ or NMI",
                                                 "Read sector", "Read address", "Move head", "Write disk", "Access sector", "Access block",
                                                 "Call RWTS", "Call driver", "Switch motor", "Select drive", "Insert disk", "Eject disk",
-                                                "Line", "Variable change", "Error", "Uninitialized", "Scanline", "Beam position" };
+                                                "Line", "Variable change", "Error", "Uninitialized", "Scanline", "Beam position",
+                                                "Environment", "Bank", "Zero page" };
 
 
 
@@ -565,23 +570,46 @@ std::string BreakpointColumns::GetName (const DebuggerViewSnapshot::BreakpointLi
 
     switch (info.kind)
     {
-    case BreakpointKind::Address:       return sourceLine.empty() ? named : sourceLine;
-    case BreakpointKind::Opcode:        return std::format ("Opcode ${:02X}", info.opcode);
-    case BreakpointKind::Register:      return info.condition;
-    case BreakpointKind::Brk:           return "BRK";
-    case BreakpointKind::Interrupt:     return "Interrupt";
-    case BreakpointKind::MemoryValue:   return std::format ("{} = ${:02X}", named, info.value.value_or (0));
-    case BreakpointKind::Memory:        return named;
-    case BreakpointKind::Disk:          return GetDiskName (info);
-    case BreakpointKind::BasicLine:     return std::format ("Line {}{}", info.address, bp.isAbsent ? " (not in the program)" : "");
-    case BreakpointKind::BasicVariable: return info.basicName;
-    case BreakpointKind::BasicError:    return "BASIC errors";
-    case BreakpointKind::UnwrittenRead: return info.isTracking ? "Reading uninitialized memory" : "Reading uninitialized memory, from the next power cycle";
-    case BreakpointKind::VideoLine:     return (info.last > info.address) ? std::format ("Scanlines ${:X}-${:X}", info.address, info.last) : std::format ("Scanline ${:X}", info.address);
-    case BreakpointKind::Beam:          return std::format ("Scanline ${:X}, cycle ${:X}", info.address, info.last);
+    case BreakpointKind::Address:        return sourceLine.empty() ? named : sourceLine;
+    case BreakpointKind::Opcode:         return std::format ("Opcode ${:02X}", info.opcode);
+    case BreakpointKind::Register:       return info.condition;
+    case BreakpointKind::Brk:            return "BRK";
+    case BreakpointKind::Interrupt:      return "Interrupt";
+    case BreakpointKind::MemoryValue:    return std::format ("{} = ${:02X}", named, info.value.value_or (0));
+    case BreakpointKind::Memory:         return named;
+    case BreakpointKind::Disk:           return GetDiskName (info);
+    case BreakpointKind::BasicLine:      return std::format ("Line {}{}", info.address, bp.isAbsent ? " (not in the program)" : "");
+    case BreakpointKind::BasicVariable:  return info.basicName;
+    case BreakpointKind::BasicError:     return "BASIC errors";
+    case BreakpointKind::UnwrittenRead:  return info.isTracking ? "Reading uninitialized memory" : "Reading uninitialized memory, from the next power cycle";
+    case BreakpointKind::VideoLine:      return (info.last > info.address) ? std::format ("Scanlines ${:X}-${:X}", info.address, info.last) : std::format ("Scanline ${:X}", info.address);
+    case BreakpointKind::Beam:           return std::format ("Scanline ${:X}, cycle ${:X}", info.address, info.last);
+    case BreakpointKind::RegisterChange: return GetChangeName (info);
     }
 
     return named;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointColumns::GetChangeName
+//
+//  The description, in sentence case: "Bank change to $02".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string BreakpointColumns::GetChangeName (const BreakpointInfo & info)
+{
+    std::string  text = RegisterChangeSpecText::GetDescription (info.registerChange.value_or (RegisterChangeSpec {}));
+
+
+
+    text[0] = (char) std::toupper ((unsigned char) text[0]);
+    return text;
 }
 
 

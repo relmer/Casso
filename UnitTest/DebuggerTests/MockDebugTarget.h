@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Debugger/IDebugTarget.h"
+#include "Debugger/IRegisterChangeSink.h"
 #include "Debugger/IRunObserver.h"
 
 
@@ -51,6 +52,7 @@ public:
     std::optional<Byte>                mappedBank;         // the bank the switched region resolves to, where a test sets one
 
     IRunObserver           * observer         = nullptr;
+    IRegisterChangeSink    * registerSink     = nullptr;   // the register change listener the session attached
     DebugHook              * stopConditions   = nullptr;
     bool                     hookInstalled    = false;
     const bool             * watchedOpcodes   = nullptr;
@@ -142,6 +144,8 @@ public:
     }
 
     void GetMachineRegisters (std::vector<DebugMachineRegister> & out) const override { out = machineRegisters; }
+
+    void SetRegisterChangeSink (IRegisterChangeSink * sink) override { registerSink = sink; }
 
     bool TryPeek (const DebugAddress & address, Byte & value) const override
     {

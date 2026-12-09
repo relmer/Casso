@@ -2,6 +2,7 @@
 
 #include "Debugger/DebugAddress.h"
 #include "Debugger/DebugExpressionEvaluator.h"
+#include "Debugger/RegisterChangeSpec.h"
 #include "Debugger/Reply.h"
 
 class IDebugExpressionContext;
@@ -50,6 +51,9 @@ struct Breakpoint
     // its line number in first.
     std::string                   basicName;
 
+    // Kind RegisterChange: the register and what about its change stops.
+    std::optional<RegisterChangeSpec>  registerChange;
+
     // The space first and last are in; the current view matches every bank.
     DebugAddress                  space;
 
@@ -97,6 +101,8 @@ public:
     int   AddBasicLine     (Word line);
     int   AddBasicVariable (const std::string & name);
     int   AddBasicError    ();
+
+    int   AddRegisterChange (const RegisterChangeSpec & spec, const Expression & condition = {});
 
     //  Adds a copy of an entry under a new id, its hit count started afresh,
     //  for an undo that brings back a deleted breakpoint as it was.
@@ -171,6 +177,12 @@ public:
     //  stops, the CPU having just taken an interrupt. Counts hits as
     //  TryMatchBeforeInstruction does.
     bool  TryMatchInterrupt (const IDebugExpressionContext & context, int & hitId);
+
+    //  True when an enabled RegisterChange entry for reg that matches the change
+    //  from previous to value, its IF expression true, stops. Counts hits as
+    //  TryMatchBeforeInstruction does.
+    bool  TryMatchRegisterChange (ChangedRegister reg, Byte previous, Byte value, const IDebugExpressionContext & context, int & hitId);
+    bool  HasRegisterChange      () const;
 
     //  True when an enabled Disk entry that isMatch accepts, its IF
     //  expression, if any, being true, stops. Every such entry counts the
