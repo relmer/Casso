@@ -46,7 +46,7 @@
 
 ## Phase 7: User Story 5 - Drive sounds while fast (P3)
 
-- [ ] T021 [US5] Listen to a fast boot with drive sounds on; if seeks buzz, limit step clicks to one per 10 ms wall-clock in `Disk2AudioSource` and `Floppy35AudioSource` while the override is on
+- [x] T021 [US5] Listen to a fast boot with drive sounds on; if seeks buzz, limit step clicks to one per 10 ms wall-clock in `Disk2AudioSource` and `Floppy35AudioSource` while the override is on
 
 ## Phase 8: Polish
 
