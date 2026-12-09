@@ -387,9 +387,17 @@ Settled from the request sent by the disk inspector work (spec 040) on the owner
 
 - Q: A state saved before 15bc0bbc7 changed the stock cards doesn't load, because the file has only a hash of the cards it was saved with. What should a state file have? -> A: The cards themselves: each slot's card and its settings, and the machine's ports. A state without them is deleted rather than loaded ("delete any existing state that doesn't have that info. It's an unreleased feature so no big deal"). FR-420, FR-226 amended.
 - Q: Why not load the parts that match and start the rest as if just powered on? -> A: The owner asked whether that was safe: "It's essentially dropping a card into a powered-on, running machine." It isn't, for a card removed or changed: code in memory accesses its slot. Probing the saved $Cn00 pages can't help either, since they are card ROM and registers, not RAM.
-- Q: When a state file saved with different cards is opened, do the saved cards replace the machine's cards in settings? -> A: Yes. The machine is rebuilt with the saved cards before the state loads, as opening a state from another machine kind already switches machines, and the cards are saved to that machine's settings. FR-421.
-- Q: After an update changes a stock machine's cards, the automatic state has the old ones. Which is used at launch? -> A: The user chooses, from the differences between the two: "We need to show the user the difference between their current cards and the new default cards. Relying on reset isn't ok." The same goes for a machine whose cards in settings differ from new stock cards. FR-422.
+- Q: When a state file saved with different cards is opened, do the saved cards replace the machine's cards in settings? -> A: Yes (replaced 2026-12-08, see below). The machine is rebuilt with the saved cards before the state loads, as opening a state from another machine kind already switches machines, and the cards are saved to that machine's settings. FR-421.
+- Q: After an update changes a stock machine's cards, the automatic state has the old ones. Which is used at launch? -> A: (Replaced 2026-12-08, see below.) The user chooses, from the differences between the two: "We need to show the user the difference between their current cards and the new default cards. Relying on reset isn't ok." The same goes for a machine whose cards in settings differ from new stock cards. FR-422.
 - Q: What happens to a user's cards when an update changes the stock cards? -> A: They are merged: "we should probably try to merge the new config's cards with the user's config. If there are no conflicts, no problem. Otherwise they need to choose." A slot or port changed only on one side takes that change; one changed differently on both sides is the user's choice. FR-423.
+
+### Session 2026-12-08 (owner decisions: the saved state wins)
+
+- Q: The cards in a saved state differ from the machine's cards in settings. Which are used? -> A: The saved state's: "Saved state wins--load the saved state and set up the machine to match it." No dialog appears first, and settings don't change: they apply when the machine next starts fresh. Replaces the 2026-12-06 answers to FR-421 and FR-422.
+- Q: How does the user discard a saved state and start fresh with the cards in settings? -> A: Turning the machine off, after a warning: "Maybe we map 'power off' to discarding state. We'd need a warning dialog for that." Quitting Casso is not turning the machine off, and saves the state. FR-424.
+- Q: How does the user restart the machine without discarding its cards? -> A: A Reboot button on the toolbar, "because it's awkward to hit ctrl-open apple-reset with the key mapping for reset." It reboots at the emulator level on every model, keeping the running cards, rather than sending Ctrl+Open Apple+Reset, which the II and II+ don't have. FR-425.
+- Q: A card edit already rebuilds and power-cycles the machine. Does it apply at once or at the next power-on? -> A: At once, after the same warning as turning the machine off, since it discards the state. FR-426.
+- Q: How do settings appear while the machine runs on saved cards that differ from them? -> A: The Machine page shows the cards in settings, with a notice that the machine runs on the cards it was saved with until it next starts fresh, and each slot or port that differs shows the running card. FR-427.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -4149,20 +4157,15 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   slot's card, whether it is turned on, its switches and the drives and
   devices on its ports, and the machine's ports. Loading MUST compare them
   with the running machine's cards before any part of the machine changes.
-- **FR-421**: Opening a state file whose cards differ from the machine's MUST
-  rebuild the machine with the saved cards, save them as that machine's cards
-  in settings, and then load the state. A notice MUST list each slot or port
-  that changed. A state whose cards can't be built (a card or ROM this Casso
+- **FR-421**: Opening a state file or resuming the automatic state whose cards
+  differ from the machine's MUST rebuild the machine with the saved cards and
+  then load the state, with no dialog first. The machine's cards in settings
+  MUST NOT change. A state whose cards can't be built (a card or ROM this Casso
   doesn't have) MUST fail with a message that includes the card's name, and the machine
-  MUST NOT change.
-- **FR-422**: When the automatic state's cards differ from the machine's cards
-  in settings, after any merge of FR-423, a dialog MUST appear before the
-  launch or switch that resumes it, listing the differences slot by slot and
-  port by port, saved cards beside current ones, with two choices: resume with
-  the saved cards, which is then the same as FR-421, or start with the current
-  cards, which starts the machine cold and deletes the automatic state.
-  Closing the dialog MUST start with the current cards. When FR-423 also has
-  conflicts to resolve, its choices and these MUST be in one dialog.
+  MUST NOT change. If the saved cards can't be built, the machine MUST start
+  fresh with the cards in settings and an infobar MUST give the reason.
+- **FR-422**: (Replaced 2026-12-08 by FR-421 and FR-424: no dialog offers a choice of
+  cards to resume with.)
 - **FR-423**: When an update changes a stock machine's cards, the new stock
   cards MUST be merged with the user's cards for that machine, slot by slot
   and port by port, against the stock cards the user's changes were made
@@ -4172,6 +4175,24 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   card beside the new stock card, and the user picks one for each. Closing the
   dialog MUST be the same as picking the user's card for each. The merged cards MUST be saved to settings,
   and a merge with no conflicts MUST NOT show a dialog.
+- **FR-424**: Turning the machine off MUST first show a warning that anything
+  in its memory will be lost, with Turn off and Cancel. Turning it off MUST
+  delete its automatic state, and turning it on again MUST start fresh with
+  the cards in settings. The warning MUST NOT have a choice to stop showing
+  it. Quitting Casso MUST NOT turn the machine off, and saves its state.
+- **FR-425**: The toolbar MUST have a Reboot button that power-cycles the
+  machine at the emulator level on every model: memory is cleared, the
+  running cards are kept, and the machine boots as at power-on. It MUST NOT
+  apply the cards in settings and MUST NOT show a warning.
+- **FR-426**: A card edit in settings while the machine is on MUST show the
+  FR-424 warning first; Turn off applies the edit at once, rebuilding and
+  power-cycling the machine, and Cancel doesn't apply the edit.
+- **FR-427**: While the machine runs on saved cards that differ from those in
+  settings, the Machine page MUST show the cards in settings, a notice that
+  the machine runs on the cards it was saved with until it next starts fresh,
+  and the running card beside each slot or port that differs. The notice and
+  the running cards MUST disappear once the machine runs on the cards in
+  settings.
 
 ### Key Entities
 
