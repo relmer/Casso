@@ -165,7 +165,7 @@ $repoRoot = Split-Path $PSScriptRoot -Parent
 #  the caller treats that as "cannot judge" rather than as "stale".
 #
 function Get-NewestSourceTimestamp {
-    param([string]$RepoRoot, [string[]]$Projects)
+    param([string]$RepoRoot, [string[]]$Projects, [string[]]$Files = @(), [string[]]$HeaderOnly = @())
 
     $projects   = $Projects
     $extensions = @('.cpp', '.c', '.h', '.hpp', '.inl', '.vcxproj')
@@ -180,10 +180,17 @@ function Get-NewestSourceTimestamp {
         Pop-Location
     }
 
+    #  A folder in HeaderOnly counts for its headers alone, plus the files
+    #  listed in Files: the scenario tests include UnitTest's headers and
+    #  compile a few of its .cpp files, not the rest of the unit tests.
     $relevant = $tracked | Where-Object {
         $path = $_
-        ($projects   | Where-Object { $path.StartsWith($_, 'OrdinalIgnoreCase') }) -and
-        ($extensions | Where-Object { $path.EndsWith($_,   'OrdinalIgnoreCase') })
+        $isListed = $Files -contains $path
+        $isHeader = ($HeaderOnly | Where-Object { $path.StartsWith($_, 'OrdinalIgnoreCase') }) -and
+                    ($path.EndsWith('.h', 'OrdinalIgnoreCase') -or $path.EndsWith('.hpp', 'OrdinalIgnoreCase') -or $path.EndsWith('.inl', 'OrdinalIgnoreCase'))
+        $isInProject = ($projects   | Where-Object { $path.StartsWith($_, 'OrdinalIgnoreCase') }) -and
+                       ($extensions | Where-Object { $path.EndsWith($_,   'OrdinalIgnoreCase') })
+        $isListed -or $isHeader -or $isInProject
     }
 
     if (-not $relevant) { return $null }
@@ -235,9 +242,16 @@ if (-not $vstestPath) {
 $assemblyName    = 'UnitTest.dll'
 $sourceProjects  = @('CassoCore/', 'CassoEmuCore/', 'Dxui/', 'Casso/', 'UnitTest/')
 
+$sharedFiles     = @()
+$headerOnly      = @()
+
 if ($Scenario) {
     $assemblyName   = 'ScenarioTests.dll'
-    $sourceProjects = @('CassoCore/', 'CassoEmuCore/', 'UnitTest/', 'ScenarioTests/')
+    $sourceProjects = @('CassoCore/', 'CassoEmuCore/', 'ScenarioTests/')
+    $headerOnly     = @('UnitTest/')
+    $vcxproj        = Join-Path $repoRoot 'ScenarioTests/ScenarioTests.vcxproj'
+    $sharedFiles    = [regex]::Matches((Get-Content -LiteralPath $vcxproj -Raw), 'Include="\.\.\\(UnitTest\\[^"]+)"') |
+                      ForEach-Object { $_.Groups[1].Value -replace '\\', '/' }
 }
 
 $testAssembly = Join-Path -Path $repoRoot -ChildPath "$Platform\$Configuration$flavor\$assemblyName"
@@ -257,7 +271,7 @@ if ($Sanitize -and -not (Test-Path -LiteralPath $asanRuntime)) {
 # not in the count, with nothing to say so. Refuse rather than mislead.
 if (-not $AllowStale) {
     $assemblyStamp = (Get-Item -LiteralPath $testAssembly).LastWriteTime
-    $newestSource  = Get-NewestSourceTimestamp -RepoRoot $repoRoot -Projects $sourceProjects
+    $newestSource  = Get-NewestSourceTimestamp -RepoRoot $repoRoot -Projects $sourceProjects -Files $sharedFiles -HeaderOnly $headerOnly
 
     if ($null -ne $newestSource -and $newestSource -gt $assemblyStamp) {
         Write-Host ''
