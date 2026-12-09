@@ -62,7 +62,8 @@ public:
     BusinessBasicProgram (PeekView view, PeekBank bank) : m_view (std::move (view)), m_bank (std::move (bank)) {}
 
     //  Whether release 1.23's statement loop and ERROR are in the view.
-    static bool         IsPresent    (const PeekView & view);
+    static bool         IsPresent       (const PeekView & view);
+    static bool         IsPresentInBank (const PeekBank & bank);
 
     //  The word for a token: a statement word, or with isEscape the word
     //  after $FF; null for an unused token.

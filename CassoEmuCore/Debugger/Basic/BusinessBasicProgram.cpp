@@ -97,6 +97,45 @@ bool BusinessBasicProgram::IsPresent (const PeekView & view)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BusinessBasicProgram::IsPresentInBank
+//
+//  SOS loads the interpreter into the highest switched bank, which is out
+//  of the view while SOS runs with another bank switched in, as at the
+//  prompt.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BusinessBasicProgram::IsPresentInBank (const PeekBank & bank)
+{
+    static constexpr Byte  kMaxBank = 14;
+    Byte                   value    = 0;
+
+
+
+    for (int highest = kMaxBank; highest >= 0; highest--)
+    {
+        if (bank ((Byte) highest, 0, value))
+        {
+            return IsPresent ([&bank, highest] (Word address)
+            {
+                Byte  peeked = 0;
+
+
+
+                bank ((Byte) highest, (Word) (address - 0x2000), peeked);
+                return peeked;
+            });
+        }
+    }
+
+    return false;
+}
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BusinessBasicProgram::GetKeyword
 //
 ////////////////////////////////////////////////////////////////////////////////
