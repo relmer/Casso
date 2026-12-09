@@ -21,6 +21,13 @@ Entries before versioning was introduced use dates only.
   copy-protected disks that check drive timing. A writable WOZ disk also
   stores the choice in its metadata.
 
+### Changed
+
+#### Casso
+
+- Casso downloads ROMs and disks from a backup site when the first site is
+  down or has the wrong file. The site in use appears in the download dialog.
+
 ### Fixed
 
 #### Casso
