@@ -1,5 +1,7 @@
 #include "Pch.h"
 #include "Core/Prng.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
@@ -36,6 +38,10 @@ namespace Disk2NibbleRecordTests
     static constexpr int     kDrive1       = 0;
     static constexpr int     kReadLoops    = 4000;
     static constexpr size_t  kTrackBits    = 4096;
+
+    static constexpr Byte      kEntryNibble  = 0xD5;
+    static constexpr Word      kEntryAddress = 0xC600;
+    static constexpr uint64_t  kAssembled    = 10;
 
 
 
@@ -338,6 +344,177 @@ namespace Disk2NibbleRecordTests
                 Assert::AreEqual ((Word) index, record.GetEntry (index).address);
                 Assert::AreEqual ((Byte) ((index & 1) ? Disk2NibbleRecord::kDrive2 : 0), record.GetEntry (index).flags);
             }
+        }
+
+        //  The drive number runs from 0 to 3, for the Apple ///'s four drives.
+        TEST_METHOD (DriveFlagsGiveTheDriveBack)
+        {
+            for (int drive = 0; drive < Disk2NibbleRecord::kDriveCount; drive++)
+            {
+                Assert::AreEqual (drive, Disk2NibbleRecord::GetDrive (Disk2NibbleRecord::GetDriveFlags (drive)));
+            }
+
+            Assert::AreEqual ((Byte) 0,                                                             Disk2NibbleRecord::GetDriveFlags (0));
+            Assert::AreEqual ((Byte) Disk2NibbleRecord::kDrive2,                                    Disk2NibbleRecord::GetDriveFlags (1));
+            Assert::AreEqual ((Byte) Disk2NibbleRecord::kDrive3Or4,                                 Disk2NibbleRecord::GetDriveFlags (2));
+            Assert::AreEqual ((Byte) (Disk2NibbleRecord::kDrive2 | Disk2NibbleRecord::kDrive3Or4),  Disk2NibbleRecord::GetDriveFlags (3));
+        }
+
+        TEST_METHOD (AnEntryHasTheDriveItWasAddedFor)
+        {
+            Disk2NibbleRecord  record;
+
+
+
+            for (int drive = 0; drive < Disk2NibbleRecord::kDriveCount; drive++)
+            {
+                record.Add (drive, kEntryNibble, 0, kEntryAddress);
+            }
+
+            for (int drive = 0; drive < Disk2NibbleRecord::kDriveCount; drive++)
+            {
+                Assert::AreEqual (drive, Disk2NibbleRecord::GetDrive (record.GetEntry ((uint64_t) drive).flags));
+            }
+        }
+
+        TEST_METHOD (ADiskChangeFlagsOnlyThatDrivesNextEntry)
+        {
+            Disk2NibbleRecord  record;
+
+
+
+            record.NoteDiskChange (3);
+            record.Add (2, kEntryNibble, 0, kEntryAddress);
+            record.Add (3, kEntryNibble, 0, kEntryAddress);
+            record.Add (3, kEntryNibble, 0, kEntryAddress);
+
+            Assert::AreEqual ((Byte) 0,                           (Byte) (record.GetEntry (0).flags & Disk2NibbleRecord::kNewDisk), L"drive 3 is not the drive that changed");
+            Assert::AreEqual ((Byte) Disk2NibbleRecord::kNewDisk, (Byte) (record.GetEntry (1).flags & Disk2NibbleRecord::kNewDisk), L"drive 4's first entry after the change");
+            Assert::AreEqual ((Byte) 0,                           (Byte) (record.GetEntry (2).flags & Disk2NibbleRecord::kNewDisk), L"and no other");
+        }
+
+        TEST_METHOD (TheSavedStateHasEveryDrive)
+        {
+            Disk2NibbleRecord  record;
+            Disk2NibbleRecord  loaded;
+            StateWriter        writer;
+            HRESULT            hr     = S_OK;
+
+
+
+            record.NoteDiskChange (2);
+
+            for (int drive = 0; drive < Disk2NibbleRecord::kDriveCount; drive++)
+            {
+                record.AddRead (drive, (Byte) (kEntryNibble + drive), 0, kEntryAddress, kAssembled);
+            }
+
+            hr = record.SaveState (writer);
+            Assert::IsTrue (SUCCEEDED (hr));
+
+            StateReader  reader (writer.GetBytes());
+
+            hr = loaded.LoadState (reader);
+            Assert::IsTrue (SUCCEEDED (hr));
+            Assert::AreEqual ((uint64_t) Disk2NibbleRecord::kDriveCount, loaded.GetCount());
+
+            for (int drive = 0; drive < Disk2NibbleRecord::kDriveCount; drive++)
+            {
+                Assert::AreEqual (drive,                         Disk2NibbleRecord::GetDrive (loaded.GetEntry ((uint64_t) drive).flags));
+                Assert::AreEqual ((Byte) (kEntryNibble + drive), loaded.GetEntry ((uint64_t) drive).nibble);
+            }
+
+            //  Drive 4's count of assembled nibbles is in the state: the next one follows it.
+            loaded.AddRead (3, kEntryNibble, 0, kEntryAddress, kAssembled + 1);
+            Assert::AreEqual ((Byte) 0, (Byte) (loaded.GetEntry (Disk2NibbleRecord::kDriveCount).flags & Disk2NibbleRecord::kAfterGap));
+        }
+
+        //  Until a third or fourth drive is used, the section is the two-drive
+        //  one, so a machine with two drives saves the same bytes.
+        TEST_METHOD (TwoDrivesSaveTheTwoDriveSection)
+        {
+            Disk2NibbleRecord  twoDrives;
+            Disk2NibbleRecord  fourDrives;
+            StateWriter        two;
+            StateWriter        four;
+            HRESULT            hr = S_OK;
+
+
+
+            twoDrives.AddRead  (1, kEntryNibble, 0, kEntryAddress, kAssembled);
+            fourDrives.AddRead (3, kEntryNibble, 0, kEntryAddress, kAssembled);
+
+            hr = twoDrives.SaveState (two);
+            Assert::IsTrue (SUCCEEDED (hr));
+
+            hr = fourDrives.SaveState (four);
+            Assert::IsTrue (SUCCEEDED (hr));
+
+            Assert::AreEqual (two.GetBytes().size() + (Disk2NibbleRecord::kDriveCount - Disk2NibbleRecord::kTwoDriveCount) * sizeof (uint64_t),
+                              four.GetBytes().size(), L"the other two drives' counts");
+        }
+
+        //  A section saved with the Disk II logic's two drives has two counts
+        //  of assembled nibbles.
+        TEST_METHOD (ASectionSavedWithTwoDrivesLoads)
+        {
+            constexpr Byte      kDrive2Changed   = 0x02;
+            constexpr uint64_t  kDrive2Assembled = 6;
+            Disk2NibbleRecord   loaded;
+            StateWriter         writer;
+            HRESULT             hr               = S_OK;
+
+
+
+            writer.BeginSection (Disk2NibbleRecord::kStateTag, Disk2NibbleRecord::kTwoDriveVersion);
+            writer.WriteUInt64 (1);
+            writer.WriteByte   (kDrive2Changed);
+            writer.WriteUInt64 (kAssembled);
+            writer.WriteUInt64 (kDrive2Assembled);
+            writer.WriteByte   (kEntryNibble);
+            writer.WriteByte   (Disk2NibbleRecord::kDrive2);
+            writer.WriteWord   (kEntryAddress);
+
+            hr = writer.EndSection();
+            Assert::IsTrue (SUCCEEDED (hr));
+
+            StateReader  reader (writer.GetBytes());
+
+            hr = loaded.LoadState (reader);
+            Assert::IsTrue (SUCCEEDED (hr), L"the older section loads");
+            Assert::AreEqual (1, Disk2NibbleRecord::GetDrive (loaded.GetEntry (0).flags));
+
+            loaded.AddRead (1, kEntryNibble, 0, kEntryAddress, kDrive2Assembled + 1);
+
+            Assert::AreEqual ((Byte) Disk2NibbleRecord::kNewDisk, (Byte) (loaded.GetEntry (1).flags & Disk2NibbleRecord::kNewDisk), L"drive 2's disk change is in the state");
+            Assert::AreEqual ((Byte) 0,                           (Byte) (loaded.GetEntry (1).flags & Disk2NibbleRecord::kAfterGap),  L"and so is its count of assembled nibbles");
+        }
+
+        TEST_METHOD (ADiskChangeForAFifthDriveIsRefused)
+        {
+            constexpr Byte     kFifthDrive = 0x10;
+            Disk2NibbleRecord  loaded;
+            StateWriter        writer;
+            HRESULT            hr          = S_OK;
+
+
+
+            writer.BeginSection (Disk2NibbleRecord::kStateTag, Disk2NibbleRecord::kStateVersion);
+            writer.WriteUInt64 (0);
+            writer.WriteByte   (kFifthDrive);
+
+            for (int drive = 0; drive < Disk2NibbleRecord::kDriveCount; drive++)
+            {
+                writer.WriteUInt64 (0);
+            }
+
+            hr = writer.EndSection();
+            Assert::IsTrue (SUCCEEDED (hr));
+
+            StateReader  reader (writer.GetBytes());
+
+            hr = loaded.LoadState (reader);
+            Assert::IsTrue (FAILED (hr));
         }
     };
 }

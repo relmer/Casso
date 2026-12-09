@@ -235,6 +235,7 @@ void Apple3DiskController::SetDisk (int drive, DiskImage * disk)
     if (drive == s_kInternal)
     {
         m_diskII->GetDrive (s_kInternal).SetExternalDisk (disk);
+        m_diskII->GetRecorder().NoteDiskChange (drive);
     }
     else if (index >= 0 && index < kMaxExternal)
     {
@@ -244,6 +245,8 @@ void Apple3DiskController::SetDisk (int drive, DiskImage * disk)
         {
             m_diskII->GetDrive (s_kExternalLine).SetExternalDisk (disk);
         }
+
+        m_diskII->GetRecorder().NoteDiskChange (drive);
     }
 }
 
@@ -283,6 +286,10 @@ void Apple3DiskController::ConnectExternal (int index)
 
     drive.SetExternalDisk (index < m_externalCount ? after.disk : nullptr);
     drive.SetQuarterTrack (after.quarterTrack);
+
+    // The recent nibbles of the drive now connected follow a disk change, so a
+    // field is not decoded across the swap.
+    m_diskII->GetRecorder().NoteDiskChange (1 + index);
 
     if (after.engineState.empty())
     {

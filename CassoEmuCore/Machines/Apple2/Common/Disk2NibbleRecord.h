@@ -26,6 +26,10 @@ class StateWriter;
 //  The first entry for a drive after its disk changed has kNewDisk set, so
 //  no field is decoded across a mount, an eject or a swap.
 //
+//  A drive is 0 to 3: the Disk II logic's two drives, and the Apple ///'s
+//  built-in drive and its three external drives. The low bit of the drive
+//  number is kDrive2 and the high bit is kDrive3Or4.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class Disk2NibbleRecord
@@ -33,12 +37,15 @@ class Disk2NibbleRecord
 public:
     static constexpr size_t  kCapacity = 512;
 
-    static constexpr Byte  kDrive2   = 0x01;      // the entry is drive 2's
-    static constexpr Byte  kWritten  = 0x02;      // a latch load, not a read
-    static constexpr Byte  kSpinUp   = 0x04;      // read during the motor's spin-up
-    static constexpr Byte  kDropped  = 0x08;      // a load write protection dropped
-    static constexpr Byte  kNewDisk  = 0x10;      // the first entry since the drive's disk changed
-    static constexpr Byte  kAfterGap = 0x20;      // the drive assembled a nibble the CPU did not take before this one
+    static constexpr Byte  kDrive2    = 0x01;      // the drive number's low bit: the entry is drive 2's or drive 4's
+    static constexpr Byte  kWritten   = 0x02;      // a latch load, not a read
+    static constexpr Byte  kSpinUp    = 0x04;      // read during the motor's spin-up
+    static constexpr Byte  kDropped   = 0x08;      // a load write protection dropped
+    static constexpr Byte  kNewDisk   = 0x10;      // the first entry since the drive's disk changed
+    static constexpr Byte  kAfterGap  = 0x20;      // the drive assembled a nibble the CPU did not take before this one
+    static constexpr Byte  kDrive3Or4 = 0x40;      // the drive number's high bit: the entry is drive 3's or drive 4's
+
+    static constexpr int   kDriveCount = 4;
 
     struct Entry
     {
@@ -56,7 +63,7 @@ public:
 
 
         entry.nibble     = nibble;
-        entry.flags      = static_cast<Byte> (flags | ((drive != 0) ? kDrive2 : 0) | (((m_pendingNewDisk & driveBit) != 0) ? kNewDisk : 0));
+        entry.flags      = static_cast<Byte> (flags | GetDriveFlags (drive) | (((m_pendingNewDisk & driveBit) != 0) ? kNewDisk : 0));
         entry.address    = address;
         m_pendingNewDisk = static_cast<Byte> (m_pendingNewDisk & ~driveBit);
         m_count++;
@@ -75,6 +82,10 @@ public:
         Add (drive, nibble, static_cast<Byte> (flags | gap), address);
     }
 
+    //  The drive an entry's flags indicate, 0 to 3, and the flags for a drive.
+    static int   GetDrive      (Byte flags)  { return ((flags & kDrive2) != 0 ? 1 : 0) + ((flags & kDrive3Or4) != 0 ? 2 : 0); }
+    static Byte  GetDriveFlags (int drive)   { return static_cast<Byte> (((drive & 1) != 0 ? kDrive2 : 0) | ((drive & 2) != 0 ? kDrive3Or4 : 0)); }
+
     void  NoteDiskChange (int drive)         { m_pendingNewDisk = static_cast<Byte> (m_pendingNewDisk | (1 << drive)); }
     void  Clear          ();
 
@@ -87,16 +98,18 @@ public:
     HRESULT   SaveState (StateWriter & writer) const;
     HRESULT   LoadState (StateReader & reader);
 
-    static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('D', '2', 'N', 'R');
-    static constexpr uint16_t  kStateVersion = 1;
+    static constexpr uint32_t  kStateTag         = IMachineState::MakeTag ('D', '2', 'N', 'R');
+    static constexpr uint16_t  kStateVersion     = 2;
+    static constexpr uint16_t  kTwoDriveVersion  = 1;
+    static constexpr int       kTwoDriveCount    = 2;
 
 private:
     static constexpr uint64_t  kIndexMask = kCapacity - 1;
 
     static_assert ((kCapacity & kIndexMask) == 0, "the capacity is a power of two");
 
-    std::array<Entry, kCapacity>  m_entries        = {};
-    uint64_t                      m_count          = 0;
-    Byte                          m_pendingNewDisk = 0;      // a bit per drive
-    std::array<uint64_t, 2>       m_lastAssembled  = {};     // each drive's count of assembled nibbles at its last read
+    std::array<Entry, kCapacity>       m_entries        = {};
+    uint64_t                           m_count          = 0;
+    Byte                               m_pendingNewDisk = 0;      // a bit per drive
+    std::array<uint64_t, kDriveCount>  m_lastAssembled  = {};     // each drive's count of assembled nibbles at its last read
 };

@@ -35,11 +35,15 @@ enum class DiskEvent
     Ejected,
 };
 
+//  The values from Drive1 on are the drive numbers 1 to 4; drives 3 and 4 are
+//  the Apple ///'s external drives.
 enum class DiskDriveFilter
 {
     Either,
     Drive1,
     Drive2,
+    Drive3,
+    Drive4,
 };
 
 enum class DiskHeadFilter
@@ -95,6 +99,13 @@ enum class DiskMotorEvent
 struct DiskBreakSpec
 {
     static constexpr int  kMaxQuarterTrack = 139;
+    static constexpr int  kMaxDriveNumber  = 4;
+
+    //  The drive number a filter specifies, 1 to 4, or 0 for either drive.
+    static int  GetDriveNumber (DiskDriveFilter filter) { return (int) filter; }
+
+    //  The filter for a drive number; 0, or a number outside 1 to 4, is either drive.
+    static DiskDriveFilter  GetDriveFilter (int number) { return (number >= 1 && number <= kMaxDriveNumber) ? (DiskDriveFilter) number : DiskDriveFilter::Either; }
 
     DiskEvent                       event          = DiskEvent::SectorRead;
     DiskDriveFilter                 drive          = DiskDriveFilter::Either;

@@ -14,7 +14,7 @@ static constexpr const wchar_t *  s_kDiskEventNames[] =
     L"Call RWTS", L"Call ProDOS driver", L"Turn motor on or off", L"Select drive", L"Insert disk image (Casso)", L"Eject disk image (Casso)",
 };
 
-static constexpr const char *  s_kDrivePrefixes[] = { "", "D1 ", "D2 " };
+static constexpr const char *  s_kDrivePrefixes[] = { "", "D1 ", "D2 ", "D3 ", "D4 " };
 
 
 
@@ -860,7 +860,7 @@ BreakpointDialog::Fields BreakpointDialog::GetDiskFields (const BreakpointInfo &
         fields.event = (words[index].event == event) ? (int) index : fields.event;
     }
 
-    fields.drive = (spec.drive == DiskDriveFilter::Drive1) ? 1 : (spec.drive == DiskDriveFilter::Drive2) ? 2 : 0;
+    fields.drive = DiskBreakSpec::GetDriveNumber (spec.drive);
     prefix       = strlen (s_kDrivePrefixes[fields.drive]) + strlen (words[fields.event].word);
 
     fields.arguments = (info.disk.has_value() && text.size() > prefix) ? text.substr (prefix + 1) : std::string();
@@ -1283,7 +1283,7 @@ void BreakpointDialog::OnCreate()
     m_event.SetSelect    ([this] (int) { ShowFieldsForType(); });
     m_event.SetPopupHost (GetPopupHost());
 
-    m_drive.SetItems     ({ L"Either drive", L"Drive 1", L"Drive 2" });
+    m_drive.SetItems     ({ L"Either drive", L"Drive 1", L"Drive 2", L"Drive 3", L"Drive 4" });
     m_drive.SetSelected  (fields.drive);
     m_drive.SetPopupHost (GetPopupHost());
 

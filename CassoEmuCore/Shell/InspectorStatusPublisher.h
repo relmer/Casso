@@ -5,6 +5,7 @@
 #include "Machines/Apple2/Common/DiskAccessLog.h"
 #include "Shell/InspectorRequestQueue.h"
 
+class Apple3DiskController;
 class Disk2Controller;
 
 
@@ -79,21 +80,35 @@ struct DriveHeadState
 //  and swaps it in whole, so the window reads a state that never changes
 //  once published. Nothing is built while no window is shown (FR-070).
 //
+//  The Apple /// has four drives on the Disk II logic's two drive lines: the
+//  built-in drive is line 0, and the external drive the select lines connect
+//  is line 1. GetLine gives the line a drive is on, or -1 for an external
+//  drive that is not connected, whose head position and nibble counts are the
+//  ones it had when it was swapped out. Its visit counts and access log start
+//  again when it is connected, as the line's own do when the disk changes.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class InspectorStatusPublisher
 {
 public:
-    static constexpr int  kDriveCount = 2;
+    static constexpr int  kDriveCount = InspectorRequestQueue::kDriveCount;
 
     //  Any thread.
     void                                   SetActive (bool isActive) { m_isActive = isActive; }
     std::shared_ptr<const DriveHeadState>  Get       (int drive) const;
 
-    //  Emulation thread only.
-    void  Publish (const Disk2Controller * controller, IInspectorDiskSource & source);
+    //  Emulation thread only. `apple3` is the Apple ///'s controller, or null
+    //  on a machine whose drives are the Disk II logic's own two.
+    void  Publish (const Disk2Controller * controller, IInspectorDiskSource & source, const Apple3DiskController * apple3 = nullptr);
 
-    static DriveHeadState  Build (const Disk2Controller * controller, IInspectorDiskSource & source, int drive, const DriveHeadState * previous);
+    static DriveHeadState  Build (const Disk2Controller * controller, IInspectorDiskSource & source, int drive, const DriveHeadState * previous,
+                                  const Apple3DiskController * apple3 = nullptr);
+
+    //  How many drives the machine has, and the Disk II logic's line a drive
+    //  is on, or -1 for none.
+    static int  GetDriveCount (const Apple3DiskController * apple3);
+    static int  GetLine       (const Apple3DiskController * apple3, int drive);
 
 private:
     static bool  IsSameCounts (const DriveHeadState & a, const DriveHeadState & b);

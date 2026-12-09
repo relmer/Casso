@@ -47,9 +47,9 @@ bool AppleWinBreakpointParser::TryParseDiskArguments (const AppleWinArguments & 
 
 
 
-    if (drive == "D1" || drive == "D2")
+    if (drive.size() == 2 && drive[0] == 'D' && drive[1] >= '1' && drive[1] <= '0' + DiskBreakSpec::kMaxDriveNumber)
     {
-        spec.drive = (drive == "D1") ? DiskDriveFilter::Drive1 : DiskDriveFilter::Drive2;
+        spec.drive = DiskBreakSpec::GetDriveFilter (drive[1] - '0');
         at++;
     }
 

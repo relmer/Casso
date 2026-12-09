@@ -4,6 +4,7 @@
 
 #include "Debugger/DiskFieldTracker.h"
 #include "Debugger/IDebugTarget.h"
+#include "Machines/Apple2/Common/Disk2NibbleRecord.h"
 #include "Machines/Apple2/Common/IDisk2EventSink.h"
 
 class BreakpointTable;
@@ -108,6 +109,8 @@ private:
         uint16_t                       writeMask = 0;    // the track's sectors written so far this visit, it included
     };
 
+    static constexpr int  kDrives = Disk2NibbleRecord::kDriveCount;
+
     //  A drive's visit to one track: the physical sectors whose data fields
     //  were read in full there, and those read or passed over.
     struct Visit
@@ -135,7 +138,7 @@ private:
     IDebugTarget                                & m_target;
     std::vector<DiskFieldTracker>                 m_trackers;
     std::vector<Event>                            m_events;
-    std::array<Visit, 2>                          m_visits;
+    std::array<Visit, kDrives>                    m_visits;
     std::optional<DiskReport>                     m_report;
     std::function<void (const std::string &)>     m_notice;
     uint64_t                                      m_recordSeen        = 0;

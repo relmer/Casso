@@ -176,7 +176,8 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
 
     if (session.GetTarget().TryGetDiskState (diskState))
     {
-        snapshot.diskSlot = diskState.slot;
+        snapshot.diskSlot       = diskState.slot;
+        snapshot.diskDriveCount = diskState.driveCount;
     }
 
     //  Before the code views, which mark the line a step just ran.

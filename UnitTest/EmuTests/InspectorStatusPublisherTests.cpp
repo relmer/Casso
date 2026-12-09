@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple3/Apple3DiskController.h"
 #include "Shell/InspectorStatusPublisher.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -178,5 +179,60 @@ public:
         source->image.SetImageWriteProtected (true);
         publisher.Publish (ctrl.get(), *source);
         Assert::AreEqual (first + 2, publisher.Get (0)->countsGeneration, L"the flag");
+    }
+
+    //  The Apple /// has four drives: the built-in drive is on the Disk II
+    //  logic's line 0, and the external drive the select lines connect is on
+    //  line 1. The others are not on a line.
+    TEST_METHOD (TheApple3sDrivesAreOnTheDiskIILogicsLines)
+    {
+        auto  apple3 = std::make_unique<Apple3DiskController>();
+
+
+
+        Assert::AreEqual (4, InspectorStatusPublisher::GetDriveCount (apple3.get()));
+        Assert::AreEqual (2, InspectorStatusPublisher::GetDriveCount (nullptr));
+
+        Assert::AreEqual (0,  InspectorStatusPublisher::GetLine (apple3.get(), 0));
+        Assert::AreEqual (1,  InspectorStatusPublisher::GetLine (apple3.get(), 1), L"the one plugged-in external drive");
+
+        apple3->SetExternalDriveCount (0);
+        Assert::AreEqual (-1, InspectorStatusPublisher::GetLine (apple3.get(), 1), L"no external drive is plugged in");
+
+        apple3->SetExternalDriveCount (3);
+
+        Assert::AreEqual (1,  InspectorStatusPublisher::GetLine (apple3.get(), 1), L".D2 is the connected drive");
+        Assert::AreEqual (-1, InspectorStatusPublisher::GetLine (apple3.get(), 2));
+        Assert::AreEqual (-1, InspectorStatusPublisher::GetLine (apple3.get(), 3));
+        Assert::AreEqual (-1, InspectorStatusPublisher::GetLine (apple3.get(), 4));
+    }
+
+
+
+    TEST_METHOD (AnApple2DriveIsOnTheLineOfItsNumber)
+    {
+        Assert::AreEqual (0,  InspectorStatusPublisher::GetLine (nullptr, 0));
+        Assert::AreEqual (1,  InspectorStatusPublisher::GetLine (nullptr, 1));
+        Assert::AreEqual (-1, InspectorStatusPublisher::GetLine (nullptr, 2));
+        Assert::AreEqual (-1, InspectorStatusPublisher::GetLine (nullptr, -1));
+    }
+
+
+
+    TEST_METHOD (AnApple3PublishesStateForFourDrives)
+    {
+        auto                      source = std::make_unique<FakeSource>();
+        auto                      apple3 = std::make_unique<Apple3DiskController>();
+        InspectorStatusPublisher  publisher;
+
+
+
+        publisher.SetActive (true);
+        publisher.Publish (&apple3->GetDiskII(), *source, apple3.get());
+
+        for (int drive = 0; drive < 4; drive++)
+        {
+            Assert::IsNotNull (publisher.Get (drive).get(), L"a state for each drive");
+        }
     }
 };

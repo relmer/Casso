@@ -346,6 +346,9 @@ struct DebuggerViewSnapshot
     //  has; absent on a machine with none.
     std::optional<int>                    diskSlot;
 
+    //  The drives that controller has: two, or four on the Apple ///.
+    int                                   diskDriveCount = 2;
+
     //  Whether the breakpoints pane has a step to undo or redo (FR-120).
     bool                                  canUndoBreakpoints = false;
     std::wstring                          undoBreakpointsText;        // the step Undo would act on, as "delete breakpoint #3"

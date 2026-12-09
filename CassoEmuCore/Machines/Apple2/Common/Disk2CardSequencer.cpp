@@ -102,7 +102,7 @@ void Disk2CardSequencer::Write (int offset, Byte value, IDiskPortHook * hook)
     if (isEnabled && m_lines.IsQ7() && m_lines.IsQ6())
     {
         GetActive().LoadWriteLatch (value, m_lines.IsMotorOn());
-        m_recorder.NoteWrite (GetActive(), m_lines.GetActiveDrive(), value, m_lines.IsMotorOn());
+        m_recorder.NoteWrite (GetActive(), m_signals.GetReportedDrive (m_lines.GetActiveDrive()), value, m_lines.IsMotorOn());
     }
 }
 
@@ -524,7 +524,7 @@ Byte Disk2CardSequencer::HandleReadDispatch()
     if (isFresh)
     {
         m_recorder.NoteRead (drive,
-                             m_lines.GetActiveDrive(),
+                             m_signals.GetReportedDrive (m_lines.GetActiveDrive()),
                              fresh,
                              (m_motorSpinupRemaining > 0) ? Disk2NibbleRecord::kSpinUp : 0,
                              m_clock.GetNow());

@@ -14,7 +14,8 @@
 //
 //  DiskFieldTracker
 //
-//  Follows the fields in the Disk II's recent nibbles for one set of marks:
+//  Follows the fields in the Disk II logic's recent nibbles, for each of its
+//  drives (four on the Apple ///), for one set of marks:
 //  each address field to its checksum, each data field after one to its
 //  checksum nibble, and each data prologue written after an address field
 //  was read. A disk breakpoint's own marks replace the standard ones, so a
@@ -109,7 +110,7 @@ private:
     static bool  IsBroken (const DriveState & state, int first);
     static bool  IsSpinUp (const DriveState & state, int first);
 
-    Marks                        m_marks;
-    std::array<DriveState, 2>    m_drives  = {};
-    uint64_t                     m_fedTo   = 0;
+    Marks                                                   m_marks;
+    std::array<DriveState, Disk2NibbleRecord::kDriveCount>  m_drives  = {};
+    uint64_t                                                m_fedTo   = 0;
 };
