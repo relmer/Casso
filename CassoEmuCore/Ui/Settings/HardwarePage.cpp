@@ -141,6 +141,7 @@ HardwarePage::HardwarePage(std::wstring title)
         Adopt (m_serialDropdowns[i]);
     }
 
+    m_runningNotice.SetSeverity (DxuiInfoBar::Severity::Warning);
     Adopt (m_runningNotice);
 
     for (DxuiLabel & row : m_runningRows)
@@ -998,34 +999,50 @@ void HardwarePage::SetRunningCardChanges (
 //
 //  HardwarePage::RebuildRunningCards
 //
-//  The notice and rows are visible only while the page has the running
-//  machine.
-//  Past the last row, the rest of the changes aren't listed.
+//  The infobar and rows are visible only while the page has the running
+//  machine. A machine with a Slots tab has its slots' running cards there,
+//  so only its ports have rows here. Past the last row, the rest of the
+//  changes aren't listed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void HardwarePage::RebuildRunningCards()
 {
-    bool    isRunningMachine = m_state != nullptr && m_state->GetMachineName() == m_runningMachineId;
-    size_t  rowsInUse        = isRunningMachine ? std::min (m_runningChanges.size(), kMaxRunningCardRows) : 0;
-    size_t  i                = 0;
+    constexpr const char *          kpszSlotPlace    = "Slot ";
+    bool                            isRunningMachine = m_state != nullptr && m_state->GetMachineName() == m_runningMachineId;
+    bool                            hasSlotsTab      = m_state != nullptr && !m_state->GetMachineInfo().supportsExternalDrive;
+    bool                            isNoticeShown    = isRunningMachine && !m_runningChanges.empty();
+    std::vector<MachineCardChange>  rows;
+    size_t                          rowsInUse        = 0;
+    size_t                          i                = 0;
 
 
+
+    for (const MachineCardChange & change : m_runningChanges)
+    {
+        if (isRunningMachine && !(hasSlotsTab && change.place.starts_with (kpszSlotPlace)))
+        {
+            rows.push_back (change);
+        }
+    }
+
+    rowsInUse = std::min (rows.size(), kMaxRunningCardRows);
 
     m_runningNotice.SetText    (m_runningNoticeText);
-    m_runningNotice.SetVisible (rowsInUse > 0);
+    m_runningNotice.SetVisible (isNoticeShown);
 
     for (i = 0; i < kMaxRunningCardRows; ++i)
     {
-        m_runningRows[i].SetText    ((i < rowsInUse) ? MakeRunningCardLabel (m_runningChanges[i]) : std::wstring());
+        m_runningRows[i].SetText    ((i < rowsInUse) ? MakeRunningCardLabel (rows[i]) : std::wstring());
         m_runningRows[i].SetVisible (i < rowsInUse);
-        m_runningTips[i].SetText    ((i < rowsInUse) ? MakeRunningCardTip (m_runningChanges[i], m_runningMachineName) : std::wstring());
+        m_runningTips[i].SetText    ((i < rowsInUse) ? MakeRunningCardTip (rows[i], m_runningMachineName) : std::wstring());
         m_runningTips[i].SetVisible (i < rowsInUse);
     }
 
-    if (rowsInUse != m_runningRowsInUse)
+    if (rowsInUse != m_runningRowsInUse || isNoticeShown != m_isRunningNoticeShown)
     {
-        m_runningRowsInUse = rowsInUse;
+        m_runningRowsInUse     = rowsInUse;
+        m_isRunningNoticeShown = isNoticeShown;
         SetRect (m_baseRect, m_scaler);
     }
 }
@@ -1038,25 +1055,26 @@ void HardwarePage::RebuildRunningCards()
 //
 //  HardwarePage::LayoutRunningCards
 //
-//  The notice wraps onto two rows, with a row below it for each change and
-//  an info tip just past the end of each row's text. Returns the y below
-//  them, or y when they are hidden.
+//  The infobar is as tall as its wrapped text, with a row below it for each
+//  listed change and an info tip just past the end of each row's text.
+//  Returns the y below them, or y when they are hidden.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int HardwarePage::LayoutRunningCards (int x, int y, int right)
 {
-    constexpr int  kNoticeRows = 2;
-    size_t         i           = 0;
+    int     noticeH = 0;
+    size_t  i       = 0;
 
 
 
-    if (m_runningRowsInUse > 0)
+    if (m_isRunningNoticeShown)
     {
         y += m_sectionGap;
 
-        m_runningNotice.SetRect (MakeRect (x, y, right - x, kNoticeRows * m_rowHeight));
-        y += kNoticeRows * m_rowHeight;
+        noticeH = (int) std::ceil (m_runningNotice.GetPreferredHeightPx ((float) (right - x), m_scaler));
+        m_runningNotice.SetRect (MakeRect (x, y, right - x, noticeH));
+        y += noticeH + m_sectionGap;
     }
 
     for (i = 0; i < m_runningRowsInUse; ++i)

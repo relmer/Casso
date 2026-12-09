@@ -18,6 +18,7 @@
 #include "Ui/Settings/SerialCardPage.h"
 #include "Core/MachineConfig.h"
 #include "Core/TextEncoding.h"
+#include "Core/MachineCards.h"
 #include "AssetBootstrap.h"
 #include "Shell/Components/ShellUpdater.h"
 #include "Config/GlobalUserPrefs.h"
@@ -183,8 +184,11 @@ HRESULT SettingsSheet::OpenModeless (
     EmulatorShell   & emuShell,
     IFileSystem     & fs)
 {
-    HRESULT                   hr = S_OK;
-    DxuiWindow::CreateParams  params;
+    HRESULT                         hr          = S_OK;
+    DxuiWindow::CreateParams        params;
+    std::string                     runningId;
+    std::wstring                    runningName;
+    std::vector<MachineCardChange>  changes;
 
 
 
@@ -317,9 +321,12 @@ HRESULT SettingsSheet::OpenModeless (
     m_diskPage->SetState     (&m_state);
     m_displayPage->SetState  (&m_state);
 
-    m_hardwarePage->SetRunningCardChanges (TextEncoding::WideToNarrow (emuShell.GetCurrentMachineName()),
-                                           TextEncoding::NarrowToWide (emuShell.GetMachine().GetConfig().name),
-                                           emuShell.GetRunningCardChanges());
+    runningId   = TextEncoding::WideToNarrow (emuShell.GetCurrentMachineName());
+    runningName = TextEncoding::NarrowToWide (emuShell.GetMachine().GetConfig().name);
+    changes     = emuShell.GetRunningCardChanges();
+
+    m_hardwarePage->SetRunningCardChanges (runningId, runningName, changes);
+    m_slotsPage->SetRunningCardChanges    (runningId, runningName, changes);
 
     m_networkPage->SetFirewall (&emuShell.GetFirewall(), [&emuShell] () { return emuShell.GetGuestInboundPorts(); });
     m_networkPage->SetListenProblem ([&emuShell] () { return emuShell.GetNetworkCard().GetListenProblem(); });

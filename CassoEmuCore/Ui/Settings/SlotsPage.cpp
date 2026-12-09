@@ -4,6 +4,7 @@
 
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Ui/Settings/HardwarePage.h"
 #include "Ui/Settings/SlotCards.h"
 
 
@@ -151,6 +152,208 @@ std::wstring SlotsPage::MakeSlotLabel (const std::vector<HardwareEntry> & entrie
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SlotsPage::FindRunningChange
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int SlotsPage::FindRunningChange (const std::vector<MachineCardChange> & changes, int slot)
+{
+    std::string  place = std::format ("Slot {}", slot);
+
+
+
+    for (size_t i = 0; i < changes.size(); i++)
+    {
+        if (changes[i].place == place)
+        {
+            return (int) i;
+        }
+    }
+
+    return -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::FindRunningChoice
+//
+//  A description is the card's name, then " (turned off)" for a card that
+//  is, then ": " and the devices on its ports. A card turned off is listed
+//  as an empty slot. A card whose settings differ has " (different
+//  settings)" after all of it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int SlotsPage::FindRunningChoice (const std::vector<SlotCardChoice> & choices, const std::string & running)
+{
+    constexpr std::string_view  kDifferent = " (different settings)";
+    constexpr std::string_view  kTurnedOff = " (turned off)";
+    constexpr std::string_view  kPorts     = ": ";
+    constexpr std::string_view  kEmpty     = "Empty";
+    std::string                 name       = running;
+    size_t                      cut        = 0;
+
+
+
+    if (name.ends_with (kDifferent))
+    {
+        name.resize (name.size() - kDifferent.size());
+    }
+
+    if (name.find (kTurnedOff) != std::string::npos)
+    {
+        name = kEmpty;
+    }
+
+    cut = name.find (kPorts);
+
+    if (cut != std::string::npos)
+    {
+        name.resize (cut);
+    }
+
+    for (size_t i = 0; i < choices.size(); i++)
+    {
+        bool  isMatch = (name == kEmpty) ? choices[i].device.empty() : choices[i].label == Widen (name);
+
+        if (!choices[i].isHeading && isMatch)
+        {
+            return (int) i;
+        }
+    }
+
+    return -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::SetRunningCardChanges
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SlotsPage::SetRunningCardChanges (
+    const std::string                     & machineId,
+    const std::wstring                    & machineDisplayName,
+    const std::vector<MachineCardChange>  & changes)
+{
+    m_runningMachineId   = machineId;
+    m_runningMachineName = machineDisplayName;
+    m_runningChanges     = changes;
+
+    Rebuild();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::GetRunningChange
+//
+//  The slot's change while the page has the running machine, or -1.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int SlotsPage::GetRunningChange (int slot) const
+{
+    bool  isRunningMachine = m_state != nullptr && m_state->GetMachineName() == m_runningMachineId;
+
+
+
+    return isRunningMachine ? FindRunningChange (m_runningChanges, slot) : -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::ApplyRunningCard
+//
+//  A slot whose running card differs from settings lists the running card.
+//  A running card that isn't among the choices is listed last, and can't be
+//  chosen.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SlotsPage::ApplyRunningCard (int slot, std::vector<SlotCardChoice> & choices, int & index) const
+{
+    int             change = GetRunningChange (slot);
+    int             found  = -1;
+    SlotCardChoice  running;
+
+
+
+    if (change < 0)
+    {
+        return;
+    }
+
+    found = FindRunningChoice (choices, m_runningChanges[(size_t) change].saved);
+
+    if (found < 0)
+    {
+        running.label   = Widen (m_runningChanges[(size_t) change].saved);
+        running.allowed = false;
+        running.tip     = HardwarePage::MakeRunningCardTip (m_runningChanges[(size_t) change], m_runningMachineName);
+
+        choices.push_back (std::move (running));
+        found = (int) choices.size() - 1;
+    }
+
+    index = found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::LayoutRunningNotice
+//
+//  The infobar across the top of the page, as tall as its wrapped text. The
+//  list and the panel start below it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SlotsPage::LayoutRunningNotice()
+{
+    int  pad     = m_scaler.ToPx (s_kPagePadDp);
+    int  width   = (int) (m_pageRect.right - m_pageRect.left) - 2 * pad;
+    int  noticeH = 0;
+
+
+
+    m_baseRect = m_pageRect;
+
+    if (!m_runningNotice.IsVisible() || width <= 0)
+    {
+        return;
+    }
+
+    noticeH = (int) std::ceil (m_runningNotice.GetPreferredHeightPx ((float) width, m_scaler));
+
+    m_runningNotice.Layout (MakeRect (m_pageRect.left + pad, m_pageRect.top + pad, width, noticeH), m_scaler);
+    m_baseRect.top += noticeH + m_scaler.ToPx (s_kRowGapDp);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SlotsPage::SlotsPage
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -207,6 +410,18 @@ SlotsPage::SlotsPage (std::wstring title)
         m_adviceTips[i].SetVisible       (false);
         m_adviceTips[i].SetTabStopAnchor (&m_rowDropdowns[i]);
     }
+
+    // Each running card's tip is an ordinary tab stop, and its text appears on focus.
+    for (size_t i = 0; i < kSlotCount; i++)
+    {
+        Adopt (m_runningTips[i]);
+        m_runningTips[i].SetVisible      (false);
+        m_runningTips[i].SetShowsOnFocus (true);
+    }
+
+    Adopt (m_runningNotice);
+    m_runningNotice.SetSeverity (DxuiInfoBar::Severity::Warning);
+    m_runningNotice.SetVisible  (false);
 
     m_detailGroup.Adopt (m_promptLabel);
     m_detailGroup.Adopt (m_firmware);
@@ -298,6 +513,7 @@ void SlotsPage::SetPopupHost (DxuiHwndSource * host)
     {
         m_rowDropdowns[i].SetPopupHost (host);
         m_adviceTips[i].SetPopupHost   (host);
+        m_runningTips[i].SetPopupHost  (host);
     }
 
     m_countDropdown.SetPopupHost (host);
@@ -325,6 +541,7 @@ void SlotsPage::Rebuild()
     RebuildList();
     RebuildDetail();
     MeasureColumns();
+    LayoutRunningNotice();
     Relayout();
 
     if (m_onLayoutChanged)
@@ -345,6 +562,13 @@ void SlotsPage::Rebuild()
 
 void SlotsPage::RebuildList()
 {
+    bool  isNoticeShown = m_state != nullptr && m_state->GetMachineName() == m_runningMachineId && !m_runningChanges.empty();
+
+
+
+    m_runningNotice.SetText    (HardwarePage::MakeRunningCardsNotice (m_runningMachineName));
+    m_runningNotice.SetVisible (isNoticeShown);
+
     // Each slot's card, and the note about it, whether or not the slot is
     // selected. A slot whose card the machine requires lists the other
     // cards unavailable, so the dropdown stays a tab stop.
@@ -359,11 +583,14 @@ void SlotsPage::RebuildList()
         std::vector<bool>            enabled;
         std::vector<bool>            headings;
         int                          index    = 0;
+        int                          change   = GetRunningChange (slot);
+        int                          icons    = 0;
         bool                         isLocked = false;
 
 
 
-        BuildChoices (slot, choices, index, isLocked);
+        BuildChoices     (slot, choices, index, isLocked);
+        ApplyRunningCard (slot, choices, index);
 
         for (size_t c = 0; c < choices.size(); c++)
         {
@@ -389,7 +616,11 @@ void SlotsPage::RebuildList()
         tip.SetText     (advice.text);
         tip.SetVisible  (!advice.text.empty());
 
-        dropdown.SetTrailingReserveDip (advice.text.empty() ? 0 : s_kAdviceIconDp + s_kAdviceGapDp);
+        m_runningTips[i].SetText    ((change >= 0) ? HardwarePage::MakeRunningCardTip (m_runningChanges[(size_t) change], m_runningMachineName) : std::wstring());
+        m_runningTips[i].SetVisible (change >= 0);
+
+        icons = (advice.text.empty() ? 0 : 1) + ((change >= 0) ? 1 : 0);
+        dropdown.SetTrailingReserveDip (icons * (s_kAdviceIconDp + s_kAdviceGapDp));
     }
 }
 
@@ -513,7 +744,8 @@ void SlotsPage::RebuildDetail()
 
     selected      = (entry >= 0) ? &m_state->GetHardware()[(size_t) entry] : nullptr;
     card          = (selected != nullptr) ? BlockDeviceCatalog::FindCard (selected->type) : nullptr;
-    BuildChoices (m_selectedSlot, m_cardChoices, cardIndex, isLocked);
+    BuildChoices     (m_selectedSlot, m_cardChoices, cardIndex, isLocked);
+    ApplyRunningCard (m_selectedSlot, m_cardChoices, cardIndex);
 
     m_promptLabel.SetText ((selected != nullptr && isLocked && m_prompt.empty()) ? Widen (selected->lockReason) : m_prompt);
 
@@ -622,10 +854,12 @@ void SlotsPage::RebuildDetail()
 
 void SlotsPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 {
+    m_pageRect = rect;
     m_baseRect = rect;
     m_scaler   = scaler;
 
     MeasureColumns();
+    LayoutRunningNotice();
     Relayout();
 }
 
@@ -696,6 +930,7 @@ void SlotsPage::Relayout()
         m_rowLabels[i].SetRect    (label);
         m_rowDropdowns[i].SetRect (MakeRect (boxLeft, boxTop, boxRight - boxLeft, rowH));
         m_adviceTips[i].Layout    (MakeRect (tipLeft, boxTop, side, rowH), s);
+        m_runningTips[i].Layout   (MakeRect (tipLeft, boxTop, side, rowH), s);
     }
 
     listBottom = GetRowRect ((int) kSlotCount - 1).bottom;
@@ -829,8 +1064,8 @@ void SlotsPage::Relayout()
     m_detailGroup.SetBounds (m_panelRect);
     m_detailGroup.SetPlace  (MakeRect (x, GetSlotDropdown (m_selectedSlot).GetBounds().top, colRight - x, rowH));
 
-    DxuiPanel::SetBounds (rect);
-    SetContentHeightPx (panelBottom + pad - rect.top);
+    DxuiPanel::SetBounds (m_pageRect);
+    SetContentHeightPx (panelBottom + pad - m_pageRect.top);
 
     //  The sheet's minimum width is the list and the widest card's options,
     //  so the sheet opens wide enough for every slot and card.
@@ -910,6 +1145,12 @@ void SlotsPage::PlaceAdviceTips (IDxuiTextRenderer & text)
         if (m_adviceTips[i].IsVisible())
         {
             m_adviceTips[i].Layout (MakeRect (left, box.top, m_scaler.ToPx (s_kAdviceIconDp), box.bottom - box.top), m_scaler);
+            left += m_scaler.ToPx (s_kAdviceIconDp) + m_scaler.ToPx (s_kAdviceGapDp);
+        }
+
+        if (m_runningTips[i].IsVisible())
+        {
+            m_runningTips[i].Layout (MakeRect (left, box.top, m_scaler.ToPx (s_kAdviceIconDp), box.bottom - box.top), m_scaler);
         }
     }
 }
@@ -1433,8 +1674,10 @@ void SlotsPage::ChooseCard (int choice)
         return;
     }
 
+    // A slot with a running card lists that card again.
     if (m_cardChoices[(size_t) choice].device == current)
     {
+        Rebuild();
         return;
     }
 

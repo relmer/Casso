@@ -377,25 +377,45 @@ public:
                           HardwarePage::MakeRunningCardTip (emptySettings, L"Apple //c"));
     }
 
-    TEST_METHOD (RunningCards_ShowANoticeAndARowForEachChange)
+    //  A machine with a Slots tab lists its slots' running cards there, so
+    //  the page has the infobar and a row for each port only.
+    TEST_METHOD (RunningCards_ShowAnInfobarAndARowForEachPort)
+    {
+        SettingsPanelState  st;
+        HardwarePage        page;
+        MachineCardChange   port { "Port serial1", "Empty", "ImageWriter II" };
+
+
+
+        LoadMachine (st, "Apple2e", false);
+        page.SetState (&st);
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", { { "Slot 4", "Empty", "Mockingboard A (sound)" }, port });
+
+        Assert::IsTrue   (page.IsRunningCardsNoticeShown());
+        Assert::IsTrue   (page.GetRunningCardsNotice().IsVisible());
+        Assert::IsTrue   (page.GetRunningCardsNotice().GetSeverity() == DxuiInfoBar::Severity::Warning);
+        Assert::AreEqual (std::wstring (L"Port serial1: Empty"), page.GetRunningCardRow (0).GetText());
+        Assert::IsTrue   (page.GetRunningCardRow (0).IsVisible());
+        Assert::IsTrue   (page.GetRunningCardTip (0).IsVisible(), L"an info icon follows the row");
+        Assert::AreEqual (HardwarePage::MakeRunningCardTip (port, L"Apple //e"), page.GetRunningCardTip (0).GetText());
+        Assert::IsFalse  (page.GetRunningCardRow (1).IsVisible());
+        Assert::IsFalse  (page.GetRunningCardTip (1).IsVisible());
+    }
+
+    //  With only slots changed, the page has the infobar and no rows.
+    TEST_METHOD (RunningCards_SlotsListedOnTheSlotsTab)
     {
         SettingsPanelState  st;
         HardwarePage        page;
 
 
 
-        LoadMachine (st, "Apple2e");
+        LoadMachine (st, "Apple2e", false);
         page.SetState (&st);
         page.SetRunningCardChanges ("Apple2e", L"Apple //e", { { "Slot 4", "Empty", "Mockingboard A (sound)" } });
 
-        Assert::IsTrue   (page.IsRunningCardsNoticeShown());
-        Assert::IsTrue   (page.GetRunningCardsNotice().IsVisible());
-        Assert::AreEqual (std::wstring (L"Slot 4: Empty"), page.GetRunningCardRow (0).GetText());
-        Assert::IsTrue   (page.GetRunningCardRow (0).IsVisible());
-        Assert::IsTrue   (page.GetRunningCardTip (0).IsVisible(), L"an info icon follows the row");
-        Assert::AreEqual (HardwarePage::MakeRunningCardTip ({ "Slot 4", "Empty", "Mockingboard A (sound)" }, L"Apple //e"), page.GetRunningCardTip (0).GetText());
-        Assert::IsFalse  (page.GetRunningCardRow (1).IsVisible());
-        Assert::IsFalse  (page.GetRunningCardTip (1).IsVisible());
+        Assert::IsTrue  (page.GetRunningCardsNotice().IsVisible());
+        Assert::IsFalse (page.GetRunningCardRow (0).IsVisible());
     }
 
     TEST_METHOD (RunningCards_AreHiddenOnTheCardsInSettings)
@@ -432,7 +452,8 @@ public:
 
 private:
 
-    static void LoadMachine (SettingsPanelState & st, const std::string & machineId)
+    //  A banked system ROM loads as a //c, which has no Slots tab.
+    static void LoadMachine (SettingsPanelState & st, const std::string & machineId, bool isBanked = true)
     {
         JsonValue       v;
         JsonParseError  e;
@@ -442,9 +463,9 @@ private:
             "cpu": "65C02",
             "timing": {{ "clockSpeed": 1023000 }},
             "ram": [ {{ "address": "0x0000", "size": "0xC000" }} ],
-            "systemRom": {{ "address": "0xC000", "file": "x.rom", "romBankSize": "0x4000" }},
+            "systemRom": {{ "address": "0xC000", "file": "x.rom"{} }},
             "internalDevices": [ {{ "type": "keyboard" }} ]
-        }})JSON", machineId);
+        }})JSON", machineId, isBanked ? R"(, "romBankSize": "0x4000")" : "");
 
 
 

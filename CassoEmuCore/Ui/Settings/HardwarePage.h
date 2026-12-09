@@ -79,15 +79,15 @@ public:
 
     // The running machine's cards where they differ from the ones in
     // settings, for a machine running on the cards from its saved history: a
-    // notice, and a row with the running card and an info tip for each slot
-    // or port, visible while the page has that machine. With no changes they
-    // are hidden.
+    // warning infobar, and a row with the running card and an info tip for
+    // each port, and for each slot on a machine without a Slots tab. They are
+    // visible while the page has that machine, and hidden with no changes.
     void  SetRunningCardChanges (const std::string                     & machineId,
                                  const std::wstring                    & machineDisplayName,
                                  const std::vector<MachineCardChange>  & changes);
 
-    bool                 IsRunningCardsNoticeShown () const { return m_runningRowsInUse > 0; }
-    const DxuiLabel    & GetRunningCardsNotice     () const { return m_runningNotice; }
+    bool                 IsRunningCardsNoticeShown () const { return m_isRunningNoticeShown; }
+    const DxuiInfoBar  & GetRunningCardsNotice     () const { return m_runningNotice; }
     const DxuiLabel    & GetRunningCardRow         (size_t i) const { return m_runningRows[i]; }
     const DxuiInfoTip  & GetRunningCardTip         (size_t i) const { return m_runningTips[i]; }
 
@@ -206,9 +206,10 @@ private:
     std::wstring                                             m_runningNoticeText;
     std::wstring                                             m_runningMachineName;
     std::vector<MachineCardChange>                           m_runningChanges;
-    DxuiLabel                                                m_runningNotice;
+    DxuiInfoBar                                              m_runningNotice;
     std::array<DxuiLabel, kMaxRunningCardRows>               m_runningRows;
     std::array<DxuiInfoTip, kMaxRunningCardRows>             m_runningTips;
-    size_t                                                   m_runningRowsInUse = 0;
+    size_t                                                   m_runningRowsInUse     = 0;
+    bool                                                     m_isRunningNoticeShown = false;
 
 };

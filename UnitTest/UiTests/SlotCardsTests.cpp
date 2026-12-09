@@ -2,7 +2,10 @@
 
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
+#include "Core/MachineCards.h"
+#include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Ui/Settings/HardwarePage.h"
 #include "Ui/Settings/SlotsPage.h"
 #include "Ui/Settings/SettingsJson.h"
 #include "Ui/Settings/SettingsPanelState.h"
@@ -621,5 +624,98 @@ public:
 
         Assert::IsFalse (st.IsSlotFilled (7), L"slot 7 stays empty");
         Assert::IsTrue  (page.GetPromptText().find (L"slot 3") != std::wstring::npos, page.GetPromptText().c_str());
+    }
+
+
+    //  Only a slot with a change has a running card that differs.
+    TEST_METHOD (RunningCards_FindTheSlotsThatDiffer)
+    {
+        std::vector<MachineCardChange>  changes = { { "Slot 4", "Empty", "Mockingboard A (sound)" },
+                                                    { "Port serial1", "Empty", "ImageWriter II" },
+                                                    { "Slot 7", "Uthernet II", "Empty" } };
+
+
+
+        Assert::AreEqual (0,  SlotsPage::FindRunningChange (changes, 4));
+        Assert::AreEqual (2,  SlotsPage::FindRunningChange (changes, 7));
+        Assert::AreEqual (-1, SlotsPage::FindRunningChange (changes, 1));
+        Assert::AreEqual (-1, SlotsPage::FindRunningChange ({}, 4));
+    }
+
+
+    //  A running card's description matches its choice, with the drives on
+    //  its ports and a settings difference ignored. A card turned off is an
+    //  empty slot.
+    TEST_METHOD (RunningCards_FindTheRunningChoice)
+    {
+        std::vector<SlotCardChoice>  choices = SlotCards::GetChoices ("Apple2e", {});
+        int                          profile = -1;
+        std::string                  name;
+
+
+
+        for (size_t i = 0; i < choices.size(); i++)
+        {
+            profile = (choices[i].device == kpszProFileCardDevice) ? (int) i : profile;
+        }
+
+        Assert::IsTrue (profile >= 0);
+        name = TextEncoding::WideToUtf8 (choices[(size_t) profile].label);
+
+        Assert::AreEqual (0,       SlotsPage::FindRunningChoice (choices, "Empty"));
+        Assert::AreEqual (0,       SlotsPage::FindRunningChoice (choices, name + " (turned off)"));
+        Assert::AreEqual (profile, SlotsPage::FindRunningChoice (choices, name));
+        Assert::AreEqual (profile, SlotsPage::FindRunningChoice (choices, name + ": ProFile"));
+        Assert::AreEqual (profile, SlotsPage::FindRunningChoice (choices, name + " (different settings)"));
+        Assert::AreEqual (-1,      SlotsPage::FindRunningChoice (choices, "No such card"));
+    }
+
+
+    //  A slot whose running card differs lists the running card, with an
+    //  info tip that contains the card in settings, and the page has the
+    //  infobar. Slot 4 in settings has its card.
+    TEST_METHOD (Page_ListsTheRunningCardWithATip)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        JsonValue           machine = Parse (kMachineJson);
+        MachineCardChange   change { "Slot 4", "Empty", "Mockingboard C (sound)" };
+        DxuiComboBox      * slot4   = nullptr;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState (&st);
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", { change });
+        slot4 = &page.GetSlotDropdown (4);
+
+        Assert::AreEqual (std::wstring (L"Empty"), slot4->GetItems()[(size_t) slot4->GetSelectedIndex()]);
+        Assert::IsTrue   (page.GetRunningTip (4).IsVisible());
+        Assert::IsTrue   (page.GetRunningTip (4).IsFocusable(), L"the tip is a tab stop");
+        Assert::AreEqual (HardwarePage::MakeRunningCardTip (change, L"Apple //e"), page.GetRunningTip (4).GetText());
+        Assert::IsFalse  (page.GetRunningTip (6).IsVisible());
+        Assert::IsTrue   (page.GetRunningCardsNotice().IsVisible());
+        Assert::AreEqual (HardwarePage::MakeRunningCardsNotice (L"Apple //e"), page.GetRunningCardsNotice().GetText());
+        Assert::IsTrue   (st.IsSlotFilled (4), L"slot 4 is filled in settings");
+    }
+
+
+    //  The running cards are another machine's, so the page lists the
+    //  settings.
+    TEST_METHOD (Page_RunningCardsHiddenForAnotherMachine)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        JsonValue           machine = Parse (kMachineJson);
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState (&st);
+        page.SetRunningCardChanges ("Apple2Plus", L"Apple ][+", { { "Slot 4", "Empty", "Mockingboard C (sound)" } });
+
+        Assert::IsFalse (page.GetRunningTip (4).IsVisible());
+        Assert::IsFalse (page.GetRunningCardsNotice().IsVisible());
+        Assert::IsTrue  (page.GetSlotDropdown (4).GetItems()[(size_t) page.GetSlotDropdown (4).GetSelectedIndex()].starts_with (L"Mockingboard"));
     }
 };

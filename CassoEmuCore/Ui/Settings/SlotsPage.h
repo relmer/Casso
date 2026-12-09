@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "SettingsPanelState.h"
+#include "Core/MachineCards.h"
 #include "Ui/Settings/SerialCardPage.h"
 #include "Ui/Settings/NetworkPage.h"
 
@@ -115,6 +116,26 @@ public:
     // Empty". Exposed for unit tests.
     static std::wstring  MakeSlotLabel (const std::vector<HardwareEntry> & entries, int slot);
 
+    // The running machine's cards where they differ from the ones in
+    // settings, for a machine running on the cards from its saved history.
+    // While the page has that machine, a warning infobar is above the list,
+    // each such slot lists its running card, and an info tip beside it
+    // contains the card in settings. An edit changes the settings.
+    void  SetRunningCardChanges (const std::string                     & machineId,
+                                 const std::wstring                    & machineDisplayName,
+                                 const std::vector<MachineCardChange>  & changes);
+
+    const DxuiInfoBar  & GetRunningCardsNotice () const { return m_runningNotice; }
+    const DxuiInfoTip  & GetRunningTip         (int slot) const { return m_runningTips[(size_t) (slot - kFirstSlot)]; }
+
+    // The change for a slot, or -1 when its running card matches settings.
+    // Exposed for unit tests.
+    static int  FindRunningChange (const std::vector<MachineCardChange> & changes, int slot);
+
+    // The choice for a running card's description, "Empty" included, or -1
+    // when none of the choices is that card. Exposed for unit tests.
+    static int  FindRunningChoice (const std::vector<SlotCardChoice> & choices, const std::string & running);
+
 private:
     static RECT          MakeRect               (int l, int t, int w, int h);
     static std::wstring  Widen                  (const std::string & narrow);
@@ -133,6 +154,9 @@ private:
     RECT                 GetRowRect             (int row) const;
     RECT                 GetRowLabelRect        (int row) const;
     void                 BuildChoices           (int slot, std::vector<SlotCardChoice> & outChoices, int & outIndex, bool & outLocked) const;
+    void                 ApplyRunningCard       (int slot, std::vector<SlotCardChoice> & choices, int & index) const;
+    int                  GetRunningChange       (int slot) const;
+    void                 LayoutRunningNotice    ();
     void                 PlaceAdviceTips        (IDxuiTextRenderer & text);
     void                 MeasureColumns         ();
     int                  MeasureTextPx          (const std::wstring & str) const;
@@ -155,6 +179,8 @@ private:
     std::array<DxuiLabel,    kSlotCount>  m_rowLabels;      // "Slot n:"
     std::array<DxuiComboBox, kSlotCount>  m_rowDropdowns;   // each slot's card
     std::array<DxuiInfoTip,  kSlotCount>  m_adviceTips;     // each slot's note icon, just past its card's name
+    std::array<DxuiInfoTip,  kSlotCount>  m_runningTips;    // each slot's card in settings, past its note icon
+    DxuiInfoBar                           m_runningNotice;
     DxuiLabel                             m_promptLabel;
     std::function<void()>                 m_onLayoutChanged;
     std::function<void (IDxuiControl *)>  m_onFocusRequest;
@@ -178,4 +204,9 @@ private:
     int                             m_countBase      = 0;
     size_t                          m_portRows       = 0;
     bool                            m_isCounted      = false;
+
+    RECT                            m_pageRect       = {};
+    std::string                     m_runningMachineId;
+    std::wstring                    m_runningMachineName;
+    std::vector<MachineCardChange>  m_runningChanges;
 };
