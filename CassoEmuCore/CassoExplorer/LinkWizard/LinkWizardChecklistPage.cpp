@@ -22,17 +22,17 @@ static constexpr const wchar_t *  s_kModels[] =
 static constexpr LinkWizardChecklistPage::ItemText  s_kItems[] =
 {
     { LinkWizardItem::SuperSerialCard, L"Super Serial Card",                                                                            true  },
-    { LinkWizardItem::BuiltInSerial,   L"The Apple's built-in serial port",                                                             true  },
+    { LinkWizardItem::BuiltInSerial,   L"Your Apple's built-in serial port",                                                            true  },
     { LinkWizardItem::NullModemCable,  L"A null-modem serial cable",                                                                    true  },
     { LinkWizardItem::WifiModem,       L"A Wi-Fi modem",                                                                                true  },
     { LinkWizardItem::AudioCable,      L"An audio cable to the cassette port",                                                          true  },
     { LinkWizardItem::Uthernet2,       L"Uthernet II",                                                                                  true  },
     { LinkWizardItem::Uthernet,        L"Uthernet or LANceGS",                                                                          true  },
-    { LinkWizardItem::AdtProDisk,      L"An ADTPro disk that boots on this Apple",                                                      false },
+    { LinkWizardItem::AdtProDisk,      L"An ADTPro disk that boots on your Apple",                                                      false },
     { LinkWizardItem::Blank525,        L"Blank 5.25\" floppies",                                                                        false },
     { LinkWizardItem::Blank35,         L"Blank 3.5\" disks",                                                                            false },
     { LinkWizardItem::FloppyEmulator,  L"A floppy emulator or storage card that reads image files, such as Floppy Emu, CFFA3000, or BOOTI", false },
-    { LinkWizardItem::DiskWriter,      L"A drive on the PC that writes Apple disks, such as Applesauce or Greaseweazle",                false },
+    { LinkWizardItem::DiskWriter,      L"A drive on your PC that writes Apple disks, such as Applesauce or Greaseweazle",               false },
     { LinkWizardItem::SosDisk,         L"Your Apple /// SOS disk image",                                                                false },
 };
 

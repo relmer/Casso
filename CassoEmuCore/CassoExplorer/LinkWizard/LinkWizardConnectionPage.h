@@ -41,7 +41,7 @@ public:
     static constexpr const wchar_t *  kpszDial      = L"{}:{}";
     static constexpr const wchar_t *  kpszNoAddress = L"Your PC isn't on a network. Connect it to the network your Wi-Fi modem uses.";
     static constexpr const wchar_t *  kpszNone      = L"You haven't checked a connection. Go back and check how your Apple connects to your PC.";
-    static constexpr const wchar_t *  kpszNeedsAddr = L"Type your Uthernet or LANceGS's address.";
+    static constexpr const wchar_t *  kpszNeedsAddr = L"Type the address of your Uthernet or LANceGS.";
 
     static constexpr int  kLabelWidthDip = 120;
     static constexpr int  kFieldWidthDip = 260;
