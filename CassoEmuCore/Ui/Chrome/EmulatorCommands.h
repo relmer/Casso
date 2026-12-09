@@ -6,6 +6,7 @@
 #include "Controllers/ControllerProfileStore.h"
 #include "Core/TextEncoding.h"
 #include "InputMonoGlyphs.h"
+#include "Ui/UiCommandTypes.h"
 
 
 
@@ -157,6 +158,10 @@ public:
     // reports its percent to.
     void  SetZoomQuery          (std::function<int()> fn)              { m_zoomPercent  = std::move (fn); }
     void  SetZoomPickedFn       (std::function<void (int percent)> fn) { m_onZoomPicked = std::move (fn); }
+
+    // Speed cell: why a load runs at Maximum over the checked speed, if one
+    // does. The cell then reads Max with a floppy or cassette icon.
+    void  SetTurboQuery         (std::function<TurboReason()> fn)      { m_turboReason  = std::move (fn); }
     // Every status cell's label in one string; it changes when a cell's
     // width can have changed.
     std::wstring  GetStatusFaceKey() const;
@@ -228,6 +233,7 @@ private:
     void                          RebuildActionTips    ();
     void                          BindStatusFaces      ();
     std::wstring                  GetSpeedLabel        () const;
+    const wchar_t               * GetSpeedGlyph        () const;
     std::wstring                  GetThemeLabel        () const;
 
     std::vector<DxuiToolbar::Entry>  MakeEntries          (std::span<const ToolbarRow> rows) const;
@@ -260,6 +266,7 @@ private:
     std::function<void (size_t index)>         m_onMachinePicked;
     std::function<int()>                       m_zoomPercent;
     std::function<void (int percent)>          m_onZoomPicked;
+    std::function<TurboReason()>               m_turboReason;
 
     // The picker as last set, and the player rows built from it, each a
     // submenu of its player's entries and profiles.

@@ -75,6 +75,35 @@ public:
         Assert::IsFalse (src.IsSeekMode());
     }
 
+    TEST_METHOD (StepWithin10msOfAClick_leavesTheClickPlaying)
+    {
+        // At Maximum speed, steps 30 ms apart in cycles arrive a few
+        // samples apart. The second one doesn't restart the click.
+        Disk2AudioSource  src;
+        vector<float>     step (1000);
+        float             first[10] = {};
+        float             next      = 0.0f;
+
+
+
+        for (size_t i = 0; i < step.size(); i++)
+        {
+            step[i] = static_cast<float> (i + 1) * 0.001f;
+        }
+
+        src.SetSampleBufferForTest (L"HeadStep", std::move (step));
+
+        src.Tick       (100000);
+        src.OnHeadStep (1);
+        src.GeneratePCM (first, 10);
+
+        src.Tick       (100000 + 30690);
+        src.OnHeadStep (2);
+        src.GeneratePCM (&next, 1);
+
+        Assert::IsTrue (next > first[9], L"the click continues from sample 10");
+    }
+
     TEST_METHOD (SeekModeIdleTimeout_after50ms_clearsSeekMode)
     {
         Disk2AudioSource  src;

@@ -80,6 +80,7 @@ public:
     {
         FakeDiskFileIo          io;
         std::vector<Byte>       image (Gcr35Track::kBlocksTwoSides * Gcr35Track::kDataBytes, 0);
+        MountDiagnosis          diagnosis;
         std::wstring            error;
         TestMachine::BlockCard  card { 5, kpszLironCardDevice, std::vector<PortConfig> (1) };
 
@@ -92,11 +93,11 @@ public:
 
         TestMachine  machine ("Apple2e", TestMachine::Slots::AsShipped, { card }, io);
 
-        AssertSucceeded (machine.InsertFloppy35 (5, 0, "d.po", error));
+        AssertSucceeded (machine.InsertFloppy (FloppyMedium::ThreePointFiveInch, 5, 0, "d.po", diagnosis, error));
         Assert::IsTrue (machine.FindFloppy35 (5, 0)->HasDisk());
 
         AssertSucceeded (machine.EjectFloppy35 (5, 0));
         Assert::IsNull (machine.FindFloppy35 (4, 0));
-        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_FOUND), machine.InsertFloppy35 (4, 0, "d.po", error));
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_FOUND), machine.InsertFloppy (FloppyMedium::ThreePointFiveInch, 4, 0, "d.po", diagnosis, error));
     }
 };

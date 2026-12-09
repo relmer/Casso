@@ -161,6 +161,8 @@ Byte Disk2Controller::Read (Word address)
         {
             value = HandleReadDispatch();
         }
+
+        NoteDataAccess (offset, enabled);
     }
 
     if (m_portHook != nullptr && m_portHook->OnIwmAccess (offset, false, 0, port))
@@ -211,6 +213,8 @@ void Disk2Controller::Write (Word address, Byte value)
             m_engine[m_activeDrive].WriteLatch (value);
             OnLatchLoad();
         }
+
+        NoteDataAccess (offset, enabled);
     }
 
     if (m_portHook != nullptr)
@@ -282,6 +286,7 @@ Byte Disk2Controller::AccessIwm (int offset, bool isWrite, Byte value)
     }
 
     SyncIwmMotor();
+    NoteDataAccess (offset, enabled && m_iwm.IsMotorSwitchOn());
 
     if (enabled && isWrite && m_q6 && m_q7 && m_iwm.IsMotorSwitchOn())
     {
@@ -570,6 +575,34 @@ bool Disk2Controller::PollFloppyEnable()
     }
 
     return enabled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoteDataAccess
+//
+//  Sets the data activity flag for an access that moves data: the Q6 and Q7
+//  switches, read or written, with a floppy enabled and its motor on. A
+//  motor left on with no such access, and the spindown after the last one,
+//  don't set it. Neither does a drive set to load at real speed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2Controller::NoteDataAccess (int offset, bool isEnabled)
+{
+    constexpr int  kFirstDataSwitch = 0xC;
+    bool           isData           = offset >= kFirstDataSwitch;
+
+
+
+    if (isEnabled && isData && m_motorOn && !m_isRealSpeed[(size_t) m_activeDrive])
+    {
+        m_hasDataActivity = true;
+    }
 }
 
 

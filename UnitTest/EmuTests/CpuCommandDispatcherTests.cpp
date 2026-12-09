@@ -444,6 +444,11 @@ private:
             return S_OK;
         }
 
+        void  SetDiskRealSpeed (FloppyMedium medium, int slot, int drive, bool isRealSpeed) override
+        {
+            calls.push_back (std::format ("SetDiskRealSpeed {} {} {} {}", (int) medium, slot, drive, isRealSpeed));
+        }
+
         void     ResolvePendingChange (int slot, int drive, int action, const std::string & savePath) override
         {
             calls.push_back (std::format ("ResolvePendingChange {} {} {} {}", slot, drive, action, savePath));

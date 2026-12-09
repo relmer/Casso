@@ -98,7 +98,7 @@ foreach ($run in $runs) {
     $result = 'TIMED OUT'
 
     if ($run.Job.State -eq 'Completed') {
-        $result = ($text -match '(?m)^\s+Passed\s') ? 'Passed' : ($text -match 'STALE') ? 'STALE' : 'Failed'
+        $result = ($text -match '(?m)^\s+Passed\s|^Total: (\d+) of \1 tests run, \1 passed') ? 'Passed' : ($text -match 'STALE') ? 'STALE' : 'Failed'
     }
 
     if ($result -ne 'Passed') {

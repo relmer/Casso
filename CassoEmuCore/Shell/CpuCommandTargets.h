@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "Shell/FloppyMedium.h"
+
 
 class NetworkCardSettings;
 
@@ -93,6 +95,8 @@ public:
     virtual void     EjectDisk                (int drive)                            = 0;
     virtual void     SetDriveUserWriteProtect (int drive, bool wp)                   = 0;
     virtual HRESULT  ToggleImageWriteProtect  (int drive)                            = 0;
+    virtual void     SetDiskRealSpeed         (FloppyMedium medium, int slot, int drive,
+                                               bool isRealSpeed)                     = 0;
     virtual void     ResolvePendingChange     (int slot, int drive, int action,
                                                const std::string & savePath)        = 0;
 
