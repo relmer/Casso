@@ -11,6 +11,9 @@
 #include "CassoLink/InMemoryCassoLinkFolder.h"
 #include "CassoLink/LinkProgram.h"
 #include "CassoLink/Session/CassoLinkBlockDevices.h"
+#include "CassoLink/Session/ISiderReportOutput.h"
+#include "CassoLink/Session/SiderReport.h"
+#include "CassoLink/Session/SiderReportLink.h"
 #include "CassoLink/SteppedByteStream.h"
 #include "Core/MachineConfig.h"
 #include "Core/PathResolver.h"
@@ -907,5 +910,177 @@ public:
         rig.session.reset();
 
         Assert::IsTrue (rig.rig.GetImage() == changed, L"the machine's image is the image pushed");
+    }
+
+
+
+    //  A blank drive has no Sider table, so its whole drive has no blocks
+    //  and no ProDOS drive is listed.
+    TEST_METHOD (ABlankDrive_HasNoBlocks)
+    {
+        std::vector<Byte>  blank ((size_t) BlockDeviceMedia::kSider20MbBlocks * kBlock, 0);
+        Rig                rig (blank);
+
+
+
+        Assert::AreEqual ((uint32_t) 0, rig.GetWholeDrive().blocks, L"the blank drive's blocks");
+        Assert::AreEqual ((size_t) 1, rig.devices.size(), L"no ProDOS drive is listed for a blank drive");
+    }
+
+
+
+    //  The report's files, in memory.
+    class ReportFiles : public ISiderReportOutput
+    {
+    public:
+        HRESULT  WriteFile (const std::string & name, std::span<const Byte> bytes) override
+        {
+            files[name].assign (bytes.begin(), bytes.end());
+
+            return S_OK;
+        }
+
+        std::map<std::string, std::vector<Byte>>  files;
+    };
+
+
+
+    static size_t  CountOf (const std::string & text, const std::string & part)
+    {
+        size_t  count = 0;
+
+
+
+        for (size_t at = text.find (part); at != std::string::npos; at = text.find (part, at + part.size()))
+        {
+            count++;
+        }
+
+        return count;
+    }
+
+
+
+    //  The Sider report on the emulated card: the ROM is the known one, every
+    //  partition and alternate track is read, each saved sector is the
+    //  image's, and the drive is the same afterward.
+    TEST_METHOD (TheReport_ReadsTheCardAndEveryPartition)
+    {
+        std::vector<Byte>              drive   = ReadFixture ("default.raw");
+        ReportFiles                    output;
+        SiderReportInfo                info;
+        std::vector<SiderReportEntry>  entries;
+        std::string                    text;
+        size_t                         sectors = 0;
+        bool                           same    = true;
+
+
+
+        if (drive.empty())
+        {
+            return;
+        }
+
+        Rig              rig (drive);
+        SiderReportLink  reportLink (*rig.host);
+        SiderReport      report (reportLink, output, info, [&rig] () { return (double) rig.machine->GetCpu()->GetCycleCount() / (double) rig.machine->GetConfig().clockSpeed; });
+
+        AssertSucceeded (report.Run());
+
+        text = report.GetText();
+        Logger::WriteMessage ((text + "\n").c_str());
+
+        Assert::IsTrue   (report.HasWholeDrive(), L"the report has the whole-drive unit");
+        Assert::AreEqual (BlockDeviceMedia::kSider20MbBlocks, report.GetWholeDrive().blocks, L"the unit's blocks");
+        Assert::IsTrue   (text.find ("This is the known Multi-OS ROM.") != std::string::npos, L"the ROM is the known ROM");
+        Assert::IsTrue   (text.find ("the command completed") != std::string::npos, L"test drive ready completes");
+        Assert::IsTrue   (text.find ("Cylinders: 612") != std::string::npos, L"the table's cylinders");
+        Assert::AreEqual ((size_t) 0, CountOf (text, "couldn't"), L"no step fails");
+        Assert::AreEqual ((size_t) 0, CountOf (text, "error $"), L"no read fails");
+        Assert::AreEqual ((size_t) 33, CountOf (text, ": found"), L"each of the default drive's partitions is found");
+        Assert::AreEqual ((size_t) 24, CountOf (text, ": read"), L"each alternate track is read");
+
+        AssertSucceeded (SiderReport::ReadEntries (output.files[SiderReport::kBinaryFile], entries));
+
+        for (const SiderReportEntry & entry : entries)
+        {
+            if (entry.tag == SiderReport::kTagSector)
+            {
+                sectors++;
+                same = same && entry.bytes.size() == 256 && (size_t) entry.number * 256 + 256 <= drive.size()
+                            && std::equal (entry.bytes.begin(), entry.bytes.end(), drive.begin() + (ptrdiff_t) ((size_t) entry.number * 256));
+            }
+        }
+
+        Assert::IsTrue (sectors > 0 && same, L"each saved sector is the image's");
+        Assert::IsTrue (rig.GetImage() == drive, L"the drive is the same after the report");
+    }
+
+
+
+    //  DOS 3.3's volume 1 pulled through the session is that partition's
+    //  bytes, and the machine boots a pushed drive to the Sider main menu.
+    TEST_METHOD (OnDemand_APartitionIsPulled_AndAPushedDriveBoots)
+    {
+        static constexpr const char *  kVolume     = "C:\\Images\\Volume1.do";
+        static constexpr const char *  kImage      = "C:\\Images\\Variant.raw";
+        static constexpr DWORD         kWholeMs    = 60 * 60 * 1000;
+        static constexpr uint64_t      kMenuCycles = 40'000'000ULL;
+        static constexpr uint64_t      kSlice      = 200'000ULL;
+
+        std::vector<Byte>       drive   = ReadFixture ("default.raw");
+        std::vector<Byte>       variant = ReadFixture ("variant.raw");
+        std::vector<Byte>       image;
+        std::vector<Partition>  partitions;
+        bool                    listed  = false;
+
+
+
+        if (drive.empty() || variant.empty())
+        {
+            return;
+        }
+
+        {
+            MemoryBlockStore  store (drive);
+
+            AssertSucceeded (SiderLayout::TryDetect (store, partitions));
+        }
+
+        {
+            SessionRig          rig (drive);
+            const Partition &   volume = FindPartition (partitions, "Volume 1");
+            size_t              from   = (size_t) volume.firstBlock * kBlock;
+            std::vector<Byte>   bytes (drive.begin() + (ptrdiff_t) from, drive.begin() + (ptrdiff_t) (from + (size_t) volume.blockCount * kBlock));
+
+            EmulatorLink::Finish (rig.sink, rig.session->ReadBlockDevice (FindDrive (rig.session->GetBlockDevices(), volume), kVolume, false), kWholeMs);
+            Assert::IsTrue (rig.fileIo.files[kVolume] == bytes, L"volume 1 pulled is that partition's bytes");
+
+            rig.fileIo.files[kImage]  = variant;
+            rig.fileIo.stamps[kImage] = FileStamp { variant.size(), 1 };
+
+            EmulatorLink::Finish (rig.sink, rig.session->WriteBlockDevice (rig.GetWholeDrive(), kImage, false), kWholeMs);
+            rig.session.reset();
+
+            image = rig.rig.GetImage();
+        }
+
+        Assert::IsTrue (image == variant, L"the machine's image is the drive pushed");
+
+        Rig            boot (image, kpszSiderCardDevice, kpszSider20Device, false);
+        TestMachine &  machine = *boot.machine;
+
+        machine.PowerCycle();
+        GuestSession::StartFromPowerOn (machine);
+
+        for (uint64_t spent = 0; !listed && spent < kMenuCycles; spent += machine.RunCycles (kSlice))
+        {
+            std::vector<std::string>  rows;
+
+            GuestSession::CollectRows (machine, rows);
+            listed = GuestSession::AnyRowContains (rows, "MAIN MENU");
+        }
+
+        Assert::IsTrue (listed, L"the pushed drive boots to the Sider main menu");
     }
 };

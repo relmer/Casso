@@ -88,10 +88,11 @@ ENTRYLEN   = 40                 ; an entry: slot, unit, SmartPort, blocks (3), k
 IDSTART    = 23                 ; the entry's device name
 RAMREADY   = $077C              ; $A5 once a //c's RAM disk firmware has set it up
 MAXUNITS   = 32
+SLOTCXROM  = $C006              ; a //e's or a IIgs's slot firmware at $C100 to $CFFF; ignored elsewhere
 TRIES      = 8
 
         .org $5000
-        .byte 'C', 'M', 2, 8    ; block, version 8
+        .byte 'C', 'M', 2, 9    ; block, version 9
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -149,7 +150,8 @@ RESC     = $DB                  ; the escape byte in Block runs
 ; List block devices
 ; ---------------------------------------------------------------------------
 
-blist:  lda #0
+blist:  sta SLOTCXROM           ; the slots' firmware, in case a BRK left the motherboard's in
+        lda #0
         sta bn
         lda #<DEVTAB
         sta bdev

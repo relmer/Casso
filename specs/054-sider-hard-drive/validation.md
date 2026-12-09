@@ -136,6 +136,27 @@ Checked 2026-12-09 in a Debug build.
 | `default.raw` equals the owner's `SiderDesk.sider`, which the installer made in Casso with the default partitions | pass |
 | Clipboard, command dispatcher and picker unit tests | pass |
 
-Not checked: the Custom flow in a window (the typed answers and the switch
+Not checked: the Custom flow in a window (the keys typed and the switch
 back from Maximum speed), and a drive 2 install by the real installer,
 whose boot area may differ from what Default writes.
+
+## The link checks on Casso's emulated card
+
+The checks run on MAME's Sider, repeated on Casso's, in
+`CassoLinkSiderTests` (in `CassoLinkBlockEmulatorTests.cpp`), 2026-12-09.
+
+| Check | Test | Result |
+|---|---|---|
+| The whole drive is listed after the slot's ProDOS drives, with its size | `TheWholeDrive_IsListedAfterTheSlotsDrives_WithItsSize` | pass |
+| Blocks read, read with verify, and written change only those bytes | the block cases | pass |
+| A blank drive's whole drive has no blocks, and no ProDOS drive is listed | `ABlankDrive_HasNoBlocks` | pass |
+| The Sider report finds the known ROM, every partition and every alternate track, and the drive is the same afterward | `TheReport_ReadsTheCardAndEveryPartition` | pass |
+| Files put through the session on volume 3 and `/HARD2` are on the drive, and `CATALOG` lists volume 3's after DOS boots from it | `FilesPutThroughTheSession_AreOnTheMachinesDrive` | pass |
+| A whole-drive pull equals the drive (878 s of emulated time), and a push of a changed drive equals it | `OnDemand_TheWholeDrive_IsPulledAndPushedThroughTheSession` | pass |
+| Volume 1 pulled equals that partition's bytes, and a pushed variant drive boots to the main menu | `OnDemand_APartitionIsPulled_AndAPushedDriveBoots` | pass |
+
+A blank drive's slot 7 boot ends in a BRK. After the //e's BRK handler, the
+motherboard ROM is switched in at `$C100` to `$CFFF`, so the link program,
+started from there, didn't find a card in any slot. The block module now
+switches the slots' firmware in (`$C006`) before it lists the drives. A ][,
+][ plus, and //c ignore the write.
