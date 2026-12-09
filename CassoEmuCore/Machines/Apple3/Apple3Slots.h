@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Core/IMachineState.h"
+#include "Debugger/IDiagnosticsProvider.h"
 
 class Apple3SystemVias;
 class MemoryBus;
@@ -25,7 +26,7 @@ class MemoryDevice;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Apple3Slots : public IMachineState
+class Apple3Slots : public IMachineState, public IDiagnosticsProvider
 {
 public:
     static constexpr int   kSlotCount       = 4;
@@ -53,6 +54,11 @@ public:
 
     HRESULT  SaveState (StateWriter & writer) const override;
     HRESULT  LoadState (StateReader & reader) override;
+
+    // IDiagnosticsProvider
+    std::string  GetDiagnosticsId    () const override { return "apple3.slots"; }
+    std::string  GetDiagnosticsTitle () const override { return "Slots"; }
+    void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
 
 private:
     int             GetSlotOf          (Word address) const;

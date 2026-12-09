@@ -10,6 +10,7 @@
 #include "Apple3HiResMode.h"
 #include "Apple3TextMode.h"
 #include "Core/IMachineState.h"
+#include "Debugger/IDiagnosticsProvider.h"
 
 class Apple3CharacterSet;
 class Apple3Screen;
@@ -44,7 +45,7 @@ class Apple3SystemVias;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Apple3Video : public IMachineState
+class Apple3Video : public IMachineState, public IDiagnosticsProvider
 {
 public:
     static constexpr Word      kFirstSwitch     = 0xC050;
@@ -99,6 +100,11 @@ public:
     HRESULT  SaveState         (StateWriter & writer) const override;
     HRESULT  LoadState         (StateReader & reader) override;
 
+    // IDiagnosticsProvider
+    std::string  GetDiagnosticsId    () const override { return "apple3.video"; }
+    std::string  GetDiagnosticsTitle () const override { return "Video"; }
+    void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
+
 private:
     void     SetVerticalBlank  (bool isBlank);
 
@@ -123,4 +129,5 @@ private:
     bool                   m_isVerticalBlank = false;
     bool                   m_isFlashOn       = false;
     uint32_t               m_flashFrames     = 0;
+    uint32_t               m_beamLine        = 0;
 };

@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Core/IMachineState.h"
+#include "Debugger/IDiagnosticsProvider.h"
 
 
 
@@ -38,7 +39,7 @@ class HostInputGate;
 class InputJournal;
 struct InputRecord;
 
-class Mm58167 : public IMachineState
+class Mm58167 : public IMachineState, public IDiagnosticsProvider
 {
 public:
     static constexpr int       kRegisterCount     = 32;
@@ -123,6 +124,11 @@ public:
 
     HRESULT     SaveState     (StateWriter & writer) const override;
     HRESULT     LoadState     (StateReader & reader) override;
+
+    // IDiagnosticsProvider
+    std::string  GetDiagnosticsId    () const override { return "apple3.clock"; }
+    std::string  GetDiagnosticsTitle () const override { return "Clock"; }
+    void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
 
 private:
     void        Advance       ();

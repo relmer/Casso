@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Core/IMachineState.h"
+#include "Debugger/IDiagnosticsProvider.h"
 
 class Apple3TimeBase;
 class InputJournal;
@@ -33,7 +34,7 @@ struct InputRecord;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Apple3AnalogInputs : public IMachineState
+class Apple3AnalogInputs : public IMachineState, public IDiagnosticsProvider
 {
 public:
     static constexpr Word      kFirstSwitch      = 0xC058;
@@ -79,6 +80,11 @@ public:
 
     HRESULT   SaveState       (StateWriter & writer) const override;
     HRESULT   LoadState       (StateReader & reader) override;
+
+    // IDiagnosticsProvider
+    std::string  GetDiagnosticsId    () const override { return "apple3.joystick"; }
+    std::string  GetDiagnosticsTitle () const override { return "Joystick ports"; }
+    void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
 
 private:
     const Apple3TimeBase         & m_timeBase;

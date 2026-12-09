@@ -3,6 +3,7 @@
 #include "Apple3CharacterSet.h"
 #include "Core/Prng.h"
 #include "Core/StateReader.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 #include "Core/StateWriter.h"
 
 
@@ -170,4 +171,30 @@ HRESULT Apple3CharacterSet::LoadState (StateReader & reader)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple3CharacterSet::GetDiagnostics
+//
+//  Whether the download is on, and how many glyphs the generator has.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3CharacterSet::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    using P = IDiagnosticsProvider;
+
+    DiagnosticsGroup  group { "Character set", {} };
+
+
+
+    group.rows.push_back (P::MakeFlagRow ("Download",    m_isDownloading));
+    group.rows.push_back (P::MakeTextRow ("Glyph count", std::format ("{}", kCharacterCount)));
+
+    snapshot.groups.push_back (std::move (group));
 }

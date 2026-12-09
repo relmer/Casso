@@ -5,6 +5,7 @@
 #include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
 #include "Core/RamPages.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "IExtendedAddressing.h"
 
 class DebugAddress;
@@ -36,7 +37,7 @@ class Prng;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Apple3Mmu : public MemoryDevice, public IExtendedAddressing, public IMachineState
+class Apple3Mmu : public MemoryDevice, public IExtendedAddressing, public IMachineState, public IDiagnosticsProvider
 {
 public:
     static constexpr Byte    kEnvRomSelect     = 0x01;
@@ -106,6 +107,11 @@ public:
     HRESULT  SaveState  (StateWriter & writer) const override;
     HRESULT  LoadState  (StateReader & reader) override;
 
+    // IDiagnosticsProvider: the registers and the source of each run of pages.
+    std::string  GetDiagnosticsId    () const override { return "apple3.memory"; }
+    std::string  GetDiagnosticsTitle () const override { return "Memory and banking"; }
+    void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
+
 private:
     static constexpr Word    kFirstDeviceAddress = 0xC000;
     static constexpr Word    kLastDeviceAddress  = 0xFFFF;
@@ -133,6 +139,7 @@ private:
     void     WriteRam            (Word address, Byte value);
 
     DebugAddress  GetExtendedAddress (Byte extension, Word address) const;
+    std::string   GetPageSource      (int page) const;
 
     MemoryBus        * m_bus           = nullptr;
     MemoryDevice     * m_io            = nullptr;

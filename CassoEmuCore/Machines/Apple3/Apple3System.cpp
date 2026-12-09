@@ -35,6 +35,7 @@ Apple3System::Apple3System (MemoryBus & bus)
       m_acia   (kAciaAddress),
       m_io     (bus, m_mmu, m_keyboard, m_video, m_slots, m_disk, m_analog, m_acia, m_clock, m_sound)
 {
+    m_acia.SetDiagnosticsName ("apple3.serial", "Serial port");
 }
 
 
@@ -388,4 +389,30 @@ HRESULT Apple3System::LoadState (StateReader & reader)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple3System::GetDiagnosticsProviders
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3System::GetDiagnosticsProviders (std::vector<const IDiagnosticsProvider *> & outProviders) const
+{
+    outProviders.push_back (&m_mmu);
+    outProviders.push_back (&m_vias.GetPanelD());
+    outProviders.push_back (&m_vias.GetPanelE());
+    outProviders.push_back (&m_video);
+    outProviders.push_back (&m_characterSet);
+    outProviders.push_back (&m_keyboard);
+    outProviders.push_back (&m_disk);
+    outProviders.push_back (&m_sound);
+    outProviders.push_back (&m_clock);
+    outProviders.push_back (&m_acia);
+    outProviders.push_back (&m_analog);
+    outProviders.push_back (&m_slots);
 }

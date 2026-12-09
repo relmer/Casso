@@ -1936,6 +1936,7 @@
     <ClCompile Include="Machines\Apple3\Apple3ProFileCard.cpp" />
     <ClCompile Include="Machines\Apple3\Cpu6502Apple3.cpp" />
     <ClCompile Include="Machines\Apple3\Apple3SystemVias.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3ViaPanel.cpp" />
     <ClCompile Include="Machines\Apple3\Apple3Slots.cpp" />
     <ClCompile Include="Machines\Apple3\Apple3TimeBase.cpp" />
     <ClCompile Include="Machines\Apple3\Apple3CharacterSet.cpp" />
@@ -3692,6 +3693,7 @@
     <ClInclude Include="Machines\Apple3\Cpu6502Apple3.h" />
     <ClInclude Include="Machines\Apple3\IExtendedAddressing.h" />
     <ClInclude Include="Machines\Apple3\Apple3SystemVias.h" />
+    <ClInclude Include="Machines\Apple3\Apple3ViaPanel.h" />
     <ClInclude Include="Machines\Apple3\Apple3Slots.h" />
     <ClInclude Include="Machines\Apple3\Apple3TimeBase.h" />
     <ClInclude Include="Machines\Apple3\IGlyphSource.h" />

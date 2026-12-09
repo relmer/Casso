@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Core/IMachineState.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "IGlyphSource.h"
 
 class Prng;
@@ -31,7 +32,7 @@ class Prng;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Apple3CharacterSet : public IGlyphSource, public IMachineState
+class Apple3CharacterSet : public IGlyphSource, public IMachineState, public IDiagnosticsProvider
 {
 public:
     static constexpr Word      kDownloadOff   = 0xC0DA;
@@ -58,6 +59,11 @@ public:
 
     HRESULT  SaveState          (StateWriter & writer) const override;
     HRESULT  LoadState          (StateReader & reader) override;
+
+    // IDiagnosticsProvider
+    std::string  GetDiagnosticsId    () const override { return "apple3.charset"; }
+    std::string  GetDiagnosticsTitle () const override { return "Character set"; }
+    void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
 
 private:
     std::array<Byte, kSize>  m_glyphs        = {};

@@ -2,6 +2,7 @@
 
 #include "Devices/Mm58167.h"
 #include "Core/StateReader.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 #include "Core/StateWriter.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "Shell/HostInputGate.h"
@@ -659,4 +660,57 @@ HRESULT Mm58167::LoadState (StateReader & reader)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Mm58167::GetDiagnostics
+//
+//  Each counter and latch as the BCD it holds, the time as text, the status
+//  flag, and the interrupt status and control. Read through Peek, so the
+//  status flag stays set.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Mm58167::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    using P = IDiagnosticsProvider;
+
+    static constexpr std::array<const char *, kCounterCount>  kCounterNames = { "Thousandths", "Hundredths", "Seconds", "Minutes", "Hours", "Weekday", "Day", "Month" };
+    static constexpr std::array<const char *, 8>              kIrqBits      = { "Month", "Week", "Day", "Hour", "Minute", "Second", "Tenth", "Compare" };
+    constexpr int                                             kNibbleBits   = 4;
+    constexpr Byte                                            kNibbleMask   = 0x0F;
+    DiagnosticsGroup                                          counters      { "Counters", {} };
+    DiagnosticsGroup                                          latches       { "Latches", {} };
+    DiagnosticsGroup                                          interrupts    { "Interrupts", {} };
+    Byte                                                      thousandths   = (Byte) (Peek (kThousandths) >> kNibbleBits);
+    Byte                                                      hundredths    = Peek (kHundredths);
+    std::string                                               time;
+
+
+
+    for (int index = 0; index < kCounterCount; index++)
+    {
+        counters.rows.push_back (P::MakeHexRow (kCounterNames[(size_t) index], Peek ((Byte) index), P::kByteDigits));
+        latches.rows.push_back  (P::MakeHexRow (std::format ("{} latch", kCounterNames[(size_t) index]), Peek ((Byte) (kFirstLatch + index)), P::kByteDigits));
+    }
+
+    time = std::format ("{:02X}:{:02X}:{:02X}.{:X}{:X}{:X}",
+                        Peek (kHours), Peek (kMinutes), Peek (kSeconds),
+                        hundredths >> kNibbleBits, hundredths & kNibbleMask, thousandths);
+
+    counters.rows.push_back (P::MakeTextRow ("Time", time));
+    counters.rows.push_back (P::MakeFlagRow ("Status", Peek (kStatus) != 0));
+
+    interrupts.rows.push_back (P::MakeByteRow ("Interrupt status",  Peek (kInterruptStatus),  kIrqBits));
+    interrupts.rows.push_back (P::MakeByteRow ("Interrupt control", Peek (kInterruptControl), kIrqBits));
+    interrupts.rows.push_back (P::MakeFlagRow ("Interrupt output",  IsInterruptAsserted()));
+
+    snapshot.groups.push_back (std::move (counters));
+    snapshot.groups.push_back (std::move (latches));
+    snapshot.groups.push_back (std::move (interrupts));
 }
