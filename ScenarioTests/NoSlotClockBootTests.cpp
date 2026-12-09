@@ -3,9 +3,11 @@
 #include "AssetBootstrap.h"
 #include "EhmTestHelper.h"
 #include "FakeDiskFileIo.h"
+#include "FakeDiskFileIo.h"
 #include "GuestSession.h"
 #include "MachineIdle.h"
 #include "TestMachine.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Common/CassoNscInstaller.h"
@@ -37,6 +39,7 @@ public:
     static constexpr int           kSlot6       = 6;
     static constexpr int           kDrive1      = 0;
     static constexpr uint64_t      kBootCycles  = 80'000'000ULL;
+    static constexpr const char *  kpszDiskPath = "C:\\disks\\800k.po";
     static constexpr const char *  kpszBanner   = "PRODOS BASIC";
     static constexpr const char *  kpszCreate   = "CREATE CLOCKTEST";
     static constexpr Word          kDateTime    = 0xBF90;
@@ -102,13 +105,32 @@ public:
     }
 
 
-    //  Boots the mounted disk, then types CREATE at BASIC's prompt.
+    //  The 800K stock disk with the driver, for the //c Plus's internal drive.
+    static std::vector<Byte> Make800K()
+    {
+        std::vector<Byte>  image;
+
+
+
+        AssertSucceeded (StockDisk800K::Build (LoadStockDisk(), image));
+        AssertSucceeded (CassoNscInstaller::Install (image));
+
+        return image;
+    }
+
+
+    //  Boots the mounted disk, then types CREATE at BASIC's prompt. The video
+    //  timing makes an unmapped I/O read return the scanned screen byte, as
+    //  on hardware: ProDOS's probe for a //c memory card waits on one.
     static void BootAndCreate (TestMachine & machine)
     {
         std::vector<std::string>  rows;
         uint64_t                  ran  = 0;
 
 
+
+        machine.SetVideoTiming (std::make_unique<VideoTiming>());
+        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
 
         GuestSession::StartFromPowerOn (machine);
         ran = MachineIdle::RunUntilIdle (machine, kBootCycles);
@@ -163,16 +185,24 @@ public:
     }
 
 
-    static void AssertDatedOn140K (const char * machineId)
+    static void SetFixedTime (TestMachine & machine)
     {
-        TestMachine    machine (machineId);
         NoSlotClock  * clock = machine.GetMmu()->GetNoSlotClock();
 
 
 
         Assert::IsNotNull (clock, L"the machine has a no-slot clock");
         clock->SetTimeSource ([] () { return MakeFixedTime(); });
+    }
 
+
+    static void AssertDatedOn140K (const char * machineId)
+    {
+        TestMachine  machine (machineId);
+
+
+
+        SetFixedTime (machine);
         BootFrom140K (machine);
         AssertClockDate (machine);
     }
@@ -187,6 +217,57 @@ public:
     TEST_METHOD (Apple2eEnhanced_ProDosReadsTheClock)
     {
         AssertDatedOn140K ("Apple2eEnhanced");
+    }
+
+
+    TEST_METHOD (Apple2c_ProDosReadsTheClock)
+    {
+        AssertDatedOn140K ("Apple2c");
+    }
+
+
+    TEST_METHOD (Apple2cPlus_ProDosReadsTheClock)
+    {
+        FakeDiskFileIo           io;
+        std::vector<PortConfig>  internal (1);
+        std::vector<Byte>        image = Make800K();
+
+
+
+        io.files[kpszDiskPath]  = image;
+        io.stamps[kpszDiskPath] = FileStamp { image.size(), 1 };
+
+        internal[0].name   = "internal";
+        internal[0].device = kpszApple35DriveDevice;
+        internal[0].image  = kpszDiskPath;
+
+        {
+            TestMachine  machine ("Apple2cPlus", internal, io);
+
+
+
+            SetFixedTime (machine);
+            machine.PowerCycle();
+            BootAndCreate (machine);
+            AssertClockDate (machine);
+        }
+    }
+
+
+    TEST_METHOD (Apple2PlusWithLanguageCard_BootsToBasicWithoutAClock)
+    {
+        TestMachine  machine ("Apple2Plus", [] (MachineConfig & config)
+                              {
+                                  InternalDevice  lc;
+
+                                  lc.type = kpszLanguageCardDevice;
+                                  config.internalDevices.push_back (lc);
+                              });
+
+
+
+        BootFrom140K (machine);
+        AssertNoClock (machine);
     }
 
 
