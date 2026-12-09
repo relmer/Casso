@@ -276,3 +276,117 @@ bool MemoryGoTo::TryResolveMemoryAddress (DebugSession & session, const std::str
         return value;
     }, address, error);
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryGoTo::TryResolveSpaceAddress
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MemoryGoTo::TryResolveSpaceAddress (DebugSession & session, const std::string & text, std::string & space, Word & address, std::string & error)
+{
+    std::string  rest = text;
+
+
+
+    space.clear();
+
+    return TryTakeSpace (session, rest, space, error) && TryResolveMemoryAddress (session, rest, address, error) && IsInSpace (session, space, address, error);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryGoTo::TryTakeSpace
+//
+//  A space word in any case, then `:`, or `/` in the modes that write it,
+//  ahead of the address. Text without one is left as it is, so an
+//  expression is read as before. A space the machine does not have is an
+//  error.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MemoryGoTo::TryTakeSpace (DebugSession & session, std::string & text, std::string & space, std::string & error)
+{
+    static const std::regex         kWord   (R"(^\s*(MAIN|AUXLC[12]|AUX|LC[12]|SYSTEM|ROM|BANK[0-9A-E])([:/]))", std::regex::icase);
+    std::smatch                     match;
+    std::vector<DebugMemorySpace>   spaces;
+    std::string                     word;
+    bool                            isFound = false;
+
+
+
+    isFound = std::regex_search (text, match, kWord);
+
+    if (!isFound || (match[2].str() == "/" && session.GetSeparator() != DebugAddress::kSlash))
+    {
+        return true;
+    }
+
+    word = match[1].str();
+    std::ranges::transform (word, word.begin(), [] (char ch) { return (char) toupper ((unsigned char) ch); });
+
+    session.GetTarget().GetMemorySpaces (spaces);
+
+    if (std::ranges::none_of (spaces, [&word] (const DebugMemorySpace & entry) { return entry.word == word; }))
+    {
+        error = std::format ("This machine doesn't have {} memory.", word);
+        return false;
+    }
+
+    space = word;
+    text  = match.suffix().str();
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryGoTo::IsInSpace
+//
+//  The current view has every address; a space has only its ranges.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MemoryGoTo::IsInSpace (DebugSession & session, const std::string & space, Word address, std::string & error)
+{
+    std::vector<DebugMemorySpace>  spaces;
+    std::string                    ranges;
+
+
+
+    if (space.empty())
+    {
+        return true;
+    }
+
+    session.GetTarget().GetMemorySpaces (spaces);
+
+    for (const DebugMemorySpace & entry : spaces)
+    {
+        if (entry.word != space)
+        {
+            continue;
+        }
+
+        if (address >= entry.first && address <= entry.last)
+        {
+            return true;
+        }
+
+        ranges += std::format ("{}${:04X}-${:04X}", ranges.empty() ? "" : " and ", entry.first, entry.last);
+    }
+
+    error = std::format ("{} covers {}.", space, ranges);
+    return false;
+}

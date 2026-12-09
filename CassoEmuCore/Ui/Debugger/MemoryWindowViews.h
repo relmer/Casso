@@ -39,13 +39,19 @@ public:
     void                 CloseMemoryWindow      (int id);
     std::optional<Word>  GetMemoryWindowAddress (int id) const;
 
+    //  The memory space a window reads, as a word such as BANK2 or SYSTEM, or
+    //  empty for the view the CPU has now.
+    void                 SetMemoryWindowSpace   (int id, const std::string & word);
+    std::string          GetMemoryWindowSpace   (int id) const;
+
     void  BuildMemoryPanes (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
 
     static std::string  GetRegionLabel (MemoryRegion region);
 
 private:
-    static DebuggerViewSnapshot::MemoryWindow  ReadMemoryWindow (DebugSession & session, int id, Word address);
+    static DebuggerViewSnapshot::MemoryWindow  ReadMemoryWindow (DebugSession & session, int id, Word address, const std::string & space);
 
     Word                                                    m_memoryAddress = 0x0000;
     std::array<std::optional<Word>, kMaxMemoryWindows - 1>  m_extraWindows;
+    std::array<std::string, kMaxMemoryWindows>              m_spaces;
 };
