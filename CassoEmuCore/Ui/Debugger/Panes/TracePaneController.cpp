@@ -197,9 +197,10 @@ std::vector<IDxuiControl *> TracePaneController::GetControls() const
 
 void TracePaneController::Apply (const DebuggerViewSnapshot & snapshot)
 {
-    m_model->SetColors  (m_look.GetTextColors());
-    m_model->SetPcStyle (m_look.GetPcIcon (nullptr), m_look.GetTextColors().pcRow);
-    m_model->Apply      (snapshot.trace);
+    m_model->SetColors   (m_look.GetTextColors());
+    m_model->SetPcStyle  (m_look.GetPcIcon (nullptr), m_look.GetTextColors().pcRow);
+    m_model->SetHasBanks (snapshot.hasBanks);
+    m_model->Apply       (snapshot.trace);
 }
 
 

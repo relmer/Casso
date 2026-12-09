@@ -324,6 +324,39 @@ namespace DebuggerTests
         }
 
 
+        TEST_METHOD (Bank_ShowsOnlyOnAMachineWithBanks)
+        {
+            static constexpr size_t           kBank   = 7;
+            static constexpr size_t           kAccess = 6;
+            DxuiListView                      list;
+            TracePane                         pane (&list, [] (std::optional<uint64_t>) {});
+            DebuggerViewSnapshot::TraceState  trace;
+            std::vector<DxuiListView::Cell>   cells;
+
+
+
+            pane.Configure();
+            pane.SetHasBanks (false);
+            Assert::IsFalse (list.IsColumnVisible (kBank), L"an Apple II's trace looks as before");
+
+            trace.total = 1;
+            trace.entries.resize (1);
+            trace.entries[0].pc            = 0x3040;
+            trace.entries[0].pcSpace       = DebugAddress::MakeBank (2, 0x3040);
+            trace.entries[0].hasAccess     = true;
+            trace.entries[0].accessAddress = 0x4A10;
+            trace.entries[0].accessSpace   = DebugAddress::MakeBank (3, 0x4A10);
+
+            pane.SetHasBanks (true);
+            pane.Apply (trace);
+            pane.ProvideRow (0, cells);
+
+            Assert::IsTrue   (list.IsColumnVisible (kBank));
+            Assert::AreEqual (std::wstring (L"BANK2"), cells[kBank].text);
+            Assert::IsTrue   (cells[kAccess].text.starts_with (L"R BANK3:4A10="), cells[kAccess].text.c_str());
+        }
+
+
         //  The row about to run, the PC's, has the PC's marker and row color,
         //  as the disassembly's does; every other row has a clear image of the
         //  marker's size in its place.

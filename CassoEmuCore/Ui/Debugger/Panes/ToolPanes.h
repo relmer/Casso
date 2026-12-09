@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Debugger/DebugAddress.h"
 #include "Ui/Debugger/DebuggerViewState.h"
 #include "Ui/Debugger/PaneBarSlot.h"
 #include "Ui/Debugger/Panes/IDebuggerPane.h"
@@ -104,6 +105,7 @@ public:
         Word         address    = 0;
         bool         isHeading  = false;
         bool         isConstant = false;
+        DebugAddress space;
     };
 
     //  The column a table's symbols are sorted by.
@@ -140,6 +142,8 @@ private:
     //  The file a table was loaded from, or empty for a table filled any
     //  other way.
     static std::string  GetFileOf (const DebuggerViewSnapshot::SymbolsState & symbols, const std::string & table);
+
+    static constexpr size_t  kBankColumn = 2;   // hidden on a machine without banks
 
     IPaneLayout                                                & m_paneLayout;
     IPaneRouting                                               & m_paneRouting;
@@ -201,6 +205,8 @@ private:
     //  moves another one's number first.
     void  DeleteRows (const std::vector<int> & rows);
 
+    static constexpr size_t  kBankColumn = 3;   // hidden on a machine without banks
+
     IPaneLayout                                   & m_paneLayout;
     IPaneNavigator                                & m_paneNavigator;
     IPaneCommands                                 & m_paneCommands;
@@ -253,6 +259,7 @@ public:
 
 private:
     static constexpr size_t  kKindColumn = 2;
+    static constexpr size_t  kBankColumn = 3;   // hidden on a machine without banks
 
     void  SortBy     (int column);
     void  DeleteRows (const std::vector<int> & rows);

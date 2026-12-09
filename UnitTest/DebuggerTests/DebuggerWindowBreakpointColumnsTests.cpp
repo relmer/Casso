@@ -290,5 +290,49 @@ namespace DebuggerBreakpointColumnsTests
 
             Assert::AreEqual (2, window.GetBreakpointsPane().GetBreakpointOfRow (list->GetSelectedRow())->id, L"still breakpoint 2, now in another row");
         }
+
+
+        TEST_METHOD (BankIsHiddenOnAMachineWithoutBanks)
+        {
+            CassoTheme     theme  = CassoTheme::MakeSkeuomorphic();
+            ColumnsHost    host;
+            ColumnsWindow  window (theme, host);
+
+
+
+            window.OnCreate();
+            window.SetSnapshotForTest (MakeSnapshot());
+            window.ApplyBreakpoints();
+
+            Assert::IsFalse (window.GetBreakpointsPane().GetList()->IsColumnVisible ((size_t) Column::Bank));
+            Assert::IsFalse (BreakpointColumns::IsInMenu (Column::Bank), L"the column menu does not offer it");
+        }
+
+
+        TEST_METHOD (BankShowsEachBreakpointsBankOnAnApple3)
+        {
+            CassoTheme                             theme    = CassoTheme::MakeSkeuomorphic();
+            ColumnsHost                            host;
+            ColumnsWindow                          window   (theme, host);
+            std::shared_ptr<DebuggerViewSnapshot>  snapshot = MakeSnapshot();
+
+
+
+            snapshot->hasBanks                      = true;
+            snapshot->breakpoints[0].info.address   = 0x3000;
+            snapshot->breakpoints[0].info.space     = DebugAddress::MakeBank (2, 0x3000);
+            snapshot->breakpoints[1].info.address   = 0x3000;
+            snapshot->breakpoints[2].info.address   = 0xA000;
+            snapshot->breakpoints[2].info.space     = DebugAddress::MakeSystem (0xA000);
+
+            window.OnCreate();
+            window.SetSnapshotForTest (snapshot);
+            window.ApplyBreakpoints();
+
+            Assert::IsTrue   (window.GetBreakpointsPane().GetList()->IsColumnVisible ((size_t) Column::Bank));
+            Assert::AreEqual (std::string ("BANK2"),     BreakpointColumns::GetCells (*snapshot, snapshot->breakpoints[0])[(size_t) Column::Bank]);
+            Assert::AreEqual (std::string ("All banks"), BreakpointColumns::GetCells (*snapshot, snapshot->breakpoints[1])[(size_t) Column::Bank]);
+            Assert::AreEqual (std::string ("SYSTEM"),    BreakpointColumns::GetCells (*snapshot, snapshot->breakpoints[2])[(size_t) Column::Bank]);
+        }
     };
 }

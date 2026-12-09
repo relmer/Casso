@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/TracePane.h"
+#include "Ui/Debugger/BankColumnText.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 
 #include "Debugger/AppleWinFormatter.h"
@@ -30,7 +31,8 @@ void TracePane::Configure()
                           { L"Label",       0, false, DxuiTextHAlign::Left  },
                           { L"Instruction", 0, false, DxuiTextHAlign::Left  },
                           { L"Registers",   0, false, DxuiTextHAlign::Left  },
-                          { L"Access",      0, false, DxuiTextHAlign::Left  } });
+                          { L"Access",      0, false, DxuiTextHAlign::Left  },
+                          { L"Bank",        0, false, DxuiTextHAlign::Left, false } });
 
     m_list->SetRowProvider   (0, [this] (int row, std::vector<DxuiListView::Cell> & out) { ProvideRow (row, out); });
     m_list->EnableStickyTail (true);
@@ -184,7 +186,7 @@ void TracePane::SetPcStyle (std::shared_ptr<const DxuiIconImage> marker, uint32_
 
 void TracePane::ProvideRow (int row, std::vector<DxuiListView::Cell> & out) const
 {
-    static constexpr size_t  kColumns = 7;
+    static constexpr size_t  kColumns = 8;
     uint64_t                 index    = (uint64_t) row;
     const TraceRecord      * record   = nullptr;
     std::string              access;
@@ -206,6 +208,7 @@ void TracePane::ProvideRow (int row, std::vector<DxuiListView::Cell> & out) cons
         out[2].text = TextEncoding::NarrowToWide (bytes);
         out[3].text = TextEncoding::NarrowToWide (record->symbol);
         out[4].text = TextEncoding::NarrowToWide (record->instruction);
+        out[7].text = TextEncoding::NarrowToWide (BankColumnText::Format (record->pcSpace, record->pc, record->pc));
         AddColors (out, m_colors);
 
         out[0].icon = m_blankMarker;
@@ -242,8 +245,8 @@ void TracePane::ProvideRow (int row, std::vector<DxuiListView::Cell> & out) cons
 
     if (record->hasAccess)
     {
-        access = std::format ("{} {:04X}={:02X} {}", record->accessIsWrite ? 'W' : 'R',
-                              record->accessAddress, record->accessData, record->accessSymbol);
+        access = std::format ("{} {}={:02X} {}", record->accessIsWrite ? 'W' : 'R',
+                              DebugAddress::MakeInSpace (record->accessSpace, record->accessAddress).Format (DebugAddress::kColon), record->accessData, record->accessSymbol);
     }
 
     bytes = AppleWinFormatter::FormatTraceBytes (*record);
@@ -256,6 +259,7 @@ void TracePane::ProvideRow (int row, std::vector<DxuiListView::Cell> & out) cons
     out[4].text = TextEncoding::NarrowToWide (record->instruction);
     out[5].text = std::format (L"A={:02X} X={:02X} Y={:02X} SP={:02X} ", record->a, record->x, record->y, record->sp);
     out[6].text = TextEncoding::NarrowToWide (access);
+    out[7].text = TextEncoding::NarrowToWide (BankColumnText::Format (record->pcSpace, record->pc, record->pc));
 
     for (char ch : AppleWinFormatter::FormatFlags (record->p))
     {
@@ -383,6 +387,30 @@ void TracePane::ToggleBytes()
 
     m_showBytes = !m_showBytes;
     m_list->SetColumnVisible (kBytesColumn, m_showBytes);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePane::SetHasBanks
+//
+//  The Bank column shows only on a machine with banks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TracePane::SetHasBanks (bool hasBanks)
+{
+    static constexpr size_t  kBankColumn = 7;
+
+
+
+    if (m_list->IsColumnVisible (kBankColumn) != hasBanks)
+    {
+        m_list->SetColumnVisible (kBankColumn, hasBanks);
+    }
 }
 
 

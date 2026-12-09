@@ -6,6 +6,7 @@
 #include "Ui/Debugger/WatchActions.h"
 
 #include "Core/TextEncoding.h"
+#include "Ui/Debugger/BankColumnText.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 #include "Core/UnicodeSymbols.h"
 #include "Debugger/SymbolTable.h"
@@ -229,7 +230,8 @@ SymbolsPane::SymbolsPane (const DebuggerPaneParts & parts, Kind kind) :
 void SymbolsPane::Configure()
 {
     m_list->SetColumns ({ { L"Symbol",  0, false, DxuiTextHAlign::Left },
-                          { L"Address", 0, true,  DxuiTextHAlign::Left } });
+                          { L"Address", 0, true,  DxuiTextHAlign::Left },
+                          { L"Bank",    0, false, DxuiTextHAlign::Left, false } });
 
     m_list->SetActivateOnDoubleClick (true);
     m_list->SetSortIndicator         ((int) m_sort, m_isReverse);
@@ -332,6 +334,11 @@ std::vector<int> ToolListPane::GetActedRows (int row) const
 
 void SymbolsPane::Apply (const DebuggerViewSnapshot & snapshot)
 {
+    if (m_list->IsColumnVisible (kBankColumn) != snapshot.hasBanks)
+    {
+        m_list->SetColumnVisible (kBankColumn, snapshot.hasBanks);
+    }
+
     if (snapshot.symbols == nullptr || snapshot.symbols == m_symbols)
     {
         return;
@@ -574,7 +581,7 @@ std::vector<SymbolsPane::Row> SymbolsPane::GetRows (const DebuggerViewSnapshot::
         {
             if (symbol.table == table.id && open.contains (table.name))
             {
-                rows.push_back ({ table.name, symbol.name, symbol.address, false, symbol.isConstant });
+                rows.push_back ({ table.name, symbol.name, symbol.address, false, symbol.isConstant, symbol.space });
             }
         }
 
@@ -670,12 +677,13 @@ std::vector<std::vector<DxuiListView::Cell>> SymbolsPane::GetCells (const Debugg
             name.tip   = file.empty()          ? std::wstring()
                        : table->path.empty()   ? std::format (L"In the {} table", TextEncoding::NarrowToWide (row.table))
                        :                         std::format (L"{}\nIn the {} table", table->path, TextEncoding::NarrowToWide (row.table));
-            cells.push_back ({ name, { L"" } });
+            cells.push_back ({ name, { L"" }, { L"" } });
             continue;
         }
 
         cells.push_back ({ { L"   " + TextEncoding::NarrowToWide (row.name) },
-                           { row.isConstant ? std::format (L"{:04X} (constant)", row.address) : std::format (L"${:04X}", row.address) } });
+                           { row.isConstant ? std::format (L"{:04X} (constant)", row.address) : std::format (L"${:04X}", row.address) },
+                           { row.isConstant ? std::wstring() : TextEncoding::NarrowToWide (BankColumnText::Format (row.space, row.address, row.address)) } });
     }
 
     return cells;
@@ -714,7 +722,8 @@ void BookmarksPane::Configure()
 {
     m_list->SetColumns ({ { L"Bookmark", 0, false, DxuiTextHAlign::Left },
                           { L"Address",  0, false, DxuiTextHAlign::Left },
-                          { L"Symbol",   0, true,  DxuiTextHAlign::Left } });
+                          { L"Symbol",   0, true,  DxuiTextHAlign::Left },
+                          { L"Bank",     0, false, DxuiTextHAlign::Left, false } });
 
     m_list->SetMultiSelect           (true);
     m_list->SetActivateOnDoubleClick (true);
@@ -745,6 +754,11 @@ void BookmarksPane::Configure()
 
 void BookmarksPane::Apply (const DebuggerViewSnapshot & snapshot)
 {
+    if (m_list->IsColumnVisible (kBankColumn) != snapshot.hasBanks)
+    {
+        m_list->SetColumnVisible (kBankColumn, snapshot.hasBanks);
+    }
+
     m_bookmarks = GetSorted (snapshot.bookmarks, snapshot.symbols.get(), m_sort, m_isReverse);
     m_list->SetRows (GetCells (m_bookmarks, snapshot.symbols.get()));
     ShowNewListRow();
@@ -951,7 +965,8 @@ std::vector<std::vector<DxuiListView::Cell>> BookmarksPane::GetCells (const std:
     for (const DebuggerViewSnapshot::WatchLine & bookmark : bookmarks)
     {
         cells.push_back ({ { std::format (L"#{}", bookmark.id) }, { std::format (L"${:04X}", bookmark.address) },
-                           { TextEncoding::NarrowToWide (FindSymbolName (symbols, bookmark.address)) } });
+                           { TextEncoding::NarrowToWide (FindSymbolName (symbols, bookmark.address)) },
+                           { TextEncoding::NarrowToWide (BankColumnText::Format (bookmark.space, bookmark.address, bookmark.address)) } });
     }
 
     if (cells.empty())
@@ -1041,7 +1056,8 @@ void DataBlocksPane::Configure()
 {
     m_list->SetColumns ({ { L"Name",  0, false, DxuiTextHAlign::Left },
                           { L"Range", 0, false, DxuiTextHAlign::Left },
-                          { L"Kind",  0, true,  DxuiTextHAlign::Left } });
+                          { L"Kind",  0, true,  DxuiTextHAlign::Left },
+                          { L"Bank",  0, false, DxuiTextHAlign::Left, false } });
 
     m_list->SetMultiSelect           (true);
     m_list->SetActivateOnDoubleClick (true);
@@ -1090,6 +1106,11 @@ void DataBlocksPane::Apply (const DebuggerViewSnapshot & snapshot)
     }
 
     m_filters.SetValues (kKindColumn, kinds);
+
+    if (m_list->IsColumnVisible (kBankColumn) != snapshot.hasBanks)
+    {
+        m_list->SetColumnVisible (kBankColumn, snapshot.hasBanks);
+    }
 
     m_blocks = GetSorted (snapshot.dataBlocks, m_sort, m_isReverse);
     std::erase_if (m_blocks, [this] (const DataBlockEntry & block) { return !m_filters.IsShown (kKindColumn, GetKindText (block.kind)); });
@@ -1399,7 +1420,7 @@ std::vector<std::vector<DxuiListView::Cell>> DataBlocksPane::GetCells (const std
     for (const DataBlockEntry & block : blocks)
     {
         cells.push_back ({ { TextEncoding::NarrowToWide (block.name) }, { std::format (L"${:04X}-${:04X}", block.first, block.last) },
-                           { GetKindText (block.kind) } });
+                           { GetKindText (block.kind) }, { TextEncoding::NarrowToWide (BankColumnText::Format (block.space, block.first, block.last)) } });
     }
 
     if (cells.empty())

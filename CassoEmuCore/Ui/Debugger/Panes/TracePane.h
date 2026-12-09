@@ -62,6 +62,7 @@ public:
     static std::wstring                    GetKeyHint   ();
 
     void  ToggleBytes    ();
+    void  SetHasBanks    (bool hasBanks);
     void  SetColors      (const DebuggerTextColors::Set & colors) { m_colors = colors; }
     void  SetPcStyle     (std::shared_ptr<const DxuiIconImage> marker, uint32_t rowArgb);
     void  ProvideRow     (int row, std::vector<DxuiListView::Cell> & out) const;

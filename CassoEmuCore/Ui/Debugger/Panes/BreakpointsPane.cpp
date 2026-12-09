@@ -505,7 +505,11 @@ std::optional<PaneColorKeySpec> BreakpointsPane::GetColorKey() const
 
 void BreakpointsPane::Apply (const DebuggerViewSnapshot & snapshot)
 {
-    (void) snapshot;
+    if (snapshot.hasBanks != m_hasBanks)
+    {
+        m_hasBanks = snapshot.hasBanks;
+        SetColumns();
+    }
 
     ApplyRows();
 }
@@ -552,6 +556,11 @@ bool BreakpointsPane::AddColumnMenuItems (DxuiListView * list, std::vector<std::
 
     for (size_t i = 1; i < BreakpointColumns::kCount; i++)
     {
+        if (!BreakpointColumns::IsInMenu ((BreakpointColumns::Column) i))
+        {
+            continue;
+        }
+
         commands.push_back (DebuggerMenuCommand::Make (BreakpointColumns::GetHeading ((BreakpointColumns::Column) i), m_shown[i],
                                                        [this, i] { ToggleColumn ((BreakpointColumns::Column) i); }));
     }
@@ -1430,7 +1439,7 @@ void BreakpointsPane::SetColumns()
         DxuiListView::Column  column;
 
         column.title   = BreakpointColumns::GetHeading ((BreakpointColumns::Column) i);
-        column.visible = i == (size_t) BreakpointColumns::Column::Name || m_shown[i];
+        column.visible = (i == (size_t) BreakpointColumns::Column::Bank) ? m_hasBanks : (i == (size_t) BreakpointColumns::Column::Name || m_shown[i]);
         columns.push_back (column);
     }
 

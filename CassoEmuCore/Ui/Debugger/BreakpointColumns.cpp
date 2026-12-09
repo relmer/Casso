@@ -2,6 +2,7 @@
 
 #include "Ui/Debugger/BreakpointColumns.h"
 
+#include "Ui/Debugger/BankColumnText.h"
 #include "Debugger/DiskBreakSpecText.h"
 #include "Debugger/RegisterChangeSpecText.h"
 #include "Core/TextEncoding.h"
@@ -19,7 +20,7 @@
 
 std::wstring BreakpointColumns::GetHeading (Column column)
 {
-    static constexpr LPCWSTR  kHeadings[] = { L"Name", L"Condition", L"Hit count", L"Kind", L"Trigger", L"Symbol", L"When hit", L"Function", L"File", L"Address", L"Data" };
+    static constexpr LPCWSTR  kHeadings[] = { L"Name", L"Condition", L"Hit count", L"Kind", L"Trigger", L"Symbol", L"When hit", L"Function", L"File", L"Address", L"Data", L"Bank" };
 
 
 
@@ -68,6 +69,7 @@ BreakpointColumns::Cells BreakpointColumns::GetCells (const DebuggerViewSnapshot
     cells[(size_t) Column::Function]  = (info.kind == BreakpointKind::Address || HasRoutine (info)) ? bp.label : std::string();
     cells[(size_t) Column::Address]   = HasAddress (info) ? GetRange (info) : GetDiskAddress (info);
     cells[(size_t) Column::Data]      = (info.kind == BreakpointKind::Disk) ? GetDiskData (snapshot, info) : GetData (info);
+    cells[(size_t) Column::Bank]      = HasAddress (info) ? BankColumnText::Format (info.space, info.address, std::max (info.address, info.last)) : std::string();
 
     return cells;
 }

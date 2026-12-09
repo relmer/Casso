@@ -42,6 +42,7 @@ public:
         File,
         Address,
         Data,
+        Bank,
         Count,
     };
 
@@ -100,13 +101,15 @@ public:
     //  ties kept in the engine's order.
     static std::vector<size_t>  GetOrder    (const DebuggerViewSnapshot & snapshot, Column column, bool descending);
 
-    //  Which columns show: Name always, Condition, Hit count, Kind and
-    //  Trigger by default. Kept in the saved open views as a token, written only for a
-    //  choice other than the default, and read back from them; a missing or
-    //  unreadable token is the default.
+    //  Which columns show: Name always, Bank on a machine with banks, and
+    //  Condition, Hit count, Kind and Trigger by default. Kept in the saved
+    //  open views as a token, written only for a choice other than the
+    //  default, and read back from them; a missing or unreadable token is the
+    //  default. The column menu lists every column but Name and Bank.
     using Shown = std::array<bool, kCount>;
 
     static Shown        GetDefaultShown ();
+    static bool         IsInMenu        (Column column) { return column != Column::Name && column != Column::Bank; }
     static std::string  FormatShown     (const Shown & shown);
     static Shown        ParseShown      (const std::string & text);
 
