@@ -8,6 +8,13 @@
 
 **Input**: User description: "No-slot clock (Dallas DS1216 SmartWatch / DS1215 timekeeper) for every Apple II-family machine: II, II+, //e, enhanced //e, //c, //c Plus. Not the Apple ///. On //e and //c variants it sits behind internal Cx ROM reads, matching AppleWin and MAME. On II and II+ it sits behind F8 monitor ROM reads, matching AppleWin GH#827. Dormant until the 64-bit unlock pattern; reads host local time. On by default, with a Hardware page checkbox to turn it off."
 
+## Clarifications
+
+### Session 2026-12-09
+
+- Q: When software writes a new time to the clock, should Casso ignore it or store it as an offset from the host clock? → A: Store it as an offset from host time until the machine powers off.
+- Q: Should a saved machine state include a time offset that software set? → A: Yes. A restored session reads the set time, moved forward by real elapsed time.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - ProDOS dates files on a //e or //c (Priority: P1)
@@ -62,7 +69,7 @@ A user on a II or II+ runs software that looks for a no-slot clock under the mon
 - Software that reads the internal Cx ROM or F8 ROM without sending the unlock pattern reads the ROM bytes as if no clock were present. This covers every boot, the monitor, and BASIC.
 - After a partial or wrong unlock pattern, the clock remains locked, and the next read returns ROM.
 - When the //e maps slot ROM instead of internal ROM at $C100-$CFFF, the clock does not respond there.
-- Software writes a new time to the clock. Reads afterward return the host's local time, and the written time is ignored.
+- Software writes a new time to the clock. Later reads return that time plus the time elapsed on the host since the write. A power cycle returns the clock to host local time.
 - A reset (Ctrl+Reset) does not change the time. It relocks the clock only if the real chip does; the plan settles this from the DS1215 data sheet.
 - The host clock changes for daylight saving or a manual change. The next read returns the new host local time.
 - A two-digit year: the chip stores years 00-99. ProDOS 2.4.3 maps those to 1940-2039, so the clock reports the last two digits of the host year.
@@ -77,15 +84,15 @@ A user on a II or II+ runs software that looks for a no-slot clock under the mon
 - **FR-004**: On the II and II+, the clock MUST respond to reads of $F800-$FFFF only while ROM, not language-card RAM, is mapped there.
 - **FR-005**: The clock MUST stay locked, and every read MUST return the ROM byte, until software sends the full 64-bit unlock pattern.
 - **FR-006**: After the unlock, the clock MUST return the host's local date and time in the DS1215's register layout: hundredths of a second, seconds, minutes, hours, day of week, day of month, month, and two-digit year.
-- **FR-007**: The clock MUST ignore any time that software writes to it and always report host local time.
+- **FR-007**: When software writes a time to the clock, the clock MUST store the difference between that time and host local time, and add it to every later read. A power cycle MUST clear the difference.
 - **FR-008**: The clock MUST be on by default for every machine in FR-001.
 - **FR-009**: The Hardware page MUST have a checkbox that turns the clock on and off for the selected machine. It MUST NOT appear for the Apple ///.
 - **FR-010**: The checkbox setting MUST persist across Casso restarts, and a change MUST take effect when the machine next restarts.
-- **FR-011**: Saved machine state MUST NOT contain a time. A restored machine reads the host's local time at the moment of each read.
+- **FR-011**: Saved machine state MUST contain the clock's offset from host time. A restored machine adds that offset to host local time at each read.
 
 ### Key Entities
 
-- **No-slot clock**: A timekeeper hidden under a ROM. It has a locked or unlocked mode, an unlock pattern position, and an eight-register time readout taken from the host clock.
+- **No-slot clock**: A timekeeper hidden under a ROM. It has a locked or unlocked mode, an unlock pattern position, an offset from host time (zero until software sets a time), and an eight-register time readout of host local time plus that offset.
 - **Clock setting**: A per-machine on/off value stored in user preferences.
 
 ## Success Criteria *(mandatory)*
@@ -102,6 +109,5 @@ A user on a II or II+ runs software that looks for a no-slot clock under the mon
 - The ProDOS 2.4.3 clock driver searches the //e and //c internal ROM. Whether it also searches the F8 ROM on a II or II+ is not known yet, and the plan settles it. If it does not, the II/II+ clock is for software with a built-in no-slot clock driver, and ProDOS files on those machines have blank dates. That outcome is correct, not a defect.
 - The real chip ignores accesses until the exact 64-bit pattern arrives, and ROM code does not produce that pattern. AppleWin and MAME have shipped the clock on by default for years without known breakage.
 - The time zone is the host's local time zone. UTC is not offered.
-- A save state doesn't contain a clock time, so a restored session reads the current host time rather than the time at the save.
-- Setting the time from software is out of scope, matching the usual emulator behavior.
+- A save state contains the offset, not a fixed time, so a restored session reads the set date, advanced by the real time elapsed since the save.
 - References: AppleWin `NoSlotClock.h`, `NoSlotClock.cpp`, and `Memory.cpp` (GH#827); MAME `src/devices/machine/ds1215.cpp` and `src/mame/apple/apple2e.cpp`. Casso follows clean-room practice: these are behavior references, and no code is copied.
