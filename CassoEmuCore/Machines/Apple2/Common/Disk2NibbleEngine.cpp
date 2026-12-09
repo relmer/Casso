@@ -123,6 +123,7 @@ bool Disk2NibbleEngine::IsSameReadState (const Disk2NibbleEngine & other) const
            m_bitPos           == other.m_bitPos           &&
            m_lssState         == other.m_lssState         &&
            m_lssClock         == other.m_lssClock         &&
+           m_lagCellCount     == other.m_lagCellCount     &&
            m_readLatch        == other.m_readLatch        &&
            m_bus              == other.m_bus              &&
            m_latchIsFresh     == other.m_latchIsFresh     &&
@@ -1158,6 +1159,7 @@ HRESULT Disk2NibbleEngine::SaveState (StateWriter & writer) const
     writer.WriteUInt64 (m_readNibbles);
     writer.WriteUInt64 (m_writeNibbles);
     writer.WriteBool   (m_isWritePrepared);
+    writer.WriteUInt32 (static_cast<uint32_t> (m_lagCellCount));
 
     WriteFluxState (writer);
 
@@ -1186,7 +1188,7 @@ HRESULT Disk2NibbleEngine::SaveState (StateWriter & writer) const
 HRESULT Disk2NibbleEngine::LoadState (StateReader & reader)
 {
     constexpr uint8_t  kLssStateCount = 16;
-    constexpr Byte     kLssClockCount = 8;
+    constexpr Byte     kLssClockCount = kLssLagClock + 1;
 
 
 
@@ -1207,6 +1209,7 @@ HRESULT Disk2NibbleEngine::LoadState (StateReader & reader)
     uint64_t  readNibbles   = 0;
     uint64_t  writeNibbles  = 0;
     bool      isPrepared    = false;
+    uint32_t  lagCellCount  = 0;
     int       slot          = -1;
     size_t    trackBits     = 0;
     SavedFlux flux;
@@ -1241,6 +1244,12 @@ HRESULT Disk2NibbleEngine::LoadState (StateReader & reader)
         reader.ReadBool (isPrepared);
     }
 
+    // Versions before 4 have no read lag.
+    if (version >= kLagStateVersion)
+    {
+        reader.ReadUInt32 (lagCellCount);
+    }
+
     hr = ReadFluxState (reader, flux);
     CHR (hr);
 
@@ -1250,6 +1259,7 @@ HRESULT Disk2NibbleEngine::LoadState (StateReader & reader)
     CBREx (currentTrack <= kMaxTrack,      HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
     CBREx (lssState     <  kLssStateCount, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
     CBREx (lssClock     <  kLssClockCount, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (lagCellCount <= INT_MAX,        HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     if (m_disk != nullptr)
     {
@@ -1277,6 +1287,7 @@ HRESULT Disk2NibbleEngine::LoadState (StateReader & reader)
     m_readNibbles     = readNibbles;
     m_writeNibbles    = writeNibbles;
     m_isWritePrepared = isPrepared;
+    m_lagCellCount    = static_cast<int> (lagCellCount);
 
     ApplyFluxState (flux);
 

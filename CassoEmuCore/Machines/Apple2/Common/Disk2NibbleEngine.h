@@ -162,15 +162,17 @@ public:
 
     // IMachineState: head position, motor and Q6/Q7 as last pushed in, the bit
     // cursor, the sequencer registers, the head window, the weak-bit generator,
-    // the nibble counters, the flux timeline and any write held for a flux
-    // track. The disk pointer is wiring and is not saved, so the media must be
+    // the nibble counters, the flux timeline, any write held for a flux
+    // track and the cells read since the last read lag clock. The read lag
+    // itself is wiring. The disk pointer is wiring and is not saved, so the media must be
     // loaded before this, which checks the bit cursor against the track under
     // the head.
     HRESULT    SaveState (StateWriter & writer) const override;
     HRESULT    LoadState (StateReader & reader) override;
 
     static constexpr uint32_t  kStateTag           = IMachineState::MakeTag ('D', '2', 'E', 'N');
-    static constexpr uint16_t  kStateVersion       = 3;
+    static constexpr uint16_t  kStateVersion       = 4;
+    static constexpr uint16_t  kLagStateVersion    = 4;   // the first with the read lag's cell count
     static constexpr uint16_t  kOldestStateVersion = 2;   // version 1 was never released
     // Puts any write the drive is in the middle of on a flux track into the
     // track now. A write to a flux track is held until it ends -- write mode
