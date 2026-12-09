@@ -2,6 +2,7 @@
 
 #include "Shell/Components/ShellDisks.h"
 #include "CassoExplorer/Model/DiskIdentity.h"
+#include "Devices/Floppy35/Sony35Drive.h"
 #include "Config/UserConfigStore.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Machines/Apple2/Common/Denibblizer.h"
@@ -1903,6 +1904,156 @@ void ShellDisks::ToggleRealSpeed (int drive)
 
 Error:
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryHashFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDisks::TryHashFile (
+    const std::string  & path,
+    std::string        & outSha256)
+{
+    HRESULT            hr      = S_OK;
+    std::vector<Byte>  bytes;
+    bool               hasPath = !path.empty();
+
+
+
+    CBR (hasPath);
+
+    hr = m_shell.m_machine.GetBlockMediaFileIo().ReadAllBytes (path, bytes);
+    CHR (hr);
+
+    hr = DiskIdentity::ComputeFile (bytes, outSha256);
+    CHR (hr);
+
+Error:
+    return SUCCEEDED (hr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RefreshFloppy35RealSpeed
+//
+//  CPU thread, once per slice. Only a drive whose disk changed, or every
+//  drive after the list changed, is looked up again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::RefreshFloppy35RealSpeed (std::span<Sony35Drive * const> drives)
+{
+    uint32_t  generation = m_realSpeedGeneration.load();
+    bool      isStale    = generation != m_floppy35Generation || m_floppy35Paths.size() != drives.size();
+
+
+
+    if (isStale)
+    {
+        m_floppy35Paths.assign (drives.size(), std::string());
+        m_floppy35Generation = generation;
+    }
+
+    for (size_t i = 0; i < drives.size(); i++)
+    {
+        std::string          path     = drives[i]->HasDisk() ? drives[i]->GetImagePath() : std::string();
+        std::string          sha256;
+        bool                 isMarked = false;
+
+
+
+        if (!isStale && path == m_floppy35Paths[i])
+        {
+            continue;
+        }
+
+        m_floppy35Paths[i] = path;
+
+        if (!path.empty())
+        {
+            if (!TryHashFile (path, sha256))
+            {
+                sha256.clear();
+            }
+
+            isMarked = m_realSpeedDisks.Match (path, sha256);
+        }
+
+        drives[i]->SetRealSpeed (isMarked);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ToggleFloppy35RealSpeed
+//
+//  UI thread. Changes the list and saves the prefs. The CPU thread applies
+//  the change at its next slice.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::ToggleFloppy35RealSpeed (int slot, int drive)
+{
+    HRESULT        hr       = S_OK;
+    Sony35Drive  * target   = m_shell.m_machine.FindFloppy35 (slot, drive);
+    std::string    path;
+    std::string    sha256;
+    bool           isMarked = false;
+    bool           hasDisk  = target != nullptr && target->HasDisk();
+
+
+
+    CBR (hasDisk);
+
+    path = target->GetImagePath();
+    if (!TryHashFile (path, sha256))
+    {
+        sha256.clear();
+    }
+
+    isMarked = !m_realSpeedDisks.IsMarked (path, sha256);
+    m_realSpeedDisks.SetMarked (path, sha256, isMarked);
+    m_realSpeedGeneration.fetch_add (1);
+
+    m_shell.m_settings->GetPrefs().realSpeedDisks = m_realSpeedDisks.GetEntries();
+    hr = m_shell.m_settings->GetConfigStore()->SaveAll (m_shell.m_settings->GetPrefs(), m_shell.m_settings->GetFileSystem());
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsFloppy35RealSpeed
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDisks::IsFloppy35RealSpeed (int slot, int drive)
+{
+    Sony35Drive  * target = m_shell.m_machine.FindFloppy35 (slot, drive);
+
+
+
+    return target != nullptr && target->IsRealSpeed();
 }
 
 

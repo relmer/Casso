@@ -597,10 +597,10 @@ that drive can use, most recently used first.
 
 **Floppies load fast.** While a 5.25-inch or 3.5-inch disk is being read or
 written, the machine runs at Maximum speed, and the status bar reads Max with
-a floppy icon.
-Turn it off on the Disk page in Settings, or with `fastFloppies` in a machine's
-config. For a copy-protected disk that checks drive timing, right-click its
-drive and pick Load at real speed. Casso stores that choice for the disk.
+a floppy icon. Turn it off on the Disk page in Settings, or with
+`fastFloppies` in a machine's config. For a copy-protected disk that checks
+drive timing, right-click its drive and pick Load at real speed. Casso stores
+that choice for the disk.
 
 **A cassette recorder sits beside the drives** on the ][, ][+ and //e: a
 Panasonic RQ-309DS, the deck Apple II owners actually loaded tapes from.

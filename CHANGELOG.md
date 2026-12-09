@@ -17,7 +17,7 @@ Entries before versioning was introduced use dates only.
   fast load.
 - A switch for fast floppy loading on the Disk page in Settings, and a
   `fastFloppies` key in machine configs.
-- Load at real speed, in a 5.25-inch drive's right-click menu, for
+- Load at real speed, in a floppy drive's right-click menu, for
   copy-protected disks that check drive timing.
 
 ### Fixed

@@ -272,6 +272,12 @@ public:
     void  ToggleRealSpeed    (int drive);
     bool  IsRealSpeed        (int drive) const;
 
+    //  The same for 3.5-inch drives, by card slot and drive. The CPU thread
+    //  applies the list to each drive whenever its disk or the list changes.
+    void  RefreshFloppy35RealSpeed (std::span<Sony35Drive * const> drives);
+    void  ToggleFloppy35RealSpeed  (int slot, int drive);
+    bool  IsFloppy35RealSpeed      (int slot, int drive);
+
     // Offers a mouse event to the message bar, if one is up.
     //
     // THE SHELL HIT-TESTS ITS CHROME BY NAME rather than walking the panel
@@ -311,6 +317,7 @@ private:
     //  The path and SHA-256 of the disk in a Disk II drive. False when the
     //  drive is empty.
     bool  TryGetDriveDiskKey (int drive, std::string & outPath, std::string & outSha256);
+    bool  TryHashFile        (const std::string & path, std::string & outSha256);
 
     EmulatorShell                    & m_shell;
 
@@ -320,6 +327,12 @@ private:
     FloppyTurboGovernor                m_floppyTurbo;
     RealSpeedDiskList                  m_realSpeedDisks;
     std::array<std::atomic<bool>, 2>   m_isDriveRealSpeed  {};
+
+    // 3.5-inch drives: each drive's disk when it was last looked up, and the
+    // list change count it was looked up at.
+    std::atomic<uint32_t>     m_realSpeedGeneration { 0 };
+    uint32_t                  m_floppy35Generation  = 0;
+    std::vector<std::string>  m_floppy35Paths;
 
     // Live per-drive user write-protect preference; see GetUserWriteProtect.
     std::array<bool, 2>                m_userWriteProtect { { false, false } };
