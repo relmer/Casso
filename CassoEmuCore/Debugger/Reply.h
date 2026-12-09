@@ -40,6 +40,9 @@ enum class MemoryRegion
     Rom,
     SlotRom,
     Io,
+    SystemBank,
+    Bank0,
+    BankLast = Bank0 + 0x0E,    // the Apple ///'s banks 0 to E, in order from Bank0
 };
 
 enum class BreakpointKind

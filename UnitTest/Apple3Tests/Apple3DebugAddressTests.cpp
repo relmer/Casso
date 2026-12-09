@@ -1,7 +1,9 @@
 #include "Pch.h"
 
+#include "Debugger/AppleWinFormatter.h"
 #include "Debugger/DebugAddress.h"
 #include "Debugger/DebugMemoryView.h"
+#include "Debugger/IDebugTarget.h"
 #include "Machines/Apple3/Apple3System.h"
 #include "Shell/MachineHost.h"
 
@@ -144,5 +146,77 @@ public:
         Assert::IsTrue (rig.view.ResolveCurrentView (0xFFC4) == DebugAddress::MakeSystem (0xFFC4),  L"$FFC4");
         Assert::IsTrue (rig.view.ResolveCurrentView (0x0050) == DebugAddress::MakeSystem (0x1A50),  L"zero page");
         Assert::IsTrue (rig.view.ResolveCurrentView (0x0150) == DebugAddress::MakeSystem (0x0150),  L"primary stack");
+    }
+
+
+    TEST_METHOD (GetSpaces_ListsInstalledBanksSystemAndRom)
+    {
+        Rig                            rig;
+        std::vector<DebugMemorySpace>  spaces;
+        std::vector<std::string>       words;
+
+
+
+        rig.view.GetSpaces (spaces);
+
+        for (const DebugMemorySpace & space : spaces)
+        {
+            words.push_back (std::format ("{} {:04X}-{:04X}", space.word, space.first, space.last));
+        }
+
+        Assert::IsTrue (words == std::vector<std::string> { "BANK0 2000-9FFF", "BANK1 2000-9FFF", "BANK2 2000-9FFF",
+                                                            "SYSTEM 0000-1FFF", "SYSTEM A000-FFFF", "ROM F000-FFFF" });
+    }
+
+
+    TEST_METHOD (TrySelectSpace_ReadsTheBankWithItsOwnRegion)
+    {
+        Rig   rig;
+        Byte  value = 0;
+
+
+
+        rig.Mmu().SetBank (0);
+        Assert::IsTrue (rig.view.TryPoke (DebugAddress::MakeBank (2, 0x3000), kValue));
+
+        Assert::IsTrue   (rig.view.TrySelectSpace ("BANK2"));
+        Assert::IsTrue   (rig.view.TryPeek ((Word) 0x3000, value));
+        Assert::AreEqual (kValue, value);
+        Assert::AreEqual (std::string ("BANK2:"), AppleWinFormatter::GetBankPrefix (rig.view.GetRegion (0x3000), ':'));
+
+        Assert::IsTrue   (rig.view.TrySelectSpace ("SYSTEM"));
+        Assert::AreEqual (std::string ("SYSTEM/"), AppleWinFormatter::GetBankPrefix (rig.view.GetRegion (0xB000), '/'));
+
+        Assert::IsTrue   (rig.view.TrySelectSpace (std::string()));
+        Assert::AreEqual (std::string(), AppleWinFormatter::GetBankPrefix (rig.view.GetRegion (0x3000), ':'), L"the current view has no prefix");
+    }
+
+
+    TEST_METHOD (TrySelectSpace_AbsentBankOrOtherMachinesWordsFail)
+    {
+        Rig  rig;
+
+
+
+        Assert::IsFalse (rig.view.TrySelectSpace ("BANK5"), L"128K has banks 0 to 2");
+        Assert::IsFalse (rig.view.TrySelectSpace ("AUX"));
+        Assert::IsFalse (rig.view.TrySelectSpace ("LC1"));
+    }
+
+
+    TEST_METHOD (TrySelectSpace_RomTakesAPatchButNotAPoke)
+    {
+        Rig   rig;
+        Byte  value = 0;
+
+
+
+        Assert::IsTrue   (rig.view.TrySelectSpace ("ROM"));
+        Assert::IsTrue   (rig.view.TryPeek ((Word) 0xF010, value));
+        Assert::AreEqual (kRomFill, value);
+        Assert::IsFalse  (rig.view.TryPoke ((Word) 0xF010, kValue));
+        Assert::IsTrue   (rig.view.TryPatch ((Word) 0xF010, kValue));
+        Assert::IsTrue   (rig.view.TryPeek ((Word) 0xF010, value));
+        Assert::AreEqual (kValue, value);
     }
 };

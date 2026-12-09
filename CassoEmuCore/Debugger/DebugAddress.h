@@ -53,6 +53,10 @@ public:
     static constexpr char  kColon       = ':';
     static constexpr char  kSlash       = '/';
 
+    static constexpr std::string_view  kBankWord   = "BANK";
+    static constexpr std::string_view  kSystemWord = "SYSTEM";
+    static constexpr std::string_view  kRomWord    = "ROM";
+
     constexpr DebugAddress () = default;
     constexpr DebugAddress (Word address) : m_address (address) {}
 
@@ -77,7 +81,7 @@ public:
     static std::string FormatBankRule   (size_t bankCount);
 
 private:
-    static HRESULT     ParseSpace       (char prefix, DebugAddress & out);
+    static HRESULT     ParseSpace       (std::string_view word, DebugAddress & out);
     static HRESULT     ParseHex16       (std::string_view text, Word & out);
 
     Word               m_address = 0;

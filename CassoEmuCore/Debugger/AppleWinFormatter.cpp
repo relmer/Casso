@@ -657,6 +657,14 @@ std::string AppleWinFormatter::GetBankPrefix (MemoryRegion region, char separato
     {
         prefix = std::format ("AUX{}", separator);
     }
+    else if (region == MemoryRegion::SystemBank)
+    {
+        prefix = std::format ("SYSTEM{}", separator);
+    }
+    else if (region >= MemoryRegion::Bank0 && region <= MemoryRegion::BankLast)
+    {
+        prefix = std::format ("BANK{:X}{}", (int) region - (int) MemoryRegion::Bank0, separator);
+    }
 
     return prefix;
 }
