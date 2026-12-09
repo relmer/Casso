@@ -588,6 +588,121 @@ void EmulatorShell::ReconcileCards (const std::wstring & machineName)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetRunningCardChanges
+//
+//  Empty when the cards in settings can't be read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<MachineCardChange> EmulatorShell::GetRunningCardChanges()
+{
+    std::vector<MachineCardChange>  changes;
+    HRESULT                         hr      = m_machineManager->GetRunningCardChanges (changes);
+
+
+
+    if (FAILED (hr))
+    {
+        changes.clear();
+    }
+
+    return changes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MakeTurnOffDialog
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DialogDefinition EmulatorShell::MakeTurnOffDialog (const std::wstring & machineDisplayName)
+{
+    DialogDefinition  def;
+
+
+
+    def.title = std::format (L"Turn off the {}?", machineDisplayName);
+    def.icon  = DialogIcon::Warning;
+    def.body.push_back (DialogTextRun { std::format (L"Anything in the {}'s memory will be lost.", machineDisplayName), false, std::wstring() });
+    def.body.push_back (DialogTextRun { L"It starts fresh with the cards in settings.", false, std::wstring() });
+    def.buttons.push_back (DialogButton { L"Turn off", kTurnOff, true,  false, false });
+    def.buttons.push_back (DialogButton { L"Cancel",   0,        false, true,  false });
+
+    return def;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConfirmTurnOff
+//
+//  The automatic state is deleted here, so the next power-on and the next
+//  launch start fresh. Quitting Casso doesn't come through here and saves
+//  the state.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::ConfirmTurnOff()
+{
+    std::error_code  ec;
+    int              choice    = ShowModalDialog (MakeTurnOffDialog (TextEncoding::NarrowToWide (m_machine.GetConfig().name)));
+    bool             isTurnOff = choice == kTurnOff;
+
+
+
+    if (isTurnOff)
+    {
+        std::filesystem::remove (GetAutoStatePath(), ec);
+    }
+
+    return isTurnOff;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TurnOff
+//
+//  A machine running on saved cards that differ from settings is rebuilt
+//  with the cards in settings, which power-cycles it; any other is
+//  power-cycled.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::TryTurnOff()
+{
+    bool  isTurnOff = ConfirmTurnOff();
+
+
+
+    if (isTurnOff && GetRunningCardChanges().empty())
+    {
+        PostCommand (IDM_MACHINE_POWERCYCLE);
+    }
+    else if (isTurnOff)
+    {
+        PostCommand (IDM_FILE_OPEN, TextEncoding::WideToNarrow (m_machine.GetCurrentMachineName()));
+    }
+
+    return isTurnOff;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PromptToReplaceAutoState
 //
 //  UI thread. For the machine a command-line launch started with its own

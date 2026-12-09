@@ -6,6 +6,7 @@
 class EmulatorShell;
 class JsonValue;
 struct MachineConfig;
+struct MachineCardChange;
 
 
 
@@ -51,6 +52,11 @@ public:
     //  UI thread, before a switch to another machine: CardReconciler's dialog
     //  for its cards.
     HRESULT  ReconcileCards       (const std::wstring & machineName);
+
+    //  Each slot or port whose running card differs from the one in
+    //  settings, as MachineCards::Compare lists them with the running cards
+    //  as saved.
+    HRESULT  GetRunningCardChanges (std::vector<MachineCardChange> & outChanges);
 
     void     SoftReset            ();
     void     PowerCycle           ();

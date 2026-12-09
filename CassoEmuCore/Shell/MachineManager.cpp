@@ -772,6 +772,48 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetRunningCardChanges
+//
+//  UI thread. The running cards are read under the machine's lifetime lock,
+//  since a rebuild on the CPU thread replaces them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineManager::GetRunningCardChanges (std::vector<MachineCardChange> & outChanges)
+{
+    HRESULT       hr       = S_OK;
+    std::wstring  machineName;
+    std::string   running;
+    std::string   settings;
+    std::string   error;
+
+
+
+    outChanges.clear();
+
+    {
+        std::shared_lock<std::shared_mutex>  lifetime (m_shell.m_machine.GetLifetimeLock());
+
+        machineName = m_shell.m_machine.GetCurrentMachineName();
+        running     = MachineCards::Write (m_shell.m_machine.GetConfig());
+    }
+
+    hr = CheckCards (machineName, running, settings, error);
+    CHR (hr);
+
+    hr = MachineCards::Compare (running, settings, outChanges);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetRomSearchPaths
 //
 //  The data folder the config was found under, then the other search paths.

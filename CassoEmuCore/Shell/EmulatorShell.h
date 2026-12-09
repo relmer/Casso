@@ -275,6 +275,20 @@ public:
     static constexpr int  kHardDiskChangeRestart = 1;
 
     static DialogDefinition  MakeHardDiskChangeDialog (const std::wstring & driveTitle, const std::wstring & fileName);
+
+    // The warning before the machine is turned off: Turn off returns
+    // kTurnOff and Cancel 0.
+    static constexpr int  kTurnOff = 1;
+
+    static DialogDefinition  MakeTurnOffDialog        (const std::wstring & machineDisplayName);
+
+    // UI thread. The turn-off warning; on Turn off the automatic state is
+    // deleted. Returns whether the user turned the machine off.
+    bool  ConfirmTurnOff ();
+
+    // UI thread. ConfirmTurnOff, then the machine starts fresh with the
+    // cards in settings. Returns whether the user turned it off.
+    bool  TryTurnOff     ();
     static DialogDefinition  MakePortDriveDialog      (PortDriveChange change, const std::string & device);
     static const wchar_t   * GetPortDriveText         (const std::string & device);
 private:
@@ -428,6 +442,11 @@ public:
     void                   ResumeAutoState          (bool isStartup);
     void                   PromptToReplaceAutoState ();
     void                   ReconcileCards           (const std::wstring & machineName);
+
+    // UI thread. Each slot or port whose running card differs from the one
+    // in settings, the running card as saved and the one in settings as
+    // current. Empty when the machine runs on the cards in settings.
+    std::vector<struct MachineCardChange>  GetRunningCardChanges();
 
     // The folder of the automatic states, the user's state folder when
     // empty, and what reports a save that failed at exit, a system box when

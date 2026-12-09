@@ -5,6 +5,7 @@
 #include "Shell/EmulatorShell.h"
 #include "Shell/HeadlessMachineFactory.h"
 #include "Shell/MachineBuilder.h"
+#include "Ui/Dialogs/DialogDefinition.h"
 #include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -60,5 +61,33 @@ public:
         shell->SaveAutoState (true);
         Assert::AreEqual ((size_t) 1, reports.size(), L"a failure at exit is reported once");
         Assert::IsTrue   (reports[0].find (L"saved") != std::wstring::npos, L"as a save that failed");
+    }
+
+
+    //  The warning before the machine is turned off: memory is lost, Turn
+    //  off is the default, Cancel is the window's close, and there is no
+    //  choice to hide the warning next time.
+    TEST_METHOD (TheTurnOffWarningSaysMemoryIsLost)
+    {
+        DialogDefinition  def = EmulatorShell::MakeTurnOffDialog (L"Apple //e");
+        std::wstring      body;
+
+
+
+        for (const DialogTextRun & run : def.body)
+        {
+            body += run.text;
+        }
+
+        Assert::AreEqual (std::wstring (L"Turn off the Apple //e?"), def.title);
+        Assert::IsTrue   (body.find (L"Anything in the Apple //e's memory will be lost.") != std::wstring::npos, body.c_str());
+
+        Assert::AreEqual ((size_t) 2, def.buttons.size());
+        Assert::AreEqual (std::wstring (L"Turn off"), def.buttons[0].label);
+        Assert::AreEqual (EmulatorShell::kTurnOff, def.buttons[0].resultCode);
+        Assert::IsTrue   (def.buttons[0].isDefault);
+        Assert::AreEqual (std::wstring (L"Cancel"), def.buttons[1].label);
+        Assert::IsTrue   (def.buttons[1].isCancel);
+        Assert::IsFalse  (def.closeBoxResult.has_value(), L"closing is the same as Cancel");
     }
 };
