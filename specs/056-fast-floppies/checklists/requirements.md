@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,7 +31,6 @@
 
 ## Notes
 
-- Four [NEEDS CLARIFICATION] markers are left for `/speckit-clarify`: the
-  music and animation heuristic, where a per-disk mark is stored, and a
-  status bar indicator.
+- The three open questions were settled by `/speckit-clarify` on 2026-12-09.
 - FR-005 places the switch on the Disk page beside the fast tape toggle.
+- FR-012 extends the status bar readout to fast tape loading too.

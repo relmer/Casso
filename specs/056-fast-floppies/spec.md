@@ -28,6 +28,14 @@ skipped without changing the bits the guest reads. So fast floppies run the whol
 machine faster while a drive is busy, the way fast tape does, rather than
 removing delays inside the drive.
 
+## Clarifications
+
+### Session 2026-12-09
+
+- Q: Drop to normal speed when a program reads the disk during music or animation? → A: No. Opt-out only.
+- Q: Where is a disk's real-speed mark stored? → A: In the user's prefs, keyed by content hash.
+- Q: Does the status bar indicate a fast load? → A: Yes. The speed readout reads Max beside a floppy icon, or a cassette icon for fast tape.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Disks load quickly by default (Priority: P1)
@@ -57,6 +65,8 @@ runs at Authentic speed.
    **Then** the machine doesn't run slower than the user's choice.
 4. **Given** a fast load, **When** the user looks at the speed control,
    **Then** it indicates the user's choice, not Maximum.
+5. **Given** a fast load, **When** the user looks at the status bar,
+   **Then** its speed readout reads Max beside a floppy icon.
 
 ---
 
@@ -98,10 +108,9 @@ music and confirm the music is at its proper tempo.
 1. **Given** the motor is on but the guest is not reading or writing the
    disk, **When** time passes, **Then** the machine runs at the user's speed.
 2. **Given** the guest reads the disk while also driving the speaker or
-   showing animation, **When** that pattern continues past a threshold,
-   **Then** the machine returns to the user's speed for the rest of that
-   stretch. [NEEDS CLARIFICATION: is this heuristic wanted, or is "turn the
-   switch off for that disk" (Story 4) enough?]
+   showing animation, **When** time passes, **Then** the machine stays at
+   Maximum. No speaker or video detection is attempted; the per-disk opt-out
+   (Story 4) is the remedy.
 3. **Given** the motor is on during the 1-second spindown after an access,
    **When** no further access follows, **Then** the spindown does not count
    as drive use.
@@ -127,10 +136,9 @@ it loads at the user's speed. Boot another disk and confirm it loads fast.
 2. **Given** a machine configuration with fast floppies turned off, **When**
    that machine runs, **Then** no floppy speeds it up.
 3. **Given** a per-disk mark, **When** the image moves to another folder or
-   is opened on another machine, **Then** the mark follows the image.
-   [NEEDS CLARIFICATION: store the mark beside the image, inside the image
-   where the format allows (WOZ metadata), or in the user's prefs keyed by
-   content hash?]
+   is opened in another machine configuration, **Then** the mark applies,
+   because it is stored in the user's prefs and matched by the image's
+   content hash. The image file is never modified.
 
 ---
 
@@ -190,8 +198,8 @@ listen.
 - **FR-006**: A machine configuration MUST be able to turn fast floppies off
   for that machine.
 - **FR-007**: The user MUST be able to mark one disk image as real speed, from
-  the drive's context menu. [NEEDS CLARIFICATION: where the mark is stored;
-  see Story 4.]
+  the drive's context menu. The mark is stored in the user's prefs, keyed by
+  the image's content hash, and the image file is never modified.
 - **FR-008**: The drive and CPU MUST stay in step in emulated cycles, so the
   bits a guest reads are the same at either setting.
 - **FR-009**: Drive sounds during a fast load MUST be at true pitch, as
@@ -200,6 +208,13 @@ listen.
   drives, and MUST NOT apply to hard drives.
 - **FR-011**: Fast floppies and fast tape loading MUST combine: either one in
   use selects Maximum.
+- **FR-012**: While a fast load runs, the status bar speed readout MUST read
+  Max beside a floppy icon. A fast tape load MUST get the same treatment
+  with a cassette icon. When the override ends, the readout returns to the
+  user's chosen speed.
+- **FR-013**: No speaker or video detection: once the guest is reading or
+  writing a floppy, the machine stays at Maximum regardless of music or
+  animation. The per-disk and per-machine opt-outs are the remedy.
 
 ### Key Entities
 
@@ -228,6 +243,3 @@ listen.
 - The speed-up is a whole-machine Maximum, the same mechanism fast tape
   loading uses, not a change inside the drive emulation.
 - Hard-drive timing is handled by spec 054 and is out of scope here.
-- No UI indicator is added during a fast load beyond the drive's activity
-  light. [NEEDS CLARIFICATION: should the status bar indicate that a fast load is
-  running?]
