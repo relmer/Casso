@@ -294,12 +294,17 @@ static HRESULT ReconcileCards (
     JsonValue        defaultJson;
     JsonParseError   parseErr;
     HRESULT          hrPrefs   = prefs.Load (assetBase, fsIo);
+    HRESULT          hrType    = S_OK;
 
 
 
     IGNORE_RETURN_VALUE (hrPrefs, S_OK);
 
     theme = CassoTheme::MakeByName (prefs.activeTheme);
+
+    // The dialog opens before the main window applies the theme's face.
+    hrType = AssetBootstrap::ApplyThemeTypography (hInstance, theme);
+    IGNORE_RETURN_VALUE (hrType, S_OK);
 
     hr = MachineConfigSource::ReadConfigText (hInstance, machineName, configPath, text);
     CHR (hr);

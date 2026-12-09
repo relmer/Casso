@@ -260,7 +260,8 @@ bool DxuiInfoTip::OnKey (const DxuiKeyEvent & ev)
 //
 //  DxuiInfoTip::OnFocusChanged
 //
-//  Losing focus closes the tip.
+//  Losing focus closes the tip. With SetShowsOnFocus, the tip's text
+//  appears, unpinned, when focus moves to it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -271,6 +272,10 @@ void DxuiInfoTip::OnFocusChanged (bool focused)
     if (!focused)
     {
         Close();
+    }
+    else if (m_showsOnFocus && !m_text.empty())
+    {
+        m_tooltip.RequestShowNow (GetBounds(), GetTipText(), GetNowMs());
     }
 }
 
