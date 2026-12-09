@@ -65,6 +65,7 @@ public:
 
     static bool                   ShouldResumeAtStartup (bool isEnabled, bool hasCommandLineMedia, bool hasAutoState);
     static bool                   ShouldResumeOnSwitch  (bool isEnabled, bool isLoadingState, bool hasAutoState);
+    static bool                   ShouldOfferBootDisk   (bool hasCommandLineDisk, bool isResumingAutoState);
     static bool                   ShouldDeleteUnresumed (HRESULT resumeResult);
     static bool                   IsRebuild             (const std::wstring & currentMachine, const std::wstring & targetMachine);
     static AutoStateSave          GetSaveAction         (bool isEnabled, bool isCommandLineMediaMachine, bool hasAutoState);
