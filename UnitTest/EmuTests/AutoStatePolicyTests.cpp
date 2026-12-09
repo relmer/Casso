@@ -38,6 +38,14 @@ public:
     }
 
 
+    TEST_METHOD (AResumedStartupSkipsTheBootDiskPicker)
+    {
+        Assert::IsTrue  (AutoStatePolicy::ShouldOfferBootDisk (false, false), L"cold start, no disk on the command line");
+        Assert::IsFalse (AutoStatePolicy::ShouldOfferBootDisk (false, true),  L"the automatic state resumes");
+        Assert::IsFalse (AutoStatePolicy::ShouldOfferBootDisk (true,  false), L"a disk on the command line");
+    }
+
+
     TEST_METHOD (AStateWithoutItsCardsIsDeletedInsteadOfResumed)
     {
         Assert::IsTrue  (AutoStatePolicy::ShouldDeleteUnresumed (MachineStateFile::kOldFormat),   L"saved before the cards were stored");

@@ -32,6 +32,26 @@ bool AutoStatePolicy::ShouldResumeAtStartup (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  AutoStatePolicy::ShouldOfferBootDisk
+//
+//  The boot-disk picker appears only for a cold start with no disk on the
+//  command line. A resumed machine starts with the disks in its state.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AutoStatePolicy::ShouldOfferBootDisk (
+    bool  hasCommandLineDisk,
+    bool  isResumingAutoState)
+{
+    return !hasCommandLineDisk && !isResumingAutoState;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  AutoStatePolicy::ShouldResumeOnSwitch
 //
 //  A switch to a machine resumes its automatic state, except a switch made

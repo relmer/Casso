@@ -595,10 +595,14 @@ static HRESULT LoadMachineConfig (
     CHRN (hr, TextEncoding::NarrowToWide (error).c_str());
 
     //  The startup form, for the drive the machine boots from, when that drive
-    //  has no image and none was given on the command line.
-    hr = RunStartupForm (hInstance, hwndParent, machineName, defaultJson, inoutDisk1Path, outUserExited, outConfig);
-    CHR (hr);
-    BAIL_OUT_IF (outUserExited, S_OK);
+    //  has no image and none was given on the command line. A machine that
+    //  resumes its automatic state skips it.
+    if (AutoStatePolicy::ShouldOfferBootDisk (!inoutDisk1Path.empty(), isResumingAutoState))
+    {
+        hr = RunStartupForm (hInstance, hwndParent, machineName, defaultJson, inoutDisk1Path, outUserExited, outConfig);
+        CHR (hr);
+        BAIL_OUT_IF (outUserExited, S_OK);
+    }
 
     // Validate disk images
     if (!inoutDisk1Path.empty())
