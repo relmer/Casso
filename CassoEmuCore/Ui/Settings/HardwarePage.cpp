@@ -287,7 +287,11 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
     // Hardware spec block starts below the selectors.
     m_infoTop = y;
 
-    m_infoLabels[s_kCpuRow].SetText    (L"CPU:");
+    // CPU is a heading over the clock speed and memory rows. It has no value.
+    m_infoLabels[s_kCpuRow].SetText     (L"CPU");
+    m_infoLabels[s_kCpuRow].SetTextRole (DxuiTextRole::Heading);
+    m_infoValues[s_kCpuRow].SetVisible  (false);
+
     m_infoLabels[s_kClockRow].SetText  (L"Clock speed:");
     m_infoLabels[s_kMemoryRow].SetText (L"Memory:");
 
@@ -425,9 +429,8 @@ void HardwarePage::Rebuild()
 
     if (state != nullptr)
     {
-        std::wstring  cpuDisplay;
-        size_t        rowsInUse  = 0;
-        size_t        i          = 0;
+        size_t  rowsInUse = 0;
+        size_t  i         = 0;
 
         // Machine + CPU-speed selectors.
         m_speed.SetSelected           ((int) state->GetPrefs().speedMode);
@@ -468,13 +471,6 @@ void HardwarePage::Rebuild()
             return s;
         };
 
-        cpuDisplay = Widen (info->cpu);
-        if (! info->cpuManufacturer.empty())
-        {
-            cpuDisplay = Widen (info->cpuManufacturer) + L" " + cpuDisplay;
-        }
-
-        m_infoValues[s_kCpuRow].SetText    (cpuDisplay);
         m_infoValues[s_kClockRow].SetText  (FormatGrouped (info->cpuClockSpeed != 0 ? info->cpuClockSpeed : info->clockSpeed) + L" Hz");
         m_infoValues[s_kMemoryRow].SetText (Widen (info->ramSummary));   // RAM total on the header line
 
