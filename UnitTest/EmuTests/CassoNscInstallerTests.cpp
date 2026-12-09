@@ -5,6 +5,7 @@
 #include "Devices/Disk/FilePath.h"
 #include "Machines/Apple2/Common/CassoNscInstaller.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
+#include "Machines/Apple2/Common/StockDisk800K.h"
 #include "ProDosVolumeFixtures.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -49,6 +50,22 @@ public:
         AssertSucceeded (ProDosVolume (volumeBytes).Write (FilePath::FromName ("BASIC.SYSTEM"), payload, written));
 
         return written;
+    }
+
+
+
+
+
+    //  The same volume in ProDOS sector order, as the stock disk's .po file is.
+    static vector<Byte> MakeStockFile()
+    {
+        vector<Byte>  proDosOrder;
+
+
+
+        CassoNscInstaller::ToProDosOrder (MakeVolumeWithBasicSystem(), proDosOrder);
+
+        return proDosOrder;
     }
 
 
@@ -123,18 +140,49 @@ public:
 
 
 
+    TEST_METHOD (Install_OverAnOlderDriver_ReplacesIt)
+    {
+        vector<Byte>  image     = MakeVolumeWithBasicSystem();
+        vector<Byte>  written;
+        vector<Byte>  expected;
+        FilePayload   older;
+        FilePayload   installed;
+        size_t        resident  = 0;
+        std::string   errors;
+
+
+
+        older.bytes      = ProDosVolumeFixtures::MakePattern (kBasicSystemBytes);
+        older.type       = kTypeSystem;
+        older.auxType    = CassoNscInstaller::kLoadAddress;
+        older.hasAuxType = true;
+
+        AssertSucceeded (ProDosVolume (image).Write (FilePath::FromName (CassoNscInstaller::kpszFileName), older, written));
+        AssertSucceeded (CassoNscInstaller::Install (written));
+        AssertSucceeded (CassoNscInstaller::Assemble (expected, resident, errors));
+        AssertSucceeded (ProDosVolume (written).Read (FilePath::FromName (CassoNscInstaller::kpszFileName), installed));
+
+        Assert::IsTrue (installed.bytes == expected, L"The driver is this build's");
+    }
+
+
+
+
+
     TEST_METHOD (PatchStockDisk_MatchingHash_InstallsTheDriver)
     {
-        vector<Byte>  stock  = MakeVolumeWithBasicSystem();
+        vector<Byte>  stock  = MakeStockFile();
         std::string   pinned = AssetFetcher::ComputeSha256Hex (stock);
         vector<Byte>  patched;
+        vector<Byte>  dosOrder;
         VolumeListing listing;
 
 
 
         Assert::IsTrue (CassoNscInstaller::PatchStockDisk (stock, pinned, patched) == CassoNscInstaller::StockDiskAction::Install);
 
-        AssertSucceeded (ProDosVolume (patched).Enumerate (listing));
+        StockDisk800K::ToDosOrder (patched, dosOrder);
+        AssertSucceeded (ProDosVolume (dosOrder).Enumerate (listing));
 
         Assert::AreEqual (size_t (2), listing.entries.size());
         Assert::AreEqual (std::string ("CASSONSC.SYSTEM"), listing.entries[0].name);
@@ -175,7 +223,7 @@ public:
 
     TEST_METHOD (PatchStockDisk_AlreadyPatchedDisk_SkipsTheDisk)
     {
-        vector<Byte>  stock  = MakeVolumeWithBasicSystem();
+        vector<Byte>  stock  = MakeStockFile();
         std::string   pinned = AssetFetcher::ComputeSha256Hex (stock);
         vector<Byte>  first;
         vector<Byte>  second;

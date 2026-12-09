@@ -35,6 +35,9 @@ public:
 
     static std::string      GetSource       ();
     static HRESULT          Assemble        (std::vector<Byte> & outBytes, size_t & outResidentBytes, std::string & outErrors);
+    //  `image` is a 140K disk in DOS sector order, as ProDosVolume reads one.
     static HRESULT          Install         (std::vector<Byte> & image);
+    //  `original` and `outPatched` are in ProDOS sector order, as the .po file is.
     static StockDiskAction  PatchStockDisk  (const std::vector<Byte> & original, const std::string & pinnedSha256, std::vector<Byte> & outPatched);
+    static void             ToProDosOrder   (const std::vector<Byte> & dosOrder, std::vector<Byte> & outProDosOrder);
 };

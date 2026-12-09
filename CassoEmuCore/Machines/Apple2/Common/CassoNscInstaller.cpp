@@ -6,7 +6,9 @@
 #include "Cpu.h"
 #include "Devices/Disk/FilePath.h"
 #include "InstructionSetProvider.h"
+#include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
+#include "Machines/Apple2/Common/StockDisk800K.h"
 
 #include "CassoNsc.s.h"
 
@@ -88,8 +90,9 @@ Error:
 //  CassoNscInstaller::Install
 //
 //  Writes CASSONSC.SYSTEM (type $FF, aux type $2000) into the volume directory
-//  and moves it ahead of the other system files. A volume that already has the
-//  file is not changed.
+//  and moves it ahead of the other system files. A copy with different bytes,
+//  from an earlier build, is replaced. A volume with this build's copy is not
+//  changed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -99,6 +102,7 @@ HRESULT CassoNscInstaller::Install (std::vector<Byte> & image)
     ProDosVolume        volume (image);
     VolumeListing       listing;
     FilePayload         payload;
+    FilePayload         existing;
     FilePath            path        = FilePath::FromName (kpszFileName);
     std::vector<Byte>   written;
     std::vector<Byte>   started;
@@ -116,10 +120,16 @@ HRESULT CassoNscInstaller::Install (std::vector<Byte> & image)
         hasFile = hasFile || _stricmp (entry.name.c_str(), kpszFileName) == 0;
     }
 
-    BAIL_OUT_IF (hasFile, S_OK);
-
     hr = Assemble (payload.bytes, resident, errors);
     CHR (hr);
+
+    if (hasFile)
+    {
+        hr = volume.Read (path, existing);
+        CHR (hr);
+
+        BAIL_OUT_IF (existing.bytes == payload.bytes, S_OK);
+    }
 
     payload.type       = ProDosVolume::kTypeSystem;
     payload.auxType    = kLoadAddress;
@@ -135,6 +145,37 @@ HRESULT CassoNscInstaller::Install (std::vector<Byte> & image)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoNscInstaller::ToProDosOrder
+//
+//  The reverse of StockDisk800K::ToDosOrder: block b of the result is at
+//  b * 512.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoNscInstaller::ToProDosOrder (const std::vector<Byte> & dosOrder, std::vector<Byte> & outProDosOrder)
+{
+    int     blocks = (int) (dosOrder.size() / ProDosSkeleton::kBlockByteSize);
+    size_t  i      = 0;
+
+
+
+    outProDosOrder.assign (dosOrder.size(), 0);
+
+    for (int block = 0; block < blocks; block++)
+    {
+        for (i = 0; i < (size_t) ProDosSkeleton::kBlockByteSize; i++)
+        {
+            outProDosOrder[(size_t) block * ProDosSkeleton::kBlockByteSize + i] = dosOrder[ProDosSkeleton::GetBlockByteOffset (block, i)];
+        }
+    }
 }
 
 
@@ -161,7 +202,7 @@ CassoNscInstaller::StockDiskAction CassoNscInstaller::PatchStockDisk (
     HRESULT            hr          = S_OK;
     StockDiskAction    action      = StockDiskAction::Skip;
     std::string        actual;
-    std::vector<Byte>  patched;
+    std::vector<Byte>  dosOrder;
     bool               isPinned    = false;
     bool               isStock     = false;
 
@@ -176,12 +217,12 @@ CassoNscInstaller::StockDiskAction CassoNscInstaller::PatchStockDisk (
     isStock = _stricmp (actual.c_str(), pinnedSha256.c_str()) == 0;
     CBR (isStock);
 
-    patched = original;
+    StockDisk800K::ToDosOrder (original, dosOrder);
 
-    hr = Install (patched);
+    hr = Install (dosOrder);
     CHRF (hr, action = StockDiskAction::Failed);
 
-    outPatched = std::move (patched);
+    ToProDosOrder (dosOrder, outPatched);
     action     = StockDiskAction::Install;
 
 Error:

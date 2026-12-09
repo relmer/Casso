@@ -233,13 +233,13 @@ readbit: lda CLKREAD
 wasint:
         ldx #5                  ; BCD to binary for CLKBUF+2 through CLKBUF+7
         sed
-bcdb:   sec
-        ldy #0
+bcdb:   ldy #0
         lda CLKBUF+2,x
-bcdcnt: beq bcddone
-        sbc #1
+        sec
+bcdcnt: beq bcddone             ; Z from the LDA or the SBC
         iny
-        bne bcdcnt
+        sbc #1
+        bcs bcdcnt              ; always: no borrow while A is above 0
 bcddone: tya
         sta CLKBUF+2,x
         dex
@@ -289,10 +289,10 @@ chain:  jsr MLI
         tax
         inx                     ; the name plus the leading slash
         stx PATHBUF
-        lda #                ; /
+        lda #$2F                ; /
         sta PATHBUF+1
         inx
-        lda #                ; /
+        lda #$2F                ; /
         sta PATHBUF,x
         stx PATHBUF
 havepfx: lda PATHBUF

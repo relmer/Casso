@@ -30,11 +30,11 @@
 
 - [X] T007 [US1] Add `noSlotClock` (bool, default true, JSON key `noSlotClock`) to `MachineConfig` following `languageCard` in `CassoEmuCore/Core/MachineConfig.h/.cpp`, with parse and default tests in `UnitTest/EmuTests/MachineConfigTests.cpp`
 - [X] T008 [US1] First confirm which machines have the MMU device (enhanced //e, //c, //c Plus definitions); then create the clock in `CassoEmuCore/Shell/MachineBuilder.cpp` for machines with the MMU device when `noSlotClock` is true, owned next to the MMU, attached with `SetClockHandler` before `RebindCxxxInternalRom`; route `Reset`, `SoftReset`, and `PowerCycle` to it. Expose a time-source setter for tests
-- [ ] T009 [US1] Write `CassoEmuCore/Machines/Apple2/Common/CassoNsc.s` per contracts/cassonsc-driver.md and research.md R7 (relocate to $1000; MACHID checks; probe twice; resident routine of at most 125 bytes with a relocation table; chain to the next system file, found in the directory from the MLI GET_PREFIX call or, with an empty prefix, ON_LINE for DEVNUM, or MLI QUIT; no screen, keyboard, or speaker access). Embed it via `CassoEmuCore/CassoLink/Apple/AppleSources.targets` as `s_kCassoNscSource`
+- [X] T009 [US1] Write `CassoEmuCore/Machines/Apple2/Common/CassoNsc.s` per contracts/cassonsc-driver.md and research.md R7 (relocate to $1000; MACHID checks; probe twice; resident routine of at most 125 bytes with a relocation table; chain to the next system file, found in the directory from the MLI GET_PREFIX call or, with an empty prefix, ON_LINE for DEVNUM, or MLI QUIT; no screen, keyboard, or speaker access). Embed it via `CassoEmuCore/CassoLink/Apple/AppleSources.targets` as `s_kCassoNscSource`
 - [X] T010 [US1] Add `CassoNscInstaller` in `CassoEmuCore/Common/CassoNscInstaller.h/.cpp`: `Assemble` returns the driver bytes; `Install (vector<Byte> & image)` writes `CASSONSC.SYSTEM` (type $FF, aux $2000) with `ProDosVolume::Write` and calls `SetStartupProgram ("CASSONSC.SYSTEM")`; installing on a volume that already has the file is a no-op
 - [X] T011 [US1] Installer tests in `UnitTest/EmuTests/CassoNscInstallerTests.cpp` on an in-memory ProDOS volume: the driver assembles and its resident routine is at most 125 bytes; after install the first system entry is `CASSONSC.SYSTEM` and `BASIC.SYSTEM` follows it; a second install changes nothing
 - [X] T012 [US1] Call the installer from `CassoEmuCore/AssetBootstrap.cpp` after the stock ProDOS 2.4.3 download, and for an existing copy whose SHA-256 matches the catalog's pinned hash; leave any other copy alone. Test the decision with a fake file store in `UnitTest/EmuTests/AssetBootstrapTests.cpp`
-- [ ] T013 [US1] Scenario test `ScenarioTests/NoSlotClockBootTests.cpp`: install the driver on the stock disk in memory, boot it on Apple2e, Apple2eEnhanced, Apple2c, and Apple2cPlus with a fixed time source, and assert `CATALOG` contains that date; save a file and assert its creation date
+- [ ] T013 [US1] Scenario test `ScenarioTests/NoSlotClockBootTests.cpp`: install the driver on the stock disk in memory, boot it on Apple2e, Apple2eEnhanced, Apple2c, and Apple2cPlus with a fixed time source, and assert `CATALOG` contains that date; save a file and assert its creation date. Done for Apple2e and Apple2eEnhanced, by reading the date ProDOS stores after `CREATE` (CATALOG shows file dates, not the current date). Apple2c and Apple2cPlus are open: the unpatched stock disk also stops at the "Apple II" screen on them in the scenario harness
 
 **Checkpoint**: Commit `feat(clock): Date ProDOS files on the //e and //c`.
 
@@ -44,7 +44,7 @@
 
 **Independent test**: Boot the patched stock disk on a II+ and on a //e with the clock off; BASIC starts and nothing extra is on screen.
 
-- [ ] T014 [US2] Extend `ScenarioTests/NoSlotClockBootTests.cpp`: II+ and a //e with `noSlotClock` false boot to BASIC with the screen matching an unpatched boot apart from the date; catalog dates are blank
+- [ ] T014 [US2] Extend `ScenarioTests/NoSlotClockBootTests.cpp`: II+ and a //e with `noSlotClock` false boot to BASIC with the screen matching an unpatched boot apart from the date; catalog dates are blank. Done for the //e with the clock off. The II+ is open: the unpatched stock disk also stops at the "APPLE II" screen on it in the scenario harness
 - [ ] T015 [US2] Scenario test in the same file: with a clock driver already installed (MACHID bit 0 set by a stub system file ahead of `CASSONSC.SYSTEM`), the driver leaves DATETIME alone
 
 **Checkpoint**: Commit `test(clock): Boot the stock disk without a clock`.
