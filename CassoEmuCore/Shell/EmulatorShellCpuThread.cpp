@@ -227,6 +227,21 @@ void EmulatorShell::StepInstruction()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  StartFromSlotOnce
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::StartFromSlotOnce (int slot)
+{
+    m_machine.StartFromSlotOnce (slot);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ConfigureNetworkCard
 //
 //  LAN access and port forwards apply to the running card; a forward whose
@@ -475,9 +490,9 @@ void EmulatorShell::RequestReset()
 //
 //  ApplyTapeTurbo
 //
-//  Runs a tape load at Maximum speed while the governor returns true, and
-//  restores the user's own speed as soon as it returns false. Only a change is
-//  written.
+//  Runs a tape load, or a SiderWare install, at Maximum speed while the
+//  governor returns true or m_isInstallTurbo is set, and restores the user's
+//  speed as soon as neither is. Only a change is written.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -494,6 +509,8 @@ void EmulatorShell::ApplyTapeTurbo()
     // Not silenced. At Maximum speed the audio path keeps only what fits in
     // real time and drops the rest, faded at each cut, so the load plays as
     // slices of the tape at its true pitch -- the data's rasp, not a chirp.
+    isFast = isFast || m_isInstallTurbo.load (std::memory_order_acquire);
+
     if (isFast != m_cpuManager.IsMaximumOverride())
     {
         m_cpuManager.SetMaximumOverride (isFast);
@@ -730,6 +747,7 @@ void EmulatorShell::ExecuteCpuSlices()
 
         // Feed the next paste character if available; the slice budget is
         // the guest-time currency the settle pacing is measured in.
+        m_clipboardManager->AdvanceTypingSteps (GetMainRamBuffer(), GetAuxRamBuffer(), sliceTarget);
         m_clipboardManager->DrainPasteBuffer (sliceTarget);
 
         sliceActual = static_cast<uint32_t> (m_machine.RunCycles (sliceTarget));

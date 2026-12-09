@@ -11,6 +11,7 @@
 #include "Devices/Disk/BlockImage.h"
 #include "Devices/Disk/MemoryBlockStore.h"
 #include "Devices/Disk/Partitions/SiderLayout.h"
+#include "Devices/Disk/Partitions/SiderDefaultImage.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
 
@@ -510,11 +511,56 @@ public:
     }
 
 
+    static void BuildDefaultImage (const char * reference, int megabytes)
+    {
+        constexpr size_t   kMonitorFirst = 77 * kSectorBytes;
+
+        std::vector<Byte>  drive     = ReadFixture (reference);
+        std::vector<Byte>  installer = ReadFixture ("SIDERWARE_INSTALLATION_UTILS.dsk");
+        std::vector<Byte>  support   = ReadFixture ("SIDERWARE_SUPPORT_UTILS_FOR_DOS3.3.dsk");
+        std::vector<Byte>  monitor;
+        std::vector<Byte>  built;
+        size_t             first     = 0;
+
+
+
+        if (drive.empty() || installer.empty() || support.empty())
+        {
+            return;
+        }
+
+        monitor.assign (drive.begin() + kMonitorFirst, drive.begin() + kMonitorFirst + SiderDefaultImage::kMonitorBytes);
+
+        AssertSucceeded (SiderDefaultImage::Build (megabytes, installer, support, monitor, built));
+        Assert::AreEqual (drive.size(), built.size(), L"the image is the drive's size");
+
+        for (first = 0; first < drive.size() && drive[first] == built[first]; first++)
+        {
+        }
+
+        Assert::AreEqual (drive.size(), first, std::format (L"{} MB: the first byte that differs is at {:#x}", megabytes, first).c_str());
+    }
+
+
+
+
+
     //  (e) THE SAME on a blank 10 MB drive, against a 10 MB drive installed
     //  with the default partitions.
     TEST_METHOD (Install_Blank10MbDrive_MatchesTheReference)
     {
         InstallOnBlankDrive ("default-10mb.raw", kpszSider10Device, BlockDeviceMedia::kSider10MbBlocks, "1");
+    }
+
+
+    //  (f) A NEW SIDER IMAGE WITH DEFAULT PARTITIONS, built from the two
+    //  SiderWare disks and the monitor, equals the drive the installer
+    //  formats, byte for byte, at both sizes. The monitor comes from the
+    //  reference drive's language card image.
+    TEST_METHOD (DefaultImage_MatchesTheInstalledDrive)
+    {
+        BuildDefaultImage ("default.raw",      20);
+        BuildDefaultImage ("default-10mb.raw", 10);
     }
 
 

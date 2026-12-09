@@ -358,8 +358,9 @@ void MachineHost::StartBootSlot()
 
     if (isAtBoot)
     {
-        m_cpu->SetPC ((Word) (0xC000 | (m_config->bootSlot << 8)));
+        m_cpu->SetPC ((Word) (0xC000 | (((m_onceBootSlot != 0) ? m_onceBootSlot : m_config->bootSlot) << 8)));
         m_isBootPending = false;
+        m_onceBootSlot  = 0;
     }
 }
 
@@ -1205,6 +1206,7 @@ void MachineHost::PowerCycle()
     }
 
     m_isBootPending = m_config != nullptr && m_config->bootSlot != 0;
+    m_onceBootSlot  = 0;
 
     // After the CPU's power cycle, which is what fills main RAM.
     ApplyPowerOnOverrides();

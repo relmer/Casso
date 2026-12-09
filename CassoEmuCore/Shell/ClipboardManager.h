@@ -67,6 +67,24 @@ public:
     // -- the settle pacing below is measured in guest time.
     void  DrainPasteBuffer   (uint32_t cyclesElapsed);
 
+    //  Keys typed when a text appears on the screen, for a program the user
+    //  is walked into. `onShown`, when set, runs on the CPU thread when the
+    //  text appears.
+    struct TypingStep
+    {
+        std::wstring           waitFor;
+        std::string            keys;
+        std::function<void()>  onShown;
+    };
+
+    //  Replaces any steps not yet typed.
+    void  QueueTypingSteps   (std::vector<TypingStep> steps);
+
+    //  On the CPU thread, before the paste buffer drains: queues the next
+    //  step's keys once its text has been on the screen for two checks in a
+    //  row, so the program has finished drawing it.
+    void  AdvanceTypingSteps (const Byte * mainRam, const Byte * auxRam, uint32_t cyclesElapsed);
+
     // Screen-text scrape, factored out of CopyScreenText so it can be unit
     // tested without the Win32 clipboard. Returns CRLF-terminated rows with
     // trailing spaces trimmed.
@@ -111,4 +129,10 @@ private:
     // processing it (screen-wrap and scroll paths do), so a send fired on
     // the first clear reading races into that window and gets discarded.
     uint32_t                 m_strobeClearCycles = 0;
+
+    //  The typing steps, guarded by m_cmdMutex, and the cycles and sightings
+    //  since the screen was last checked for the first one.
+    std::deque<TypingStep>   m_typingSteps;
+    uint32_t                 m_typingCycles      = 0;
+    int                      m_typingSightings   = 0;
 };

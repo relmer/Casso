@@ -465,3 +465,93 @@ void ClipboardManager::DrainPasteBuffer (uint32_t cyclesElapsed)
 }
 
 
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClipboardManager::QueueTypingSteps
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ClipboardManager::QueueTypingSteps (std::vector<TypingStep> steps)
+{
+    std::lock_guard<std::mutex>  lock (m_cmdMutex);
+
+
+
+    m_typingSteps.assign (std::make_move_iterator (steps.begin()), std::make_move_iterator (steps.end()));
+    m_typingCycles    = 0;
+    m_typingSightings = 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClipboardManager::AdvanceTypingSteps
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ClipboardManager::AdvanceTypingSteps (const Byte * mainRam, const Byte * auxRam, uint32_t cyclesElapsed)
+{
+    constexpr uint32_t  kCheckCycles = 100'000;
+
+
+
+    std::wstring            waitFor;
+    std::function<void()>   onShown;
+
+
+
+    {
+        std::lock_guard<std::mutex>  lock (m_cmdMutex);
+
+        if (m_typingSteps.empty())
+        {
+            return;
+        }
+
+        m_typingCycles += cyclesElapsed;
+
+        if (m_typingCycles < kCheckCycles)
+        {
+            return;
+        }
+
+        m_typingCycles = 0;
+        waitFor        = m_typingSteps.front().waitFor;
+    }
+
+    if (BuildScreenText (mainRam, auxRam).find (waitFor) == std::wstring::npos)
+    {
+        m_typingSightings = 0;
+        return;
+    }
+
+    if (++m_typingSightings < 2)
+    {
+        return;
+    }
+
+    {
+        std::lock_guard<std::mutex>  lock (m_cmdMutex);
+
+        if (!m_typingSteps.empty() && m_typingSteps.front().waitFor == waitFor)
+        {
+            m_pasteBuffer    += m_typingSteps.front().keys;
+            onShown           = std::move (m_typingSteps.front().onShown);
+            m_typingSightings = 0;
+            m_typingSteps.pop_front();
+        }
+    }
+
+    if (onShown)
+    {
+        onShown();
+    }
+}
+
+

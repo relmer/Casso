@@ -277,6 +277,23 @@ public:
     }
 
 
+    //  A START FROM A SLOT ONCE goes to the machine with its slot; a slot
+    //  outside 1 to 7, or garbage, is dropped.
+    TEST_METHOD (StartFromSlotOnce_GoesToTheMachine)
+    {
+        Notebook  target;
+
+
+
+        Dispatch (IDM_START_FROM_SLOT_ONCE, "6", target);
+        Dispatch (IDM_START_FROM_SLOT_ONCE, "9", target);
+        Dispatch (IDM_START_FROM_SLOT_ONCE, "junk", target);
+
+        Assert::AreEqual ((size_t) 1, target.calls.size());
+        Assert::AreEqual (std::string ("StartFromSlotOnce 6"), target.calls[0]);
+    }
+
+
     TEST_METHOD (AChangeResolutionThatDoesNotParseAsksForNothing)
     {
         Notebook  target;
@@ -398,6 +415,7 @@ private:
         }
 
         void     PowerCycle() override      { calls.push_back ("PowerCycle"); }
+        void     StartFromSlotOnce (int slot) override { calls.push_back (std::format ("StartFromSlotOnce {}", slot)); }
         void     StepInstruction() override { calls.push_back ("StepInstruction"); }
         void     SaveTrace() override       { calls.push_back ("SaveTrace"); }
 

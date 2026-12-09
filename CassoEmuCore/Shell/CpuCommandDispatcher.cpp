@@ -83,6 +83,10 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             DispatchHardDiskAttach (cmd, targets);
             break;
 
+        case IDM_START_FROM_SLOT_ONCE:
+            DispatchStartFromSlotOnce (cmd.payload, targets.machine);
+            break;
+
         case IDM_DISK_EJECT1:
         case IDM_DISK_EJECT2:
             targets.disks.EjectDisk ((cmd.id == IDM_DISK_EJECT1) ? 0 : 1);
@@ -457,6 +461,30 @@ void CpuCommandDispatcher::DispatchFloppy35 (const EmulatorCommand & cmd, ICpuDi
     else
     {
         disks.EjectFloppy35 (slot, drive);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DispatchStartFromSlotOnce
+//
+//  The payload is the slot, 1 to 7.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuCommandDispatcher::DispatchStartFromSlotOnce (const std::string & payload, ICpuMachineCommands & machine)
+{
+    int  slot = 0;
+
+
+
+    if (sscanf_s (payload.c_str(), "%d", &slot) == 1 && slot >= 1 && slot <= 7)
+    {
+        machine.StartFromSlotOnce (slot);
     }
 }
 

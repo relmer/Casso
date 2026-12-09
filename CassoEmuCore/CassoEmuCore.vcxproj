@@ -1132,6 +1132,7 @@
     <ClCompile Include="Devices\Disk\Partitions\PartitionLayout.cpp" />
     <ClCompile Include="Devices\Disk\Partitions\PpmLayout.cpp" />
     <ClCompile Include="Devices\Disk\Partitions\SiderLayout.cpp" />
+    <ClCompile Include="Devices\Disk\Partitions\SiderDefaultImage.cpp" />
     <ClCompile Include="Devices\Disk\Partitions\UniDosLayout.cpp" />
     <ClCompile Include="Machines\Apple2\Common\WozCompatibility.cpp" />
     <ClCompile Include="Machines\Apple2\Common\WozLoader.cpp" />
@@ -2235,6 +2236,7 @@
     <ClInclude Include="Devices\Disk\Partitions\PartitionLayout.h" />
     <ClInclude Include="Devices\Disk\Partitions\PpmLayout.h" />
     <ClInclude Include="Devices\Disk\Partitions\SiderLayout.h" />
+    <ClInclude Include="Devices\Disk\Partitions\SiderDefaultImage.h" />
     <ClInclude Include="Devices\Disk\Partitions\UniDosLayout.h" />
     <ClInclude Include="Machines\Apple2\Common\WozCompatibility.h" />
     <ClInclude Include="Machines\Apple2\Common\WozLoader.h" />

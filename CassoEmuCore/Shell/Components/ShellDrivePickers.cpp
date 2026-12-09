@@ -5,6 +5,11 @@
 #include "CassoExplorer/Picker/ExplorerPickerHost.h"
 #include "CassoExplorer/Picker/StartupDiskPicker.h"
 #include "Core/TextEncoding.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Devices/Disk/Partitions/SiderDefaultImage.h"
+#include "Shell/ClipboardManager.h"
+#include "Seams/Win32DiskFileIo.h"
+#include "resource.h"
 #include "Shell/Components/ShellChrome.h"
 #include "Shell/Components/ShellDeskScene.h"
 #include "Shell/Components/ShellDisks.h"
@@ -14,6 +19,8 @@
 #include "Shell/EmulatorShell.h"
 #include "Shell/Layout/DriveLabel.h"
 #include "Shell/WindowCommandManager.h"
+#include "Ui/Dialogs/DialogDefinition.h"
+#include "Ui/Settings/SlotCards.h"
 
 
 
@@ -112,20 +119,35 @@ DrivePickers::Hooks ShellDrivePickers::MakeHooks()
     };
 
     //  The recorder makes a blank tape through its save request, and the
-    //  tape is in the recorder when that returns. A disk drive's picker
-    //  creates through the New disk image dialog.
+    //  tape is in the recorder when that returns. A Sider drive gets a blank
+    //  image that the SiderWare installer partitions. Any other disk drive's
+    //  picker creates through the New disk image dialog.
     hooks.getCreateNew = [this] (const PickerDrive & drive) -> std::function<bool (std::wstring & outPath)>
     {
-        if (!drive.address.isRecorder)
+        std::string  device;
+
+
+
+        if (drive.address.isRecorder)
+        {
+            return [this] (std::wstring & outPath)
+            {
+                outPath.clear();
+
+                return m_shell.m_tapeDeck->CreateBlankTape();
+            };
+        }
+
+        device = GetHardDiskDevice (drive.address);
+
+        if (device != kpszSider10Device && device != kpszSider20Device)
         {
             return nullptr;
         }
 
-        return [this] (std::wstring & outPath)
+        return [this, drive, device] (std::wstring & outPath)
         {
-            outPath.clear();
-
-            return m_shell.m_tapeDeck->CreateBlankTape();
+            return CreateBlankSider (drive, device, outPath);
         };
     };
 
@@ -217,6 +239,222 @@ void ShellDrivePickers::OpenForDiskII (int drive)
     deskDrive.onPort  = m_shell.m_disks->HasDiskIicDrives() && !m_shell.m_disks->MachineHasBuiltInDrive();
 
     OpenForDeskDrive (deskDrive);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDrivePickers::GetHardDiskDevice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string ShellDrivePickers::GetHardDiskDevice (const DriveAddress & address) const
+{
+    for (const SlotConfig & config : m_shell.m_machine.GetConfig().slots)
+    {
+        if (config.slot == address.slot && config.enabled && address.drive >= 0 && (size_t) address.drive < config.ports.size())
+        {
+            return config.ports[(size_t) address.drive].device;
+        }
+    }
+
+    return std::string();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDrivePickers::CreateBlankSider
+//
+//  Prompts for the new image's path and how to partition it. A default image
+//  is built with SiderWare's default partitions, and the picker inserts it.
+//  A custom one is written blank, and the machine restarts into the
+//  SiderWare installer.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDrivePickers::CreateBlankSider (const PickerDrive & drive, const std::string & device, std::wstring & outPath)
+{
+    HRESULT                hr        = S_OK;
+    bool                   isCreated = false;
+    bool                   isPicked  = false;
+    int                    option    = kDefaultPartitions;
+    FileDialogSpec         spec;
+    std::filesystem::path  picked;
+    std::vector<Byte>      image;
+    Win32DiskFileIo        fileIo;
+    std::wstring           error;
+
+
+
+    outPath.clear();
+
+    spec.title            = L"New Sider disk image";
+    spec.filters          = { { L"Sider hard disk images", L"*.sider" } };
+    spec.content          = FileDialogContent::Images;
+    spec.defaultExtension = L"sider";
+    spec.defaultFileName  = L"New Sider.sider";
+    spec.initialFolder    = m_shell.m_windowCommandManager->GetDiskCreateFolder();
+    spec.option           = &option;
+    spec.optionLabel      = L"Partitions:";
+    spec.optionChoices    = { L"Default", L"Custom" };
+
+    m_shell.m_host->BeginModalKeepAlive();
+    hr = m_shell.m_hostDialogs.PickFileToSave (m_shell.m_hwnd, spec, picked, isPicked);
+    m_shell.m_host->EndModalKeepAlive();
+
+    CHR (hr);
+    BAIL_OUT_IF (!isPicked, S_OK);
+
+    if (option == kCustomPartitions)
+    {
+        hr = SlotCards::MakeBlankImage (device, image);
+        CHR (hr);
+    }
+    else
+    {
+        hr = BuildDefaultSider (device, image, error);
+        CHRF (hr, m_shell.ShowNotification (std::format (L"Error: disk image not created\n{}", error)));
+    }
+
+    hr = fileIo.WriteAllBytes (picked.string(), image);
+    CHRF (hr, m_shell.ShowNotification (std::format (L"Error: disk image not created\n{} could not be written.", picked.filename().wstring())));
+
+    //  With custom partitions the restart attaches the image, so the picker
+    //  has no path to insert.
+    if (option == kCustomPartitions)
+    {
+        isCreated = StartSiderInstaller (drive, device, picked.wstring());
+    }
+    else
+    {
+        outPath   = picked.wstring();
+        isCreated = true;
+    }
+
+Error:
+    return isCreated;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDrivePickers::StartSiderInstaller
+//
+//  Puts the SiderWare installer in slot 6 drive 1, downloading it first when
+//  missing, attaches the new image, and restarts. A blank Sider stops in the
+//  monitor, and the machine then starts from slot 6, as C600G does. True when
+//  the restart is under way.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDrivePickers::StartSiderInstaller (const PickerDrive & drive, const std::string & device, const std::wstring & imagePath)
+{
+    HRESULT           hr        = S_OK;
+    bool              isStarted = false;
+    std::wstring      installer;
+    std::string       error;
+    DialogDefinition  def;
+
+
+
+    hr = AssetBootstrap::EnsureStockBootDisk (AssetBootstrap::StockBootDisk::SiderWareInstaller, installer, error);
+    CHRF (hr, m_shell.ShowNotification (std::format (L"Error: the SiderWare installer couldn't be downloaded\n{}", TextEncoding::Utf8ToWide (error))));
+
+    def.title = L"Partition the Sider";
+    def.icon  = DialogIcon::Warning;
+    def.body.push_back (DialogTextRun { std::format (L"The machine restarts now with {} in {} and the SiderWare installer in drive 1.", std::filesystem::path (imagePath).filename().wstring(), drive.label), false, std::wstring() });
+    def.body.push_back (DialogTextRun { L"Anything the running program hasn't saved is lost.", false, std::wstring() });
+    def.body.push_back (DialogTextRun { L"\n\nCasso types the answers to the installer's first questions for this drive, up to the partition screen. The machine runs at maximum speed until the partitions are formatted.", false, std::wstring() });
+    def.buttons.push_back (DialogButton { L"Restart", EmulatorShell::kHardDiskChangeRestart, true,  false, false });
+    def.buttons.push_back (DialogButton { L"Cancel",  0,                                     false, true,  false });
+
+    BAIL_OUT_IF (m_shell.ShowModalDialog (def) != EmulatorShell::kHardDiskChangeRestart, S_OK);
+
+    m_shell.PostCommand (IDM_DISK_INSERT1,         TextEncoding::WideToUtf8 (installer));
+    m_shell.PostCommand (IDM_HARDDISK_ATTACH,      std::format ("{} {} {}", drive.address.slot, drive.address.drive, TextEncoding::WideToUtf8 (imagePath)));
+    m_shell.PostCommand (IDM_START_FROM_SLOT_ONCE, "6");
+
+    //  Casso types the answers to the introduction and to the drive's
+    //  subsystem and size, up to the partition screen. The machine runs at
+    //  Maximum speed until the installer prompts for the support disk, after
+    //  the format.
+    m_shell.m_isInstallTurbo.store (true, std::memory_order_release);
+    m_shell.m_clipboardManager->QueueTypingSteps ({
+        { L"Introduction",              "\r",                                                  {} },
+        { L"Please take time",          "\r",                                                  {} },
+        { L"Subsystem 1 or 2?",         std::to_string (drive.address.drive + 1) + "\r",       {} },
+        { L"Which Sider do you have?",  std::string ((device == kpszSider10Device) ? "1" : "2") + "\r", {} },
+        { L"SUPPORT UTILITY",           std::string(),                                         [this] () { m_shell.m_isInstallTurbo.store (false, std::memory_order_release); } },
+    });
+
+    isStarted = true;
+
+Error:
+    return isStarted;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDrivePickers::BuildDefaultSider
+//
+//  A drive with SiderWare's default partitions, put together from the
+//  SiderWare installer and DOS 3.3 support disks, downloaded when missing, and
+//  the machine's monitor ROM.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ShellDrivePickers::BuildDefaultSider (const std::string & device, std::vector<Byte> & outImage, std::wstring & outError)
+{
+    HRESULT              hr      = S_OK;
+    const RomReference & rom     = m_shell.m_machine.GetConfig().systemRom;
+    std::wstring         installerPath;
+    std::wstring         supportPath;
+    std::string          error;
+    std::vector<Byte>    installer;
+    std::vector<Byte>    support;
+    std::vector<Byte>    romFile;
+    std::vector<Byte>    monitor;
+    Win32DiskFileIo      fileIo;
+
+
+
+    hr = AssetBootstrap::EnsureStockBootDisk (AssetBootstrap::StockBootDisk::SiderWareInstaller, installerPath, error);
+    CHRF (hr, outError = L"The SiderWare installer disk couldn't be downloaded. " + TextEncoding::Utf8ToWide (error));
+
+    hr = AssetBootstrap::EnsureStockBootDisk (AssetBootstrap::StockBootDisk::SiderWareDos33, supportPath, error);
+    CHRF (hr, outError = L"The SiderWare DOS 3.3 support disk couldn't be downloaded. " + TextEncoding::Utf8ToWide (error));
+
+    hr = fileIo.ReadAllBytes (TextEncoding::WideToUtf8 (installerPath), installer);
+    CHRF (hr, outError = L"The SiderWare installer disk couldn't be read.");
+
+    hr = fileIo.ReadAllBytes (TextEncoding::WideToUtf8 (supportPath), support);
+    CHRF (hr, outError = L"The SiderWare DOS 3.3 support disk couldn't be read.");
+
+    hr = fileIo.ReadAllBytes (rom.resolvedPath, romFile);
+    CHRF (hr, outError = L"The machine's ROM couldn't be read.");
+
+    hr = SiderDefaultImage::GetMonitor (romFile, rom.romBankSize, monitor);
+    CHRF (hr, outError = L"The machine's ROM has no monitor.");
+
+    hr = SiderDefaultImage::Build ((device == kpszSider10Device) ? 10 : 20, installer, support, monitor, outImage);
+    CHRF (hr, outError = L"The SiderWare disks don't match the downloads Casso was built for.");
+
+Error:
+    return hr;
 }
 
 
@@ -329,6 +567,21 @@ std::unique_ptr<ExplorerPickerHost> ShellDrivePickers::MakeHost (PickerRequest r
     if (request.createFolder.empty())
     {
         request.createFolder = m_shell.m_windowCommandManager->GetDiskCreateFolder();
+    }
+
+    //  A 5.25-inch drive on a machine with a Sider also lists the SiderWare
+    //  disks, which install and support the Sider.
+    if (request.stockDisks.empty() && !m_shell.m_machine.GetRefs().siderCards.empty() &&
+        request.receivingDrive.has_value() && request.receivingDrive->kind == ReceivingDriveKind::Floppy525)
+    {
+        request.stockDisks   = StartupDiskPicker::GetStockDisks (*request.receivingDrive);
+        request.demoDisks    = StartupDiskPicker::GetDemoDisks (m_shell.m_machine.GetBlockMediaFileIo(), *request.receivingDrive);
+        request.onFetchStock = &StartupDiskPicker::FetchStockDisk;
+
+        for (StockDiskRow & row : StartupDiskPicker::GetSiderWareDisks())
+        {
+            request.stockDisks.push_back (std::move (row));
+        }
     }
 
     host->Prepare (std::move (request), theme, owner, cascade);
