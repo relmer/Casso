@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Debugger/IDebugCommandHandler.h"
+#include "Debugger/ITraceHistory.h"
 
 class DebugSession;
 class IDebugTarget;
@@ -15,7 +16,8 @@ class IDebugTarget;
 //
 //  HISTORY: ON and OFF switch the target's instruction trace, SAVE writes
 //  a span of entries, or the window kept in memory, to a file, and HISTORY [first [count]] reports a
-//  window of entries, the newest when no first is given. Each entry is
+//  window of entries, the newest when no first is given, and FIND searches
+//  all of history for text the trace pane's rows have. Each entry is
 //  reported with its instruction disassembled and the symbols for its
 //  address and the address it accessed.
 //
@@ -29,6 +31,9 @@ public:
     //  The most instructions HISTORY SAVE writes for a span; --trace records
     //  a longer run.
     static constexpr size_t    kMaxSpan      = 5'000'000;
+
+    //  The seconds HISTORY FIND searches for without a LIMIT.
+    static constexpr uint32_t  kFindSeconds  = 10;
 
     bool  TryExecute (DebugSession & session, const DebugCommand & command, Reply & reply) override;
 
@@ -51,4 +56,8 @@ private:
     static void  Switch      (DebugSession & session, const DebugCommand & command, Reply & reply);
     static void  Save        (DebugSession & session, const DebugCommand & command, Reply & reply);
     static void  GetSaveSpan (DebugSession & session, const DebugCommand & command, size_t & outFirst, size_t & outLast);
+    static void  Find        (DebugSession & session, const DebugCommand & command, Reply & reply);
+
+    static TraceSearchStatus  WaitForSearch (IDebugTarget & target, std::chrono::steady_clock::time_point deadline, size_t & outIndex);
+    static std::string        GetGoOnText   (const DebugCommand & command, uint64_t cycle);
 };

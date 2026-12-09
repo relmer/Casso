@@ -8,6 +8,7 @@
 #include "Debugger/HeatMapOptions.h"
 #include "Debugger/Reply.h"
 #include "Debugger/Reverse/HistoryStatus.h"
+#include "Debugger/TraceFinder.h"
 #include "Ui/Debugger/MemoryRegionKeys.h"
 
 class HeatMapSymbols;
@@ -411,6 +412,7 @@ struct DebuggerViewSnapshot
     std::vector<AutoWatchLine>            autoWatches;
     std::optional<SourceState>            source;
     TraceState                            trace;
+    TraceFindState                        traceFind;      // the trace pane's find over history
 
     //  The file names of the loaded debug and symbol files whose program
     //  isn't in memory; their source lines and labels are hidden.

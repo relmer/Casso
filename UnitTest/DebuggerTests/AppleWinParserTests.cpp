@@ -537,6 +537,7 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("my  syms.sym"),   ParseOk ("SYM LOAD my  syms.sym").command.text);
             Assert::AreEqual (std::string ("a\tb.sym"),       ParseOk ("SYM SAVE a\tb.sym").command.text);
             Assert::AreEqual (std::string ("trace  one.txt"), ParseOk ("HISTORY SAVE trace  one.txt").command.text);
+            Assert::AreEqual (std::string ("LDA  #$41"),     ParseOk ("HISTORY FIND BACK CASE FROM 99 MAX 3 LIMIT 5 LDA  #$41").command.text);
         }
 
 

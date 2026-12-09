@@ -1,0 +1,251 @@
+#include "Pch.h"
+
+#include "Debugger/TraceRowText.h"
+
+#include "Core/TextEncoding.h"
+#include "Debugger/AppleWinFormatter.h"
+#include "Debugger/Handlers/DataDirectiveHandlers.h"
+#include "Debugger/SymbolTable.h"
+#include "Disassembler.h"
+#include "Ui/Debugger/DebuggerStatusText.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText::TraceRowText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TraceRowText::TraceRowText (const Microcode * instructionSet, std::shared_ptr<const SymbolTable> symbols) :
+    m_instructionSet (instructionSet),
+    m_symbols        (std::move (symbols))
+{
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText::Describe
+//
+//  The operand has the symbol for the address it accesses, as the
+//  disassembly's does. Without an instruction set the instruction is left
+//  as it is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceRowText::Describe (TraceRecord & record)
+{
+    HRESULT          hr   = S_OK;
+    uint64_t         key  = ((uint64_t) record.pc << 24) | ((uint64_t) record.opcode << 16) | ((uint64_t) record.op1 << 8) | record.op2;
+    auto             at   = m_described.find (key);
+
+
+
+    if (!record.isAvailable)
+    {
+        return;
+    }
+
+    if (at == m_described.end())
+    {
+        Described  described;
+
+
+
+        if (m_instructionSet != nullptr)
+        {
+            Byte              bytes[Disassembler::kMaxInstructionBytes] = { record.opcode, record.op1, record.op2 };
+            Disassembler      disassembler (m_instructionSet);
+            DisassemblyLine   line;
+
+
+
+            hr = disassembler.DisassembleOne (record.pc, bytes, line.instruction);
+            IGNORE_RETURN_VALUE (hr, S_OK);
+
+            if (line.instruction.hasOperandAddress)
+            {
+                DataDirectiveHandlers::ChooseOperandSymbol (*m_symbols, m_instructionSet, line);
+            }
+
+            described.instruction = line.instruction.operand.empty() ? line.instruction.mnemonic
+                                                                     : line.instruction.mnemonic + " " + line.GetShownOperand();
+            described.length      = (Byte) line.instruction.bytes.size();
+        }
+
+        described.symbol = GetName (record.pc);
+
+        at = m_described.emplace (key, std::move (described)).first;
+    }
+
+    if (m_instructionSet != nullptr)
+    {
+        record.instruction = at->second.instruction;
+        record.length      = at->second.length;
+    }
+
+    record.symbol = at->second.symbol;
+    record.accessSymbol.clear();
+
+    if (record.hasAccess)
+    {
+        record.accessSymbol = GetName (record.accessAddress);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText::GetName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const std::string & TraceRowText::GetName (Word address)
+{
+    auto  at = m_names.find (address);
+
+
+
+    if (at == m_names.end())
+    {
+        std::string    name;
+        SymbolTableId  table = SymbolTableId::Main;
+
+
+
+        m_symbols->TryFindName (address, name, table);
+        at = m_names.emplace (address, std::move (name)).first;
+    }
+
+    return at->second;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText::GetCells
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceRowText::GetCells (const TraceRecord & record, Cells & outCells)
+{
+    std::string  access;
+
+
+
+    for (std::wstring & cell : outCells)
+    {
+        cell.clear();
+    }
+
+    if (record.hasAccess)
+    {
+        access = std::format ("{} {:04X}={:02X} {}", record.accessIsWrite ? 'W' : 'R',
+                              record.accessAddress, record.accessData, record.accessSymbol);
+    }
+
+    outCells[0] = DebuggerStatusText::FormatCount (record.cycles);
+    outCells[1] = std::format (L"{:04X}", record.pc);
+    outCells[2] = TextEncoding::NarrowToWide (AppleWinFormatter::FormatTraceBytes (record));
+    outCells[3] = TextEncoding::NarrowToWide (record.symbol);
+    outCells[4] = TextEncoding::NarrowToWide (record.instruction);
+    outCells[5] = std::format (L"A={:02X} X={:02X} Y={:02X} SP={:02X} ", record.a, record.x, record.y, record.sp);
+    outCells[6] = TextEncoding::NarrowToWide (access);
+
+    for (char ch : AppleWinFormatter::FormatFlags (record.p))
+    {
+        outCells[5] += (wchar_t) ch;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText::SetQuery
+//
+//  A regular expression is compiled once here, not for every row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceRowText::SetQuery (const TraceFindQuery & query)
+{
+    m_query        = query;
+    m_isBadPattern = false;
+    m_pattern.reset();
+
+    if (!query.isRegex || query.needle.empty())
+    {
+        return;
+    }
+
+    try
+    {
+        m_pattern.emplace (query.needle, query.matchCase ? std::regex::ECMAScript : (std::regex::ECMAScript | std::regex::icase));
+    }
+    catch (const std::regex_error &)
+    {
+        m_isBadPattern = true;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText::Matches
+//
+//  The same test the list's find makes of each searched cell.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TraceRowText::Matches (const TraceRecord & raw)
+{
+    TraceRecord  record = raw;
+    Cells        cells;
+    size_t       c      = 0;
+    bool         isHit  = false;
+
+
+
+    if (m_query.needle.empty() || m_isBadPattern || !record.isAvailable)
+    {
+        return false;
+    }
+
+    Describe (record);
+    GetCells (record, cells);
+
+    for (c = 0; c < kColumns && !isHit; c++)
+    {
+        if (!m_query.columns.empty() && (c >= m_query.columns.size() || !m_query.columns[c]))
+        {
+            continue;
+        }
+
+        isHit = m_pattern.has_value() ? !DxuiTextFind::FindAll (cells[c], *m_pattern, m_query.wholeWord).empty()
+                                      : !DxuiTextFind::FindAll (cells[c], m_query.needle, m_query.matchCase, m_query.wholeWord, false).empty();
+    }
+
+    return isHit;
+}
+
+
+
+

@@ -262,6 +262,7 @@ enum class DebugVerb
     ShowHistory,
     SetHistory,
     SaveHistory,
+    FindHistory,
     ListPanels,
     OpenPanel,
     ClosePanel,
@@ -314,6 +315,9 @@ struct DebugCommand
     std::optional<uint64_t>  fromCycle;   // HISTORY: the window starts at the first entry at or after this cycle
     std::optional<uint64_t>  toCycle;     // HISTORY SAVE: the span ends before the first entry at or after this cycle
     bool                     isFromLastStop     = false;   // HISTORY SAVE: the span is from the stop before the last to now
+    bool                     isBackward         = false;   // HISTORY FIND: toward older entries
+    bool                     isCaseMatched      = false;   // HISTORY FIND: case matters
+    std::optional<uint32_t>  timeLimit;                    // HISTORY FIND: the most seconds to search for
     CommandMode              mode               = CommandMode::AppleWin;
     OutputFormat             output             = OutputFormat::AppleWin;
 

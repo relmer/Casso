@@ -7,7 +7,9 @@
 #include "Debugger/DebugSession.h"
 #include "Debugger/Handlers/DataDirectiveHandlers.h"
 #include "Debugger/HeatAccessJump.h"
+#include "Debugger/TraceRowText.h"
 #include "Disassembler.h"
+#include "Core/TextEncoding.h"
 
 
 
@@ -26,6 +28,7 @@ bool TraceHandlers::TryExecute (DebugSession & session, const DebugCommand & com
     case DebugVerb::ShowHistory: Show   (session, command, reply); return true;
     case DebugVerb::SetHistory:  Switch (session, command, reply); return true;
     case DebugVerb::SaveHistory: Save   (session, command, reply); return true;
+    case DebugVerb::FindHistory: Find   (session, command, reply); return true;
     default:                     return false;
     }
 }
@@ -46,52 +49,14 @@ bool TraceHandlers::TryExecute (DebugSession & session, const DebugCommand & com
 
 void TraceHandlers::Describe (DebugSession & session, std::vector<TraceRecord> & entries)
 {
-    const SymbolTable        & symbols           = session.GetSymbols();
-    const Microcode          * instructionSet    = session.GetTarget().GetInstructionSet();
-    bool                       hasInstructionSet = instructionSet != nullptr;
-    Disassembler               disassembler      (instructionSet);
-    DisassemblyLine            line;
-    SymbolTableId              table             = SymbolTableId::Main;
-    HRESULT                    hr                = S_OK;
+    std::shared_ptr<const SymbolTable>  symbols (std::shared_ptr<const SymbolTable>(), &session.GetSymbols());
+    TraceRowText                        text    (session.GetTarget().GetInstructionSet(), symbols);
 
 
 
     for (TraceRecord & record : entries)
     {
-        Byte  bytes[Disassembler::kMaxInstructionBytes] = { record.opcode, record.op1, record.op2 };
-
-
-
-        if (!record.isAvailable)
-        {
-            continue;
-        }
-
-        if (hasInstructionSet)
-        {
-            line = DisassemblyLine();
-
-            hr = disassembler.DisassembleOne (record.pc, bytes, line.instruction);
-            IGNORE_RETURN_VALUE (hr, S_OK);
-
-            if (line.instruction.hasOperandAddress)
-            {
-                DataDirectiveHandlers::ChooseOperandSymbol (session, line);
-            }
-
-            record.instruction = line.instruction.operand.empty() ? line.instruction.mnemonic
-                                                                  : line.instruction.mnemonic + " " + line.GetShownOperand();
-            record.length      = (Byte) line.instruction.bytes.size();
-        }
-
-        record.symbol.clear();
-        record.accessSymbol.clear();
-        symbols.TryFindName (record.pc, record.symbol, table);
-
-        if (record.hasAccess)
-        {
-            symbols.TryFindName (record.accessAddress, record.accessSymbol, table);
-        }
+        text.Describe (record);
     }
 }
 
@@ -332,6 +297,173 @@ void TraceHandlers::Save (DebugSession & session, const DebugCommand & command, 
 
 Error:
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceHandlers::Find
+//
+//  Search all of history for text in the trace pane's columns, from the
+//  oldest entry toward newer ones, or with BACK from the newest toward older
+//  ones; FROM starts at a cycle instead, and BACK FROM searches before it. Each match starts the next search, up to MAX matches.
+//  The search stops after LIMIT seconds, kFindSeconds by default, and the
+//  reply has the last cycle searched and the command to go on from there.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceHandlers::Find (DebugSession & session, const DebugCommand & command, Reply & reply)
+{
+    HRESULT                                 hr       = S_OK;
+    IDebugTarget                          & target   = session.GetTarget();
+    size_t                                  total    = target.GetTraceSize();
+    size_t                                  wanted   = (command.count != 0) ? command.count : 1;
+    uint32_t                                seconds  = command.timeLimit.value_or (kFindSeconds);
+    auto                                    deadline = std::chrono::steady_clock::now() + std::chrono::seconds (seconds);
+    std::shared_ptr<const SymbolTable>      symbols  = std::make_shared<const SymbolTable> (session.GetSymbols());
+    TraceRowText                            text     (target.GetInstructionSet(), symbols);
+    TraceFindQuery                          query;
+    TraceSearchStatus                       status;
+    MessageData                             message;
+    std::vector<TraceRecord>                one;
+    size_t                                  from     = 0;
+    size_t                                  index    = 0;
+    size_t                                  found    = 0;
+
+
+
+    CBRF (total != 0, reply.SetError (CommandStatus::Error, "no trace", "The trace is empty. Use HISTORY ON to start one."));
+
+    query.needle    = TextEncoding::NarrowToWide (command.text);
+    query.matchCase = command.isCaseMatched;
+    query.columns.assign (TraceRowText::kColumns, true);
+    text.SetQuery (query);
+
+    if (command.fromCycle.has_value())
+    {
+        from = FindCycle (target, *command.fromCycle);
+    }
+    else
+    {
+        from = command.isBackward ? total : 0;
+    }
+
+    while (found < wanted)
+    {
+        target.StartTraceSearch (from, !command.isBackward, [rowText = text] (const TraceRecord & record) mutable { return rowText.Matches (record); });
+        status = WaitForSearch (target, deadline, index);
+
+        if (status.outcome != TraceSearchOutcome::Found)
+        {
+            break;
+        }
+
+        target.GetTraceWindowNow (index, 1, one);
+        Describe (session, one);
+        message.lines.push_back (one.empty() ? std::format ("Match at cycle {}.", status.cycle) : AppleWinFormatter::FormatTraceLine (one.front()));
+        found++;
+
+        if (command.isBackward ? index == 0 : index + 1 >= total)
+        {
+            status.outcome = TraceSearchOutcome::NotFound;
+            break;
+        }
+
+        from = command.isBackward ? index : index + 1;
+    }
+
+    switch (status.outcome)
+    {
+    case TraceSearchOutcome::Found:
+        break;
+
+    case TraceSearchOutcome::NotFound:
+        message.lines.push_back (std::format ("{} {}", (found == 0) ? "No matches" : "No more matches",
+                                              command.isBackward ? "back to the start of history." : "up to the newest instruction."));
+        break;
+
+    case TraceSearchOutcome::Running:
+        target.CancelTraceSearch();
+        message.lines.push_back (std::format ("Stopped after {} seconds, {}% searched, at cycle {}. To go on, use {}.",
+                                              seconds,
+                                              (status.total == 0) ? 0 : status.searched * 100 / status.total,
+                                              status.reached,
+                                              GetGoOnText (command, status.reached)));
+        break;
+
+    case TraceSearchOutcome::Canceled:
+        message.lines.push_back (std::format ("Search canceled at cycle {}. To go on, use {}.", status.reached, GetGoOnText (command, status.reached)));
+        break;
+
+    default:
+        CBRF (false, reply.SetError (CommandStatus::Error, "search failed", "The search of history failed."));
+    }
+
+    reply.data = std::move (message);
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceHandlers::WaitForSearch
+//
+//  Poll the target's background search until it ends or the deadline
+//  passes; at the deadline the status is Running.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TraceSearchStatus TraceHandlers::WaitForSearch (IDebugTarget & target, std::chrono::steady_clock::time_point deadline, size_t & outIndex)
+{
+    TraceSearchStatus  status;
+
+
+
+    target.PollTraceSearch (status, outIndex);
+
+    while (status.outcome == TraceSearchOutcome::Running && std::chrono::steady_clock::now() < deadline)
+    {
+        std::this_thread::sleep_for (std::chrono::milliseconds (5));
+        target.PollTraceSearch (status, outIndex);
+    }
+
+    return status;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceHandlers::GetGoOnText
+//
+//  The HISTORY FIND command that searches on from cycle with the same
+//  options.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string TraceHandlers::GetGoOnText (const DebugCommand & command, uint64_t cycle)
+{
+    std::string  text = "HISTORY FIND";
+
+
+
+    text += command.isBackward    ? " BACK" : "";
+    text += command.isCaseMatched ? " CASE" : "";
+    text += std::format (" FROM {}", cycle);
+    text += (command.count > 1)           ? std::format (" MAX {}", command.count)       : std::string();
+    text += command.timeLimit.has_value() ? std::format (" LIMIT {}", *command.timeLimit) : std::string();
+
+    return text + " " + command.text;
 }
 
 

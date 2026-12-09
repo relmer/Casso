@@ -100,6 +100,11 @@ void TraceHistory::Start (ReverseController * controller)
     {
         worker->runner.SetMachine (m_config, m_machineName);
     }
+
+    for (std::unique_ptr<Worker> & worker : m_searchWorkers)
+    {
+        worker->runner.SetMachine (m_config, m_machineName);
+    }
 }
 
 
@@ -130,6 +135,17 @@ void TraceHistory::Stop()
 
 void TraceHistory::OnHistoryChanged()
 {
+    if (m_search != nullptr && m_search->status.outcome == TraceSearchOutcome::Running)
+    {
+        for (std::unique_ptr<Worker> & worker : m_searchWorkers)
+        {
+            worker->runner.Cancel();
+        }
+
+        EndSearchBatch();
+        m_search->status.outcome = TraceSearchOutcome::Canceled;
+    }
+
     CancelWorkers();
     m_rebuilt.clear();
     m_cachedCount = 0;
@@ -535,6 +551,371 @@ TraceSearchOutcome TraceHistory::SearchBatch (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TraceHistory::StartSearch
+//
+//  The stretches to search, nearest to from first, each cut to the side of
+//  from searched. The first batch starts at once; PollSearch starts the rest.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceHistory::StartSearch (uint64_t from, bool isForward, const MatchFn & matches, std::vector<CpuTrace::Entry> tail, uint64_t tailFrom)
+{
+    HRESULT                         hr       = S_OK;
+    std::vector<DebugEventBounds>   bounds;
+    SearchTask                      tailTask;
+    uint64_t                        tailTo   = tailFrom + tail.size();
+
+
+
+    CancelSearch();
+
+    m_search                 = std::make_unique<SearchRun>();
+    m_search->isForward      = isForward;
+    m_search->from           = from;
+    m_search->matches        = matches;
+    m_search->status.outcome = TraceSearchOutcome::Running;
+
+    GetBounds (isForward ? from : 0, isForward ? UINT64_MAX : from, bounds);
+
+    for (const DebugEventBounds & each : bounds)
+    {
+        SearchTask  task;
+
+
+
+        task.bounds = each;
+        task.first  = isForward ? std::max (from, each.startPosition) : each.startPosition;
+        task.last   = isForward ? each.endPosition : std::min (from, each.endPosition);
+
+        if (!tail.empty())
+        {
+            task.last = std::min (task.last, tailFrom);
+        }
+
+        if (task.first < task.last)
+        {
+            m_search->pending.push_back (std::move (task));
+        }
+    }
+
+    if (!isForward)
+    {
+        std::ranges::reverse (m_search->pending);
+    }
+
+    tailTask.bounds   = { tailFrom, tailTo, false };
+    tailTask.first    = isForward ? std::max (from, tailFrom) : tailFrom;
+    tailTask.last     = isForward ? tailTo : std::min (from, tailTo);
+    tailTask.isReplay = false;
+
+    for (const CpuTrace::Entry & each : tail)
+    {
+        tailTask.entries.push_back ({ each, true });
+    }
+
+    if (tailTask.first < tailTask.last)
+    {
+        m_search->pending.insert (isForward ? m_search->pending.end() : m_search->pending.begin(), std::move (tailTask));
+    }
+
+    for (const SearchTask & task : m_search->pending)
+    {
+        m_search->status.total += task.last - task.first;
+    }
+
+    hr = StartSearchBatch();
+    CHR (hr);
+
+Error:
+    if (FAILED (hr))
+    {
+        m_search->status.outcome = TraceSearchOutcome::Failed;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceHistory::PollSearch
+//
+//  A batch whose threads are all done is searched in order, nearest first,
+//  so the first match is the nearest; with none, the next batch starts.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceHistory::PollSearch (TraceSearchStatus & outStatus)
+{
+    HRESULT   hr       = S_OK;
+    bool      isDone   = false;
+    uint64_t  farthest = 0;
+
+
+
+    outStatus = TraceSearchStatus();
+
+    BAIL_OUT_IF (m_search == nullptr, S_OK);
+
+    isDone = m_search->status.outcome == TraceSearchOutcome::Running && m_search->done->load (std::memory_order_acquire) == m_search->batch.size();
+    BAIL_OUT_IF (!isDone, S_OK);
+
+    EndSearchBatch();
+
+    for (const SearchTask & task : m_search->batch)
+    {
+        if (FAILED (task.hr))
+        {
+            m_search->status.outcome = TraceSearchOutcome::Failed;
+            break;
+        }
+
+        if (task.found.has_value())
+        {
+            m_search->status.outcome  = TraceSearchOutcome::Found;
+            m_search->status.position = *task.found;
+            m_search->status.cycle    = task.foundCycle;
+            break;
+        }
+
+        m_search->status.searched += task.last - task.first;
+        farthest                   = m_search->isForward ? task.last - 1 : task.first;
+
+        if (farthest - task.bounds.startPosition < task.entries.size() && task.entries[(size_t) (farthest - task.bounds.startPosition)].isAvailable)
+        {
+            m_search->status.reached = task.entries[(size_t) (farthest - task.bounds.startPosition)].entry.cycles;
+        }
+    }
+
+    m_search->batch.clear();
+
+    BAIL_OUT_IF (m_search->status.outcome != TraceSearchOutcome::Running, S_OK);
+
+    if (m_search->next >= m_search->pending.size())
+    {
+        m_search->status.outcome = TraceSearchOutcome::NotFound;
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    hr = StartSearchBatch();
+    CHRF (hr, m_search->status.outcome = TraceSearchOutcome::Failed);
+
+Error:
+    if (m_search != nullptr)
+    {
+        outStatus = m_search->status;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceHistory::CancelSearch
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceHistory::CancelSearch()
+{
+    if (m_search == nullptr)
+    {
+        return;
+    }
+
+    for (std::unique_ptr<Worker> & worker : m_searchWorkers)
+    {
+        worker->runner.Cancel();
+    }
+
+    EndSearchBatch();
+    m_search.reset();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceHistory::StartSearchBatch
+//
+//  The next stretches, one for each worker, each on a thread of its own.
+//  A stretch in the cache is only matched; the rest have their jobs built
+//  here, on the thread that runs the machine, and are replayed there.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT TraceHistory::StartSearchBatch()
+{
+    HRESULT       hr    = S_OK;
+    SearchRun   & run   = *m_search;
+    size_t        count = std::min (m_workerCount, run.pending.size() - run.next);
+    size_t        i     = 0;
+
+
+
+    while (m_searchWorkers.size() < count)
+    {
+        m_searchWorkers.push_back (std::make_unique<Worker>());
+        m_searchWorkers.back()->runner.SetMachine (m_config, m_machineName);
+    }
+
+    run.batch.assign (std::make_move_iterator (run.pending.begin() + (ptrdiff_t) run.next),
+                      std::make_move_iterator (run.pending.begin() + (ptrdiff_t) (run.next + count)));
+    run.next += count;
+    run.done->store (0, std::memory_order_release);
+
+    for (SearchTask & task : run.batch)
+    {
+        Rebuilt  * rebuilt = task.isReplay ? Find (task.bounds) : nullptr;
+
+
+
+        if (rebuilt != nullptr)
+        {
+            task.entries  = rebuilt->entries;
+            task.isReplay = false;
+        }
+        else if (task.isReplay)
+        {
+            hr = m_history.BuildJob ({ task.bounds }, task.job);
+            CHR (hr);
+        }
+    }
+
+    for (i = 0; i < run.batch.size(); i++)
+    {
+        run.threads.emplace_back ([task = &run.batch[i], worker = m_searchWorkers[i].get(), matches = run.matches, isForward = run.isForward, done = run.done] () mutable
+        {
+            RunSearchTask (*task, worker, std::move (matches), isForward);
+            done->fetch_add (1, std::memory_order_acq_rel);
+        });
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceHistory::EndSearchBatch
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceHistory::EndSearchBatch()
+{
+    if (m_search == nullptr)
+    {
+        return;
+    }
+
+    for (std::thread & thread : m_search->threads)
+    {
+        thread.join();
+    }
+
+    m_search->threads.clear();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceHistory::RunSearchTask
+//
+//  A search thread: the stretch replayed on the worker's scratch machine
+//  unless its entries came with it, then its nearest match to the search's
+//  start, the first going forward and the last going back.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceHistory::RunSearchTask (SearchTask & task, Worker * worker, MatchFn matches, bool isForward)
+{
+    std::vector<DebugEventStretchResult<CpuTrace::Entry>>  results;
+    uint64_t                                               pos      = 0;
+
+
+
+    if (task.isReplay)
+    {
+        worker->probe->Reserve ((size_t) (task.bounds.endPosition - task.bounds.startPosition));
+
+        task.hr = worker->runner.Rebuild (task.job, results);
+
+        if (FAILED (task.hr) || results.empty())
+        {
+            task.hr = FAILED (task.hr) ? task.hr : E_FAIL;
+            return;
+        }
+
+        MakeEntries (task.bounds, std::move (results.front()), task.entries);
+    }
+
+    for (pos = task.first; pos < task.last; pos++)
+    {
+        uint64_t                   at    = isForward ? pos : task.first + (task.last - 1 - pos);
+        const TraceHistoryEntry  & entry = task.entries[(size_t) (at - task.bounds.startPosition)];
+
+
+
+        if (entry.isAvailable && matches (entry.entry))
+        {
+            task.found      = at;
+            task.foundCycle = entry.entry.cycles;
+            return;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceHistory::MakeEntries
+//
+//  One entry for each position of the bounds: the result's, at their
+//  positions, and an unavailable one for any position it has none for, or
+//  for every one when the stretch could not be replayed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceHistory::MakeEntries (
+    const DebugEventBounds                       & bounds,
+    DebugEventStretchResult<CpuTrace::Entry>    && result,
+    std::vector<TraceHistoryEntry>               & outEntries)
+{
+    bool  isUnavailable = result.isUnavailable || FAILED (result.hr);
+
+
+
+    outEntries.assign ((size_t) (bounds.endPosition - bounds.startPosition), TraceHistoryEntry { CpuTrace::Entry {}, false });
+
+    for (const DebugEventEntry<CpuTrace::Entry> & each : result.entries)
+    {
+        if (!isUnavailable && each.position >= bounds.startPosition && each.position < bounds.endPosition)
+        {
+            outEntries[(size_t) (each.position - bounds.startPosition)] = { each.event, true };
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TraceHistory::GetBounds
 //
 //  The history's stretches that overlap [from, to) up to the machine's
@@ -921,22 +1302,13 @@ void TraceHistory::CancelWorkers()
 void TraceHistory::Store (const DebugEventBounds & bounds, DebugEventStretchResult<CpuTrace::Entry> && result)
 {
     Rebuilt   rebuilt;
-    uint64_t  length  = bounds.endPosition - bounds.startPosition;
     size_t    limit   = std::max (m_windowLength, m_wanted);
 
 
 
     rebuilt.bounds        = bounds;
     rebuilt.isUnavailable = result.isUnavailable || FAILED (result.hr);
-    rebuilt.entries.assign ((size_t) length, TraceHistoryEntry { CpuTrace::Entry {}, false });
-
-    for (const DebugEventEntry<CpuTrace::Entry> & each : result.entries)
-    {
-        if (!rebuilt.isUnavailable && each.position >= bounds.startPosition && each.position < bounds.endPosition)
-        {
-            rebuilt.entries[(size_t) (each.position - bounds.startPosition)] = { each.event, true };
-        }
-    }
+    MakeEntries (bounds, std::move (result), rebuilt.entries);
 
     m_cachedCount += rebuilt.entries.size();
     m_rebuilt.push_front (std::move (rebuilt));

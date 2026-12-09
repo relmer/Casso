@@ -302,6 +302,7 @@
     <ClCompile Include="Ui\Debugger\Panes\ProfileTimeline.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\BreakpointsPane.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\CallStackController.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\TraceFindView.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\TracePaneController.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\BasicProgramController.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\DevicePanelController.cpp" />
@@ -452,6 +453,8 @@
     <ClCompile Include="Debugger\IoEventLog.cpp" />
     <ClCompile Include="Debugger\Reverse\InputJournal.cpp" />
     <ClCompile Include="Debugger\TraceController.cpp" />
+    <ClCompile Include="Debugger\TraceFinder.cpp" />
+    <ClCompile Include="Debugger\TraceRowText.cpp" />
     <ClCompile Include="Debugger\TraceLookahead.cpp" />
     <ClCompile Include="Debugger\Reverse\HistoryTimeline.cpp" />
     <ClCompile Include="Debugger\Reverse\KeyframeCodec.cpp" />
@@ -2228,6 +2231,7 @@
     <ClInclude Include="Ui\Debugger\Panes\MemoryWindows.h" />
     <ClInclude Include="Ui\Debugger\Panes\BreakpointsPane.h" />
     <ClInclude Include="Ui\Debugger\Panes\CallStackController.h" />
+    <ClInclude Include="Ui\Debugger\Panes\TraceFindView.h" />
     <ClInclude Include="Ui\Debugger\Panes\TracePaneController.h" />
     <ClInclude Include="Ui\Debugger\Panes\BasicProgramController.h" />
     <ClInclude Include="Ui\Debugger\Panes\DevicePanelController.h" />
@@ -2331,6 +2335,8 @@
     <ClInclude Include="Debugger\Reverse\InputJournal.h" />
     <ClInclude Include="Debugger\Reverse\IReverseStopTest.h" />
     <ClInclude Include="Debugger\TraceController.h" />
+    <ClInclude Include="Debugger\TraceFinder.h" />
+    <ClInclude Include="Debugger\TraceRowText.h" />
     <ClInclude Include="Debugger\TraceLookahead.h" />
     <ClInclude Include="Debugger\Reverse\HistoryTimeline.h" />
     <ClInclude Include="Debugger\Reverse\KeyframeCodec.h" />

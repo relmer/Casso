@@ -440,6 +440,121 @@ namespace TraceHistoryTests
 
         ////////////////////////////////////////////////////////////////////////////////
         //
+        //  WaitForSearch
+        //
+        //  Polls a background search until it ends, or for a minute at most.
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        static TraceSearchStatus  WaitForSearch (TraceController & trace, size_t & outIndex)
+        {
+            constexpr auto     kLimit   = std::chrono::minutes (1);
+            auto               deadline = std::chrono::steady_clock::now() + kLimit;
+            TraceSearchStatus  status;
+
+
+
+            do
+            {
+                std::this_thread::sleep_for (std::chrono::milliseconds (1));
+                trace.PollSearch (status, outIndex);
+            } while (status.outcome == TraceSearchOutcome::Running && std::chrono::steady_clock::now() < deadline);
+
+            return status;
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
+        //  ABackgroundSearchFindsTheNearestMatchEachWay
+        //
+        //  On four workers, a search from the start toward newer instructions
+        //  finds the old instruction at a PC, not a later one; a search back
+        //  from far past it finds the newest one at or before its cycle.
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (ABackgroundSearchFindsTheNearestMatchEachWay)
+        {
+            static constexpr size_t     kTarget  = 5000;
+            TraceRig                    rig;
+            TraceHistory              & history  = rig.logs.GetTraceHistory();
+            std::vector<TraceRecord>    window;
+            TraceSearchStatus           status;
+            size_t                      index    = 0;
+            Word                        pc       = 0;
+            uint64_t                    cycle    = 0;
+
+
+
+            rig.trace.SetHistory (&history);
+            history.SetWorkerCount (4);
+
+            rig.trace.GetWindow (kTarget, 1, window, true);
+            Assert::AreEqual ((size_t) 1, window.size());
+
+            pc    = window[0].pc;
+            cycle = window[0].cycles;
+
+            rig.trace.StartSearch (0, true, [pc, cycle] (const CpuTrace::Entry & entry) { return entry.pc == pc && entry.cycles >= cycle; });
+            status = WaitForSearch (rig.trace, index);
+
+            Assert::IsTrue   (status.outcome == TraceSearchOutcome::Found, L"found going forward");
+            Assert::AreEqual (kTarget, index);
+            Assert::AreEqual (cycle, status.cycle);
+
+            rig.trace.StartSearch (rig.trace.GetSize() - 1, false, [pc, cycle] (const CpuTrace::Entry & entry) { return entry.pc == pc && entry.cycles <= cycle; });
+            status = WaitForSearch (rig.trace, index);
+
+            Assert::IsTrue   (status.outcome == TraceSearchOutcome::Found, L"found going back");
+            Assert::AreEqual (kTarget, index, L"the newest match before the start, not an older one");
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
+        //  ABackgroundSearchReachesTheStartOfHistoryOrIsCanceled
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (ABackgroundSearchReachesTheStartOfHistoryOrIsCanceled)
+        {
+            TraceRig              rig;
+            TraceHistory        & history = rig.logs.GetTraceHistory();
+            TraceSearchStatus     status;
+            size_t                index   = 0;
+
+
+
+            rig.trace.SetHistory (&history);
+            history.SetWorkerCount (2);
+
+            rig.trace.StartSearch (rig.trace.GetSize(), false, [] (const CpuTrace::Entry &) { return false; });
+            status = WaitForSearch (rig.trace, index);
+
+            Assert::IsTrue   (status.outcome == TraceSearchOutcome::NotFound, L"back to the start with no match");
+            Assert::AreEqual ((uint64_t) rig.trace.GetSize(), status.total, L"all of the trace");
+            Assert::AreEqual (status.total, status.searched);
+
+            rig.trace.StartSearch (0, true, [] (const CpuTrace::Entry &) { return false; });
+            rig.trace.CancelSearch();
+            rig.trace.PollSearch (status, index);
+
+            Assert::IsTrue   (status.outcome != TraceSearchOutcome::Running, L"canceled");
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
         //  ARebuildLeavesTheRunningMachineAlone
         //
         //  Every rebuild replays on scratch machines, each with a separate

@@ -174,7 +174,21 @@ bool DataDirectiveHandlers::IsCodeLabel (const DebugSession & session, Word addr
 
 void DataDirectiveHandlers::ChooseOperandSymbol (DebugSession & session, DisassemblyLine & line)
 {
-    const Microcode           * instructionSet = session.GetTarget().GetInstructionSet();
+    ChooseOperandSymbol (session.GetSymbols(), session.GetTarget().GetInstructionSet(), line);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DataDirectiveHandlers::ChooseOperandSymbol (tables and instruction set)
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DataDirectiveHandlers::ChooseOperandSymbol (const SymbolTable & symbols, const Microcode * instructionSet, DisassemblyLine & line)
+{
     SymbolTableId               table          = SymbolTableId::Main;
     std::vector<std::string>    names;
     Byte                        opcode         = 0;
@@ -184,11 +198,11 @@ void DataDirectiveHandlers::ChooseOperandSymbol (DebugSession & session, Disasse
     if (line.instruction.operandAddress < kIoFirst || line.instruction.operandAddress > kIoLast ||
         instructionSet == nullptr || line.instruction.bytes.empty())
     {
-        session.GetSymbols().TryFindName (line.instruction.operandAddress, line.operandSymbol, table);
+        symbols.TryFindName (line.instruction.operandAddress, line.operandSymbol, table);
         return;
     }
 
-    session.GetSymbols().FindNames (line.instruction.operandAddress, names);
+    symbols.FindNames (line.instruction.operandAddress, names);
     opcode = line.instruction.bytes[0];
 
     line.operandSymbol = SymbolDescriptions::ChooseByDirection (

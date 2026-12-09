@@ -71,6 +71,13 @@ public:
     //  from history are rebuilt in order during the search.
     TraceSearchOutcome  Search (size_t first, const ITraceHistory::MatchFn & matches, const ITraceHistory::ProgressFn & progress, size_t & outIndex) const;
 
+    //  A search in the background of the entries from first on, or with
+    //  isForward false of those before it, nearest first. PollSearch returns
+    //  where it is, and the match's place once found; CancelSearch stops it.
+    void    StartSearch  (size_t first, bool isForward, const ITraceHistory::MatchFn & matches);
+    void    PollSearch   (TraceSearchStatus & outStatus, size_t & outIndex);
+    void    CancelSearch ();
+
     //  While set, bus accesses are the debugger's own (IN and OUT between
     //  instructions) and are not recorded onto the newest entry.
     void    SetHostAccess (bool isHostAccess) { m_isHostAccess = isHostAccess; }
@@ -79,6 +86,9 @@ public:
     //  only: no disassembly and no symbols. With isRebuiltNow, history's
     //  entries are rebuilt before it returns, even while the machine runs.
     void    GetWindow (size_t first, size_t count, std::vector<TraceRecord> & entries, bool isRebuiltNow = false) const;
+
+    //  An entry's raw fields as a record, with no disassembly and no symbols.
+    static TraceRecord  MakeRecord (const CpuTrace::Entry & entry);
 
     // IWatchSink
     void    OnWatchedAccess (Word                  address,
@@ -102,13 +112,15 @@ private:
     //  before.
     void    AddEntries     (uint64_t from, uint64_t to, std::vector<TraceRecord> & entries, bool isRebuiltNow) const;
 
-    static TraceRecord  MakeRecord (const CpuTrace::Entry & entry);
+    //  The ring's alone, with no history, at once.
+    void    SearchRing     (size_t first, bool isForward, const ITraceHistory::MatchFn & matches);
 
-    MachineHost    & m_host;
-    ITraceHistory  * m_history      = nullptr;
-    size_t           m_windowLength = kDefaultWindowLength;
-    uint64_t         m_ringFrom     = 0;        // the machine's position when the ring started
-    bool             m_isOn         = false;
-    bool             m_hasEntries   = false;
-    bool             m_isHostAccess = false;
+    MachineHost        & m_host;
+    ITraceHistory      * m_history      = nullptr;
+    size_t               m_windowLength = kDefaultWindowLength;
+    uint64_t             m_ringFrom     = 0;        // the machine's position when the ring started
+    bool                 m_isOn         = false;
+    bool                 m_hasEntries   = false;
+    bool                 m_isHostAccess = false;
+    TraceSearchStatus    m_ringSearch;              // a search with no history, done when started; position is the match's place
 };

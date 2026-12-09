@@ -207,6 +207,22 @@ once the machine has been stopped for a moment with no step, so it costs
 nothing while you step; until then, and while the machine runs, the find
 searches the rows on screen.
 
+In the Trace pane, typing searches the rows already read, as in any list. Enter,
+F3 and the down arrow search all of history from the selected row toward newer
+instructions, and Shift+Enter, Shift+F3 and the up arrow toward older ones,
+rebuilding from history the rows not rebuilt yet. The search runs in the
+background on all of the host's cores, and the debugger and the machine go on
+running. While it runs, the bar has "Searching... 40%". The match is
+selected and scrolled to, and the bar has its cycle ("Match at cycle
+1,234,567") in place of a count, since counting every match would replay all
+of history. A search stops at either end of history rather than going round,
+and the bar has "No more matches back to the start of history" or "No more
+matches up to the newest instruction". Escape stops a running search, and the bar has
+"Search canceled"; the next Escape closes the bar, and closing the bar
+stops the search too. The match case, whole word and regular expression
+toggles apply, and only the visible columns are searched, with the text in the
+rows.
+
 ### Menus
 
 - **File**: Open source file..., Open symbol or debug file..., Unload symbol
@@ -2076,6 +2092,25 @@ HISTORY SAVE run.txt LAST
 
 Each entry is identified by its cycle count, which no later instruction
 changes.
+
+`HISTORY FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT seconds] text`
+searches all of history for text in the trace pane's visible columns, as the
+pane's find does, ignoring case unless `CASE` is given. It searches from the
+oldest entry toward the newest, or with `BACK` from the newest toward the
+oldest; `FROM` starts at a cycle instead, and `BACK FROM` searches the entries
+before it. Each match is listed as `HISTORY` lists it, up to `MAX` matches (1
+by default, 100 at most), followed by "No more matches up to the newest
+instruction." or "No more matches back to the start of history." when the
+search gets to the end ("No matches ..." when nothing matched). The search
+stops after `LIMIT` seconds, 10 by default, with "Stopped after 10 seconds,
+40% searched, at cycle N. To go on, use HISTORY FIND FROM N ..." and the
+command to continue. Through MCP, run it with the `command` tool.
+
+```
+HISTORY FIND JSR $FDED           the oldest call to COUT
+HISTORY FIND BACK MAX 5 STA $C0  the five newest matches
+HISTORY FIND FROM 1175751201 LIMIT 60 ROMIN
+```
 
 The trace costs nothing while it is off.
 

@@ -569,6 +569,144 @@ TraceSearchOutcome TraceController::Search (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TraceController::StartSearch
+//
+//  History's stretches, and after them the ring's entries newer than every
+//  one, which history searches as one more stretch; without history, the
+//  ring's alone.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceController::StartSearch (size_t first, bool isForward, const ITraceHistory::MatchFn & matches)
+{
+    const Cpu6502                  * cpu      = m_host.GetCpu()->GetCpu6502();
+    std::vector<TraceSpan>           spans;
+    std::vector<CpuTrace::Entry>     tail;
+    TraceSpan                        ring;
+    uint64_t                         tailFrom = 0;
+    uint64_t                         pos      = 0;
+    CpuTrace::Entry                  entry    = {};
+
+
+
+    if (m_history == nullptr)
+    {
+        SearchRing (first, isForward, matches);
+        return;
+    }
+
+    m_history->GetSpans (spans);
+    tailFrom = spans.empty() ? 0 : spans.back().to;
+
+    if (TryGetRingSpan (ring) && ring.to > tailFrom)
+    {
+        tailFrom = std::max (tailFrom, ring.from);
+
+        for (pos = tailFrom; pos < ring.to && cpu->GetTrace().TryGetEntry ((size_t) (pos - ring.from), entry); pos++)
+        {
+            tail.push_back (entry);
+        }
+    }
+
+    m_history->StartSearch (GetPosition (first), isForward, matches, std::move (tail), tailFrom);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceController::PollSearch
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceController::PollSearch (TraceSearchStatus & outStatus, size_t & outIndex)
+{
+    if (m_history == nullptr)
+    {
+        outStatus = m_ringSearch;
+        outIndex  = (size_t) m_ringSearch.position;
+        return;
+    }
+
+    m_history->PollSearch (outStatus);
+
+    if (outStatus.outcome == TraceSearchOutcome::Found)
+    {
+        outIndex = GetIndex (outStatus.position);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceController::CancelSearch
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceController::CancelSearch()
+{
+    m_ringSearch = TraceSearchStatus();
+
+    if (m_history != nullptr)
+    {
+        m_history->CancelSearch();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceController::SearchRing
+//
+//  The ring has at most the window length's entries in memory, so the
+//  search is done before this returns.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceController::SearchRing (size_t first, bool isForward, const ITraceHistory::MatchFn & matches)
+{
+    const Cpu6502    * cpu   = m_host.GetCpu()->GetCpu6502();
+    size_t             size  = GetSize();
+    size_t             step  = 0;
+    size_t             index = 0;
+    CpuTrace::Entry    entry = {};
+
+
+
+    m_ringSearch         = TraceSearchStatus();
+    m_ringSearch.outcome = TraceSearchOutcome::NotFound;
+    m_ringSearch.total   = isForward ? size - std::min (first, size) : std::min (first, size);
+
+    for (step = 0; step < m_ringSearch.total; step++)
+    {
+        index = isForward ? first + step : first - 1 - step;
+
+        if (cpu->GetTrace().TryGetEntry (index, entry) && matches (entry))
+        {
+            m_ringSearch.outcome  = TraceSearchOutcome::Found;
+            m_ringSearch.position = index;
+            m_ringSearch.cycle    = entry.cycles;
+            break;
+        }
+    }
+
+    m_ringSearch.searched = step;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TraceController::MakeRecord
 //
 ////////////////////////////////////////////////////////////////////////////////

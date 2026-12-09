@@ -84,7 +84,38 @@ public:
 
     TraceSearchOutcome  Search (uint64_t from, const MatchFn & matches, const ProgressFn & progress, uint64_t & outPosition) override;
 
+    void  StartSearch  (uint64_t from, bool isForward, const MatchFn & matches, std::vector<CpuTrace::Entry> tail, uint64_t tailFrom) override;
+    void  PollSearch   (TraceSearchStatus & outStatus) override;
+    void  CancelSearch () override;
+
 private:
+    //  One stretch of a background search, replayed and matched on a thread
+    //  of its own; the tail's arrives with its entries.
+    struct SearchTask
+    {
+        DebugEventBounds                 bounds;
+        uint64_t                         first      = 0;       // the positions searched, [first, last)
+        uint64_t                         last       = 0;
+        bool                             isReplay   = true;
+        DebugEventJob                    job;
+        std::vector<TraceHistoryEntry>   entries;
+        HRESULT                          hr         = S_OK;
+        std::optional<uint64_t>          found;
+        uint64_t                         foundCycle = 0;
+    };
+
+    struct SearchRun
+    {
+        bool                                       isForward = true;
+        uint64_t                                   from      = 0;
+        MatchFn                                    matches;
+        std::vector<SearchTask>                    pending;            // nearest first
+        size_t                                     next      = 0;
+        std::vector<SearchTask>                    batch;
+        std::vector<std::thread>                   threads;
+        std::shared_ptr<std::atomic<size_t>>       done      = std::make_shared<std::atomic<size_t>> (0);
+        TraceSearchStatus                          status;
+    };
     struct Rebuilt
     {
         DebugEventBounds                 bounds;
@@ -111,6 +142,11 @@ private:
 
     TraceSearchOutcome  SearchBatch (uint64_t from, const std::vector<DebugEventBounds> & batch, const MatchFn & matches, uint64_t & outPosition);
 
+    HRESULT      StartSearchBatch ();
+    void         EndSearchBatch   ();
+    static void  RunSearchTask    (SearchTask & task, Worker * worker, MatchFn matches, bool isForward);
+    static void  MakeEntries      (const DebugEventBounds & bounds, DebugEventStretchResult<CpuTrace::Entry> && result, std::vector<TraceHistoryEntry> & outEntries);
+
     MachineHost                                  & m_machine;
     DebugEventHistory                            & m_history;
     ReverseController                            * m_controller   = nullptr;
@@ -125,4 +161,6 @@ private:
     std::vector<DebugEventBounds>                  m_pending;                  // the background jobs' stretches
     std::vector<uint64_t>                          m_generations;              // the background jobs'
     IsStoppedFn                                    m_isStopped;
+    std::vector<std::unique_ptr<Worker>>           m_searchWorkers;            // a background search's, apart from the rebuilds'
+    std::unique_ptr<SearchRun>                     m_search;
 };

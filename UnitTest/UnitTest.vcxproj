@@ -291,6 +291,7 @@
     <ClCompile Include="DebuggerTests\TraceTests.cpp" />
     <ClCompile Include="DebuggerTests\EventLogPaneTests.cpp" />
     <ClCompile Include="DebuggerTests\TrackSectorPredicateTests.cpp" />
+    <ClCompile Include="DebuggerTests\TraceFindTests.cpp" />
     <ClCompile Include="DebuggerTests\TraceHandlersTests.cpp" />
     <ClCompile Include="DebuggerTests\WatchHandlersTests.cpp" />
     <ClCompile Include="DebuggerTests\ConfigHandlersTests.cpp" />

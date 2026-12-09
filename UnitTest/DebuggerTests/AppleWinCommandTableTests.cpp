@@ -92,6 +92,7 @@ namespace DebuggerTests
             DebugVerb::SetCallStackMode,
             DebugVerb::SetHistory,
             DebugVerb::SaveHistory,
+            DebugVerb::FindHistory,
             DebugVerb::OpenPanel,
             DebugVerb::ClosePanel,
             DebugVerb::Trace,
