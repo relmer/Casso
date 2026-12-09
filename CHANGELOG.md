@@ -10,22 +10,91 @@ Entries before versioning was introduced use dates only.
 
 ### Added
 
+#### Casso
+
 - Machine states: File > Save state and Load state, and an automatic save at
   exit that resumes at the next start, on by default (Settings > General).
-- Show a warning in the activity log when writing a WOZ file with variable
-  nibble timing to disk
-- A cassette icon for tape recordings in Casso Explorer. In the large icon
-  views, the recording's name is handwritten on the label.
+- Fast floppies: floppy reads and writes run at Maximum speed, on by
+  default. The status bar reads Max with a floppy or cassette icon during a
+  fast load.
+- A switch for fast floppy loading on the Disk page in Settings, and a
+  `fastFloppies` key in machine configs.
+- Load at real speed, in a floppy drive's right-click menu, for
+  copy-protected disks that check drive timing. A writable WOZ disk also
+  stores the choice in its metadata.
+
+### Changed
+
+#### Casso
+
+- Casso downloads ROMs and disks from a backup site when the first site is
+  down or has the wrong file. The site in use appears in the download dialog.
 
 ### Fixed
 
-- Convert flux tracks to nibbles when writing a WOZ file to disk
-- Write the data on half tracks when writing a WOZ file that uses them to
-  disk
-- Disk images at Casso Explorer's Casso node have their screen pictures as
-  icons instead of the floppy.
+#### Casso
+
+- Fix buzzing Disk II seek sounds at Maximum speed.
 - No window is larger than its screen's work area, including a window restored
   from a larger screen or moved to a more scaled one.
+
+## [1.33.2] - 2026-12-08: The one with a guided tour
+
+### Added
+
+#### Casso Explorer
+
+- Walkthroughs: a welcome card and a tour of the window on first launch, and
+  a short one for each feature the first time it's used. On cards about a
+  menu or a disk, a pointer makes the clicks. See more > Walkthroughs opens
+  any of them, and Options can turn the automatic ones off.
+- Sample disks under the Casso node.
+- Show a warning in the activity log when writing a WOZ file with variable
+  nibble timing to disk
+- A cassette icon for tape recordings. In the large icon views, the
+  recording's name is handwritten on the label.
+- Ctrl+click a folder in the tree, or Ctrl+double-click one in the list, to
+  open it in a new tab. New tabs open next to the current tab.
+
+### Changed
+
+#### Casso
+
+- Removed the red drive activity box from the corner in fullscreen.
+
+#### Casso Explorer
+
+- The first window opens on the Casso folder.
+
+### Fixed
+
+#### Casso
+
+- Resolved an MSIX updater deadlock causing a 90-second timeout before the
+  update was applied.
+- The Super Serial Card settings left the right side of the Slots tab
+  empty.
+- The theme picker's rows wrapped while previewing Phosphor.
+- Auto-hidden drives slid into view when the mouse passed over Casso while
+  another window was in front.
+- The drive bar didn't fit in 2D themes with more than one kind of drive.
+  Hard disks are now on the left, so the floppies are in the middle.
+- The docked cassette recorder went blank after it was detached and
+  docked again.
+- The zoom in the status bar read 100% at the minimum window size, and it
+  took two presses of Ctrl+0 to set 100% zoom.
+
+#### Casso Explorer
+
+- Writing a WOZ file to disk skipped tracks stored only as flux.
+- Writing a WOZ file to disk skipped half tracks without adjacent whole
+  tracks, as on Bandits.
+- Disk images under the Casso node had the stock disk icon instead of their
+  thumbnails.
+- The preview pane stayed blank when Casso Explorer reopened with a file
+  selected that used a Windows in-box previewer.
+- Making a thumbnail of a disk that writes while it boots left a
+  `probe.dsk` file in the current folder.
 
 ## [1.33.1] - 2026-12-05: The one with the disk format and syntax highlighting that time forgot
 

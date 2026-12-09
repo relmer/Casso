@@ -65,6 +65,7 @@ void ShellStatusBar::Initialize (EmulatorCommands & commands, VolumeFlyout & vol
 
     commands.SetZoomQuery    ([this] () { return (m_zoomPercent > 0) ? m_zoomPercent : EmulatorCommands::kDefaultZoomPercent; });
     commands.SetZoomPickedFn ([this] (int percent) { m_shell.m_windowCommandManager->SetZoomPercent (percent); });
+    commands.SetTurboQuery   ([this] () { return m_shell.m_cpuManager.GetTurboReason(); });
 
     commands.BuildStatusBar (m_bar, volume);
     RefreshMachineList();

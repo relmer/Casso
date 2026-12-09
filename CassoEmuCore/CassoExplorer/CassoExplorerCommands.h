@@ -206,6 +206,9 @@ public:
         //  The IIgs fonts downloaded, for a picture's text.
         kGetFonts,
 
+        //  Help > Walkthroughs, the submenu of the walkthrough topics.
+        kWalkthroughs,
+
         //  kSortByColumn + the column's index, one per list column.
         kSortByColumn = 400,
 
@@ -221,6 +224,11 @@ public:
         //  card's and a drive's context menus run it, and ExplorerRunCommand
         //  with this id opens its dialog.
         kInitializeCard = 700,
+
+        //  kWalkthroughFirst + an ExplorerTopic, one per walkthrough topic,
+        //  on Help > Walkthroughs.
+        kWalkthroughFirst = 800,
+        kWalkthroughLast  = 899,
     };
 
     enum class Menu { File, Edit, View, Go, Help, Count };
@@ -240,7 +248,8 @@ public:
     CassoExplorerCommands (const CassoExplorerCommands &)             = delete;
     CassoExplorerCommands & operator= (const CassoExplorerCommands &) = delete;
 
-    std::vector<DxuiMenuBarItem>  BuildMenuItems() const;
+    std::vector<DxuiMenuBarItem>    BuildMenuItems        () const;
+    std::vector<DxuiPopupMenuItem>  BuildWalkthroughItems () const;
 
     //  The toolbar's entries, in strip order: navigation, refresh, and the
     //  preview pane's toggle.
@@ -507,6 +516,8 @@ private:
         { kBack,              Menu::Go,   L"&Back",               L"Alt+Left", false },
         { kForward,           Menu::Go,   L"&Forward",            L"Alt+Right", false },
         { kUp,                Menu::Go,   L"&Up one level",       L"Alt+Up",   false },
+        { kWalkthroughs,      Menu::Help, L"&Walkthroughs",              nullptr,     false },
+        { kSeparator,         Menu::Help, nullptr,                       nullptr,     false },
         { kCheckForUpdates,   Menu::Help, L"Check for &updates...",      nullptr,     false },
         { kAbout,             Menu::Help, L"&About Casso Explorer...",   L"F1",       false },
     };

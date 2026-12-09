@@ -247,6 +247,10 @@
 #define IDM_DISK_INSPECT3           40604
 #define IDM_DISK_THUMBNAIL3         40605
 
+// Set a floppy drive's real speed mark on the CPU thread. Not a menu row.
+// The payload is "medium slot drive 0|1".
+#define IDM_FLOPPY_REALSPEED        40606
+
 #define IDM_HELP_KEYMAP             40040
 #define IDM_HELP_CHECK_UPDATES      40041
 #define IDM_HELP_ABOUT              40042

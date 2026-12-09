@@ -25,6 +25,28 @@ TEST_CLASS (MachineConfigTests)
 {
 public:
 
+    //  Fast floppies are on unless the document turns them off.
+    TEST_METHOD (Load_FastFloppiesKey_DefaultsOnAndTurnsOff)
+    {
+        std::string            json  = MinimalJson();
+        MachineConfig          config;
+        std::string            error;
+        std::vector<fs::path>  paths = { "/mock" };
+
+
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::IsTrue (config.fastFloppies, L"absent means on");
+
+        json.insert (json.find ('{') + 1, "\"fastFloppies\": false,");
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::IsFalse (config.fastFloppies);
+    }
+
+
     //  A ][+ whose document has "languageCard" gets the card in slot 0, and
     //  with it 64K.
     TEST_METHOD (Load_LanguageCardKey_AddsTheCardToAPlus)

@@ -165,12 +165,23 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
         outReport.reason = "The screen never changed after the hard disk was attached.";
     }
 
+Error:
+    //  The image's writes are committed and cleared first, so the eject has
+    //  nothing to save. Otherwise a disk that writes while it boots is saved
+    //  to a file at the probe's path in the current folder.
     if (drive35 == nullptr && hardDisk == nullptr)
     {
+        DiskImage  * probed = host.GetDiskStore().GetImage (kDiskSlot, kDiskDrive);
+
+        if (probed != nullptr)
+        {
+            probed->CommitPendingWrite();
+            probed->ClearDirty();
+        }
+
         host.GetDiskStore().Eject (kDiskSlot, kDiskDrive);
     }
 
-Error:
     if (drive35 != nullptr)
     {
         hrEject = drive35->Eject();

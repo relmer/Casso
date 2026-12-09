@@ -33,8 +33,10 @@ class DriveBarFan
 {
 public:
     //  The drives the plan puts on the drive bar, one list per class
-    //  (floppies, then hard disks), each from the bottom of its stack up. A
-    //  class with no drive on the bar has no list.
+    //  (hard disks, then floppies), each from the bottom of its stack up. The
+    //  floppies are between the hard disks and a docked recorder, so they sit
+    //  near the middle of the row. A class with no drive on the bar has no
+    //  list.
     static std::vector<std::vector<DeskDrive>>  Group (const std::vector<DeskDrivePlacement> & plan);
 
     //  Moves each of the `recent` drives to the bottom of its class, the
@@ -58,14 +60,16 @@ public:
     //  The largest zoom at which `classCount` class boxes fit across
     //  `clientWidthPx`, `edgePx` in from each side and `minBoxGapPx` apart,
     //  given one box's width at a zoom of 100%: its widget, its margin on
-    //  both sides and its arrow. With no boxes, kMaxZoom.
-    static float  GetFittingZoom (int classCount, int boxWidthPx, int clientWidthPx, int edgePx, int minBoxGapPx);
+    //  both sides and its arrow. `recorderBoxPx` is the docked recorder's box
+    //  at 100%, at the row's end, or 0 for none. With no boxes, kMaxZoom.
+    static float  GetFittingZoom (int classCount, int boxWidthPx, int recorderBoxPx, int clientWidthPx, int edgePx, int minBoxGapPx);
 
     //  The gap from one widget to the next that fits the row across
     //  `clientWidthPx`: `gapPx` where there is room, narrowed as far as
     //  `minBoxGapPx` between the boxes. `boxExtraPx` is a box's margin on
-    //  both sides and its arrow.
-    static int  GetFittingGap (int classCount, int slotWidthPx, int boxExtraPx, int gapPx, int clientWidthPx, int edgePx, int minBoxGapPx);
+    //  both sides and its arrow; `recorderBoxPx` is the docked recorder's
+    //  box, or 0 for none.
+    static int  GetFittingGap (int classCount, int slotWidthPx, int boxExtraPx, int recorderBoxPx, int gapPx, int clientWidthPx, int edgePx, int minBoxGapPx);
 
     //  Lays the widgets out in a row from (originX, rowTop) and each fan
     //  above its widget. `panelPadPx` is the box's margin round the drives,

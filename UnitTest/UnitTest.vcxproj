@@ -170,6 +170,10 @@
     <ClCompile Include="UiTests\DialogOwnerTests.cpp" />
     <ClCompile Include="EmuTests\TapeRecorderTests.cpp" />
     <ClCompile Include="EmuTests\TapeTurboGovernorTests.cpp" />
+    <ClCompile Include="EmuTests\FloppyTurboGovernorTests.cpp" />
+    <ClCompile Include="EmuTests\FloppyDataActivityTests.cpp" />
+    <ClCompile Include="EmuTests\RealSpeedDiskListTests.cpp" />
+    <ClCompile Include="EmuTests\WozRealSpeedTagTests.cpp" />
     <ClCompile Include="UiTests\TapeDeckWidgetTests.cpp" />
     <ClCompile Include="UiTests\InkWriterTests.cpp" />
     <ClCompile Include="UiTests\TapeManagerTests.cpp" />
@@ -1024,6 +1028,7 @@
     <ClCompile Include="CassoExplorer\CassoExplorerSessionTests.cpp" />
     <ClCompile Include="CassoExplorer\KnownFolderStoreTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerPrefsTests.cpp" />
+    <ClCompile Include="CassoExplorer\ExplorerWalkthroughsTests.cpp" />
     <ClCompile Include="CassoExplorer\NewFileMarksTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerLinkDialogTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkConnectionsTests.cpp" />
@@ -1127,6 +1132,7 @@
     <ClCompile Include="EmuTests\GameBootTests.cpp" />
     <ClCompile Include="EmuTests\DiskWritePathTests.cpp" />
     <ClCompile Include="EmuTests\FiveAndThreeGuestReadTests.cpp" />
+    <ClCompile Include="EmuTests\InspectorWalkthroughDrawTests.cpp" />
     <ClCompile Include="EmuTests\InspectorWalkthroughTests.cpp" />
     <ClCompile Include="EmuTests\WriteProtectChangeTests.cpp" />
     <ClCompile Include="EmuTests\Pr3AuxClearTest.cpp" />
@@ -1137,6 +1143,7 @@
     <ClCompile Include="EmuTests\EmuValidationSuiteTests.cpp" />
     <ClCompile Include="EmuTests\BackwardsCompatTests.cpp" />
     <ClCompile Include="EmuTests\AssetBootstrapTests.cpp" />
+    <ClCompile Include="EmuTests\AssetCatalogTests.cpp" />
     <ClCompile Include="EmuTests\DiskAudioFetchTests.cpp" />
     <ClCompile Include="EmuTests\InspectorPerformanceTests.cpp" />
     <ClCompile Include="EmuTests\PerformanceTests.cpp" />
@@ -1494,6 +1501,7 @@
     <ClCompile Include="Dxui\DxuiZoomPopupTests.cpp" />
     <ClCompile Include="Dxui\DxuiStackLayoutTests.cpp" />
     <ClCompile Include="Dxui\DxuiViewportTests.cpp" />
+    <ClCompile Include="Dxui\DxuiWalkthroughTests.cpp" />
     <ClCompile Include="Dxui\DxuiWidgetIDxuiControlTests.cpp" />
     <ClCompile Include="Dxui\MockDxuiPainter.cpp" />
     <ClCompile Include="Dxui\MockDxuiTextRenderer.cpp" />

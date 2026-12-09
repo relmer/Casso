@@ -582,7 +582,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     //
     // If the new machine has no Disk II controller at slot 6 (future
     // non-Apple-II family), drop the carry rather than silently relying
-    // on MountDiskInSlot6's nullptr CBR. The disk in DiskImageStore
+    // on MountFloppy's nullptr CBR. The disk in DiskImageStore
     // was already flushed above, so no user data is lost.
     if (!m_shell.m_disks->GetManager()->HasSlot6Controller())
     {

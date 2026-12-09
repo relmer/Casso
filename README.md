@@ -80,6 +80,25 @@ for either reads as noise on the other. Here it is in three of the built-in them
 The last few releases, in brief. [CHANGELOG.md](CHANGELOG.md) has the granular
 history, and [ARCHITECTURE.md](ARCHITECTURE.md) covers the emulator's internals.
 
+<a id="v1-33-2"></a>
+### [2026-12-08 · 1.33.2] Let me give you the nickel tour
+
+Casso Explorer has walkthroughs now. The first time it opens, a welcome card
+offers a quick tour of the window, a card for each part of it. Each feature
+also has a short walkthrough, which opens the first time you use it. On
+cards about a menu or a disk, a pointer moves through the clicks. Sample
+disks under the Casso node are there to practice on.
+
+To see any walkthrough again, click See more at the end of the command bar
+and choose Walkthroughs. Options turns off the automatic ones.
+
+<table align="center" width="100%">
+<tr>
+  <td valign="top" width="50%" align="center"><img src="Assets/explorer-1-33-2-welcome.png" alt="Casso Explorer in the Dark theme on the Casso node, with the welcome card over the file list. The card is headed Welcome to Casso Explorer, has a paragraph each on disk images and CassoLink, and has No thanks, Show later and Take the tour buttons." width="100%" /><br /><sub>The welcome card on first launch</sub></td>
+  <td valign="top" width="50%" align="center"><img src="Assets/explorer-1-33-2-tour.png" alt="The fourth card of the tour, The Casso node, 4 of 13, pointing at the outlined Casso node in the navigation pane with Stock disks, Demo disks, Sample disks and Disks under it. The card has a paragraph on the folders the node lists and the disks under it, and Close, Show later, Back and Next buttons. The rest of the window is dimmed." width="100%" /><br /><sub>The tour's card on the Casso node</sub></td>
+</tr>
+</table>
+
 <a id="v1-33"></a>
 ### [2026-12-04 · 1.33] The one with the shoebox full of floppies
 
@@ -595,6 +614,13 @@ that drive can use, most recently used first.
 
 <p align="center"><img src="Assets/feat-drive-widgets.png" alt="Two Disk II drives on the desk: Drive 1 loaded with Karateka.woz, its red IN USE lamp lit and a padlock beside the name, Drive 2 empty with its door open" width="700" /></p>
 
+**Floppies load fast.** While a 5.25-inch or 3.5-inch disk is being read or
+written, the machine runs at Maximum speed, and the status bar reads Max with
+a floppy icon. Turn it off on the Disk page in Settings, or with
+`fastFloppies` in a machine's config. For a copy-protected disk that checks
+drive timing, right-click its drive and pick Load at real speed. Casso stores
+that choice for the disk.
+
 **A cassette recorder sits beside the drives** on the ][, ][+ and //e: a
 Panasonic RQ-309DS, the deck Apple II owners actually loaded tapes from.
 Insert a WAV, AIFF, MP3 or FLAC recording, type `LOAD` and press Play; with
@@ -761,12 +787,25 @@ core. See [docs/testing.md](docs/testing.md).
 
 From the [latest release](https://github.com/relmer/Casso/releases/latest):
 
-- `Casso-<version>.msixbundle` — open it to install. Adds Casso to Start and
-  puts `casso` and `cassocli` on PATH.
-- `Casso-<version>-x64.zip` or `Casso-<version>-ARM64.zip` — unpack and run
-  `Casso.exe`.
+- `Casso-<version>.msixbundle`: start here. It works on Intel, AMD, and ARM
+  PCs. Open it to install. Windows adds the programs to Start and to PATH.
+- `Casso-<version>-x64.zip`: a portable copy for Intel and AMD PCs. Unzip it
+  anywhere. The programs are in its `Casso-x64` folder.
+- `Casso-<version>-ARM64.zip`: a portable copy for ARM PCs, such as Snapdragon
+  laptops. The programs are in its `Casso-ARM64` folder.
 
-Either way, Casso checks for new releases and updates itself in place.
+Casso is also on winget: `winget install relmer.Casso`. Each version goes
+through winget's review first, so winget can lag a few days behind the release.
+
+What to run:
+
+- **Casso**: the Apple II emulator.
+- **CassoExplorer**: browse, open, and convert disk images, and move files on
+  and off them.
+- **CassoCLI**: assemble 6502 code and work with disk images from the command
+  line.
+
+Casso checks for new releases and updates itself in place.
 
 ## Requirements
 

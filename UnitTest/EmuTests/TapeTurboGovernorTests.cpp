@@ -363,12 +363,12 @@ public:
 
 
         cpu.SetSpeedMode (SpeedMode::Double, SpeedChooser::User);
-        cpu.SetMaximumOverride (true);
+        cpu.SetTurboReason (TurboReason::Tape);
 
         Assert::IsTrue (cpu.GetEffectiveSpeedMode() == SpeedMode::Maximum);
         Assert::IsTrue (cpu.GetSpeedMode() == SpeedMode::Double, L"the user's choice is never written");
 
-        cpu.SetMaximumOverride (false);
+        cpu.SetTurboReason (TurboReason::None);
         Assert::IsTrue (cpu.GetEffectiveSpeedMode() == SpeedMode::Double);
     }
 };

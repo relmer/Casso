@@ -42,10 +42,19 @@ DxuiListRows::DxuiListRows (DxuiListView & list)
 //  follows takes all of it, as Explorer's does; the release collapses it to
 //  the row if no drag began. Returns whether the press was on a row.
 //
+//  The second of two Ctrl presses on a row inside the double-click time
+//  raises onCtrlActivateRow, with the row selected, instead of toggling it.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DxuiListRows::OnPress (const DxuiMouseEvent & ev, int row)
 {
+    bool     isCtrlOnly = ev.ctrl && !ev.shift;
+    int64_t  nowMs      = (int64_t) GetTickCount64();
+    bool     isCtrlPair = false;
+
+
+
     if (row < 0)
     {
         return false;
@@ -53,6 +62,27 @@ bool DxuiListRows::OnPress (const DxuiMouseEvent & ev, int row)
 
     m_list.m_focusGroup = -1;
     m_rowPressed        = true;
+
+    isCtrlPair = isCtrlOnly && m_activateOnDoubleClick && m_list.m_onCtrlActivateRow &&
+                 row == m_lastCtrlClickRow && (nowMs - m_lastCtrlClickMs) <= (int64_t) GetDoubleClickTime();
+
+    //  A completed pair is consumed, so a third press starts a new count.
+    m_lastCtrlClickRow = (isCtrlOnly && !isCtrlPair) ? row : -1;
+    m_lastCtrlClickMs  = nowMs;
+
+    if (isCtrlPair)
+    {
+        if (!m_list.IsRowSelected (row))
+        {
+            m_list.ClickRow (row, true, false);
+        }
+
+        m_rowPressed    = false;
+        m_pressModified = false;
+        m_dragSelecting = false;
+        m_list.m_onCtrlActivateRow (row);
+        return true;
+    }
 
     if (!ev.ctrl && !ev.shift && m_list.m_selectedRows.size() > 1 && m_list.IsRowSelected (row))
     {

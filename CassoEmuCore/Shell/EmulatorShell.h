@@ -465,8 +465,9 @@ private:
     static std::wstring  FormatAutoStateTime (uint64_t savedAtUtc, const std::filesystem::path & path);
 
 
-    // Engages or releases the fast-load override from the tape governor.
-    void ApplyTapeTurbo ();
+    // Engages or releases the fast-load override from the floppy and tape
+    // governors.
+    void ApplyLoadTurbo ();
 
     void  OnCpuThreadStart      ();
     void  OnCpuThreadStop       ();
@@ -669,6 +670,10 @@ private:
     // The drives are on the slide-up strip at the bottom edge: auto-hidden
     // anywhere but the desk with the monitor.
     bool    AreDrivesOnStrip     () const;
+
+    // The pointer in client pixels, when Casso is the active app and the
+    // pointer is over this window rather than one covering it.
+    bool    TryGetHoverPoint     (POINT & outPt) const;
 
 public:
     // A file dropped on a drive, the recorder or the rest of the window.

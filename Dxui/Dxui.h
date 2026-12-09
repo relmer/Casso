@@ -222,6 +222,7 @@ using ComPtr = Microsoft::WRL::ComPtr<T>;
 #include "Widgets/DxuiTextFind.h"
 #include "Widgets/IDxuiImageStripSource.h"
 #include "Widgets/DxuiImageStrip.h"
+#include "Widgets/DxuiWalkthrough.h"
 #include "Window/DxuiDragDropTarget.h"
 #include "Window/DxuiDragOverlay.h"
 #include "Window/DxuiDragDropSource.h"

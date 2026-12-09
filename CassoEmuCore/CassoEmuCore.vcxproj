@@ -83,7 +83,7 @@
       <LanguageStandard>stdcpplatest</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>.;.\Core;.\Ui\Chrome;..\CassoCore;$(IntDir)Shaders;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>.;.\Core;.\Ui\Chrome;..\CassoCore;$(IntDir)Shaders;$(IntDir)Generated;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
@@ -97,7 +97,7 @@
       <LanguageStandard>stdcpplatest</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>.;.\Core;.\Ui\Chrome;..\CassoCore;$(IntDir)Shaders;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>.;.\Core;.\Ui\Chrome;..\CassoCore;$(IntDir)Shaders;$(IntDir)Generated;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">
@@ -109,7 +109,7 @@
       <LanguageStandard>stdcpplatest</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>.;.\Core;.\Ui\Chrome;..\CassoCore;$(IntDir)Shaders;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>.;.\Core;.\Ui\Chrome;..\CassoCore;$(IntDir)Shaders;$(IntDir)Generated;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">
@@ -123,7 +123,7 @@
       <LanguageStandard>stdcpplatest</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>.;.\Core;.\Ui\Chrome;..\CassoCore;$(IntDir)Shaders;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>.;.\Core;.\Ui\Chrome;..\CassoCore;$(IntDir)Shaders;$(IntDir)Generated;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -160,6 +160,10 @@
     <ClCompile Include="Devices\Tape\TapeRecorder.cpp" />
     <ClCompile Include="Audio\TapeAudioSource.cpp" />
     <ClCompile Include="Devices\Tape\TapeTurboGovernor.cpp" />
+    <ClCompile Include="Shell\FloppyTurboGovernor.cpp" />
+    <ClCompile Include="Config\RealSpeedDiskList.cpp" />
+    <ClCompile Include="Devices\Disk\WozRealSpeedTag.cpp" />
+    <ClCompile Include="Devices\Disk\Stamp\CassSettings.cpp" />
     <ClCompile Include="Shell\EmulatorShellStorage.cpp" />
     <ClCompile Include="Shell\Components\ShellDrivePickers.cpp" />
     <ClCompile Include="Shell\Components\ShellTapeDeck.cpp" />
@@ -199,6 +203,8 @@
     <ClCompile Include="Update\ReleaseNotesExtractor.cpp" />
     <ClCompile Include="Update\ReleaseNotesFormatter.cpp" />
     <ClCompile Include="Update\ReleaseVersion.cpp" />
+    <ClCompile Include="Assets\AssetCatalog.cpp" />
+    <ClCompile Include="Assets\AssetFetcher.cpp" />
     <ClCompile Include="Update\Sha256Digest.cpp" />
     <ClCompile Include="Update\UpdateSchedule.cpp" />
     <ClCompile Include="Update\UpdateService.cpp" />
@@ -958,11 +964,13 @@
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerPickerMode.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerThemes.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerTips.cpp" />
+    <ClCompile Include="CassoExplorer\Window\Managers\ExplorerWalkthroughs.cpp" />
     <ClCompile Include="CassoExplorer\Window\Panes\ExplorerToolbars.cpp" />
     <ClCompile Include="CassoExplorer\Window\Panes\ExplorerTreePane.cpp" />
     <ClCompile Include="CassoExplorer\Model\BrowserModel.cpp" />
     <ClCompile Include="CassoExplorer\Model\CassoTargeting.cpp" />
     <ClCompile Include="CassoExplorer\Model\CassoExplorerPrefs.cpp" />
+    <ClCompile Include="CassoExplorer\Model\ExplorerWalkthroughTopics.cpp" />
     <ClCompile Include="CassoExplorer\Model\NewFileMarks.cpp" />
     <ClCompile Include="CassoExplorer\Model\GroupChoices.cpp" />
     <ClCompile Include="CassoExplorer\Model\RowGrouping.cpp" />
@@ -1752,7 +1760,6 @@
     <ClCompile Include="Ui\DiskInspector\Components\SelectionPart.cpp" />
     <ClCompile Include="Ui\DiskInspector\Components\ViewTables.cpp" />
     <ClCompile Include="Ui\DiskInspector\Components\ScreenNotes.cpp" />
-    <ClCompile Include="Ui\DiskInspector\Components\WalkthroughPart.cpp" />
     <ClCompile Include="Ui\DiskInspector\Components\InspectorStatusBar.cpp" />
     <ClCompile Include="Ui\DiskInspector\Components\StatusBand.cpp" />
     <ClCompile Include="Ui\DiskInspector\Components\StripControls.cpp" />
@@ -2018,6 +2025,10 @@
     <ClInclude Include="Devices\Tape\TapeRecorder.h" />
     <ClInclude Include="Audio\TapeAudioSource.h" />
     <ClInclude Include="Devices\Tape\TapeTurboGovernor.h" />
+    <ClInclude Include="Shell\FloppyTurboGovernor.h" />
+    <ClInclude Include="Config\RealSpeedDiskList.h" />
+    <ClInclude Include="Devices\Disk\WozRealSpeedTag.h" />
+    <ClInclude Include="Devices\Disk\Stamp\CassSettings.h" />
     <ClInclude Include="Ui\TapeDeckState.h" />
     <ClInclude Include="Ui\Chrome\TapeDeckWidget.h" />
     <ClInclude Include="Shell\TapeManager.h" />
@@ -2072,6 +2083,8 @@
     <ClInclude Include="Update\ReleaseNotesExtractor.h" />
     <ClInclude Include="Update\ReleaseNotesFormatter.h" />
     <ClInclude Include="Update\ReleaseVersion.h" />
+    <ClInclude Include="Assets\AssetCatalog.h" />
+    <ClInclude Include="Assets\AssetFetcher.h" />
     <ClInclude Include="Update\Sha256Digest.h" />
     <ClInclude Include="Update\UpdateFailure.h" />
     <ClInclude Include="Update\UpdateSchedule.h" />
@@ -2763,11 +2776,13 @@
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerPickerMode.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerThemes.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerTips.h" />
+    <ClInclude Include="CassoExplorer\Window\Managers\ExplorerWalkthroughs.h" />
     <ClInclude Include="CassoExplorer\Window\Panes\ExplorerToolbars.h" />
     <ClInclude Include="CassoExplorer\Window\Panes\ExplorerTreePane.h" />
     <ClInclude Include="CassoExplorer\Model\BrowserModel.h" />
     <ClInclude Include="CassoExplorer\Model\CassoTargeting.h" />
     <ClInclude Include="CassoExplorer\Model\CassoExplorerPrefs.h" />
+    <ClInclude Include="CassoExplorer\Model\ExplorerWalkthroughTopics.h" />
     <ClInclude Include="CassoExplorer\Model\NewFileMarks.h" />
     <ClInclude Include="CassoExplorer\Model\GroupChoices.h" />
     <ClInclude Include="CassoExplorer\Model\RowGrouping.h" />
@@ -3450,7 +3465,6 @@
     <ClInclude Include="Ui\DiskInspector\Components\SelectionPart.h" />
     <ClInclude Include="Ui\DiskInspector\Components\ViewTables.h" />
     <ClInclude Include="Ui\DiskInspector\Components\ScreenNotes.h" />
-    <ClInclude Include="Ui\DiskInspector\Components\WalkthroughPart.h" />
     <ClInclude Include="Ui\DiskInspector\Components\InspectorStatusBar.h" />
     <ClInclude Include="Ui\DiskInspector\Components\StatusBand.h" />
     <ClInclude Include="Ui\DiskInspector\Components\StripControls.h" />
@@ -3755,6 +3769,15 @@
   </ItemGroup>
     <Import Project="Shaders\Shaders.targets" />
     <Import Project="CassoLink\Apple\AppleSources.targets" />
+  <ItemGroup>
+    <CustomBuild Include="..\Resources\AssetCatalog.json">
+      <FileType>Document</FileType>
+      <Command>pwsh -NoProfile -ExecutionPolicy Bypass -File "$(MSBuildProjectDirectory)\..\scripts\EmbedAssetCatalog.ps1" -In "%(FullPath)" -Out "$(IntDir)Generated\AssetCatalogJson.h"</Command>
+      <Outputs>$(IntDir)Generated\AssetCatalogJson.h</Outputs>
+      <AdditionalInputs>$(MSBuildProjectDirectory)\..\scripts\EmbedAssetCatalog.ps1</AdditionalInputs>
+      <Message>Embedding AssetCatalog.json</Message>
+    </CustomBuild>
+  </ItemGroup>
 <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

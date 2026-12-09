@@ -263,7 +263,7 @@ RECT ShellWindow::GetEmulatorContentScreenRect()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-SIZE ShellWindow::GetClientSizeForFramebufferPx (int framebufferWidthDp, int framebufferHeightDp)
+SIZE ShellWindow::GetClientSizeForFramebufferPx (int framebufferWidthDp, int framebufferHeightDp, bool fitDriveRow)
 {
     SIZE  client         = {};
     int   framebufferWpx = m_shell.m_scaler.ToPx (framebufferWidthDp);
@@ -297,7 +297,10 @@ SIZE ShellWindow::GetClientSizeForFramebufferPx (int framebufferWidthDp, int fra
         // Never narrower than the drive row. With the recorder beside the
         // drives the row outgrows a 100% screen, and a window wrapped tightly
         // around the screen cut the recorder off at its right edge.
-        client.cx = max (client.cx, (LONG) GetDriveRowWidthPx());
+        if (fitDriveRow)
+        {
+            client.cx = max (client.cx, (LONG) GetDriveRowWidthPx());
+        }
     }
 
     return client;

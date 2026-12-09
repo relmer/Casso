@@ -102,6 +102,7 @@ private:
     static constexpr int  kMinZoomPercent   = 50;
     static constexpr int  kMaxZoomPercent   = 500;
     static constexpr int  kFullZoomPercent  = 100;
+    static constexpr int  kMaxResizePasses  = 3;
 
     struct ZoomGeometry
     {
@@ -112,8 +113,9 @@ private:
         int  percent      = 0;
     };
 
-    bool  TryGetZoomGeometry (ZoomGeometry & out);
-    bool  Dispatch           (int id);
+    bool  TryGetZoomGeometry       (ZoomGeometry & out);
+    void  ResizeClientUntilSettled (const std::function<bool (SIZE & outTarget)> & getTarget);
+    bool  Dispatch                 (int id);
 
     EmulatorShell &  m_shell;
     bool             m_isProbing = false;

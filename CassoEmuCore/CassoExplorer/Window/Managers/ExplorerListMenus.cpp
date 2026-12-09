@@ -379,10 +379,12 @@ void ExplorerListMenus::AddOpenLocationRow (std::vector<DxuiPopupMenuItem> & ite
 //  ExplorerListMenus::ShowListContextMenu
 //
 //  The rows come from the actions' verb list; each command runs its verb.
+//  With itemsOut, the rows are returned there and no menu opens, for a
+//  walkthrough that draws the menu without opening it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExplorerListMenus::ShowListContextMenu (int x, int y, int group)
+void ExplorerListMenus::ShowListContextMenu (int x, int y, int group, std::vector<DxuiPopupMenuItem> * itemsOut)
 {
     std::vector<DxuiPopupMenuItem>                   items;
     Location                                         location;
@@ -1001,6 +1003,12 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group)
 
     RemoveExtraSeparators (items);
 
+    if (itemsOut != nullptr)
+    {
+        *itemsOut = std::move (items);
+        return;
+    }
+
     //  The menu takes the focus look from the list while it is open, as
     //  Explorer's does: the item keeps its selection, drawn unfocused, and
     //  loses its focus border until the menu goes.
@@ -1555,7 +1563,7 @@ std::vector<DxuiPopupMenuItem> ExplorerListMenus::GetSortChoices (bool commandBa
 //
 //  File Explorer's See more rows: Undo; Windows' Compress and Add to
 //  favorites with Copy path for a selection, or Pin to Quick access for the
-//  folder; the selection commands; and Properties.
+//  folder; the selection commands; Properties; and the walkthroughs.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1649,6 +1657,10 @@ std::vector<DxuiPopupMenuItem> ExplorerListMenus::GetSeeMoreRows()
             m_context.properties.ShowLocationProperties (location);
         }
     });
+
+    items.push_back (DxuiPopupMenuItem::ForSeparator());
+    items.push_back (DxuiPopupMenuItem::ForSubmenu (m_context.commands.Find (CassoExplorerCommands::kWalkthroughs),
+                                                    m_context.commands.BuildWalkthroughItems()));
 
     return items;
 }

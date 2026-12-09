@@ -49,6 +49,8 @@ Byte Disk2Controller::Read (Word address)
     value = m_iwmMode ? m_iwmPort.Access (offset, false, 0, m_portHook)
                       : m_card.Read (offset, m_portHook);
 
+    NoteDataAccess (offset);
+
     if (m_portHook != nullptr && m_portHook->OnIwmAccess (offset, false, 0, port))
     {
         value = port;
@@ -83,9 +85,40 @@ void Disk2Controller::Write (Word address, Byte value)
         m_card.Write (offset, value, m_portHook);
     }
 
+    NoteDataAccess (offset);
+
     if (m_portHook != nullptr)
     {
         m_portHook->OnIwmAccess (offset, true, value, ignored);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disk2Controller::NoteDataAccess
+//
+//  Sets the data activity flag for an access that moves data: the Q6 and Q7
+//  switches, read or written, with a floppy enabled and its motor on. A
+//  motor left on with no such access, and the spindown after the last one,
+//  don't set it. Neither does a drive set to load at real speed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2Controller::NoteDataAccess (int offset)
+{
+    constexpr int  kFirstDataSwitch = 0xC;
+    bool           isData           = offset >= kFirstDataSwitch;
+    bool           isEnabled        = m_portHook == nullptr || m_portHook->AreFloppiesEnabled();
+
+
+
+    if (isEnabled && isData && m_lines.IsMotorOn() && !m_isRealSpeed[(size_t) m_lines.GetActiveDrive()])
+    {
+        m_hasDataActivity = true;
     }
 }
 
