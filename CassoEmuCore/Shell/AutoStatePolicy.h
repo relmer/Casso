@@ -28,6 +28,27 @@ enum class AutoStateSave
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ResumeCards
+//
+//  The cards a machine is built with to resume its automatic state: the ones
+//  in settings, the ones the state was saved with, or the ones in settings
+//  with no resume, when the saved ones can't be built.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class ResumeCards
+{
+    Settings,
+    Saved,
+    Fresh,
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  AutoStatePolicy
 //
 //  When a machine's automatic state is resumed, written, or written only
@@ -49,4 +70,6 @@ public:
     static AutoStateSave          GetSaveAction         (bool isEnabled, bool isCommandLineMediaMachine, bool hasAutoState);
     static std::filesystem::path  GetAutoStatePath      (const std::filesystem::path & stateDirectory, const std::wstring & machineName);
     static std::wstring           FormatResumeFailure   (const std::wstring & machineDisplayName, const std::string & errorLabel);
+    static ResumeCards            ChooseResumeCards     (const std::string & savedCards, const std::string & settingsCards, bool canBuildSaved);
+    static std::wstring           FormatFreshStart      (const std::wstring & machineDisplayName, const std::string & problem);
 };

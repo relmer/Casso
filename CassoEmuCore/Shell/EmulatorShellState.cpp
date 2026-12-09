@@ -211,8 +211,8 @@ Error:
 //  CPU thread. Parses the state and checks its disk images and cards before
 //  anything changes; a state another machine kind saved opens that machine
 //  first, as opening a machine does, and the rest is checked on it. A state
-//  saved with other cards rebuilds the machine with them first, and they
-//  are saved as the machine's cards in settings. History is dropped
+//  saved with other cards rebuilds the machine with them first, and
+//  settings don't change. History is dropped
 //  and starts again at the loaded point, and the debugger is notified of a
 //  state loaded: its breakpoints and watchpoints stay, since the machine is
 //  the kind that saved the state.
@@ -477,20 +477,29 @@ Error:
 //  modified, and a notice with the reason appears. A state saved before
 //  states stored the machine's cards is deleted instead, with no notice.
 //
+//  A state saved with other cards rebuilds the machine with them first, and
+//  settings don't change. When they can't be built, the machine runs on
+//  with the cards in settings, and a notice with the reason appears.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void EmulatorShell::ResumeAutoState (bool isStartup)
 {
-    HRESULT                hr          = S_OK;
-    std::filesystem::path  path        = GetAutoStatePath();
+    HRESULT                hr            = S_OK;
+    HRESULT                hrCheck       = S_OK;
+    std::filesystem::path  path          = GetAutoStatePath();
     std::error_code        ec;
-    bool                   hasState    = std::filesystem::exists (path, ec);
-    bool                   isEnabled   = m_settings->GetPrefs().autoSaveMachineState;
-    bool                   shouldLoad  = false;
+    bool                   hasState      = std::filesystem::exists (path, ec);
+    bool                   isEnabled     = m_settings->GetPrefs().autoSaveMachineState;
+    bool                   shouldLoad    = false;
     std::vector<Byte>      bytes;
     MachineStateContents   contents;
     MachineStateError      error;
-    AppleSpeaker         * speaker     = nullptr;
+    AppleSpeaker         * speaker       = nullptr;
+    std::string            savedCards;
+    std::string            settingsCards;
+    std::string            problem;
+    ResumeCards            cards         = ResumeCards::Settings;
 
 
 
@@ -505,6 +514,23 @@ void EmulatorShell::ResumeAutoState (bool isStartup)
 
     hr = MachineStateFile::Parse (bytes, contents, error);
     CHR (hr);
+
+    hr = MachineStateStream::ReadSavedCards (contents.machineState, savedCards);
+    CHRF (hr, error = MachineStateFile::MakeError ("damaged state file", "The file is not a complete Casso machine state."));
+
+    hrCheck = m_machineManager->CheckCards (m_machine.GetCurrentMachineName(), savedCards, settingsCards, problem);
+    cards   = AutoStatePolicy::ChooseResumeCards (savedCards, settingsCards, SUCCEEDED (hrCheck));
+    BAIL_OUT_IF (cards == ResumeCards::Fresh, S_OK);
+
+    // A switch to the running machine is a rebuild, which doesn't resume
+    // this state again. Its history starts again once the state is in.
+    if (cards == ResumeCards::Saved)
+    {
+        hr = m_machineManager->SwitchMachine (m_machine.GetCurrentMachineName(), savedCards);
+        CHRF (hr, error = MachineStateFile::MakeError ("machine not opened", "The machine could not be built with the cards it was saved with."));
+
+        m_debugger->GetHistory().StopRecording();
+    }
 
     hr = MachineStateFile::Apply (m_machine, contents, error);
     CHR (hr);
@@ -526,6 +552,10 @@ Error:
     {
         m_chrome->PostNotice (AutoStatePolicy::FormatResumeFailure (std::wstring (m_machine.GetConfig().name.begin(), m_machine.GetConfig().name.end()),
                                                                     error.label));
+    }
+    else if (cards == ResumeCards::Fresh)
+    {
+        m_chrome->PostNotice (AutoStatePolicy::FormatFreshStart (TextEncoding::NarrowToWide (m_machine.GetConfig().name), problem));
     }
 
     return;

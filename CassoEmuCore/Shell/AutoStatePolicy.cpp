@@ -2,6 +2,7 @@
 
 #include "Shell/AutoStatePolicy.h"
 #include "Shell/MachineStateFile.h"
+#include "Core/TextEncoding.h"
 
 
 
@@ -202,6 +203,59 @@ std::wstring AutoStatePolicy::FormatResumeFailure (
     }
 
     return std::format (L"Could not resume the {} because its saved state is {}.", machineDisplayName, reason);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AutoStatePolicy::ChooseResumeCards
+//
+//  A state saved with other cards resumes on the cards it was saved with, and
+//  settings don't change. Empty saved cards are a state that couldn't be
+//  read, which then fails to resume as any other would.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ResumeCards AutoStatePolicy::ChooseResumeCards (
+    const std::string  & savedCards,
+    const std::string  & settingsCards,
+    bool                 canBuildSaved)
+{
+    ResumeCards  choice = ResumeCards::Settings;
+
+
+
+    if (!savedCards.empty() && savedCards != settingsCards)
+    {
+        choice = canBuildSaved ? ResumeCards::Saved : ResumeCards::Fresh;
+    }
+
+    return choice;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AutoStatePolicy::FormatFreshStart
+//
+//  The notice for a machine that started fresh because its automatic state's
+//  cards can't be built, with the reason from the config loader.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring AutoStatePolicy::FormatFreshStart (
+    const std::wstring  & machineDisplayName,
+    const std::string   & problem)
+{
+    return std::format (L"The {} started fresh with the cards in settings, because the cards it was saved with can't be built. {}",
+                        machineDisplayName,
+                        TextEncoding::NarrowToWide (problem));
 }
 
 
