@@ -200,6 +200,13 @@ public:
     Disk2NibbleEngine        & GetEngine       (int drive)  { return m_engine[drive]; }
     const Disk2NibbleEngine  & GetEngine       (int drive) const { return m_engine[drive]; }
 
+    // Drive lag: both drives read about 0.2% slower than nominal, so the
+    // disk drifts against the CPU as a real drive does. On by default; off
+    // for tests that count exact cycles at the nominal cell.
+    void      SetDriveLag   (bool isOn);
+    bool      IsDriveLagOn  () const { return m_isDriveLagOn; }
+    uint32_t  GetIwmCellNs  () const;
+
     static unique_ptr<MemoryDevice> Create (const DeviceConfig & config, MemoryBus & bus);
 
 private:
@@ -271,7 +278,7 @@ private:
         Byte      ReadCell   (uint64_t cellEndNs) override;
         void      WriteCell  (Byte bit, uint64_t cellEndNs) override;
         void      Advance    (uint64_t elapsedNs) override { (void) elapsedNs; }
-        uint32_t  GetCellNs  () const override { return kIwmCellNs; }
+        uint32_t  GetCellNs  () const override { return m_controller.GetIwmCellNs(); }
         void      SetEnabled (bool isEnabled) override;
 
     private:
@@ -284,6 +291,13 @@ private:
     // motor timer. A cell is four cycles, as a Disk II card's is.
     static constexpr uint64_t  kIwmNsPerCycle = 1000;
     static constexpr uint32_t  kIwmCellNs     = Disk2NibbleEngine::kCyclesPerBit * kIwmNsPerCycle;
+
+    // The drive lag: a Disk II engine adds one sequencer clock every 62
+    // cells read, and an IWM read cell is 8 ns longer. Both are about 0.2%.
+    static constexpr int       kDriveLagCells = 62;
+    static constexpr uint32_t  kIwmLagNs      = 8;
+
+    bool                       m_isDriveLagOn = true;
 
     Byte      AccessIwm    (int offset, bool isWrite, Byte value);
     uint64_t  GetIwmNow    ();
