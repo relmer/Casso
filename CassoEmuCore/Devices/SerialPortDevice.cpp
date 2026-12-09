@@ -94,7 +94,8 @@ Error:
 //
 //  SerialPortDevice::ParseTcp
 //
-//  "6502" listens; "host:6502" connects. The port is after the last colon.
+//  "6502" listens; "listen:127.0.0.1:6502" listens at one address;
+//  "host:6502" connects. The port is after the last colon.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -106,6 +107,14 @@ HRESULT SerialPortDevice::ParseTcp (std::string_view text, SerialPortDevice & ou
 
 
     outDevice.kind = Kind::Tcp;
+
+    if (text.starts_with (s_kListenPrefix))
+    {
+        hr = ParseListen (text.substr (s_kListenPrefix.size()), outDevice);
+        CHR (hr);
+
+        BAIL_OUT_IF (true, S_OK);
+    }
 
     if (colon != std::string_view::npos)
     {
@@ -130,17 +139,13 @@ Error:
 //
 //  SerialPortDevice::ParseModem
 //
-//  The text after "modem": nothing, ":6400", or ":127.0.0.1:6400". The
-//  address must be a dotted IPv4 address. 0.0.0.0 is read as every address.
+//  The text after "modem": nothing, ":6400", or ":127.0.0.1:6400".
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT SerialPortDevice::ParseModem (std::string_view text, SerialPortDevice & outDevice)
 {
-    HRESULT   hr        = S_OK;
-    size_t    colon     = 0;
-    uint32_t  address   = 0;
-    bool      isAddress = false;
+    HRESULT  hr = S_OK;
 
 
 
@@ -148,16 +153,42 @@ HRESULT SerialPortDevice::ParseModem (std::string_view text, SerialPortDevice & 
 
     BAIL_OUT_IF (text.empty(), S_OK);
 
-    text  = text.substr (1);
-    colon = text.rfind (':');
+    hr = ParseListen (text.substr (1), outDevice);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialPortDevice::ParseListen
+//
+//  "6400" or "127.0.0.1:6400". The address must be a dotted IPv4 address.
+//  0.0.0.0 is read as every address.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SerialPortDevice::ParseListen (std::string_view text, SerialPortDevice & outDevice)
+{
+    HRESULT   hr        = S_OK;
+    size_t    colon     = text.rfind (':');
+    uint32_t  address   = 0;
+    bool      isAddress = false;
+
+
 
     if (colon != std::string_view::npos)
     {
         isAddress = TryParseIpv4 (text.substr (0, colon), address);
         CBREx (isAddress, E_INVALIDARG);
 
-        outDevice.host = (address == 0) ? std::string() : FormatIpv4 (address);
-        text           = text.substr (colon + 1);
+        outDevice.listenAddress = (address == 0) ? std::string() : FormatIpv4 (address);
+        text                    = text.substr (colon + 1);
     }
 
     hr = ParsePort (text, outDevice.tcpPort);
@@ -329,6 +360,10 @@ std::string SerialPortDevice::Format (const SerialPortDevice & device)
             {
                 text += device.host + ":";
             }
+            else if (!device.listenAddress.empty())
+            {
+                text += std::string (s_kListenPrefix) + device.listenAddress + ":";
+            }
 
             text += std::to_string (device.tcpPort);
             break;
@@ -336,9 +371,9 @@ std::string SerialPortDevice::Format (const SerialPortDevice & device)
         case Kind::Modem:
             text = s_kModem;
 
-            if (device.tcpPort != 0 && !device.host.empty())
+            if (device.tcpPort != 0 && !device.listenAddress.empty())
             {
-                text += ":" + device.host;
+                text += ":" + device.listenAddress;
             }
 
             if (device.tcpPort != 0)

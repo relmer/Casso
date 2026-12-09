@@ -310,6 +310,31 @@ namespace SerialAttachmentViewTestNs
         }
 
 
+        TEST_METHOD (TcpListensAtTheAddressPicked)
+        {
+            ViewRig  rig;
+
+
+
+            rig.view.SetChoice ({ "tcp:1977", "" });
+            rig.Lay();
+            Assert::IsTrue (rig.view.GetAddressDropdown().IsVisible(), L"listening has an IP address row");
+            Assert::IsTrue (rig.view.GetAddressDropdown().IsEnabled());
+            Assert::AreEqual (0, rig.view.GetAddressDropdown().GetSelectedIndex());
+
+            ViewRig::Pick (rig.view.GetAddressDropdown(), 1);
+            Assert::AreEqual (std::string ("tcp:listen:127.0.0.1:1977"), rig.reported.back().device);
+
+            rig.view.SetChoice ({ "tcp:listen:127.0.0.1:1977", "" });
+            rig.Lay();
+            Assert::AreEqual (1, rig.view.GetAddressDropdown().GetSelectedIndex());
+
+            rig.view.SetChoice ({ "tcp:example.com:23", "" });
+            rig.Lay();
+            Assert::IsFalse (rig.view.GetAddressDropdown().IsVisible(), L"connecting has no IP address row");
+        }
+
+
         TEST_METHOD (TheModemNoteHasTheMachinesName)
         {
             ViewRig  rig;

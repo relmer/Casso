@@ -36,9 +36,10 @@ public:
     struct Settings
     {
         std::string  host;
-        int          port     = 0;
-        bool         isListen = false;
-        bool         isTelnet = false;
+        int          port          = 0;
+        bool         isListen      = false;
+        bool         isTelnet      = false;
+        uint32_t     listenAddress = 0;     // in host byte order, 0 for every address
     };
 
     static constexpr size_t    kReceiveQueueLimit = 64;

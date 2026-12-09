@@ -154,6 +154,7 @@ private:
     void          SyncControls     ();
     void          RefreshComPorts  ();
     void          RefreshAddresses ();
+    std::string & GetShownAddress  ();
     void          Stage            ();
     void          Report           ();
     int           MeasureTelnetPx  (const DxuiDpiScaler & scaler) const;
@@ -182,6 +183,7 @@ private:
     SerialPortDevice            m_tcp;
     bool                        m_isTcpConnect  = false;
     std::string                 m_tcpHost;
+    std::string                 m_tcpListenAddress;
     SerialPortDevice            m_modem;
     bool                        m_isAnswering   = false;
     uint16_t                    m_answerPort    = 0;

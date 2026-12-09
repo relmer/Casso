@@ -238,6 +238,10 @@ void SerialAttachmentView::ReadOptions (const std::string & device)
             {
                 m_tcpHost = parsed.host;
             }
+            else
+            {
+                m_tcpListenAddress = parsed.listenAddress;
+            }
 
             break;
 
@@ -248,7 +252,7 @@ void SerialAttachmentView::ReadOptions (const std::string & device)
             if (m_isAnswering)
             {
                 m_answerPort    = parsed.tcpPort;
-                m_answerAddress = parsed.host;
+                m_answerAddress = parsed.listenAddress;
             }
 
             break;
@@ -435,14 +439,15 @@ std::string SerialAttachmentView::GetItemDevice (int item) const
     switch (m_items[(size_t) item].isExact ? SerialPortDevice::Kind::None : m_items[(size_t) item].kind)
     {
         case SerialPortDevice::Kind::Tcp:
-            tcp.host = m_isTcpConnect ? m_tcpHost : std::string();
-            device   = SerialPortDevice::Format (tcp);
+            tcp.host          = m_isTcpConnect ? m_tcpHost : std::string();
+            tcp.listenAddress = m_isTcpConnect ? std::string() : m_tcpListenAddress;
+            device            = SerialPortDevice::Format (tcp);
             break;
 
         case SerialPortDevice::Kind::Modem:
             modem.tcpPort = m_isAnswering ? m_answerPort : 0;
-            modem.host    = m_isAnswering ? m_answerAddress : std::string();
-            device        = SerialPortDevice::Format (modem);
+            modem.listenAddress = m_isAnswering ? m_answerAddress : std::string();
+            device              = SerialPortDevice::Format (modem);
             break;
 
         case SerialPortDevice::Kind::Com:
@@ -608,6 +613,7 @@ void SerialAttachmentView::RefreshAddresses()
     int                          selected = -1;
     size_t                       i        = 0;
     bool                         isListed = false;
+    const std::string          & shown    = GetShownAddress();
 
 
 
@@ -630,21 +636,39 @@ void SerialAttachmentView::RefreshAddresses()
         }
     }
 
-    isListed = std::find (m_addresses.begin(), m_addresses.end(), m_answerAddress) != m_addresses.end();
+    isListed = std::find (m_addresses.begin(), m_addresses.end(), shown) != m_addresses.end();
 
     if (!isListed)
     {
-        m_addresses.push_back (m_answerAddress);
-        items.push_back (TextEncoding::NarrowToWide (m_answerAddress) + L" (not present)");
+        m_addresses.push_back (shown);
+        items.push_back (TextEncoding::NarrowToWide (shown) + L" (not present)");
     }
 
     for (i = 0; i < m_addresses.size(); i++)
     {
-        selected = (m_addresses[i] == m_answerAddress) ? (int) i : selected;
+        selected = (m_addresses[i] == shown) ? (int) i : selected;
     }
 
     m_address.SetItems    (items);
     m_address.SetSelected (selected);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialAttachmentView::GetShownAddress
+//
+//  The address in the IP address drop-down: TCP's listen address when TCP
+//  is chosen, otherwise the modem's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string & SerialAttachmentView::GetShownAddress()
+{
+    return IsSelectedKind (SerialPortDevice::Kind::Tcp) ? m_tcpListenAddress : m_answerAddress;
 }
 
 
@@ -675,6 +699,7 @@ int SerialAttachmentView::Layout (
     bool  isTcp       = IsSelectedKind (SerialPortDevice::Kind::Tcp);
     bool  isModem     = IsSelectedKind (SerialPortDevice::Kind::Modem);
     bool  isConnect   = isTcp && m_isTcpConnect;
+    bool  isListen    = isTcp && !m_isTcpConnect;
     int   errorWidth  = labelWidth + controlsWidth;
     int   noteWidth   = (metrics.noteWidth > 0) ? metrics.noteWidth : controlsWidth;
     int   telnetWidth = MeasureTelnetPx (scaler);
@@ -727,6 +752,14 @@ int SerialAttachmentView::Layout (
     row (m_baudLabel,       L"Baud rate:",   &m_baud,       controlsWidth, isComPort);
     row (m_connectLabel,    L"Connection:",  &m_connect,    controlsWidth, isTcp);
     row (m_hostLabel,       L"Host:",        &m_host,       controlsWidth, isConnect);
+
+    m_address.SetEnabled (isTcp || m_isAnswering);
+
+    if (isTcp)
+    {
+        row (m_addressLabel, L"IP address:", &m_address, controlsWidth, isListen);
+    }
+
     row (m_portLabel,       L"Port:",        &m_port,       portWidth,     isTcp);
 
     m_answer.SetVisible (isModem);
@@ -738,10 +771,13 @@ int SerialAttachmentView::Layout (
         y += metrics.rowHeight + metrics.rowGap;
     }
 
-    m_address.SetEnabled    (m_isAnswering);
     m_listenPort.SetEnabled (m_isAnswering);
 
-    row (m_addressLabel,    L"IP address:",  &m_address,    controlsWidth, isModem);
+    if (!isTcp)
+    {
+        row (m_addressLabel, L"IP address:", &m_address, controlsWidth, isModem);
+    }
+
     row (m_listenPortLabel, L"Port:",        &m_listenPort, portWidth,     isModem);
 
     m_telnet.SetVisible (isTcp || isModem);
@@ -815,8 +851,8 @@ int SerialAttachmentView::MeasureTelnetPx (const DxuiDpiScaler & scaler) const
 //  SerialAttachmentView::GetLargestHeightPx
 //
 //  The height Layout returns past `y` for the tallest attachment: its note
-//  wrapped by `noteHeightPx`, then its options. TCP connect and the modem
-//  have the most rows: connection, host, port and Telnet, and incoming
+//  wrapped by `noteHeightPx`, then its options. TCP and the modem have the
+//  most rows: connection, host or IP address, port and Telnet, and incoming
 //  calls, IP address, port and Telnet.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1304,7 +1340,7 @@ void SerialAttachmentView::OnAddressPicked (int choice)
 {
     if (choice >= 0 && choice < (int) m_addresses.size())
     {
-        m_answerAddress = m_addresses[(size_t) choice];
+        GetShownAddress() = m_addresses[(size_t) choice];
         Stage();
     }
 }

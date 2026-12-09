@@ -16,7 +16,11 @@
 //      ""                      nothing
 //      "serial-loopback"       the loopback plug
 //      "imagewriter"           the emulated ImageWriter II
-//      "tcp:6502"              listen on TCP port 6502 on this PC
+//      "tcp:6502"              listen on TCP port 6502 at every address of
+//                              this PC
+//      "tcp:listen:127.0.0.1:6502"
+//                              listen on TCP port 6502 at one IPv4 address
+//                              of this PC
 //      "tcp:host:23"           connect to port 23 on host
 //      "modem"                 the Hayes modem
 //      "modem:6400"            the modem, answering calls on TCP port 6400
@@ -38,7 +42,8 @@ struct SerialPortDevice
     enum class Kind { None, Loopback, Tcp, Modem, Com, Printer };
 
     Kind          kind     = Kind::None;
-    std::string   host;                 // Tcp: the host to connect to, empty to listen; Modem: the IPv4 address for incoming calls, empty for all
+    std::string   host;                 // Tcp: the host to connect to, empty to listen
+    std::string   listenAddress;        // Tcp listening and Modem: the IPv4 address for incoming connections, empty for all
     uint16_t      tcpPort  = 0;         // Tcp: the port; Modem: the port for incoming calls, 0 for none
     bool          isTelnet = false;
     std::wstring  comPort;
@@ -59,12 +64,14 @@ struct SerialPortDevice
 private:
     static HRESULT      ParseTcp     (std::string_view text, SerialPortDevice & outDevice);
     static HRESULT      ParseModem   (std::string_view text, SerialPortDevice & outDevice);
+    static HRESULT      ParseListen  (std::string_view text, SerialPortDevice & outDevice);
     static HRESULT      ParseCom     (std::string_view text, SerialPortDevice & outDevice);
     static HRESULT      ParseTelnet  (std::string_view suffix, bool & outIsTelnet);
     static HRESULT      ParseNumber  (std::string_view text, uint32_t maximum, uint32_t & outValue);
     static HRESULT      ParsePort    (std::string_view text, uint16_t & outPort);
 
     static constexpr std::string_view  s_kTcpPrefix    = "tcp:";
+    static constexpr std::string_view  s_kListenPrefix = "listen:";
     static constexpr std::string_view  s_kComPrefix    = "com:";
     static constexpr std::string_view  s_kModem        = "modem";
     static constexpr std::string_view  s_kPrinter      = "imagewriter";

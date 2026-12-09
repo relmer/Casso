@@ -2,6 +2,7 @@
 
 #include "Devices/Serial/AciaTcpEndpoint.h"
 #include "Devices/Acia6551.h"
+#include "Devices/SerialPortDevice.h"
 #include "Devices/Serial/SerialLinkReports.h"
 
 
@@ -85,16 +86,19 @@ Error:
 
 void AciaTcpEndpoint::StartListening()
 {
-    HRESULT  hr      = S_OK;
-    bool     isInUse = false;
+    HRESULT  hr        = S_OK;
+    bool     isInUse   = false;
+    bool     isMissing = false;
 
 
 
-    hr      = m_link.Listen (0, (uint16_t) m_settings.port);
-    isInUse = hr == HRESULT_FROM_WIN32 (WSAEADDRINUSE);
+    hr        = m_link.Listen (m_settings.listenAddress, (uint16_t) m_settings.port);
+    isInUse   = hr == HRESULT_FROM_WIN32 (WSAEADDRINUSE);
+    isMissing = hr == HRESULT_FROM_WIN32 (WSAEADDRNOTAVAIL);
 
-    CBRF (!isInUse, Report (std::format ("Port {} is in use by another program.", m_settings.port)));
-    CHRF (hr,       Report (std::format ("Cannot listen on port {}.", m_settings.port)));
+    CBRF (!isInUse,   Report (std::format ("Port {} is in use by another program.", m_settings.port)));
+    CBRF (!isMissing, Report (std::format ("{} is not an address of this PC.", SerialPortDevice::FormatIpv4 (m_settings.listenAddress))));
+    CHRF (hr,         Report (std::format ("Cannot listen on port {}.", m_settings.port)));
 
 Error:
     return;

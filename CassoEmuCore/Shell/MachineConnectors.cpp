@@ -407,6 +407,8 @@ void MachineConnectors::AttachHostLink (int port, const SerialPortDevice & devic
 
 
 
+    (void) SerialPortDevice::TryParseIpv4 (device.listenAddress, listenAddress);
+
     if (device.kind == SerialPortDevice::Kind::Tcp)
     {
         endpoint = std::make_unique<AciaTcpEndpoint> (acia,
@@ -416,12 +418,11 @@ void MachineConnectors::AttachHostLink (int port, const SerialPortDevice & devic
                                                       AciaTcpEndpoint::Settings { device.host,
                                                                                   device.tcpPort,
                                                                                   device.IsListening(),
-                                                                                  device.isTelnet });
+                                                                                  device.isTelnet,
+                                                                                  listenAddress });
     }
     else if (device.kind == SerialPortDevice::Kind::Modem)
     {
-        (void) SerialPortDevice::TryParseIpv4 (device.host, listenAddress);
-
         endpoint = std::make_unique<AciaModemEndpoint> (acia,
                                                         m_services.network,
                                                         m_reports,
