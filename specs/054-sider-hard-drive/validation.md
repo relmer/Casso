@@ -79,3 +79,23 @@ of the support disk's host adapter tests that the installer writes to the
 drive. MAME's copy has a `BNE` replaced by two `NOP`s after each patched
 compare, and Casso's is the unmodified disk. Every difference comes from
 the diagnostics MAME fails; none is a Casso defect.
+
+## Files and whole drives between Casso and MAME
+
+Checked 2026-12-08 with `CASSO_SIDER_EMULATOR=mame` against the same
+`IIeSider` target. The link tests run MAME unthrottled
+(`Mame.ps1 -Unthrottled`). At the machine's speed the emulated Apple reads
+the Sider at about 2.4 KB a second, so a whole-drive pull would take more
+than two hours.
+
+| Check | Test | Result |
+|-------|------|--------|
+| Files Casso writes to a small DOS 3.3 volume, a large one and `/HARD1` are listed by `CATALOG` and `CAT` in MAME, and a BASIC file loads, lists and runs | `SiderMameTests::FilesAddedByCasso_AreListedAndLoadInMame` | pass |
+| Casso Explorer's session lists every partition of MAME's drive, in 4 to 16 seconds | `CassoLinkMameSiderTests` | pass |
+| A file put through the session on volume 3 and on `/HARD2` is in the drive MAME writes out, and `CATALOG` and `CAT` list it in a second boot | `CassoLinkMameSiderTests::FilesPutThroughTheSession_AreOnMamesDrive` | pass |
+| A whole-drive pull equals the image MAME started with (1,154 s) | `CassoLinkMameSiderTests::TheWholeDrive_IsPulledAndPushed_OnASiderInMame` | pass |
+| A pull of DOS volume 1 equals that partition's bytes | same | pass |
+| A whole-drive push of the variant image equals the drive MAME writes out (1,703 s), and MAME boots it to the main menu | same | pass |
+
+CP/M and Pascal weren't checked in MAME. The `IIeSider` target has no Z80
+card.

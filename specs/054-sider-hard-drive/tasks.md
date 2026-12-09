@@ -126,7 +126,7 @@ run in the last phase.
 - [x] T015 [P] [US1] Add tests to `UnitTest/CassoExplorer/TreeModelTests.cpp` and `ExplorerPartitionTests.cpp`: a Sider store lists one drive entry with its partitions grouped by operating system, each with its name and size; a damaged partition is marked; a zero-filled store of a Sider drive's size is listed as an unformatted Sider drive; a store of another size with no table is listed as today
 - [x] T016 [US1] Add the Sider drive, its operating system groups and the unformatted case to `CassoEmuCore/CassoExplorer/Model/TreeModel.*`, `DiskImageCatalog.*`, `ImageRecordCodec.cpp` and `Browser/BrowserLoader.*`, and its preview to `Browser/Preview/DiskImagePreviewer.*`. Take any new user-facing text to the owner before push
 - [x] T017 [US1] Add the Sider cases to `ScenarioTests/PartitionTests.cpp`: the default and variant reference images open; every partition's file list is non-empty where the installer put files (DOS volume 1's utilities); a file written to a large DOS volume, a CP/M volume, `/HARD1` and a Pascal unit reads back identical
-- [ ] T066 [US1] Write `ScenarioTests/SiderMameTests.cpp`, run when `CASSO_SIDER_EMULATOR` is `mame` and time-limited: copy the default reference image, add a file to a small DOS volume, a large DOS volume and `/HARD1` with Casso Explorer's volume code, boot the copy in MAME through the `IIeSider` target, and read the text screen after `CATALOG,S7,D1,Vn` and a ProDOS `CAT` with a Lua script: each file is listed with its type and size, and a BASIC file loads and lists. Do the same for a CP/M volume and a Pascal unit if MAME boots those systems from the Sider with its Z80 card and the support disks; if it doesn't, write that into `validation.md`
+- [x] T066 [US1] Write `ScenarioTests/SiderMameTests.cpp`, run when `CASSO_SIDER_EMULATOR` is `mame` and time-limited: copy the default reference image, add a file to a small DOS volume, a large DOS volume and `/HARD1` with Casso Explorer's volume code, boot the copy in MAME through the `IIeSider` target, and read the text screen after `CATALOG,S7,D1,Vn` and a ProDOS `CAT` with a Lua script: each file is listed with its type and size, and a BASIC file loads and lists. Do the same for a CP/M volume and a Pascal unit if MAME boots those systems from the Sider with its Z80 card and the support disks; if it doesn't, write that into `validation.md`
 
 ### Format document
 
@@ -227,7 +227,7 @@ run in the last phase.
 - [X] T051 [P] [US4] Add tests to `UnitTest/CassoExplorer/TreeModelTests.cpp` and the CassoLink drive tests with `FakeApple`: a linked Sider is listed once with its partitions, and the slot's units 1 and 2 are not listed; a whole-drive unit whose layout is not `Sider` is not listed and the slot's ProDOS drives are; a file put, got, deleted and renamed on a linked DOS 3.3, CP/M, ProDOS and Pascal partition changes only the blocks the operation touched (counted on `FakeApple`); a dropped line during a put follows the rules for other linked drives
 - [X] T052 [US4] Run `PartitionLayout::Detect` on a whole-drive unit's `LinkStore` and open each partition's volume over an offset store in `CassoEmuCore/CassoLink/Session/CassoLinkBlockDevices.*`; list the drive and its partitions and omit the slot's ProDOS drives in `CassoEmuCore/CassoExplorer/Model/CassoLinkConnections.*`, `TreeModel.*` and `Window/Managers/CassoLinkDriveManager.*`; and route `ActionsAppleDrive` put, get, delete, rename and make to a partition's volume
 - [X] T053 [US4] Add a scenario case to `ScenarioTests/CassoLinkBlockEmulatorTests.cpp`: through the session against the emulated machine, put a file on a DOS 3.3 volume and on `/HARD2`, then boot the machine's image and read each from the Apple side. Done as `FilesPutThroughTheSession_AreOnTheMachinesDrive`: DOS 3.3 lists the file after booting from the drive; booting ProDOS from the drive requires SiderWare's ProDOS application, so the /HARD2 file is read from the machine's image and through the link
-- [ ] T080 [US4] Add file cases to `ScenarioTests/CassoLinkMameSiderTests.cpp`: Casso Explorer's session lists every partition of MAME's drive; a file put on a DOS 3.3 volume and on `/HARD2` is in the CHD extracted after MAME stops, and is listed by `CATALOG` and `CAT` in a second MAME boot
+- [x] T080 [US4] Add file cases to `ScenarioTests/CassoLinkMameSiderTests.cpp`: Casso Explorer's session lists every partition of MAME's drive; a file put on a DOS 3.3 volume and on `/HARD2` is in the CHD extracted after MAME stops, and is listed by `CATALOG` and `CAT` in a second MAME boot
 
 **Checkpoint**: Story 4's acceptance scenarios are met against Casso's drive and MAME's.
 
@@ -243,7 +243,7 @@ run in the last phase.
 - [X] T055 [US5] Add whole-drive pull and push for a whole-drive unit to `CassoEmuCore/CassoExplorer/Actions/ActionsDriveImage.*` over `CassoLinkBlockTransfer`, with the size and drive parameter checks and the confirmation. Take the confirmation text to the owner before push
 - [X] T056 [US5] Add partition pull and push on a linked Sider to `CassoEmuCore/CassoExplorer/Actions/ActionsPartition.*`, sharing T020's code for the image kind, the size check and the confirmation
 - [X] T058 [US5] Add scenario cases to `ScenarioTests/CassoLinkBlockEmulatorTests.cpp`, time-limited: pull the whole emulated drive and compare with its image; push a changed image and compare the machine's image; measure a freshly installed 20 MB drive's pull at 115,200 baud in emulated time and write the figure into `specs/054-sider-hard-drive/validation.md` against SC-005
-- [ ] T069 [US5] Add whole-drive cases to `ScenarioTests/CassoLinkMameSiderTests.cpp`: a whole-drive pull from MAME equals the raw image MAME was started with; a partition pull of DOS volume 1 equals that partition's bytes; a whole-drive push of the variant image followed by `-ExtractHard` equals the variant image, and MAME boots it
+- [x] T069 [US5] Add whole-drive cases to `ScenarioTests/CassoLinkMameSiderTests.cpp`: a whole-drive pull from MAME equals the raw image MAME was started with; a partition pull of DOS volume 1 equals that partition's bytes; a whole-drive push of the variant image followed by `-ExtractHard` equals the variant image, and MAME boots it
 - [~] T059 (not taken: no real controller is available; the open question goes into `validation.md` and the README's Sider notes under T060 and T063; owner, 2026-12-08) [US5] Check on a real controller, when someone with a Sider is available, that the alternate tracks at the end of the drive read through READ (research R8). Until then, write the open question into `validation.md` and the README's Sider notes
 
 **Checkpoint**: Story 5's acceptance scenarios are met against Casso's drive and MAME's.
@@ -256,7 +256,7 @@ run in the last phase.
 - [ ] T061 Check SC-009: run the existing scenario tests and the idle-cost test for a machine without the card and a linked Apple without a Sider
 - [ ] T062 Update `docs/file-formats/sider-layout.md` with everything found (FR-007) and the "Card and ROM" section with the entry points of `research.md` R1
 - [ ] T063 Write the `CHANGELOG.md` and `README.md` entries, last, and run Check-Prose on them. Take them to the owner before push
-- [ ] T070 Run the MAME tests (`CASSO_SIDER_EMULATOR=mame`): `SiderMameTests` and `CassoLinkMameSiderTests`, and write the results into `validation.md`
+- [x] T070 Run the MAME tests (`CASSO_SIDER_EMULATOR=mame`): `SiderMameTests` and `CassoLinkMameSiderTests`, and write the results into `validation.md`
 - [ ] T064 Merge master into the branch, then run `scripts/CheckStyle.ps1 -Mode Tree`, the full unit tests, the scenario tests with a time limit and the analysis build
 
 ## Phase 11: Sider drives in .hdv and MAME CHD files
@@ -277,6 +277,10 @@ run in the last phase.
 - [X] T096 Reword the version, size and codec messages, with messages for CD-ROM and LaserDisc files
 - [X] T097 Move the CHD notes to `docs/file-formats/chd.md`, and widen FR-040 to every hard disk
 ---
+
+## Apple ///
+
+The Apple /// Sider card is not part of this feature. It follows in 050-Apple-III after this feature merges into master (owner, 2026-12-08). See the Apple /// assumption in spec.md. Apple /// work here is paused.
 
 ## Dependencies
 

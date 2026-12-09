@@ -518,9 +518,19 @@ that the image is byte-identical afterward.
   with its interleaved 512-byte sectors, the B-Sider tape backup and GS/OS
   drivers are out of scope, as is a standalone floppy diagnostic. Over a link, those drives work as ProDOS block
   devices today.
-- **Apple ///**: A Sider in an Apple /// is out of scope. The Multi-OS ROM
-  and SiderWare are Apple II software, and the Apple /// has no Sider driver.
-  The Apple /// slot list doesn't offer the card (owner, 2026-12-08).
+- **Apple ///**: This feature ships the Sider for the Apple II only. The
+  Apple /// card follows in 050-Apple-III after this feature merges into master
+  (owner, 2026-12-08). SOS accesses the drive through On Three's Universal
+  Sider Driver (1988, `SIDER.CODE`), which uses the same First Class card and
+  exposes the ProDOS partition's volumes as .PROFILE and .PROFILE2. The driver
+  accesses only the card's registers at $C080,X and $C081,X, so the Apple ///
+  card has no ROM. 050 adds a slot adapter over `XebecS1410`, the way its
+  ProFile card uses `ProFileDrive`. Casso Explorer reads such a drive already,
+  since SOS uses the ProDOS volumes and can't read the DOS 3.3, CP/M and
+  Pascal partitions. The driver disk is on apple3.org. A MAME build with the
+  Sider added to the Apple /// slots boots that disk and lists both devices,
+  but reads fail and a format reports an I/O error. That investigation is
+  paused, so MAME isn't a working Apple /// reference yet.
 - **Clean room**: The emulation is written from the ROM's behavior, the
   SiderWare disks, the published Xebec S1410 command set and the manuals.
   MAME's source is consulted for facts about the hardware and none of its
