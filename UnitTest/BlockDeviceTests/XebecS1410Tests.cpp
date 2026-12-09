@@ -555,4 +555,33 @@ public:
 
         Assert::AreEqual ((uint64_t) 1234, drive.GetLastActivityCycle());
     }
+
+    //  WITH REAL TIMING, REQ WAITS FOR THE DRIVE after a read's command, and
+    //  without it the data is there at once.
+    TEST_METHOD (RealTiming_HoldsOffReqUntilTheDriveIsReady)
+    {
+        FakeDiskFileIo  io;
+        XebecS1410      drive (kSlot, kCylinders, kHeads);
+        uint64_t        clock = 0;
+
+
+
+        Attach (io, drive);
+        drive.SetClock (&clock);
+
+        SendCommand (drive, XebecS1410::kCmdRead, 0, 1);
+        Assert::IsTrue (drive.IsRequesting(), L"no wait with real timing off");
+        ReadData (drive);
+        Finish (drive);
+
+        drive.SetRealTiming (true, 1'000'000);
+        SendCommand (drive, XebecS1410::kCmdRead, kHeads * XebecS1410::kSectorsPerTrack, 1);
+        Assert::IsTrue  (drive.GetPhase() == SasiPhase::DataIn);
+        Assert::IsFalse (drive.IsRequesting(), L"the seek to cylinder 1 is under way");
+
+        clock = 1'000'000;
+        Assert::IsTrue  (drive.IsRequesting(), L"the drive is ready a second later");
+        ReadData (drive);
+        Finish (drive);
+    }
 };

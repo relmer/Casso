@@ -1180,6 +1180,7 @@
     <ClCompile Include="BlockDeviceTests\StockHardDiskImageTests.cpp" />
     <ClCompile Include="BlockDeviceTests\ProFileTests.cpp" />
     <ClCompile Include="BlockDeviceTests\SiderCardTests.cpp" />
+    <ClCompile Include="BlockDeviceTests\DriveTimingTests.cpp" />
     <ClCompile Include="BlockDeviceTests\XebecS1410Tests.cpp" />
     <ClCompile Include="BlockDeviceTests\HardDiskAttachTests.cpp" />
     <ClCompile Include="Floppy35Tests\Floppy35AttachTests.cpp" />

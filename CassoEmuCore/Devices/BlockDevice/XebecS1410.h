@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
+#include "Devices/BlockDevice/DriveTiming.h"
 #include "Devices/BlockDevice/IBlockDeviceEventSink.h"
 #include "Devices/BlockDevice/ISasiController.h"
 
@@ -77,7 +78,7 @@ public:
     void       Select          (Byte dataLines) override;
     void       ResetController () override;
     SasiPhase  GetPhase        () const override { return m_phase; }
-    bool       IsRequesting    () const override { return m_phase != SasiPhase::Idle; }
+    bool       IsRequesting    () const override;
     void       WriteByte       (Byte value) override;
     Byte       ReadByte        () override;
 
@@ -92,6 +93,11 @@ public:
     uint32_t                  GetSectorCount () const;
     void                      SetGeometry    (uint16_t cylinders, Byte heads);
     void                      SetClock       (const uint64_t * clock) { m_clock = clock; }
+
+    //  With real timing on, a command takes the time the drive's head and
+    //  platters take, and REQ waits for it.
+    void                      SetRealTiming  (bool isOn, uint32_t cpuClockHz);
+    bool                      IsRealTiming   () const { return m_realTiming; }
 
     //  The ID bit that selects the controller, kIdBit or kSecondIdBit, and the
     //  unit its events report, 0 or 1.
@@ -126,6 +132,8 @@ private:
     void      RunFormat         (Byte code, uint32_t sector);
     void      RunSeek           (uint32_t sector);
     void      Emit              (BlockDeviceOp op, uint32_t sector, uint32_t count, Byte result);
+    void      Delay             (uint64_t cycles);
+    void      ApplyMechanics    ();
     uint32_t  GetCommandSector  () const;
     uint32_t  GetImageSectors   () const { return m_media.GetBlockCount() * 2; }
     uint64_t  GetNow            () const { return m_clock != nullptr ? *m_clock : 0; }
@@ -145,4 +153,8 @@ private:
     Parameters               m_parameters;
     std::vector<Byte>        m_sectorBuffer;
     std::atomic<uint64_t>    m_lastActivity       { 0 };
+    DriveTiming              m_timing;
+    bool                     m_realTiming         = false;
+    uint32_t                 m_clockHz            = 0;
+    uint64_t                 m_readyCycle         = 0;
 };

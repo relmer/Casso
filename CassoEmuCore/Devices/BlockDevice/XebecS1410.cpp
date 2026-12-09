@@ -47,6 +47,97 @@ void XebecS1410::SetGeometry (uint16_t cylinders, Byte heads)
     m_parameters.reducedWriteCurrent = cylinders;
     m_parameters.precompensation     = cylinders;
     m_parameters.eccBurst            = s_kEccBurst;
+
+    ApplyMechanics();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetRealTiming
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void XebecS1410::SetRealTiming (bool isOn, uint32_t cpuClockHz)
+{
+    m_realTiming = isOn;
+    m_clockHz    = cpuClockHz;
+    m_readyCycle = 0;
+
+    ApplyMechanics();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplyMechanics
+//
+//  Both Siders have 612-cylinder drives of the Seagate ST-225 class: 20 ms
+//  track to track and 65 ms average, from Seagate's ST-225 manual. The
+//  S1410's overhead and the Sider's interleave aren't documented, so they
+//  are estimates.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void XebecS1410::ApplyMechanics()
+{
+    DriveMechanics  mechanics;
+
+
+
+    mechanics.cylinders       = m_parameters.cylinders;
+    mechanics.heads           = m_parameters.heads;
+    mechanics.sectorsPerTrack = kSectorsPerTrack;
+    mechanics.interleave      = 1;
+    mechanics.rpm             = 3600;
+    mechanics.trackToTrackMs  = 20;
+    mechanics.averageSeekMs   = 65;
+    mechanics.overheadMs      = 2;
+
+    m_timing.SetMechanics (mechanics, m_clockHz);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsRequesting
+//
+//  REQ waits for the drive with real timing on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool XebecS1410::IsRequesting() const
+{
+    return m_phase != SasiPhase::Idle && (!m_realTiming || GetNow() >= m_readyCycle);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Delay
+//
+//  The drive is busy for `cycles` from now, with real timing on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void XebecS1410::Delay (uint64_t cycles)
+{
+    if (m_realTiming)
+    {
+        m_readyCycle = GetNow() + cycles;
+    }
 }
 
 
@@ -367,6 +458,7 @@ void XebecS1410::RunTransfer (Byte code, uint32_t sector, uint32_t count)
 
     sense = ReadSectors (sector, count, isLong ? kEccBytes : 0);
     Emit (BlockDeviceOp::Read, sector, count, sense);
+    Delay (m_timing.GetAccessCycles (GetNow(), sector, count));
 
     if (sense != kSenseNone)
     {
@@ -417,6 +509,7 @@ void XebecS1410::RunFormat (Byte code, uint32_t sector)
     }
 
     Emit (BlockDeviceOp::Format, first, count, sense);
+    Delay (m_timing.GetAccessCycles (GetNow(), first, count));
     Complete (sense, first, sense != kSenseNone);
 }
 
@@ -439,6 +532,7 @@ void XebecS1410::RunSeek (uint32_t sector)
 
 
     Emit (BlockDeviceOp::Seek, sector, 0, sense);
+    Delay (m_timing.GetSeekCycles (sector));
     Complete (sense, sector, sense != kSenseNone);
 }
 
@@ -466,11 +560,13 @@ void XebecS1410::FinishDataOut()
         case kCmdWrite:
             sense = WriteSectors (sector, count, kSectorBytes);
             Emit (BlockDeviceOp::Write, sector, count, sense);
+            Delay (m_timing.GetAccessCycles (GetNow(), sector, count));
             break;
 
         case kCmdWriteLong:
             sense = WriteSectors (sector, 1, kSectorBytes + kEccBytes);
             Emit (BlockDeviceOp::Write, sector, 1, sense);
+            Delay (m_timing.GetAccessCycles (GetNow(), sector, 1));
             break;
 
         case kCmdInitializeDrive:
@@ -479,6 +575,7 @@ void XebecS1410::FinishDataOut()
             m_parameters.reducedWriteCurrent = (uint16_t) ((m_buffer[3] << 8) | m_buffer[4]);
             m_parameters.precompensation     = (uint16_t) ((m_buffer[5] << 8) | m_buffer[6]);
             m_parameters.eccBurst            = m_buffer[7];
+            ApplyMechanics();
             break;
 
         case kCmdWriteBuffer:

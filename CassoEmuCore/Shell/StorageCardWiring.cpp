@@ -479,6 +479,7 @@ void StorageCardWiring::WireSiderPort (int slotNumber, SiderCard & card, size_t 
 
     drive = BlockDeviceCatalog::FindDrive (device);
     card.SetDriveModel (device, portIndex);
+    card.GetDrive (portIndex).SetRealTiming (port.realTiming, m_host.GetConfig().clockSpeed);
 
     if (!image.empty())
     {
