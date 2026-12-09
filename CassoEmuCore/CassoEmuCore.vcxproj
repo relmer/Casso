@@ -1194,6 +1194,8 @@
     <ClCompile Include="Machines\Apple2\Apple2e\Apple2eKeyboard.cpp" />
     <ClCompile Include="Machines\Apple2\Apple2e\Apple2eMmu.cpp" />
     <ClCompile Include="Machines\Apple2\Common\CxxxRomRouter.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\HostClock.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\NoSlotClock.cpp" />
     <ClCompile Include="Machines\Apple2\Common\ExpansionRomBus.cpp" />
     <ClCompile Include="Machines\Apple2\Common\SlotRomPage.cpp" />
     <ClCompile Include="Machines\Apple2\Common\SscSwitches.cpp" />
@@ -2430,6 +2432,8 @@
     <ClInclude Include="Machines\Apple2\Apple2e\Apple2eKeyboard.h" />
     <ClInclude Include="Machines\Apple2\Apple2e\Apple2eMmu.h" />
     <ClInclude Include="Machines\Apple2\Common\CxxxRomRouter.h" />
+    <ClInclude Include="Machines\Apple2\Common\HostClock.h" />
+    <ClInclude Include="Machines\Apple2\Common\NoSlotClock.h" />
     <ClInclude Include="Machines\Apple2\Common\ExpansionRomBus.h" />
     <ClInclude Include="Machines\Apple2\Common\IExpansionRomCard.h" />
     <ClInclude Include="Machines\Apple2\Common\SlotRomPage.h" />

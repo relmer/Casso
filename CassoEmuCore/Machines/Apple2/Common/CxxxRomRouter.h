@@ -5,6 +5,7 @@
 
 class Apple2eMmu;
 class IRomWindowHandler;
+class NoSlotClock;
 class ExpansionRomBus;
 
 
@@ -89,10 +90,16 @@ public:
     // Caller-owned; null for none.
     void SetWindowHandler (IRomWindowHandler * handler) { m_windowHandler = handler; }
 
+    // A no-slot clock under the internal ROM at $C3xx and $C8xx. It sees an
+    // access only while that address resolves to internal ROM, and those pages
+    // stay off the fast path. Caller-owned; null for none.
+    void SetClockHandler (NoSlotClock * clock) { m_clockHandler = clock; }
+
 private:
     Byte           ResolveByte            (Word address);
     MemoryDevice * GetSlotIoDevice        (Word address) const;
     bool           IsIoStrobeAsserted     (Word address) const;
+    bool           IsClockAccess          (Word address) const;
     void           ApplyAccessSideEffects (Word address);
 
     Apple2eMmu &   m_mmu;
@@ -111,4 +118,7 @@ private:
 
     // See SetWindowHandler.
     IRomWindowHandler *  m_windowHandler = nullptr;
+
+    // See SetClockHandler.
+    NoSlotClock *  m_clockHandler = nullptr;
 };
