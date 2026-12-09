@@ -123,9 +123,9 @@ public:
     static constexpr int  kBarDropTagBase     = 64;
     static constexpr int  kBarDropClassStride = 16;
 
-    // A drive's name, as its right-click menu is headed, and Disk II drive
-    // `drive` (0 or 1) as the desk plans it.
-    static std::wstring  GetDriveTitle  (const DeskDrive & drive);
+    // A drive's name, as its right-click menu is headed, with a hard
+    // drive's size, and Disk II drive `drive` (0 or 1) as the desk plans it.
+    std::wstring         GetDriveTitle  (const DeskDrive & drive) const;
     DeskDrive            GetDiskIiDrive (int drive) const;
 
     // The overlays drawn over the scene, which the chrome hides and lays out

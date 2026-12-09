@@ -410,7 +410,7 @@ DialogDefinition EmulatorShell::MakeHardDiskChangeDialog (const std::wstring & d
 
 void EmulatorShell::ChangeHardDiskImage (const DeskDrive & drive, const std::wstring & path)
 {
-    ChangeHardDiskImage (drive.slot, drive.drive, ShellDeskScene::GetDriveTitle (drive), path);
+    ChangeHardDiskImage (drive.slot, drive.drive, m_scene->GetDriveTitle (drive), path);
 }
 
 
@@ -1003,7 +1003,7 @@ void EmulatorShell::ShowFloppyContextMenu (const DeskDrive & drive, int x, int y
         return;
     }
 
-    items.push_back (DxuiPopupMenuItem::ForHeader (ShellDeskScene::GetDriveTitle (drive)));
+    items.push_back (DxuiPopupMenuItem::ForHeader (m_scene->GetDriveTitle (drive)));
 
     // A machine's second Disk II is connected and disconnected here.
     if (isDiskIi && !isFirst && !DiskPortChainRule::IsOffered (m_machine.GetConfig()))
@@ -1164,7 +1164,7 @@ void EmulatorShell::ShowDriveContextMenu (const DeskDrive & drive, int x, int y)
         return;
     }
 
-    items.push_back (DxuiPopupMenuItem::ForHeader (ShellDeskScene::GetDriveTitle (drive)));
+    items.push_back (DxuiPopupMenuItem::ForHeader (m_scene->GetDriveTitle (drive)));
 
     if (ShellDeskScene::IsHardDisk (drive))
     {

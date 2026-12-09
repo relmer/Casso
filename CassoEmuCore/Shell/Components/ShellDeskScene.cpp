@@ -4437,9 +4437,11 @@ std::string ShellDeskScene::GetDriveImagePath (const DeskDrive & drive) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring ShellDeskScene::GetDriveTitle (const DeskDrive & drive)
+std::wstring ShellDeskScene::GetDriveTitle (const DeskDrive & drive) const
 {
     std::wstring  title;
+    uint32_t      blocks = (drive.model == DeskDriveModel::HardDisk20SC) ? GetDriveDiskBlocks (drive) : GetDriveCapacityBlocks (drive);
+    std::wstring  size   = (blocks != 0) ? L" " + DriveLabel::FormatDriveSize (drive.model, blocks) : std::wstring();
 
 
 
@@ -4450,9 +4452,9 @@ std::wstring ShellDeskScene::GetDriveTitle (const DeskDrive & drive)
         case DeskDriveModel::UniDisk35:     title = L"UniDisk 3.5";                                       break;
         case DeskDriveModel::Apple35Drive:  title = L"Apple 3.5 Drive";                                   break;
         case DeskDriveModel::Apple35Plus:   title = L"Built-in 3.5 drive";                                break;
-        case DeskDriveModel::HardDisk20SC:  title = std::format (L"Hard Disk 20SC, SCSI ID {}", drive.drive); break;
-        case DeskDriveModel::ProFile:       title = L"ProFile";                                           break;
-        case DeskDriveModel::Sider:         title = std::format (L"Sider, drive {}", drive.drive + 1);    break;
+        case DeskDriveModel::HardDisk20SC:  title = std::format (L"Hard Disk 20SC{}, SCSI ID {}", size, drive.drive); break;
+        case DeskDriveModel::ProFile:       title = L"ProFile" + size;                                    break;
+        case DeskDriveModel::Sider:         title = std::format (L"Sider{}, drive {}", size, drive.drive + 1); break;
     }
 
     return title;

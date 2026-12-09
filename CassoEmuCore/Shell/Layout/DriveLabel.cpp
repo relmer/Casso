@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Shell/Layout/DriveLabel.h"
+#include "Devices/Disk/Partitions/SiderLayout.h"
 
 
 
@@ -142,7 +143,7 @@ std::wstring DriveLabel::GetDetail (DeskDriveModel model, uint32_t diskBlocks, u
 
         case DeskDriveModel::ProFile:
         case DeskDriveModel::Sider:
-            detail = std::format (L"Hard disk ({})", FormatSize (capacityBlocks));
+            detail = std::format (L"Hard disk ({})", FormatDriveSize (model, capacityBlocks));
             break;
     }
 
@@ -256,6 +257,26 @@ std::wstring DriveLabel::FormatSize (uint32_t blocks)
 
 
     return (bytes < kMegabyte) ? std::format (L"{}K", bytes / 1024) : std::format (L"{} MB", (bytes + kMegabyte / 2) / kMegabyte);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveLabel::FormatDriveSize
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveLabel::FormatDriveSize (DeskDriveModel model, uint32_t blocks)
+{
+    constexpr uint64_t  kBlockBytes = 512;
+    int                 megabytes   = (model == DeskDriveModel::Sider) ? SiderLayout::GetDriveMegabytes ((uint64_t) blocks * kBlockBytes) : 0;
+
+
+
+    return (megabytes != 0) ? std::format (L"{} MB", megabytes) : FormatSize (blocks);
 }
 
 
