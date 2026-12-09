@@ -619,6 +619,44 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Apple3DiskController::GetDiskHead
+//
+//  The panel's disk head graphic: the drive the select lines choose with the
+//  head's phases and the motor, and each of the four drives' heads. A drive
+//  with no head position yet is at track 0.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiagnosticsDiskHead Apple3DiskController::GetDiskHead() const
+{
+    const Disk2Lines    & lines  = m_diskII->GetLines();
+    int                   active = m_diskII->GetSignals().GetReportedDrive (lines.GetActiveDrive());
+    DiagnosticsDiskHead   head;
+
+
+
+    active = std::clamp (active, 0, kDriveCount - 1);
+
+    for (int drive = 0; drive < kDriveCount; drive++)
+    {
+        head.quarterTracks[(size_t) drive] = std::max (0, GetDriveActivity (drive).quarterTrack);
+    }
+
+    head.quarterTrack    = head.quarterTracks[(size_t) active];
+    head.maxQuarterTrack = Disk2Drive::kMaxQuarterTrack;
+    head.phases          = lines.GetPhases();
+    head.motorOn         = lines.IsMotorOn();
+    head.drive           = active;
+    head.driveCount      = kDriveCount;
+
+    return head;
+}
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Apple3DiskController::GetDiagnostics
 //
 //  One group for each of the four drives, the select lines and the drive
@@ -672,4 +710,6 @@ void Apple3DiskController::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
 
         snapshot.groups.push_back (std::move (group));
     }
+
+    snapshot.visual = GetDiskHead();
 }

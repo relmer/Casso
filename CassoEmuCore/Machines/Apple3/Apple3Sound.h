@@ -38,6 +38,7 @@ public:
     static constexpr float     kDacGain       = 0.40f;
     static constexpr float     kBeepGain      = 0.25f;
     static constexpr float     kDcBlockPole   = 0.995f;
+    static constexpr size_t    kTraceLength   = 256;
 
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('A', '3', 'S', 'D');
     static constexpr uint16_t  kStateVersion = 1;
@@ -91,6 +92,7 @@ private:
 
     uint64_t        GetNow          () const { return (m_ticks != nullptr) ? *m_ticks : 0; }
     float           RenderSample    (uint64_t tick);
+    void            NoteTrace       (Byte level);
 
     AppleSpeaker             m_speaker;
     const uint64_t         * m_ticks          = nullptr;
@@ -105,4 +107,7 @@ private:
     float                    m_dcPrevOut      = 0.0f;
     float                    m_panLeft        = IDriveAudioSource::kCenterPan;
     float                    m_panRight       = IDriveAudioSource::kCenterPan;
+    std::vector<Byte>        m_trace          = std::vector<Byte> (kTraceLength);
+    size_t                   m_traceNext      = 0;
+    size_t                   m_traceCount     = 0;
 };

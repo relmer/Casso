@@ -1156,6 +1156,75 @@ std::string Apple3Mmu::GetPageSource (int page) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Apple3Mmu::GetPageMapping
+//
+//  What a page reads and writes, as the memory map bar draws it: the I/O
+//  space, the ROM, the system bank, a numbered bank, or nothing for an absent
+//  bank. A write to RAM at $C000 and above is ignored while write protection
+//  is on. Page 0 and the stack page are the pages the zero page register and
+//  the stack selection move them to.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiagnosticsMemoryMap::Page Apple3Mmu::GetPageMapping (int page) const
+{
+    bool                        isPrimaryStack = (m_environment & kEnvPrimaryStack) != 0;
+    bool                        isRomSelected  = (m_environment & kEnvRomSelect) != 0;
+    bool                        isProtected    = (m_environment & kEnvWriteProtect) != 0;
+    int                         systemPage     = page;
+    MemorySource                ram            = MemorySource::SystemBank;
+    Byte                        ramBank        = 0;
+    DiagnosticsMemoryMap::Page  mapping;
+
+
+
+    if (page == 0)
+    {
+        systemPage = m_zeroPage;
+    }
+    else if (page == s_kStackPage)
+    {
+        systemPage = isPrimaryStack ? s_kStackPage : (m_zeroPage ^ s_kStackPageXor);
+    }
+
+    if (systemPage >= s_kFirstBankPage && systemPage < s_kFirstHighSystem)
+    {
+        ram     = IsBankPresent (m_bank) ? MemorySource::Bank : MemorySource::None;
+        ramBank = m_bank;
+    }
+
+    mapping.read      = ram;
+    mapping.readBank  = ramBank;
+    mapping.write     = ram;
+    mapping.writeBank = ramBank;
+
+    if (IsIoPage (page))
+    {
+        mapping.read  = MemorySource::Io;
+        mapping.write = MemorySource::Io;
+    }
+    else if (page == s_kTopPage && !m_isLockedOut)
+    {
+        mapping.read = isRomSelected ? MemorySource::Rom : MemorySource::SystemBank;
+    }
+    else if (isRomSelected && page >= s_kFirstRomPage)
+    {
+        mapping.read = MemorySource::Rom;
+    }
+
+    if (isProtected && page >= s_kFirstIoPage && mapping.write != MemorySource::Io)
+    {
+        mapping.write = MemorySource::ProtectedRam;
+    }
+
+    return mapping;
+}
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Apple3Mmu::GetDiagnostics
 //
 //  The environment, bank and zero page registers, the stack page they imply,
@@ -1172,6 +1241,7 @@ void Apple3Mmu::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
     Byte                                          stackPage         = isPrimaryStack ? s_kStackPage : (Byte) (m_zeroPage ^ s_kStackPageXor);
     DiagnosticsGroup                              registers         { "Registers", {} };
     DiagnosticsGroup                              mapping           { "Mapping", {} };
+    DiagnosticsMemoryMap                          map;
     int                                           runStart          = 0;
     std::string                                   runSource         = GetPageSource (0);
     std::string                                   source;
@@ -1201,4 +1271,12 @@ void Apple3Mmu::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
 
     snapshot.groups.push_back (std::move (registers));
     snapshot.groups.push_back (std::move (mapping));
+
+    for (int page = 0; page < kPageCount; page++)
+    {
+        map.pages[(size_t) page] = GetPageMapping (page);
+    }
+
+    map.isBanked = true;
+    snapshot.visual = std::move (map);
 }

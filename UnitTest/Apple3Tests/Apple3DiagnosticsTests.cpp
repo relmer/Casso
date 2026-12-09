@@ -361,7 +361,7 @@ public:
         Apple3Sound                sound;
         uint64_t                   ticks    = 0;
         DiagnosticsSnapshot        snapshot;
-        const DiagnosticsMeters  * meters   = nullptr;
+        const DiagnosticsDacTrace * trace  = nullptr;
 
 
 
@@ -377,10 +377,12 @@ public:
         ExpectValue (snapshot, "Beeper",        "on");
         ExpectValue (snapshot, "DAC value",     "$2A");
 
-        meters = std::get_if<DiagnosticsMeters> (&snapshot.visual);
+        trace = std::get_if<DiagnosticsDacTrace> (&snapshot.visual);
 
-        Assert::IsNotNull (meters);
-        Assert::AreEqual (42.0f / 63.0f, meters->levels[0].level, 0.0001f);
+        Assert::IsNotNull (trace);
+        Assert::AreEqual ((Byte) 0x2A, trace->value);
+        Assert::IsFalse (trace->recent.empty());
+        Assert::AreEqual ((Byte) 0x2A, trace->recent.back());
     }
 
 

@@ -5,6 +5,7 @@
 #include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
 #include "Core/RamPages.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 #include "Debugger/IDiagnosticsProvider.h"
 #include "IExtendedAddressing.h"
 
@@ -144,6 +145,8 @@ private:
 
     DebugAddress  GetExtendedAddress (Byte extension, Word address) const;
     std::string   GetPageSource      (int page) const;
+
+    DiagnosticsMemoryMap::Page  GetPageMapping (int page) const;
 
     MemoryBus        * m_bus           = nullptr;
     MemoryDevice     * m_io            = nullptr;

@@ -181,7 +181,7 @@ Error:
 //
 //  Apple3CharacterSet::GetDiagnostics
 //
-//  Whether the download is on, and how many glyphs the generator has.
+//  Whether the download is on, and how many glyphs the generator has. The\r\n//  panel's graphic is the glyph RAM.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -189,12 +189,17 @@ void Apple3CharacterSet::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
 {
     using P = IDiagnosticsProvider;
 
-    DiagnosticsGroup  group { "Character set", {} };
+    DiagnosticsGroup         group { "Character set", {} };
+    DiagnosticsCharacterSet  visual;
 
 
 
     group.rows.push_back (P::MakeFlagRow ("Download",    m_isDownloading));
     group.rows.push_back (P::MakeTextRow ("Glyph count", std::format ("{}", kCharacterCount)));
 
+    std::copy (m_glyphs.begin(), m_glyphs.end(), visual.rows.begin());
+    visual.isDownloading = m_isDownloading;
+
     snapshot.groups.push_back (std::move (group));
+    snapshot.visual = std::move (visual);
 }
