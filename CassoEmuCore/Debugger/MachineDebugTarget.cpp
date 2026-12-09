@@ -510,6 +510,124 @@ MemoryRegion MachineDebugTarget::GetRegion (Word address) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineDebugTarget::TryPeek
+//
+//  An address in a given space, through the side-effect-free view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineDebugTarget::TryPeek (const DebugAddress & address, Byte & value) const
+{
+    return m_view.TryPeek (address, value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::TryPoke
+//
+//  A write in the current view counts as written for the heat map, which
+//  covers the current view only.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineDebugTarget::TryPoke (const DebugAddress & address, Byte value)
+{
+    bool  isPoked = m_view.TryPoke (address, value);
+
+
+
+    if (isPoked)
+    {
+        NoteDebuggerWrite (address);
+    }
+
+    return isPoked;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::TryPatch
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineDebugTarget::TryPatch (const DebugAddress & address, Byte value)
+{
+    bool  isPatched = m_view.TryPatch (address, value);
+
+
+
+    if (isPatched)
+    {
+        NoteDebuggerWrite (address);
+    }
+
+    return isPatched;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::NoteDebuggerWrite
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineDebugTarget::NoteDebuggerWrite (const DebugAddress & address)
+{
+    m_host.NoteDebuggerEdit();
+
+    if (address.IsCurrentView())
+    {
+        m_heat.NoteHostWrite (address.GetAddress());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::TryGetRegion
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineDebugTarget::TryGetRegion (const DebugAddress & address, MemoryRegion & region) const
+{
+    return m_view.TryGetRegion (address, region);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::ResolveCurrentView
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugAddress MachineDebugTarget::ResolveCurrentView (Word address) const
+{
+    return m_view.ResolveCurrentView (address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineDebugTarget::TakeMemoryImage
 //
 ////////////////////////////////////////////////////////////////////////////////

@@ -4,6 +4,7 @@
 
 struct DebugMemorySpace;
 
+class DebugAddress;
 class MachineHost;
 struct DebugMemoryImage;
 
@@ -36,6 +37,13 @@ public:
     void          GetSpaces      (std::vector<DebugMemorySpace> & spaces) const;
     bool          TrySelectSpace (const std::string & word);
 
+    //  An address in a given space, read and written without side effects.
+    bool          TryPeek            (const DebugAddress & address, Byte & value) const;
+    bool          TryPoke            (const DebugAddress & address, Byte value);
+    bool          TryPatch           (const DebugAddress & address, Byte value);
+    bool          TryGetRegion       (const DebugAddress & address, MemoryRegion & region) const;
+    DebugAddress  ResolveCurrentView (Word address) const;
+
 private:
     static constexpr Word    kIoFirst      = 0xC000;
     static constexpr Word    kIoLast       = 0xC0FF;
@@ -56,6 +64,7 @@ private:
     Byte        * GetSpaceByte       (Word address) const;
     void          WriteSpace         (Word address, Byte value);
     bool          TrySelectLcSpace   (const std::string & word);
+    Byte        * GetApple3Cell      (const DebugAddress & address) const;
 
     MachineHost   & m_host;
     Byte          * m_spaceBase   = nullptr;   // the selected space's byte at m_spaceFirst, or null for the current view

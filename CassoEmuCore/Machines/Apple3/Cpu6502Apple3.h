@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Core/MemoryBusCpu.h"
+#include "Debugger/DebugAddress.h"
 
 class IExtendedAddressing;
 class MemoryBus;
@@ -28,6 +29,9 @@ class Cpu6502Apple3 : public MemoryBusCpu
 public:
     Cpu6502Apple3 (MemoryBus & memoryBus, IExtendedAddressing & extended);
 
+    //  The address the last extended access resolved to.
+    const DebugAddress  & GetExtendedAddress () const { return m_extendedAddress; }
+
 protected:
     void  ResolveExtendedIndirect (Byte pointerHigh, Word effectiveAddress) override;
     void  EndExtendedAccess       () override;
@@ -36,4 +40,5 @@ private:
     void  FlagIndirectInstructions ();
 
     IExtendedAddressing  & m_extended;
+    DebugAddress           m_extendedAddress;
 };

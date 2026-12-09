@@ -63,7 +63,7 @@ void Cpu6502Apple3::FlagIndirectInstructions()
 
 void Cpu6502Apple3::ResolveExtendedIndirect (Byte pointerHigh, Word effectiveAddress)
 {
-    m_isExtendedAccess = m_extended.TryBeginExtendedAccess (pointerHigh, effectiveAddress);
+    m_isExtendedAccess = m_extended.TryBeginExtendedAccess (pointerHigh, effectiveAddress, m_extendedAddress);
 }
 
 

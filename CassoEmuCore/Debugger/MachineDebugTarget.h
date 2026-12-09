@@ -42,6 +42,11 @@ public:
     bool          TryPoke                (Word address, Byte value) override;
     bool          TryPatch               (Word address, Byte value) override;
     MemoryRegion  GetRegion              (Word address) const override;
+    bool          TryPeek                (const DebugAddress & address, Byte & value) const override;
+    bool          TryPoke                (const DebugAddress & address, Byte value) override;
+    bool          TryPatch               (const DebugAddress & address, Byte value) override;
+    bool          TryGetRegion           (const DebugAddress & address, MemoryRegion & region) const override;
+    DebugAddress  ResolveCurrentView     (Word address) const override;
     void          GetMemorySpaces        (std::vector<DebugMemorySpace> & spaces) const override { m_view.GetSpaces (spaces); }
     bool          TrySelectMemorySpace   (const std::string & word) override                   { return m_view.TrySelectSpace (word); }
     void          TakeMemoryImage        (DebugMemoryImage & image) const override;
@@ -118,6 +123,7 @@ public:
 
 private:
     static void         ConfigureBankMap  (MachineHost & host, HeatBankMap & bankMap);
+    void                NoteDebuggerWrite (const DebugAddress & address);
 
     MachineHost       & m_host;
     DebugMemoryView     m_view;

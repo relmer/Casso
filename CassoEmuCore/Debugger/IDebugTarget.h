@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Debugger/DebugAddress.h"
 #include "Debugger/DebugMemoryImage.h"
 #include "Debugger/DiagnosticsSnapshot.h"
 #include "Debugger/HeatTypes.h"
@@ -157,6 +158,22 @@ public:
     //  reads from, I/O refused.
     virtual bool                TryPatch          (Word address, Byte value) = 0;
     virtual MemoryRegion        GetRegion         (Word address) const = 0;
+
+    //  The same for an address in a given space. A target without banks
+    //  accepts the current view only, and fails for any other space.
+    virtual bool                TryPeek           (const DebugAddress & address, Byte & value) const          { value = 0; return address.IsCurrentView() && TryPeek (address.GetAddress(), value); }
+    virtual bool                TryPoke           (const DebugAddress & address, Byte value)                  { return address.IsCurrentView() && TryPoke (address.GetAddress(), value); }
+    virtual bool                TryPatch          (const DebugAddress & address, Byte value)                  { return address.IsCurrentView() && TryPatch (address.GetAddress(), value); }
+    virtual bool                TryGetRegion      (const DebugAddress & address, MemoryRegion & region) const
+    {
+        region = address.IsCurrentView() ? GetRegion (address.GetAddress()) : MemoryRegion::MainRam;
+        return address.IsCurrentView();
+    }
+
+    //  The memory the current view shows at an address, as an address in a
+    //  fixed space; the address itself on a target without banks.
+    virtual DebugAddress        ResolveCurrentView (Word address) const { return DebugAddress (address); }
+
     virtual Byte                ReadIo            (Word address) = 0;
     virtual void                WriteIo           (Word address, Byte value) = 0;
     virtual void                GetSoftSwitches   (std::vector<SoftSwitch> & switches) const = 0;
