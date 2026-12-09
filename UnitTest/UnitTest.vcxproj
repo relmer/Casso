@@ -1619,6 +1619,7 @@
     <ClCompile Include="NetworkTests\PortForwarderTests.cpp" />
     <ClCompile Include="EmuTests\UthernetGuestTests.cpp" />
     <ClCompile Include="Apple3Tests\Apple3MmuTests.cpp" />
+    <ClCompile Include="Apple3Tests\Apple3DebugAddressTests.cpp" />
     <ClCompile Include="Apple3Tests\Apple3ExtendedAddressingTests.cpp" />
     <ClCompile Include="Apple3Tests\Apple3SystemViasTests.cpp" />
     <ClCompile Include="Apple3Tests\Apple3SlotsTests.cpp" />

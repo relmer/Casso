@@ -238,6 +238,94 @@ Byte Apple3Mmu::PeekSystem (Word address) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetDebugCell
+//
+//  A bank is valid on $2000-$9FFF, the system bank outside it, and the ROM
+//  on $F000-$FFFF, whatever the registers select.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte * Apple3Mmu::GetDebugCell (const DebugAddress & address)
+{
+    Word  where    = address.GetAddress();
+    bool  isBanked = address.IsInBankedRegion();
+
+
+
+    switch (address.GetSpace())
+    {
+    case DebugAddressSpace::Bank:
+        return isBanked ? GetBankCell (address.GetBank(), (Word) (where - s_kFirstBankAddress)) : nullptr;
+
+    case DebugAddressSpace::System:
+        return isBanked ? nullptr : GetSystemBankCell (where);
+
+    case DebugAddressSpace::Rom:
+        return (where >= s_kRomBase) ? &m_rom[(size_t) (where - s_kRomBase)] : nullptr;
+
+    default:
+        return nullptr;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ResolveAddress
+//
+//  Follows the read map: the ROM where it is selected, page $00 and the
+//  stack from the zero page register, the switched region from the bank
+//  register, and the system bank elsewhere.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugAddress Apple3Mmu::ResolveAddress (Word address) const
+{
+    int   page           = address >> s_kPageShift;
+    Word  offset         = (Word) (address & s_kOffsetMask);
+    bool  isRomSelected  = (m_environment & kEnvRomSelect) != 0;
+    bool  isPrimaryStack = (m_environment & kEnvPrimaryStack) != 0;
+    bool  isRamUnderRom  = address >= s_kFirstRamUnderRom && address <= s_kLastRamUnderRom;
+    Word  systemAddress  = address;
+
+
+
+    if (IsIoPage (page) || IsViaAddress (address))
+    {
+        return DebugAddress (address);
+    }
+
+    if (isRomSelected && page >= s_kFirstRomPage && !isRamUnderRom)
+    {
+        return DebugAddress::MakeRom (address);
+    }
+
+    if (page == 0)
+    {
+        systemAddress = (Word) ((m_zeroPage << s_kPageShift) | offset);
+    }
+    else if (page == s_kStackPage && !isPrimaryStack)
+    {
+        systemAddress = (Word) (((m_zeroPage ^ s_kStackPageXor) << s_kPageShift) | offset);
+    }
+
+    if (systemAddress >= s_kFirstBankAddress && systemAddress < s_kFirstHighAddress)
+    {
+        return DebugAddress::MakeBank (m_bank, systemAddress);
+    }
+
+    return DebugAddress::MakeSystem (systemAddress);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  IsBankPresent
 //
 //  Banks 0 to 2 on 128K and 0 to 6 on 256K: the physical banks but the last,

@@ -186,7 +186,7 @@ debugger tests pass with their expectations as they were.
 
 ### Implementation
 
-- [ ] T065 [US7] Implement the `DebugAddress` target methods for the Apple /// (any bank, the system bank, ROM, with no side effects) in `CassoEmuCore/Debugger/MachineDebugTarget.cpp` and `DebugMemoryView.cpp`
+- [x] T065 [US7] Implement the `DebugAddress` target methods for the Apple /// (any bank, the system bank, ROM, with no side effects) in `CassoEmuCore/Debugger/MachineDebugTarget.cpp` and `DebugMemoryView.cpp`
 - [ ] T066 [US7] Store `DebugAddress` in `BreakpointTable`, `WatchpointTable`, `WatchTable`, `SymbolTable`, `DataBlockTable` and bookmarks in `CassoEmuCore/Debugger/`, with the matching rule from `data-model.md`
 - [ ] T067 [US7] Add the bank of the program counter and the `DebugAddress` of the data access to `Cpu::TraceEntry` in `CassoCore/Cpu.h` and `TraceRecord` in `CassoEmuCore/Debugger/Reply.h`, and raise the state format version with a load path for older states
 - [ ] T068 [US7] Add numbered banks to `HeatSpace` and resolve them in `CassoEmuCore/Debugger/HeatBankMap.cpp`, the profiler and the heat map panes (FR-046)

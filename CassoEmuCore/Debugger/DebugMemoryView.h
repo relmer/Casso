@@ -64,6 +64,7 @@ private:
     Byte        * GetSpaceByte       (Word address) const;
     void          WriteSpace         (Word address, Byte value);
     bool          TrySelectLcSpace   (const std::string & word);
+    Byte        * GetApple3Cell      (const DebugAddress & address) const;
 
     MachineHost   & m_host;
     Byte          * m_spaceBase   = nullptr;   // the selected space's byte at m_spaceFirst, or null for the current view

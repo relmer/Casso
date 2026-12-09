@@ -7,6 +7,7 @@
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Common/CxxxRomRouter.h"
 #include "Machines/Apple2/Common/LanguageCard.h"
+#include "Machines/Apple3/Apple3System.h"
 #include "Shell/MachineHost.h"
 #include "Debugger/DebugAddress.h"
 #include "Debugger/DebugMemoryImage.h"
@@ -690,12 +691,17 @@ void DebugMemoryView::WriteSpace (Word address, Byte value)
 //  DebugMemoryView::TryPeek
 //
 //  An address in a given space. The current view reads as the Word form
-//  does; a machine without banks has no other space.
+//  does. A fixed space is the Apple ///'s, read from its RAM or ROM with no
+//  side effects; a machine without banks has none.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DebugMemoryView::TryPeek (const DebugAddress & address, Byte & value) const
 {
+    Byte  * cell = nullptr;
+
+
+
     value = 0;
 
     if (address.IsCurrentView())
@@ -703,7 +709,15 @@ bool DebugMemoryView::TryPeek (const DebugAddress & address, Byte & value) const
         return TryPeek (address.GetAddress(), value);
     }
 
-    return false;
+    cell = GetApple3Cell (address);
+
+    if (cell == nullptr)
+    {
+        return false;
+    }
+
+    value = *cell;
+    return true;
 }
 
 
@@ -714,6 +728,8 @@ bool DebugMemoryView::TryPeek (const DebugAddress & address, Byte & value) const
 //
 //  DebugMemoryView::TryPoke
 //
+//  A poke writes a bank or the system bank, never the ROM.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DebugMemoryView::TryPoke (const DebugAddress & address, Byte value)
@@ -723,7 +739,12 @@ bool DebugMemoryView::TryPoke (const DebugAddress & address, Byte value)
         return TryPoke (address.GetAddress(), value);
     }
 
-    return false;
+    if (address.GetSpace() == DebugAddressSpace::Rom)
+    {
+        return false;
+    }
+
+    return TryPatch (address, value);
 }
 
 
@@ -734,16 +755,38 @@ bool DebugMemoryView::TryPoke (const DebugAddress & address, Byte value)
 //
 //  DebugMemoryView::TryPatch
 //
+//  A patch writes a bank, the system bank or the ROM image the CPU reads.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DebugMemoryView::TryPatch (const DebugAddress & address, Byte value)
 {
+    MemoryBus  & bus  = m_host.GetMemoryBus();
+    Byte       * cell = nullptr;
+
+
+
     if (address.IsCurrentView())
     {
         return TryPatch (address.GetAddress(), value);
     }
 
-    return false;
+    cell = GetApple3Cell (address);
+
+    if (cell == nullptr)
+    {
+        return false;
+    }
+
+    *cell = value;
+
+    if (address.GetSpace() != DebugAddressSpace::Rom)
+    {
+        bus.MarkPointerWritten (cell);
+    }
+
+    bus.MarkVideoDirty();
+    return true;
 }
 
 
@@ -766,7 +809,13 @@ bool DebugMemoryView::TryGetRegion (const DebugAddress & address, MemoryRegion &
         return true;
     }
 
-    return false;
+    if (GetApple3Cell (address) == nullptr)
+    {
+        return false;
+    }
+
+    region = (address.GetSpace() == DebugAddressSpace::Rom) ? MemoryRegion::Rom : MemoryRegion::MainRam;
+    return true;
 }
 
 
@@ -777,12 +826,39 @@ bool DebugMemoryView::TryGetRegion (const DebugAddress & address, MemoryRegion &
 //
 //  DebugMemoryView::ResolveCurrentView
 //
-//  The memory the current view shows at an address. A machine without banks
-//  has only the current view.
+//  The memory the current view shows at an address: on the Apple ///, the
+//  bank, system bank or ROM the registers map there. A machine without
+//  banks has only the current view.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 DebugAddress DebugMemoryView::ResolveCurrentView (Word address) const
 {
-    return DebugAddress (address);
+    Apple3System  * apple3 = m_host.GetApple3();
+
+
+
+    return (apple3 != nullptr) ? apple3->GetMmu().ResolveAddress (address) : DebugAddress (address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::GetApple3Cell
+//
+//  The Apple ///'s cell at an address in a fixed space; null on any other
+//  machine.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte * DebugMemoryView::GetApple3Cell (const DebugAddress & address) const
+{
+    Apple3System  * apple3 = m_host.GetApple3();
+
+
+
+    return (apple3 != nullptr) ? apple3->GetMmu().GetDebugCell (address) : nullptr;
 }

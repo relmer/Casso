@@ -82,6 +82,13 @@ public:
     Byte     PeekPhysical   (size_t bank, Word offset) const;
     Byte     PeekSystem     (Word address) const;
 
+    //  The debugger's access to an address in a fixed space: the cell of a
+    //  bank, the system bank or the ROM, null outside the space's range or for
+    //  an absent bank; and the fixed space the current map shows at an
+    //  address, the address itself for I/O and the VIAs.
+    Byte          * GetDebugCell   (const DebugAddress & address);
+    DebugAddress    ResolveAddress (Word address) const;
+
     // MemoryDevice: $C000-$FFFF.
     Byte     Read       (Word address) override;
     void     Write      (Word address, Byte value) override;
