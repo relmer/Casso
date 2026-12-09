@@ -76,9 +76,10 @@ public:
 private:
     struct Pending
     {
-        Word      pc         = 0;
-        Byte      opcode     = 0;
-        uint64_t  startCycle = 0;
+        Word          pc         = 0;
+        DebugAddress  at;                    // the PC in its bank
+        Byte          opcode     = 0;
+        uint64_t      startCycle = 0;
     };
 
     static constexpr uint32_t  kProgressEvery = 4096;    // instructions between progress updates

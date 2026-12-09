@@ -463,14 +463,15 @@ HRESULT ScratchHeatReplayer::Replay (
     hr = replayer->LoadFrom (m_state, part.startPosition, part.journalIndex);
     CHR (hr);
 
+    //  Connected first, so the bank map sizes the tables Restart sets up.
+    isConnected = MachineDebugTarget::TryConnectHeatMap (*machine, &m_map);
+    CBRA (isConnected);
+
     m_map.SetPositionSource (machine->GetRunner().GetPositionPtr());
     m_map.SetFadeSeconds    (job.fadeSeconds);
     m_map.Restart           (cpu->GetCpu6502()->GetInstructionSet(), cpu->GetHistoryCycles());
     m_map.SetCountFrom      (job.countFrom);
     m_map.SetKeptBits       (part.kept);
-
-    isConnected = MachineDebugTarget::TryConnectHeatMap (*machine, &m_map);
-    CBRA (isConnected);
 
     before = replayer->GetReplayedCount();
     cycle  = cpu->GetHistoryCycles();

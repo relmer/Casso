@@ -2,6 +2,7 @@
 
 #include "Debugger/Events/ProfileEventProbe.h"
 
+#include "Machines/Apple3/Apple3System.h"
 #include "Shell/MachineHost.h"
 
 
@@ -130,14 +131,16 @@ void ProfileEventProbe::Detach (MachineHost & machine)
 //  ProfileEventProbe::OnWatchedFetch
 //
 //  An interrupt reads as opcode $00, as BRK, which the routine profile takes
-//  as a call either way.
+//  as a call either way. On the Apple ///, the PC is counted in its bank.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ProfileEventProbe::OnWatchedFetch (Word pc, Byte sp, Byte opcode)
 {
-    EmuCpu    * cpu   = (m_machine != nullptr) ? m_machine->GetCpu() : nullptr;
-    uint64_t    cycle = 0;
+    EmuCpu        * cpu    = (m_machine != nullptr) ? m_machine->GetCpu() : nullptr;
+    Apple3System  * apple3 = (m_machine != nullptr) ? m_machine->GetApple3() : nullptr;
+    uint64_t        cycle  = 0;
+    DebugAddress    at     = pc;
 
 
 
@@ -148,7 +151,13 @@ void ProfileEventProbe::OnWatchedFetch (Word pc, Byte sp, Byte opcode)
 
     cycle = cpu->GetHistoryCycles();
     Bill (cycle, sp, cpu->GetCpu6502()->GetLastPenalties());
-    m_pending = Pending { pc, opcode, cycle };
+
+    if (apple3 != nullptr)
+    {
+        at = apple3->GetMmu().ResolveAddress (pc);
+    }
+
+    m_pending = Pending { pc, at, opcode, cycle };
 
     if (m_untilNote-- == 0)
     {
@@ -185,7 +194,7 @@ void ProfileEventProbe::Bill (uint64_t cycle, Byte spAfter, Byte penalties)
 
     cycles = std::min<uint64_t> (cycle - m_pending->startCycle, 0xFF);
 
-    m_counts.table.Record    (m_pending->pc, m_pending->opcode, (Byte) cycles, penalties);
+    m_counts.table.Record    (m_pending->at, m_pending->opcode, (Byte) cycles, penalties);
     m_counts.routines.Record (m_pending->pc, m_pending->opcode, cycles, spAfter, m_pending->startCycle, RoutineProfile::kCyclesPerFrame);
     m_pending.reset();
 }

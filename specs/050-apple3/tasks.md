@@ -256,7 +256,7 @@ reads the clock and both joystick ports.
 - [x] T102 [US9] Write a history test: store a SOS boot, seek to 100 random cycles, compare the full state hash with the live run at each (SC-009), in `ScenarioTests/Apple3HistoryTests.cpp`. `SosBoot_SeeksToScatteredCycles_MatchLive` compares the whole saved state at each
 - [x] T103 [US9] Register every bank with history's page diff and keyframes, and add every new device to the machine state list, in `CassoEmuCore/Shell/Apple3MachineBuilder.cpp`
 - [x] T104 [US9] Route the clock chip's host time and the analog inputs through `InputJournal` (FR-057) in `CassoEmuCore/Devices/Mm58167.cpp` and `CassoEmuCore/Machines/Apple3/Apple3AnalogInputs.cpp`
-- [ ] T105 [US9] Rebuild the stack and call stack panes for the stack in use after a seek, and report banks in the rebuilt trace, heat map and event logs, in `CassoEmuCore/Debugger/CallStack.cpp` and `CassoEmuCore/Debugger/Reverse/`
+- [x] T105 [US9] Rebuild the stack and call stack panes for the stack in use after a seek, and report banks in the rebuilt trace, heat map and event logs, in `CassoEmuCore/Debugger/CallStack.cpp` and `CassoEmuCore/Debugger/Reverse/`. Done: the call stack rebuilt after a seek puts each frame on the stack page in use (`ScratchCallReplayer`), as the live call stack does; the stack pane shows the current view, which follows the moved stack. The rebuilt heat map sizes its tables for the banks before it starts, so a replay counts in them; the rebuilt profile counts each address in its bank. The rebuilt trace already has banks (T067). The disk, input and I/O logs have no program addresses, so there is no bank to show
 
 ---
 
