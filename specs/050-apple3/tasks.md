@@ -300,7 +300,7 @@ Depends on Phase 7.
 - [x] T125 [P] [US14] Write Business BASIC tests (listing as `LIST` prints it, every variable type including long integers, arrays, GOSUB and FOR frames, an unknown release reported; statement and line stepping, line and variable breakpoints and the error stop through `BasicStopMonitor`) from memory images the test builds: program lines, variable and array tables and stack frames written at the release's pointers, never an image of the interpreter, which is Apple's software. In `UnitTest/DebuggerTests/BusinessBasicProgramTests.cpp`
 - [x] T126 [US14] Implement `BusinessBasicProgram` (token table from the Reference Manual, release identification, lines, variables, arrays, frames) in `CassoEmuCore/Debugger/Basic/BusinessBasicProgram.h` and `.cpp`
 - [x] T127 [US14] Add Business BASIC statement and line stepping, line and variable breakpoints and the error stop to `CassoEmuCore/Debugger/Basic/BasicStopMonitor.cpp`
-- [ ] T128 [US14] Select the BASIC dialect by machine and interpreter in the BASIC panes, the commands of every mode and the debug channel (FR-076), in `CassoEmuCore/Debugger/Basic/`, `CassoEmuCore/Debugger/Channel/` and `CassoEmuCore/Ui/Debugger/Panes/`
+- [x] T128 [US14] Select the BASIC dialect by machine and interpreter in the BASIC panes, the commands of every mode and the debug channel (FR-076), in `CassoEmuCore/Debugger/Basic/`, `CassoEmuCore/Debugger/Channel/` and `CassoEmuCore/Ui/Debugger/Panes/`
 - [ ] T129 [US14] Add a scenario test in `ScenarioTests/Apple3SosTests.cpp`: the release on each fetched Business BASIC disk is identified; type the ten-line program of the story's Independent Test, break on line 40, check variables and stack, step a statement
 
 ---

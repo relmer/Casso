@@ -2,7 +2,7 @@
 
 #include "Debugger/IDebugCommandHandler.h"
 
-class ApplesoftProgram;
+class IBasicProgram;
 class DebugSession;
 class WatchTable;
 struct WatchEntry;
@@ -74,5 +74,5 @@ private:
     static bool                   TryGetFreeSlot   (const WatchTable & table, int & slot);
     static std::optional<Word>    PeekWord         (DebugSession & session, const DebugAddress & at, WatchListKind kind);
     static void                   SetNoSuch        (Reply & reply, WatchListKind kind, uint32_t id);
-    static bool                   IsProgramRunning (DebugSession & session, const ApplesoftProgram & program);
+    static bool                   IsProgramRunning (DebugSession & session, const IBasicProgram * program);
 };

@@ -547,7 +547,10 @@ struct DebuggerViewSnapshot
     //  only while the machine is paused, and hasValues is true then.
     struct BasicState
     {
-        bool                         isApplesoft = false;
+        bool                         isApplesoft = false;     // a BASIC interpreter the debugger reads is in memory
+        std::string                  dialect;                 // its name: Applesoft or Business BASIC
+        std::string                  reason;                  // why none is, when the machine has one the debugger does not read
+        int                          numberColumn = 0;        // LIST's column for a line's first statement; 0 for one space after the number
         bool                         hasProgram  = false;
         std::vector<BasicLine>       lines;
         std::optional<Word>          line;

@@ -46,9 +46,23 @@ std::unique_ptr<IBasicProgram> BasicProgramFactory::Create (const IDebugExpressi
             });
         }
 
-        reason = "No Business BASIC release the debugger supports is in memory.";
+        reason = kUnsupportedRelease;
         return nullptr;
     }
     reason = "Applesoft is not in memory: the $D000 bank has other code.";
     return nullptr;
+}
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BasicProgramFactory::TryParseReference
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BasicProgramFactory::TryParseReference (const std::string & text, BasicReference & reference)
+{
+    return ApplesoftProgram::TryParseReference (text, reference) || BusinessBasicProgram::TryParseReference (text, reference);
 }

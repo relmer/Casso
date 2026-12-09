@@ -23,5 +23,11 @@ class IDebugExpressionContext;
 class BasicProgramFactory
 {
 public:
+    static constexpr const char * kUnsupportedRelease = "No Business BASIC release the debugger supports is in memory.";
+
     static std::unique_ptr<IBasicProgram>  Create (const IDebugExpressionContext & context, std::string & reason);
+
+    //  A variable or array element as either dialect writes it, for a name
+    //  given before the interpreter is known.
+    static bool  TryParseReference (const std::string & text, BasicReference & reference);
 };

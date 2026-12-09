@@ -4,6 +4,7 @@
 #include "Ui/Debugger/MemoryActions.h"
 #include "Ui/Debugger/WatchActions.h"
 
+#include "Debugger/Basic/BasicProgramFactory.h"
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/WatchTable.h"
 
@@ -48,7 +49,7 @@ std::string WatchEdits::GetWatchError (const DebuggerViewSnapshot & snapshot, co
         name = text.substr (kBasic.size());
         std::erase (name, ' ');
 
-        return ApplesoftProgram::TryParseReference (name, reference) ? std::string()
+        return BasicProgramFactory::TryParseReference (name, reference) ? std::string()
                                                                      : std::string ("BASIC takes a variable or an array element as a program writes it: A, B%, C$ or D(3,4).");
     }
 
@@ -58,7 +59,7 @@ std::string WatchEdits::GetWatchError (const DebuggerViewSnapshot & snapshot, co
         return FAILED (hr) ? error : std::string();
     }
 
-    if (ApplesoftProgram::TryParseReference (text, reference) &&
+    if (BasicProgramFactory::TryParseReference (text, reference) &&
         (text.find_first_of ("$%(") != std::string::npos || (snapshot.basic.has_value() && snapshot.basic->hasValues)))
     {
         return {};

@@ -7,6 +7,7 @@
 #include "Debugger/Basic/ApplesoftProgram.h"
 #include "Debugger/Basic/BasicProgramFactory.h"
 #include "Debugger/Basic/BasicStopMonitor.h"
+#include "Debugger/Basic/BusinessBasicProgram.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/Source/SourcePathList.h"
 #include "Debugger/ReplyJson.h"
@@ -430,8 +431,12 @@ DebuggerViewSnapshot::BasicState DebuggerViewState::ReadBasic (DebugSession & se
 
     if (!state.isApplesoft)
     {
+        state.reason = (reason == BasicProgramFactory::kUnsupportedRelease) ? reason : std::string();
         return state;
     }
+
+    state.dialect      = program->GetDialectName();
+    state.numberColumn = (state.dialect == "Business BASIC") ? BusinessBasicProgram::kListColumn : 0;
 
     state.hasProgram  = program->TryGetListing (state.lines);
     state.line        = program->IsAtPrompt (registers.sp) ? std::nullopt : program->GetCurrentLine();

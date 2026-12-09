@@ -1,9 +1,11 @@
 #include "Pch.h"
 
+#include "Debugger/Basic/BasicProgramFactory.h"
 #include "Debugger/Basic/BasicStopMonitor.h"
 #include "Debugger/Basic/BusinessBasicProgram.h"
 #include "Debugger/BreakpointTable.h"
 #include "DebuggerTests/MockExpressionContext.h"
+#include "Ui/Debugger/Panes/BasicPanes.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -472,6 +474,54 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("TYPE MISMATCH"), rig.monitor.GetStop().report.error);
             Assert::AreEqual (100, (int) rig.monitor.GetStop().report.line.value_or (0));
             Assert::IsTrue   (rig.monitor.GetStop().report.isHandled, L"ON ERR is set");
+        }
+    };
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  BusinessBasicPaneTests
+    //
+    //  The BASIC program pane with a Business BASIC program: LIST's number
+    //  column, and the note for a program or a release the debugger does
+    //  not read.
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    TEST_CLASS (BusinessBasicPaneTests)
+    {
+    public:
+
+        TEST_METHOD (Rows_NumbersInListsColumn)
+        {
+            BusinessBasicProgramTests::Image    image = BusinessBasicProgramTests::MakeProgram();
+            std::vector<BasicLine>              lines;
+            std::vector<BasicProgramPane::Row>  rows;
+
+
+
+            image.Program().TryGetListing (lines);
+            rows = BasicProgramPane::GetRows (lines, BusinessBasicProgram::kListColumn);
+
+            Assert::AreEqual (std::wstring (L" 10   A=1.5:B%=7"),              rows[0].text);
+            Assert::AreEqual (std::wstring (L" 100  PRINT TAB(2);A:GOTO 100"), rows.back().text);
+        }
+
+
+        TEST_METHOD (Note_UnsupportedReleaseAndNoProgram)
+        {
+            DebuggerViewSnapshot::BasicState  state;
+
+
+
+            state.reason = BasicProgramFactory::kUnsupportedRelease;
+            Assert::AreEqual (std::wstring (L"No Business BASIC release the debugger supports is in memory."), BasicProgramPane::GetNote (state));
+
+            state.isApplesoft = true;
+            state.dialect     = "Business BASIC";
+            Assert::AreEqual (std::wstring (L"No Business BASIC program is in memory."), BasicProgramPane::GetNote (state));
         }
     };
 }

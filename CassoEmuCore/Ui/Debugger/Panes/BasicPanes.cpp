@@ -3,6 +3,7 @@
 
 #include "Ui/Debugger/Panes/BasicPanes.h"
 
+#include "Debugger/Basic/BasicProgramFactory.h"
 #include "Core/TextEncoding.h"
 #include "Ui/Debugger/HeatStrip.h"
 
@@ -213,7 +214,7 @@ void BasicProgramPane::Build()
         m_stop       = basic;
     }
 
-    m_rows = (m_wrapPx > 0.0f && m_measure) ? GetRows (basic->lines, m_wrapPx, m_measure) : GetRows (basic->lines);
+    m_rows = (m_wrapPx > 0.0f && m_measure) ? GetRows (basic->lines, m_wrapPx, m_measure, basic->numberColumn) : GetRows (basic->lines, basic->numberColumn);
     cells  = GetCells (*basic, m_rows, m_breakpoints, m_style, m_heatPalette.has_value() ? m_heat.get() : nullptr,
                        m_heatPalette.has_value() ? &*m_heatPalette : nullptr, &m_reveals);
 
@@ -362,12 +363,36 @@ std::wstring BasicProgramPane::GetNote (const std::optional<DebuggerViewSnapshot
 
     if (!basic->isApplesoft)
     {
-        return s_kpszNoApplesoft;
+        return basic->reason.empty() ? std::wstring (s_kpszNoApplesoft) : TextEncoding::NarrowToWide (basic->reason);
     }
 
-    return (!basic->hasProgram || basic->lines.empty()) ? std::wstring (s_kpszNoProgram) : std::wstring();
+    if (basic->hasProgram && !basic->lines.empty())
+    {
+        return std::wstring();
+    }
+
+    return (basic->dialect.empty() || basic->dialect == "Applesoft") ? std::wstring (s_kpszNoProgram) : std::format (L"No {} program is in memory.", TextEncoding::NarrowToWide (basic->dialect));
 }
 
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BasicProgramPane::FormatNumber
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring BasicProgramPane::FormatNumber (Word number, int numberColumn)
+{
+    std::wstring  text = std::format (L" {}", number);
+
+
+
+    text.append ((size_t) std::max (1, numberColumn - (int) text.size()), L' ');
+    return text;
+}
 
 
 
@@ -382,7 +407,7 @@ std::wstring BasicProgramPane::GetNote (const std::optional<DebuggerViewSnapshot
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<BasicProgramPane::Row> BasicProgramPane::GetRows (const std::vector<BasicLine> & lines)
+std::vector<BasicProgramPane::Row> BasicProgramPane::GetRows (const std::vector<BasicLine> & lines, int numberColumn)
 {
     std::vector<Row>  rows;
 
@@ -396,7 +421,7 @@ std::vector<BasicProgramPane::Row> BasicProgramPane::GetRows (const std::vector<
 
 
         row.lineIndex = index;
-        row.text      = std::format (L" {} ", line.number);
+        row.text      = FormatNumber (line.number, numberColumn);
 
         for (size_t piece = 0; piece < line.pieces.size(); piece++)
         {
@@ -432,7 +457,7 @@ std::vector<BasicProgramPane::Row> BasicProgramPane::GetRows (const std::vector<
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<BasicProgramPane::Row> BasicProgramPane::GetRows (const std::vector<BasicLine> & lines, float widthPx, const MeasureFn & measure)
+std::vector<BasicProgramPane::Row> BasicProgramPane::GetRows (const std::vector<BasicLine> & lines, float widthPx, const MeasureFn & measure, int numberColumn)
 {
     std::vector<Row>  rows;
     std::wstring      indent (ApplesoftProgram::kListIndent, L' ');
@@ -448,7 +473,7 @@ std::vector<BasicProgramPane::Row> BasicProgramPane::GetRows (const std::vector<
 
 
         row.lineIndex = index;
-        row.text      = std::format (L" {} ", line.number);
+        row.text      = FormatNumber (line.number, numberColumn);
 
         for (size_t piece = 0; piece < line.pieces.size(); piece++)
         {
@@ -970,7 +995,7 @@ std::optional<std::string> BasicWatches::TryGetValue (const DebuggerViewSnapshot
 
 
 
-    if (!ApplesoftProgram::TryParseReference (text, reference))
+    if (!BasicProgramFactory::TryParseReference (text, reference))
     {
         return std::nullopt;
     }
