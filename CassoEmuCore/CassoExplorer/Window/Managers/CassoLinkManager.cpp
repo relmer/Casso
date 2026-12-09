@@ -3,6 +3,7 @@
 #include "CassoExplorer/Window/Managers/CassoLinkManager.h"
 #include "CassoExplorer/Window/Managers/CassoLinkJobManager.h"
 #include "CassoExplorer/Window/Managers/CassoLinkDriveManager.h"
+#include "CassoExplorer/Window/Managers/CassoLinkWizardManager.h"
 #include "CassoExplorer/Window/Managers/FullSendWindowManager.h"
 #include "CassoExplorer/Model/CassoLinkConnections.h"
 #include "CassoExplorer/Model/CassoLinkConnectionText.h"
@@ -933,6 +934,7 @@ void CassoLinkManager::AddConnectionRows (std::vector<DxuiPopupMenuItem> & items
 
     if (m_context.app.links != nullptr && hasLocation && location.kind == Location::Kind::Root && location.path == TreeModel::kCassoLinkRootId)
     {
+        m_context.menus.AddMenuCommand (items, L"Get started with &CassoLink...",  [this]() { m_context.linkWizard.Open(); });
         m_context.menus.AddMenuCommand (items, L"&Add a CassoLink connection...",  [this]() { EditConnection (std::string()); });
         m_context.menus.AddMenuCommand (items, L"&Save CassoLink disk image...",   [this]() { m_context.linkDrives.SaveLinkDisk (CassoLinkSettings()); });
         items.push_back (DxuiPopupMenuItem::ForSeparator());

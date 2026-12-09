@@ -22,7 +22,8 @@ class CassoLinkCommandBox : public DxuiPanel
 public:
     CassoLinkCommandBox();
 
-    void  SetCommand (const std::wstring & command) { m_text.SetText (command); }
+    void                  SetCommand (const std::wstring & command) { m_text.SetText (command); }
+    const std::wstring  & GetCommand () const { return m_text.GetText(); }
 
     //  The box's height for the command wrapped at `widthPx`.
     int   MeasureHeightPx (int widthPx, const DxuiDpiScaler & scaler) const;

@@ -32,13 +32,17 @@ public:
 
     virtual ~ILinkWizardHost() = default;
 
-    //  The connection the wizard uses before Finish, not saved; null
-    //  removes it and stops it.
-    virtual void  SetWizardLink (const CassoLinkSettings * settings) = 0;
+    //  The connection the wizard uses before Finish, not saved, and started;
+    //  null removes it and stops it. Fails when the connection can't be
+    //  opened, such as a COM port another program has open.
+    virtual HRESULT  SetWizardLink (const CassoLinkSettings * settings) = 0;
 
     //  The loader typed or played into the Apple for the choices. done runs
     //  with empty text once the program runs, or with the reason it didn't.
     virtual HRESULT  StartBootstrap (const std::string & link, const LinkBootstrapChoices & choices, BootstrapDone done) = 0;
+
+    //  The steps Bootstrap the Apple lists for the choices on the connection.
+    virtual std::vector<LinkBootstrapSteps::Step>  GetBootstrapSteps (const std::string & link, const LinkBootstrapChoices & choices) = 0;
 
     //  A disk image offered to ADTPro's client on the connection, from memory.
     virtual HRESULT            OfferDisk        (const std::string & link, const std::string & fileName, std::vector<Byte> bytes) = 0;
@@ -63,12 +67,25 @@ public:
     virtual std::wstring  SaveImage (const std::wstring & path, LinkDiskChoices::Size size, LinkDiskChoices::Kind kind, const CassoLinkSettings & settings,
                                      const std::wstring & sosDiskPath) = 0;
 
+    //  The CassoLink disk made in memory, in the file type fileName's
+    //  extension indicates; returns the error's text, empty on success.
+    virtual std::wstring  MakeDiskImage (LinkDiskChoices::Size size, LinkDiskChoices::Kind kind, const CassoLinkSettings & settings, const std::wstring & sosDiskPath,
+                                         const std::wstring & fileName, std::vector<Byte> & outBytes) = 0;
+
+    //  The file pickers for where the CassoLink disk is saved and for the
+    //  user's SOS disk; false when canceled.
+    virtual bool  BrowseSavePath (LinkDiskChoices::Kind kind, LinkDiskChoices::Size size, std::wstring & ioPath) = 0;
+    virtual bool  BrowseSosDisk  (std::wstring & ioPath)                                                         = 0;
+
     //  Whether the Apple replies on the connection.
     virtual bool  IsConnectionReplying (const std::string & link) const = 0;
 
     //  The PC's COM ports, and its sound outputs or inputs.
     virtual HRESULT  ListComPorts     (std::vector<std::wstring> & outPorts)                      = 0;
     virtual HRESULT  ListAudioDevices (bool inputs, std::vector<AudioDeviceChoice> & outDevices) = 0;
+
+    //  The PC's IPv4 addresses, as dotted text, for a Wi-Fi modem to dial.
+    virtual std::vector<std::wstring>  GetPcAddresses() = 0;
 
     //  The saved connection with the settings' name, saved first when there
     //  is none; returns its name.

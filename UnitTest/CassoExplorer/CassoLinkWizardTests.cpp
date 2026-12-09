@@ -1,0 +1,338 @@
+#include "Pch.h"
+
+#include "CassoExplorer/CassoLinkWizard.h"
+#include "CassoExplorer/ILinkWizardHost.h"
+#include "CassoExplorer/LinkWizard/LinkWizardRoutePage.h"
+#include "CassoExplorer/LinkWizard/LinkWizardSetupPage.h"
+#include "CassoExplorer/LinkWizard/LinkWizardWritePage.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FakeLinkWizardHost
+//
+//  Records the wizard's calls into CassoLink and answers them from fields a
+//  test sets.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class FakeLinkWizardHost : public ILinkWizardHost
+{
+public:
+    HRESULT  SetWizardLink (const CassoLinkSettings * settings) override
+    {
+        links.push_back (settings != nullptr ? std::optional<CassoLinkSettings> (*settings) : std::nullopt);
+        return S_OK;
+    }
+
+    HRESULT  StartBootstrap (const std::string & link, const LinkBootstrapChoices & choices, BootstrapDone done) override
+    {
+        UNREFERENCED_PARAMETER (link);
+
+        bootstraps.push_back (choices);
+        bootstrapDone = std::move (done);
+        return S_OK;
+    }
+
+    std::vector<LinkBootstrapSteps::Step>  GetBootstrapSteps (const std::string & link, const LinkBootstrapChoices & choices) override
+    {
+        UNREFERENCED_PARAMETER (link);
+        UNREFERENCED_PARAMETER (choices);
+
+        return { LinkBootstrapSteps::Step { L"Type this on your Apple:", L"IN#2" } };
+    }
+
+    HRESULT  OfferDisk (const std::string & link, const std::string & fileName, std::vector<Byte> bytes) override
+    {
+        UNREFERENCED_PARAMETER (link);
+        UNREFERENCED_PARAMETER (bytes);
+
+        offered.push_back (fileName);
+        return S_OK;
+    }
+
+    void               WithdrawDisk     (const std::string & link) override       { UNREFERENCED_PARAMETER (link); ++withdrawals; }
+    LinkOfferProgress  GetOfferProgress (const std::string & link) const override { UNREFERENCED_PARAMETER (link); return offer; }
+
+    void  StartDiskWrite (const std::string & link, int drive, LinkDiskChoices::Kind kind, const std::wstring & usersDisk, std::function<void()> onNoDisk) override
+    {
+        UNREFERENCED_PARAMETER (link);
+        UNREFERENCED_PARAMETER (kind);
+        UNREFERENCED_PARAMETER (usersDisk);
+
+        writes.push_back (drive);
+        noDisk = std::move (onNoDisk);
+    }
+
+    LinkWriteProgress                  GetDiskWriteProgress (const std::string & link) const override { UNREFERENCED_PARAMETER (link); return write; }
+    std::vector<LinkTreeEntry::Drive>  GetDrives            (const std::string & link) const override { UNREFERENCED_PARAMETER (link); return drives; }
+
+    std::wstring  SaveImage (const std::wstring & path, LinkDiskChoices::Size size, LinkDiskChoices::Kind kind, const CassoLinkSettings & settings,
+                             const std::wstring & sosDiskPath) override
+    {
+        UNREFERENCED_PARAMETER (kind);
+        UNREFERENCED_PARAMETER (settings);
+        UNREFERENCED_PARAMETER (sosDiskPath);
+
+        savedPath = path;
+        savedSize = size;
+        ++saves;
+        return std::wstring();
+    }
+
+    std::wstring  MakeDiskImage (LinkDiskChoices::Size size, LinkDiskChoices::Kind kind, const CassoLinkSettings & settings, const std::wstring & sosDiskPath,
+                                 const std::wstring & fileName, std::vector<Byte> & outBytes) override
+    {
+        UNREFERENCED_PARAMETER (size);
+        UNREFERENCED_PARAMETER (kind);
+        UNREFERENCED_PARAMETER (settings);
+        UNREFERENCED_PARAMETER (sosDiskPath);
+        UNREFERENCED_PARAMETER (fileName);
+
+        outBytes.assign (1, 0);
+        return std::wstring();
+    }
+
+    bool  BrowseSavePath (LinkDiskChoices::Kind kind, LinkDiskChoices::Size size, std::wstring & ioPath) override
+    {
+        UNREFERENCED_PARAMETER (kind);
+        UNREFERENCED_PARAMETER (size);
+
+        ioPath = L"C:\\Disks\\CassoLink.po";
+        return true;
+    }
+
+    bool  BrowseSosDisk (std::wstring & ioPath) override { UNREFERENCED_PARAMETER (ioPath); return false; }
+
+    bool  IsConnectionReplying (const std::string & link) const override { UNREFERENCED_PARAMETER (link); return replying; }
+
+    HRESULT  ListComPorts     (std::vector<std::wstring> & outPorts) override                     { outPorts = { L"COM3" }; return S_OK; }
+    HRESULT  ListAudioDevices (bool inputs, std::vector<AudioDeviceChoice> & outDevices) override { UNREFERENCED_PARAMETER (inputs); outDevices.clear(); return S_OK; }
+
+    std::vector<std::wstring>  GetPcAddresses() override { return { L"192.168.1.20" }; }
+
+    std::string  FindOrAddConnection (const CassoLinkSettings & settings) override
+    {
+        added.push_back (settings);
+        return settings.name;
+    }
+
+    void  StartTour() override { ++tours; }
+    void  ShowHelp()  override { ++helps; }
+
+    //  The last connection the wizard set, or none for a cleared one.
+    bool  IsLinkCleared() const { return !links.empty() && !links.back().has_value(); }
+
+    std::vector<std::optional<CassoLinkSettings>>  links;
+    std::vector<LinkBootstrapChoices>              bootstraps;
+    BootstrapDone                                  bootstrapDone;
+    std::vector<std::string>                       offered;
+    int                                            withdrawals = 0;
+    LinkOfferProgress                              offer;
+    std::vector<int>                               writes;
+    std::function<void()>                          noDisk;
+    LinkWriteProgress                              write;
+    std::vector<LinkTreeEntry::Drive>              drives;
+    std::wstring                                   savedPath;
+    LinkDiskChoices::Size                          savedSize   = LinkDiskChoices::Size::Disk525;
+    int                                            saves       = 0;
+    bool                                           replying    = false;
+    std::vector<CassoLinkSettings>                 added;
+    int                                            tours       = 0;
+    int                                            helps       = 0;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkWizardTests
+//
+//  The wizard is built and driven without a window, as DxuiWizardTests does:
+//  a test subclass calls OnCreate for the pages and OnCancel for Cancel, and
+//  the fake host answers for CassoLink.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (CassoLinkWizardTests)
+{
+public:
+    using Page = LinkWizardPage;
+
+    class TestWizard : public CassoLinkWizard
+    {
+    public:
+        TestWizard (ILinkWizardHost & host, const LinkWizardChecklist & checklist) : CassoLinkWizard (host, checklist) {}
+
+        void  Build()  { OnCreate(); }
+        void  Cancel() { OnCancel(); }
+
+        template <class T>
+        T *  GetPageAs (Page page) const { return dynamic_cast<T *> (GetLinkPage (page)); }
+    };
+
+    static LinkWizardChecklist  MakeSerialChecklist()
+    {
+        LinkWizardChecklist  checklist;
+
+        checklist.model              = AppleModel::AppleIIe;
+        checklist.hasSuperSerialCard = true;
+        checklist.hasNullModemCable  = true;
+        checklist.hasBlank525        = true;
+        return checklist;
+    }
+
+    //  Next from the first page to the route page.
+    static void  GoToRoute (TestWizard & wizard)
+    {
+        wizard.GoNext();
+        wizard.GoNext();
+        wizard.GoNext();
+        Assert::AreEqual ((int) Page::Route, wizard.GetActiveIndex());
+    }
+
+
+    TEST_METHOD (SetupRoute_PagesInOrder)
+    {
+        FakeLinkWizardHost  host;
+        TestWizard          wizard (host, MakeSerialChecklist());
+
+        wizard.Build();
+        GoToRoute (wizard);
+
+        Assert::IsTrue ((int) LinkWizardRoute::Bootstrap == (int) wizard.GetRoute());
+        Assert::AreEqual (L"Start CassoLink", wizard.GetSteps()[CassoLinkWizard::kRouteStepCount].c_str());
+
+        wizard.GoNext();
+        Assert::AreEqual ((int) Page::Setup, wizard.GetActiveIndex());
+
+        host.replying = true;
+        wizard.GetPageAs<LinkWizardSetupPage> (Page::Setup)->Send();
+        wizard.Poll (0);
+        wizard.GoNext();
+        Assert::AreEqual ((int) Page::Write, wizard.GetActiveIndex());
+
+        wizard.GoNext();
+        Assert::AreEqual ((int) Page::Write, wizard.GetActiveIndex(), L"Next is disabled until the write ends");
+
+        host.drives.push_back (LinkTreeEntry::Drive());
+        wizard.Poll (0);
+        wizard.GetPageAs<LinkWizardWritePage> (Page::Write)->Write();
+        host.write.state = LinkWriteProgress::State::Done;
+        wizard.Poll (0);
+        wizard.GoNext();
+        Assert::AreEqual ((int) Page::Boot, wizard.GetActiveIndex());
+
+        wizard.Poll (0);
+        wizard.GoNext();
+        Assert::AreEqual ((int) Page::Finish, wizard.GetActiveIndex());
+        Assert::IsTrue   (wizard.IsLastPage());
+    }
+
+
+    TEST_METHOD (SetupPage_SlotCommandAndNextWaitsForTheApple)
+    {
+        FakeLinkWizardHost     host;
+        TestWizard             wizard (host, MakeSerialChecklist());
+        LinkWizardSetupPage  * setup = nullptr;
+
+        wizard.Build();
+        GoToRoute (wizard);
+        wizard.GoNext();
+
+        setup = wizard.GetPageAs<LinkWizardSetupPage> (Page::Setup);
+        Assert::IsFalse  (wizard.IsNextEnabled(), L"Next is disabled before Send");
+        Assert::AreEqual (L"IN#2", setup->GetListedSteps()[0].second.c_str());
+        Assert::IsTrue   (host.links.back().has_value(), L"the wizard's connection is set");
+
+        setup->Send();
+        Assert::AreEqual ((size_t) 1, host.bootstraps.size());
+        Assert::AreEqual (2, host.bootstraps[0].slot);
+
+        wizard.Poll (0);
+        Assert::IsFalse (wizard.IsNextEnabled(), L"Next is disabled until the Apple answers");
+
+        host.replying = true;
+        wizard.Poll (1);
+        Assert::IsTrue (wizard.IsNextEnabled());
+    }
+
+
+    TEST_METHOD (SetupPage_NoAnswerListsWhatToCheck)
+    {
+        FakeLinkWizardHost     host;
+        TestWizard             wizard (host, MakeSerialChecklist());
+        LinkWizardSetupPage  * setup = nullptr;
+
+        wizard.Build();
+        GoToRoute (wizard);
+        wizard.GoNext();
+
+        setup = wizard.GetPageAs<LinkWizardSetupPage> (Page::Setup);
+        setup->Send();
+        wizard.Poll (0);
+        wizard.Poll (CassoLinkWizard::kAnswerTimeoutMs);
+
+        Assert::IsTrue  (setup->GetStatusState() == DxuiProgressBar::State::Failed);
+        Assert::IsFalse (wizard.IsNextEnabled());
+    }
+
+
+    TEST_METHOD (Cancel_SavesNoConnectionAndClearsTheLink)
+    {
+        FakeLinkWizardHost  host;
+        TestWizard          wizard (host, MakeSerialChecklist());
+
+        wizard.Build();
+        GoToRoute (wizard);
+        wizard.GoNext();
+
+        wizard.Cancel();
+
+        Assert::IsTrue   (host.added.empty(), L"Cancel adds no connection");
+        Assert::IsTrue   (host.IsLinkCleared());
+        Assert::IsTrue   (wizard.GetLinkName().empty());
+    }
+
+
+    TEST_METHOD (Finish_SavesTheConnectionOnce)
+    {
+        FakeLinkWizardHost  host;
+        TestWizard          wizard (host, MakeSerialChecklist());
+
+        host.replying = true;
+        host.drives.push_back (LinkTreeEntry::Drive());
+        host.write.state = LinkWriteProgress::State::Done;
+
+        wizard.Build();
+        GoToRoute (wizard);
+        wizard.GoNext();
+        wizard.GetPageAs<LinkWizardSetupPage> (Page::Setup)->Send();
+        wizard.Poll (0);
+        wizard.GoNext();
+        wizard.GetPageAs<LinkWizardWritePage> (Page::Write)->Write();
+        wizard.Poll (0);
+        wizard.GoNext();
+        wizard.Poll (0);
+        wizard.GoNext();
+        Assert::IsTrue (host.added.empty(), L"nothing is saved before Finish");
+
+        wizard.GoNext();
+
+        Assert::AreEqual ((size_t) 1, host.added.size());
+        Assert::IsTrue   (host.added[0].transport == LinkTransport::Serial);
+        Assert::IsTrue   (host.IsLinkCleared());
+    }
+};
+
+
+
+
+

@@ -1,0 +1,265 @@
+#include "Pch.h"
+
+#include "CassoExplorer/LinkWizard/LinkWizardSetupPage.h"
+#include "CassoExplorer/CassoLinkBootstrapDialog.h"
+#include "CassoExplorer/CassoLinkWizard.h"
+#include "CassoExplorer/ILinkWizardHost.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardSetupPage::LinkWizardSetupPage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+LinkWizardSetupPage::LinkWizardSetupPage (std::wstring title, CassoLinkWizard & wizard)
+    : LinkWizardPageBase (std::move (title), wizard)
+{
+    AddHeading (kpszHeading);
+
+    m_intro = AddText (kpszIntro);
+
+    for (size_t i = 0; i < kMaxSteps; i++)
+    {
+        CassoLinkCommandBox  * box = nullptr;
+        Row                    row;
+
+
+
+        m_texts.push_back (AddText (std::wstring()));
+
+        box = CreateChild<CassoLinkCommandBox>();
+
+        row.control   = box;
+        row.indentDip = kIndentDip;
+        row.measure   = [box] (int widthPx, const DxuiDpiScaler & scaler) { return box->MeasureHeightPx (widthPx, scaler); };
+        AddRow (row);
+
+        m_boxes.push_back (box);
+    }
+
+    m_send = AddButton (kpszSend, [this]() { Send(); });
+    AddStatusLine();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardSetupPage::OnEnter
+//
+//  Opens the wizard's connection and lists the steps for it. A Wi-Fi modem
+//  dials the PC first, at its first address.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LinkWizardSetupPage::OnEnter()
+{
+    HRESULT                                              hr        = S_OK;
+    LinkWizardChecklist                                & checklist = m_wizard.GetChecklist();
+    ILinkWizardHost                                    & host      = m_wizard.GetHost();
+    std::vector<LinkBootstrapSteps::Step>                steps;
+    std::vector<std::wstring>                            addresses;
+    std::wstring                                         address   = kpszYourPc;
+
+
+
+    hr = m_wizard.UseLink (m_wizard.MakeSettings());
+    m_isOpen = SUCCEEDED (hr);
+
+    steps = host.GetBootstrapSteps (m_wizard.GetLinkName(), LinkWizardRoutes::MakeBootstrapChoices (checklist));
+
+    if (LinkWizardRoutes::GetMedium (checklist) == LinkWizardMedium::WifiModem)
+    {
+        addresses = host.GetPcAddresses();
+        address   = addresses.empty() ? address : addresses.front();
+
+        steps.insert (steps.begin(), LinkBootstrapSteps::Step { kpszDial, std::vformat (kpszDialCmd, std::make_wformat_args (address, CassoLinkSettings::kModemPort)) });
+    }
+
+    for (size_t i = 0; i < kMaxSteps; i++)
+    {
+        bool  hasStep    = i < steps.size();
+        bool  hasCommand = hasStep && !steps[i].command.empty();
+
+
+
+        m_texts[i]->SetVisible (hasStep);
+        m_texts[i]->SetText    (hasStep ? std::format (L"{}. {}", i + 1, steps[i].text) : std::wstring());
+        m_boxes[i]->SetVisible (hasCommand);
+        m_boxes[i]->SetCommand (hasCommand ? steps[i].command : std::wstring());
+    }
+
+    SetNextEnabled (m_wizard.GetProgress().isSent);
+
+    if (!m_isOpen)
+    {
+        SetStatus (DxuiProgressBar::State::Failed, kpszFailed + std::wstring (kpszPortBusy));
+        m_send->SetLabel (kpszTryAgain);
+    }
+
+    Relayout();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardSetupPage::GetListedSteps
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::pair<std::wstring, std::wstring>> LinkWizardSetupPage::GetListedSteps() const
+{
+    std::vector<std::pair<std::wstring, std::wstring>>  steps;
+
+
+
+    for (size_t i = 0; i < kMaxSteps; i++)
+    {
+        if (m_texts[i]->IsVisible())
+        {
+            steps.emplace_back (m_texts[i]->GetText(), m_boxes[i]->IsVisible() ? m_boxes[i]->GetCommand() : std::wstring());
+        }
+    }
+
+    return steps;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardSetupPage::GetNextPage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int LinkWizardSetupPage::GetNextPage() const
+{
+    return m_wizard.GetPageAfter (LinkWizardPage::Setup);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardSetupPage::Send
+//
+//  Opens the connection again if it failed to open, then sends CassoLink.
+//  The completion can run after the page is destroyed, so the result is
+//  recorded only while the page exists.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LinkWizardSetupPage::Send()
+{
+    HRESULT                        hr    = S_OK;
+    std::weak_ptr<int>             alive = m_alive;
+    std::shared_ptr<std::wstring>  error = std::make_shared<std::wstring>();
+    bool                           isSet = false;
+
+
+
+    m_error.reset();
+
+    if (!m_isOpen)
+    {
+        m_wizard.ClearLink();
+
+        hr = m_wizard.UseLink (m_wizard.MakeSettings());
+        CHR (hr);
+
+        m_isOpen = true;
+    }
+
+    hr = m_wizard.GetHost().StartBootstrap (m_wizard.GetLinkName(), LinkWizardRoutes::MakeBootstrapChoices (m_wizard.GetChecklist()),
+                                            [this, alive, error, isSet] (const std::wstring & text) mutable
+                                            {
+                                                if (!alive.expired() && !isSet)
+                                                {
+                                                    *error  = text;
+                                                    m_error = error;
+                                                    isSet   = true;
+                                                }
+                                            });
+    CHR (hr);
+
+    m_waiting = true;
+    m_startMs = -1;
+    m_send->SetLabel (kpszSend);
+    SetStatus (DxuiProgressBar::State::Indeterminate, kpszWaiting);
+
+Error:
+    if (FAILED (hr))
+    {
+        SetStatus (DxuiProgressBar::State::Failed, kpszFailed + std::wstring (kpszPortBusy));
+        m_send->SetLabel (kpszTryAgain);
+    }
+
+    Relayout();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardSetupPage::Poll
+//
+//  Done once the Apple answers. A failed bootstrap, or a minute with no
+//  answer, lists what to check, and Send becomes Try again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LinkWizardSetupPage::Poll (int64_t nowMs)
+{
+    bool  replying = m_isOpen && m_wizard.GetHost().IsConnectionReplying (m_wizard.GetLinkName());
+    bool  failed   = m_error != nullptr && !m_error->empty();
+    bool  late     = false;
+
+
+
+    if (!m_waiting)
+    {
+        return;
+    }
+
+    if (m_startMs < 0)
+    {
+        m_startMs = nowMs;
+    }
+
+    late = nowMs - m_startMs >= CassoLinkWizard::kAnswerTimeoutMs;
+
+    if (replying)
+    {
+        m_waiting = false;
+        m_wizard.GetProgress().isSent = true;
+        SetStatus (DxuiProgressBar::State::Done, kpszDone, 1.0f);
+        SetNextEnabled (true);
+    }
+    else if (failed || late)
+    {
+        m_waiting = false;
+        SetStatus (DxuiProgressBar::State::Failed, kpszFailed + (failed ? *m_error : std::wstring (kpszNoReply)));
+        m_send->SetLabel (kpszTryAgain);
+        Relayout();
+    }
+}
+
+
+
+
+

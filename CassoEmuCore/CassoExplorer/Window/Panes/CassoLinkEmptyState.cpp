@@ -5,6 +5,7 @@
 #include "CassoExplorer/Window/IExplorerWindow.h"
 #include "CassoExplorer/Window/Managers/CassoLinkDriveManager.h"
 #include "CassoExplorer/Window/Managers/CassoLinkManager.h"
+#include "CassoExplorer/Window/Managers/CassoLinkWizardManager.h"
 #include "CassoExplorer/Window/Managers/ExplorerWalkthroughs.h"
 #include "CassoExplorer/IExplorerHelp.h"
 #include "CassoExplorer/Model/ExplorerHelpTopics.h"
@@ -70,12 +71,12 @@ bool CassoLinkEmptyState::IsEmptyCassoLink (const Location & location, const std
 void CassoLinkEmptyState::Create()
 {
     m_page = m_context.window.CreateChild<MarkdownPane>();
-    m_page->SetMarkdown   (ExplorerHelpTopics::GetTopic (ExplorerHelpTopic::CassoLink).markdown);
+    m_page->SetMarkdown   (kAbout);
     m_page->SetOnOpenLink ([this] (const std::string & url) { OpenLink (url); });
 
-    m_add = m_context.window.CreateChild<DxuiButton> (kAddLabel);
-    m_add->SetVariant (DxuiButton::Variant::Primary);
-    m_add->SetOnClick ([this]() { m_context.cassoLinkManager.EditConnection (std::string()); });
+    m_start = m_context.window.CreateChild<DxuiButton> (kStartLabel);
+    m_start->SetVariant (DxuiButton::Variant::Primary);
+    m_start->SetOnClick ([this]() { m_context.linkWizard.Open(); });
 
     m_tour = m_context.window.CreateChild<DxuiButton> (kTourLabel);
     m_tour->SetOnClick ([this]() { m_context.walkthroughs.Start (ExplorerTopic::CassoLink); });
@@ -108,8 +109,8 @@ void CassoLinkEmptyState::Layout (const RECT & rect)
     int                          right   = (std::max) (left, (std::min) ((int) rect.right - pad, left + m_context.scaler.ToPx (kPageWidthDip)));
     int                          x       = left;
     int                          y       = rect.top + pad;
-    std::array<DxuiButton *, 3>  buttons = { m_add, m_tour, m_save };
-    std::array<int, 3>           widths  = { kAddWidthDip, kTourWidthDip, kSaveWidthDip };
+    std::array<DxuiButton *, 3>  buttons = { m_start, m_tour, m_save };
+    std::array<int, 3>           widths  = { kStartWidthDip, kTourWidthDip, kSaveWidthDip };
 
 
 
@@ -146,10 +147,10 @@ void CassoLinkEmptyState::SetVisible (bool visible)
 {
     m_isVisible = visible;
 
-    m_page->SetVisible (visible);
-    m_add->SetVisible  (visible);
-    m_tour->SetVisible (visible);
-    m_save->SetVisible (visible);
+    m_page->SetVisible  (visible);
+    m_start->SetVisible (visible);
+    m_tour->SetVisible  (visible);
+    m_save->SetVisible  (visible);
 }
 
 

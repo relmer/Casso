@@ -47,6 +47,9 @@ public:
     //  The bootstrap for the choices, without the dialog.
     HRESULT       StartBootstrap          (const std::string & name, const LinkBootstrapChoices & choices, std::function<void (const std::wstring & error)> completion);
 
+    //  The cassette bootstrap's audio and what its steps depend on.
+    HRESULT       MakeBootstrapAudio      (const std::string & name, LinkBootstrapSteps::Cassette & outCassette, std::vector<Byte> & outWav);
+
     void          ArmLinkFaults           ();
     bool          IsSerialConnection      (const std::string & name) const;
     bool          IsCassetteConnection    (const std::string & name) const;
@@ -100,7 +103,6 @@ private:
     static constexpr UINT  kCassetteGraceMs = 4000;
 
     bool     PlayCassette          ();
-    HRESULT  MakeBootstrapAudio    (const std::string & name, LinkBootstrapSteps::Cassette & outCassette, std::vector<Byte> & outWav);
     bool     PlayCassetteBootstrap (const std::string & name, std::vector<Byte> wav);
     bool     HasCassetteStarted    () const;
 

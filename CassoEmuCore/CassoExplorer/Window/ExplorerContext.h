@@ -47,6 +47,7 @@ class ExplorerTreePane;
 class FirewallMonitor;
 class FullSendWindowManager;
 class CassoLinkJobManager;
+class CassoLinkWizardManager;
 class IExplorerWindow;
 class IFolderWatcher;
 class IHostDialogs;
@@ -138,6 +139,7 @@ public:
     CassoLinkListActions        & linkListActions;
     FullSendWindowManager       & fullSendWindows;
     CassoLinkJobManager         & linkJobs;
+    CassoLinkWizardManager      & linkWizard;
     ExplorerDragDrop            & dragDrop;
     ExplorerTabManager          & tabManager;
     ExplorerPreviewManager      & preview;
