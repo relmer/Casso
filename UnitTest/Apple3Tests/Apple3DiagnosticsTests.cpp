@@ -358,10 +358,10 @@ public:
 
     TEST_METHOD (Sound_SpeakerBeeperAndDac)
     {
-        Apple3Sound                sound;
-        uint64_t                   ticks    = 0;
-        DiagnosticsSnapshot        snapshot;
-        const DiagnosticsDacTrace * trace  = nullptr;
+        Apple3Sound                  sound;
+        uint64_t                     ticks    = 0;
+        DiagnosticsSnapshot          snapshot;
+        const DiagnosticsDacTrace  * trace    = nullptr;
 
 
 

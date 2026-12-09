@@ -91,9 +91,9 @@ public:
 
     TEST_METHOD (MemoryMap_ListsBanksIoAndProtectedRam)
     {
-        Apple3TestFixture           f;
-        DiagnosticsSnapshot         snapshot;
-        const DiagnosticsMemoryMap * map = nullptr;
+        Apple3TestFixture             f;
+        DiagnosticsSnapshot           snapshot;
+        const DiagnosticsMemoryMap  * map      = nullptr;
 
 
 
@@ -116,9 +116,9 @@ public:
 
     TEST_METHOD (CharacterSet_PublishesAllGlyphs)
     {
-        Apple3CharacterSet           characters;
-        DiagnosticsSnapshot          snapshot = Snapshot (characters);
-        const DiagnosticsCharacterSet * set   = std::get_if<DiagnosticsCharacterSet> (&snapshot.visual);
+        Apple3CharacterSet               characters;
+        DiagnosticsSnapshot              snapshot   = Snapshot (characters);
+        const DiagnosticsCharacterSet  * set        = std::get_if<DiagnosticsCharacterSet> (&snapshot.visual);
 
 
 
@@ -155,8 +155,8 @@ public:
     {
         MemoryBus                bus;
         Apple3System             system (bus);
-        DiagnosticsSnapshot      snapshot = Snapshot (system.GetDiskController());
-        const DiagnosticsDiskHead * head  = std::get_if<DiagnosticsDiskHead> (&snapshot.visual);
+        DiagnosticsSnapshot          snapshot = Snapshot (system.GetDiskController());
+        const DiagnosticsDiskHead  * head     = std::get_if<DiagnosticsDiskHead> (&snapshot.visual);
 
 
 

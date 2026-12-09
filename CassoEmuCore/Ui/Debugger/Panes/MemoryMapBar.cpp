@@ -455,7 +455,7 @@ MemorySource MemoryMapBar::GetSourceOf (int page, bool isWrite) const
 
 Byte MemoryMapBar::GetBankOf (int page, bool isWrite) const
 {
-    const DiagnosticsMemoryMap::Page  & entry = m_map.pages[(size_t) page];
+    const DiagnosticsMemoryMap::Page  & entry  = m_map.pages[(size_t) page];
     MemorySource                        source = isWrite ? entry.write : entry.read;
 
 

@@ -94,7 +94,7 @@ private:
 
     bool                          m_isVideo  = false;
     bool                          m_isApple3 = false;
-    std::array<bool, kLaneCount>  m_lanes   = { true, true, true, true };
+    std::array<bool, kLaneCount>  m_lanes    = { true, true, true, true };
 
     //  For each row, the cycles since the last entry of the same.
     std::vector<std::optional<uint64_t>>  m_since;

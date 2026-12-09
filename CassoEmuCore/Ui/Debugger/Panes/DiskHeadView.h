@@ -59,11 +59,11 @@ public:
         All,
     };
 
-    void                         SetHead   (const DiagnosticsDiskHead & head);
-    const DiagnosticsDiskHead  & GetHead   () const                         { return m_head; }
-    void                         SetChoice (DriveChoice choice);
-    DriveChoice                  GetChoice () const                         { return m_choice; }
-    const DiskHeadView         * GetOther  () const                         { return m_others.empty() ? nullptr : m_others.front().get(); }
+    void                         SetHead      (const DiagnosticsDiskHead & head);
+    const DiagnosticsDiskHead  & GetHead      () const                         { return m_head; }
+    void                         SetChoice    (DriveChoice choice);
+    DriveChoice                  GetChoice    () const                         { return m_choice; }
+    const DiskHeadView         * GetOther     () const                         { return m_others.empty() ? nullptr : m_others.front().get(); }
     int                          GetViewCount () const;
 
     //  One drive's head from the payload: the selected drive's as it is, the
@@ -114,15 +114,15 @@ private:
     //  has to shrink.
     float         GetLampScale  (float widthPx) const;
 
-    void  SetDriveHead (const DiagnosticsDiskHead & head);
+    void  SetDriveHead  (const DiagnosticsDiskHead & head);
     void  SetOtherCount (int count);
 
     DiagnosticsDiskHead                         m_head;
     DiagnosticsDiskHead                         m_payload;
     DriveChoice                                 m_choice  = DriveChoice::Selected;
-    std::vector<std::unique_ptr<DiskHeadView>>  m_others;      // the drives after the first, when several are drawn
+    std::vector<std::unique_ptr<DiskHeadView>>  m_others;   // the drives after the first, when several are drawn
     DxuiDpiScaler                               m_scaler;
-    float                          m_fontDip = 12.0f;   // the label's font, as last painted
+    float                                       m_fontDip = 12.0f;   // the label's font, as last painted
 
     bool                         m_placed    = false;               // the marker has a position yet
     double                       m_shown     = 0.0;                 // the marker's quarter track, on its way to the head's
