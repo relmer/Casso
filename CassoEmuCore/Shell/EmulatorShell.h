@@ -186,6 +186,11 @@ public:
     // is not paused, so a client can attach to a program already running.
     void SetOpenDebuggerAtStart (bool open)   { m_openDebuggerAtStart = open; }
 
+    // --saved-state, and EXIT KEEP or EXIT REPLACE from the debug channel:
+    // whether closing replaces an earlier automatic state that a launch with
+    // media from the command line didn't resume. Any thread.
+    void SetSavedStateChoice (SavedStateChoice choice) { m_savedStateChoice = choice; }
+
     // --serial-log: every byte on a bridged serial port is written to the file,
     // for protocol captures. Called before Initialize builds the machine.
     HRESULT OpenSerialLog (const std::filesystem::path & path);
@@ -989,13 +994,14 @@ private:
     // Automatic machine states: whether this launch's command line mounted a
     // disk or a tape (true until the user switches away from its machine), the
     // user's choice in the prompt that protects the earlier automatic state,
-    // whether the switch in progress is loading a state file, and the folder
+    // whether to keep or replace that state with no prompt, whether the switch in progress is loading a state file, and the folder
     // and exit report a test sets.
-    bool                   m_isCommandLineMediaSession  = false;
-    std::atomic<bool>      m_isAutoStateReplaceApproved { false };
-    bool                   m_isLoadingStateSwitch       = false;
-    std::filesystem::path  m_stateFolder;
-    ExitReport             m_exitReport;
+    bool                           m_isCommandLineMediaSession  = false;
+    std::atomic<bool>              m_isAutoStateReplaceApproved { false };
+    std::atomic<SavedStateChoice>  m_savedStateChoice           { SavedStateChoice::Ask };
+    bool                           m_isLoadingStateSwitch       = false;
+    std::filesystem::path          m_stateFolder;
+    ExitReport                     m_exitReport;
 
 
     // Keyboard focus ring across the painted chrome ("Z" Tab order, left

@@ -1442,6 +1442,7 @@ extern "C" int WINAPI wCassoMain (
 
     shell->SetImageWatchDisabled (noImageWatch);
     shell->SetOpenDebuggerAtStart (parsed.openDebugger);
+    shell->SetSavedStateChoice (parsed.savedState);
 
     if (parsed.hasSeed)
     {

@@ -590,11 +590,17 @@ Error:
 //  EmulatorShell::DebuggerHost::Exit
 //
 //  Through WM_CLOSE, as File > Exit is, so the automatic state's prompt
-//  runs for this one too.
+//  runs for this one too, unless the command specified KEEP or REPLACE.
+//  ASK opens the prompt even after --saved-state keep or replace.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::DebuggerHost::Exit()
+void EmulatorShell::DebuggerHost::Exit (std::optional<SavedStateChoice> choice)
 {
+    if (choice.has_value())
+    {
+        m_shell.SetSavedStateChoice (*choice);
+    }
+
     PostMessageW (m_shell.m_hwnd, WM_CLOSE, 0, 0);
 }

@@ -77,22 +77,32 @@ public:
 
     TEST_METHOD (TheStateIsWrittenAtExitWhenTheSettingIsOn)
     {
-        Assert::IsTrue (AutoStatePolicy::GetSaveAction (true, false, true)  == AutoStateSave::Write, L"replacing an earlier state");
-        Assert::IsTrue (AutoStatePolicy::GetSaveAction (true, false, false) == AutoStateSave::Write, L"the first state");
+        Assert::IsTrue (AutoStatePolicy::GetSaveAction (true, false, true,  SavedStateChoice::Ask) == AutoStateSave::Write, L"replacing an earlier state");
+        Assert::IsTrue (AutoStatePolicy::GetSaveAction (true, false, false, SavedStateChoice::Ask) == AutoStateSave::Write, L"the first state");
     }
 
 
     TEST_METHOD (NothingIsWrittenWhenTheSettingIsOff)
     {
-        Assert::IsTrue (AutoStatePolicy::GetSaveAction (false, false, true) == AutoStateSave::Skip, L"an ordinary session");
-        Assert::IsTrue (AutoStatePolicy::GetSaveAction (false, true,  true) == AutoStateSave::Skip, L"a command-line session");
+        Assert::IsTrue (AutoStatePolicy::GetSaveAction (false, false, true, SavedStateChoice::Ask) == AutoStateSave::Skip, L"an ordinary session");
+        Assert::IsTrue (AutoStatePolicy::GetSaveAction (false, true,  true, SavedStateChoice::Ask) == AutoStateSave::Skip, L"a command-line session");
     }
 
 
     TEST_METHOD (ACommandLineSessionPromptsBeforeReplacingAnEarlierState)
     {
-        Assert::IsTrue (AutoStatePolicy::GetSaveAction (true, true, true)  == AutoStateSave::PromptFirst, L"an earlier state exists");
-        Assert::IsTrue (AutoStatePolicy::GetSaveAction (true, true, false) == AutoStateSave::Write,       L"no earlier state to protect");
+        Assert::IsTrue (AutoStatePolicy::GetSaveAction (true, true, true,  SavedStateChoice::Ask) == AutoStateSave::PromptFirst, L"an earlier state exists");
+        Assert::IsTrue (AutoStatePolicy::GetSaveAction (true, true, false, SavedStateChoice::Ask) == AutoStateSave::Write,       L"no earlier state to protect");
+    }
+
+
+    TEST_METHOD (KeepAndReplaceSkipThePrompt)
+    {
+        Assert::IsTrue (AutoStatePolicy::GetSaveAction (true,  true,  true,  SavedStateChoice::Keep)    == AutoStateSave::Skip,  L"keep the earlier state");
+        Assert::IsTrue (AutoStatePolicy::GetSaveAction (true,  true,  true,  SavedStateChoice::Replace) == AutoStateSave::Write, L"replace the earlier state");
+        Assert::IsTrue (AutoStatePolicy::GetSaveAction (true,  true,  false, SavedStateChoice::Keep)    == AutoStateSave::Write, L"no earlier state to keep");
+        Assert::IsTrue (AutoStatePolicy::GetSaveAction (true,  false, true,  SavedStateChoice::Keep)    == AutoStateSave::Write, L"a session without command-line media");
+        Assert::IsTrue (AutoStatePolicy::GetSaveAction (false, true,  true,  SavedStateChoice::Replace) == AutoStateSave::Skip,  L"the setting is off");
     }
 
 

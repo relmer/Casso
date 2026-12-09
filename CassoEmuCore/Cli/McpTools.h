@@ -122,6 +122,10 @@ private:
     static int          GetInt        (const JsonValue & arguments, const char * key, int fallback);
     static std::string  GetBankPrefix (const JsonValue & arguments);
 
+    //  The saved_state argument, keep, replace or ask, or `fallback` when it is
+    //  absent. False with `error` set for any other value.
+    static bool         TryGetSavedState (const JsonValue & arguments, const std::string & fallback, std::string & savedState, std::string & error);
+
     void  ListInstances      (const JsonValue & arguments, McpToolResult & result);
     void  Launch             (const JsonValue & arguments, McpToolResult & result);
     void  Attach             (const JsonValue & arguments, McpToolResult & result);
@@ -157,7 +161,10 @@ private:
     uint32_t                       m_processId = 0;
     ChannelClient                  m_client;
     std::wstring                   m_scratchFolder;
-    std::set<uint32_t>             m_launched;
+
+    //  Each Casso this server launched, and keep, replace or ask: what
+    //  closing it does with the machine state an earlier session saved.
+    std::map<uint32_t, std::string>  m_launched;
 
     //  The call in progress, logged in Casso's console once a channel is open.
     struct Call

@@ -120,14 +120,16 @@ bool AutoStatePolicy::IsRebuild (
 //  switch away from it. The machine a command-line launch started with its
 //  own media replaces an existing automatic state only after a prompt,
 //  since that state is the user's earlier session; with none there, it is
-//  written with no prompt.
+//  written with no prompt. With --saved-state keep the earlier state isn't
+//  replaced, and with --saved-state replace it is, with no prompt.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 AutoStateSave AutoStatePolicy::GetSaveAction (
-    bool  isEnabled,
-    bool  isCommandLineMediaMachine,
-    bool  hasAutoState)
+    bool              isEnabled,
+    bool              isCommandLineMediaMachine,
+    bool              hasAutoState,
+    SavedStateChoice  choice)
 {
     AutoStateSave  action = AutoStateSave::Write;
 
@@ -137,7 +139,11 @@ AutoStateSave AutoStatePolicy::GetSaveAction (
     {
         action = AutoStateSave::Skip;
     }
-    else if (isCommandLineMediaMachine && hasAutoState)
+    else if (isCommandLineMediaMachine && hasAutoState && choice == SavedStateChoice::Keep)
+    {
+        action = AutoStateSave::Skip;
+    }
+    else if (isCommandLineMediaMachine && hasAutoState && choice == SavedStateChoice::Ask)
     {
         action = AutoStateSave::PromptFirst;
     }

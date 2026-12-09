@@ -348,6 +348,7 @@ static constexpr const char *  s_kpszEmulatorOptions[] =
     "trace",
     "debugger",
     "seed",
+    "saved-state",
 
     //  Undocumented, and here rather than in a help table for that reason:
     //  this list is what makes `/no-image-watch` canonicalize like every other
@@ -390,6 +391,7 @@ static constexpr CommandLineParser::EmulatorRelaunchRule  s_kEmulatorRelaunchRul
     { "videorom",           CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Repeat },
     { "trace",              CommandLineParser::OptionValue::OptionalSize, CommandLineParser::RelaunchRule::Repeat },
     { "seed",               CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "saved-state",        CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Repeat },
     { "no-image-watch",     CommandLineParser::OptionValue::None,         CommandLineParser::RelaunchRule::Repeat },
     { "title",              CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Repeat },
     { "debugger",           CommandLineParser::OptionValue::None,         CommandLineParser::RelaunchRule::Repeat },
@@ -438,6 +440,10 @@ static constexpr CommandLineParser::EmulatorFlag  s_kEmulatorFlags[] =
     { "--debugger", "",        "Open the debugger window and the debug channel at "
                               "start, without pausing the machine. The call stack "
                               "is recorded from the first instruction." },
+    { "--saved-state", " <keep|replace|ask>",
+                               "When Casso started with a disk or tape on the command line, "
+                               "whether closing replaces the machine state saved by an earlier "
+                               "session: keep it, replace it, or prompt first. The default is ask." },
     { "--title",   " <text>",  "Add a label to the window title, to tell running "
                               "instances apart." },
     { "--help",    "",         "Show this message and exit." },
@@ -5034,6 +5040,10 @@ CommandLineOptions::EmulatorOptions CommandLineParser::ParseEmulator (int argc, 
         {
             parsed.titlePrefix = argv[++i];
         }
+        else if (arg == "--saved-state" && hasValue)
+        {
+            ApplySavedState (argv[++i], parsed);
+        }
         else if (arg == "--serial-log")
         {
             parsed.serialLogRequested = true;
@@ -5183,7 +5193,7 @@ void CommandLineParser::RefuseEmulatorArgument (const std::string               
           || canonical == "--cleanup-old" || canonical == "--hd"
           || canonical == "--smartport" || canonical == "--launch"
           || canonical == "--open"      || canonical == "--prompt-for-machine"
-          || canonical == "--videorom")
+          || canonical == "--videorom"  || canonical == "--saved-state")
     {
         parsed.refusalMessage = "Error: missing value for " + raw;
     }
@@ -5501,6 +5511,73 @@ void CommandLineParser::ApplySeed (const std::string                   & text,
         parsed.verdict        = CommandLineOptions::EmulatorOptions::Verdict::Refused;
         parsed.refusalMessage = "Error: invalid seed " + text;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLineParser::ApplySavedState
+//
+//  Records a --saved-state value of keep, replace or ask, in any case, or
+//  refuses the command line over any other.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLineParser::ApplySavedState (const std::string                   & text,
+                                         CommandLineOptions::EmulatorOptions & parsed)
+{
+    bool  isValid = TryParseSavedStateChoice (text, parsed.savedState);
+
+
+
+    if (!isValid && parsed.verdict == CommandLineOptions::EmulatorOptions::Verdict::Clean)
+    {
+        parsed.verdict        = CommandLineOptions::EmulatorOptions::Verdict::Refused;
+        parsed.refusalMessage = "Error: invalid saved state choice " + text + "\n"
+                                "       Use keep, replace, or ask.";
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLineParser::TryParseSavedStateChoice
+//
+//  keep, replace or ask, in any case. The result is not modified for any
+//  other text.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CommandLineParser::TryParseSavedStateChoice (const std::string & text, SavedStateChoice & choice)
+{
+    bool  isValid = true;
+
+
+
+    if (_stricmp (text.c_str(), "keep") == 0)
+    {
+        choice = SavedStateChoice::Keep;
+    }
+    else if (_stricmp (text.c_str(), "replace") == 0)
+    {
+        choice = SavedStateChoice::Replace;
+    }
+    else if (_stricmp (text.c_str(), "ask") == 0)
+    {
+        choice = SavedStateChoice::Ask;
+    }
+    else
+    {
+        isValid = false;
+    }
+
+    return isValid;
 }
 
 

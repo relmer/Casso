@@ -215,6 +215,7 @@
     <ClInclude Include="AssemblerTypes.h" />
     <ClInclude Include="CommandLineOptions.h" />
     <ClInclude Include="ExternalChangeIntent.h" />
+    <ClInclude Include="SavedStateChoice.h" />
     <ClInclude Include="CommandLineHelp.h" />
     <ClInclude Include="CommandLineParser.h" />
     <ClInclude Include="UsageText.h" />
