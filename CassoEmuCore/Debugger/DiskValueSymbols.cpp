@@ -109,7 +109,7 @@ bool DiskValueSymbols::TryResolve (const std::string & name, const IDebugTarget 
 DiskValueSymbols::AddressField DiskValueSymbols::FindLastAddressField (const IDebugTarget & target, int drive)
 {
     const Disk2NibbleRecord  * record = target.GetDiskRecord();
-    Byte                       wanted = (drive != 0) ? Disk2NibbleRecord::kDrive2 : 0;
+    Byte                       wanted = Disk2NibbleRecord::GetDriveFlags (drive);
     std::vector<Byte>          nibbles;
     AddressField               found;
     uint64_t                   first  = (record != nullptr) ? record->GetCount() - record->GetSize() : 0;
@@ -124,7 +124,7 @@ DiskValueSymbols::AddressField DiskValueSymbols::FindLastAddressField (const IDe
 
 
 
-        if ((entry.flags & (Disk2NibbleRecord::kDrive2 | Disk2NibbleRecord::kWritten)) == wanted)
+        if ((entry.flags & (Disk2NibbleRecord::kDrive2 | Disk2NibbleRecord::kDrive3Or4 | Disk2NibbleRecord::kWritten)) == wanted)
         {
             nibbles.push_back (entry.nibble);
         }

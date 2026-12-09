@@ -651,7 +651,7 @@ std::string BreakpointColumns::GetDiskData (const DebuggerViewSnapshot & snapsho
 
 
 
-    return slot + ((drive == DiskDriveFilter::Drive1) ? "drive 1" : (drive == DiskDriveFilter::Drive2) ? "drive 2" : "either drive");
+    return slot + ((drive != DiskDriveFilter::Either) ? std::format ("drive {}", DiskBreakSpec::GetDriveNumber (drive)) : std::string ("either drive"));
 }
 
 

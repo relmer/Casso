@@ -41,7 +41,7 @@ public:
 
     uint64_t  PostInspectorRequest (const InspectorRequest & request)   override;
     void      TakeInspectorReplies (vector<InspectorReply> & outReplies) override;
-    int       GetDriveCount        () const                               override { return IsInDrive() ? ShellInspectorHost::kDriveCount : 0; }
+    int       GetDriveCount        () const                               override { return IsInDrive() ? m_shared.GetDriveCount() : 0; }
     void      OnInspectorClosed    ()                                     override;
 
     std::shared_ptr<const DriveHeadState>  GetHeadState       (int drive) const override;

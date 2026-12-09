@@ -239,7 +239,7 @@ void DiskBreakpointMonitor::FindBlockedWrites (const Disk2NibbleRecord & record)
         if (isBlocked)
         {
             event.kind        = DiskEvent::WriteBlocked;
-            event.drive       = ((entry.flags & Disk2NibbleRecord::kDrive2) != 0) ? 1 : 0;
+            event.drive       = Disk2NibbleRecord::GetDrive (entry.flags);
             event.instruction = entry.address;
             m_events.push_back (event);
             m_isBlockReported = true;
@@ -738,7 +738,7 @@ size_t DiskBreakpointMonitor::FindMarkSet (const DiskBreakSpec & spec) const
 
 bool DiskBreakpointMonitor::IsDrive (const DiskBreakSpec & spec, int drive)
 {
-    return spec.drive == DiskDriveFilter::Either || (spec.drive == DiskDriveFilter::Drive1 && drive == 0) || (spec.drive == DiskDriveFilter::Drive2 && drive == 1);
+    return spec.drive == DiskDriveFilter::Either || DiskBreakSpec::GetDriveNumber (spec.drive) == drive + 1;
 }
 
 

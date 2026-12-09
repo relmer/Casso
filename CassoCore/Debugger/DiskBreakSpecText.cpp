@@ -58,7 +58,7 @@ std::string DiskBreakSpecText::FormatArguments (const DiskBreakSpec & spec)
 
     if (spec.drive != DiskDriveFilter::Either)
     {
-        text = (spec.drive == DiskDriveFilter::Drive1) ? "D1 " : "D2 ";
+        text = std::format ("D{} ", DiskBreakSpec::GetDriveNumber (spec.drive));
     }
 
     switch (spec.event)
@@ -272,7 +272,7 @@ std::string DiskBreakSpecText::GetDescription (const DiskBreakSpec & spec)
     text += spec.isWrongTrack  ? ", wrong track"         : "";
     text += spec.isBump        ? ", bump"                : "";
     text += spec.isEvery       ? ", every access"        : "";
-    text += (spec.drive == DiskDriveFilter::Drive1) ? ", drive 1" : (spec.drive == DiskDriveFilter::Drive2) ? ", drive 2" : "";
+    text += (spec.drive != DiskDriveFilter::Either) ? std::format (", drive {}", DiskBreakSpec::GetDriveNumber (spec.drive)) : std::string();
     text += spec.isPassed      ? ", fields passed over too" : "";
     text += spec.addressMarks.has_value() ? ", address marks " + spec.addressMarks->ToText() : std::string();
     text += spec.dataMarks.has_value()    ? ", data marks "    + spec.dataMarks->ToText()    : std::string();

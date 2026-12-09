@@ -236,6 +236,10 @@ struct InspectorReply
 class InspectorRequestQueue
 {
 public:
+    //  The most drives a machine has: the Apple ///'s built-in drive and its
+    //  three external drives.
+    static constexpr int  kDriveCount = 4;
+
     using Notify = std::function<void ()>;
 
     void      SetNotify   (Notify notify);
@@ -273,5 +277,5 @@ private:
     uint64_t                                       m_nextId           = 1;
     Notify                                         m_notify;
     vector<Waiting>                                m_waiting;
-    std::array<uint64_t, 2>                        m_lastWriteNibbles = {};
+    std::array<uint64_t, kDriveCount>              m_lastWriteNibbles = {};
 };

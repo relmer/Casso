@@ -311,7 +311,7 @@ bool AppleWinBreakpointParser::TryMakeDiskSpec (const BreakpointDefinition & def
         return false;
     }
 
-    spec.drive = (definition.drive == 1) ? DiskDriveFilter::Drive1 : (definition.drive == 2) ? DiskDriveFilter::Drive2 : spec.drive;
+    spec.drive = DiskBreakSpec::GetDriveFilter (definition.drive);
     spec.event = words[(size_t) definition.event].event;
 
     if (!TryParseDiskEventArguments (tokens, at, context, spec) || !TryParseDiskOptions (tokens, at, spec) || at != tokens.size())

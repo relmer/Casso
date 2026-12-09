@@ -31,8 +31,8 @@ void Disk2NibbleRecord::Clear()
 //  Disk2NibbleRecord::SaveState
 //
 //  The count, the drives whose disk changed since their last entry, each
-//  drive's count of assembled nibbles at its last read, then the entries in
-//  the ring, oldest first.
+//  drive's count of assembled nibbles at its last read (four drives; a
+//  version 1 section has two), then the entries in the ring, oldest first.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -40,6 +40,7 @@ HRESULT Disk2NibbleRecord::SaveState (StateWriter & writer) const
 {
     HRESULT   hr    = S_OK;
     uint64_t  index = 0;
+    int       drive = 0;
 
 
 
@@ -47,8 +48,11 @@ HRESULT Disk2NibbleRecord::SaveState (StateWriter & writer) const
 
     writer.WriteUInt64 (m_count);
     writer.WriteByte   (m_pendingNewDisk);
-    writer.WriteUInt64 (m_lastAssembled[0]);
-    writer.WriteUInt64 (m_lastAssembled[1]);
+
+    for (drive = 0; drive < kDriveCount; drive++)
+    {
+        writer.WriteUInt64 (m_lastAssembled[(size_t) drive]);
+    }
 
     for (index = m_count - GetSize(); index < m_count; index++)
     {
@@ -80,11 +84,13 @@ Error:
 
 HRESULT Disk2NibbleRecord::LoadState (StateReader & reader)
 {
-    constexpr Byte     kDriveBits = 0x03;
-    HRESULT            hr         = S_OK;
-    uint16_t           version    = 0;
-    Disk2NibbleRecord  loaded;
-    uint64_t           index      = 0;
+    constexpr Byte      kDriveBits           = 0x0F;
+    HRESULT             hr                   = S_OK;
+    uint16_t            version              = 0;
+    Disk2NibbleRecord   loaded;
+    uint64_t            index                = 0;
+    int                 drive                = 0;
+    int                 drives               = 0;
 
 
 
@@ -93,8 +99,12 @@ HRESULT Disk2NibbleRecord::LoadState (StateReader & reader)
 
     reader.ReadUInt64 (loaded.m_count);
     reader.ReadByte   (loaded.m_pendingNewDisk);
-    reader.ReadUInt64 (loaded.m_lastAssembled[0]);
-    reader.ReadUInt64 (loaded.m_lastAssembled[1]);
+    drives = (version > kTwoDriveVersion) ? kDriveCount : kTwoDriveCount;
+
+    for (drive = 0; drive < drives; drive++)
+    {
+        reader.ReadUInt64 (loaded.m_lastAssembled[(size_t) drive]);
+    }
 
     for (index = loaded.m_count - loaded.GetSize(); index < loaded.m_count; index++)
     {

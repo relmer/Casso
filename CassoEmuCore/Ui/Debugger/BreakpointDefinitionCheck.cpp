@@ -89,7 +89,7 @@ std::string BreakpointDefinitionCheck::ToUpper (const std::string & text)
 //
 //  What the handlers check after the parse: a BASIC line number, a BASIC
 //  variable's form, a scanline and a cycle inside the frame, and a Disk II
-//  for a disk breakpoint.
+//  logic with the breakpoint's drive for a disk breakpoint.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -98,6 +98,7 @@ std::string BreakpointDefinitionCheck::GetRangeError (const DebugCommand & comma
     Word            line      = 0;
     BasicReference  reference;
     bool            isVbl     = command.text == "VBL";
+    int             drive     = command.disk.has_value() ? DiskBreakSpec::GetDriveNumber (command.disk->drive) : 0;
 
 
 
@@ -124,7 +125,12 @@ std::string BreakpointDefinitionCheck::GetRangeError (const DebugCommand & comma
              : std::format ("Cycle {:X} is past the scanline. Cycles run from 0 to {:X}.", command.a2, VideoTiming::kCyclesPerScanline - 1);
 
     case DebugVerb::SetDiskBreakpoint:
-        return snapshot.diskSlot.has_value() ? std::string() : std::string ("This machine has no Disk II controller.");
+        if (!snapshot.diskSlot.has_value())
+        {
+            return "This machine has no Disk II controller.";
+        }
+
+        return (drive <= snapshot.diskDriveCount) ? std::string() : std::format ("This machine has no drive {}.", drive);
 
     default:
         return std::string();

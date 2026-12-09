@@ -132,7 +132,7 @@ void EmulatorShell::ShowDiskInspector (int drive, bool activate)
         entry->window = std::make_unique<DiskInspectorWindow>();
         entry->window->SetHostDialogs (&m_hostDialogs);
 
-        m_inspectorHost.SetDriveQueries ([this] (int index) { return index == 0 || m_disks->ShouldShowExternalDrive(); },
+        m_inspectorHost.SetDriveQueries ([this] (int index) { return index == 0 || (index == 1 ? m_disks->ShouldShowExternalDrive() : index < m_disks->GetShownDriveCount()); },
                                          [this] () { return HasOtherDiskController(); });
 
         hr = entry->window->Create (hInstance, m_hwnd, &m_chrome->GetTheme(), entry->host.get(), activate);
@@ -213,7 +213,7 @@ int EmulatorShell::FindDiskDrive (const std::wstring & path) const
 
 
 
-    for (int drive = 0; found < 0 && drive < ShellInspectorHost::kDriveCount; drive++)
+    for (int drive = 0; found < 0 && drive < m_inspectorHost.GetDriveCount(); drive++)
     {
         const std::wstring &  mounted = m_disks->GetMountedImagePath (drive);
 
@@ -360,12 +360,12 @@ void EmulatorShell::ReopenDiskInspector()
 {
     const DiskInspectorPrefs &  prefs  = m_settings->GetPrefs().diskInspector;
     int                         drives = (prefs.openDrives >= 0) ? prefs.openDrives
-                                       : prefs.isOpen            ? (1 << std::clamp (prefs.lastDrive, 0, ShellInspectorHost::kDriveCount - 1))
+                                       : prefs.isOpen            ? (1 << std::clamp (prefs.lastDrive, 0, m_inspectorHost.GetDriveCount() - 1))
                                                                  : 0;
 
 
 
-    for (int drive = 0; drive < ShellInspectorHost::kDriveCount; drive++)
+    for (int drive = 0; drive < m_inspectorHost.GetDriveCount(); drive++)
     {
         if ((drives & (1 << drive)) != 0)
         {

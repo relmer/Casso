@@ -18,8 +18,8 @@
 //  Casso's side of the disk inspector. A request from the window is queued
 //  and a command posted to the CPU thread, which wakes it even while the
 //  machine is paused; there Service answers every queued request from the
-//  disk store's slot 6 drives. The window takes the replies on its own
-//  frame.
+//  disk store's slot 6 drives: the Disk II logic's two, or the Apple ///'s
+//  four. The window takes the replies on its own frame.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -28,13 +28,13 @@ class ShellInspectorHost : public IDiskInspectorHost,
 {
 public:
     static constexpr int  kDiskSlot   = 6;
-    static constexpr int  kDriveCount = 2;
+    static constexpr int  kDriveCount = InspectorRequestQueue::kDriveCount;
 
     ShellInspectorHost (CpuManager & cpuManager, MachineHost & machine);
 
     uint64_t  PostInspectorRequest (const InspectorRequest & request)   override;
     void      TakeInspectorReplies (vector<InspectorReply> & outReplies) override;
-    int       GetDriveCount        () const                               override { return kDriveCount; }
+    int       GetDriveCount        () const                               override;
     void      OnInspectorClosed    ()                                     override { if (m_onClosed) { m_onClosed(); } }
 
     //  UI thread: called when the user closes the window.

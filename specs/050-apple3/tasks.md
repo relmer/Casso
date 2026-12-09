@@ -110,13 +110,13 @@ it back with Casso's disk tools.
 
 - [x] T039 [P] [US2] Extend `UnitTest/Apple3Tests/Apple3DiskControllerTests.cpp` for four drives: selection, an unconnected drive, write protect, and that selecting one drive does not affect the others' motors or lamps
 - [x] T040 [US2] Add scenario tests (volumes listed for all four drives; format; copy between drives and read back byte for byte; write-protect error; `.D3` with one external drive) to `ScenarioTests/Apple3SosTests.cpp`. `.D2` and `.D3` are listed and saved to; `.D4` is not defined by the stock SOS.DRIVER files, and format is T040a
-- [ ] T040a [US2] Add scenario tests for formatting a disk with the System Utilities and for `.D4`, with a SOS.DRIVER configured for four drives
+- [ ] T040a [US2] Add scenario tests for formatting a disk with the System Utilities and for `.D4`, with a SOS.DRIVER configured for four drives. Not started: the stock SOS.DRIVER files define no `.D4`, and the only way to get one is to run Apple's System Configuration Program on a SOS.DRIVER and save the result, which is not on the available disks (the System Utilities disk's driver list has `.FMTD1` to `.FMTD4` only). Blocked until the SCP disk image, or a SOS.DRIVER configured for four drives, is available
 
 ### Implementation
 
 - [x] T041 [US2] Add the external drives and the Apple /// drive selection to `CassoEmuCore/Machines/Apple3/Apple3DiskController.cpp`, with the count from `externalDrives`
 - [x] T042 [US2] Change each two-drive assumption listed by T034 (event drive field, `DebugDiskState`, audio sources, mount and eject paths) in `CassoEmuCore/Machines/Apple2/Common/` and `CassoEmuCore/Debugger/`, with the Apple II behavior the same
-- [ ] T042a [US2] Extend the disk inspector (`ShellInspectorHost`, `InspectorStatusPublisher`, `InspectorRequestQueue`), the nibble record's drive flag, `DiskFieldTracker` and the disk breakpoint drive filter to the Apple ///'s four drives. They count the Disk II logic's two drive lines, so Inspect is offered for drives 1 and 2 only
+- [x] T042a [US2] Extend the disk inspector (`ShellInspectorHost`, `InspectorStatusPublisher`, `InspectorRequestQueue`), the nibble record's drive flag, `DiskFieldTracker` and the disk breakpoint drive filter to the Apple ///'s four drives. Inspect is offered for drives 1 to 4. The `DISK.QTRACK` symbols and the RWTS call vectors still cover drives 1 and 2 only, and an external drive's visit counts and access log restart when the select lines connect another external drive
 - [x] T043 [P] [US2] Add Drive 3 and Drive 4 to the disk menus, drop targets, drive widgets and `--disk3`, `--disk4` (errors on an Apple II machine; both in `--help`) in `CassoEmuCore/Shell/` and `CassoEmuCore/Cli/`
 - [x] T044 [P] [US2] Give each of the four drives the Disk II drive sounds through `Disk2AudioSource` in `CassoEmuCore/Shell/Apple3MachineBuilder.cpp`
 - [x] T045 [US2] Make the boot disk picker work for the built-in drive (FR-017), with SOS disks offered from `CassoEmuCore/Machines/Apple2/Common/StockBootDisks.h` and the picker in `CassoEmuCore/Ui/Dialogs/`
@@ -160,7 +160,7 @@ it back with Casso's disk tools.
 - [x] T056 [P] [US6] Write settings model tests (options offered per machine; Apple II-only options absent; values saved and applied on restart) in `UnitTest/UiTests/Apple3SettingsTests.cpp`
 - [ ] T057 [US6] Add the Apple /// options (memory, external drives, slots, serial port, joystick ports) to the machine settings page in `CassoEmuCore/Ui/Settings/`. Memory, external drives, slots 1 to 4 and the serial port are done. Open: the joystick ports A and B, since nothing reads the `joystickA` and `joystickB` port devices and the Controllers page has no Apple /// port choice
 - [ ] T058 [US6] Audit every feature that depends on the machine type (menus, command line, debug channel, MCP adapter, screenshot capture, disk tools, game controllers, drive audio, cassette, printer, update check) and make each work or be disabled with "Not available on the Apple ///" (FR-035); list the audit in `specs/050-apple3/validation/feature-audit.md`
-- [ ] T059 [P] [US6] Add `--machine Apple3` and `--machine Apple3Plus` handling (both in `--help`) and drag-and-drop mounting to the built-in drive in `CassoEmuCore/Cli/` and `CassoEmuCore/Shell/`
+- [x] T059 [P] [US6] Add `--machine Apple3` and `--machine Apple3Plus` handling (both in `--help`) and drag-and-drop mounting to the built-in drive in `CassoEmuCore/Cli/` and `CassoEmuCore/Shell/`
 - [x] T060 [P] [US6] Extend the flat themes' drive and status widgets to four drives (FR-067) in `CassoEmuCore/Ui/Chrome/`
 
 ---
