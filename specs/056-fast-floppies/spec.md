@@ -146,7 +146,7 @@ listen.
 
 1. **Given** a fast load, **When** the drive steps and spins, **Then** the
    sounds are at their true pitch, as slices that fit in real time, the same as
-   a fast tape load plays.
+   during a fast tape load.
 2. **Given** a fast load, **When** the head steps many tracks in a short
    wall-clock time, **Then** the step clicks are thinned so the result is not
    a continuous buzz.
