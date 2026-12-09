@@ -3,6 +3,7 @@
 #include "Debugger/Handlers/BasicHandlers.h"
 
 #include "Debugger/Basic/ApplesoftProgram.h"
+#include "Debugger/Basic/BasicProgramFactory.h"
 #include "Debugger/Basic/BasicStopMonitor.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
@@ -215,19 +216,20 @@ bool BasicHandlers::HasErrorBreak (DebugSession & session)
 
 void BasicHandlers::ShowVariables (DebugSession & session, Reply & reply)
 {
-    BasicVariablesData  data;
-    ApplesoftProgram    program ([&session] (Word address) { Byte value = 0; session.TryPeek (address, value); return value; });
+    BasicVariablesData              data;
+    std::string                     reason;
+    std::unique_ptr<IBasicProgram>  program = BasicProgramFactory::Create (session, reason);
 
 
 
-    if (!BasicStopMonitor::IsApplesoftVisible (session))
+    if (program == nullptr)
     {
-        reply.SetError (CommandStatus::Error, "no Applesoft", "Applesoft is not in memory: the $D000 bank has other code.");
+        reply.SetError (CommandStatus::Error, "no Applesoft", reason);
         return;
     }
 
-    program.GetVariables (data.variables);
-    program.GetArrays    (data.arrays);
+    program->GetVariables (data.variables);
+    program->GetArrays    (data.arrays);
     reply.data = data;
 }
 
@@ -243,17 +245,18 @@ void BasicHandlers::ShowVariables (DebugSession & session, Reply & reply)
 
 void BasicHandlers::ShowStack (DebugSession & session, Reply & reply)
 {
-    BasicStackData    data;
-    ApplesoftProgram  program ([&session] (Word address) { Byte value = 0; session.TryPeek (address, value); return value; });
+    BasicStackData                  data;
+    std::string                     reason;
+    std::unique_ptr<IBasicProgram>  program = BasicProgramFactory::Create (session, reason);
 
 
 
-    if (!BasicStopMonitor::IsApplesoftVisible (session))
+    if (program == nullptr)
     {
-        reply.SetError (CommandStatus::Error, "no Applesoft", "Applesoft is not in memory: the $D000 bank has other code.");
+        reply.SetError (CommandStatus::Error, "no Applesoft", reason);
         return;
     }
 
-    program.GetFrames (data.frames);
+    program->GetFrames (data.frames);
     reply.data = data;
 }

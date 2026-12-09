@@ -419,6 +419,7 @@
     <ClCompile Include="Debugger\DiskCallVector.cpp" />
     <ClCompile Include="Debugger\DiskValueSymbols.cpp" />
     <ClCompile Include="Debugger\Basic\ApplesoftProgram.cpp" />
+    <ClCompile Include="Debugger\Basic\BasicProgramFactory.cpp" />
     <ClCompile Include="Debugger\Basic\BasicStopMonitor.cpp" />
     <ClCompile Include="Debugger\Basic\OverlayCpu.cpp" />
     <ClCompile Include="Debugger\Project\DebugProject.cpp" />
@@ -2331,6 +2332,8 @@
     <ClInclude Include="Debugger\DiskCallVector.h" />
     <ClInclude Include="Debugger\DiskValueSymbols.h" />
     <ClInclude Include="Debugger\Basic\ApplesoftProgram.h" />
+    <ClInclude Include="Debugger\Basic\BasicProgramFactory.h" />
+    <ClInclude Include="Debugger\Basic\IBasicProgram.h" />
     <ClInclude Include="Debugger\Basic\BasicStopMonitor.h" />
     <ClInclude Include="Debugger\Basic\OverlayCpu.h" />
     <ClInclude Include="Debugger\Project\DebugProject.h" />

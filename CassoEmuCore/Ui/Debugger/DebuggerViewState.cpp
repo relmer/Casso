@@ -4,6 +4,9 @@
 #include "Ui/Debugger/CodeAnnotations.h"
 #include "Ui/Debugger/InstructionLookup.h"
 
+#include "Debugger/Basic/ApplesoftProgram.h"
+#include "Debugger/Basic/BasicProgramFactory.h"
+#include "Debugger/Basic/BasicStopMonitor.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/Source/SourcePathList.h"
 #include "Debugger/ReplyJson.h"
@@ -411,34 +414,35 @@ void DebuggerViewState::MarkAbsentBasicLines (DebuggerViewSnapshot & snapshot)
 DebuggerViewSnapshot::BasicState DebuggerViewState::ReadBasic (DebugSession & session, bool isPaused)
 {
     DebuggerViewSnapshot::BasicState  state;
-    ApplesoftProgram                  program ([&session] (Word address) { Byte value = 0; session.TryPeek (address, value); return value; });
-    Byte                              low       = 0;
-    Byte                              high      = 0;
-    bool                              isVisible = false;
+    std::string                       reason;
+    std::unique_ptr<IBasicProgram>    program   = BasicProgramFactory::Create (session, reason);
+    bool                              isVisible = program != nullptr;
+    Cpu6502Registers                  registers = session.GetTarget().GetRegisters();
 
 
 
-    isVisible         = BasicStopMonitor::IsApplesoftVisible (session);
-    state.isApplesoft = isVisible || BasicStopMonitor::IsApplesoftInRom (session.GetTarget());
+    if (!isVisible && BasicStopMonitor::IsApplesoftInRom (session.GetTarget()))
+    {
+        program = std::make_unique<ApplesoftProgram> ([&session] (Word address) { Byte value = 0; session.TryPeek (address, value); return value; });
+    }
+
+    state.isApplesoft = program != nullptr;
 
     if (!state.isApplesoft)
     {
         return state;
     }
 
-    session.TryPeek (ApplesoftProgram::kTxtPtr,              low);
-    session.TryPeek ((Word) (ApplesoftProgram::kTxtPtr + 1), high);
-
-    state.hasProgram  = program.TryGetListing (state.lines);
-    state.line        = program.IsAtPrompt (session.GetTarget().GetRegisters().sp) ? std::nullopt : program.GetCurrentLine();
-    state.textPointer = (Word) ((low | (high << 8)) + (session.GetTarget().GetRegisters().pc == BasicStopMonitor::kStatement ? 0 : 1));
+    state.hasProgram  = program->TryGetListing (state.lines);
+    state.line        = program->IsAtPrompt (registers.sp) ? std::nullopt : program->GetCurrentLine();
+    state.textPointer = program->GetTextPointer (registers.pc == BasicStopMonitor::kStatement);
     state.hasValues   = (isPaused || !state.line.has_value()) && isVisible && state.hasProgram;
 
     if (state.hasValues)
     {
-        program.GetVariables (state.variables);
-        program.GetArrays    (state.arrays);
-        program.GetFrames    (state.frames);
+        program->GetVariables (state.variables);
+        program->GetArrays    (state.arrays);
+        program->GetFrames    (state.frames);
     }
 
     return state;

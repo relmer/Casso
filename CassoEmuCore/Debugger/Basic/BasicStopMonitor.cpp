@@ -230,7 +230,7 @@ void BasicStopMonitor::TakeValues (const IDebugExpressionContext & context)
 
 
 
-        if (entry.enabled && entry.kind == BreakpointKind::BasicVariable && ApplesoftProgram::TryParseReference (entry.basicName, reference))
+        if (entry.enabled && entry.kind == BreakpointKind::BasicVariable && program.ParseReference (entry.basicName, reference))
         {
             m_values[entry.id] = program.GetValueBytes (reference);
         }
@@ -307,7 +307,7 @@ bool BasicStopMonitor::PollBoundary (Word pc, const IDebugExpressionContext & co
 
 
 
-        if (!entry.enabled || entry.kind != BreakpointKind::BasicVariable || !ApplesoftProgram::TryParseReference (entry.basicName, reference))
+        if (!entry.enabled || entry.kind != BreakpointKind::BasicVariable || !program.ParseReference (entry.basicName, reference))
         {
             continue;
         }
@@ -316,7 +316,7 @@ bool BasicStopMonitor::PollBoundary (Word pc, const IDebugExpressionContext & co
 
         if (isProgram && m_wasProgram && found != m_values.end() && found->second != bytes)
         {
-            changes[entry.id] = { FormatBytes (program, reference.type, found->second), FormatBytes (program, reference.type, bytes) };
+            changes[entry.id] = { program.FormatValueBytes (reference.type, found->second), program.FormatValueBytes (reference.type, bytes) };
         }
 
         m_values[entry.id] = bytes;
@@ -500,45 +500,6 @@ bool BasicStopMonitor::IsLineStart (Word line, const IDebugExpressionContext & c
     context.TryPeek ((Word) (text - 4), end);
 
     return high == (Byte) (line >> 8) && low == (Byte) line && end == 0;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BasicStopMonitor::FormatBytes
-//
-//  The bytes GetValueBytes reads, as PRINT prints the value.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::string BasicStopMonitor::FormatBytes (const ApplesoftProgram & program, BasicType type, const std::vector<Byte> & bytes)
-{
-    std::string          text;
-    std::array<Byte, 5>  real = {};
-
-
-
-    if (bytes.empty())
-    {
-        return (type == BasicType::String) ? std::string() : std::string ("0");
-    }
-
-    switch (type)
-    {
-    case BasicType::Integer:
-        return std::to_string ((int16_t) ((bytes[0] << 8) | bytes[1]));
-
-    case BasicType::String:
-        std::ranges::transform (bytes, std::back_inserter (text), [] (Byte ch) { return (char) (ch & (Byte) ~kHighBit); });
-        return text;
-
-    default:
-        std::copy_n (bytes.begin(), std::min (bytes.size(), real.size()), real.begin());
-        return program.FormatRealByRom (real);
-    }
 }
 
 

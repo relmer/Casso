@@ -877,3 +877,58 @@ std::string ApplesoftProgram::GetName (Byte first, Byte second, BasicType type)
 
     return name + ((type == BasicType::Integer) ? "%" : (type == BasicType::String) ? "$" : "");
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplesoftProgram::GetTextPointer
+//
+//  At a statement's start the loop has moved TXTPTR onto its first token,
+//  and elsewhere TXTPTR is on the byte before it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Word ApplesoftProgram::GetTextPointer (bool isAtStatement) const
+{
+    return (Word) (PeekWord (kTxtPtr) + (isAtStatement ? 0 : 1));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplesoftProgram::FormatValueBytes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string ApplesoftProgram::FormatValueBytes (BasicType type, const std::vector<Byte> & bytes) const
+{
+    std::string          text;
+    std::array<Byte, 5>  real = {};
+
+
+
+    if (bytes.empty())
+    {
+        return (type == BasicType::String) ? std::string() : std::string ("0");
+    }
+
+    switch (type)
+    {
+    case BasicType::Integer:
+        return std::to_string ((int16_t) ((bytes[0] << 8) | bytes[1]));
+
+    case BasicType::String:
+        std::ranges::transform (bytes, std::back_inserter (text), [] (Byte ch) { return (char) (ch & (Byte) ~kTypeBit); });
+        return text;
+
+    default:
+        std::copy_n (bytes.begin(), std::min (bytes.size(), real.size()), real.begin());
+        return FormatRealByRom (real);
+    }
+}

@@ -141,7 +141,6 @@ private:
     static Peek         MakePeek        (const IDebugExpressionContext & context);
     static bool         IsApplesoftIn   (const Peek & peek);
     static bool         IsLineStart     (Word line, const IDebugExpressionContext & context);
-    static std::string  FormatBytes     (const ApplesoftProgram & program, BasicType type, const std::vector<Byte> & bytes);
     static std::string  GetErrorMessage (Byte code, const IDebugExpressionContext & context);
 
     BreakpointTable                      & m_table;

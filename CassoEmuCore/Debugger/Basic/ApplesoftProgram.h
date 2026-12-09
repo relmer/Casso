@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "Debugger/Basic/IBasicProgram.h"
+
 
 
 
@@ -90,7 +92,7 @@ struct BasicFrame
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class ApplesoftProgram
+class ApplesoftProgram : public IBasicProgram
 {
 public:
     using Peek = std::function<Byte (Word)>;
@@ -128,17 +130,17 @@ public:
 
     //  False when the link chain from TXTTAB does not end in a zero link
     //  inside memory: no program, or one being edited.
-    bool                 TryGetListing (std::vector<BasicLine> & lines) const;
-    std::optional<Word>  GetCurrentLine() const;
+    bool                 TryGetListing (std::vector<BasicLine> & lines) const override;
+    std::optional<Word>  GetCurrentLine() const override;
 
     //  Whether the interpreter is waiting at its ] prompt for a line, with
     //  the stack pointer given: RESTART's call of GETLN, whose return address
     //  is then on the stack. CURLIN has the last line run until a line is
     //  typed, for CONT.
-    bool  IsAtPrompt   (Byte stackPointer) const;
-    void  GetVariables (std::vector<BasicVariable> & variables) const;
-    void  GetArrays    (std::vector<BasicArray> & arrays) const;
-    void  GetFrames    (std::vector<BasicFrame> & frames) const;
+    bool  IsAtPrompt   (Byte stackPointer) const override;
+    void  GetVariables (std::vector<BasicVariable> & variables) const override;
+    void  GetArrays    (std::vector<BasicArray> & arrays) const override;
+    void  GetFrames    (std::vector<BasicFrame> & frames) const override;
 
     //  A variable or array element written as a program writes it; false for
     //  text that is not one.
@@ -147,10 +149,10 @@ public:
     //  The value's bytes, a string's being its characters, with the value
     //  Applesoft reads for a variable that does not exist yet, 0 or "", as
     //  none: so two reads compare equal exactly when the value is the same.
-    std::vector<Byte>    GetValueBytes (const BasicReference & reference) const;
+    std::vector<Byte>    GetValueBytes (const BasicReference & reference) const override;
 
     //  The value as PRINT prints it, 0 or empty for one that does not exist.
-    std::string          GetValueText  (const BasicReference & reference) const;
+    std::string          GetValueText  (const BasicReference & reference) const override;
 
     //  Whether the variable or array element exists.
     bool                 HasValue      (const BasicReference & reference) const { return FindValue (reference).has_value(); }
@@ -164,6 +166,12 @@ public:
 
     //  The rows LIST prints for the lines.
     static std::vector<std::string>  GetListRows (const std::vector<BasicLine> & lines);
+
+    // IBasicProgram
+    const char   * GetDialectName   () const override { return "Applesoft"; }
+    Word           GetTextPointer   (bool isAtStatement) const override;
+    bool           ParseReference   (const std::string & text, BasicReference & reference) const override { return TryParseReference (text, reference); }
+    std::string    FormatValueBytes (BasicType type, const std::vector<Byte> & bytes) const override;
 
 private:
     static constexpr int   kVariableBytes = 7;
