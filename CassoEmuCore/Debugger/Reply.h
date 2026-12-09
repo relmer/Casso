@@ -660,6 +660,8 @@ struct TraceRecord
     bool         accessIsWrite = false;
     Byte         accessData    = 0;
     Word         accessAddress = 0;
+    DebugAddress pcSpace;                 // the space and bank of the PC and of the access,
+    DebugAddress accessSpace;             // the current view on a machine without banks
     std::string  instruction;
     std::string  symbol;
     std::string  accessSymbol;

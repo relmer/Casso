@@ -466,8 +466,41 @@ TraceRecord TraceController::MakeRecord (const CpuTrace::Entry & entry)
     record.accessIsWrite = entry.accessIsWrite;
     record.accessData    = entry.accessData;
     record.accessAddress = entry.accessAddress;
+    record.pcSpace       = MakeSpace (entry.pcSpace, entry.pcBank, entry.pc, entry.pcResolved);
+    record.accessSpace   = MakeSpace (entry.accessSpace, entry.accessBank, entry.accessAddress, entry.accessResolved);
 
     return record;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceController::MakeSpace
+//
+//  A trace entry's address in its space and bank. An entry from
+//  a machine without banks has space 0, the current view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugAddress TraceController::MakeSpace (Byte space, Byte bank, Word address, Word resolved)
+{
+    switch ((DebugAddressSpace) space)
+    {
+    case DebugAddressSpace::System:
+        return DebugAddress::MakeSystem (resolved);
+
+    case DebugAddressSpace::Bank:
+        return DebugAddress::MakeBank (bank, resolved);
+
+    case DebugAddressSpace::Rom:
+        return DebugAddress::MakeRom (resolved);
+
+    default:
+        return DebugAddress (address);
+    }
 }
 
 

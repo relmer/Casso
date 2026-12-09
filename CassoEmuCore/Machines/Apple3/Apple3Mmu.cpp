@@ -334,6 +334,30 @@ DebugAddress Apple3Mmu::ResolveAddress (Word address) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ResolveTraceAddress
+//
+//  ResolveAddress, in the plain values the CPU's trace stores.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Word Apple3Mmu::ResolveTraceAddress (Word address, Byte & space, Byte & bank) const
+{
+    DebugAddress  resolved = ResolveAddress (address);
+
+
+
+    space = (Byte) resolved.GetSpace();
+    bank  = resolved.GetBank();
+
+    return resolved.GetAddress();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  IsBankPresent
 //
 //  Banks 0 to 2 on 128K and 0 to 6 on 256K: the physical banks but the last,

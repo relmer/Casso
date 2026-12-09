@@ -21,6 +21,7 @@ void DebugProgramFiles::SetDebugFile (DebugFile file, const std::wstring & path,
     m_debugFile     = std::move (file);
     m_debugFilePath = path;
     m_debugFileKey  = key;
+    m_debugFileBank = DebugAddress();
     m_debugFileTable.reset();
     m_debugFileData.Clear();
     m_lineTable.Build (m_debugFile);
@@ -95,6 +96,30 @@ void DebugProgramFiles::RemoveDebugFileData (Word first, Word last)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebugProgramFiles::IsInDebugFileBank
+//
+//  A debug file loaded with no bank matches everywhere. One bound to a bank
+//  matches an address in the banked region only while the current view maps
+//  that bank there, so a program in bank 2 has no source lines in bank 1.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugProgramFiles::IsInDebugFileBank (Word address) const
+{
+    if (m_debugFileBank.IsCurrentView() || !DebugAddress (address).IsInBankedRegion())
+    {
+        return true;
+    }
+
+    return m_debugFileBank.IsSameSpace (m_target.ResolveCurrentView (address));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebugProgramFiles::TryGetSourceLine
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -106,7 +131,7 @@ bool DebugProgramFiles::TryGetSourceLine (Word address, std::string & file, int 
 
 
 
-    if (positions.empty() || IsDebugFileStale())
+    if (positions.empty() || IsDebugFileStale() || !IsInDebugFileBank (address))
     {
         return false;
     }
@@ -372,6 +397,7 @@ void DebugProgramFiles::ClearDebugFile()
     m_debugFile = DebugFile();
     m_debugFilePath.clear();
     m_debugFileKey.clear();
+    m_debugFileBank = DebugAddress();
     m_debugFileTable.reset();
     m_debugFileData.Clear();
     m_lineTable.Clear();
@@ -468,10 +494,10 @@ void DebugProgramFiles::ExecuteSource (const DebugCommand & command, Word pc, Re
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DebugProgramFiles::NoteSymbolLoad (SymbolTableId table, const std::wstring & path, int offset)
+void DebugProgramFiles::NoteSymbolLoad (SymbolTableId table, const std::wstring & path, int offset, const DebugAddress & bank)
 {
     std::erase_if (m_symbolLoads, [&] (const SymbolLoad & load) { return load.table == table; });
-    m_symbolLoads.push_back ({ table, path, offset });
+    m_symbolLoads.push_back ({ table, path, offset, bank });
 }
 
 

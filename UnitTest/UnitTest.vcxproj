@@ -198,6 +198,7 @@
     <ClCompile Include="AddressingModeTests.cpp" />
     <ClCompile Include="OpcodeTableTests.cpp" />
     <ClCompile Include="DebuggerTests\Apple3DisassemblyTests.cpp" />
+    <ClCompile Include="DebuggerTests\Apple3DebuggerStateTests.cpp" />
     <ClCompile Include="DebuggerTests\Apple3StackTests.cpp" />
     <ClCompile Include="DebuggerTests\CapturedDebugTargetTests.cpp" />
     <ClCompile Include="DebuggerTests\DebugViewBuilderTests.cpp" />
@@ -246,6 +247,7 @@
     <ClCompile Include="DebuggerTests\BankListCommandTests.cpp" />
     <ClCompile Include="DebuggerTests\MachineRegisterCommandTests.cpp" />
     <ClCompile Include="DebuggerTests\BankBreakpointTests.cpp" />
+    <ClCompile Include="DebuggerTests\BankSourceBindingTests.cpp" />
     <ClCompile Include="DebuggerTests\BreakpointTableTests.cpp" />
     <ClCompile Include="DebuggerTests\WatchpointTableTests.cpp" />
     <ClCompile Include="DebuggerTests\WatchTableTests.cpp" />

@@ -140,6 +140,8 @@ void Cpu::TracePush (Byte opcode)
     e.y      = Y;
     e.sp     = SP;
     e.p      = status.status;
+
+    m_trace.StampBank (e);
 }
 
 

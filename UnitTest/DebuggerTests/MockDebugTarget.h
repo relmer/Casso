@@ -48,6 +48,7 @@ public:
 
     std::vector<DebugMachineRegister>  machineRegisters;   // E, B and Z where a test lists them
     Byte                               spaceByte = 0x5A;   // what every byte of a listed space reads
+    std::optional<Byte>                mappedBank;         // the bank the switched region resolves to, where a test sets one
 
     IRunObserver           * observer         = nullptr;
     DebugHook              * stopConditions   = nullptr;
@@ -130,6 +131,15 @@ public:
     bool IsAux (Word address) const { return isAuxSelected && address < kIoFirst; }
 
     void GetMemorySpaces (std::vector<DebugMemorySpace> & out) const override { out = spaces; }
+
+    DebugAddress ResolveCurrentView (Word address) const override
+    {
+        bool  isBanked = mappedBank.has_value() && DebugAddress (address).IsInBankedRegion();
+
+
+
+        return isBanked ? DebugAddress::MakeBank (*mappedBank, address) : DebugAddress (address);
+    }
 
     void GetMachineRegisters (std::vector<DebugMachineRegister> & out) const override { out = machineRegisters; }
 

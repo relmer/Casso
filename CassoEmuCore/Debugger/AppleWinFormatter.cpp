@@ -961,7 +961,7 @@ std::string AppleWinFormatter::FormatTraceLine (const TraceRecord & record)
 
     if (record.hasAccess)
     {
-        line += std::format ("  {} {:04X}={:02X}", record.accessIsWrite ? 'W' : 'R', record.accessAddress, record.accessData);
+        line += std::format ("  {} {}={:02X}", record.accessIsWrite ? 'W' : 'R', FormatTraceAccess (record), record.accessData);
 
         if (!record.accessSymbol.empty())
         {
@@ -975,6 +975,29 @@ std::string AppleWinFormatter::FormatTraceLine (const TraceRecord & record)
     }
 
     return line;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleWinFormatter::FormatTraceAccess
+//
+//  An access in a numbered bank prints as BANK2:3000, so the same address in
+//  two banks reads as two places. Any other access prints as four hex digits.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string AppleWinFormatter::FormatTraceAccess (const TraceRecord & record)
+{
+    if (record.accessSpace.GetSpace() == DebugAddressSpace::Bank)
+    {
+        return record.accessSpace.Format (DebugAddress::kColon);
+    }
+
+    return std::format ("{:04X}", record.accessAddress);
 }
 
 

@@ -183,6 +183,11 @@ void CpuTrace::RecordAccess (Word address, Byte data, bool isWrite, Word pc)
     e->accessIsWrite = isWrite;
     e->accessData    = data;
     e->accessAddress = address;
+
+    if (m_bankSource != nullptr)
+    {
+        e->accessResolved = m_bankSource->ResolveTraceAddress (address, e->accessSpace, e->accessBank);
+    }
 }
 
 

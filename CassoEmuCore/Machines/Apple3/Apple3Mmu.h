@@ -6,6 +6,7 @@
 #include "Core/MemoryDevice.h"
 #include "Core/RamPages.h"
 #include "Debugger/IDiagnosticsProvider.h"
+#include "ITraceBankSource.h"
 #include "IExtendedAddressing.h"
 
 class DebugAddress;
@@ -37,7 +38,8 @@ class Prng;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Apple3Mmu : public MemoryDevice, public IExtendedAddressing, public IMachineState, public IDiagnosticsProvider
+class Apple3Mmu : public MemoryDevice, public IExtendedAddressing, public IMachineState, public IDiagnosticsProvider,
+                  public ITraceBankSource
 {
 public:
     static constexpr Byte    kEnvRomSelect     = 0x01;
@@ -102,6 +104,9 @@ public:
     // IExtendedAddressing
     bool     TryBeginExtendedAccess (Byte pointerHigh, Word effectiveAddress, DebugAddress & resolved) override;
     void     EndExtendedAccess      () override;
+
+    // ITraceBankSource
+    Word     ResolveTraceAddress (Word address, Byte & space, Byte & bank) const override;
 
     //  Where an extended access would go, with no change to the map.
     bool     TryResolveExtendedAccess (Byte pointerHigh, Word effectiveAddress, DebugAddress & resolved) const;

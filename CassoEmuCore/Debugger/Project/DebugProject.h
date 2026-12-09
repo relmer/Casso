@@ -43,6 +43,7 @@ struct DebugProject
         SymbolTableId  table  = SymbolTableId::User;
         std::wstring   path;
         int            offset = 0;
+        DebugAddress   bank;              // the bank a debug file loaded in; the current view for none
 
         bool operator== (const SymbolFile &) const = default;
     };

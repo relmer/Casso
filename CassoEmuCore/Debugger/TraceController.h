@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/IWatchSink.h"
+#include "Debugger/DebugAddress.h"
 #include "Debugger/ITraceHistory.h"
 
 class MachineHost;
@@ -89,7 +90,8 @@ private:
     //  before.
     void    AddEntries     (uint64_t from, uint64_t to, std::vector<TraceRecord> & entries) const;
 
-    static TraceRecord  MakeRecord (const CpuTrace::Entry & entry);
+    static TraceRecord   MakeRecord (const CpuTrace::Entry & entry);
+    static DebugAddress  MakeSpace  (Byte space, Byte bank, Word address, Word resolved);
 
     MachineHost    & m_host;
     ITraceHistory  * m_history      = nullptr;

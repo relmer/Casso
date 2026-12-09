@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Debugger/DataBlockTable.h"
+#include "Debugger/DebugAddress.h"
 #include "Debugger/DebugFile.h"
 #include "Debugger/DebugSessionView.h"
 #include "Debugger/LineTable.h"
@@ -38,6 +39,7 @@ public:
         SymbolTableId  table  = SymbolTableId::User;
         std::wstring   path;
         int            offset = 0;
+        DebugAddress   bank;              // the bank a debug file is bound to; the current view for none
     };
 
     //  Each symbol the user added, with `SYM<table> name = addr` or Add
@@ -62,6 +64,12 @@ public:
 
     void                          SetDebugFileTable (SymbolTableId table) { m_debugFileTable = table; m_filesRevision++; }
     std::optional<SymbolTableId>  GetDebugFileTable () const { return m_debugFileTable; }
+
+    //  The bank the program of the debug file loaded in. Its lines in the
+    //  banked region match only while that bank is mapped there.
+    void                  SetDebugFileBank  (const DebugAddress & bank) { m_debugFileBank = bank; m_filesRevision++; }
+    const DebugAddress  & GetDebugFileBank  () const { return m_debugFileBank; }
+    bool                  IsInDebugFileBank (Word address) const;
 
     void                  SetDebugFileData     (std::vector<DataBlockEntry> blocks);
     bool                  TryFindDebugFileData (Word address, DataBlockEntry & block) const;
@@ -92,7 +100,7 @@ public:
     //  SRC and its forms, with the PC the source line is looked up at.
     void                  ExecuteSource     (const DebugCommand & command, Word pc, Reply & reply);
 
-    void                              NoteSymbolLoad     (SymbolTableId table, const std::wstring & path, int offset);
+    void                              NoteSymbolLoad     (SymbolTableId table, const std::wstring & path, int offset, const DebugAddress & bank = {});
     void                              ForgetSymbolLoads  (SymbolTableId table);
     const std::vector<SymbolLoad>   & GetSymbolLoads     () const { return m_symbolLoads; }
     void                              NoteAddedSymbol    (SymbolTableId table, const std::string & name, Word address);
@@ -118,6 +126,7 @@ private:
     std::wstring                          m_debugFilePath;
     std::string                           m_debugFileKey;
     std::optional<SymbolTableId>          m_debugFileTable;
+    DebugAddress                          m_debugFileBank;
     DataBlockTable                        m_debugFileData;
     LineTable                             m_lineTable;
     uint64_t                              m_filesRevision = 0;

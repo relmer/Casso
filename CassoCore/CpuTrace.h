@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "ITraceBankSource.h"
+
 class CpuFetchObservers;
 class Microcode;
 
@@ -48,6 +50,12 @@ public:
         bool      accessIsWrite;
         Byte      accessData;
         Word      accessAddress;
+        Byte      pcSpace;        // the debugger's space and bank of the PC
+        Byte      pcBank;         // and of the access; 0 without banks
+        Byte      accessSpace;
+        Byte      accessBank;
+        Word      pcResolved;     // the addresses in those spaces, which
+        Word      accessResolved; // differ in a moved zero page or stack
     };
 
     // Interrupt-dispatch tags. The dispatch path marks the pending kind
@@ -84,6 +92,20 @@ public:
     // Where an entry's cycle count is read: the counter, plus the base that
     // puts it on history's clock. Null for none.
     void      SetCycleSources (const uint64_t * cycles, const uint64_t * cycleBase) { m_cycles = cycles; m_cycleBase = cycleBase; }
+
+    // The source of the banks of the PC and the access; null, the default,
+    // on a machine without banks.
+    void      SetBankSource (const ITraceBankSource * source) { m_bankSource = source; }
+
+    // Sets an entry's PC bank. Inline, and one predicted branch on a machine
+    // without banks.
+    void      StampBank (Entry & e) const
+    {
+        if (m_bankSource != nullptr)
+        {
+            e.pcResolved = m_bankSource->ResolveTraceAddress (e.pc, e.pcSpace, e.pcBank);
+        }
+    }
 
     // Marked from the interrupt-dispatch path just before the vector is
     // taken. A no-op while tracing is off, the common case.
@@ -150,4 +172,5 @@ private:
     Byte                     m_pendingIntr    = kIntrNone;
     const uint64_t         * m_cycles         = nullptr;
     const uint64_t         * m_cycleBase      = nullptr;    // added to m_cycles, so a trace counts on history's clock
+    const ITraceBankSource * m_bankSource     = nullptr;
 };
