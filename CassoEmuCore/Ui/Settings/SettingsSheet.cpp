@@ -998,12 +998,10 @@ void SettingsSheet::ActivateControllersPage()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OnOk / OnCancel
+//  OnOk
 //
-//  Commit hooks from DxuiPropertySheet's button row. OnOk runs the apply
-//  controller's full commit pipeline then closes (return S_OK); OnCancel
-//  rolls back live-preview CRT edits + an "Apply now" theme, then the base
-//  closes with IDCANCEL.
+//  Commit hook from DxuiPropertySheet's button row. OnOk runs the apply
+//  controller's full commit pipeline then closes (return S_OK).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1025,6 +1023,18 @@ Error:
     return hr;
 }
 
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnCancel
+//
+//  Rolls back live-preview CRT edits and an "Apply now" theme, then the base
+//  closes with IDCANCEL.
+//
+////////////////////////////////////////////////////////////////////////////////
 
 void SettingsSheet::OnCancel()
 {
