@@ -12,19 +12,19 @@ modes (Authentic, Double, Maximum), and the user picks one for the whole
 machine. Booting a DOS 3.3 disk or loading a large program at Authentic speed
 takes as long as it did on a real Apple II.
 
-Two precedents shape this feature:
+This feature follows two precedents:
 
 - **Fast tape loading** (spec 037) runs the whole machine at Maximum while a
   tape is moving and the guest has touched the cassette port within the last
   tenth of a second, then returns to the user's speed. The user's choice is
   never overwritten. Its toggle is on the Disk page of Settings. Audio during
-  a fast load plays slices of the tape at true pitch.
+  a fast load consists of slices of the tape at true pitch.
 - **Hard drive real timing** (ProFile, HD 20SC, Sider) is a per-port switch,
   off by default. With it off, a hard drive skips its spin-up and seek delays.
 
 A floppy differs from a hard drive in one important way: the guest reads the
 disk bit by bit, in step with CPU cycles. A Disk II has no delay that can be
-skipped without changing what the guest sees. So fast floppies run the whole
+skipped without changing the bits the guest reads. So fast floppies run the whole
 machine faster while a drive is busy, the way fast tape does, rather than
 removing delays inside the drive.
 
@@ -48,15 +48,15 @@ runs at Authentic speed.
 **Acceptance Scenarios**:
 
 1. **Given** a new install at Authentic speed, **When** the user boots a
-   floppy, **Then** the boot reaches the prompt in at most a quarter of the
+   floppy, **Then** the prompt appears in at most a quarter of the
    time it takes with the switch off.
 2. **Given** a fast load in progress, **When** the drive stops, **Then** the
    machine returns to the user's chosen speed within a short, fixed window of
    emulated time.
 3. **Given** the user picked Double or Maximum, **When** a drive is in use,
-   **Then** the machine runs no slower than the user's choice.
+   **Then** the machine doesn't run slower than the user's choice.
 4. **Given** a fast load, **When** the user looks at the speed control,
-   **Then** it shows the user's choice, not Maximum.
+   **Then** it indicates the user's choice, not Maximum.
 
 ---
 
@@ -82,16 +82,16 @@ time matches Authentic speed.
 
 ### User Story 3 - Programs that keep the drive running (Priority: P2)
 
-Some programs keep the motor on while they play music, animate a title
+Some programs leave the motor on during music, animate a title
 screen, or wait at a menu, and a few read the disk continuously while they
-play. Speeding the whole machine during those stretches would play the music
+play. Speeding the whole machine during those stretches would speed up the music
 too fast or race the animation.
 
 **Why this priority**: Without it, the default setting breaks the first
 impression of a class of games.
 
-**Independent Test**: Run a program that keeps the motor on during its title
-music and confirm the music plays at its proper tempo.
+**Independent Test**: Run a program that leaves the motor on during its title
+music and confirm the music is at its proper tempo.
 
 **Acceptance Scenarios**:
 
@@ -145,7 +145,7 @@ listen.
 **Acceptance Scenarios**:
 
 1. **Given** a fast load, **When** the drive steps and spins, **Then** the
-   sounds play at their true pitch, as slices that fit in real time, the way
+   sounds are at their true pitch, as slices that fit in real time, the same as
    a fast tape load plays.
 2. **Given** a fast load, **When** the head steps many tracks in a short
    wall-clock time, **Then** the step clicks are thinned so the result is not
@@ -157,7 +157,7 @@ listen.
   whole, so the drive and CPU stay in step in emulated cycles, and a WOZ
   image's bit timing is preserved. Protection that measures elapsed wall-clock
   time (none known on the Apple II) or that reads the keyboard or VBL as a
-  clock during a load may behave differently; the per-disk opt-out covers it.
+  clock during a load may fail; the per-disk opt-out covers it.
 - **Writes**: formatting or copying a disk is sped up the same as reading.
   The image is saved by the existing motor-off flush.
 - **Two drives at once** (a copy program): either drive in use counts.
@@ -165,8 +165,8 @@ listen.
   UniDisk 3.5 count as floppies. SmartPort hard drives do not; they follow
   the hard-drive real-timing switch.
 - **Fast tape and fast floppy together**: either one in use selects Maximum.
-- **Debugger**: stepping or a breakpoint during a fast load behaves as at any
-  other speed. The debugger shows the effective speed.
+- **Debugger**: stepping or a breakpoint during a fast load works the same as at any
+  other speed. The debugger displays the effective speed.
 - **Paused machine**: no speed change while paused.
 - **Mockingboard or other timed cards** during a load run fast with the CPU,
   which matches fast tape.
@@ -182,7 +182,7 @@ listen.
   data latch within a short window of emulated time (on the order of a tenth
   of a second). A motor that is on with no accesses MUST NOT count.
 - **FR-003**: The user's chosen speed MUST NOT be overwritten, and the speed
-  control MUST show it during a fast load.
+  control MUST display it during a fast load.
 - **FR-004**: Fast floppies MUST be on by default.
 - **FR-005**: A global switch MUST turn fast floppies off. It lives on the
   Disk page of Settings, beside the fast tape loading toggle, and is saved in
@@ -194,7 +194,7 @@ listen.
   see Story 4.]
 - **FR-008**: The drive and CPU MUST stay in step in emulated cycles, so the
   bits a guest reads are the same at either setting.
-- **FR-009**: Drive sounds during a fast load MUST play at true pitch, as
+- **FR-009**: Drive sounds during a fast load MUST be at true pitch, as
   slices that fit in real time.
 - **FR-010**: The feature MUST apply to the Disk II and to 3.5-inch floppy
   drives, and MUST NOT apply to hard drives.
@@ -206,19 +206,19 @@ listen.
 - **Fast floppy preference**: global, on by default.
 - **Machine opt-out**: a per-machine-configuration flag.
 - **Disk opt-out**: a per-image mark.
-- **Drive activity window**: the recent-access test that decides "in use".
+- **Drive activity window**: the recent-access test for "in use".
 
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
-- **SC-001**: At Authentic speed, a stock DOS 3.3 boot reaches the prompt in
+- **SC-001**: At Authentic speed, a stock DOS 3.3 boot gets to the prompt in
   at most a quarter of the wall-clock time it takes with the switch off.
 - **SC-002**: Within a tenth of a second of emulated time after the last
   access, the machine runs at the user's chosen speed.
 - **SC-003**: A WOZ test disk with bit-timing protection boots the same with
   the switch on and off.
-- **SC-004**: A program that keeps the motor on during title music plays it at
+- **SC-004**: A program that leaves the motor on during title music runs it at
   its proper tempo with the switch on.
 - **SC-005**: Every byte written to an image during a fast copy matches the
   same copy made with the switch off.
@@ -229,5 +229,5 @@ listen.
   loading uses, not a change inside the drive emulation.
 - Hard-drive timing is handled by spec 054 and is out of scope here.
 - No UI indicator is added during a fast load beyond the drive's activity
-  light. [NEEDS CLARIFICATION: should the status bar show that a fast load is
+  light. [NEEDS CLARIFICATION: should the status bar indicate that a fast load is
   running?]
