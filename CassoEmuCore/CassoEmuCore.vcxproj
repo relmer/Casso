@@ -161,6 +161,7 @@
     <ClCompile Include="Audio\TapeAudioSource.cpp" />
     <ClCompile Include="Devices\Tape\TapeTurboGovernor.cpp" />
     <ClCompile Include="Shell\FloppyTurboGovernor.cpp" />
+    <ClCompile Include="Config\RealSpeedDiskList.cpp" />
     <ClCompile Include="Shell\EmulatorShellStorage.cpp" />
     <ClCompile Include="Shell\Components\ShellDrivePickers.cpp" />
     <ClCompile Include="Shell\Components\ShellTapeDeck.cpp" />
@@ -1621,6 +1622,7 @@
     <ClInclude Include="Audio\TapeAudioSource.h" />
     <ClInclude Include="Devices\Tape\TapeTurboGovernor.h" />
     <ClInclude Include="Shell\FloppyTurboGovernor.h" />
+    <ClInclude Include="Config\RealSpeedDiskList.h" />
     <ClInclude Include="Ui\TapeDeckState.h" />
     <ClInclude Include="Ui\Chrome\TapeDeckWidget.h" />
     <ClInclude Include="Shell\TapeManager.h" />

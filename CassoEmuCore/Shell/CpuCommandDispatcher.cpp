@@ -104,6 +104,11 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             IGNORE_RETURN_VALUE (hr, S_OK);
             break;
 
+        case IDM_DISK_REALSPEED1:
+        case IDM_DISK_REALSPEED2:
+            targets.disks.ApplyRealSpeed ((cmd.id == IDM_DISK_REALSPEED1) ? 0 : 1);
+            break;
+
         case IDM_DISK_RESOLVE_CHANGE:
             DispatchResolveChange (cmd.payload, targets.disks);
             break;

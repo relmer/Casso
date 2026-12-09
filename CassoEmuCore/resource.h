@@ -190,6 +190,10 @@
 #define IDM_DISK_INSPECT3           40604
 #define IDM_DISK_THUMBNAIL3         40605
 
+// Apply a drive's real speed mark on the CPU thread. Not a menu row.
+#define IDM_DISK_REALSPEED1         40606
+#define IDM_DISK_REALSPEED2         40607
+
 #define IDM_HELP_KEYMAP             40040
 #define IDM_HELP_CHECK_UPDATES      40041
 #define IDM_HELP_ABOUT              40042

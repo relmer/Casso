@@ -9,6 +9,7 @@
 #include "Shell/CpuCommandTargets.h"
 #include "Shell/DiskMenuRule.h"
 #include "Shell/FloppyTurboGovernor.h"
+#include "Config/RealSpeedDiskList.h"
 #include "Ui/Chrome/DriveWidget.h"
 #include "Ui/DriveWidgetController.h"
 #include "Ui/DriveWidgetState.h"
@@ -90,6 +91,7 @@ public:
     HRESULT  MountDisk               (int drive, const std::string & path) override;
     void     EjectDisk               (int drive) override;
     HRESULT  ToggleImageWriteProtect (int drive) override;
+    void     ApplyRealSpeed          (int drive) override;
     void     ResolvePendingChange    (int slot, int drive, int action, const std::string & savePath) override;
     void     InsertFloppy35          (int slot, int drive, const std::string & path) override;
     void     EjectFloppy35           (int slot, int drive) override;
@@ -263,6 +265,13 @@ public:
     bool                   IsFastFloppyLoading  () const       { return m_fastFloppyLoading.load (std::memory_order_relaxed); }
     FloppyTurboGovernor  & GetFloppyTurbo       ()             { return m_floppyTurbo; }
 
+    //  The disks set to load at real speed. Seeded once the prefs load;
+    //  toggled from the drive menu on the UI thread, which saves the prefs
+    //  and posts ApplyRealSpeed for the drive.
+    void  SeedRealSpeedDisks (const std::vector<RealSpeedDiskEntry> & entries) { m_realSpeedDisks.SetEntries (entries); }
+    void  ToggleRealSpeed    (int drive);
+    bool  IsRealSpeed        (int drive) const;
+
     // Offers a mouse event to the message bar, if one is up.
     //
     // THE SHELL HIT-TESTS ITS CHROME BY NAME rather than walking the panel
@@ -299,12 +308,18 @@ private:
     //  Closes the change band and gives its height back to the picture.
     void  HideChangeBanner ();
 
+    //  The path and SHA-256 of the disk in a Disk II drive. False when the
+    //  drive is empty.
+    bool  TryGetDriveDiskKey (int drive, std::string & outPath, std::string & outSha256);
+
     EmulatorShell                    & m_shell;
 
     std::array<DriveWidget, 2>         m_driveChrome;
 
     std::atomic<bool>                  m_fastFloppyLoading { true };
     FloppyTurboGovernor                m_floppyTurbo;
+    RealSpeedDiskList                  m_realSpeedDisks;
+    std::array<std::atomic<bool>, 2>   m_isDriveRealSpeed  {};
 
     // Live per-drive user write-protect preference; see GetUserWriteProtect.
     std::array<bool, 2>                m_userWriteProtect { { false, false } };

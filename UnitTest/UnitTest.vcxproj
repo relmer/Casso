@@ -169,6 +169,7 @@
     <ClCompile Include="EmuTests\TapeTurboGovernorTests.cpp" />
     <ClCompile Include="EmuTests\FloppyTurboGovernorTests.cpp" />
     <ClCompile Include="EmuTests\FloppyDataActivityTests.cpp" />
+    <ClCompile Include="EmuTests\RealSpeedDiskListTests.cpp" />
     <ClCompile Include="UiTests\TapeDeckWidgetTests.cpp" />
     <ClCompile Include="UiTests\InkWriterTests.cpp" />
     <ClCompile Include="UiTests\TapeManagerTests.cpp" />

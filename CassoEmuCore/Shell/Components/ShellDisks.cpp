@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "Shell/Components/ShellDisks.h"
+#include "CassoExplorer/Model/DiskIdentity.h"
+#include "Config/UserConfigStore.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Machines/Apple2/Common/Denibblizer.h"
 #include "Shell/Components/ShellDrivePickers.h"
@@ -376,6 +378,12 @@ void ShellDisks::OnMountCompleted (int drive, const std::string & path, HRESULT 
     fallback.diagnosis = diagnosis;
     fallback.result    = mountResult;
     fallback.drive     = drive;
+
+    // On the thread that mounted, before the guest can read the disk.
+    if (SUCCEEDED (mountResult))
+    {
+        ApplyRealSpeed (drive);
+    }
 
     if (m_shell.m_hwnd != nullptr)
     {
@@ -1778,6 +1786,142 @@ HRESULT ShellDisks::ToggleImageWriteProtect (int drive)
     // On the CPU thread like mount and eject, so the flush never races the
     // drive engine; failures are already reported inside.
     return m_diskManager->ToggleImageWriteProtect (drive);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryGetDriveDiskKey
+//
+//  The image's bytes as they were read from its file, so the hash is the
+//  file's and doesn't change as the guest writes until the next mount.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDisks::TryGetDriveDiskKey (
+    int            drive,
+    std::string  & outPath,
+    std::string  & outSha256)
+{
+    HRESULT      hr    = S_OK;
+    DiskImage  * image = m_shell.m_machine.GetDiskStore().GetImage (6, drive);
+
+
+
+    CBR (image != nullptr);
+
+    outPath = m_shell.m_machine.GetDiskStore().GetSourcePath (6, drive);
+    hr      = DiskIdentity::ComputeFile (image->GetSourceBytes(), outSha256);
+    CHR (hr);
+
+Error:
+    return SUCCEEDED (hr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplyRealSpeed
+//
+//  Sets the drive to load at real speed when its disk is in the list. Runs
+//  on the CPU thread after a mount and after the menu toggle, and on the UI
+//  thread for the command-line disks before the CPU thread starts.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::ApplyRealSpeed (int drive)
+{
+    Disk2Controller  * controller = m_diskManager ? m_diskManager->FindSlot6Controller() : nullptr;
+    std::string        path;
+    std::string        sha256;
+    bool               isMarked   = false;
+
+
+
+    if (drive < 0 || drive >= (int) m_isDriveRealSpeed.size())
+    {
+        return;
+    }
+
+    if (TryGetDriveDiskKey (drive, path, sha256))
+    {
+        isMarked = m_realSpeedDisks.Match (path, sha256);
+    }
+
+    m_isDriveRealSpeed[(size_t) drive].store (isMarked);
+
+    if (controller != nullptr)
+    {
+        controller->SetRealSpeed (drive, isMarked);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ToggleRealSpeed
+//
+//  UI thread. Changes the list and saves the prefs here, then posts the
+//  change to the CPU thread for the controller.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::ToggleRealSpeed (int drive)
+{
+    HRESULT      hr       = S_OK;
+    std::string  path;
+    std::string  sha256;
+    bool         isMarked = false;
+    bool         inRange  = drive >= 0 && drive < (int) m_isDriveRealSpeed.size();
+    bool         hasKey   = false;
+
+
+
+    CBR (inRange);
+
+    hasKey = TryGetDriveDiskKey (drive, path, sha256);
+    CBR (hasKey);
+
+    isMarked = !m_realSpeedDisks.IsMarked (path, sha256);
+    m_realSpeedDisks.SetMarked (path, sha256, isMarked);
+    m_isDriveRealSpeed[(size_t) drive].store (isMarked);
+
+    m_shell.m_settings->GetPrefs().realSpeedDisks = m_realSpeedDisks.GetEntries();
+    hr = m_shell.m_settings->GetConfigStore()->SaveAll (m_shell.m_settings->GetPrefs(), m_shell.m_settings->GetFileSystem());
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    m_shell.PostCommand (static_cast<WORD> ((drive == 0) ? IDM_DISK_REALSPEED1 : IDM_DISK_REALSPEED2));
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsRealSpeed
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDisks::IsRealSpeed (int drive) const
+{
+    bool  inRange = drive >= 0 && drive < (int) m_isDriveRealSpeed.size();
+
+
+
+    return inRange && m_isDriveRealSpeed[(size_t) drive].load();
 }
 
 
