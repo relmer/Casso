@@ -67,6 +67,9 @@ public:
 
         ProgramRig  rig (Image (NibbleFormat::kImageByteSize, 0));
 
+        //  The measures are converted to bits at the nominal cell.
+        rig.machine.GetRefs().diskController->SetDriveLag (false);
+
         AssertSucceeded (rig.machine.GetDiskStore().MountFromBytes (ProgramRig::kSlot, 0, "", DiskFormat::Woz, woz));
 
         for (int track = 0; track < NibbleFormat::kTrackCount; track++)
