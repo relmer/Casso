@@ -391,7 +391,7 @@ bool AppleWinRunParser::TryParseCallsArguments (const AppleWinArguments & args, 
 
 bool AppleWinRunParser::TryParseHistoryArguments (const AppleWinArguments & args, DebugCommand & command, std::string & error)
 {
-    static constexpr const char * kUsage = "HISTORY takes ON, OFF, SAVE and a file name, or a cycle and a count in decimal.";
+    static constexpr const char * kUsage = "HISTORY takes ON, OFF, SAVE and a file name, FIND and text, or a cycle and a count in decimal.";
     std::string                   first;
     uint64_t                      value  = 0;
     NumberSyntax                  syntax = args.context->GetNumberSyntax();
@@ -426,6 +426,14 @@ bool AppleWinRunParser::TryParseHistoryArguments (const AppleWinArguments & args
         return TryParseSaveSpan (command, syntax, error);
     }
 
+    if (first == "FIND")
+    {
+        command.verb = DebugVerb::FindHistory;
+        command.text = AppleWinArgumentForms::GetTextAfterFirstWord (args);
+
+        return TryParseFindOptions (command, syntax, error);
+    }
+
     if (args.tokens.size() > 2 || !AppleWinArgumentForms::TryParseDecimal (args.tokens[0], value, syntax))
     {
         error = kUsage;
@@ -446,6 +454,113 @@ bool AppleWinRunParser::TryParseHistoryArguments (const AppleWinArguments & args
     }
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleWinRunParser::TryParseFindOptions
+//
+//  HISTORY FIND's words ahead of the text: BACK, CASE, FROM cycle, MAX count
+//  and LIMIT seconds, in any order, the numbers in decimal. The rest is the
+//  text to find, taken off them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AppleWinRunParser::TryParseFindOptions (DebugCommand & command, NumberSyntax syntax, std::string & error)
+{
+    static constexpr const char * kUsage    = "Use HISTORY FIND [BACK] [CASE] [FROM cycle] [MAX count] [LIMIT seconds] text.";
+    static constexpr uint64_t     kMaxCount = 100;
+    static constexpr uint64_t     kMaxLimit = 3600;
+    std::string                   rest      = command.text;
+    std::string                   word;
+    std::string                   number;
+    uint64_t                      value     = 0;
+    bool                          isNumber  = false;
+
+
+
+    for (;;)
+    {
+        std::string  remaining = rest;
+
+
+
+        word = AppleWinText::ToUpper (TakeWord (remaining));
+
+        if (word == "BACK" || word == "CASE")
+        {
+            command.isBackward    = command.isBackward    || word == "BACK";
+            command.isCaseMatched = command.isCaseMatched || word == "CASE";
+            rest                  = remaining;
+            continue;
+        }
+
+        if (word != "FROM" && word != "MAX" && word != "LIMIT")
+        {
+            break;
+        }
+
+        number   = TakeWord (remaining);
+        isNumber = AppleWinArgumentForms::TryParseDecimal (number, value, syntax);
+
+        if (!isNumber || (word == "MAX" && (value == 0 || value > kMaxCount)) || (word == "LIMIT" && value > kMaxLimit))
+        {
+            error = std::format ("{} MAX is 1 to {}, and LIMIT is 0 to {} seconds.", kUsage, kMaxCount, kMaxLimit);
+            return false;
+        }
+
+        if (word == "FROM")
+        {
+            command.fromCycle = value;
+        }
+        else if (word == "MAX")
+        {
+            command.count = (uint32_t) value;
+        }
+        else
+        {
+            command.timeLimit = (uint32_t) value;
+        }
+
+        rest = remaining;
+    }
+
+    if (rest.empty())
+    {
+        error = kUsage;
+        return false;
+    }
+
+    command.text = rest;
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleWinRunParser::TakeWord
+//
+//  The first word of text, taken off it with the blanks after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string AppleWinRunParser::TakeWord (std::string & text)
+{
+    size_t       end   = text.find_first_of (" \t");
+    std::string  word  = text.substr (0, end);
+    size_t       next  = (end == std::string::npos) ? std::string::npos : text.find_first_not_of (" \t", end);
+
+
+
+    text = (next == std::string::npos) ? std::string() : text.substr (next);
+    return word;
 }
 
 

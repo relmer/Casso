@@ -35,4 +35,7 @@ private:
     static bool  TryParseCallsArguments    (const AppleWinArguments & args, DebugCommand & command, std::string & error);
     static bool  TryParseHistoryArguments  (const AppleWinArguments & args, DebugCommand & command, std::string & error);
     static bool  TryParseSaveSpan          (DebugCommand & command, NumberSyntax syntax, std::string & error);
+    static bool  TryParseFindOptions       (DebugCommand & command, NumberSyntax syntax, std::string & error);
+
+    static std::string  TakeWord (std::string & text);
 };

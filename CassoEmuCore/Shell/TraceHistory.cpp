@@ -648,8 +648,9 @@ Error:
 
 void TraceHistory::PollSearch (TraceSearchStatus & outStatus)
 {
-    HRESULT  hr     = S_OK;
-    bool     isDone = false;
+    HRESULT   hr       = S_OK;
+    bool      isDone   = false;
+    uint64_t  farthest = 0;
 
 
 
@@ -679,6 +680,12 @@ void TraceHistory::PollSearch (TraceSearchStatus & outStatus)
         }
 
         m_search->status.searched += task.last - task.first;
+        farthest                   = m_search->isForward ? task.last - 1 : task.first;
+
+        if (farthest - task.bounds.startPosition < task.entries.size() && task.entries[(size_t) (farthest - task.bounds.startPosition)].isAvailable)
+        {
+            m_search->status.reached = task.entries[(size_t) (farthest - task.bounds.startPosition)].entry.cycles;
+        }
     }
 
     m_search->batch.clear();

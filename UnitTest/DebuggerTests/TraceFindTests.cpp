@@ -217,6 +217,59 @@ namespace DebuggerTests
 
 
 
+        TEST_METHOD (HistoryFindListsMatchesUpToTheNewest)
+        {
+            Rig                         rig;
+            std::vector<std::string>    lines;
+
+
+
+            Fill (rig, 20, { 3, 12, 16 });
+
+            lines = rig.RunOk ("HISTORY FIND MAX 5 jsr").text;
+
+            Assert::AreEqual ((size_t) 4, lines.size());
+            Assert::IsTrue   (lines[0].find ("JSR") != std::string::npos, L"the row as HISTORY lists it");
+            Assert::AreEqual (std::string ("No more matches up to the newest instruction."), lines[3]);
+        }
+
+
+
+        TEST_METHOD (HistoryFindBackFromACycleFindsTheOneBefore)
+        {
+            Rig                         rig;
+            std::vector<std::string>    lines;
+
+
+
+            Fill (rig, 20, { 3, 12, 16 });
+
+            lines = rig.RunOk ("HISTORY FIND BACK FROM 45 JSR").text;
+
+            Assert::AreEqual ((size_t) 1, lines.size(), L"one match by default");
+            Assert::IsTrue   (lines[0].find ("030C") != std::string::npos, L"the JSR at cycle 36");
+            Assert::AreEqual (std::string ("No matches"), rig.RunOk ("HISTORY FIND CASE jsr").text.at (0).substr (0, 10));
+        }
+
+
+
+        TEST_METHOD (HistoryFindStopsAtItsLimitAndSaysHowToGoOn)
+        {
+            Rig                         rig;
+            std::vector<std::string>    lines;
+
+
+
+            Fill (rig, 20, { 3, 12, 16 });
+            rig.target.traceSearchHeld = true;
+
+            lines = rig.RunOk ("HISTORY FIND LIMIT 0 JSR").text;
+
+            Assert::AreEqual (std::string ("Stopped after 0 seconds, 50% searched, at cycle 30. To go on, use HISTORY FIND FROM 30 LIMIT 0 JSR."), lines.back());
+            Assert::AreEqual (1, rig.target.traceSearchCancels);
+        }
+
+
         TEST_METHOD (NextFindsTheNearestNewerMatch)
         {
             Rig          rig;

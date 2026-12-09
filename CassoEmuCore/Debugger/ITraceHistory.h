@@ -83,6 +83,7 @@ struct TraceSearchStatus
     TraceSearchOutcome  outcome  = TraceSearchOutcome::NotFound;
     uint64_t            position = 0;     // the match's, once found
     uint64_t            cycle    = 0;     // and its cycle
+    uint64_t            reached  = 0;     // the cycle of the farthest instruction searched, 0 for none
     uint64_t            searched = 0;     // instructions searched so far
     uint64_t            total    = 0;     // instructions to search in all
 };

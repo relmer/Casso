@@ -229,6 +229,7 @@ public:
         {
             traceSearch.outcome  = TraceSearchOutcome::Running;
             traceSearch.searched = traceSearch.total / 2;
+            traceSearch.reached  = trace.empty() ? 0 : trace[size / 2].cycles;
         }
     }
 
