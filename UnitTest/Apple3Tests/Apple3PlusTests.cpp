@@ -24,6 +24,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  The Apple /// Plus machine: registered beside the Apple ///, with 256K as
 //  its only memory option, a shipped file that loads at 256K and an error
 //  for 128K, and a machine that builds with 256K and starts in the ROM.
+//  The Apple /// keyboard layout.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -123,5 +124,26 @@ public:
         Assert::IsNotNull (machine.GetApple3());
         Assert::AreEqual  (Apple3Mmu::kRam256K, machine.GetApple3()->GetMmu().GetRamSize());
         Assert::IsTrue    (machine.GetCpu()->GetPC() >= Apple3System::kRomStart);
+    }
+
+
+    //  The Plus keyboard has the Apple ///'s keys and codes, so the Plus has
+    //  the Apple /// layout, and a PC keypad key reaches its keypad.
+    TEST_METHOD (Keyboard_IsTheApple3Layout_AndTakesThePcKeypad)
+    {
+        constexpr Word             kKa     = 0xC000;
+        constexpr Byte             kStrobe = 0x80;
+        const MachineDefinition  * plus    = MachineDefinitions::Find ("Apple3Plus");
+        const MachineDefinition  * apple3  = MachineDefinitions::Find ("Apple3");
+        TestMachine                machine ("Apple3Plus");
+        Apple3Keyboard::Stroke     stroke  = Apple3Keyboard::GetStrokeForKeypadVk (VK_NUMPAD7);
+
+
+
+        Assert::AreEqual (std::string ("apple3-layout"), plus->keyboardType);
+        Assert::AreEqual (apple3->keyboardType,          plus->keyboardType);
+
+        machine.GetApple3()->GetKeyboard().PressStroke (stroke);
+        Assert::AreEqual ((Byte) (0x37 | kStrobe), machine.GetApple3()->GetKeyboard().Read (kKa));
     }
 };
