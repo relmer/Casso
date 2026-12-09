@@ -21,7 +21,7 @@ void GSSquaredFormatter::Format (Reply & reply)
 {
     if (reply.status != CommandStatus::Ok || !TryFormatData (reply, reply.text))
     {
-        AppleWinFormatter::Format (reply);
+        AppleWinFormatter::Format (reply, DebugAddress::kSlash);
         return;
     }
 
@@ -339,7 +339,8 @@ void GSSquaredFormatter::FormatWatchList (const WatchListData & data, bool isAdd
     for (const WatchEntry & entry : data.entries)
     {
         lines.push_back (std::format ("[{}] {}", entry.id, !entry.basicName.empty()  ? entry.basicName  :
-                                                           !entry.expression.empty() ? entry.expression : FormatAddress (entry.address)));
+                                                           !entry.expression.empty() ? entry.expression :
+                                                           entry.space.FormatPrefix (DebugAddress::kSlash) + FormatAddress (entry.address)));
     }
 }
 
@@ -360,7 +361,7 @@ void GSSquaredFormatter::FormatSymbols (const SymbolData & data, Lines & lines)
 {
     for (const SymbolInfo & symbol : data.symbols)
     {
-        lines.push_back (std::format ("{}: {}{}", FormatAddress (symbol.address), symbol.name, symbol.isConstant ? " (constant)" : ""));
+        lines.push_back (std::format ("{}{}: {}{}", symbol.space.FormatPrefix (DebugAddress::kSlash), FormatAddress (symbol.address), symbol.name, symbol.isConstant ? " (constant)" : ""));
     }
 }
 

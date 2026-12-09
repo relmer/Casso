@@ -250,6 +250,7 @@ struct WatchEntry
     bool                        isValueEditable = true;
     bool                        isRegister      = false;   // a register watch, whose value is the register's
     std::string                 error;      // why a typed watch has no value
+    DebugAddress                space;      // the space address is in; the current view for most
 };
 
 struct WatchListData
@@ -295,6 +296,7 @@ struct SymbolInfo
     SymbolTableId  table      = SymbolTableId::Main;
     bool           isConstant = false;   // an equate: a value, not an address
     Word           size       = 0;       // the bytes it spans, where its file said
+    DebugAddress   space;                // the space address is in; the current view for most
 };
 
 struct SymbolData
@@ -367,6 +369,7 @@ struct DataBlock
     Word           first = 0;
     Word           last  = 0;
     DataBlockKind  kind  = DataBlockKind::Bytes;
+    DebugAddress   space;                // the space first and last are in
 };
 
 struct DataBlockListData

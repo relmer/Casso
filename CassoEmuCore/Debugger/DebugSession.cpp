@@ -1922,7 +1922,7 @@ bool DebugSession::IsMemoryVerb (DebugVerb verb)
 //  DebugSession::IsAddressVerb
 //
 //  The commands that store the address typed, which a bank prefix puts in
-//  that bank.
+//  that bank: breakpoints, watches, bookmarks, symbols and data blocks.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1939,6 +1939,12 @@ bool DebugSession::IsAddressVerb (DebugVerb verb)
     case DebugVerb::SetValueBreakpoint:
     case DebugVerb::AddWatch:
     case DebugVerb::AddBookmark:
+    case DebugVerb::AddSymbol:
+    case DebugVerb::DefineBytes:
+    case DebugVerb::DefineWords:
+    case DebugVerb::DefineAddress:
+    case DebugVerb::DefineText:
+    case DebugVerb::DefineFloat:
         return true;
 
     default:

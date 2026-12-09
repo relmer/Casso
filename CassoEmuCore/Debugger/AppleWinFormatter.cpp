@@ -15,11 +15,13 @@
 //
 //  AppleWinFormatter::Format
 //
-//  Text a handler already wrote is kept; data adds its lines after it.
+//  The data's lines go after any text a handler wrote. The separator goes
+//  between a bank and its address in the watch, bookmark, symbol and data
+//  block lists: `/` for the Monitor and GSSquared modes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void AppleWinFormatter::Format (Reply & reply)
+void AppleWinFormatter::Format (Reply & reply, char separator)
 {
     if (reply.status != CommandStatus::Ok)
     {
@@ -27,7 +29,7 @@ void AppleWinFormatter::Format (Reply & reply)
         return;
     }
 
-    FormatData (reply.data, reply.text);
+    FormatData (reply.data, separator, reply.text);
 }
 
 
@@ -337,21 +339,21 @@ void AppleWinFormatter::FormatError (Reply & reply)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void AppleWinFormatter::FormatData (const ReplyData & data, Lines & lines)
+void AppleWinFormatter::FormatData (const ReplyData & data, char separator, Lines & lines)
 {
     if      (auto * v = std::get_if<RegistersData>      (&data)) { FormatRegisters      (*v, lines); }
     else if (auto * v = std::get_if<MemoryData>         (&data)) { FormatMemory         (*v, lines); }
     else if (auto * v = std::get_if<DisassemblyData>    (&data)) { FormatDisassembly    (*v, lines); }
     else if (auto * v = std::get_if<BreakpointSetData>  (&data)) { FormatBreakpointSet  (*v, lines); }
     else if (auto * v = std::get_if<BreakpointListData> (&data)) { FormatBreakpointList (*v, lines); }
-    else if (auto * v = std::get_if<WatchListData>      (&data)) { FormatWatchList      (*v, lines); }
+    else if (auto * v = std::get_if<WatchListData>      (&data)) { FormatWatchList      (*v, separator, lines); }
     else if (auto * v = std::get_if<SearchHitsData>     (&data)) { FormatSearchHits     (*v, lines); }
     else if (auto * v = std::get_if<StackData>          (&data)) { FormatStack          (*v, lines); }
     else if (auto * v = std::get_if<SoftSwitchData>     (&data)) { FormatSoftSwitches   (*v, lines); }
-    else if (auto * v = std::get_if<SymbolData>         (&data)) { FormatSymbols        (*v, lines); }
+    else if (auto * v = std::get_if<SymbolData>         (&data)) { FormatSymbols        (*v, separator, lines); }
     else if (auto * v = std::get_if<FileIoData>         (&data)) { FormatFileIo         (*v, lines); }
     else if (auto * v = std::get_if<CompareData>        (&data)) { FormatCompare        (*v, lines); }
-    else if (auto * v = std::get_if<DataBlockListData>  (&data)) { FormatDataBlocks     (*v, lines); }
+    else if (auto * v = std::get_if<DataBlockListData>  (&data)) { FormatDataBlocks     (*v, separator, lines); }
     else if (auto * v = std::get_if<ProfileData>        (&data)) { FormatProfile        (*v, lines); }
     else if (auto * v = std::get_if<TraceData>          (&data)) { FormatTrace          (*v, lines); }
     else if (auto * v = std::get_if<CalcData>           (&data)) { FormatCalc           (*v, lines); }
@@ -597,7 +599,7 @@ void AppleWinFormatter::FormatBreakpointList (const BreakpointListData & data, L
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void AppleWinFormatter::FormatWatchList (const WatchListData & data, Lines & lines)
+void AppleWinFormatter::FormatWatchList (const WatchListData & data, char separator, Lines & lines)
 {
     static constexpr const char * kEmpty[] = { "No watches.", "No zero-page pointers.", "No bookmarks." };
 
@@ -613,7 +615,7 @@ void AppleWinFormatter::FormatWatchList (const WatchListData & data, Lines & lin
     {
         std::string  text = !entry.basicName.empty()  ? std::format ("#{} {}", entry.id, entry.basicName)
                           : !entry.expression.empty() ? std::format ("#{} {}", entry.id, entry.expression)
-                          :                             std::format ("#{} ${:04X}", entry.id, entry.address);
+                          :                             std::format ("#{} {}${:04X}", entry.id, entry.space.FormatPrefix (separator), entry.address);
 
 
 
@@ -763,7 +765,7 @@ void AppleWinFormatter::FormatSoftSwitches (const SoftSwitchData & data, Lines &
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void AppleWinFormatter::FormatSymbols (const SymbolData & data, Lines & lines)
+void AppleWinFormatter::FormatSymbols (const SymbolData & data, char separator, Lines & lines)
 {
     if (data.symbols.empty())
     {
@@ -773,7 +775,7 @@ void AppleWinFormatter::FormatSymbols (const SymbolData & data, Lines & lines)
 
     for (const SymbolInfo & symbol : data.symbols)
     {
-        lines.push_back (std::format ("${:04X} {} ({}{})", symbol.address, symbol.name, ReplyJson::GetSymbolTableName (symbol.table),
+        lines.push_back (std::format ("{}${:04X} {} ({}{})", symbol.space.FormatPrefix (separator), symbol.address, symbol.name, ReplyJson::GetSymbolTableName (symbol.table),
                                       symbol.isConstant ? ", constant" : ""));
     }
 }
@@ -849,7 +851,7 @@ void AppleWinFormatter::FormatCompare (const CompareData & data, Lines & lines)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void AppleWinFormatter::FormatDataBlocks (const DataBlockListData & data, Lines & lines)
+void AppleWinFormatter::FormatDataBlocks (const DataBlockListData & data, char separator, Lines & lines)
 {
     static constexpr const char * kKinds[] = { "bytes", "words", "address", "text", "float" };
 
@@ -863,7 +865,11 @@ void AppleWinFormatter::FormatDataBlocks (const DataBlockListData & data, Lines 
 
     for (const DataBlock & block : data.blocks)
     {
-        lines.push_back (std::format ("{:<12} ${:04X}-${:04X}  {}", block.name, block.first, block.last, kKinds[(int) block.kind]));
+        std::string  prefix = block.space.FormatPrefix (separator);
+
+
+
+        lines.push_back (std::format ("{:<12} {}${:04X}-{}${:04X}  {}", block.name, prefix, block.first, prefix, block.last, kKinds[(int) block.kind]));
     }
 }
 

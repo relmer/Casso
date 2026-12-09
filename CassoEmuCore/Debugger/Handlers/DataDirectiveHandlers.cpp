@@ -251,10 +251,10 @@ void DataDirectiveHandlers::Define (DebugSession & session, const DebugCommand &
         session.GetSymbols().TryFindName (command.a1, name, table);
     }
 
-    session.GetDataBlocks().Add (name, command.a1, last, kind, perLine);
+    session.GetDataBlocks().Add (name, session.MakeCommandAddress (command.a1), last, kind, perLine);
     session.GetDataBlocks().TryFindAt (command.a1, entry);
 
-    list.blocks.push_back ({ entry.name, entry.first, entry.last, entry.kind });
+    list.blocks.push_back ({ entry.name, entry.first, entry.last, entry.kind, entry.space });
     reply.data = list;
 }
 
@@ -302,7 +302,7 @@ void DataDirectiveHandlers::ListBlocks (DebugSession & session, Reply & reply)
 
     for (const DataBlockEntry & entry : session.GetDataBlocks().GetAll())
     {
-        list.blocks.push_back ({ entry.name, entry.first, entry.last, entry.kind });
+        list.blocks.push_back ({ entry.name, entry.first, entry.last, entry.kind, entry.space });
     }
 
     reply.data = list;

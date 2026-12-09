@@ -766,15 +766,16 @@ void SymbolHandlers::Enable (DebugSession & session, const DebugCommand & comman
 
 void SymbolHandlers::Add (DebugSession & session, const DebugCommand & command, Reply & reply)
 {
-    SymbolTableId  table = SymbolTableId::User;
+    SymbolTableId  table   = SymbolTableId::User;
     SymbolData     data;
+    DebugAddress   address = session.MakeCommandAddress (command.a1);
 
 
 
     TryGetTable (command, table);
-    session.GetSymbols().Add (table, command.text, command.a1);
+    session.GetSymbols().Add (table, command.text, address);
     session.GetFiles().NoteAddedSymbol (table, command.text, command.a1);
-    data.symbols.push_back ({ command.text, command.a1, table });
+    data.symbols.push_back ({ command.text, command.a1, table, false, 0, address });
     reply.data = data;
 }
 

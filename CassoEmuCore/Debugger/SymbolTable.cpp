@@ -290,7 +290,7 @@ void SymbolTable::GetAll (SymbolTableId table, std::vector<SymbolInfo> & symbols
 {
     for (const Entry & entry : m_tables[(int) table])
     {
-        symbols.push_back ({ entry.name, entry.address, table, entry.isConstant, entry.size });
+        symbols.push_back ({ entry.name, entry.address, table, entry.isConstant, entry.size, entry.space });
     }
 
     std::stable_sort (symbols.begin(), symbols.end(), [] (const SymbolInfo & a, const SymbolInfo & b) { return a.address < b.address; });

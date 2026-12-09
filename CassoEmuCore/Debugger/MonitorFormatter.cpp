@@ -35,7 +35,7 @@ void MonitorFormatter::Format (Reply & reply)
 
     if (isRegisterSet || !TryFormatData (reply.data, reply.text))
     {
-        AppleWinFormatter::Format (reply);
+        AppleWinFormatter::Format (reply, DebugAddress::kSlash);
     }
 }
 
