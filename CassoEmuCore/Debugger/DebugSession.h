@@ -34,6 +34,7 @@ class IInstructionObserver;
 class IIoEventSource;
 class IMachineControl;
 class ITapeControl;
+class TraceFindProgress;
 struct DebugSessionView;
 enum class HostAccess;
 
@@ -312,6 +313,13 @@ public:
     void                       SetScriptLineRunner (ScriptLineRunner runner)       { m_scriptLineRunner = std::move (runner); }
     const ScriptLineRunner   & GetScriptLineRunner () const                        { return m_scriptLineRunner; }
 
+    // HISTORY FIND reports how far it is and checks for a cancel through the
+    // progress when one is set, as the window's console sets it, and runs with
+    // no time limit unless LIMIT is given. Without one, as for MCP, it stops at
+    // its time limit.
+    void                       SetFindProgress     (TraceFindProgress * progress)      { m_findProgress = progress; }
+    TraceFindProgress        * GetFindProgress     () const                            { return m_findProgress; }
+
     // The rest of a script whose line started a run that goes on after the
     // line returns, as G does in the window: the host runs it once the
     // machine stops. TakePendingScript returns false with no script waiting.
@@ -480,6 +488,8 @@ private:
     StateFileRequester            m_stateFileRequester;
     ProjectRequester              m_projectRequester;
     HistoryGuard                  m_historyGuard;
+
+    TraceFindProgress   * m_findProgress = nullptr;
 
     //  A counted step over, step out or source step runs as that many single
     //  steps: the one to start after each step completes, how many are left,

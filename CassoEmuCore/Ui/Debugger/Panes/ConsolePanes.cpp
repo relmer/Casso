@@ -9,6 +9,7 @@
 #include "Core/UnicodeSymbols.h"
 #include "Debugger/CommandModeHelp.h"
 #include "Debugger/Source/SourcePathList.h"
+#include "Debugger/TraceFindProgress.h"
 #include "Ui/Debugger/ConsoleLinks.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerMenuCommand.h"
@@ -154,6 +155,37 @@ void ConsoleOutput::Append (const std::vector<std::string> & lines, const SYSTEM
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ConsoleOutput::SetStatus
+//
+//  A row after the last line that is replaced in place, as a long command's
+//  progress is, and is not saved with the text; empty for none. A console
+//  at its end remains at its end.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ConsoleOutput::SetStatus (const std::string & text)
+{
+    bool  atEnd = m_view->IsAtEnd();
+    int   top   = m_view->GetTopLine();
+
+
+
+    if (text == m_status)
+    {
+        return;
+    }
+
+    m_status = text;
+    m_view->UpdateRows (GetRows());
+    m_view->SetTopLine (atEnd ? m_view->GetLineCount() : top);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ConsoleOutput::Reflow
 //
 //  A console at its end remains at its end; otherwise the top line is the same.
@@ -269,6 +301,13 @@ std::vector<DxuiTextView::Row> ConsoleOutput::GetRows()
         }
 
         start = end;
+    }
+
+    if (!m_status.empty())
+    {
+        rows.push_back (DxuiTextView::Row { .cells = { std::wstring(), TextEncoding::NarrowToWide (m_status) } });
+        m_rowLines.push_back (-1);
+        m_rowLinks.emplace_back();
     }
 
     return rows;
@@ -1487,6 +1526,7 @@ std::vector<IDxuiControl *> ConsolePane::GetControls() const
 void ConsolePane::Apply (const DebuggerViewSnapshot & snapshot)
 {
     m_commandLine.Apply (snapshot);
+    m_findProgress = snapshot.findProgress;
 }
 
 
@@ -1512,10 +1552,22 @@ void ConsolePane::SetTextZoom (float zoom)
 //
 //  ConsolePane::Tick
 //
+//  While HISTORY FIND runs, its progress is the status row under the text.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ConsolePane::Tick (int64_t nowMs)
 {
+    std::string  status;
+
+
+
+    if (m_findProgress != nullptr)
+    {
+        (void) m_findProgress->TryGetStatusText (status);
+    }
+
+    m_output.SetStatus (status);
     m_output.Reflow();
     m_output.SaveIfChanged (nowMs);
     return false;
@@ -1532,7 +1584,8 @@ bool ConsolePane::Tick (int64_t nowMs)
 //  The command line's own keys: Ctrl+C with nothing selected in it copies
 //  what is selected in the text above, since a click in the text puts the
 //  focus in the command line; Ctrl+L, which clears the output; the
-//  completion keys; and Up and Down, which walk the lines run before.
+//  completion keys; Up and Down, which walk the lines run before; and
+//  Escape while HISTORY FIND runs, which cancels it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1564,6 +1617,11 @@ bool ConsolePane::RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * focused)
     if (ev.ctrl)
     {
         return false;
+    }
+
+    if (ev.vk == VK_ESCAPE && !ev.shift && m_findProgress != nullptr && m_findProgress->TryRequestCancel())
+    {
+        return true;
     }
 
     if (m_commandLine.RouteCompletionKey (ev))

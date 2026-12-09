@@ -5,6 +5,7 @@
 
 class DebugSession;
 class IDebugTarget;
+class TraceFindProgress;
 
 
 
@@ -58,6 +59,18 @@ private:
     static void  GetSaveSpan (DebugSession & session, const DebugCommand & command, size_t & outFirst, size_t & outLast);
     static void  Find        (DebugSession & session, const DebugCommand & command, Reply & reply);
 
-    static TraceSearchStatus  WaitForSearch (IDebugTarget & target, std::chrono::steady_clock::time_point deadline, size_t & outIndex);
+    //  The progress a search reports to, null for none, and the instructions
+    //  searched and matches found before it began.
+    struct FindWatch
+    {
+        TraceFindProgress  * progress = nullptr;
+        uint64_t             offset   = 0;
+        size_t               found    = 0;
+    };
+
+    static TraceSearchStatus  WaitForSearch (IDebugTarget                           & target,
+                                             std::chrono::steady_clock::time_point    deadline,
+                                             const FindWatch                        & watch,
+                                             size_t                                 & outIndex);
     static std::string        GetGoOnText   (const DebugCommand & command, uint64_t cycle);
 };

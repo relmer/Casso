@@ -13,6 +13,7 @@
 
 class HeatMapSymbols;
 class Microcode;
+class TraceFindProgress;
 struct HeatAccessHover;
 
 class DebugSession;
@@ -500,6 +501,11 @@ struct DebuggerViewSnapshot
     //  empty for none. The window offers it once, when the serial changes.
     std::string                           suggestion;
     uint32_t                              suggestionSerial = 0;
+
+    //  The progress of a HISTORY FIND run from the console, which the window
+    //  reads while the search runs and cancels on Escape. The same object in
+    //  every snapshot.
+    std::shared_ptr<TraceFindProgress>    findProgress;
 
     //  Every device of the machine that publishes a panel, whether its panel
     //  is open, and the rows of each open one.

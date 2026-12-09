@@ -2101,10 +2101,18 @@ oldest; `FROM` starts at a cycle instead, and `BACK FROM` searches the entries
 before it. Each match is listed as `HISTORY` lists it, up to `MAX` matches (1
 by default, 100 at most), followed by "No more matches up to the newest
 instruction." or "No more matches back to the start of history." when the
-search gets to the end ("No matches ..." when nothing matched). The search
-stops after `LIMIT` seconds, 10 by default, with "Stopped after 10 seconds,
-40% searched, at cycle N. To go on, use HISTORY FIND FROM N ..." and the
-command to continue. Through MCP, run it with the `command` tool.
+search gets to the end ("No matches ..." when nothing matched).
+
+Typed in the console, the search has no time limit unless `LIMIT` is given.
+While it runs, the percentage of history searched and the matches so far
+appear on a line under the output, and Esc in the command box cancels it. The
+matches found are listed, then "Search canceled at cycle N, 2 matches found.
+To go on, use HISTORY FIND FROM N ..." with the command to continue.
+
+Through MCP and in other callers that wait for the reply, the search stops
+after `LIMIT` seconds, 10 by default, with "Stopped after 10 seconds, 40%
+searched, at cycle N. To go on, use HISTORY FIND FROM N ..." and the command
+to continue. Through MCP, run it with the `command` tool.
 
 ```
 HISTORY FIND JSR $FDED           the oldest call to COUT
