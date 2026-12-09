@@ -12,6 +12,7 @@
 #include "Core/JsonWriter.h"
 #include "Config/UserConfigStore.h"
 #include "Machines/MachineDefinitions.h"
+#include "Machines/MachineDeviceTypes.h"
 
 
 
@@ -211,11 +212,46 @@ bool SettingsPanelState::IsLanguageCardRemovable() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IsNoSlotClockAvailable
+//
+//  The machines with the //e family's MMU, the //e, enhanced //e, //c and //c
+//  Plus, have the clock under their internal ROM. A ][, ][+ or ///, which has
+//  no MMU device, has nowhere to put one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SettingsPanelState::IsNoSlotClockAvailable() const
+{
+    const MachineDefinition  * definition = MachineDefinitions::Find (m_machineName);
+    bool                       hasMmu     = false;
+
+
+
+    if (definition == nullptr)
+    {
+        return false;
+    }
+
+    for (const InternalDevice & device : definition->internalDevices)
+    {
+        hasMmu = hasMmu || device.type == MachineDeviceTypes::kMmu;
+    }
+
+    return hasMmu;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RequiresReset
 //
 //  A reset is required iff the hardware-enable bits changed, a storage card
 //  was put in, replaced, taken out, or its drives or images changed, or the
-//  Language Card was put in or taken out.
+//  Language Card was put in or taken out, or the no-slot clock was turned on or
+//  off.
 //  Speed / color / sound / mechanism / write-protect, every serial
 //  connector's attachment, the ImageWriter II's connector and the Uthernet
 //  II's settings are all live-applicable.
@@ -245,6 +281,7 @@ bool SettingsPanelState::RequiresReset() const
     }
 
     changed = changed || m_original.prefs.languageCard != m_current.prefs.languageCard;
+    changed = changed || m_original.prefs.noSlotClock   != m_current.prefs.noSlotClock;
 
     // Drives plugged into or unplugged from the disk port's chain.
     changed = changed || ReadDiskPortChain (m_original.machinePorts) != ReadDiskPortChain (m_current.machinePorts);

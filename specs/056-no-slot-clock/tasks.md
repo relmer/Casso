@@ -55,9 +55,9 @@
 
 **Independent test**: Settings state tests and a by-hand check on the Hardware page.
 
-- [ ] T016 [US3] Add `noSlotClock` to the settings JSON read, write, compare, and preserve paths in `CassoEmuCore/Ui/Settings/SettingsJson.cpp`, and to `SettingsPanelState` with a setter that marks a restart required, following `languageCard` and `SetHardwareEnabled`
-- [ ] T017 [US3] Add the "No-slot clock" checkbox row to `CassoEmuCore/Ui/Settings/HardwarePage.cpp`, shown only for machines with the MMU device, following the mouse row
-- [ ] T018 [US3] Tests in `UnitTest/UiTests/SettingsPanelStateTests.cpp`: default on; toggling marks dirty and restart required; round trip through JSON; row absent for Apple2Plus and Apple3
+- [X] T016 [US3] Add `noSlotClock` to the settings JSON read, write, compare, and preserve paths in `CassoEmuCore/Ui/Settings/SettingsJson.cpp`, and to `SettingsPanelState` with a setter that marks a restart required, following `languageCard` and `SetHardwareEnabled`
+- [X] T017 [US3] Add the "No-slot clock" checkbox row to `CassoEmuCore/Ui/Settings/HardwarePage.cpp`, shown only for machines with the MMU device, following the mouse row
+- [X] T018 [US3] Tests in `UnitTest/UiTests/SettingsPanelStateTests.cpp`: default on; toggling marks dirty and restart required; round trip through JSON; row absent for Apple2Plus and Apple3
 
 **Checkpoint**: Commit `feat(settings): Add a no-slot clock checkbox`.
 

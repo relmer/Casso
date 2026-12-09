@@ -104,6 +104,9 @@ struct SettingsUiPrefs
     // machine from 48K to 64K. Saved as the machine document's top-level
     // "languageCard", which the machine config reads.
     bool               languageCard           = false;
+    // //e family only: whether the no-slot clock is under the internal ROM.
+    // Saved as the machine document's top-level "noSlotClock".
+    bool               noSlotClock            = true;
     // Drive-audio component gains (0..1). Defaults mirror the
     // DriveAudioMixer / Disk2AudioSource sound-mix defaults.
     static constexpr float kDefaultDriveMotorVolume = 0.90f;
@@ -345,6 +348,11 @@ public:
     // Slot 0's Language Card, on a machine that can be without one.
     void       SetLanguageCard          (bool present) { m_current.prefs.languageCard = present; }
     bool       IsLanguageCardRemovable  () const;
+
+    // The no-slot clock, on a machine that has the //e family's MMU. A change
+    // takes effect after a restart.
+    void       SetNoSlotClock           (bool present) { m_current.prefs.noSlotClock = present; }
+    bool       IsNoSlotClockAvailable   () const;
     JsonValue  BuildCurrentJson         () const;
 
     bool IsDirty       () const;
