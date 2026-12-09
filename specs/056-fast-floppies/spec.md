@@ -63,7 +63,7 @@ runs at Authentic speed.
    emulated time.
 3. **Given** the user picked Double or Maximum, **When** a drive is in use,
    **Then** the machine doesn't run slower than the user's choice.
-4. **Given** a fast load, **When** the user looks at the speed control,
+4. **Given** a fast load, **When** the user looks at the toolbar speed drop-down,
    **Then** it indicates the user's choice, not Maximum.
 5. **Given** a fast load, **When** the user looks at the status bar,
    **Then** its speed readout reads Max beside a floppy icon.
@@ -174,7 +174,7 @@ listen.
   the hard-drive real-timing switch.
 - **Fast tape and fast floppy together**: either one in use selects Maximum.
 - **Debugger**: stepping or a breakpoint during a fast load works the same as at any
-  other speed. The debugger displays the effective speed.
+  other speed.
 - **Paused machine**: no speed change while paused.
 - **Mockingboard or other timed cards** during a load run fast with the CPU,
   which matches fast tape.
@@ -189,8 +189,8 @@ listen.
 - **FR-002**: A drive counts as in use while the guest has read or written its
   data latch within a short window of emulated time (on the order of a tenth
   of a second). A motor that is on with no accesses MUST NOT count.
-- **FR-003**: The user's chosen speed MUST NOT be overwritten, and the speed
-  control MUST display it during a fast load.
+- **FR-003**: The user's chosen speed MUST NOT be overwritten, and the toolbar
+  speed drop-down MUST display it during a fast load.
 - **FR-004**: Fast floppies MUST be on by default.
 - **FR-005**: A global switch MUST turn fast floppies off. It lives on the
   Disk page of Settings, beside the fast tape loading toggle, and is saved in
@@ -205,7 +205,9 @@ listen.
 - **FR-009**: Drive sounds during a fast load MUST be at true pitch, as
   slices that fit in real time.
 - **FR-010**: The feature MUST apply to the Disk II and to 3.5-inch floppy
-  drives, and MUST NOT apply to hard drives.
+  drives, and MUST NOT apply to hard drives. On an IWM (the //c family and
+  the 3.5-inch cards), an access counts only while the selected device is a
+  5.25-inch or 3.5-inch floppy drive, not a SmartPort hard drive.
 - **FR-011**: Fast floppies and fast tape loading MUST combine: either one in
   use selects Maximum.
 - **FR-012**: While a fast load runs, the status bar speed readout MUST read
