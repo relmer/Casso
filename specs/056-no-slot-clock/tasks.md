@@ -67,7 +67,7 @@
 ## Phase 6: Polish
 
 - [ ] T019 Add a CHANGELOG entry under `[Unreleased]` and a README line for the clock and driver
-- [ ] T020 Run `scripts/CheckStyle.ps1 -Mode Tree`, the full unit suite, and the scenario suite; run quickstart.md by hand on a Debug build
+- [X] T020 Run `scripts/CheckStyle.ps1 -Mode Tree`, the full unit suite, and the scenario suite; run quickstart.md by hand on a Debug build
 
 ## Dependencies
 
