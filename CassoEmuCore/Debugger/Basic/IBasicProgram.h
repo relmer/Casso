@@ -55,4 +55,24 @@ public:
 
     //  Bytes GetValueBytes returned, as PRINT prints the value.
     virtual std::string          FormatValueBytes  (BasicType type, const std::vector<Byte> & bytes) const = 0;
+
+    //  Where the interpreter's code passes, for the stop monitor: the JSR to
+    //  the statement dispatcher with the text pointer on the statement's
+    //  first token, NEWSTT at the program's end, and ERROR with the error's
+    //  code in X.
+    virtual Word                 GetStatementAddress  () const = 0;
+    virtual Word                 GetProgramEndAddress () const = 0;
+    virtual Word                 GetErrorAddress      () const = 0;
+
+    //  At the statement dispatch: whether the statement is the first of the
+    //  line.
+    virtual bool                 IsAtLineStart     (Word line) const = 0;
+
+    //  The stack address of the newest frame's first byte, from the stack
+    //  pointer the statement began with.
+    virtual Word                 GetStatementStack () const = 0;
+
+    //  At ERROR: whether ON ERR handles the error, and the error's message.
+    virtual bool                 IsErrorHandled    () const = 0;
+    virtual std::string          GetErrorMessage   (Byte code) const = 0;
 };

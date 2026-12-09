@@ -932,3 +932,56 @@ std::string ApplesoftProgram::FormatValueBytes (BasicType type, const std::vecto
         return FormatRealByRom (real);
     }
 }
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplesoftProgram::IsAtLineStart
+//
+//  At a new line's first statement TXTPTR is on the token just past its
+//  number's high byte, with the low byte before that and the zero that ends
+//  the line before, or the one before the program, three bytes further
+//  back. After a colon the byte before the token is the colon, which no
+//  line number's high byte and zero together match.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ApplesoftProgram::IsAtLineStart (Word line) const
+{
+    Word  text = (Word) (PeekWord (kTxtPtr) - 1);
+
+
+
+    return PeekByte (text) == (Byte) (line >> 8) && PeekByte ((Word) (text - 1)) == (Byte) line && PeekByte ((Word) (text - 4)) == 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplesoftProgram::GetErrorMessage
+//
+//  The message ERROR prints, read where it prints it from: X indexes the
+//  table, and the message's last character has its high bit set.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string ApplesoftProgram::GetErrorMessage (Byte code) const
+{
+    std::string  message;
+    Byte         ch      = 0;
+
+
+
+    for (int i = 0; i < kMaxMessage && (ch & kHighBit) == 0; i++)
+    {
+        ch       = PeekByte ((Word) (kMessages + code + i));
+        message += (char) (ch & (Byte) ~kHighBit);
+    }
+
+    return message;
+}

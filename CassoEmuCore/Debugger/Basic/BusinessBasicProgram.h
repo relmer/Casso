@@ -94,14 +94,13 @@ public:
     std::string          GetValueText     (const BasicReference & reference) const override;
     std::string          FormatValueBytes (BasicType type, const std::vector<Byte> & bytes) const override;
 
-    //  For the stop monitor: whether the statement at the text pointer is
-    //  the first of its line, the stack byte below which the statement's
-    //  frames begin, and ON ERR's flag and the message for an error code.
-    bool                 IsAtLineStart    (Word line) const;
-    Word                 GetStatementStack() const;
-    bool                 IsErrorHandled   () const;
-    static std::string   GetErrorMessage  (Byte code);
-
+    Word                 GetStatementAddress  () const override { return kStatement; }
+    Word                 GetProgramEndAddress () const override { return kProgramEnd; }
+    Word                 GetErrorAddress      () const override { return kError; }
+    bool                 IsAtLineStart        (Word line) const override;
+    Word                 GetStatementStack    () const override;
+    bool                 IsErrorHandled       () const override;
+    std::string          GetErrorMessage      (Byte code) const override;
 private:
     using Linear = uint32_t;     // bank n's offset o is n * $8000 + o
 

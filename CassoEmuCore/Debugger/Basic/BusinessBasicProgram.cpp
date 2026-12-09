@@ -990,7 +990,7 @@ bool BusinessBasicProgram::IsErrorHandled() const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string BusinessBasicProgram::GetErrorMessage (Byte code)
+std::string BusinessBasicProgram::GetErrorMessage (Byte code) const
 {
     auto  found = s_kErrors.find (code);
 

@@ -435,7 +435,7 @@ DebuggerViewSnapshot::BasicState DebuggerViewState::ReadBasic (DebugSession & se
 
     state.hasProgram  = program->TryGetListing (state.lines);
     state.line        = program->IsAtPrompt (registers.sp) ? std::nullopt : program->GetCurrentLine();
-    state.textPointer = program->GetTextPointer (registers.pc == BasicStopMonitor::kStatement);
+    state.textPointer = program->GetTextPointer (registers.pc == program->GetStatementAddress());
     state.hasValues   = (isPaused || !state.line.has_value()) && isVisible && state.hasProgram;
 
     if (state.hasValues)

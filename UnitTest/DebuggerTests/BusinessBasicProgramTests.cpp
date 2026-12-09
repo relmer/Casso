@@ -1,6 +1,9 @@
 #include "Pch.h"
 
+#include "Debugger/Basic/BasicStopMonitor.h"
 #include "Debugger/Basic/BusinessBasicProgram.h"
+#include "Debugger/BreakpointTable.h"
+#include "DebuggerTests/MockExpressionContext.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -305,8 +308,170 @@ namespace DebuggerTests
 
         TEST_METHOD (Errors_MessagesFromTheManual)
         {
-            Assert::AreEqual (std::string ("TYPE MISMATCH"), BusinessBasicProgram::GetErrorMessage (16));
-            Assert::AreEqual (std::string ("ERROR 21"),      BusinessBasicProgram::GetErrorMessage (21));
+            Image  image = MakeProgram();
+
+
+
+            Assert::AreEqual (std::string ("TYPE MISMATCH"), image.Program().GetErrorMessage (16));
+            Assert::AreEqual (std::string ("ERROR 21"),      image.Program().GetErrorMessage (21));
+        }
+    };
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  BusinessBasicStopTests
+    //
+    //  BasicStopMonitor over the same image: the line and variable
+    //  breakpoints, the steps and the error stop, polled at release 1.23's
+    //  addresses as the CPU would reach them.
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    TEST_CLASS (BusinessBasicStopTests)
+    {
+    public:
+
+        class ImageContext : public MockExpressionContext
+        {
+        public:
+            BusinessBasicProgramTests::Image  image = BusinessBasicProgramTests::MakeProgram();
+
+            bool TryPeek (Word address, Byte & value) const override
+            {
+                value = image.view[address];
+                return true;
+            }
+
+            bool TryPeekBank (Byte bank, Word address, Byte & value) const override
+            {
+                value = (bank < BusinessBasicProgramTests::kBanks) ? image.banks[bank][address] : 0;
+                return bank < BusinessBasicProgramTests::kBanks;
+            }
+        };
+
+        struct StopRig
+        {
+            int               nextId = 0;
+            BreakpointTable   table { nextId };
+            BasicStopMonitor  monitor { table };
+            ImageContext      context;
+
+            StopRig()
+            {
+                monitor.SetProgramSource ([] (const IDebugExpressionContext & from, std::string & reason) -> std::unique_ptr<IBasicProgram>
+                {
+                    (void) reason;
+                    return std::make_unique<BusinessBasicProgram> ([&from] (Word address) { Byte value = 0; from.TryPeek (address, value); return value; },
+                                                                   [&from] (Byte bank, Word address, Byte & value) { return from.TryPeekBank (bank, address, value); });
+                });
+            }
+
+            //  TXTPTR on the token at `at` in bank 0, on line `line`.
+            void MoveTo (Word line, Word at)
+            {
+                context.image.SetPointer (BusinessBasicProgram::kTxtPtr, 0x80, at);
+                context.image.view[BusinessBasicProgram::kZeroPage + BusinessBasicProgram::kCurLin]     = (Byte) line;
+                context.image.view[BusinessBasicProgram::kZeroPage + BusinessBasicProgram::kCurLin + 1] = (Byte) (line >> 8);
+            }
+
+            bool PollStatement() { return monitor.Poll (BusinessBasicProgram::kStatement, context); }
+        };
+
+
+        TEST_METHOD (LineBreakpoint_StopsAsItsLineBegins)
+        {
+            StopRig  rig;
+
+
+
+            rig.table.AddBasicLine (100);
+            rig.MoveTo (100, 0x0277);
+            Assert::IsFalse (rig.PollStatement(), L"GOTO 100 is line 100's second statement");
+
+            rig.MoveTo (100, 0x026F);
+            Assert::IsTrue   (rig.PollStatement(), L"line 100's first statement");
+            Assert::IsTrue   (rig.monitor.GetStop().reason == StopReason::Breakpoint);
+            Assert::AreEqual (100, (int) rig.monitor.GetStop().report.line.value_or (0));
+        }
+
+
+        TEST_METHOD (Steps_StatementAndLine)
+        {
+            StopRig      rig;
+            std::string  error;
+
+
+
+            Assert::IsTrue  (rig.monitor.TryBeginStep (BasicStepKind::Line, rig.context, error));
+            rig.MoveTo (100, 0x0277);
+            Assert::IsFalse (rig.PollStatement(), L"a line step passes a statement after a colon");
+            rig.MoveTo (100, 0x026F);
+            Assert::IsTrue  (rig.PollStatement(), L"and stops as a line begins");
+            Assert::IsTrue  (rig.monitor.GetStop().reason == StopReason::BasicStep);
+
+            rig.monitor.ClearStop();
+            rig.monitor.EndStep();
+            Assert::IsTrue  (rig.monitor.TryBeginStep (BasicStepKind::Statement, rig.context, error));
+            rig.MoveTo (100, 0x0277);
+            Assert::IsTrue  (rig.PollStatement(), L"a statement step stops at the next statement");
+        }
+
+
+        TEST_METHOD (StepOut_EndsOnceTheGosubReturns)
+        {
+            StopRig      rig;
+            std::string  error;
+
+
+
+            Assert::IsTrue  (rig.monitor.TryBeginStep (BasicStepKind::Out, rig.context, error));
+            rig.MoveTo (100, 0x0277);
+            Assert::IsFalse (rig.PollStatement(), L"the GOSUB frame is on the stack");
+
+            rig.context.image.view[BusinessBasicProgram::kZeroPage + BusinessBasicProgram::kRemStk] = 0xEA;
+            rig.MoveTo (80, 0x0264);
+            Assert::IsTrue  (rig.PollStatement(), L"RETURN took the frame off");
+        }
+
+
+        TEST_METHOD (VariableBreakpoint_StopsAfterTheChange)
+        {
+            StopRig  rig;
+
+
+
+            rig.table.AddBasicVariable ("I");
+            rig.MoveTo (60, 0x024F);
+            rig.monitor.TakeValues (rig.context);
+
+            rig.context.image.Put (0, 0x02C6, { 0x82, 0x00, 0x00, 0x00 });
+            rig.MoveTo (70, 0x025C);
+
+            Assert::IsTrue   (rig.PollStatement());
+            Assert::AreEqual (std::string ("I"), rig.monitor.GetStop().report.variable);
+            Assert::AreEqual (std::string ("1"), rig.monitor.GetStop().report.previous);
+            Assert::AreEqual (std::string ("2"), rig.monitor.GetStop().report.value);
+        }
+
+
+        TEST_METHOD (ErrorStop_ReportsTheErrorAndLine)
+        {
+            StopRig  rig;
+
+
+
+            rig.table.AddBasicError();
+            rig.context.registers["X"] = 16;
+            rig.context.image.view[BusinessBasicProgram::kZeroPage + BusinessBasicProgram::kErrFlg] = 0x80;
+
+            Assert::IsTrue   (rig.monitor.Poll (BusinessBasicProgram::kError, rig.context));
+            Assert::IsTrue   (rig.monitor.GetStop().reason == StopReason::BasicError);
+            Assert::AreEqual (std::string ("TYPE MISMATCH"), rig.monitor.GetStop().report.error);
+            Assert::AreEqual (100, (int) rig.monitor.GetStop().report.line.value_or (0));
+            Assert::IsTrue   (rig.monitor.GetStop().report.isHandled, L"ON ERR is set");
         }
     };
 }

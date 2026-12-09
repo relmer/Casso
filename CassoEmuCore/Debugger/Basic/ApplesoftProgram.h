@@ -107,6 +107,9 @@ public:
     static constexpr Word  kErrFlag    = 0xD8;
     static constexpr Word  kRemStk     = 0xF8;
     static constexpr Word  kNewStt     = 0xD7D2;
+    static constexpr Word  kStatement  = 0xD820;    // the JSR to the statement dispatcher
+    static constexpr Word  kProgramEnd = 0xD826;    // NEWSTT at the program's end
+    static constexpr Word  kMessages   = 0xD260;    // the error messages, each one's last character with its high bit set
     static constexpr Word  kError      = 0xD412;
     static constexpr Word  kFout       = 0xED34;   // the number-to-text routine PRINT calls
     static constexpr Word  kFac        = 0x9D;   // its accumulator: exponent, four mantissa bytes
@@ -173,6 +176,13 @@ public:
     Word           GetTextPointer   (bool isAtStatement) const override;
     bool           ParseReference   (const std::string & text, BasicReference & reference) const override { return TryParseReference (text, reference); }
     std::string    FormatValueBytes (BasicType type, const std::vector<Byte> & bytes) const override;
+    Word           GetStatementAddress  () const override { return kStatement; }
+    Word           GetProgramEndAddress () const override { return kProgramEnd; }
+    Word           GetErrorAddress      () const override { return kError; }
+    bool           IsAtLineStart        (Word line) const override;
+    Word           GetStatementStack    () const override { return (Word) (0x0100 + PeekByte (kRemStk) + 1); }
+    bool           IsErrorHandled       () const override { return (PeekByte (kErrFlag) & kHighBit) != 0; }
+    std::string    GetErrorMessage      (Byte code) const override;
 
 private:
     static constexpr int   kVariableBytes = 7;
@@ -180,6 +190,8 @@ private:
     static constexpr int   kForBytes      = 18;
     static constexpr Byte  kGosubToken    = 0xB0;
     static constexpr Byte  kForToken      = 0x81;
+    static constexpr Byte  kHighBit       = 0x80;
+    static constexpr int   kMaxMessage    = 32;
     static constexpr Word  kStackBottom   = 0x01F8;
     static constexpr Word  kPromptReturn  = 0xD443;   // RESTART's JSR GETLN at $D441, as it is pushed
 
