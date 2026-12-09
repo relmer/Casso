@@ -735,10 +735,10 @@ DxuiListViewTypes::ScrollLayout DxuiListRows::MeasureForPaint (IDxuiTextRenderer
 
 
 
-    //  The columns are measured by GDI's advances, as the rows draw with them.
+    //  The columns are measured in the text mode the rows draw in.
     if (m_list.m_theme != nullptr && !m_list.m_columns.empty())
     {
-        bool  wasGdi = text.SetGdiClassicText (true);
+        bool  wasGdi = text.SetGdiClassicText (m_list.m_gdiTextMetrics);
 
         m_list.m_columnSizing.EnsureMeasured (text);
         text.SetGdiClassicText (wasGdi);
