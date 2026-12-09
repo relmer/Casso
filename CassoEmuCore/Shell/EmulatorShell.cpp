@@ -709,7 +709,7 @@ bool EmulatorShell::TryGetHoverPoint (POINT & outPt) const
     isActive   = foreground != nullptr && GetAncestor (foreground, GA_ROOTOWNER) == m_hwnd;
     CBR (isActive);
 
-    hasCursor = GetCursorPos (&screenPt) != FALSE;
+    hasCursor = DxuiInputState::GetCursorPos (&screenPt) != FALSE;
     CBR (hasCursor);
 
     underPointer = WindowFromPoint (screenPt);
