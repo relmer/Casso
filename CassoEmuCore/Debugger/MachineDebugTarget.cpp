@@ -5,6 +5,7 @@
 #include "Core/Cpu65C02.h"
 #include "Core/DeviceDisplayNames.h"
 #include "Core/TextEncoding.h"
+#include "Debugger/DebugAddress.h"
 #include "Debugger/IRunDriver.h"
 #include "Devices/RamDevice.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
@@ -89,6 +90,9 @@ void MachineDebugTarget::SetHeatMapOn (bool on)
 
     if (on)
     {
+        //  The tables are sized for the banks the bank map has.
+        ConfigureBankMap (m_host, m_heat.GetBankMap());
+
         m_heat.SetPositionSource (m_host.GetRunner().GetPositionPtr());
         m_heat.Start (GetInstructionSet(), GetHistoryCycleCount());
 
@@ -201,6 +205,8 @@ void MachineDebugTarget::ConfigureBankMap (
         bankMap.AddRegion (mmu->GetAuxBuffer(), kLowRamSize, HeatSpace::Aux, 0);
     }
 
+    AddNumberedBanks (host, bankMap);
+
     if (card == nullptr)
     {
         return;
@@ -222,6 +228,34 @@ void MachineDebugTarget::ConfigureBankMap (
         bankMap.AddRegion (card->GetBank1   (isAux), kBankSize, space, kBank1Index);
         bankMap.AddRegion (card->GetBank2   (isAux), kBankSize, space, kBank2Index);
         bankMap.AddRegion (card->GetHighRam (isAux), kHighSize, space, kHighIndex);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::AddNumberedBanks
+//
+//  The Apple ///'s installed 32K banks, each at $2000-$9FFF of its number;
+//  a machine without them adds none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineDebugTarget::AddNumberedBanks (
+    MachineHost   & host,
+    HeatBankMap   & bankMap)
+{
+    Apple3System  * apple3 = host.GetApple3();
+    size_t          count  = (apple3 != nullptr) ? apple3->GetMmu().GetBankCount() : 0;
+
+
+
+    for (size_t bank = 0; bank < count; bank++)
+    {
+        bankMap.AddBank (apple3->GetMmu().GetDebugCell (DebugAddress::MakeBank ((Byte) bank, HeatBankMap::kBankFirst)), (Byte) bank);
     }
 }
 

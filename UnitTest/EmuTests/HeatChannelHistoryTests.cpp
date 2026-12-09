@@ -442,7 +442,7 @@ public:
 
     static std::vector<int64_t> WithoutNewKinds (std::vector<int64_t> totals)
     {
-        for (size_t space = 0; space < AccessHeatMap::kSpaceCount; space++)
+        for (size_t space = 0; space < AccessHeatMap::kBaseSpaceCount; space++)
         {
             for (HeatKind kind : { HeatKind::UnwrittenRead, HeatKind::ChangedWrite })
             {
@@ -471,10 +471,10 @@ public:
         constexpr double   kFrameMs    = 1000.0 / 60.0;
         constexpr size_t   kMapBytes   = sizeof (uint32_t) + sizeof (float) + sizeof (int64_t);
         constexpr size_t   kWalkBytes  = 3 * sizeof (int64_t);
-        constexpr size_t   kOldEntries = AccessHeatMap::kEntryCount * 3 / AccessHeatMap::kKindCount;
+        constexpr size_t   kOldEntries = (AccessHeatMap::kBaseSpaceCount * AccessHeatMap::kSpaceEntryCount) * 3 / AccessHeatMap::kKindCount;
         std::string        log;
         AccessHeatMap      map;
-        std::vector<float> hot         (AccessHeatMap::kEntryCount, 1.0e6f);
+        std::vector<float> hot         ((AccessHeatMap::kBaseSpaceCount * AccessHeatMap::kSpaceEntryCount), 1.0e6f);
         double             ms          = 0.0;
 
         {
@@ -510,9 +510,9 @@ public:
         }
 
         log += std::format ("map: {:.1f} MB of counts, heat and totals ({:.1f} MB with three kinds), {:.1f} MB more in history's walks ({:.1f} MB with three kinds); a fold {:.2f} ms ({} build)\n",
-                            (double) (AccessHeatMap::kEntryCount * kMapBytes) / kMs / kMs,
+                            (double) ((AccessHeatMap::kBaseSpaceCount * AccessHeatMap::kSpaceEntryCount) * kMapBytes) / kMs / kMs,
                             (double) (kOldEntries * kMapBytes) / kMs / kMs,
-                            (double) (AccessHeatMap::kEntryCount * kWalkBytes) / kMs / kMs,
+                            (double) ((AccessHeatMap::kBaseSpaceCount * AccessHeatMap::kSpaceEntryCount) * kWalkBytes) / kMs / kMs,
                             (double) (kOldEntries * kWalkBytes) / kMs / kMs,
                             ms / kFolds,
                             HeatHistoryChecks::IsDebugBuild() ? "Debug" : "Release");

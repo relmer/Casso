@@ -28,7 +28,7 @@ namespace DebuggerTests
     {
     public:
 
-        static constexpr size_t  kEntries = AccessHeatMap::kEntryCount;
+        static constexpr size_t  kEntries = (AccessHeatMap::kBaseSpaceCount * AccessHeatMap::kSpaceEntryCount);
 
 
         //  Scattered counts of every size, single entries and runs, with

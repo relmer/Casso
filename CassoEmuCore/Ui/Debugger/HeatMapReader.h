@@ -76,10 +76,11 @@ public:
 private:
     void  ReadHeatMap (DebugSession & session, const AccessHeatMap & map, DebuggerViewSnapshot::HeatMapState & state) const;
 
-    std::shared_ptr<const DebuggerViewSnapshot::HeatColumnLevels>  ReadHeatColumns (const AccessHeatMap & map) const;
-    static HeatAccessInfo                                          GetHeatAccess   (DebugSession & session, HeatSpace space, bool isWrite, Word address);
-    static void                                                    ReadHeatValues  (IDebugTarget & target, const AccessHeatMap & map, HeatMapOptions::Bank bank, std::vector<int16_t> & values, std::vector<uint16_t> & regions);
-    static void                                                    FindHeatMarks   (IDebugTarget & target, const AccessHeatMap & map, DebuggerViewSnapshot::HeatMapState & state);
+    std::shared_ptr<const DebuggerViewSnapshot::HeatColumnLevels>  ReadHeatColumns    (const AccessHeatMap & map) const;
+    static HeatAccessInfo                                          GetHeatAccess      (DebugSession & session, HeatSpace space, bool isWrite, Word address);
+    static void                                                    ReadHeatValues     (IDebugTarget & target, const AccessHeatMap & map, HeatMapOptions::Bank bank, std::vector<int16_t> & values, std::vector<uint16_t> & regions);
+    static void                                                    FindHeatMarks      (IDebugTarget & target, const AccessHeatMap & map, DebuggerViewSnapshot::HeatMapState & state);
+    static void                                                    UnpackNumberedBank (HeatMapOptions::Bank bank, std::vector<Byte> & levels);
 
     //  Every opcode's form for the instruction set, made again only when the
     //  machine brings another.

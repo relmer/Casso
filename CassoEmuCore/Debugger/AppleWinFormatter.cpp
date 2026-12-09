@@ -1259,7 +1259,7 @@ void AppleWinFormatter::FormatProfileAddresses (const ProfileData & data, Lines 
 
     for (const ProfileAddressEntry & entry : data.addresses)
     {
-        lines.push_back (std::format ("{:<7} {:<20} {:>10} {:>6.1f}%", std::format ("${:04X}", entry.address), entry.symbol, entry.cycles, GetShare (entry.cycles, data.cycles)));
+        lines.push_back (std::format ("{:<7} {:<20} {:>10} {:>6.1f}%", std::format ("{}${:04X}", entry.at.FormatPrefix (DebugAddress::kColon), entry.address), entry.symbol, entry.cycles, GetShare (entry.cycles, data.cycles)));
     }
 }
 

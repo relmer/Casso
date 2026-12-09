@@ -77,7 +77,7 @@ public:
 
 
 
-        for (size_t space = 0; space < AccessHeatMap::kSpaceCount; space++)
+        for (size_t space = 0; space < AccessHeatMap::kBaseSpaceCount; space++)
         {
             for (bool isWrite : { true, false })
             {
@@ -223,7 +223,7 @@ public:
     //  map on from power-on counts them all.
     static std::vector<int64_t> WithoutUnwritten (std::vector<int64_t> totals)
     {
-        for (size_t space = 0; space < AccessHeatMap::kSpaceCount; space++)
+        for (size_t space = 0; space < AccessHeatMap::kBaseSpaceCount; space++)
         {
             size_t  first = AccessHeatMap::GetIndex ((HeatSpace) space, HeatKind::UnwrittenRead, 0);
 

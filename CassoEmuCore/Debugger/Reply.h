@@ -401,9 +401,10 @@ struct ProfileEntry
 
 struct ProfileAddressEntry
 {
-    Word         address = 0;
-    std::string  symbol;
-    uint64_t     cycles  = 0;
+    Word          address = 0;
+    std::string   symbol;
+    uint64_t      cycles  = 0;
+    DebugAddress  at;                 // the address in its bank; the current view on a machine without banks
 };
 
 // One routine: where it starts and how it was entered, the cycles of its own

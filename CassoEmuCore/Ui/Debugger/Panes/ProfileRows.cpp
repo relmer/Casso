@@ -419,7 +419,7 @@ std::vector<std::vector<DxuiListView::Cell>> ProfileRows::GetCells (const std::o
     {
         for (const ProfileAddressEntry & entry : profile->addresses)
         {
-            cells.push_back ({ { std::format (L"${:04X}", entry.address) }, { TextEncoding::NarrowToWide (entry.symbol) }, { count (entry.cycles) } });
+            cells.push_back ({ { std::format (L"{}${:04X}", TextEncoding::NarrowToWide (entry.at.FormatPrefix (DebugAddress::kColon)), entry.address) }, { TextEncoding::NarrowToWide (entry.symbol) }, { count (entry.cycles) } });
         }
     }
     else if (view == View::Routines)

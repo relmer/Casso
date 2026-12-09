@@ -126,6 +126,7 @@ public:
 
 private:
     static void         ConfigureBankMap  (MachineHost & host, HeatBankMap & bankMap);
+    static void         AddNumberedBanks  (MachineHost & host, HeatBankMap & bankMap);
     void                NoteDebuggerWrite (const DebugAddress & address);
 
     MachineHost       & m_host;
