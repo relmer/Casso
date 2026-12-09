@@ -2,6 +2,9 @@
 
 #include "Ui/Settings/HardwarePage.h"
 
+#include "Core/JsonParser.h"
+#include "HResultAssert.h"
+
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 
@@ -327,6 +330,88 @@ public:
         Assert::AreEqual<size_t> (3, devices.size());
         Assert::AreEqual (2, selected);
         Assert::AreEqual (std::wstring (L"COM9 at 9600 baud"), labels[2]);
+    }
+
+    TEST_METHOD (RunningCards_ShowTheCardInSettingsThenTheRunningCard)
+    {
+        MachineCardChange  change { "Slot 4", "Empty", "Mockingboard A (sound)" };
+
+
+
+        Assert::AreEqual (std::wstring (L"Slot 4: Mockingboard A (sound) (running: Empty)"), HardwarePage::MakeRunningCardLabel (change));
+        Assert::AreEqual (std::wstring (L"The Apple //e is running with the cards it was saved with. Changes take effect the next time it starts fresh."),
+                          HardwarePage::MakeRunningCardsNotice (L"Apple //e"));
+    }
+
+    TEST_METHOD (RunningCards_ShowANoticeAndARowForEachChange)
+    {
+        SettingsPanelState  st;
+        HardwarePage        page;
+
+
+
+        LoadMachine (st, "Apple2e");
+        page.SetState (&st);
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", { { "Slot 4", "Empty", "Mockingboard A (sound)" } });
+
+        Assert::IsTrue   (page.IsRunningCardsNoticeShown());
+        Assert::IsTrue   (page.GetRunningCardsNotice().IsVisible());
+        Assert::AreEqual (std::wstring (L"Slot 4: Mockingboard A (sound) (running: Empty)"), page.GetRunningCardRow (0).GetText());
+        Assert::IsTrue   (page.GetRunningCardRow (0).IsVisible());
+        Assert::IsFalse  (page.GetRunningCardRow (1).IsVisible());
+    }
+
+    TEST_METHOD (RunningCards_AreHiddenOnTheCardsInSettings)
+    {
+        SettingsPanelState  st;
+        HardwarePage        page;
+
+
+
+        LoadMachine (st, "Apple2e");
+        page.SetState (&st);
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", { { "Slot 4", "Empty", "Mockingboard A (sound)" } });
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", {});
+
+        Assert::IsFalse (page.IsRunningCardsNoticeShown());
+        Assert::IsFalse (page.GetRunningCardsNotice().IsVisible());
+        Assert::IsFalse (page.GetRunningCardRow (0).IsVisible());
+    }
+
+    TEST_METHOD (RunningCards_AreHiddenForAnotherMachine)
+    {
+        SettingsPanelState  st;
+        HardwarePage        page;
+
+
+
+        LoadMachine (st, "Apple2c");
+        page.SetState (&st);
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", { { "Slot 4", "Empty", "Mockingboard A (sound)" } });
+
+        Assert::IsFalse (page.IsRunningCardsNoticeShown());
+    }
+
+private:
+
+    static void LoadMachine (SettingsPanelState & st, const std::string & machineId)
+    {
+        JsonValue       v;
+        JsonParseError  e;
+        std::string     text = std::format (R"JSON({{
+            "$cassoMachineVersion": 1,
+            "name": "{}",
+            "cpu": "65C02",
+            "timing": {{ "clockSpeed": 1023000 }},
+            "ram": [ {{ "address": "0x0000", "size": "0xC000" }} ],
+            "systemRom": {{ "address": "0xC000", "file": "x.rom", "romBankSize": "0x4000" }},
+            "internalDevices": [ {{ "type": "keyboard" }} ]
+        }})JSON", machineId);
+
+
+
+        AssertSucceeded (JsonParser::Parse (text, v, e), L"test fixture JSON must parse");
+        AssertSucceeded (st.LoadFromMachine (machineId, v, v), L"the machine must load");
     }
 };
 

@@ -316,6 +316,11 @@ HRESULT SettingsSheet::OpenModeless (
     m_hardwarePage->SetState (&m_state);
     m_diskPage->SetState     (&m_state);
     m_displayPage->SetState  (&m_state);
+
+    m_hardwarePage->SetRunningCardChanges (TextEncoding::WideToNarrow (emuShell.GetCurrentMachineName()),
+                                           TextEncoding::NarrowToWide (emuShell.GetMachine().GetConfig().name),
+                                           emuShell.GetRunningCardChanges());
+
     m_networkPage->SetFirewall (&emuShell.GetFirewall(), [&emuShell] () { return emuShell.GetGuestInboundPorts(); });
     m_networkPage->SetListenProblem ([&emuShell] () { return emuShell.GetNetworkCard().GetListenProblem(); });
     m_networkPage->SetOnFocusRequest ([this] (IDxuiControl * control) { FocusControl (control); });

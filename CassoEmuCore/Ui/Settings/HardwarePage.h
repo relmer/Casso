@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "SettingsPanelState.h"
+#include "Core/MachineCards.h"
 
 
 
@@ -76,6 +77,25 @@ public:
 
     void  Rebuild    ();
 
+    // The running machine's cards where they differ from the ones in
+    // settings, for a machine running on the cards it was saved with: a
+    // notice and a row for each slot or port, visible while the page has
+    // that machine. With no changes they are hidden.
+    void  SetRunningCardChanges (const std::string                     & machineId,
+                                 const std::wstring                    & machineDisplayName,
+                                 const std::vector<MachineCardChange>  & changes);
+
+    bool               IsRunningCardsNoticeShown () const { return m_runningRowsInUse > 0; }
+    const DxuiLabel  & GetRunningCardsNotice     () const { return m_runningNotice; }
+    const DxuiLabel  & GetRunningCardRow         (size_t i) const { return m_runningRows[i]; }
+
+    // "The Apple //e is running with the cards it was saved with. ..." and
+    // "Slot 4: Mockingboard (running: Empty)". Exposed for unit tests.
+    static std::wstring  MakeRunningCardsNotice (const std::wstring & machineDisplayName);
+    static std::wstring  MakeRunningCardLabel   (const MachineCardChange & change);
+
+    static constexpr size_t  kMaxRunningCardRows = 8;
+
     DxuiComboBox                    & GetMachineDropdown    ()       { return m_machineDropdown; }
     DxuiComboBox                    & GetSpeedDropdown      ()       { return m_speed; }
     const DxuiComboBox              & GetSpeedDropdown      () const { return m_speed; }
@@ -137,6 +157,8 @@ private:
     static DxuiTreeCapabilityFlag  MapFlag            (CapabilityFlag flag);
     static std::wstring            Widen              (const std::string & narrow);
     void                           RebuildSerialPorts (SettingsPanelState & state);
+    void                           RebuildRunningCards();
+    int                            LayoutRunningCards (int x, int y, int right);
     // The spec block is CPU / Clock / Memory-header (3 fixed rows) + N dynamic
     // memory-region rows (one per region). The machine identity is shown by the
     // dropdown above, so no read-only "Machine:" spec row. Cap the memory rows
@@ -172,5 +194,12 @@ private:
     std::array<std::vector<std::string>, kSerialPortCount>   m_serialDevices;
     std::vector<std::wstring>                                m_comPorts;
     bool                                                     m_showSerial = false;
+
+    std::string                                              m_runningMachineId;
+    std::wstring                                             m_runningNoticeText;
+    std::vector<MachineCardChange>                           m_runningChanges;
+    DxuiLabel                                                m_runningNotice;
+    std::array<DxuiLabel, kMaxRunningCardRows>               m_runningRows;
+    size_t                                                   m_runningRowsInUse = 0;
 
 };
