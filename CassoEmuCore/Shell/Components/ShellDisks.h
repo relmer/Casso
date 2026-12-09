@@ -92,6 +92,7 @@ public:
     void     EjectDisk               (int drive) override;
     HRESULT  ToggleImageWriteProtect (int drive) override;
     void     ApplyRealSpeed          (int drive) override;
+    void     SetDiskRealSpeed        (int drive, bool isRealSpeed) override;
     void     ResolvePendingChange    (int slot, int drive, int action, const std::string & savePath) override;
     void     InsertFloppy35          (int slot, int drive, const std::string & path) override;
     void     EjectFloppy35           (int slot, int drive) override;
@@ -316,8 +317,12 @@ private:
 
     //  The path and SHA-256 of the disk in a Disk II drive. False when the
     //  drive is empty.
-    bool  TryGetDriveDiskKey (int drive, std::string & outPath, std::string & outSha256);
-    bool  TryHashFile        (const std::string & path, std::string & outSha256);
+    bool  TryGetDriveDiskKey     (int drive, std::string & outPath, std::string & outSha256);
+    bool  TryReadFile            (const std::string & path, std::vector<Byte> & outBytes, std::string & outSha256);
+    bool  IsMarkedRealSpeed      (const std::vector<Byte> & fileBytes, const std::string & path, const std::string & sha256);
+    void  WriteRealSpeedTag      (const std::string & path, DiskImage & image, bool isRealSpeed);
+    void  SaveRealSpeedDisks     ();
+    void  RefreshChangedFloppy35 (std::span<Sony35Drive * const> drives);
 
     EmulatorShell                    & m_shell;
 
@@ -333,6 +338,16 @@ private:
     std::atomic<uint32_t>     m_realSpeedGeneration { 0 };
     uint32_t                  m_floppy35Generation  = 0;
     std::vector<std::string>  m_floppy35Paths;
+
+    // WOZ keys toggled on the UI thread, written on the CPU thread.
+    struct PendingTagWrite
+    {
+        std::string  path;
+        bool         isRealSpeed = false;
+    };
+
+    std::mutex                    m_pendingTagLock;
+    std::vector<PendingTagWrite>  m_pendingTagWrites;
 
     // Live per-drive user write-protect preference; see GetUserWriteProtect.
     std::array<bool, 2>                m_userWriteProtect { { false, false } };

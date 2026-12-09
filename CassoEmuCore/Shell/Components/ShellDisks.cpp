@@ -3,6 +3,7 @@
 #include "Shell/Components/ShellDisks.h"
 #include "CassoExplorer/Model/DiskIdentity.h"
 #include "Devices/Floppy35/Sony35Drive.h"
+#include "Devices/Disk/WozRealSpeedTag.h"
 #include "Config/UserConfigStore.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Machines/Apple2/Common/Denibblizer.h"
@@ -1828,31 +1829,108 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IsMarkedRealSpeed
+//
+//  A WOZ file's key takes precedence. Without one, the result comes from
+//  the prefs list.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDisks::IsMarkedRealSpeed (
+    const std::vector<Byte>  & fileBytes,
+    const std::string        & path,
+    const std::string        & sha256)
+{
+    bool  isTagged = false;
+
+
+
+    if (WozRealSpeedTag::TryRead (fileBytes, isTagged))
+    {
+        return isTagged;
+    }
+
+    return m_realSpeedDisks.Match (path, sha256);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WriteRealSpeedTag
+//
+//  CPU thread, so the write can't race the drive's flush. Sets the key in a
+//  writable WOZ file and in the loaded image, so the image's next save
+//  writes it too. Any other disk is in the prefs list only.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::WriteRealSpeedTag (
+    const std::string  & path,
+    DiskImage          & image,
+    bool                 isRealSpeed)
+{
+    HRESULT            hr          = S_OK;
+    IDiskFileIo      & io          = m_shell.m_machine.GetBlockMediaFileIo();
+    std::vector<Byte>  bytes;
+    WozMetadata        meta;
+    bool               isWritable  = image.GetSourceFormat() == DiskFormat::Woz && !image.IsWriteProtected();
+
+
+
+    CBR (isWritable);
+
+    hr = io.ReadAllBytes (path, bytes);
+    CHR (hr);
+
+    hr = WozRealSpeedTag::Write (bytes, isRealSpeed);
+    CHR (hr);
+
+    hr = io.WriteAllBytes (path, bytes);
+    CHR (hr);
+
+    meta = image.GetWozMetadata();
+    WozRealSpeedTag::CopyMetaTo (bytes, meta);
+    image.SetWozMetadata (meta);
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ApplyRealSpeed
 //
-//  Sets the drive to load at real speed when its disk is in the list. Runs
-//  on the CPU thread after a mount and after the menu toggle, and on the UI
-//  thread for the command-line disks before the CPU thread starts.
+//  CPU thread, after a mount, and on the UI thread for the command-line
+//  disks before the CPU thread starts.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ShellDisks::ApplyRealSpeed (int drive)
 {
     Disk2Controller  * controller = m_diskManager ? m_diskManager->FindSlot6Controller() : nullptr;
+    DiskImage        * image      = m_shell.m_machine.GetDiskStore().GetImage (6, drive);
     std::string        path;
     std::string        sha256;
     bool               isMarked   = false;
+    bool               inRange    = drive >= 0 && drive < (int) m_isDriveRealSpeed.size();
 
 
 
-    if (drive < 0 || drive >= (int) m_isDriveRealSpeed.size())
+    if (!inRange)
     {
         return;
     }
 
-    if (TryGetDriveDiskKey (drive, path, sha256))
+    if (image != nullptr && TryGetDriveDiskKey (drive, path, sha256))
     {
-        isMarked = m_realSpeedDisks.Match (path, sha256);
+        isMarked = IsMarkedRealSpeed (image->GetSourceBytes(), path, sha256);
     }
 
     m_isDriveRealSpeed[(size_t) drive].store (isMarked);
@@ -1869,10 +1947,48 @@ void ShellDisks::ApplyRealSpeed (int drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetDiskRealSpeed
+//
+//  CPU thread, from the menu toggle. The prefs list is already changed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::SetDiskRealSpeed (int drive, bool isRealSpeed)
+{
+    Disk2Controller  * controller = m_diskManager ? m_diskManager->FindSlot6Controller() : nullptr;
+    DiskImage        * image      = m_shell.m_machine.GetDiskStore().GetImage (6, drive);
+    bool               inRange    = drive >= 0 && drive < (int) m_isDriveRealSpeed.size();
+
+
+
+    if (!inRange)
+    {
+        return;
+    }
+
+    if (image != nullptr)
+    {
+        WriteRealSpeedTag (m_shell.m_machine.GetDiskStore().GetSourcePath (6, drive), *image, isRealSpeed);
+    }
+
+    m_isDriveRealSpeed[(size_t) drive].store (isRealSpeed);
+
+    if (controller != nullptr)
+    {
+        controller->SetRealSpeed (drive, isRealSpeed);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ToggleRealSpeed
 //
 //  UI thread. Changes the list and saves the prefs here, then posts the
-//  change to the CPU thread for the controller.
+//  change to the CPU thread for the file and the controller.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1892,15 +2008,12 @@ void ShellDisks::ToggleRealSpeed (int drive)
     hasKey = TryGetDriveDiskKey (drive, path, sha256);
     CBR (hasKey);
 
-    isMarked = !m_realSpeedDisks.IsMarked (path, sha256);
+    isMarked = !m_isDriveRealSpeed[(size_t) drive].load();
     m_realSpeedDisks.SetMarked (path, sha256, isMarked);
     m_isDriveRealSpeed[(size_t) drive].store (isMarked);
+    SaveRealSpeedDisks();
 
-    m_shell.m_settings->GetPrefs().realSpeedDisks = m_realSpeedDisks.GetEntries();
-    hr = m_shell.m_settings->GetConfigStore()->SaveAll (m_shell.m_settings->GetPrefs(), m_shell.m_settings->GetFileSystem());
-    IGNORE_RETURN_VALUE (hr, S_OK);
-
-    m_shell.PostCommand (static_cast<WORD> ((drive == 0) ? IDM_DISK_REALSPEED1 : IDM_DISK_REALSPEED2));
+    m_shell.PostCommand (static_cast<WORD> ((drive == 0) ? IDM_DISK_REALSPEED1 : IDM_DISK_REALSPEED2), isMarked ? "1" : "0");
 
 Error:
     return;
@@ -1912,26 +2025,47 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  TryHashFile
+//  SaveRealSpeedDisks
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool ShellDisks::TryHashFile (
+void ShellDisks::SaveRealSpeedDisks()
+{
+    HRESULT  hr = S_OK;
+
+
+
+    m_shell.m_settings->GetPrefs().realSpeedDisks = m_realSpeedDisks.GetEntries();
+    hr = m_shell.m_settings->GetConfigStore()->SaveAll (m_shell.m_settings->GetPrefs(), m_shell.m_settings->GetFileSystem());
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryReadFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDisks::TryReadFile (
     const std::string  & path,
+    std::vector<Byte>  & outBytes,
     std::string        & outSha256)
 {
-    HRESULT            hr      = S_OK;
-    std::vector<Byte>  bytes;
-    bool               hasPath = !path.empty();
+    HRESULT  hr      = S_OK;
+    bool     hasPath = !path.empty();
 
 
 
     CBR (hasPath);
 
-    hr = m_shell.m_machine.GetBlockMediaFileIo().ReadAllBytes (path, bytes);
+    hr = m_shell.m_machine.GetBlockMediaFileIo().ReadAllBytes (path, outBytes);
     CHR (hr);
 
-    hr = DiskIdentity::ComputeFile (bytes, outSha256);
+    hr = DiskIdentity::ComputeFile (outBytes, outSha256);
     CHR (hr);
 
 Error:
@@ -1946,33 +2080,71 @@ Error:
 //
 //  RefreshFloppy35RealSpeed
 //
-//  CPU thread, once per slice. Only a drive whose disk changed, or every
-//  drive after the list changed, is looked up again.
+//  CPU thread, once per slice. Writes the keys the menu toggled first, then
+//  looks up again only a drive whose disk changed, or every drive after the
+//  list changed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ShellDisks::RefreshFloppy35RealSpeed (std::span<Sony35Drive * const> drives)
 {
-    uint32_t  generation = m_realSpeedGeneration.load();
-    bool      isStale    = generation != m_floppy35Generation || m_floppy35Paths.size() != drives.size();
+    uint32_t                      generation = m_realSpeedGeneration.load();
+    bool                          isStale    = generation != m_floppy35Generation || m_floppy35Paths.size() != drives.size();
+    std::vector<PendingTagWrite>  writes;
 
 
 
-    if (isStale)
+    if (!isStale)
     {
-        m_floppy35Paths.assign (drives.size(), std::string());
-        m_floppy35Generation = generation;
+        return RefreshChangedFloppy35 (drives);
     }
 
+    {
+        std::lock_guard<std::mutex>  guard (m_pendingTagLock);
+
+
+
+        writes.swap (m_pendingTagWrites);
+    }
+
+    for (const PendingTagWrite & write : writes)
+    {
+        for (Sony35Drive * drive : drives)
+        {
+            if (drive->IsWoz() && drive->GetImagePath() == write.path)
+            {
+                WriteRealSpeedTag (write.path, *drive->GetWozImage(), write.isRealSpeed);
+            }
+        }
+    }
+
+    m_floppy35Paths.assign (drives.size(), std::string());
+    m_floppy35Generation = generation;
+    RefreshChangedFloppy35 (drives);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RefreshChangedFloppy35
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::RefreshChangedFloppy35 (std::span<Sony35Drive * const> drives)
+{
     for (size_t i = 0; i < drives.size(); i++)
     {
-        std::string          path     = drives[i]->HasDisk() ? drives[i]->GetImagePath() : std::string();
-        std::string          sha256;
-        bool                 isMarked = false;
+        std::string        path     = drives[i]->HasDisk() ? drives[i]->GetImagePath() : std::string();
+        std::string        sha256;
+        std::vector<Byte>  bytes;
+        bool               isMarked = false;
 
 
 
-        if (!isStale && path == m_floppy35Paths[i])
+        if (path == m_floppy35Paths[i])
         {
             continue;
         }
@@ -1981,12 +2153,12 @@ void ShellDisks::RefreshFloppy35RealSpeed (std::span<Sony35Drive * const> drives
 
         if (!path.empty())
         {
-            if (!TryHashFile (path, sha256))
+            if (!TryReadFile (path, bytes, sha256))
             {
                 sha256.clear();
             }
 
-            isMarked = m_realSpeedDisks.Match (path, sha256);
+            isMarked = IsMarkedRealSpeed (bytes, path, sha256);
         }
 
         drives[i]->SetRealSpeed (isMarked);
@@ -2001,37 +2173,45 @@ void ShellDisks::RefreshFloppy35RealSpeed (std::span<Sony35Drive * const> drives
 //
 //  ToggleFloppy35RealSpeed
 //
-//  UI thread. Changes the list and saves the prefs. The CPU thread applies
-//  the change at its next slice.
+//  UI thread. Changes the list and saves the prefs. The CPU thread writes the
+//  WOZ key and applies the change at its next slice.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ShellDisks::ToggleFloppy35RealSpeed (int slot, int drive)
 {
-    HRESULT        hr       = S_OK;
-    Sony35Drive  * target   = m_shell.m_machine.FindFloppy35 (slot, drive);
-    std::string    path;
-    std::string    sha256;
-    bool           isMarked = false;
-    bool           hasDisk  = target != nullptr && target->HasDisk();
+    HRESULT            hr       = S_OK;
+    Sony35Drive      * target   = m_shell.m_machine.FindFloppy35 (slot, drive);
+    std::string        path;
+    std::string        sha256;
+    std::vector<Byte>  bytes;
+    bool               isMarked = false;
+    bool               hasDisk  = target != nullptr && target->HasDisk();
 
 
 
     CBR (hasDisk);
 
     path = target->GetImagePath();
-    if (!TryHashFile (path, sha256))
+
+    if (!TryReadFile (path, bytes, sha256))
     {
         sha256.clear();
     }
 
-    isMarked = !m_realSpeedDisks.IsMarked (path, sha256);
+    isMarked = !target->IsRealSpeed();
     m_realSpeedDisks.SetMarked (path, sha256, isMarked);
-    m_realSpeedGeneration.fetch_add (1);
+    SaveRealSpeedDisks();
 
-    m_shell.m_settings->GetPrefs().realSpeedDisks = m_realSpeedDisks.GetEntries();
-    hr = m_shell.m_settings->GetConfigStore()->SaveAll (m_shell.m_settings->GetPrefs(), m_shell.m_settings->GetFileSystem());
-    IGNORE_RETURN_VALUE (hr, S_OK);
+    {
+        std::lock_guard<std::mutex>  guard (m_pendingTagLock);
+
+
+
+        m_pendingTagWrites.push_back ({ path, isMarked });
+    }
+
+    m_realSpeedGeneration.fetch_add (1);
 
 Error:
     return;

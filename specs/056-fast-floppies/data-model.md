@@ -18,7 +18,14 @@
 - A disk matches an entry by path or by hash, so a mark follows a moved file
   or a file the guest wrote to. A match updates the entry to the disk as it is
   now.
-- Toggled from a Disk II drive's context menu.
+- Toggled from a floppy drive's context menu. The toggle always updates this
+  list.
+
+## WOZ key
+
+- A writable WOZ file also gets META key `casso_real_speed`, `1` or `0`,
+  when the mark is toggled. When present, the key takes precedence over the
+  prefs list.
 
 ## Drive activity
 

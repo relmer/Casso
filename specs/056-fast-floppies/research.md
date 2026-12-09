@@ -42,6 +42,9 @@
   renames, and doesn't modify the image. A file hash alone breaks when the
   guest writes to the disk, so the path covers that case. A volume hash
   ignores protected tracks, which are what the mark is usually for.
+- **Addition**: A writable WOZ file also gets a `casso_real_speed` META key.
+  The key, when present, takes precedence over the list, so the mark follows
+  the file to other machines. The list is the fallback for every other disk.
 - **Alternatives**: WOZ metadata (fails for .dsk and .po), path key (breaks on
   move).
 

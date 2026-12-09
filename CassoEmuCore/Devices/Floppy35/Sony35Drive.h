@@ -64,6 +64,8 @@ public:
     bool  IsWriteProtected () const { return (m_woz != nullptr) ? m_wozProtected : m_media.IsWriteProtected(); }
     bool  IsWoz            () const { return m_woz != nullptr; }
 
+    DiskImage *  GetWozImage () { return m_woz.get(); }
+
     const std::string &  GetImagePath () const { return IsWoz() ? m_wozPath : m_media.GetPath(); }
     int                  GetSides     () const { return m_sides; }
 

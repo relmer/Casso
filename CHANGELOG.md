@@ -18,7 +18,8 @@ Entries before versioning was introduced use dates only.
 - A switch for fast floppy loading on the Disk page in Settings, and a
   `fastFloppies` key in machine configs.
 - Load at real speed, in a floppy drive's right-click menu, for
-  copy-protected disks that check drive timing.
+  copy-protected disks that check drive timing. A writable WOZ disk also
+  stores the choice in its metadata.
 
 ### Fixed
 

@@ -106,7 +106,8 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
 
         case IDM_DISK_REALSPEED1:
         case IDM_DISK_REALSPEED2:
-            targets.disks.ApplyRealSpeed ((cmd.id == IDM_DISK_REALSPEED1) ? 0 : 1);
+            targets.disks.SetDiskRealSpeed ((cmd.id == IDM_DISK_REALSPEED1) ? 0 : 1,
+                                            !cmd.payload.empty() && cmd.payload[0] == '1');
             break;
 
         case IDM_DISK_RESOLVE_CHANGE:

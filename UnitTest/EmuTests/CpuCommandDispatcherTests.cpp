@@ -449,6 +449,11 @@ private:
             calls.push_back (std::format ("ApplyRealSpeed {}", drive));
         }
 
+        void  SetDiskRealSpeed (int drive, bool isRealSpeed) override
+        {
+            calls.push_back (std::format ("SetDiskRealSpeed {} {}", drive, isRealSpeed));
+        }
+
         void     ResolvePendingChange (int slot, int drive, int action, const std::string & savePath) override
         {
             calls.push_back (std::format ("ResolvePendingChange {} {} {} {}", slot, drive, action, savePath));
