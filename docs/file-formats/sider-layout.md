@@ -248,6 +248,68 @@ sector 1 is a Sider partition table. New images are `.sider`.
   `$Cn05` and `$Cn07`, and `$59` at `$CnFF`. To ProDOS it is a block device
   with its entry at `$Cn59`, so a block device scan finds the two ProDOS
   volumes, and only those.
+- The ROM's last page is the slot page, `$Cn00` to `$CnFF`. Its first
+  `$700` bytes are `$C800` to `$CEFF`.
+
+### Entry points
+
+Each entry but the last two reads `$CFFF`, calls `$C80C` and jumps to a
+vector at the start of `$C800`. `$C80C` takes the slot from the caller's
+return address and stores `$Cn` in `$07F8` and `$n0` in `$0778`, so every
+entry has to be called through the slot page.
+
+| Slot page | Vector | Use |
+|---|---|---|
+| `$Cn08` | `$C800` | Boot: reads sector 0 to `$0800` and jumps to it |
+| `$Cn11` | `$C803` | DOS 3.3 RWTS replacement. A and Y point to an IOB |
+| `$Cn1A` | `$C806` | Runs a controller command block. A (high) and Y (low) point to it |
+| `$Cn23` | `$C809` | CP/M disk access through tables at `$BFB0` |
+| `$Cn2C` | `$C824` | REQUEST SENSE into a caller's buffer |
+| `$Cn35` | none | Sets up the slot's screen holes and returns |
+| `$Cn59` | none | ProDOS block device entry |
+
+`$Cn50` has the text `(C) XEBEC`. The `$Cn23` and `$Cn2C` uses are from the
+disassembly and weren't run.
+
+### Command block
+
+The block at `$Cn1A` is a six-byte controller command followed by the data
+buffer's address, low byte first. The boot block is `08 00 00 00 01 00`
+then `00 08`: READ, sector 0, one sector, to `$0800`.
+
+- Command `$0C` returns success at once and isn't sent.
+- A count above 1 works: the routine moves 256 bytes a sector and adds a
+  page to the buffer address after each.
+- The routine returns with C set on an error, and the status in Y.
+- Bit 5 of the command's second byte selects a second controller ID. The
+  bit is cleared before the byte is sent.
+- It uses `$2C` to `$2F` and `$FF` in the zero page, and the slot's two
+  screen holes.
+
+### Host adapter registers
+
+| Address | Access | Meaning |
+|---|---|---|
+| `$C0n0` | write | Data out: a command byte, a data byte, or the controller's ID bit during selection |
+| `$C0n0` | read | Status |
+| `$C0n1` | read | Data in |
+| `$C0n1` | write | Control: `$80` then `$00` pulses SEL, `$20` then `$00` pulses reset, `$60` sets status bit 3 |
+
+| Status bit | Meaning |
+|---|---|
+| 7 | REQ |
+| 6 | C/D: set in the command, status and message phases |
+| 5 | Set when the controller isn't driving the data lines: bus free, command and data out |
+| 4 | MSG |
+| 3 | BSY: the controller's BSY, or control bit 6 |
+| 2, 1 | Not compared by the ROM or the installer's tests |
+
+From these, bus free reads `$20`, the command phase with REQ `$E8`, data out
+`$A8`, data in `$88`, status `$C8` and message `$D8`. The bits come from the
+ROM and the host adapter tests in `INSTALL PT#4` on the DOS 3.3 support
+disk, which pass against them. Bits 4 and 0 aren't confirmed on a real card.
+MAME's status bit 5 has the opposite sense, which is why those tests fail in
+MAME.
 
 ## Other Sider layouts
 
