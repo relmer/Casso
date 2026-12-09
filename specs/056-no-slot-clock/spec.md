@@ -38,7 +38,7 @@ A user boots the stock ProDOS 2.4.3 disk on a //e, enhanced //e, //c, or //c Plu
 
 ### User Story 2 - The stock disk boots normally without a clock (Priority: P1)
 
-A user boots the stock ProDOS 2.4.3 disk on a machine without a no-slot clock: a II, II+, Apple ///, or a //e with the clock turned off. The Casso clock driver doesn't find a clock, doesn't install anything, and starts BASIC.SYSTEM. The boot is identical to a boot without the driver.
+A user boots the stock ProDOS 2.4.3 disk on a machine without a no-slot clock: a II, II+, or a //e with the clock turned off. The Casso clock driver doesn't find a clock, doesn't install anything, and starts BASIC.SYSTEM. The boot is identical to a boot without the driver.
 
 **Why this priority**: The stock disk boots on every II-family machine. A driver that hangs, beeps, or prints a message on machines without the clock would make the stock disk worse for most users.
 
