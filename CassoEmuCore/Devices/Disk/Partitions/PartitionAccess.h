@@ -67,8 +67,16 @@ public:
                           PartitionLayoutKind          & outKind,
                           std::vector<PartitionEntry>  & outEntries);
 
-    //  The partitions of a store of blocks, such as a card in a reader.
-    static HRESULT  ListStore (IBlockStore & store, PartitionLayoutKind & outKind, std::vector<PartitionEntry> & outEntries);
+    //  The partitions of a store of blocks, such as a card in a reader. With
+    //  LabelReads::Minimal, a partition whose table has its name gets only the
+    //  blocks its label uses, for a store as slow as a serial link.
+    enum class LabelReads
+    {
+        Full,
+        Minimal,
+    };
+
+    static HRESULT  ListStore (IBlockStore & store, PartitionLayoutKind & outKind, std::vector<PartitionEntry> & outEntries, LabelReads reads = LabelReads::Full);
 
     //  The partitions of a storage card. A card of one CFFA slice or less that
     //  is one ProDOS or HFS volume is a CFFA card of one partition, as the
@@ -171,6 +179,7 @@ private:
     static void         ReadVolumeLabel (IBlockStore & store, PartitionEntry & ioEntry);
     static void         ReadHfsName     (IBlockStore & store, PartitionEntry & ioEntry);
     static void         ReadProDosName  (IBlockStore & store, PartitionEntry & ioEntry);
+    static void         ReadPascalName  (IBlockStore & store, PartitionEntry & ioEntry);
     static bool         IsSparse        (const Partition & partition);
     static std::string  GetLeafName     (const std::string & path);
 

@@ -473,7 +473,7 @@ HRESULT CassoLinkBlockDevices::AddSider (const CassoLinkBlockDevice & drive, con
         BAIL_OUT_IF (true, S_OK);
     }
 
-    hr = PartitionAccess::ListStore (cache, kind, entries);
+    hr = PartitionAccess::ListStore (cache, kind, entries, PartitionAccess::LabelReads::Minimal);
     CHR (hr);
     BAIL_OUT_IF (kind != PartitionLayoutKind::Sider, S_OK);
 

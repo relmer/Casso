@@ -83,7 +83,7 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT PartitionAccess::ListStore (IBlockStore & store, PartitionLayoutKind & outKind, std::vector<PartitionEntry> & outEntries)
+HRESULT PartitionAccess::ListStore (IBlockStore & store, PartitionLayoutKind & outKind, std::vector<PartitionEntry> & outEntries, LabelReads reads)
 {
     HRESULT                 hr = S_OK;
     std::vector<Partition>  partitions;
@@ -104,7 +104,23 @@ HRESULT PartitionAccess::ListStore (IBlockStore & store, PartitionLayoutKind & o
         entry.step      = GetStepName (partition);
         entry.byteCount = GetByteCount (partition);
 
-        ReadVolumeLabel (store, entry);
+        //  A Sider's table has each volume's name, so only a ProDOS or Pascal
+        //  volume name, which the label adds, is read.
+        if (reads == LabelReads::Minimal && !partition.name.empty() && !partition.damaged)
+        {
+            if (partition.volumeKind == VolumeKind::ProDos && partition.span == PartitionSpan::WholeBlocks && !partition.dosSectors)
+            {
+                ReadProDosName (store, entry);
+            }
+            else if (partition.volumeKind == VolumeKind::Pascal && !partition.dosSectors)
+            {
+                ReadPascalName (store, entry);
+            }
+        }
+        else
+        {
+            ReadVolumeLabel (store, entry);
+        }
 
         outEntries.push_back (std::move (entry));
     }
@@ -1053,6 +1069,52 @@ void PartitionAccess::ReadHfsName (IBlockStore & store, PartitionEntry & ioEntry
 
     length = std::min<size_t> (block[kNameAt], kMostNameBytes);
     ioEntry.volumeName.assign ((const char *) &block[kNameAt + 1], length);
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PartitionAccess::ReadPascalName
+//
+//  A Pascal volume's name is in its directory's first entry, at block 2: the
+//  first blocks of the partition are read, not the whole volume.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PartitionAccess::ReadPascalName (IBlockStore & store, PartitionEntry & ioEntry)
+{
+    static constexpr size_t  kDirectoryOffset = 2 * IBlockStore::kBlockBytes;
+    static constexpr size_t  kNameLength      = 6;
+    static constexpr size_t  kName            = 7;
+    static constexpr size_t  kNameMax         = 7;
+
+
+
+    HRESULT            hr        = S_OK;
+    Partition          start     = ioEntry.partition;
+    bool               halves    = start.span != PartitionSpan::WholeBlocks;
+    size_t             unitBytes = halves ? IBlockStore::kBlockBytes / 2 : IBlockStore::kBlockBytes;
+    std::vector<Byte>  sectors;
+    size_t             length    = 0;
+
+
+
+    start.blockCount = std::min (start.blockCount, (uint32_t) ((kDirectoryOffset + kName + kNameMax + unitBytes - 1) / unitBytes));
+
+    hr = PartitionLayout::ReadPartition (store, start, sectors);
+    CHR (hr);
+    BAIL_OUT_IF (sectors.size() < kDirectoryOffset + kName + kNameMax, S_OK);
+
+    length = sectors[kDirectoryOffset + kNameLength];
+    BAIL_OUT_IF (length == 0 || length > kNameMax, S_OK);
+
+    ioEntry.volumeName.assign ((const char *) &sectors[kDirectoryOffset + kName], length);
 
 Error:
     return;
