@@ -45,10 +45,44 @@ bool SettingsConnectors::AreSerialPortsChanged() const
 
     for (int port = 1; !changed && port <= (int) std::size (SettingsPanelState::kpszSerialPortNames); ++port)
     {
-        changed = GetSerialPortDevice (port) != SettingsJson::GetPortDevice (m_owner.m_original.machinePorts, SettingsPanelState::kpszSerialPortNames[port - 1]);
+        changed = GetSerialPortDevice (port) != SettingsJson::GetPortDevice (m_owner.m_original.machinePorts, SettingsPanelState::GetSerialPortName (m_owner.m_original.machinePorts, port));
     }
 
     return changed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSerialPortCount
+//
+//  Two on the //c, one on the Apple ///, and none on a machine whose serial
+//  ports are on cards.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int SettingsConnectors::GetSerialPortCount() const
+{
+    int  count = 0;
+
+
+
+    for (const SettingsMachinePort & entry : m_owner.m_current.machinePorts)
+    {
+        if (entry.name == SettingsPanelState::kpszSerialPortNames[0])
+        {
+            count = (int) std::size (SettingsPanelState::kpszSerialPortNames);
+        }
+        else if (entry.name == SettingsPanelState::kpszSerialPortName && count == 0)
+        {
+            count = 1;
+        }
+    }
+
+    return count;
 }
 
 
@@ -90,7 +124,7 @@ std::string SettingsConnectors::GetSerialPortDevice (int port) const
 
 
 
-    return valid ? SettingsJson::GetPortDevice (m_owner.m_current.machinePorts, SettingsPanelState::kpszSerialPortNames[port - 1]) : std::string();
+    return valid ? SettingsJson::GetPortDevice (m_owner.m_current.machinePorts, SettingsPanelState::GetSerialPortName (m_owner.m_current.machinePorts, port)) : std::string();
 }
 
 
@@ -137,7 +171,7 @@ void SettingsConnectors::StageSerialPortDevice (int port, const std::string & de
 
     for (SettingsMachinePort & entry : m_owner.m_current.machinePorts)
     {
-        if (entry.name == SettingsPanelState::kpszSerialPortNames[port - 1])
+        if (entry.name == SettingsPanelState::GetSerialPortName (m_owner.m_current.machinePorts, port))
         {
             entry.device = device;
             break;
@@ -715,7 +749,7 @@ void SettingsConnectors::ApplyConnectors (ISettingsApplySink & sink) const
         for (int port = 1; port <= (int) std::size (SettingsPanelState::kpszSerialPortNames); ++port)
         {
             std::string  device  = GetSerialPortDevice (port);
-            bool         changed = device != SettingsJson::GetPortDevice (m_owner.m_original.machinePorts, SettingsPanelState::kpszSerialPortNames[port - 1]);
+            bool         changed = device != SettingsJson::GetPortDevice (m_owner.m_original.machinePorts, SettingsPanelState::GetSerialPortName (m_owner.m_original.machinePorts, port));
 
             if (changed && (device == kpszImageWriterDevice) == printerPass)
             {

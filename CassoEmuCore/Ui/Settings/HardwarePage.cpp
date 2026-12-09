@@ -139,6 +139,12 @@ HardwarePage::HardwarePage(std::wstring title)
         Adopt (m_serialLabels[i]);
         Adopt (m_serialDropdowns[i]);
     }
+
+    Adopt (m_memoryDropdown);
+    Adopt (m_drivesLabel);
+    Adopt (m_drivesDropdown);
+    Adopt (m_proFileLabel);
+    Adopt (m_proFileDropdown);
 }
 
 
@@ -254,22 +260,27 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
                         std::wstring (L"Maximum (full afterburner ") + s_kpszRocket + L")" });
     y += rowHeight + sectionGap;
 
-    // A //c's two serial ports, below the speed, on a machine that has them.
+    // A //c's two serial ports, or the Apple ///'s one, below the speed, on
+    // a machine that has them.
     for (i = 0; i < (size_t) kSerialPortCount; ++i)
     {
-        m_serialLabels[i].SetText    (std::format (L"Serial port {}:", i + 1));
-        m_serialLabels[i].SetVisible (m_showSerial);
-        m_serialDropdowns[i].SetVisible (m_showSerial);
+        bool  isShown = (int) i < m_serialCount;
+
+        m_serialLabels[i].SetText    (m_serialCount == 1 ? std::wstring (L"Serial port:") : std::format (L"Serial port {}:", i + 1));
+        m_serialLabels[i].SetVisible (isShown);
+        m_serialDropdowns[i].SetVisible (isShown);
         m_serialLabels[i].Layout (m_serialLabels[i].GetBounds(), scaler);
         m_serialDropdowns[i].Layout (m_serialDropdowns[i].GetBounds(), scaler);
 
-        if (m_showSerial)
+        if (isShown)
         {
             m_serialLabels[i].SetRect    (MakeRect (x, y, labelWidth, rowHeight));
             m_serialDropdowns[i].SetRect (MakeRect (controlsX, y, dropWidth, rowHeight));
             y += rowHeight + sectionGap;
         }
     }
+
+    y = PlaceBankedRows (x, controlsX, y, labelWidth, dropWidth, rowHeight, sectionGap);
 
     // Hardware spec block starts below the selectors.
     m_infoTop = y;
@@ -311,6 +322,11 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
         m_infoValues[i].Layout (m_infoValues[i].GetBounds(), scaler);
         m_infoExtras[i].Layout (m_infoExtras[i].GetBounds(), scaler);
     }
+
+    // The Apple ///'s memory size is chosen on the Memory row itself.
+    m_memoryDropdown.SetVisible (m_showBanked);
+    m_memoryDropdown.SetRect    (MakeRect (controlsX, m_infoTop + (int) s_kMemoryRow * rowHeight, dropWidth, rowHeight));
+    m_memoryDropdown.Layout     (m_memoryDropdown.GetBounds(), scaler);
 
     // y now sits one row PAST the Memory header (which holds the RAM total).
     // Every region row stacks below that header now, so bump down by the full
@@ -375,6 +391,9 @@ void HardwarePage::SetPopupHost (DxuiHwndSource * host)
         dropdown.SetPopupHost (host);
     }
 
+    m_memoryDropdown.SetPopupHost  (host);
+    m_drivesDropdown.SetPopupHost  (host);
+    m_proFileDropdown.SetPopupHost (host);
 }
 
 
@@ -428,6 +447,7 @@ void HardwarePage::Rebuild()
         entries = state->GetHardware();
 
         RebuildSerialPorts (*state);
+        RebuildBanked      (*state);
 
         // Comma-grouped clock speed (e.g. "1,020,484 Hz"). std::format with
         // the "L" locale-aware flag requires a locale; build the grouped
@@ -453,7 +473,7 @@ void HardwarePage::Rebuild()
 
         m_infoValues[s_kCpuRow].SetText    (cpuDisplay);
         m_infoValues[s_kClockRow].SetText  (FormatGrouped (info->cpuClockSpeed != 0 ? info->cpuClockSpeed : info->clockSpeed) + L" Hz");
-        m_infoValues[s_kMemoryRow].SetText (Widen (info->ramSummary));   // RAM total on the header line
+        m_infoValues[s_kMemoryRow].SetText (m_showBanked ? std::wstring() : Widen (info->ramSummary));   // RAM total on the header line, or the Apple ///'s size dropdown
 
         // The total is all the page lists of memory; the regions, main and
         // auxiliary RAM, ROM and the banks, are the debugger's.
@@ -824,7 +844,7 @@ std::wstring HardwarePage::MakeTimingLabel (const HardwareEntry & entry, size_t 
 
 void HardwarePage::RebuildSerialPorts (SettingsPanelState & state)
 {
-    bool  show = state.HasSerialPorts();
+    int  count = state.GetSerialPortCount();
 
 
 
@@ -847,11 +867,162 @@ void HardwarePage::RebuildSerialPorts (SettingsPanelState & state)
         });
     }
 
-    if (show != m_showSerial)
+    if (count != m_serialCount)
     {
-        m_showSerial = show;
+        m_serialCount = count;
         SetRect (m_baseRect, m_scaler);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::RebuildBanked
+//
+//  The Apple ///'s memory size, external drives and ProFile placement. A
+//  change in whether the machine has them moves every row below, so the page
+//  is laid out again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::RebuildBanked (SettingsPanelState & state)
+{
+    const SettingsMachineInfo       & info    = state.GetMachineInfo();
+    const SettingsUiPrefs           & prefs   = state.GetPrefs();
+    bool                              show    = state.HasMemoryChoice();
+    std::vector<std::wstring>         sizes;
+    int                               current = 0;
+
+
+
+    for (size_t i = 0; i < info.memoryOptions.size(); i++)
+    {
+        sizes.push_back (Widen (info.memoryOptions[i]));
+
+        if (info.memoryOptions[i] == prefs.memory)
+        {
+            current = (int) i;
+        }
+    }
+
+    m_memoryDropdown.SetItems    (sizes);
+    m_memoryDropdown.SetSelected (current);
+    m_memoryDropdown.SetSelect   ([this, statePtr = &state] (int choice)
+    {
+        const std::vector<std::string>  & options = statePtr->GetMachineInfo().memoryOptions;
+
+        if (choice >= 0 && choice < (int) options.size())
+        {
+            HRESULT  hr = statePtr->SetMemory (options[(size_t) choice]);
+
+            IGNORE_RETURN_VALUE (hr, S_OK);
+        }
+    });
+
+    m_drivesDropdown.SetItems    (MakeDriveChoices (info.maxExternalDrives));
+    m_drivesDropdown.SetSelected (prefs.externalDrives);
+    m_drivesDropdown.SetSelect   ([statePtr = &state] (int choice)
+    {
+        HRESULT  hr = statePtr->SetExternalDrives (choice);
+
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    });
+
+    m_proFileDropdown.SetItems    (MakeProFileChoices());
+    m_proFileDropdown.SetSelected ((int) prefs.proFilePlacement);
+    m_proFileDropdown.SetSelect   ([statePtr = &state] (int choice)
+    {
+        statePtr->SetProFilePlacement ((SettingsProFilePlacement) choice);
+    });
+
+    if (show != m_showBanked)
+    {
+        m_showBanked = show;
+        SetRect (m_baseRect, m_scaler);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::PlaceBankedRows
+//
+//  The Apple ///'s external drives and ProFile placement rows, below the
+//  serial port. Returns the top of the next row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int HardwarePage::PlaceBankedRows (int x, int controlsX, int y, int labelWidth, int dropWidth, int rowHeight, int sectionGap)
+{
+    m_drivesLabel.SetText     (L"External drives:");
+    m_proFileLabel.SetText    (L"ProFile placement:");
+    m_drivesLabel.SetVisible     (m_showBanked);
+    m_drivesDropdown.SetVisible  (m_showBanked);
+    m_proFileLabel.SetVisible    (m_showBanked);
+    m_proFileDropdown.SetVisible (m_showBanked);
+
+    if (m_showBanked)
+    {
+        m_drivesLabel.SetRect    (MakeRect (x, y, labelWidth, rowHeight));
+        m_drivesDropdown.SetRect (MakeRect (controlsX, y, dropWidth, rowHeight));
+        y += rowHeight + sectionGap;
+
+        m_proFileLabel.SetRect    (MakeRect (x, y, labelWidth, rowHeight));
+        m_proFileDropdown.SetRect (MakeRect (controlsX, y, dropWidth, rowHeight));
+        y += rowHeight + sectionGap;
+    }
+
+    m_drivesLabel.Layout     (m_drivesLabel.GetBounds(), m_scaler);
+    m_drivesDropdown.Layout  (m_drivesDropdown.GetBounds(), m_scaler);
+    m_proFileLabel.Layout    (m_proFileLabel.GetBounds(), m_scaler);
+    m_proFileDropdown.Layout (m_proFileDropdown.GetBounds(), m_scaler);
+
+    return y;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::MakeDriveChoices
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> HardwarePage::MakeDriveChoices (int maxDrives)
+{
+    std::vector<std::wstring>  choices = { L"None" };
+
+
+
+    for (int count = 1; count <= maxDrives; count++)
+    {
+        choices.push_back (std::to_wstring (count));
+    }
+
+    return choices;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::MakeProFileChoices
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> HardwarePage::MakeProFileChoices()
+{
+    return { L"On the computer", L"To the side", L"Hidden" };
 }
 
 

@@ -1,0 +1,345 @@
+#include "Pch.h"
+
+#include "Core/JsonParser.h"
+#include "Core/JsonWriter.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "EmuTests/EmbeddedMachineJson.h"
+#include "HResultAssert.h"
+#include "Ui/Settings/HardwarePage.h"
+#include "Ui/Settings/SettingsJson.h"
+#include "Ui/Settings/SettingsPanelState.h"
+#include "Ui/Settings/SlotCards.h"
+#include "SettingsRecordingSink.h"
+#include "resource.h"
+
+// The settings state is large on the stack. Suppress C6262 for this file only.
+#pragma warning (disable: 6262)
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple3SettingsTests
+//
+//  The Apple ///'s settings model, over the machine files Casso ships: the
+//  memory sizes, external drives, slots 1 to 4 with the ProFile interface
+//  card, the serial port and the ProFile placement it offers, the Apple II
+//  options it doesn't, and each value written to the machine's file, with a
+//  reset for the ones that take one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (Apple3SettingsTests)
+{
+public:
+
+    static JsonValue Parse (const std::string & text)
+    {
+        JsonValue       value;
+        JsonParseError  error;
+
+
+
+        AssertSucceeded (JsonParser::Parse (text, value, error));
+
+        return value;
+    }
+
+
+    static std::string Write (const JsonValue & value)
+    {
+        std::string          text;
+        JsonWriter::Options  opts;
+
+
+
+        opts.fPretty = false;
+        AssertSucceeded (JsonWriter::Write (value, opts, text));
+
+        return text;
+    }
+
+
+    static void LoadMachine (SettingsPanelState & state, const std::string & machine, int resourceId)
+    {
+        JsonValue  json = Parse (EmbeddedMachineJson::Load (resourceId));
+
+
+
+        AssertSucceeded (state.LoadFromMachine (machine, json, json));
+    }
+
+
+    static bool Contains (const std::string & text, const std::string & part)
+    {
+        return text.find (part) != std::string::npos;
+    }
+
+
+    TEST_METHOD (Apple3_OffersItsMemoryDrivesSlotsAndSerialPort)
+    {
+        SettingsPanelState           state;
+        const SettingsMachineInfo  * info = nullptr;
+
+
+
+        LoadMachine (state, "Apple3", IDR_MACHINE_APPLE3);
+        info = &state.GetMachineInfo();
+
+        Assert::IsTrue   (state.HasMemoryChoice());
+        Assert::AreEqual ((size_t) 2,           info->memoryOptions.size());
+        Assert::AreEqual (std::string ("128K"), info->memoryOptions[0]);
+        Assert::AreEqual (std::string ("256K"), info->memoryOptions[1]);
+        Assert::AreEqual (3,                    info->maxExternalDrives);
+        Assert::AreEqual (1,                    info->firstSlot);
+        Assert::AreEqual (4,                    info->lastSlot);
+        Assert::AreEqual (1,                    state.GetSerialPortCount());
+        Assert::AreEqual (std::string ("128K"), state.GetPrefs().memory);
+        Assert::AreEqual (1,                    state.GetPrefs().externalDrives);
+        Assert::IsTrue   (state.HasProFileCard(), L"slot 4's ProFile interface card");
+    }
+
+
+    TEST_METHOD (Apple3Plus_OffersOnly256K)
+    {
+        SettingsPanelState  state;
+
+
+
+        LoadMachine (state, "Apple3Plus", IDR_MACHINE_APPLE3_PLUS);
+
+        Assert::AreEqual ((size_t) 1,           state.GetMachineInfo().memoryOptions.size());
+        Assert::AreEqual (std::string ("256K"), state.GetMachineInfo().memoryOptions[0]);
+        Assert::AreEqual (E_INVALIDARG,         state.SetMemory ("128K"));
+        Assert::AreEqual (std::string ("256K"), state.GetPrefs().memory);
+        Assert::IsTrue   (state.HasProFileCard(), L"slot 4's ProFile interface card");
+    }
+
+
+    TEST_METHOD (Apple2e_HasNoneOfTheApple3Options)
+    {
+        SettingsPanelState  state;
+
+
+
+        LoadMachine (state, "Apple2e", IDR_MACHINE_APPLE2E);
+
+        Assert::IsFalse  (state.HasMemoryChoice());
+        Assert::AreEqual (0, state.GetMachineInfo().firstSlot);
+        Assert::AreEqual (7, state.GetMachineInfo().lastSlot);
+        Assert::AreEqual (0, state.GetSerialPortCount());
+        Assert::AreEqual (E_INVALIDARG, state.SetExternalDrives (1));
+        Assert::IsFalse  (Contains (Write (state.BuildCurrentJson()), "\"proFilePlacement\""));
+    }
+
+
+    //  No Language Card, 80-column card or cassette among the Apple ///'s
+    //  devices, and its slots offer only the ProFile interface card.
+    TEST_METHOD (Apple3_HasNoAppleIIOptions)
+    {
+        SettingsPanelState           state;
+        std::vector<SlotCardChoice>  choices;
+        std::vector<std::string>     devices;
+
+
+
+        LoadMachine (state, "Apple3", IDR_MACHINE_APPLE3);
+        choices = state.GetCardChoices();
+
+        for (const HardwareEntry & entry : state.GetHardware())
+        {
+            Assert::IsFalse (entry.type == "language-card",      L"a Language Card");
+            Assert::IsFalse (entry.type == "extended-80-column", L"an 80-column card");
+            Assert::IsFalse (entry.type.find ("cassette") != std::string::npos, L"a cassette port");
+        }
+
+        // Slot 0 is the Language Card's.
+        Assert::AreEqual (1, state.GetMachineInfo().firstSlot);
+
+        for (const SlotCardChoice & choice : choices)
+        {
+            if (!choice.isHeading)
+            {
+                devices.push_back (choice.device);
+            }
+        }
+
+        Assert::AreEqual ((size_t) 2,                                devices.size());
+        Assert::AreEqual (std::string(),                             devices[0], L"Empty");
+        Assert::AreEqual (std::string (kpszApple3ProFileCardDevice), devices[1]);
+        Assert::AreEqual (std::wstring (L"Empty"),                   choices.front().label);
+        Assert::AreEqual (std::wstring (L"ProFile interface card"),  choices.back().label);
+    }
+
+
+    TEST_METHOD (Memory_IsSavedAndTakesAReset)
+    {
+        SettingsPanelState     state;
+        SettingsRecordingSink  sink;
+        JsonValue              saved;
+
+
+
+        LoadMachine (state, "Apple3", IDR_MACHINE_APPLE3);
+
+        Assert::IsFalse (state.RequiresReset());
+        AssertSucceeded (state.SetMemory ("256K"));
+
+        Assert::IsTrue  (state.IsDirty());
+        Assert::IsTrue  (state.RequiresReset());
+        AssertSucceeded (state.Apply (sink, saved));
+        Assert::AreEqual (1, sink.queuedResetCount);
+        Assert::IsTrue  (Contains (Write (saved), "\"memory\":\"256K\""));
+        Assert::IsFalse (Contains (Write (saved), "\"memory\":\"128K\""));
+    }
+
+
+    TEST_METHOD (Memory_TheMachineDoesNotTake_IsRefused)
+    {
+        SettingsPanelState  state;
+
+
+
+        LoadMachine (state, "Apple3", IDR_MACHINE_APPLE3);
+
+        Assert::AreEqual (E_INVALIDARG,         state.SetMemory ("64K"));
+        Assert::AreEqual (std::string ("128K"), state.GetPrefs().memory);
+        Assert::IsFalse  (state.IsDirty());
+    }
+
+
+    TEST_METHOD (ExternalDrives_AreSavedAndTakeAReset)
+    {
+        SettingsPanelState  state;
+        std::string         text;
+
+
+
+        LoadMachine (state, "Apple3", IDR_MACHINE_APPLE3);
+
+        AssertSucceeded  (state.SetExternalDrives (3));
+        Assert::AreEqual (E_INVALIDARG, state.SetExternalDrives (4));
+        Assert::AreEqual (E_INVALIDARG, state.SetExternalDrives (-1));
+
+        text = Write (state.BuildCurrentJson());
+
+        Assert::IsTrue   (state.RequiresReset());
+        Assert::IsTrue   (Contains (text, "\"externalDrives\":3"));
+        Assert::IsFalse  (Contains (text, "\"externalDrives\":1"));
+    }
+
+
+    //  A saved document loads back with the values, which is what the next
+    //  start reads.
+    TEST_METHOD (SavedValues_LoadBack)
+    {
+        SettingsPanelState  state;
+        SettingsPanelState  reloaded;
+        JsonValue           defaults = Parse (EmbeddedMachineJson::Load (IDR_MACHINE_APPLE3));
+        JsonValue           saved;
+
+
+
+        AssertSucceeded (state.LoadFromMachine ("Apple3", defaults, defaults));
+        AssertSucceeded (state.SetMemory ("256K"));
+        AssertSucceeded (state.SetExternalDrives (0));
+        state.SetProFilePlacement (SettingsProFilePlacement::Hidden);
+
+        saved = state.BuildCurrentJson();
+        AssertSucceeded (reloaded.LoadFromMachine ("Apple3", defaults, saved));
+
+        Assert::AreEqual (std::string ("256K"), reloaded.GetPrefs().memory);
+        Assert::AreEqual (0,                    reloaded.GetPrefs().externalDrives);
+        Assert::IsTrue   (reloaded.GetPrefs().proFilePlacement == SettingsProFilePlacement::Hidden);
+        Assert::IsFalse  (reloaded.IsDirty());
+    }
+
+
+    TEST_METHOD (ProFilePlacement_IsSavedWithNoReset)
+    {
+        SettingsPanelState  state;
+        std::string         text;
+
+
+
+        LoadMachine (state, "Apple3", IDR_MACHINE_APPLE3);
+        Assert::IsTrue (state.GetPrefs().proFilePlacement == SettingsProFilePlacement::OnComputer);
+
+        state.SetProFilePlacement (SettingsProFilePlacement::Side);
+        text = Write (state.BuildCurrentJson());
+
+        Assert::IsTrue  (state.IsDirty());
+        Assert::IsFalse (state.RequiresReset());
+        Assert::IsTrue  (Contains (text, "\"proFilePlacement\":\"side\""));
+    }
+
+
+    TEST_METHOD (SerialPort_IsTheBuiltInPort)
+    {
+        SettingsPanelState     state;
+        SettingsRecordingSink  sink;
+        JsonValue              saved;
+
+
+
+        LoadMachine (state, "Apple3", IDR_MACHINE_APPLE3);
+
+        Assert::AreEqual (std::string(), state.GetSerialPortDevice (1));
+
+        state.SetSerialPortDevice (1, "tcp:6501");
+
+        Assert::AreEqual (std::string ("tcp:6501"), state.GetSerialPortDevice (1));
+        Assert::IsTrue   (state.IsDirty());
+        AssertSucceeded  (state.Apply (sink, saved));
+        Assert::AreEqual ((size_t) 1, sink.serialConnects.size());
+        Assert::IsTrue   (Contains (Write (saved), "\"tcp:6501\""));
+    }
+
+
+    TEST_METHOD (ProFileCard_MovesBetweenSlots)
+    {
+        SettingsPanelState  state;
+        SettingsPanelState  reloaded;
+        JsonValue           defaults = Parse (EmbeddedMachineJson::Load (IDR_MACHINE_APPLE3));
+        std::wstring        error;
+
+
+
+        AssertSucceeded (state.LoadFromMachine ("Apple3", defaults, defaults));
+
+        AssertSucceeded (state.SetSlotCard (4, std::string(), error));
+        Assert::IsFalse (state.HasProFileCard());
+
+        AssertSucceeded (state.SetSlotCard (2, kpszApple3ProFileCardDevice, error));
+        Assert::IsTrue  (state.HasProFileCard());
+        Assert::IsTrue  (state.IsSlotFilled (2));
+        Assert::IsFalse (state.IsSlotFilled (4));
+        Assert::IsTrue  (state.RequiresReset());
+
+        AssertSucceeded (reloaded.LoadFromMachine ("Apple3", defaults, state.BuildCurrentJson()));
+        Assert::IsTrue  (reloaded.IsSlotFilled (2));
+        Assert::IsFalse (reloaded.IsSlotFilled (4));
+    }
+
+
+    TEST_METHOD (DriveAndPlacementChoices)
+    {
+        std::vector<std::wstring>  drives     = HardwarePage::MakeDriveChoices (3);
+        std::vector<std::wstring>  placements = HardwarePage::MakeProFileChoices();
+
+
+
+        Assert::AreEqual ((size_t) 4,            drives.size());
+        Assert::AreEqual (std::wstring (L"None"), drives[0]);
+        Assert::AreEqual (std::wstring (L"3"),    drives[3]);
+
+        Assert::AreEqual ((size_t) 3,                       placements.size());
+        Assert::AreEqual (std::wstring (L"On the computer"), placements[(size_t) SettingsProFilePlacement::OnComputer]);
+        Assert::AreEqual (std::wstring (L"To the side"),     placements[(size_t) SettingsProFilePlacement::Side]);
+        Assert::AreEqual (std::wstring (L"Hidden"),          placements[(size_t) SettingsProFilePlacement::Hidden]);
+    }
+};

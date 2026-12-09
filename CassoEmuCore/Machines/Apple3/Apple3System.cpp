@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Apple3System.h"
+#include "Apple3ProFileCard.h"
 #include "Core/InterruptController.h"
 #include "Core/MemoryBus.h"
 #include "Core/Prng.h"
@@ -34,6 +35,71 @@ Apple3System::Apple3System (MemoryBus & bus)
       m_acia   (kAciaAddress),
       m_io     (bus, m_mmu, m_keyboard, m_video, m_slots, m_disk, m_analog, m_acia, m_clock, m_sound)
 {
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ~Apple3System
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Apple3System::~Apple3System() = default;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AttachProFileCard
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Apple3System::AttachProFileCard (int slot, std::unique_ptr<ProFileDrive> drive)
+{
+    HRESULT  hr       = S_OK;
+    bool     inRange  = slot >= 1 && slot <= Apple3Slots::kSlotCount;
+    bool     hasDrive = drive != nullptr;
+    size_t   index    = 0;
+
+
+
+    CBRAEx (inRange,  E_INVALIDARG);
+    CBRAEx (hasDrive, E_INVALIDARG);
+
+    index = (size_t) (slot - 1);
+
+    m_proFileCards[index] = std::make_unique<Apple3ProFileCard> (slot, m_bus);
+    m_proFileCards[index]->SetDrive (std::move (drive));
+    m_slots.SetCard (slot, m_proFileCards[index].get());
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetProFileCard
+//
+//  The card in `slot`, or null for a slot without one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Apple3ProFileCard * Apple3System::GetProFileCard (int slot)
+{
+    bool  inRange = slot >= 1 && slot <= Apple3Slots::kSlotCount;
+
+
+
+    return inRange ? m_proFileCards[(size_t) (slot - 1)].get() : nullptr;
 }
 
 
@@ -232,6 +298,14 @@ void Apple3System::Reset()
     m_acia.Reset();
     m_disk.Reset();
     m_keyboard.Reset();
+
+    for (std::unique_ptr<Apple3ProFileCard> & card : m_proFileCards)
+    {
+        if (card != nullptr)
+        {
+            card->Reset();
+        }
+    }
 }
 
 
@@ -259,6 +333,14 @@ void Apple3System::GetStateParts (std::vector<IMachineState *> & outParts)
     outParts.push_back (&m_acia);
     outParts.push_back (&m_clock);
     outParts.push_back (&m_sound);
+
+    for (std::unique_ptr<Apple3ProFileCard> & card : m_proFileCards)
+    {
+        if (card != nullptr)
+        {
+            outParts.push_back (card.get());
+        }
+    }
 }
 
 

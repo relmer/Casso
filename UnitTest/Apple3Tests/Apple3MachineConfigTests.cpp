@@ -20,8 +20,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  The Apple /// machine definition and file: the shipped file loads, and a
 //  `characterRom` key, a `memory` value the machine doesn't offer, an
-//  `externalDrives` count out of range and a card in a slot each fail with
-//  their message.
+//  `externalDrives` count out of range, a slot past the fourth and a card
+//  other than the ProFile interface card each fail with their message.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -163,15 +163,45 @@ public:
     }
 
 
-    TEST_METHOD (CardInASlot_IsAnError)
+    TEST_METHOD (ShippedFile_HasTheProFileCardInSlot4)
     {
         MachineConfig  config;
         std::string    error;
-        HRESULT        hr = Load (GetShippedJson ("\"ports\":", "\"slots\": [ { \"slot\": 2, \"device\": \"mockingboard\" } ], \"ports\":"), config, error);
+        HRESULT        hr = Load (GetShippedJson(), config, error);
+
+
+
+        AssertSucceeded (hr, TextEncoding::NarrowToWide (error).c_str());
+        Assert::AreEqual ((size_t) 1,                           config.slots.size());
+        Assert::AreEqual (4,                                    config.slots[0].slot);
+        Assert::AreEqual (std::string ("apple3-profile-card"),  config.slots[0].device);
+        Assert::AreEqual ((size_t) 1,                           config.slots[0].ports.size());
+        Assert::AreEqual (std::string ("profile-5mb"),          config.slots[0].ports[0].device);
+    }
+
+
+    TEST_METHOD (OtherCardInASlot_IsAnError)
+    {
+        MachineConfig  config;
+        std::string    error;
+        HRESULT        hr = Load (GetShippedJson ("\"device\": \"apple3-profile-card\"", "\"device\": \"mockingboard\""), config, error);
 
 
 
         Assert::IsTrue   (FAILED (hr));
-        Assert::AreEqual (std::string ("Unsupported device in slot 2: 'mockingboard' (the slot can only be empty)"), error);
+        Assert::AreEqual (std::string ("Unsupported device in slot 4: 'mockingboard' (the slot can be empty or have 'apple3-profile-card')"), error);
+    }
+
+
+    TEST_METHOD (SlotPastTheFourth_IsAnError)
+    {
+        MachineConfig  config;
+        std::string    error;
+        HRESULT        hr = Load (GetShippedJson ("\"slot\": 4", "\"slot\": 5"), config, error);
+
+
+
+        Assert::IsTrue   (FAILED (hr));
+        Assert::AreEqual (std::string ("Invalid slot: 5 (the range is 1 to 4)"), error);
     }
 };

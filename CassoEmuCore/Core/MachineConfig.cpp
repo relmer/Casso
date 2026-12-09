@@ -1737,8 +1737,8 @@ Error:
 //  `memory` must be one of the machine's options and `externalDrives` within
 //  what its drive port takes (zero when absent). A `characterRom` key is an
 //  error rather than ignored, since the file then lists hardware the
-//  machine doesn't have. The slots take no cards yet, so a slot must be
-//  empty.
+//  machine doesn't have. A slot, 1 to the machine's slot count, is empty or
+//  has the ProFile interface card.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1791,12 +1791,17 @@ HRESULT MachineConfigLoader::LoadBankedMachine (
 
     for (const SlotConfig & slot : outConfig.slots)
     {
-        bool  isEmpty = slot.device.empty();
+        bool  isEmpty   = slot.device.empty();
+        bool  isProFile = slot.device == kpszApple3ProFileCardDevice;
+        bool  isInRange = slot.slot >= 1 && slot.slot <= definition.slotCount;
 
 
 
-        CBRF (isEmpty,
-              outError = format ("Unsupported device in slot {}: '{}' (the slot can only be empty)", slot.slot, slot.device));
+        CBRF (isInRange,
+              outError = format ("Invalid slot: {} (the range is 1 to {})", slot.slot, definition.slotCount));
+
+        CBRF (isEmpty || isProFile,
+              outError = format ("Unsupported device in slot {}: '{}' (the slot can be empty or have '{}')", slot.slot, slot.device, kpszApple3ProFileCardDevice));
     }
 
 Error:

@@ -16,10 +16,12 @@
 #include "Devices/Acia6551.h"
 #include "Devices/Mm58167.h"
 
+class Apple3ProFileCard;
 class IMachineState;
 class InterruptController;
 class MemoryBus;
 class Prng;
+class ProFileDrive;
 
 
 
@@ -55,8 +57,14 @@ public:
     static constexpr uint16_t  kStateVersion = 1;
 
     explicit Apple3System (MemoryBus & bus);
+    ~Apple3System();
 
     HRESULT   Initialize         (InterruptController & interrupts, size_t ramBytes, const std::vector<Byte> & rom);
+
+    //  Puts a ProFile interface card with `drive` in `slot`, 1 to 4. Fails
+    //  with E_INVALIDARG for another slot.
+    HRESULT              AttachProFileCard (int slot, std::unique_ptr<ProFileDrive> drive);
+    Apple3ProFileCard  * GetProFileCard    (int slot);
 
     //  The instruction just run at `pc` took `cycles` CPU cycles. Returns
     //  their cost in ticks and brings the devices to the new time.
@@ -109,4 +117,6 @@ private:
     Apple3IoSpace           m_io;
     InterruptController   * m_interrupts      = nullptr;
     uint64_t                m_viaMasterClocks = 0;
+
+    std::array<std::unique_ptr<Apple3ProFileCard>, Apple3Slots::kSlotCount>  m_proFileCards;
 };

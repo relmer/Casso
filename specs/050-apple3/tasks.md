@@ -157,8 +157,8 @@ it back with Casso's disk tools.
 **Independent Test**: set each option, restart, check SOS's report.
 
 - [x] T055 [US6] Get the owner's approval of the machine list, settings (the ProFile placement options included), menu and message strings in `specs/050-apple3/contracts/ui-strings.md` and mark each approved
-- [ ] T056 [P] [US6] Write settings model tests (options offered per machine; Apple II-only options absent; values saved and applied on restart) in `UnitTest/UiTests/Apple3SettingsTests.cpp`
-- [ ] T057 [US6] Add the Apple /// options (memory, external drives, slots, serial port, joystick ports) to the machine settings page in `CassoEmuCore/Ui/Settings/`
+- [x] T056 [P] [US6] Write settings model tests (options offered per machine; Apple II-only options absent; values saved and applied on restart) in `UnitTest/UiTests/Apple3SettingsTests.cpp`
+- [ ] T057 [US6] Add the Apple /// options (memory, external drives, slots, serial port, joystick ports) to the machine settings page in `CassoEmuCore/Ui/Settings/`. Memory, external drives, slots 1 to 4 and the serial port are done. Open: the joystick ports A and B, since nothing reads the `joystickA` and `joystickB` port devices and the Controllers page has no Apple /// port choice
 - [ ] T058 [US6] Audit every feature that depends on the machine type (menus, command line, debug channel, MCP adapter, screenshot capture, disk tools, game controllers, drive audio, cassette, printer, update check) and make each work or be disabled with "Not available on the Apple ///" (FR-035); list the audit in `specs/050-apple3/validation/feature-audit.md`
 - [ ] T059 [P] [US6] Add `--machine Apple3` and `--machine Apple3Plus` handling (both in `--help`) and drag-and-drop mounting to the built-in drive in `CassoEmuCore/Cli/` and `CassoEmuCore/Shell/`
 - [x] T060 [P] [US6] Extend the flat themes' drive and status widgets to four drives (FR-067) in `CassoEmuCore/Ui/Chrome/`
@@ -323,7 +323,7 @@ Blocked until a merge from `035-debugger` includes 048.
 - [x] T136 [US11] Merge `035-debugger` once it contains 048; confirm `ProFileDrive`, `ProFileCard` and the ProFile models are present. 048 reached 050 through 035 earlier, and merge `dcfc62663` brings 035 to `e1803dcda`
 - [x] T137 [P] [US11] Write tests for the ProFile interface card in an Apple /// slot (handshake, read, write, both sizes) in `UnitTest/Apple3Tests/Apple3ProFileTests.cpp`
 - [x] T138 [US11] Add card support to `Apple3Slots` (from T019a) and implement the Apple /// ProFile interface card over 048's `ProFileDrive` in `CassoEmuCore/Machines/Apple3/`. `Apple3ProFileCard` reuses 048's `ProFileDrive` and decodes the line latch as the Apple /// interface schematic (050-5007-A) has it: a 9334 with A0, A1 and A3 selecting the line and A2 its level
-- [ ] T139 [US11] Offer the card in slot settings, attach it by default in slot 4 in both machine files, and add the ProFile placement setting (on the computer, to the side, hidden)
+- [ ] T139 [US11] Offer the card in slot settings, attach it by default in slot 4 in both machine files, and add the ProFile placement setting (on the computer, to the side, hidden). The card is offered, in slot 4 in both files, and built by `Apple3MachineBuilder`; the placement is saved as `proFilePlacement` and set on the Machine tab. Open: choosing the drive (5 MB or 10 MB) and its image in settings, since the Slots tab shows drives only for catalog cards; the desk scene reading the placement (T140); and the embedded files stay at `$cassoMachineVersion` 1, so a copy already on disk is not replaced
 - [ ] T140 [US11] Place 048's ProFile models in the stack, check the fit rules against the body's measured top (FR-065), and model the card's connector in its slot opening (FR-060)
 - [ ] T141 [US11] Add a scenario test: boot SOS with `.PROFILE`, format, copy files, read them back from the image, for 5 MB and 10 MB
 

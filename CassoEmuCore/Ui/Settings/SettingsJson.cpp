@@ -361,6 +361,58 @@ SettingsWriteMode  SettingsJson::WriteModeFromString (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ProFilePlacementToString
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const char * SettingsJson::ProFilePlacementToString (SettingsProFilePlacement placement)
+{
+    // Also the answer for a value outside the enum.
+    const char *  text = "computer";
+
+
+
+    switch (placement)
+    {
+        case SettingsProFilePlacement::OnComputer: text = "computer"; break;
+        case SettingsProFilePlacement::Side:       text = "side";     break;
+        case SettingsProFilePlacement::Hidden:     text = "hidden";   break;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProFilePlacementFromString
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SettingsProFilePlacement SettingsJson::ProFilePlacementFromString (
+    const std::string         & s,
+    SettingsProFilePlacement    fallback)
+{
+    SettingsProFilePlacement  placement = fallback;
+
+
+
+    if      (s == "computer") { placement = SettingsProFilePlacement::OnComputer; }
+    else if (s == "side")     { placement = SettingsProFilePlacement::Side;       }
+    else if (s == "hidden")   { placement = SettingsProFilePlacement::Hidden;     }
+
+    return placement;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CloneJson
 //
 //  Deep-copy a JsonValue by writing+re-parsing. Cheap enough for the
@@ -525,7 +577,9 @@ HRESULT SettingsJson::ExtractUiPrefs (
     outPrefs   = SettingsUiPrefs {};
     hasUiPrefs = mergedJson.HasObject (SettingsPanelState::kpszUiPrefsKey, uiObj);
 
-    outPrefs.languageCard = TryGetBoolOpt (mergedJson, kpszLanguageCardKey, false);
+    outPrefs.languageCard   = TryGetBoolOpt (mergedJson, kpszLanguageCardKey, false);
+    outPrefs.memory         = GetStringOpt  (mergedJson, kpszMemoryKey, "");
+    outPrefs.externalDrives = GetIntOpt     (mergedJson, kpszExternalDrivesKey, 0);
 
     // THE COLOR MODE'S DEFAULT IS THE MONITOR'S PHOSPHOR, not the struct's.
     // Every other field's default is a constant, so the struct can carry it;
@@ -565,6 +619,8 @@ HRESULT SettingsJson::ExtractUiPrefs (
 
     outPrefs.externalDriveConnected = TryGetBoolOpt (*uiObj, "externalDriveConnected", false);
     outPrefs.mouseConnected         = TryGetBoolOpt (*uiObj, "mouseConnected", true);
+    outPrefs.proFilePlacement       = ProFilePlacementFromString (GetStringOpt (*uiObj, kpszProFilePlacementKey, ""),
+                                                                  SettingsProFilePlacement::OnComputer);
 
     outPrefs.driveMotorVolume = (float) GetNumberOpt (*uiObj, "driveMotorVolume", SettingsUiPrefs::kDefaultDriveMotorVolume);
     outPrefs.driveHeadVolume  = (float) GetNumberOpt (*uiObj, "driveHeadVolume",  SettingsUiPrefs::kDefaultDriveHeadVolume);
@@ -869,6 +925,16 @@ HRESULT SettingsJson::ExtractMachineInfo (
     {
         outInfo.diskPortApple35  = MachineDefinitions::Find (machineId)->diskPortApple35Count;
         outInfo.diskPortFloppies = MachineDefinitions::Find (machineId)->diskPortFloppyCount;
+    }
+
+    // A machine with banked memory, the Apple ///: its memory sizes, its
+    // drive port, and its slots, which start at 1.
+    if (MachineDefinitions::Find (machineId) != nullptr && MachineDefinitions::Find (machineId)->hasBankedMemory)
+    {
+        outInfo.memoryOptions     = MachineDefinitions::Find (machineId)->memoryOptions;
+        outInfo.maxExternalDrives = MachineDefinitions::Find (machineId)->maxExternalDrives;
+        outInfo.firstSlot         = 1;
+        outInfo.lastSlot          = MachineDefinitions::Find (machineId)->slotCount;
     }
 
     hrRead = mergedJson.GetArray ("internalDevices", internalDevices);
@@ -1357,6 +1423,12 @@ JsonValue SettingsJson::BuildJson (
             continue;
         }
 
+        // A banked machine's memory and drives are written from the prefs.
+        if (!prefs.memory.empty() && (key == kpszMemoryKey || key == kpszExternalDrivesKey))
+        {
+            continue;
+        }
+
         // Root `ports` is rebuilt from the staged list below when there is
         // one; cloning it here would write the machine's back panel back
         // exactly as loaded and silently discard the toggle.
@@ -1665,6 +1737,12 @@ JsonValue SettingsJson::BuildJson (
     }
 
     uiObj.emplace_back ("mouseConnected",         JsonValue (prefs.mouseConnected));
+
+    if (!prefs.memory.empty())
+    {
+        uiObj.emplace_back (kpszProFilePlacementKey, JsonValue (std::string (ProFilePlacementToString (prefs.proFilePlacement))));
+    }
+
     uiObj.emplace_back ("driveMotorVolume",   JsonValue ((double) prefs.driveMotorVolume));
     uiObj.emplace_back ("driveHeadVolume",    JsonValue ((double) prefs.driveHeadVolume));
     uiObj.emplace_back ("driveDoorVolume",    JsonValue ((double) prefs.driveDoorVolume));
@@ -1682,6 +1760,12 @@ JsonValue SettingsJson::BuildJson (
     if (prefs.languageCard)
     {
         root.emplace_back (kpszLanguageCardKey, JsonValue (true));
+    }
+
+    if (!prefs.memory.empty())
+    {
+        root.emplace_back (kpszMemoryKey,         JsonValue (prefs.memory));
+        root.emplace_back (kpszExternalDrivesKey, JsonValue ((double) prefs.externalDrives));
     }
 
     root.emplace_back (SettingsPanelState::kpszUiPrefsKey, JsonValue (std::move (uiObj)));
@@ -1776,6 +1860,9 @@ bool SettingsJson::ArePrefsEqual (
         && a.externalDriveConnected == b.externalDriveConnected
         && a.mouseConnected         == b.mouseConnected
         && a.languageCard           == b.languageCard
+        && a.memory                 == b.memory
+        && a.externalDrives         == b.externalDrives
+        && a.proFilePlacement       == b.proFilePlacement
         && a.driveMotorVolume       == b.driveMotorVolume
         && a.driveHeadVolume        == b.driveHeadVolume
         && a.driveDoorVolume        == b.driveDoorVolume

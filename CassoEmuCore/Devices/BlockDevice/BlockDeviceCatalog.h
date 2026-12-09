@@ -25,6 +25,10 @@ static constexpr const char *  kpszApple35DriveDevice    = "apple35-drive";
 static constexpr const char *  kpszDiskIicDevice         = "disk-iic";
 static constexpr const char *  kpszStockImage            = "stock";
 
+// The Apple ///'s ProFile interface card. It has no firmware, so it isn't in
+// the catalog's cards, and its port takes the ProFile drives above.
+static constexpr const char *  kpszApple3ProFileCardDevice = "apple3-profile-card";
+
 
 
 

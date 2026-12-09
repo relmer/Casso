@@ -2,6 +2,8 @@
 
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Machines/MachineDefinition.h"
+#include "Machines/MachineDefinitions.h"
 #include "Ui/Settings/SettingsPanelState.h"
 #include "Ui/Settings/SlotCards.h"
 
@@ -57,7 +59,7 @@ static CardKind GetCardKind (const std::string & device)
 
 
 
-    if (device == kpszDiskIiDevice || BlockDeviceCatalog::FindCard (device) != nullptr)
+    if (device == kpszDiskIiDevice || device == kpszApple3ProFileCardDevice || BlockDeviceCatalog::FindCard (device) != nullptr)
     {
         kind = CardKind::Storage;
     }
@@ -127,9 +129,11 @@ static std::string GetCardLabel (const HardwareEntry & entry)
 
 std::vector<SlotCardChoice> SlotCards::GetChoices (const std::string & machineId, const std::vector<HardwareEntry> & stock)
 {
-    std::vector<SlotCardChoice>  cards;
-    std::vector<SlotCardChoice>  out;
-    SlotCardChoice               none;
+    std::vector<SlotCardChoice>   cards;
+    std::vector<SlotCardChoice>   out;
+    SlotCardChoice                none;
+    const MachineDefinition     * definition = MachineDefinitions::Find (machineId);
+    bool                          isApple3   = definition != nullptr && definition->hasBankedMemory;
 
 
 
@@ -151,11 +155,18 @@ std::vector<SlotCardChoice> SlotCards::GetChoices (const std::string & machineId
         cards.push_back (std::move (choice));
     }
 
+    // The catalog's cards are Apple II cards, which the Apple /// doesn't
+    // take, so they aren't listed for it.
     for (const BlockCardSpec & card : BlockDeviceCatalog::GetCards())
     {
         SlotCardChoice  choice;
 
 
+
+        if (isApple3)
+        {
+            break;
+        }
 
         choice.device  = card.device;
         choice.label   = TextEncoding::Utf8ToWide (card.label);

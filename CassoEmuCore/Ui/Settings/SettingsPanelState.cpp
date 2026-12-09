@@ -212,6 +212,103 @@ bool SettingsPanelState::IsLanguageCardRemovable() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetMemory
+//
+//  Fails with E_INVALIDARG for a size the machine doesn't take.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SettingsPanelState::SetMemory (const std::string & memory)
+{
+    HRESULT                           hr      = S_OK;
+    const std::vector<std::string>  & options = m_machineInfo.memoryOptions;
+    bool                              isKnown = std::find (options.begin(), options.end(), memory) != options.end();
+
+
+
+    CBREx (isKnown, E_INVALIDARG);
+
+    m_current.prefs.memory = memory;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetExternalDrives
+//
+//  Fails with E_INVALIDARG for a count past what the drive port takes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SettingsPanelState::SetExternalDrives (int count)
+{
+    HRESULT  hr      = S_OK;
+    bool     inRange = HasMemoryChoice() && count >= 0 && count <= m_machineInfo.maxExternalDrives;
+
+
+
+    CBREx (inRange, E_INVALIDARG);
+
+    m_current.prefs.externalDrives = count;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HasProFileCard
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SettingsPanelState::HasProFileCard() const
+{
+    return std::any_of (m_current.hardware.begin(), m_current.hardware.end(), [] (const HardwareEntry & entry)
+    {
+        return entry.kind == HardwareEntryKind::Slot && entry.enabled && entry.type == kpszApple3ProFileCardDevice;
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSerialPortName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const char * SettingsPanelState::GetSerialPortName (const std::vector<SettingsMachinePort> & ports, int port)
+{
+    bool  isApple3 = std::any_of (ports.begin(), ports.end(), [] (const SettingsMachinePort & entry) { return entry.name == kpszSerialPortName; });
+
+
+
+    if (isApple3 && port == 1)
+    {
+        return kpszSerialPortName;
+    }
+
+    return (port >= 1 && port <= (int) std::size (kpszSerialPortNames)) ? kpszSerialPortNames[port - 1] : "";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RequiresReset
 //
 //  A reset is required iff the hardware-enable bits changed, a storage card
@@ -246,6 +343,10 @@ bool SettingsPanelState::RequiresReset() const
     }
 
     changed = changed || m_original.prefs.languageCard != m_current.prefs.languageCard;
+
+    // The Apple ///'s memory size and external drives.
+    changed = changed || m_original.prefs.memory         != m_current.prefs.memory;
+    changed = changed || m_original.prefs.externalDrives != m_current.prefs.externalDrives;
 
     // Drives plugged into or unplugged from the disk port's chain.
     changed = changed || ReadDiskPortChain (m_original.machinePorts) != ReadDiskPortChain (m_current.machinePorts);
@@ -1283,7 +1384,7 @@ void SettingsPanelState::RefreshMergedJson (const JsonValue & mergedJson)
         for (size_t i = 0; i < std::size (kpszSerialPortNames); i++)
         {
             staged[i]  = GetSerialPortDevice ((int) i + 1);
-            changed[i] = staged[i] != SettingsJson::GetPortDevice (m_original.machinePorts, kpszSerialPortNames[i]);
+            changed[i] = staged[i] != SettingsJson::GetPortDevice (m_original.machinePorts, GetSerialPortName (m_original.machinePorts, (int) i + 1));
         }
 
         std::optional<SettingsMachinePort>  stagedDiskPort = GetChangedDiskPort();

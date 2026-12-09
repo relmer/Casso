@@ -140,6 +140,9 @@ private:
     int                  GetDetailLabelColumnPx () const;
     int                  GetPanelMinWidthPx     ();
     void                 FocusRow               (int slot);
+    int                  GetFirstShownSlot      () const;
+    int                  GetLastShownSlot       () const;
+    bool                 IsSlotShown            (int slot) const { return slot >= GetFirstShownSlot() && slot <= GetLastShownSlot(); }
 
     SettingsPanelState            * m_state          = nullptr;
     CardChosenFn                    m_onCardChosen;

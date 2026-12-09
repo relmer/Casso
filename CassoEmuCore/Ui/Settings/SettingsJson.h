@@ -53,6 +53,15 @@ public:
     static const char *        WriteModeToString   (SettingsWriteMode mode);
     static SettingsWriteMode   WriteModeFromString (const std::string & s, SettingsWriteMode fallback);
 
+    static const char *              ProFilePlacementToString   (SettingsProFilePlacement placement);
+    static SettingsProFilePlacement  ProFilePlacementFromString (const std::string & s, SettingsProFilePlacement fallback);
+
+    // A banked machine's top-level memory and drive keys, and the
+    // $cassoUiPrefs key of where its ProFile is drawn.
+    static constexpr const char *  kpszMemoryKey           = "memory";
+    static constexpr const char *  kpszExternalDrivesKey   = "externalDrives";
+    static constexpr const char *  kpszProFilePlacementKey = "proFilePlacement";
+
     // Appends every $cassoUiPrefs entry of `mergedJson` that `uiObj` does not
     // already carry, so a preference this dialog knows nothing about survives
     // a save.

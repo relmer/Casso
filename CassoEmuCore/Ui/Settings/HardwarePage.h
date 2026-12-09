@@ -127,6 +127,12 @@ public:
     // it too, for a connector set outside its list.
     static std::wstring  DescribeSerialDevice (const std::string & device);
 
+    // Pure helpers: the Apple ///'s external drive choices, "None" then the
+    // counts, and its ProFile placements, in SettingsProFilePlacement order.
+    // Exposed for unit tests.
+    static std::vector<std::wstring>  MakeDriveChoices   (int maxDrives);
+    static std::vector<std::wstring>  MakeProFileChoices ();
+
     // The TCP port a //c serial port offers on this PC: 6501 for port 1,
     // 6502 for port 2.
     static constexpr uint16_t  kSerialTcpBasePort = 6500;
@@ -137,6 +143,8 @@ private:
     static DxuiTreeCapabilityFlag  MapFlag            (CapabilityFlag flag);
     static std::wstring            Widen              (const std::string & narrow);
     void                           RebuildSerialPorts (SettingsPanelState & state);
+    void                           RebuildBanked      (SettingsPanelState & state);
+    int                            PlaceBankedRows    (int x, int controlsX, int y, int labelWidth, int dropWidth, int rowHeight, int sectionGap);
     // The spec block is CPU / Clock / Memory-header (3 fixed rows) + N dynamic
     // memory-region rows (one per region). The machine identity is shown by the
     // dropdown above, so no read-only "Machine:" spec row. Cap the memory rows
@@ -171,6 +179,15 @@ private:
     std::array<DxuiComboBox, kSerialPortCount>               m_serialDropdowns;
     std::array<std::vector<std::string>, kSerialPortCount>   m_serialDevices;
     std::vector<std::wstring>                                m_comPorts;
-    bool                                                     m_showSerial = false;
+    int                                                      m_serialCount = 0;
+
+    // The Apple ///'s memory size, on the Memory row, its external drives and
+    // where its ProFile is drawn.
+    DxuiComboBox                                             m_memoryDropdown;
+    DxuiLabel                                                m_drivesLabel;
+    DxuiComboBox                                             m_drivesDropdown;
+    DxuiLabel                                                m_proFileLabel;
+    DxuiComboBox                                             m_proFileDropdown;
+    bool                                                     m_showBanked  = false;
 
 };

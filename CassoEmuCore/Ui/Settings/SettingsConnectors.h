@@ -32,10 +32,12 @@ class SettingsConnectors
 public:
     explicit SettingsConnectors (SettingsPanelState & owner);
 
-    // What a //c serial port, 1 or 2, connects to: its back-panel port's
-    // device (see SerialPortDevice). A change is applied to the running
-    // machine, with no reset.
+    // What a //c serial port, 1 or 2, or the Apple ///'s serial port 1,
+    // connects to: its back-panel port's device (see SerialPortDevice). A
+    // change is applied to the running machine, with no reset.
+    // HasSerialPorts is true on the //c only, which can take the printer.
     bool         HasSerialPorts      () const;
+    int          GetSerialPortCount  () const;
     std::string  GetSerialPortDevice (int port) const;
     void         SetSerialPortDevice (int port, const std::string & device);
 

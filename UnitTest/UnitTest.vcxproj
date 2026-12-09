@@ -1666,6 +1666,7 @@
     <ClCompile Include="BlockDeviceTests\DefaultCardsTests.cpp" />
     <ClCompile Include="EmuTests\Apple2cPlusDeviceTests.cpp" />
     <ClCompile Include="Audio\DeviceAudioSourceTests.cpp" />
+    <ClCompile Include="UiTests\Apple3SettingsTests.cpp" />
     <ClCompile Include="UiTests\SlotCardsTests.cpp" />
     <ClCompile Include="EmuTests\IdleDevicePerformanceTests.cpp" />
     <ClCompile Include="EmuTests\DiskDriveCommandsTests.cpp" />

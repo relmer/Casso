@@ -322,6 +322,17 @@ void SlotsPage::SetPopupHost (DxuiHwndSource * host)
 
 void SlotsPage::Rebuild()
 {
+    // A machine with fewer slots leaves the selection on one it has.
+    if (!IsSlotShown (m_selectedSlot))
+    {
+        m_selectedSlot = std::clamp (m_selectedSlot, GetFirstShownSlot(), GetLastShownSlot());
+
+        for (int other = kFirstSlot; other <= kLastSlot; other++)
+        {
+            GetSlotDropdown (other).SetQuiet (other != m_selectedSlot);
+        }
+    }
+
     RebuildList();
     RebuildDetail();
     MeasureColumns();
@@ -360,8 +371,18 @@ void SlotsPage::RebuildList()
         std::vector<bool>            headings;
         int                          index    = 0;
         bool                         isLocked = false;
+        bool                         isShown  = IsSlotShown (slot);
 
 
+
+        m_rowLabels[i].SetVisible (isShown);
+        dropdown.SetVisible       (isShown);
+
+        if (!isShown)
+        {
+            tip.SetVisible (false);
+            continue;
+        }
 
         BuildChoices (slot, choices, index, isLocked);
 
@@ -698,7 +719,7 @@ void SlotsPage::Relayout()
         m_adviceTips[i].Layout    (MakeRect (tipLeft, boxTop, side, rowH), s);
     }
 
-    listBottom = GetRowRect ((int) kSlotCount - 1).bottom;
+    listBottom = GetRowRect (GetLastShownSlot() - kFirstSlot).bottom;
 
     //  The note wraps to as many lines as it takes, and the rows under it
     //  start below the last.
@@ -843,6 +864,39 @@ void SlotsPage::Relayout()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SlotsPage::GetFirstShownSlot
+//
+//  The machine's first slot: 0, the Language Card's, on an Apple II, and 1
+//  on the Apple ///.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int SlotsPage::GetFirstShownSlot() const
+{
+    return (m_state != nullptr) ? std::clamp (m_state->GetMachineInfo().firstSlot, kFirstSlot, kLastSlot) : kFirstSlot;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::GetLastShownSlot
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int SlotsPage::GetLastShownSlot() const
+{
+    return (m_state != nullptr) ? std::clamp (m_state->GetMachineInfo().lastSlot, GetFirstShownSlot(), kLastSlot) : kLastSlot;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SlotsPage::GetRowRect
 //
 //  A slot's row in the list, in page coordinates. The rows touch, so the
@@ -853,8 +907,9 @@ void SlotsPage::Relayout()
 RECT SlotsPage::GetRowRect (int row) const
 {
     const DxuiDpiScaler  & s     = m_scaler;
+    int                    shown = row - (GetFirstShownSlot() - kFirstSlot);
     int                    left  = m_baseRect.left + s.ToPx (s_kPagePadDp);
-    int                    top   = m_baseRect.top  + s.ToPx (s_kPagePadDp) + row * s.ToPx (s_kRowPitchDp);
+    int                    top   = m_baseRect.top  + s.ToPx (s_kPagePadDp) + shown * s.ToPx (s_kRowPitchDp);
 
 
 
@@ -1232,7 +1287,7 @@ bool SlotsPage::OnMouse (const DxuiMouseEvent & ev)
             RECT  rowRect   = GetRowRect (row);
             RECT  labelRect = GetRowLabelRect (row);
 
-            if (!PtInRect (&rowRect, pt))
+            if (!IsSlotShown (row + kFirstSlot) || !PtInRect (&rowRect, pt))
             {
                 continue;
             }
@@ -1375,7 +1430,7 @@ bool SlotsPage::IsNetworkSelected() const
 
 void SlotsPage::SelectSlot (int slot)
 {
-    m_selectedSlot = std::clamp (slot, kFirstSlot, kLastSlot);
+    m_selectedSlot = std::clamp (slot, GetFirstShownSlot(), GetLastShownSlot());
     m_prompt.clear();
 
     //  Only the selected slot's card is drawn as a dropdown. The others read

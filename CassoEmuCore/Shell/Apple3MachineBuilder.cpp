@@ -5,8 +5,12 @@
 #include "Core/EmuCpu.h"
 #include "Core/MachineConfig.h"
 #include "Core/Prng.h"
+#include "Machines/Apple3/Apple3ProFileCard.h"
 #include "Machines/Apple3/Apple3System.h"
 #include "Audio/DriveAudioMixer.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Devices/BlockDevice/ProFileDrive.h"
+#include "Shell/MachineStorage.h"
 #include "Devices/SerialTrafficLog.h"
 #include "Shell/MachineConnectors.h"
 #include "Machines/Apple3/Apple3VideoOutput.h"
@@ -71,6 +75,10 @@ HRESULT Apple3MachineBuilder::Build (const MachineConfig & config)
     m_builder.WireDriveAudio (Apple3DiskController::kDriveCount);
     WireSound (config);
     WireSerialPort (config);
+
+    hr = WireProFiles (config);
+    CHR (hr);
+
     CreateVideo();
 
     hr = m_host.GetMemoryBus().Validate();
@@ -255,6 +263,70 @@ void Apple3MachineBuilder::WireSerialPort (const MachineConfig & config)
 
     hr = m_host.GetConnectors().ConnectSerialPort (s_kSerialPortNumber, (port != nullptr) ? port->device : std::string(), m_services.streamFactory, log);
     IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WireProFiles
+//
+//  A ProFile interface card in each slot that lists one, with the drive its
+//  port lists, 5 or 10 MB, and the drive's image. An unknown drive is a
+//  5 MB. When an image fails to attach, the drive is empty, and the reason
+//  is added to the machine's media problems.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Apple3MachineBuilder::WireProFiles (const MachineConfig & config)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    for (const SlotConfig & slot : config.slots)
+    {
+        std::string             device   = slot.ports.empty() ? std::string (kpszProFile5Device) : slot.ports[0].device;
+        const BlockDriveSpec  * drive    = BlockDeviceCatalog::FindDrive (device);
+        std::wstring            error;
+        Apple3ProFileCard     * card     = nullptr;
+        HRESULT                 hrAttach = S_OK;
+
+
+
+        if (!slot.enabled || slot.device != kpszApple3ProFileCardDevice)
+        {
+            continue;
+        }
+
+        if (drive == nullptr || (device != kpszProFile5Device && device != kpszProFile10Device))
+        {
+            drive = BlockDeviceCatalog::FindDrive (kpszProFile5Device);
+        }
+
+        hr = m_host.GetApple3()->AttachProFileCard (slot.slot, std::make_unique<ProFileDrive> (slot.slot, drive->maxBlocks));
+        CHR (hr);
+
+        card = m_host.GetApple3()->GetProFileCard (slot.slot);
+
+        if (slot.ports.empty() || slot.ports[0].image.empty())
+        {
+            continue;
+        }
+
+        hrAttach = card->GetDrive().GetMedia().Attach (m_host.GetStorage().GetBlockMediaFileIo(), slot.ports[0].image, drive->maxBlocks,
+                                                       m_host.GetStorage().ProbeBlockMedia (slot.ports[0].image), error);
+
+        if (FAILED (hrAttach))
+        {
+            m_host.GetStorage().GetBlockMediaProblems().push_back (std::format (L"Slot {}, ProFile: {}", slot.slot, error));
+        }
+    }
+
+Error:
+    return hr;
 }
 
 

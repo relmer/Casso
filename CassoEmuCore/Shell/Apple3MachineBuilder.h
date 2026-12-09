@@ -38,6 +38,7 @@ private:
     void     WireDiskDrive  ();
     void     WireSound      (const MachineConfig & config);
     void     WireSerialPort (const MachineConfig & config);
+    HRESULT  WireProFiles   (const MachineConfig & config);
     void     CreateVideo    ();
 
     MachineHost                 & m_host;

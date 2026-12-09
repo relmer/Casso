@@ -28,7 +28,12 @@
     // External Disk /// drives on the drive port, 0 to 3.
     "externalDrives": 1,
 
-    // Slots 1 to 4 are empty. A card is listed as { "slot": n, "device": "..." }.
+    // Slot 4 has the ProFile interface card with a ProFile 5 MB, and slots 1
+    // to 3 are empty.
+    "slots": [
+        { "slot": 4, "device": "apple3-profile-card", "ports": [ "profile-5mb" ] }
+    ],
+
     "ports": [
         { "name": "serial",    "device": "" },
         { "name": "joystickA", "device": "" },

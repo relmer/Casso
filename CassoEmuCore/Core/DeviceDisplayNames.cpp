@@ -47,6 +47,7 @@ std::string DeviceDisplayNames::Get (const std::string & type)
         { "apple2-family-speaker",          "Speaker" },
         { "apple2-family-softswitches",     "Soft switches" },
         { "apple2-family-cassette",         "Cassette port" },
+        { "apple3-profile-card",            "ProFile interface card" },
 
         // The //e-generation keyboard/soft-switch controllers are shared by the
         // //e and the //c, so the label stays machine-neutral (the machine name
