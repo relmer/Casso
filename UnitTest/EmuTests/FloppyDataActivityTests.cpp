@@ -41,7 +41,7 @@ public:
     {
     public:
         bool  OnIwmAccess        (int, bool, Byte, Byte &) override { return true; }
-        bool  AreFloppiesEnabled() override                         { return false; }
+        bool  AreFloppiesEnabled() const override                   { return false; }
     };
 
 
@@ -81,7 +81,7 @@ public:
 
         controller->Write (kMotorOn, 0);
         (void) controller->Read (kPhase0On);
-        controller->Tick (Disk2Controller::kMotorSpindownCycles);
+        controller->Tick (Disk2CardSequencer::kMotorSpindownCycles);
 
         Assert::IsFalse (controller->ConsumeDataActivity(), L"a program playing music with the drive running");
     }

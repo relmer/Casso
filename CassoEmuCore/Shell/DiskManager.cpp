@@ -488,7 +488,7 @@ HRESULT DiskManager::MountFloppy (
     // sink, so re-pointing the controller, re-applying write protection, the
     // debug event, and the door and its sound all happen in OnBayChange,
     // from inside this call. Cold-boot suppression of the sound is there too.
-    hr = m_machine.InsertFloppy (medium, slot, drive, path, report.diagnosis, report.error);
+    hr = m_machine.GetStorage().InsertFloppy (medium, slot, drive, path, report.diagnosis, report.error);
     CHR (hr);
 
     // Persist this drive's mount path so the next launch / next time
