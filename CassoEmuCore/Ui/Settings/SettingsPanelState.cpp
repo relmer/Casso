@@ -333,6 +333,21 @@ void SettingsPanelState::SetFastTapeLoading (bool enabled)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetFastFloppyLoading
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsPanelState::SetFastFloppyLoading (bool enabled)
+{
+    m_current.prefs.fastFloppyLoading = enabled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SetTapeVolume
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1382,11 +1397,12 @@ HRESULT SettingsPanelState::Apply (
     sink.ApplyColorMode   (m_current.prefs.colorMode);
     sink.ApplyFloppySound (m_current.prefs.floppySoundEnabled);
     sink.ApplyMechanism   (m_current.prefs.floppyMechanism);
-    sink.ApplyFastTapeLoading (m_current.prefs.fastTapeLoading);
-    sink.ApplyTapeVolume      (m_current.prefs.tapeVolume);
-    sink.ApplyTapeAutoStop    (m_current.prefs.tapeAutoStop);
-    sink.ApplyTapeIdleStop    (m_current.prefs.tapeIdleStop);
-    sink.ApplyTapeEightBit    (m_current.prefs.tapeEightBit);
+    sink.ApplyFastTapeLoading   (m_current.prefs.fastTapeLoading);
+    sink.ApplyFastFloppyLoading (m_current.prefs.fastFloppyLoading);
+    sink.ApplyTapeVolume        (m_current.prefs.tapeVolume);
+    sink.ApplyTapeAutoStop      (m_current.prefs.tapeAutoStop);
+    sink.ApplyTapeIdleStop      (m_current.prefs.tapeIdleStop);
+    sink.ApplyTapeEightBit      (m_current.prefs.tapeEightBit);
     sink.ApplyDriveVolumes (m_current.prefs.driveMotorVolume,
                             m_current.prefs.driveHeadVolume,
                             m_current.prefs.driveDoorVolume);

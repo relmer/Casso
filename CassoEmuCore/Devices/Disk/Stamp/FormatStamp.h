@@ -103,7 +103,7 @@ struct StampTrack
 struct FormatStamp
 {
     static constexpr int     kVersionMajor = 1;
-    static constexpr int     kVersionMinor = 0;
+    static constexpr int     kVersionMinor = 1;
     static constexpr int     kMaxPositions = 160;
     static constexpr size_t  kMaxBytes     = 1024 * 1024;
 
@@ -117,4 +117,7 @@ struct FormatStamp
     CaptureFacts            capture;
     vector<ProtectionNote>  notes;
     vector<StampTrack>      tracks;
+
+    //  The chunk's "settings" object, written back on a rewrite. Null when absent.
+    JsonValue               settings;
 };

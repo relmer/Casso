@@ -161,7 +161,7 @@ public:
 
         Assert::IsTrue (text.find ("\"D7 AA B7\"") != std::string::npos, L"a prolog is two-digit uppercase hex separated by spaces");
         Assert::IsTrue (text.find ("\"casso-woz-stamp\"") != std::string::npos);
-        Assert::IsTrue (text.find ("\"1.0\"") != std::string::npos);
+        Assert::IsTrue (text.find ("\"1.1\"") != std::string::npos);
     }
 
 

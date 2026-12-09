@@ -431,12 +431,27 @@ void EmulatorCommands::BindStatusFaces()
 //
 //  EmulatorCommands::GetSpeedLabel / GetThemeLabel
 //
-//  The status cells' faces. Speed is the checked speed row's label.
+//  The status cells' faces. Speed is the checked speed row's label, or Max
+//  with a floppy or cassette icon while a load runs at Maximum over it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring EmulatorCommands::GetSpeedLabel() const
 {
+    TurboReason  reason = m_turboReason ? m_turboReason() : TurboReason::None;
+
+
+
+    if (reason == TurboReason::Floppy)
+    {
+        return std::format (L"{} Max", s_kpszFloppyDisk);
+    }
+
+    if (reason == TurboReason::Tape)
+    {
+        return std::format (L"{} Max", s_kpszCassette);
+    }
+
     for (const SpeedRow & speed : s_kSpeedRows)
     {
         if (m_isChecked && m_isChecked (speed.commandId))

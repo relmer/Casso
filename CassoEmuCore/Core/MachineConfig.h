@@ -190,6 +190,7 @@ static constexpr int           kDiskIiPortCount = 2;
 // alone would leave short.
 static constexpr const char *  kpszLanguageCardDevice = "language-card";
 static constexpr const char *  kpszLanguageCardKey    = "languageCard";   // top-level: slot 0 has a Language Card
+static constexpr const char *  kpszFastFloppiesKey    = "fastFloppies";   // top-level: false loads every floppy at the user's speed
 static constexpr uint32_t      kLanguageCardRamK      = 16;
 
 // The Super Serial Card, where its firmware lives under the asset roots, and
@@ -391,6 +392,10 @@ struct MachineConfig
     // A ][ or ][+ with a Language Card in slot 0, from the document's
     // top-level "languageCard". A machine whose definition has one ignores it.
     bool                        languageCard = false;
+
+    // False when this machine loads every floppy at the user's speed, from
+    // the document's top-level "fastFloppies". Absent means true.
+    bool                        fastFloppies = true;
 
     // Set on the copy `--launch` boots. UserConfigStore doesn't write
     // UserPrefs.json while the running machine's config has it. JSON never

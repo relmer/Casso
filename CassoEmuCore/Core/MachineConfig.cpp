@@ -1565,6 +1565,7 @@ HRESULT MachineConfigLoader::Load (
     const JsonValue    * pKeyboard      = nullptr;
     bool                 fDefined       = false;
     HRESULT              hrLanguageCard = S_OK;
+    HRESULT              hrFastFloppies = S_OK;
 
 
 
@@ -1692,6 +1693,10 @@ HRESULT MachineConfigLoader::Load (
     outConfig.languageCard = false;
     hrLanguageCard         = root.GetBool (kpszLanguageCardKey, outConfig.languageCard);
     IGNORE_RETURN_VALUE (hrLanguageCard, S_OK);
+
+    outConfig.fastFloppies = true;
+    hrFastFloppies         = root.GetBool (kpszFastFloppiesKey, outConfig.fastFloppies);
+    IGNORE_RETURN_VALUE (hrFastFloppies, S_OK);
 
     //
     // Last, and deliberately last: a shipped machine's invariant hardware comes

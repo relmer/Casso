@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "resource.h"
+#include "Core/UnicodeSymbols.h"
 #include "Ui/Chrome/EmulatorCommands.h"
 #include "Ui/Chrome/PrinterStatusLed.h"
 #include "Ui/Chrome/VolumeFlyout.h"
@@ -140,6 +141,29 @@ public:
         Assert::AreEqual (std::wstring (L"2 MHz"), commands.Find (EmulatorCommands::kIdSpeed)->GetShortText());
         Assert::AreEqual (std::wstring (L"Monitor"), commands.Find (EmulatorCommands::kIdColor)->GetShortText());
         Assert::AreEqual (std::wstring (L"150%"),  commands.Find (EmulatorCommands::kIdZoom)->GetShortText());
+    }
+
+
+    TEST_METHOD (SpeedFace_ReadsMaxWithTheLoadsIcon)
+    {
+        EmulatorCommands  commands;
+        TurboReason       reason = TurboReason::None;
+
+
+
+        commands.SetCheckQuery ([] (WORD id) { return id == IDM_MACHINE_SPEED_1X; });
+        commands.SetTurboQuery ([&reason] () { return reason; });
+
+        Assert::AreEqual (std::wstring (L"1 MHz"), commands.Find (EmulatorCommands::kIdSpeed)->GetShortText());
+
+        reason = TurboReason::Floppy;
+        Assert::AreEqual (std::format (L"{} Max", s_kpszFloppyDisk), commands.Find (EmulatorCommands::kIdSpeed)->GetShortText());
+
+        reason = TurboReason::Tape;
+        Assert::AreEqual (std::format (L"{} Max", s_kpszCassette), commands.Find (EmulatorCommands::kIdSpeed)->GetShortText());
+
+        reason = TurboReason::None;
+        Assert::AreEqual (std::wstring (L"1 MHz"), commands.Find (EmulatorCommands::kIdSpeed)->GetShortText(), L"the user's speed once the load ends");
     }
 
 
