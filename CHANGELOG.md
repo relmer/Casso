@@ -6,6 +6,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 Versioned entries use `MAJOR.MINOR.PATCH` from [Version.h](CassoCore/Version.h).
 Entries before versioning was introduced use dates only.
 
+## [Unreleased]
+
+### Added
+
+#### Casso
+
+- Fast floppies: floppy reads and writes run at Maximum speed, on by
+  default. The status bar reads Max with a floppy or cassette icon during a
+  fast load.
+- A switch for fast floppy loading on the Disk page in Settings, and a
+  `fastFloppies` key in machine configs.
+- Load at real speed, in a 5.25-inch drive's right-click menu, for
+  copy-protected disks that check drive timing.
+
+### Fixed
+
+#### Casso
+
+- Fix buzzing Disk II seek sounds at Maximum speed.
+
 ## [1.33.2] - 2026-12-08: The one with a guided tour
 
 ### Added

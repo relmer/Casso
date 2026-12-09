@@ -51,8 +51,8 @@
 ## Phase 8: Polish
 
 - [ ] T022 Run quickstart.md scenarios 1 through 7
-- [ ] T023 [P] CHANGELOG and README entries (run Check-Prose.ps1)
-- [ ] T024 `scripts/CheckStyle.ps1 -Mode Tree` and the touched unit tests
+- [x] T023 [P] CHANGELOG and README entries (run Check-Prose.ps1)
+- [x] T024 `scripts/CheckStyle.ps1 -Mode Tree` and the touched unit tests
 
 ## Dependencies
 
