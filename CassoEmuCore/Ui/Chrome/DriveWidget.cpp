@@ -367,7 +367,9 @@ float DriveWidget::GetHeadCoreCenterX (int   quarterTrack,
 //  shape this small. FillEllipse takes independent radii, so "very
 //  oblong and very short" is the shape it was already able to draw.
 //
-//  An empty drive draws the rail alone. A drive whose position is unknown --
+//  An empty drive draws the rail alone, except while its motor runs, when the
+//  core lights as a real drive's in-use lamp does with no disk in it. A drive
+//  whose position is unknown --
 //  every drive on a machine with no Disk ][ controller -- draws no core at
 //  all rather than parking one at track zero, which would claim the head is
 //  at the outer edge of a drive that does not exist.
@@ -381,6 +383,7 @@ void DriveWidget::PaintCompactHeadBar (IDxuiPainter & painter, const CassoTheme 
     float  cy        = (float) m_barRect.top + (float) barH * 0.5f;
     int    quarter   = m_state.headQuarterTrack.load (std::memory_order_relaxed);
     bool   mounted   = !m_state.mountedImagePath.empty();
+    bool   motorOn   = m_state.motorOn.load (std::memory_order_relaxed);
     bool   active    = m_state.diskActive.load (std::memory_order_relaxed);
     int64_t nowMs    = (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
                            std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -405,7 +408,7 @@ void DriveWidget::PaintCompactHeadBar (IDxuiPainter & painter, const CassoTheme 
                       (float) barW, (float) barH,
                       DxuiColor::ScaleAlpha (theme.driveLabel, 0.14f));
 
-    if (!mounted || quarter < 0)
+    if ((!mounted && !motorOn) || quarter < 0)
     {
         return;
     }
