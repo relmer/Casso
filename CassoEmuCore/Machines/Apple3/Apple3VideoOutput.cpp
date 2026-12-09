@@ -44,6 +44,24 @@ void Apple3VideoOutput::SetApple2Modes (AppleLoResMode * loRes, AppleHiResMode *
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetPictureLines
+//
+//  The scanlines on the monitor, which the CRT pass draws: 384 with the
+//  Plus's interlace switch on, 192 otherwise.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t Apple3VideoOutput::GetPictureLines() const
+{
+    return m_video.GetPictureLines();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Render
 //
 //  The frame is 560 by 192; each of its lines fills fbHeight / 192 frame

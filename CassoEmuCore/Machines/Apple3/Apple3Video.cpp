@@ -346,7 +346,8 @@ Error:
 //  Apple3Video::GetDiagnostics
 //
 //  The mode the switches select, each switch, which page the display reads,
-//  smooth scroll, whether the video is on, and the beam's line.
+//  smooth scroll, whether the video is on, the interlace switch, and the
+//  beam's line.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -369,6 +370,7 @@ void Apple3Video::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
     group.rows.push_back (P::MakeFlagRow ("Apple II lockout", IsEmulationMode()));
     group.rows.push_back (P::MakeFlagRow ("Vertical blank",   m_isVerticalBlank));
     group.rows.push_back (P::MakeFlagRow ("Flash phase",      m_isFlashOn));
+    group.rows.push_back (P::MakeFlagRow ("Interlace",        m_isInterlaced));
     group.rows.push_back (P::MakeTextRow ("Beam line",        std::format ("{}", m_beamLine)));
 
     snapshot.groups.push_back (std::move (group));

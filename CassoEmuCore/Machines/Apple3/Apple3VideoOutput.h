@@ -38,6 +38,7 @@ public:
 
     void          SetMonochrome        (bool isMonochrome) { m_isMonochrome = isMonochrome; }
     void          SetApple2Modes       (AppleLoResMode * loRes, AppleHiResMode * hiRes);
+    uint32_t      GetPictureLines      () const;
 
 private:
     static constexpr int   kMixedFirstLine = 160;
