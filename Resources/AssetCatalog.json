@@ -12,7 +12,7 @@
         },
         {
             "id": "Apple2/Apple2_Video.rom", "kind": "rom", "machine": "Apple2", "file": "Apple2_Video.rom", "dir": "Machines/Apple2",
-            "size": 2048, "description": "Apple ][/][+ Character Generator", "fixture": true,
+            "size": 2048, "description": "Apple ][/][+ character generator", "fixture": true,
             "sha256": "08f5d22230481019844492dde0a29a018cb193712a9e4a43770a3870608f28de",
             "sources": [
                 { "label": "AppleWin (GitHub)", "url": "https://raw.githubusercontent.com/AppleWin/AppleWin/3e8054b4627624398e4589f7f27b3d40a6b9718e/resource/Apple2_Video.rom" },
@@ -32,7 +32,7 @@
         },
         {
             "id": "Apple2Plus/Apple2_Video.rom", "kind": "rom", "machine": "Apple2Plus", "file": "Apple2_Video.rom", "dir": "Machines/Apple2Plus",
-            "size": 2048, "description": "Apple ][/][+ Character Generator", "fixture": true,
+            "size": 2048, "description": "Apple ][/][+ character generator", "fixture": true,
             "sha256": "08f5d22230481019844492dde0a29a018cb193712a9e4a43770a3870608f28de",
             "sources": [
                 { "label": "AppleWin (GitHub)", "url": "https://raw.githubusercontent.com/AppleWin/AppleWin/3e8054b4627624398e4589f7f27b3d40a6b9718e/resource/Apple2_Video.rom" },
@@ -52,7 +52,7 @@
         },
         {
             "id": "Apple2e/Apple2e_Video.rom", "kind": "rom", "machine": "Apple2e", "file": "Apple2e_Video.rom", "dir": "Machines/Apple2e",
-            "size": 4096, "description": "Apple //e Character Generator (342-0133-A)", "fixture": true,
+            "size": 4096, "description": "Apple //e character generator (342-0133-A)", "fixture": true,
             "sha256": "ed5bdd4afa509134e85f1d020685af7ff50e279226eb869a17825b471cc1634c",
             "supersededSha256": "52c3b87900ac939f6525402cab1ccfd8f8259290fc6df54da48fb4c98ae3ed0f",
             "sources": [
@@ -72,7 +72,7 @@
         },
         {
             "id": "Apple2eEnhanced/Apple2eEnhanced_Video.rom", "kind": "rom", "machine": "Apple2eEnhanced", "file": "Apple2eEnhanced_Video.rom", "dir": "Machines/Apple2eEnhanced",
-            "size": 4096, "description": "Apple //e Enhanced Character Generator + MouseText (342-0265-A)", "fixture": true,
+            "size": 4096, "description": "Apple //e Enhanced character generator + MouseText (342-0265-A)", "fixture": true,
             "sha256": "52c3b87900ac939f6525402cab1ccfd8f8259290fc6df54da48fb4c98ae3ed0f",
             "sources": [
                 { "label": "AppleWin (GitHub)", "url": "https://raw.githubusercontent.com/AppleWin/AppleWin/3e8054b4627624398e4589f7f27b3d40a6b9718e/resource/Apple2e_Enhanced_Video.rom" },
@@ -91,7 +91,7 @@
         },
         {
             "id": "Apple2c/Apple2c_Video.rom", "kind": "rom", "machine": "Apple2c", "file": "Apple2c_Video.rom", "dir": "Machines/Apple2c",
-            "size": 4096, "description": "Apple //c Character Generator + MouseText", "fixture": true,
+            "size": 4096, "description": "Apple //c character generator + MouseText", "fixture": true,
             "sha256": "52c3b87900ac939f6525402cab1ccfd8f8259290fc6df54da48fb4c98ae3ed0f",
             "sources": [
                 { "label": "AppleWin (GitHub)", "url": "https://raw.githubusercontent.com/AppleWin/AppleWin/3e8054b4627624398e4589f7f27b3d40a6b9718e/resource/Apple2e_Enhanced_Video.rom" },
@@ -101,7 +101,7 @@
         },
         {
             "id": "Disk2.rom", "kind": "rom", "machine": "", "file": "Disk2.rom", "dir": "Devices/DiskII",
-            "size": 256, "description": "Disk ][ Boot ROM (slot 6)", "fixture": true,
+            "size": 256, "description": "Disk ][ boot ROM (slot 6)", "fixture": true,
             "sha256": "de1e3e035878bab43d0af8fe38f5839c527e9548647036598ee6fe7ec74d2a7d",
             "sources": [
                 { "label": "AppleWin (GitHub)", "url": "https://raw.githubusercontent.com/AppleWin/AppleWin/3e8054b4627624398e4589f7f27b3d40a6b9718e/resource/DISK2.rom" },
@@ -111,7 +111,7 @@
         },
         {
             "id": "Disk2_13Sector.rom", "kind": "rom", "machine": "", "file": "Disk2_13Sector.rom", "dir": "Devices/DiskII",
-            "size": 256, "description": "Disk ][ Boot ROM (13-sector)", "fixture": true,
+            "size": 256, "description": "Disk ][ boot ROM (13-sector)", "fixture": true,
             "sha256": "2d2599521fc5763d4e8c308c2ee7c5c4d5c93785b8fb9a4f7d0381dfd5eb60b6",
             "sources": [
                 { "label": "AppleWin (GitHub)", "url": "https://raw.githubusercontent.com/AppleWin/AppleWin/3e8054b4627624398e4589f7f27b3d40a6b9718e/resource/DISK2-13sector.rom" },
