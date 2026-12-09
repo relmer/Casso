@@ -6,6 +6,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 Versioned entries use `MAJOR.MINOR.PATCH` from [Version.h](CassoCore/Version.h).
 Entries before versioning was introduced use dates only.
 
+## [Unreleased]
+
+### Changed
+
+#### Casso
+
+- Casso downloads ROMs and disks from a backup site when the first site is
+  down or has the wrong file. The site in use appears in the download dialog.
+
 ## [1.33.2] - 2026-12-08: The one with a guided tour
 
 ### Added

@@ -57,6 +57,13 @@ struct StartupAssetEntry
     std::wstring                      displayName;        // tree leaf ("Apple //e ROM")
     std::wstring                      kindLabel;          // e.g. "ROM" / "Drive audio"
     std::wstring                      source;             // human-readable origin ("AppleWin (GitHub)")
+
+    // A catalog asset's sources in the order they are tried, and the index of
+    // the one being tried or that served the file, which the row shows in
+    // place of `source`. The worker thread writes the index.
+    std::vector<std::wstring>               sourceLabels;
+    std::shared_ptr<std::atomic<size_t>>    sourceIndex;
+
     std::vector<std::filesystem::path>  destPaths;   // every file produced (for cleanup)
     std::uint64_t                       expectedBytes = 0;   // 0 = unknown
     using DownloadFn = std::function<HRESULT (std::atomic<std::uint64_t> & bytesDone,
@@ -149,6 +156,8 @@ private:
     struct      DialogState;
     struct      RowMetrics;
 
+
+    static const std::wstring & GetSourceText (const StartupAssetEntry & entry);
 
     static void                WorkerThreadProc   (DialogState * state, size_t index);
     static void                StartWorkers       (DialogState & state);

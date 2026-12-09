@@ -859,6 +859,7 @@
     <ClCompile Include="EmuTests\EmuValidationSuiteTests.cpp" />
     <ClCompile Include="EmuTests\BackwardsCompatTests.cpp" />
     <ClCompile Include="EmuTests\AssetBootstrapTests.cpp" />
+    <ClCompile Include="EmuTests\AssetCatalogTests.cpp" />
     <ClCompile Include="EmuTests\DiskAudioFetchTests.cpp" />
     <ClCompile Include="EmuTests\InspectorPerformanceTests.cpp" />
     <ClCompile Include="EmuTests\PerformanceTests.cpp" />

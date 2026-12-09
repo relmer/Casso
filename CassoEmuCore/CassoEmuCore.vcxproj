@@ -83,7 +83,7 @@
       <LanguageStandard>stdcpplatest</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>.;.\Core;.\Ui\Chrome;..\CassoCore;$(IntDir)Shaders;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>.;.\Core;.\Ui\Chrome;..\CassoCore;$(IntDir)Shaders;$(IntDir)Generated;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
@@ -97,7 +97,7 @@
       <LanguageStandard>stdcpplatest</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>.;.\Core;.\Ui\Chrome;..\CassoCore;$(IntDir)Shaders;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>.;.\Core;.\Ui\Chrome;..\CassoCore;$(IntDir)Shaders;$(IntDir)Generated;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">
@@ -109,7 +109,7 @@
       <LanguageStandard>stdcpplatest</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>.;.\Core;.\Ui\Chrome;..\CassoCore;$(IntDir)Shaders;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>.;.\Core;.\Ui\Chrome;..\CassoCore;$(IntDir)Shaders;$(IntDir)Generated;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">
@@ -123,7 +123,7 @@
       <LanguageStandard>stdcpplatest</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>.;.\Core;.\Ui\Chrome;..\CassoCore;$(IntDir)Shaders;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>.;.\Core;.\Ui\Chrome;..\CassoCore;$(IntDir)Shaders;$(IntDir)Generated;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -198,6 +198,8 @@
     <ClCompile Include="Update\ReleaseNotesExtractor.cpp" />
     <ClCompile Include="Update\ReleaseNotesFormatter.cpp" />
     <ClCompile Include="Update\ReleaseVersion.cpp" />
+    <ClCompile Include="Assets\AssetCatalog.cpp" />
+    <ClCompile Include="Assets\AssetFetcher.cpp" />
     <ClCompile Include="Update\Sha256Digest.cpp" />
     <ClCompile Include="Update\UpdateSchedule.cpp" />
     <ClCompile Include="Update\UpdateService.cpp" />
@@ -1672,6 +1674,8 @@
     <ClInclude Include="Update\ReleaseNotesExtractor.h" />
     <ClInclude Include="Update\ReleaseNotesFormatter.h" />
     <ClInclude Include="Update\ReleaseVersion.h" />
+    <ClInclude Include="Assets\AssetCatalog.h" />
+    <ClInclude Include="Assets\AssetFetcher.h" />
     <ClInclude Include="Update\Sha256Digest.h" />
     <ClInclude Include="Update\UpdateFailure.h" />
     <ClInclude Include="Update\UpdateSchedule.h" />
@@ -2908,6 +2912,15 @@
   </ItemGroup>
     <Import Project="Shaders\Shaders.targets" />
     <Import Project="CassoLink\Apple\AppleSources.targets" />
+  <ItemGroup>
+    <CustomBuild Include="..\Resources\AssetCatalog.json">
+      <FileType>Document</FileType>
+      <Command>pwsh -NoProfile -ExecutionPolicy Bypass -File "$(MSBuildProjectDirectory)\..\scripts\EmbedAssetCatalog.ps1" -In "%(FullPath)" -Out "$(IntDir)Generated\AssetCatalogJson.h"</Command>
+      <Outputs>$(IntDir)Generated\AssetCatalogJson.h</Outputs>
+      <AdditionalInputs>$(MSBuildProjectDirectory)\..\scripts\EmbedAssetCatalog.ps1</AdditionalInputs>
+      <Message>Embedding AssetCatalog.json</Message>
+    </CustomBuild>
+  </ItemGroup>
 <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

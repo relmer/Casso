@@ -1,0 +1,294 @@
+{
+    "$comment": "Every ROM and disk Casso downloads. Sources are tried in order; a download is kept only when its SHA-256 matches. Read by CassoEmuCore (compiled in) and by scripts/FetchRoms.ps1 and scripts/TestRemoteAssets.ps1.",
+    "assets": [
+        {
+            "id": "Apple2/Apple2.rom", "kind": "rom", "machine": "Apple2", "file": "Apple2.rom", "dir": "Machines/Apple2",
+            "size": 12288, "description": "Apple ][ ROM (Integer BASIC)", "fixture": true,
+            "sha256": "f34e573b9de203203ac4a8c6cab7ab0f974facf13c40bf6e362fbb92197199f9",
+            "sources": [
+                { "label": "AppleWin (GitHub)", "url": "https://raw.githubusercontent.com/AppleWin/AppleWin/3e8054b4627624398e4589f7f27b3d40a6b9718e/resource/Apple2.rom" },
+                { "label": "LinApple (GitHub)", "url": "https://raw.githubusercontent.com/linappleii/linapple/master/res/roms/Apple2.rom" }
+            ]
+        },
+        {
+            "id": "Apple2/Apple2_Video.rom", "kind": "rom", "machine": "Apple2", "file": "Apple2_Video.rom", "dir": "Machines/Apple2",
+            "size": 2048, "description": "Apple ][/][+ Character Generator", "fixture": true,
+            "sha256": "08f5d22230481019844492dde0a29a018cb193712a9e4a43770a3870608f28de",
+            "sources": [
+                { "label": "AppleWin (GitHub)", "url": "https://raw.githubusercontent.com/AppleWin/AppleWin/3e8054b4627624398e4589f7f27b3d40a6b9718e/resource/Apple2_Video.rom" },
+                { "label": "LinApple (GitHub)", "url": "https://raw.githubusercontent.com/linappleii/linapple/master/res/roms/Apple2_Video.rom" },
+                { "label": "izapple2 (GitHub)", "url": "https://raw.githubusercontent.com/ivanizag/izapple2/master/resources/Apple2rev7CharGen.rom" }
+            ]
+        },
+        {
+            "id": "Apple2Plus/Apple2Plus.rom", "kind": "rom", "machine": "Apple2Plus", "file": "Apple2Plus.rom", "dir": "Machines/Apple2Plus",
+            "size": 12288, "description": "Apple ][+ ROM (Applesoft BASIC)", "fixture": true,
+            "sha256": "fc3e9d41e9428534a883df5aa10eb55b73ea53d2fcbb3ee4f39bed1b07a82905",
+            "sources": [
+                { "label": "AppleWin (GitHub)", "url": "https://raw.githubusercontent.com/AppleWin/AppleWin/3e8054b4627624398e4589f7f27b3d40a6b9718e/resource/Apple2_Plus.rom" },
+                { "label": "LinApple (GitHub)", "url": "https://raw.githubusercontent.com/linappleii/linapple/master/res/roms/Apple2_Plus.rom" },
+                { "label": "izapple2 (GitHub)", "url": "https://raw.githubusercontent.com/ivanizag/izapple2/master/resources/Apple2_Plus.rom" }
+            ]
+        },
+        {
+            "id": "Apple2Plus/Apple2_Video.rom", "kind": "rom", "machine": "Apple2Plus", "file": "Apple2_Video.rom", "dir": "Machines/Apple2Plus",
+            "size": 2048, "description": "Apple ][/][+ Character Generator", "fixture": true,
+            "sha256": "08f5d22230481019844492dde0a29a018cb193712a9e4a43770a3870608f28de",
+            "sources": [
+                { "label": "AppleWin (GitHub)", "url": "https://raw.githubusercontent.com/AppleWin/AppleWin/3e8054b4627624398e4589f7f27b3d40a6b9718e/resource/Apple2_Video.rom" },
+                { "label": "LinApple (GitHub)", "url": "https://raw.githubusercontent.com/linappleii/linapple/master/res/roms/Apple2_Video.rom" },
+                { "label": "izapple2 (GitHub)", "url": "https://raw.githubusercontent.com/ivanizag/izapple2/master/resources/Apple2rev7CharGen.rom" }
+            ]
+        },
+        {
+            "id": "Apple2e/Apple2e.rom", "kind": "rom", "machine": "Apple2e", "file": "Apple2e.rom", "dir": "Machines/Apple2e",
+            "size": 16384, "description": "Apple //e ROM", "fixture": true,
+            "sha256": "1fb812584c6633fa16b77b20915986ed1178d1e6fc07a647f7ee8d4e6ab9d40b",
+            "sources": [
+                { "label": "AppleWin (GitHub)", "url": "https://raw.githubusercontent.com/AppleWin/AppleWin/3e8054b4627624398e4589f7f27b3d40a6b9718e/resource/Apple2e.rom" },
+                { "label": "LinApple (GitHub)", "url": "https://raw.githubusercontent.com/linappleii/linapple/master/res/roms/Apple2e.rom" },
+                { "label": "izapple2 (GitHub)", "url": "https://raw.githubusercontent.com/ivanizag/izapple2/master/resources/Apple2e.rom" }
+            ]
+        },
+        {
+            "id": "Apple2e/Apple2e_Video.rom", "kind": "rom", "machine": "Apple2e", "file": "Apple2e_Video.rom", "dir": "Machines/Apple2e",
+            "size": 4096, "description": "Apple //e Character Generator (342-0133-A)", "fixture": true,
+            "sha256": "ed5bdd4afa509134e85f1d020685af7ff50e279226eb869a17825b471cc1634c",
+            "supersededSha256": "52c3b87900ac939f6525402cab1ccfd8f8259290fc6df54da48fb4c98ae3ed0f",
+            "sources": [
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Computers/Apple%20II/Apple%20IIe/ROM%20Images/Apple%20IIe%20Video%20ROM%20-%20342-0133-A%20-%20US%201982.bin" },
+                { "label": "ReActiveMicro", "url": "https://downloads.reactivemicro.com/Apple%20II%20Items/ROM_and_JEDEC/IIe/Video%20ROM/Apple%20IIe%20Video%20-%20Unenhanced%20-%20342-0133-A%20-%202732.bin" }
+            ]
+        },
+        {
+            "id": "Apple2eEnhanced/Apple2eEnhanced.rom", "kind": "rom", "machine": "Apple2eEnhanced", "file": "Apple2eEnhanced.rom", "dir": "Machines/Apple2eEnhanced",
+            "size": 16384, "description": "Apple //e Enhanced ROM", "fixture": true,
+            "sha256": "aab38a03ca8deabbb2f868733148c2efd6f655a59cd9c5d058ef3e0b7aa86a1a",
+            "sources": [
+                { "label": "AppleWin (GitHub)", "url": "https://raw.githubusercontent.com/AppleWin/AppleWin/3e8054b4627624398e4589f7f27b3d40a6b9718e/resource/Apple2e_Enhanced.rom" },
+                { "label": "LinApple (GitHub)", "url": "https://raw.githubusercontent.com/linappleii/linapple/master/res/roms/Apple2e_Enhanced.rom" },
+                { "label": "izapple2 (GitHub)", "url": "https://raw.githubusercontent.com/ivanizag/izapple2/master/resources/Apple2e_Enhanced.rom" }
+            ]
+        },
+        {
+            "id": "Apple2eEnhanced/Apple2eEnhanced_Video.rom", "kind": "rom", "machine": "Apple2eEnhanced", "file": "Apple2eEnhanced_Video.rom", "dir": "Machines/Apple2eEnhanced",
+            "size": 4096, "description": "Apple //e Enhanced Character Generator + MouseText (342-0265-A)", "fixture": true,
+            "sha256": "52c3b87900ac939f6525402cab1ccfd8f8259290fc6df54da48fb4c98ae3ed0f",
+            "sources": [
+                { "label": "AppleWin (GitHub)", "url": "https://raw.githubusercontent.com/AppleWin/AppleWin/3e8054b4627624398e4589f7f27b3d40a6b9718e/resource/Apple2e_Enhanced_Video.rom" },
+                { "label": "LinApple (GitHub)", "url": "https://raw.githubusercontent.com/linappleii/linapple/master/res/roms/Apple2e_Enhanced_Video.rom" },
+                { "label": "izapple2 (GitHub)", "url": "https://raw.githubusercontent.com/ivanizag/izapple2/master/resources/Apple%20IIe%20Video%20Enhanced.bin" }
+            ]
+        },
+        {
+            "id": "Apple2c/Apple2c.rom", "kind": "rom", "machine": "Apple2c", "file": "Apple2c.rom", "dir": "Machines/Apple2c",
+            "size": 32768, "description": "Apple //c ROM 4 (341-0445-B, memory expansion)", "fixture": true,
+            "sha256": "8ad5e6c4ed15d09b62183965b6c04762610d4b26510afc1896bdb4ecc55da883",
+            "sources": [
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Computers/Apple%20II/Apple%20IIc/ROM%20Images/Apple%20IIc%20ROM%2004%20-%20341-0445-B.bin" },
+                { "label": "ReActiveMicro", "url": "https://downloads.reactivemicro.com/Apple%20II%20Items/ROM_and_JEDEC/IIc/Apple%20IIc%20MON%20$04%20-%20341-0445-B%20-%2027256.bin" }
+            ]
+        },
+        {
+            "id": "Apple2c/Apple2c_Video.rom", "kind": "rom", "machine": "Apple2c", "file": "Apple2c_Video.rom", "dir": "Machines/Apple2c",
+            "size": 4096, "description": "Apple //c Character Generator + MouseText", "fixture": true,
+            "sha256": "52c3b87900ac939f6525402cab1ccfd8f8259290fc6df54da48fb4c98ae3ed0f",
+            "sources": [
+                { "label": "AppleWin (GitHub)", "url": "https://raw.githubusercontent.com/AppleWin/AppleWin/3e8054b4627624398e4589f7f27b3d40a6b9718e/resource/Apple2e_Enhanced_Video.rom" },
+                { "label": "LinApple (GitHub)", "url": "https://raw.githubusercontent.com/linappleii/linapple/master/res/roms/Apple2e_Enhanced_Video.rom" },
+                { "label": "izapple2 (GitHub)", "url": "https://raw.githubusercontent.com/ivanizag/izapple2/master/resources/Apple%20IIe%20Video%20Enhanced.bin" }
+            ]
+        },
+        {
+            "id": "Disk2.rom", "kind": "rom", "machine": "", "file": "Disk2.rom", "dir": "Devices/DiskII",
+            "size": 256, "description": "Disk ][ Boot ROM (slot 6)", "fixture": true,
+            "sha256": "de1e3e035878bab43d0af8fe38f5839c527e9548647036598ee6fe7ec74d2a7d",
+            "sources": [
+                { "label": "AppleWin (GitHub)", "url": "https://raw.githubusercontent.com/AppleWin/AppleWin/3e8054b4627624398e4589f7f27b3d40a6b9718e/resource/DISK2.rom" },
+                { "label": "LinApple (GitHub)", "url": "https://raw.githubusercontent.com/linappleii/linapple/master/res/roms/DISK2.rom" },
+                { "label": "izapple2 (GitHub)", "url": "https://raw.githubusercontent.com/ivanizag/izapple2/master/resources/Apple%20Disk%20II%2016%20Sector%20Interface%20Card%20ROM%20P5%20-%20341-0027.bin" }
+            ]
+        },
+        {
+            "id": "Disk2_13Sector.rom", "kind": "rom", "machine": "", "file": "Disk2_13Sector.rom", "dir": "Devices/DiskII",
+            "size": 256, "description": "Disk ][ Boot ROM (13-sector)", "fixture": true,
+            "sha256": "2d2599521fc5763d4e8c308c2ee7c5c4d5c93785b8fb9a4f7d0381dfd5eb60b6",
+            "sources": [
+                { "label": "AppleWin (GitHub)", "url": "https://raw.githubusercontent.com/AppleWin/AppleWin/3e8054b4627624398e4589f7f27b3d40a6b9718e/resource/DISK2-13sector.rom" },
+                { "label": "LinApple (GitHub)", "url": "https://raw.githubusercontent.com/linappleii/linapple/master/res/roms/DISK2-13sector.rom" },
+                { "label": "izapple2 (GitHub)", "url": "https://raw.githubusercontent.com/ivanizag/izapple2/master/resources/Apple%20Disk%20II%2013%20Sector%20Interface%20Card%20ROM%20P5%20-%20341-0009.bin" }
+            ]
+        },
+        {
+            "id": "SSC.rom", "kind": "rom", "machine": "", "file": "SSC.rom", "dir": "Devices/SuperSerialCard",
+            "size": 2048, "description": "Super Serial Card firmware (341-0065-A)", "fixture": false,
+            "sha256": "4fa1323ba31f4bd562486838397b7744257c126806766e360876720daca6e2aa",
+            "sources": [
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Interface%20Cards/Serial/Apple%20II%20Super%20Serial%20Card/ROM%20Images/Apple%20II%20Super%20Serial%20Card%20ROM%20-%20341-0065-A.bin" },
+                { "label": "Asimov archive", "url": "https://www.apple.asimov.net/emulators/rom_images/Apple%20II%20Super%20Serial%20Card%20ROM%20-%20341-0065-A.bin" }
+            ]
+        },
+        {
+            "id": "341-0437-A.rom", "kind": "rom", "machine": "", "file": "341-0437-A.rom", "dir": "Devices/AppleScsiCard",
+            "size": 16384, "description": "Apple II SCSI Card ROM (341-0437-A)", "fixture": true,
+            "sha256": "5e1efe51b2c8be901ab4283c671bd84364a574845b7269f92bdddc4dae9ae5d5",
+            "sources": [
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Interface%20Cards/SCSI%20Controllers/Apple%20II%20SCSI%20Card/ROM%20Images/Apple%20II%20SCSI%20Card%20ROM%20Rev.%20C%20-%20341-0437-A.bin" },
+                { "label": "ReActiveMicro", "url": "https://downloads.reactivemicro.com/Apple%20II%20Items/ROM_and_JEDEC/Apple_II_SCSI_Card/Apple%20II%20SCSI%20Card%20-%20341-0437-A%20-%20Rev.%20C%20ROM%20-%2027128%20ROM.bin" }
+            ]
+        },
+        {
+            "id": "341-0438-A.rom", "kind": "rom", "machine": "", "file": "341-0438-A.rom", "dir": "Devices/Apple35Card",
+            "size": 32768, "description": "Apple II 3.5 Disk Controller Card ROM (341-0438-A)", "fixture": true,
+            "sha256": "084587835c1d2c92f5708a9745fdd43ba32136fcdb861a12ee7d690de22dc172",
+            "sources": [
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Interface%20Cards/Disk%20Drive%20Controllers/Apple%20II%203.5%20Disk%20Controller%20Card/ROM%20Images/Apple%20II%203.5%20Disk%20Controller%20Card%20ROM%20-%20341-0438-A.bin" },
+                { "label": "ReActiveMicro", "url": "https://downloads.reactivemicro.com/Apple%20II%20Items/ROM_and_JEDEC/Apple_3.5_Floppy_Controller/Apple%203.5%20Floppy%20Controller%20-%20341-0438-A%20-%2027C256.bin" }
+            ]
+        },
+        {
+            "id": "Liron.rom", "kind": "rom", "machine": "", "file": "Liron.rom", "dir": "Devices/LironCard",
+            "size": 4096, "description": "UniDisk 3.5 interface card ROM", "fixture": true,
+            "sha256": "42c1ae66c6bec932669239599eb8989a5364752d56fa5c8997bb23d8dfc0b657",
+            "sources": [
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Interface%20Cards/Disk%20Drive%20Controllers/Apple%203.5%20Floppy%20Disk%20Drive%20Interface%20Card/ROM%20Images/Apple%203.5%20Floppy%20Disk%20Drive%20Interface%20Card%20ROM.bin" },
+                { "label": "Asimov archive", "url": "https://www.apple.asimov.net/emulators/rom_images/Apple%203.5%20Floppy%20Disk%20Drive%20Interface%20Card%20ROM.bin" }
+            ]
+        },
+        {
+            "id": "UniDisk35.rom", "kind": "rom", "machine": "", "file": "UniDisk35.rom", "dir": "Devices/UniDisk35",
+            "size": 8192, "description": "UniDisk 3.5 drive controller ROM", "fixture": true,
+            "sha256": "9f9f9160938f0b69c6f532f9acf194e3b48de8b195b6b47faad8423d6c1e3cce",
+            "sources": [
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Peripherals/Disk%20Drives/Apple%20UniDisk%203.5/ROM%20Images/Apple%20UniDisk%203.5%20ROM.bin" },
+                { "label": "Asimov archive", "url": "https://www.apple.asimov.net/emulators/rom_images/UniDisk%203.5%20ROM%20A2M2053-V1.0.bin" }
+            ]
+        },
+        {
+            "id": "341-0271-A.rom", "kind": "rom", "machine": "", "file": "341-0271-A.rom", "dir": "Devices/ProFileCard",
+            "size": 2048, "description": "ProFile interface card ROM, 5 MB (341-0271-A)", "fixture": true,
+            "sha256": "6cfb995ff58ac3414fdd9f905563e1c9d57bf8fc4066c08c2480a24538897ae3",
+            "sources": [
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Interface%20Cards/Hard%20Disk%20Drive%20Controllers/Apple%20II%20ProFile%20Interface%20Card/ROM%20Images/Apple%20II%20Interface%20341-0271-A%20ROM%202716%20for%205MB%20Profile.bin" },
+                { "label": "izapple2 (GitHub)", "url": "https://raw.githubusercontent.com/ivanizag/izapple2/master/resources/Apple%20II%20Interface%20341-0271-A%20ROM%202716%20for%205MB%20Profile.bin" }
+            ]
+        },
+        {
+            "id": "341-0299-B.rom", "kind": "rom", "machine": "", "file": "341-0299-B.rom", "dir": "Devices/ProFileCard",
+            "size": 2048, "description": "ProFile interface card ROM, 10 MB (341-0299-B)", "fixture": true,
+            "sha256": "b920145fb5999e35d73c1b861d770c7f02d96eb773ccb8de2b8491c6ca3272e2",
+            "sources": [
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Interface%20Cards/Hard%20Disk%20Drive%20Controllers/Apple%20II%20ProFile%20Interface%20Card/ROM%20Images/Apple%20II%20Interface%20341-0299-B%20ROM%202716%20for%2010MB%20Profile.bin" },
+                { "label": "Asimov archive", "url": "https://www.apple.asimov.net/emulators/rom_images/Apple%20II%20Interface%20341-0299-B%20ROM%202716.bin" }
+            ]
+        },
+        {
+            "id": "Apple2cPlus/Apple2cPlus.rom", "kind": "rom", "machine": "Apple2cPlus", "file": "Apple2cPlus.rom", "dir": "Machines/Apple2cPlus",
+            "size": 32768, "description": "Apple //c Plus ROM 05 (342-0625-A)", "fixture": true,
+            "sha256": "5a62070f6a0b07784681d4df4bf2ce88b2809bec0cbaa65fcb963e804ed60374",
+            "sources": [
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Computers/Apple%20II/Apple%20IIc%20plus/ROM%20Images/Apple%20IIc%20plus%20ROM%2005%20-%20342-0625-A%20-%201988.bin" },
+                { "label": "ReActiveMicro", "url": "https://downloads.reactivemicro.com/Apple%20II%20Items/ROM_and_JEDEC/IIc+/Apple%20IIc+%20MON%20$05%20-%20341-0625-A%20-%2027256.bin" }
+            ]
+        },
+        {
+            "id": "Apple2cPlus/Apple2cPlus_Video.rom", "kind": "rom", "machine": "Apple2cPlus", "file": "Apple2cPlus_Video.rom", "dir": "Machines/Apple2cPlus",
+            "size": 4096, "description": "Apple //c Plus Character Generator + MouseText (342-0265-A)", "fixture": true,
+            "sha256": "52c3b87900ac939f6525402cab1ccfd8f8259290fc6df54da48fb4c98ae3ed0f",
+            "sources": [
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Computers/Apple%20II/Apple%20IIc%20plus/ROM%20Images/Apple%20IIc%20plus%20Video%20ROM%20-%20342-0265-A.bin" },
+                { "label": "AppleWin (GitHub)", "url": "https://raw.githubusercontent.com/AppleWin/AppleWin/3e8054b4627624398e4589f7f27b3d40a6b9718e/resource/Apple2e_Enhanced_Video.rom" }
+            ]
+        },
+        {
+            "id": "Dos33Master", "kind": "disk", "file": "DOS 3.3 System Master.dsk",
+            "size": 143360, "label": "DOS 3.3", "description": "Apple DOS 3.3 System Master (680-0210-A, 1982)",
+            "sha256": "caca91990b148e20062c887f0301a957b477353fbacf4e4a011f8fb3beab46a9",
+            "sources": [
+                { "label": "Asimov archive", "url": "https://www.apple.asimov.net/images/masters/DOS%203.3%20System%20Master%20-%20680-0210-A%20%281982%29.dsk" },
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/images/masters/DOS%203.3%20System%20Master%20-%20680-0210-A%20%281982%29.dsk" }
+            ]
+        },
+        {
+            "id": "ProDosUsersDisk", "kind": "disk", "file": "ProDOS Users Disk.dsk",
+            "size": 143360, "label": "ProDOS", "description": "Apple ProDOS Users Disk (680-0224-C)",
+            "sha256": "b9ca36ca1e08ad88694cc393f3912a8e3641afcb1d9d4ed4c4a30cf91ba0d733",
+            "sources": [
+                { "label": "Asimov archive", "url": "https://www.apple.asimov.net/images/masters/prodos/ProDOS%20Users%20Disk%20-%20680-0224-C.dsk" },
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/images/masters/prodos/ProDOS%20Users%20Disk%20-%20680-0224-C.dsk" }
+            ]
+        },
+        {
+            "id": "ProDos243Disk", "kind": "disk", "file": "ProDOS 2.4.3.po",
+            "size": 143360, "label": "ProDOS 2.4.3", "description": "ProDOS 2.4.3 (2023)",
+            "sha256": "398d333cb2ab92df9f8bb2cf64b946f2567116910eb8359cf4bdee5d4194f0fa",
+            "sources": [
+                { "label": "ProDOS 8 (GitHub)", "url": "https://raw.githubusercontent.com/ProDOS-8/ProDOS8-Releases/master/ProDOS_2_4_3.po" },
+                { "label": "Call-A.P.P.L.E.", "url": "https://www.callapple.org/wp-content/uploads/2023/12/ProDOS_2_4_3.po_.zip", "zipEntry": "ProDOS_2_4_3.po" }
+            ]
+        },
+        {
+            "id": "PascalBootDisk", "kind": "disk", "file": "Apple Pascal Boot Disk.dsk",
+            "size": 143360, "label": "Apple Pascal", "description": "Apple Pascal 1.3, APPLE1: boot disk (680-0283-A)",
+            "sha256": "3f2e252c96950d2df0f65b0b1a2970e0fd98c78e229cfdbbdb10e4aef9b1dbd4",
+            "sources": [
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/Apple%20II%20Diskware/Pascal/Apple%20II%20Pascal%201.3%20APPLE1%3A%20680-0283-A.dsk" },
+                { "label": "Internet Archive", "url": "https://archive.org/download/wozaday_Apple_Pascal_v13/Apple%20Pascal%20v1.3%20(woz-a-day%20collection).zip",
+                  "zipEntry": "Apple Pascal v1.3 (woz-a-day collection)/Apple Pascal v1.3 - APPLE1 (boot).woz", "decode": "woz", "sha256": "4f8399300b5936dee79af0a261dd614b62f641041c5a5e6801729166b5ac03c4" }
+            ]
+        },
+        {
+            "id": "CpamBootDisk", "kind": "disk", "file": "CPAM 5.1 Boot Disk.dsk",
+            "size": 143360, "label": "CP/AM 5.1", "description": "Applied Engineering CP/AM 5.1, for the Z-RAM",
+            "sha256": "e10e976228aa19728833ee0e5421e93118c1d162bc9e949b0785cca42f284b81",
+            "sources": [
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/images/cpm/os/CPAM51A.dsk" },
+                { "label": "Asimov archive", "url": "https://www.apple.asimov.net/images/cpm/os/CPAM51A.dsk" }
+            ]
+        },
+        {
+            "id": "SoftCardBootDisk", "kind": "disk", "file": "CPM 2.23 SoftCard Boot Disk.dsk",
+            "size": 143360, "label": "CP/M 2.23", "description": "CP/M 2.23, for a Microsoft SoftCard",
+            "sha256": "01c89acbb3a0e3ab7bf2fcec9ea94e543915423f88e2593ef696d2dd7038a455",
+            "sources": [
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/images/cpm/os/CPM2.23%2860k%29.dsk" },
+                { "label": "Asimov archive", "url": "https://www.apple.asimov.net/images/cpm/os/CPM2.23%2860k%29.dsk" }
+            ]
+        },
+        {
+            "id": "SosSystemDisk", "kind": "disk", "file": "Apple III System Utilities.dsk",
+            "size": 143360, "label": "SOS", "description": "Apple /// System Utilities with SOS 1.1",
+            "sha256": "6e031910ad5a537420b553eba3455913bf584be25fb9e52178d0f5db8fe27dc8",
+            "sources": [
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Computers/Apple%20III/Apple%20III/Disk%20Images/Apple%20III%20System%20Utilities.dsk" },
+                { "label": "Asimov archive", "url": "https://www.apple.asimov.net/images/apple3/system/Apple3SystemUtils.dsk" }
+            ]
+        },
+        {
+            "id": "IIgsSystemTools1", "kind": "disk", "file": "IIgs System 6.0.3 SystemTools1.po",
+            "size": 819200, "label": "IIgs SystemTools1", "description": "Apple IIgs System 6.0.3 SystemTools1, with the IIgs fonts to 24 points",
+            "sha256": "43e1b0fdcdde3519035df887260dffa87ea35a10815b875333827e4dffe36f83",
+            "sources": [
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/images/gs/os/gsos/Apple_IIGS_System_6.0.3/SystemTools1.po" }
+            ]
+        },
+        {
+            "id": "IIgsFonts", "kind": "disk", "file": "IIgs System 6.0.3 Fonts.po",
+            "size": 819200, "label": "IIgs Fonts", "description": "Apple IIgs System 6.0.3 Fonts, with the IIgs fonts from 27 points",
+            "sha256": "caf1ef6060cdec9b8fe008e470f7082a3c2e6824ae4ac8b6d02a95eec7516652",
+            "sources": [
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/images/gs/os/gsos/Apple_IIGS_System_6.0.3/Fonts.po" }
+            ]
+        },
+        {
+            "id": "IIgsRom", "kind": "rom", "machine": "", "file": "IIgs ROM 01.rom", "dir": "",
+            "size": 131072, "label": "IIgs ROM 01", "description": "Apple IIgs ROM 01, with Shaston 8", "fixture": false,
+            "sha256": "34cd454c6201bfd26839d6ace2ff6b1231e09d6279e49b4890311756dc3825fb",
+            "sources": [
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/emulators/rom_images/xgs.rom" },
+                { "label": "Asimov archive", "url": "https://www.apple.asimov.net/emulators/rom_images/xgs.rom" },
+                { "label": "RetroBIOS (GitHub)", "url": "https://raw.githubusercontent.com/Abdess/retrobios/main/bios/Apple/Apple%20IIGS/ROM" }
+            ]
+        }
+    ]
+}

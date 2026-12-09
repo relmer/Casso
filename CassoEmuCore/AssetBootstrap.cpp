@@ -27,280 +27,15 @@
 #include "Ui/Dialogs/DialogDefinition.h"
 #include "Core/UnicodeSymbols.h"
 #include "Net/WinHttpClient.h"
+#include "Assets/AssetCatalog.h"
+#include "Assets/AssetFetcher.h"
 
 #pragma comment(lib, "winhttp.lib")
 #pragma comment(lib, "comctl32.lib")
 #pragma comment(lib, "bcrypt.lib")
 
 
-static constexpr LPCWSTR       s_kpszAppleWinHost = L"raw.githubusercontent.com";
 static constexpr LPCWSTR       s_kpszUserAgent    = WinHttpClient::kpszUserAgent;
-static constexpr LPCWSTR       s_kpszUrlPrefix    = L"/AppleWin/AppleWin/master/resource/";
-
-static constexpr LPCWSTR       s_kpszAsimovHost   = L"www.apple.asimov.net";
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  RomSpec
-//
-//  Static map: (machineName, Casso ROM filename) -> AppleWin source
-//  basename + size + on-disk relative directory. Per spec
-//  005-disk-ii-audio (T122 + Q1), machine-specific ROMs are
-//  keyed by their owning machine so a shared upstream file
-//  (Apple2_Video.rom, Apple2e_Enhanced_Video.rom) downloads once per
-//  machine into Machines/<MachineName>/. The handful of bytes
-//  duplicated on disk is invisible next to the convenience of having
-//  every machine's assets self-contained. Mirrors
-//  scripts/FetchRoms.ps1.
-//
-//  Entries with an empty `machineName` are shared device ROMs that
-//  live under Devices/<Family>/ rather than a specific machine
-//  folder (currently: the Disk II controller boot ROMs).
-//
-////////////////////////////////////////////////////////////////////////////////
-
-struct RomSpec
-{
-    string_view  machineName;        // "Apple2"/"Apple2Plus"/... or "" for device-shared
-    string_view  cassoName;
-    string_view  appleWinName;
-    string_view  localRelDir;        // e.g. "Machines/Apple2e" or "Devices/DiskII"
-    size_t       expectedSize;
-    string_view  description;
-
-    // Optional alternate source. Most ROMs come from the AppleWin GitHub
-    // resource dir (host below empty -> s_kpszAppleWinHost + s_kpszUrlPrefix +
-    // appleWinName). ROMs AppleWin does not carry (e.g. the Apple //c, which
-    // AppleWin does not emulate) set an explicit host + fully-formed,
-    // percent-encoded urlPath and leave appleWinName empty.
-    string_view  altHost     = {};
-    string_view  altUrlPath  = {};
-    string_view  sourceLabel = {};   // shown in the download dialog (defaults to AppleWin)
-
-    // SHA-256 of a file Casso used to install under this name and has since
-    // updated. A ROM already on disk is otherwise taken as satisfied whatever
-    // it contains -- the size is checked on download, not on what is already
-    // there -- so a machine provisioned with the earlier file would keep it
-    // forever. An on-disk file matching this hash is offered the updated ROM
-    // in its place; anything else, including a regional variant the user
-    // chose, is left alone.
-    string_view  supersededSha256 = {};
-
-    // SHA-256 the download must have; empty checks the size only. A download
-    // that does not match is not written.
-    string_view  expectedSha256   = {};
-};
-
-
-
-
-static constexpr RomSpec s_kRomCatalog[] =
-{
-    { "Apple2",           "Apple2.rom",            "Apple2.rom",                 "Machines/Apple2",           12288, "Apple ][ ROM (Integer BASIC)"              },
-    { "Apple2",           "Apple2_Video.rom",      "Apple2_Video.rom",           "Machines/Apple2",            2048, "Apple ][/][+ Character Generator"          },
-    { "Apple2Plus",       "Apple2Plus.rom",        "Apple2_Plus.rom",            "Machines/Apple2Plus",       12288, "Apple ][+ ROM (Applesoft BASIC)"           },
-    { "Apple2Plus",       "Apple2_Video.rom",      "Apple2_Video.rom",           "Machines/Apple2Plus",        2048, "Apple ][/][+ Character Generator"          },
-    { "Apple2e",          "Apple2e.rom",           "Apple2e.rom",                "Machines/Apple2e",          16384, "Apple //e ROM"                             },
-    // The unenhanced //e's character generator is 342-0133-A, which has
-    // ordinary glyphs at $40-$5F where the enhanced part has MouseText.
-    // AppleWin ships only the enhanced one and uses it for both of its //e
-    // models; Casso did the same, which put MouseText on a machine that
-    // never had it. The real part comes from the same preservation mirror
-    // the //c's ROM 4 does.
-    { "Apple2e",          "Apple2e_Video.rom",     "",                           "Machines/Apple2e",           4096, "Apple //e Character Generator (342-0133-A)",
-      "mirrors.apple2.org.za",
-      "/Apple%20II%20Documentation%20Project/Computers/Apple%20II/Apple%20IIe/ROM%20Images/Apple%20IIe%20Video%20ROM%20-%20342-0133-A%20-%20US%201982.bin",
-      "apple2.org.za",
-      // Every Casso before this one installed the ENHANCED generator here,
-      // so an existing //e has MouseText where it should have ordinary
-      // characters. Re-fetch that exact file and nothing else.
-      "52c3b87900ac939f6525402cab1ccfd8f8259290fc6df54da48fb4c98ae3ed0f" },
-    { "Apple2eEnhanced",  "Apple2eEnhanced.rom",   "Apple2e_Enhanced.rom",       "Machines/Apple2eEnhanced",  16384, "Apple //e Enhanced ROM"                    },
-    { "Apple2eEnhanced",  "Apple2eEnhanced_Video.rom", "Apple2e_Enhanced_Video.rom", "Machines/Apple2eEnhanced", 4096, "Apple //e Enhanced Character Generator + MouseText (342-0265-A)" },
-    // AppleWin does not emulate the //c, so its 32K ROM 4 (memory-expansion
-    // //c, chip 341-0445-B) comes from the apple2.org.za preservation mirror.
-    { "Apple2c",          "Apple2c.rom",           "",                           "Machines/Apple2c",          32768, "Apple //c ROM 4 (341-0445-B, memory expansion)",
-      "mirrors.apple2.org.za",
-      "/Apple%20II%20Documentation%20Project/Computers/Apple%20II/Apple%20IIc/ROM%20Images/Apple%20IIc%20ROM%2004%20-%20341-0445-B.bin",
-      "apple2.org.za" },
-    // The //c character generator is the enhanced (MouseText) 342-0265, the
-    // same part AppleWin ships as Apple2e_Enhanced_Video.rom -- reuse it.
-    // It shares the part with the Enhanced //e but not the file name: each
-    // machine's assets are self-contained, and one name for two different
-    // parts is what hid the //e's wrong character ROM.
-    { "Apple2c",          "Apple2c_Video.rom",     "Apple2e_Enhanced_Video.rom", "Machines/Apple2c",           4096, "Apple //c Character Generator + MouseText" },
-    { "",                 "Disk2.rom",             "DISK2.rom",                  "Devices/DiskII",              256, "Disk ][ Boot ROM (slot 6)"                 },
-    { "",                 "Disk2_13Sector.rom",    "DISK2-13sector.rom",         "Devices/DiskII",              256, "Disk ][ Boot ROM (13-sector)"              },
-    // Apple's Super Serial Card firmware, 341-0065-A, from the same mirror as
-    // the //c ROM. The startup dialog lists it under the card ROMs while a
-    // machine has the card enabled; Settings and the missing-firmware
-    // infobar download it on request through DownloadOptionalRom.
-    { "",                 "SSC.rom",               "",                           "Devices/SuperSerialCard",    2048, "Super Serial Card firmware (341-0065-A)",
-      "mirrors.apple2.org.za",
-      "/Apple%20II%20Documentation%20Project/Interface%20Cards/Serial/Apple%20II%20Super%20Serial%20Card/ROM%20Images/Apple%20II%20Super%20Serial%20Card%20ROM%20-%20341-0065-A.bin",
-      "apple2.org.za" },
-    // The SmartPort and hard disk cards' firmware and the //c Plus ROMs, from
-    // the same mirror, each with the SHA-256 the download must match: MAME's
-    // files for the SCSI card, the 3.5 controller card and the //c Plus, the
-    // a2-liron disassembly's for the Liron card and the UniDisk 3.5, and the
-    // first fetch's for the ProFile cards.
-    { "",                 "341-0437-A.rom",        "",                           "Devices/AppleScsiCard",     16384, "Apple II SCSI Card ROM (341-0437-A)",
-      "mirrors.apple2.org.za",
-      "/Apple%20II%20Documentation%20Project/Interface%20Cards/SCSI%20Controllers/Apple%20II%20SCSI%20Card/ROM%20Images/Apple%20II%20SCSI%20Card%20ROM%20Rev.%20C%20-%20341-0437-A.bin",
-      "apple2.org.za", {}, "5e1efe51b2c8be901ab4283c671bd84364a574845b7269f92bdddc4dae9ae5d5" },
-    { "",                 "341-0438-A.rom",        "",                           "Devices/Apple35Card",       32768, "Apple II 3.5 Disk Controller Card ROM (341-0438-A)",
-      "mirrors.apple2.org.za",
-      "/Apple%20II%20Documentation%20Project/Interface%20Cards/Disk%20Drive%20Controllers/Apple%20II%203.5%20Disk%20Controller%20Card/ROM%20Images/Apple%20II%203.5%20Disk%20Controller%20Card%20ROM%20-%20341-0438-A.bin",
-      "apple2.org.za", {}, "084587835c1d2c92f5708a9745fdd43ba32136fcdb861a12ee7d690de22dc172" },
-    { "",                 "Liron.rom",             "",                           "Devices/LironCard",          4096, "UniDisk 3.5 interface card ROM",
-      "mirrors.apple2.org.za",
-      "/Apple%20II%20Documentation%20Project/Interface%20Cards/Disk%20Drive%20Controllers/Apple%203.5%20Floppy%20Disk%20Drive%20Interface%20Card/ROM%20Images/Apple%203.5%20Floppy%20Disk%20Drive%20Interface%20Card%20ROM.bin",
-      "apple2.org.za", {}, "42c1ae66c6bec932669239599eb8989a5364752d56fa5c8997bb23d8dfc0b657" },
-    { "",                 "UniDisk35.rom",         "",                           "Devices/UniDisk35",          8192, "UniDisk 3.5 drive controller ROM",
-      "mirrors.apple2.org.za",
-      "/Apple%20II%20Documentation%20Project/Peripherals/Disk%20Drives/Apple%20UniDisk%203.5/ROM%20Images/Apple%20UniDisk%203.5%20ROM.bin",
-      "apple2.org.za", {}, "9f9f9160938f0b69c6f532f9acf194e3b48de8b195b6b47faad8423d6c1e3cce" },
-    { "",                 "341-0271-A.rom",        "",                           "Devices/ProFileCard",        2048, "ProFile interface card ROM, 5 MB (341-0271-A)",
-      "mirrors.apple2.org.za",
-      "/Apple%20II%20Documentation%20Project/Interface%20Cards/Hard%20Disk%20Drive%20Controllers/Apple%20II%20ProFile%20Interface%20Card/ROM%20Images/Apple%20II%20Interface%20341-0271-A%20ROM%202716%20for%205MB%20Profile.bin",
-      "apple2.org.za", {}, "6cfb995ff58ac3414fdd9f905563e1c9d57bf8fc4066c08c2480a24538897ae3" },
-    { "",                 "341-0299-B.rom",        "",                           "Devices/ProFileCard",        2048, "ProFile interface card ROM, 10 MB (341-0299-B)",
-      "mirrors.apple2.org.za",
-      "/Apple%20II%20Documentation%20Project/Interface%20Cards/Hard%20Disk%20Drive%20Controllers/Apple%20II%20ProFile%20Interface%20Card/ROM%20Images/Apple%20II%20Interface%20341-0299-B%20ROM%202716%20for%2010MB%20Profile.bin",
-      "apple2.org.za", {}, "b920145fb5999e35d73c1b861d770c7f02d96eb773ccb8de2b8491c6ca3272e2" },
-    { "Apple2cPlus",      "Apple2cPlus.rom",       "",                           "Machines/Apple2cPlus",      32768, "Apple //c Plus ROM 05 (342-0625-A)",
-      "mirrors.apple2.org.za",
-      "/Apple%20II%20Documentation%20Project/Computers/Apple%20II/Apple%20IIc%20plus/ROM%20Images/Apple%20IIc%20plus%20ROM%2005%20-%20342-0625-A%20-%201988.bin",
-      "apple2.org.za", {}, "5a62070f6a0b07784681d4df4bf2ce88b2809bec0cbaa65fcb963e804ed60374" },
-    { "Apple2cPlus",      "Apple2cPlus_Video.rom", "",                           "Machines/Apple2cPlus",       4096, "Apple //c Plus Character Generator + MouseText (342-0265-A)",
-      "mirrors.apple2.org.za",
-      "/Apple%20II%20Documentation%20Project/Computers/Apple%20II/Apple%20IIc%20plus/ROM%20Images/Apple%20IIc%20plus%20Video%20ROM%20-%20342-0265-A.bin",
-      "apple2.org.za", {}, "52c3b87900ac939f6525402cab1ccfd8f8259290fc6df54da48fb4c98ae3ed0f" },
-};
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BootDiskSpec
-//
-//  Apple master disk images downloaded from the Asimov mirror when the
-//  user picks one in the boot or insert disk picker, or clicks Download
-//  in Create new disk. Nothing fetches them on its own. The on-disk
-//  filename is shorter than the Asimov one; a copy dropped into Disks/
-//  under that name is picked up without a download.
-//
-//  THE FILENAME COMES FROM StockBootDisks, which is where the command line
-//  looks the same file up. This table held its own copy until 2026-09-02,
-//  agreeing with that one by hand, so a rename in either place would have
-//  left `disk create --bootable` hunting for a file the emulator no longer
-//  writes -- and nothing could have caught it, because each half was
-//  internally consistent.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-struct BootDiskSpec
-{
-    LPCWSTR      cassoName;          // local filename under Disks/, from StockBootDisks
-    LPCWSTR      asimovUrlPath;      // path component on the Asimov mirror
-    size_t       expectedSize;       // exact byte count for integrity check
-    string_view  shortLabel;         // text on the choice button
-    string_view  description;        // longer text in the dialog body
-    LPCWSTR      host = nullptr;     // the Asimov mirror when none is given
-};
-
-
-// SHA1 27EA2EE7114EBFA91DA0A16B7B8EBFF24EB8EE88; verified against
-// `Disks/Apple/dos33-master.dsk` already used by the developer's local
-// CatalogReproductionTest.
-static constexpr BootDiskSpec s_kDos33Disk =
-{
-    StockBootDisks::kpszDos33MasterFile,
-    L"/images/masters/DOS%203.3%20System%20Master%20-%20680-0210-A%20%281982%29.dsk",
-    143360,
-    "DOS 3.3",
-    "Apple DOS 3.3 System Master (680-0210-A, 1982). Boots Applesoft BASIC; "
-    "type CATALOG to list files."
-};
-
-// SHA1 40DC1A16E3F234857A29B49CA0B996E1B14D38B9.
-static constexpr BootDiskSpec s_kProDOSDisk =
-{
-    StockBootDisks::kpszProDosUsersDiskFile,
-    L"/images/masters/prodos/ProDOS%20Users%20Disk%20-%20680-0224-C.dsk",
-    143360,
-    "ProDOS",
-    "Apple ProDOS Users Disk (680-0224-C). Boots ProDOS 8 with the BASIC.SYSTEM "
-    "shell."
-};
-
-static constexpr LPCWSTR  s_kpszBootDiskMirrorHost = L"mirrors.apple2.org.za";
-
-//  ProDOS 2.4.3 (John Brooks, 2023), from the project's release repository,
-//  the files releases.prodos8.com serves. SHA-256
-//  398D333CB2AB92DF9F8BB2CF64B946F2567116910EB8359CF4BDEE5D4194F0FA, as the
-//  repository's SHA256SUM lists it.
-static constexpr LPCWSTR  s_kpszProDosReleasesHost = L"raw.githubusercontent.com";
-
-static constexpr BootDiskSpec s_kProDos243Disk =
-{
-    StockBootDisks::kpszProDos243File,
-    L"/ProDOS-8/ProDOS8-Releases/master/ProDOS_2_4_3.po",
-    143360,
-    "ProDOS 2.4.3",
-    "ProDOS 2.4.3 (2023), for every Apple II. Boots ProDOS 8 with the BASIC.SYSTEM "
-    "shell and the Bitsy Bye program launcher.",
-    s_kpszProDosReleasesHost
-};
-
-static constexpr BootDiskSpec s_kPascalDisk =
-{
-    StockBootDisks::kpszPascalBootDiskFile,
-    L"/Apple%20II%20Diskware/Pascal/Apple%20II%20Pascal%201.3%20APPLE1%3A%20680-0283-A.dsk",
-    143360,
-    "Apple Pascal",
-    "Apple Pascal 1.3, APPLE1: boot disk (680-0283-A).",
-    s_kpszBootDiskMirrorHost
-};
-
-//  The default for CP/M: it runs on Applied Engineering's Z-RAM.
-static constexpr BootDiskSpec s_kCpamDisk =
-{
-    StockBootDisks::kpszCpamBootDiskFile,
-    L"/ftp.apple.asimov.net/images/cpm/os/CPAM51A.dsk",
-    143360,
-    "CP/AM 5.1",
-    "Applied Engineering CP/AM 5.1, for the Z-RAM.",
-    s_kpszBootDiskMirrorHost
-};
-
-//  SOS 1.1 for the Apple ///: the System Utilities disk, whose SOS loader and
-//  SOS.KERNEL, SOS.DRIVER and SOS.INTERP make a disk start an Apple ///.
-static constexpr BootDiskSpec s_kSosDisk =
-{
-    StockBootDisks::kpszSosSystemDiskFile,
-    L"/Apple%20II%20Documentation%20Project/Computers/Apple%20III/Apple%20III/Disk%20Images/Apple%20III%20System%20Utilities.dsk",
-    143360,
-    "SOS",
-    "Apple /// System Utilities with SOS 1.1.",
-    s_kpszBootDiskMirrorHost
-};
-
-static constexpr BootDiskSpec s_kSoftCardDisk =
-{
-    StockBootDisks::kpszSoftCardBootDiskFile,
-    L"/ftp.apple.asimov.net/images/cpm/os/CPM2.23%2860k%29.dsk",
-    143360,
-    "CP/M 2.23",
-    "CP/M 2.23, for a Microsoft SoftCard.",
-    s_kpszBootDiskMirrorHost
-};
 
 
 
@@ -671,40 +406,6 @@ Error:
     }
 
     return result;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  CheckRomSha256
-//
-//  A downloaded ROM against the SHA-256 its catalog row lists. A row with
-//  none passes; a mismatch fails with the file's name, and the caller then
-//  writes nothing.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-static HRESULT CheckRomSha256 (const RomSpec & spec, const vector<Byte> & payload, string & outError)
-{
-    HRESULT  hr      = S_OK;
-    string   bytes   (reinterpret_cast<const char *> (payload.data()), payload.size());
-    string   hex;
-    bool     matches = false;
-
-
-
-    BAIL_OUT_IF (spec.expectedSha256.empty(), S_OK);
-
-    hex     = MachineConfigUpgrade::BytesToHex (ComputeSha256 (bytes));
-    matches = hex == spec.expectedSha256;
-
-    CBRF (matches, outError = format ("The download of {} doesn't match its checksum, so it was not saved.", spec.cassoName));
-
-Error:
-    return hr;
 }
 
 
@@ -1814,43 +1515,104 @@ void AssetBootstrap::AppendSiblingDisksFromFolders (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  FindRomSpec
+//  AssetBootstrap::SetCatalogDownload
 //
-//  Look up a (machineName, cassoName) pair against the catalog. Falls
-//  back to a name-only match (machine-agnostic shared device ROMs
-//  like the Disk II controller boot ROM) when no per-machine entry
-//  exists.
+//  The row shows the label of each source as it is tried, so a file a backup
+//  served is credited to the backup.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-static const RomSpec * FindRomSpec (string_view machineName, string_view cassoName)
+void AssetBootstrap::SetCatalogDownload (
+    const AssetSpec      & asset,
+    const fs::path       & destPath,
+    StartupAssetEntry    & entry)
 {
-    const RomSpec  * result = nullptr;
+    auto  sourceIndex = std::make_shared<std::atomic<size_t>> (0);
 
 
 
-    for (const RomSpec & spec : s_kRomCatalog)
+    entry.sourceLabels.clear();
+
+    for (const AssetSource & source : asset.sources)
     {
-        if (spec.cassoName == cassoName && spec.machineName == machineName)
-        {
-            result = &spec;
-            break;
-        }
+        entry.sourceLabels.push_back (TextEncoding::Utf8ToWide (source.label));
     }
 
-    if (result == nullptr)
+    entry.source        = entry.sourceLabels.empty() ? wstring() : entry.sourceLabels.front();
+    entry.sourceIndex   = sourceIndex;
+    entry.expectedBytes = (std::uint64_t) asset.size;
+    entry.destPaths.push_back (destPath);
+
+    entry.downloadFn = [&asset, destPath, sourceIndex] (
+        std::atomic<std::uint64_t> & bytesDone,
+        std::atomic<bool>          & cancel,
+        std::string                & err) -> HRESULT
     {
-        for (const RomSpec & spec : s_kRomCatalog)
-        {
-            if (spec.cassoName == cassoName && spec.machineName.empty())
-            {
-                result = &spec;
-                break;
-            }
-        }
+        HRESULT        hr      = S_OK;
+        WinHttpClient  http;
+        vector<Byte>   payload;
+        size_t         served  = 0;
+        error_code     ec;
+
+
+
+        hr = AssetFetcher::Fetch (http, asset, payload, served, err, &bytesDone, &cancel, sourceIndex.get());
+        CHR (hr);
+
+        fs::create_directories (destPath.parent_path(), ec);
+
+        hr = WriteFileBytes (destPath, payload);
+        CHRF (hr, err = format ("Cannot write {}", destPath.string()));
+
+    Error:
+        return hr;
+    };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AssetBootstrap::FetchCatalogAsset
+//
+//  A failed write removes the partial file, which a later existence check
+//  would otherwise take for the download.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AssetBootstrap::FetchCatalogAsset (
+    const AssetSpec  & asset,
+    const fs::path   & destPath,
+    string           & outError)
+{
+    HRESULT        hr        = S_OK;
+    WinHttpClient  http;
+    vector<Byte>   payload;
+    size_t         served    = 0;
+    bool           isWriting = false;
+    error_code     ec;
+
+
+
+    hr = AssetFetcher::Fetch (http, asset, payload, served, outError);
+    CHR (hr);
+
+    fs::create_directories (destPath.parent_path(), ec);
+
+    isWriting = true;
+
+    hr = WriteFileBytes (destPath, payload);
+    CHRF (hr, outError = format ("Cannot write {}", destPath.string()));
+
+Error:
+    if (FAILED (hr) && isWriting)
+    {
+        fs::remove (destPath, ec);
     }
 
-    return result;
+    return hr;
 }
 
 
@@ -2331,33 +2093,27 @@ wstring AssetBootstrap::GetEmbeddedDisplayName (HINSTANCE hInstance, const wstri
 //
 //  DownloadStockBootDisk
 //
-//  Pure download helper behind the DOS 3.3 / ProDOS rows of the boot and
-//  insert disk pickers and, through EnsureStockBootDisk, the Download
-//  button in Create new disk. Returns at once when the file is already
-//  under `diskDir`; otherwise fetches `spec` from the Asimov mirror,
-//  writes it there, and returns the absolute path in `outDiskPath`. No
-//  UI; the caller owns the prompt and any error reporting.
+//  Pure download helper behind the stock rows of the boot and insert disk
+//  pickers and, through EnsureStockBootDisk, the Download button in Create
+//  new disk. Returns at once when the file is already under `diskDir`;
+//  otherwise fetches the catalog asset, trying each source in turn, writes
+//  it there, and returns the absolute path in `outDiskPath`. No UI; the
+//  caller owns the prompt and any error reporting.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 static HRESULT DownloadStockBootDisk (
-    const BootDiskSpec     & spec,
-    const fs::path         & diskDir,
+    const AssetSpec        & asset,
+    const fs::path         & destPath,
     wstring                & outDiskPath,
     string                 & outError)
 {
-    HRESULT       hr        = S_OK;
-    HINTERNET     hSession  = nullptr;
-    fs::path      destPath;
-    vector<Byte>  payload;
-    error_code    ec;
+    HRESULT     hr = S_OK;
+    error_code  ec;
 
 
 
     outDiskPath.clear();
-
-    fs::create_directories (diskDir, ec);
-    destPath = diskDir / spec.cassoName;
 
     if (fs::exists (destPath, ec))
     {
@@ -2365,42 +2121,12 @@ static HRESULT DownloadStockBootDisk (
         BAIL_OUT_IF (true, S_OK);
     }
 
-    hSession = WinHttpOpen (s_kpszUserAgent,
-                            WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-                            WINHTTP_NO_PROXY_NAME,
-                            WINHTTP_NO_PROXY_BYPASS,
-                            0);
-    CBRF (hSession != nullptr,
-          outError = "Cannot initialize WinHTTP session");
-
-    hr = DownloadHttp (hSession,
-                       (spec.host != nullptr) ? spec.host : s_kpszAsimovHost,
-                       spec.asimovUrlPath,
-                       spec.expectedSize,
-                       spec.shortLabel,
-                       payload,
-                       outError);
+    hr = AssetBootstrap::FetchCatalogAsset (asset, destPath, outError);
     CHR (hr);
-
-    hr = WriteFileBytes (destPath, payload);
-    CHRF (hr,
-          outError = format ("Cannot write {}", destPath.string()));
 
     outDiskPath = destPath.wstring();
 
 Error:
-    if (hSession != nullptr)
-    {
-        WinHttpCloseHandle (hSession);
-    }
-
-    //  A write that failed partway leaves a truncated file, and the check at
-    //  the top would hand that back as the download on the next attempt.
-    if (FAILED (hr))
-    {
-        fs::remove (destPath, ec);
-    }
-
     return hr;
 }
 
@@ -2415,8 +2141,9 @@ Error:
 //  The one place a failed stock download is shown. Both pickers call it and
 //  then come back up, so the user reads why and still has every alternative
 //  in front of them. The reason is DownloadStockBootDisk's own text, which
-//  states what went wrong (no network, an HTTP status, a wrong size, a file
-//  that could not be written) rather than only that something did.
+//  states what went wrong for each source (no network, an HTTP status, a
+//  wrong size or checksum, a file that could not be written) rather than
+//  only that something did.
 //
 //  The reason goes through NarrowToWide rather than the file's AsciiToWide,
 //  because a write failure interpolates the cache path, and that path carries
@@ -2428,7 +2155,7 @@ static void ReportStockDiskDownloadFailure (
     HWND                     hwndParent,
     const IDxuiTheme       * theme,
     const wstring          & caption,
-    const BootDiskSpec     & spec,
+    const AssetSpec        & asset,
     string_view              error,
     const wchar_t          * choices)
 {
@@ -2437,8 +2164,8 @@ static void ReportStockDiskDownloadFailure (
 
 
     text  = L"Download failed\n\n";
-    text += format (L"Casso could not download the {} master from the Asimov archive.\n",
-                    AsciiToWide (spec.shortLabel));
+    text += format (L"Casso could not download the {} master.\n",
+                    TextEncoding::Utf8ToWide (asset.label));
 
     if (!error.empty())
     {
@@ -2457,22 +2184,31 @@ static void ReportStockDiskDownloadFailure (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  GetStockBootDiskSpec
+//  AssetBootstrap::FindStockBootDiskAsset
+//
+//  The catalog row for a stock disk. The unit suite checks that every
+//  StockBootDisks value has one, with the file StockBootDisks lists.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-static const BootDiskSpec & GetStockBootDiskSpec (AssetBootstrap::StockBootDisk disk)
+const AssetSpec * AssetBootstrap::FindStockBootDiskAsset (StockBootDisk disk)
 {
+    const char  * id = "Dos33Master";
+
+
+
     switch (disk)
     {
-        case AssetBootstrap::StockBootDisk::ProDosUsersDisk:  return s_kProDOSDisk;
-        case AssetBootstrap::StockBootDisk::ProDos243Disk:    return s_kProDos243Disk;
-        case AssetBootstrap::StockBootDisk::PascalBootDisk:   return s_kPascalDisk;
-        case AssetBootstrap::StockBootDisk::CpamBootDisk:     return s_kCpamDisk;
-        case AssetBootstrap::StockBootDisk::SoftCardBootDisk: return s_kSoftCardDisk;
-        case AssetBootstrap::StockBootDisk::SosSystemDisk:    return s_kSosDisk;
-        default:                                              return s_kDos33Disk;
+        case AssetBootstrap::StockBootDisk::ProDosUsersDisk:  id = "ProDosUsersDisk";  break;
+        case AssetBootstrap::StockBootDisk::ProDos243Disk:    id = "ProDos243Disk";    break;
+        case AssetBootstrap::StockBootDisk::PascalBootDisk:   id = "PascalBootDisk";   break;
+        case AssetBootstrap::StockBootDisk::CpamBootDisk:     id = "CpamBootDisk";     break;
+        case AssetBootstrap::StockBootDisk::SoftCardBootDisk: id = "SoftCardBootDisk"; break;
+        case AssetBootstrap::StockBootDisk::SosSystemDisk:    id = "SosSystemDisk";    break;
+        default:                                                                       break;
     }
+
+    return AssetCatalog::FindById (id);
 }
 
 
@@ -2487,7 +2223,7 @@ static const BootDiskSpec & GetStockBootDiskSpec (AssetBootstrap::StockBootDisk 
 
 fs::path AssetBootstrap::GetStockBootDiskPath (StockBootDisk disk)
 {
-    return GetDiskDirectory() / GetStockBootDiskSpec (disk).cassoName;
+    return GetDiskDirectory() / StockBootDisks::GetFileName (disk);
 }
 
 
@@ -2528,7 +2264,22 @@ HRESULT AssetBootstrap::EnsureStockBootDisk (
     wstring       & outDiskPath,
     string        & outError)
 {
-    return DownloadStockBootDisk (GetStockBootDiskSpec (disk), GetDiskDirectory(), outDiskPath, outError);
+    HRESULT            hr       = S_OK;
+    const AssetSpec  * asset    = FindStockBootDiskAsset (disk);
+    bool               hasAsset = asset != nullptr;
+    error_code         ec;
+
+
+
+    CBRAF (hasAsset, outError = "Casso has no download source for this disk.");
+
+    fs::create_directories (GetDiskDirectory(), ec);
+
+    hr = DownloadStockBootDisk (*asset, GetStockBootDiskPath (disk), outDiskPath, outError);
+    CHR (hr);
+
+Error:
+    return hr;
 }
 
 
@@ -2544,40 +2295,15 @@ HRESULT AssetBootstrap::EnsureStockBootDisk (
 //  the larger sizes. Apple's System 6.0.1 is posted only as Macintosh
 //  self-extracting archives; these disks have the same Apple fonts as plain
 //  ProDOS images. Shaston 8, the system font, is on neither disk; it's in
-//  the IIgs ROM, and ROM 01 is the smaller of the two.
+//  the IIgs ROM, and ROM 01 is the smaller of the two. The ROM is last.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-static constexpr size_t  s_kFontDiskBytes = 819200;
-
-static constexpr BootDiskSpec s_kIIgsFontDisks[] =
+static constexpr std::string_view  s_kIIgsFontAssetIds[] =
 {
-    {
-        L"IIgs System 6.0.3 SystemTools1.po",
-        L"/ftp.apple.asimov.net/images/gs/os/gsos/Apple_IIGS_System_6.0.3/SystemTools1.po",
-        s_kFontDiskBytes,
-        "IIgs SystemTools1",
-        "Apple IIgs System 6.0.3 SystemTools1, with the IIgs fonts to 24 points.",
-        s_kpszBootDiskMirrorHost
-    },
-    {
-        L"IIgs System 6.0.3 Fonts.po",
-        L"/ftp.apple.asimov.net/images/gs/os/gsos/Apple_IIGS_System_6.0.3/Fonts.po",
-        s_kFontDiskBytes,
-        "IIgs Fonts",
-        "Apple IIgs System 6.0.3 Fonts, with the IIgs fonts from 27 points.",
-        s_kpszBootDiskMirrorHost
-    },
-};
-
-static constexpr BootDiskSpec s_kIIgsRom =
-{
-    L"IIgs ROM 01.rom",
-    L"/ftp.apple.asimov.net/emulators/rom_images/xgs.rom",
-    131072,
-    "IIgs ROM 01",
-    "Apple IIgs ROM 01, with Shaston 8.",
-    s_kpszBootDiskMirrorHost
+    "IIgsSystemTools1",
+    "IIgsFonts",
+    "IIgsRom",
 };
 
 
@@ -2596,12 +2322,18 @@ std::vector<fs::path> AssetBootstrap::GetIIgsFontDiskPaths()
 
 
 
-    for (const BootDiskSpec & spec : s_kIIgsFontDisks)
+    for (std::string_view id : s_kIIgsFontAssetIds)
     {
-        paths.push_back (GetDiskDirectory() / spec.cassoName);
+        const AssetSpec  * asset = AssetCatalog::FindById (id);
+
+
+
+        if (asset != nullptr)
+        {
+            paths.push_back (GetDiskDirectory() / TextEncoding::Utf8ToWide (asset->file));
+        }
     }
 
-    paths.push_back (GetDiskDirectory() / s_kIIgsRom.cassoName);
     return paths;
 }
 
@@ -2638,52 +2370,6 @@ bool AssetBootstrap::AreIIgsFontsCached()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MakeFontDownloadFn
-//
-////////////////////////////////////////////////////////////////////////////////
-
-static StartupAssetEntry::DownloadFn MakeFontDownloadFn (const BootDiskSpec & spec, fs::path destPath)
-{
-    return [&spec, destPath] (
-        std::atomic<std::uint64_t> & bytesDone,
-        std::atomic<bool>          & cancel,
-        std::string                & err) -> HRESULT
-    {
-        HRESULT       hr      = S_OK;
-        HINTERNET     hSes    = nullptr;
-        vector<Byte>  payload;
-
-
-
-        hSes = WinHttpOpen (s_kpszUserAgent,
-                            WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-                            WINHTTP_NO_PROXY_NAME,
-                            WINHTTP_NO_PROXY_BYPASS,
-                            0);
-        CBRF (hSes != nullptr, err = "Cannot initialize WinHTTP session");
-
-        hr = DownloadHttp (hSes, spec.host, spec.asimovUrlPath, spec.expectedSize, spec.shortLabel, payload, err, &bytesDone, &cancel);
-        CHR (hr);
-
-        hr = WriteFileBytes (destPath, payload);
-        CHRF (hr, err = format ("Cannot write {}", destPath.string()));
-
-    Error:
-        if (hSes != nullptr)
-        {
-            WinHttpCloseHandle (hSes);
-        }
-
-        return hr;
-    };
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  OfferIIgsFonts
 //
 //  A file already downloaded isn't listed.
@@ -2702,7 +2388,6 @@ HRESULT AssetBootstrap::OfferIIgsFonts (
     StartupDownloadPrompt   prompt;
     StartupDownloadResult   result  = StartupDownloadResult::Exit;
     error_code              ec;
-    const BootDiskSpec    * specs[] = { &s_kIIgsFontDisks[0], &s_kIIgsFontDisks[1], &s_kIIgsRom };
 
 
 
@@ -2711,32 +2396,39 @@ HRESULT AssetBootstrap::OfferIIgsFonts (
 
     fs::create_directories (GetDiskDirectory(), ec);
 
-    for (const BootDiskSpec * spec : specs)
+    for (std::string_view id : s_kIIgsFontAssetIds)
     {
-        StartupAssetEntry              entry;
-        StartupAssetEntry::DownloadFn  fetch;
+        const AssetSpec                * asset = AssetCatalog::FindById (id);
+        StartupAssetEntry                entry;
+        StartupAssetEntry::DownloadFn    fetch;
+        fs::path                         destPath;
 
 
 
-        entry.destPaths.push_back (GetDiskDirectory() / spec->cassoName);
+        if (asset == nullptr)
+        {
+            continue;
+        }
 
-        if (fs::exists (entry.destPaths.front(), ec))
+        destPath = GetDiskDirectory() / TextEncoding::Utf8ToWide (asset->file);
+
+        if (fs::exists (destPath, ec))
         {
             continue;
         }
 
         entry.kind          = StartupAssetKind::BootDisk;
         entry.groupLabel    = L"Apple IIgs fonts";
-        entry.displayName   = AsciiToWide (spec->shortLabel);
-        entry.kindLabel     = (spec == &s_kIIgsRom) ? L"ROM" : L"Disk";
-        entry.source        = L"Asimov archive";
+        entry.displayName   = TextEncoding::Utf8ToWide (asset->label);
+        entry.kindLabel     = (asset->kind == AssetKind::Rom) ? L"ROM" : L"Disk";
         entry.selectable    = false;
         entry.selected      = true;
-        entry.expectedBytes = (std::uint64_t) spec->expectedSize;
+
+        SetCatalogDownload (*asset, destPath, entry);
 
         // The dialog reports a failed row only as "Failed", so the reason is
         // copied out for the caller.
-        fetch            = MakeFontDownloadFn (*spec, entry.destPaths.front());
+        fetch            = entry.downloadFn;
         entry.downloadFn = [fetch, failure] (
             std::atomic<std::uint64_t> & bytesDone,
             std::atomic<bool>          & cancel,
@@ -2760,7 +2452,7 @@ HRESULT AssetBootstrap::OfferIIgsFonts (
     BAIL_OUT_IF (set.IsEmpty(), S_OK);
 
     prompt.title = L"Download Apple fonts";
-    prompt.intro = L"Casso uses Apple IIgs's fonts to render text in these pictures. Download these files from the Asimov archive?";
+    prompt.intro = L"Casso uses Apple IIgs's fonts to render text in these pictures. Download these files?";
     prompt.theme = theme;
 
     result = StartupDownloadDialog::Show (GetModuleHandleW (nullptr), owner, "", L"", set, &prompt);
@@ -2789,12 +2481,13 @@ Error:
 
 HRESULT AssetBootstrap::LoadIIgsFonts (QuickDrawFontLibrary & ioFonts)
 {
-    HRESULT     hr = S_OK;
-    error_code  ec;
+    HRESULT                 hr    = S_OK;
+    std::vector<fs::path>   paths = GetIIgsFontDiskPaths();
+    error_code              ec;
 
 
 
-    for (const fs::path & path : GetIIgsFontDiskPaths())
+    for (const fs::path & path : paths)
     {
         vector<Byte>  blocks;
 
@@ -2808,7 +2501,7 @@ HRESULT AssetBootstrap::LoadIIgsFonts (QuickDrawFontLibrary & ioFonts)
         hr = ReadFileBytes (path, blocks);
         CHR (hr);
 
-        if (path.filename() == s_kIIgsRom.cassoName)
+        if (&path == &paths.back())
         {
             ioFonts.AddRom (blocks);
             continue;
@@ -2842,14 +2535,10 @@ HRESULT AssetBootstrap::DownloadOptionalRom (
     fs::path    & outPath,
     string      & outError)
 {
-    HRESULT          hr        = S_OK;
-    const RomSpec  * spec      = FindRomSpec ("", cassoName);
-    HINTERNET        hSession  = nullptr;
-    bool             hasSource = (spec != nullptr) && !spec->altHost.empty();
-    vector<Byte>     payload;
-    error_code       ec;
-    wstring          host;
-    wstring          urlPath;
+    HRESULT            hr        = S_OK;
+    const AssetSpec  * asset     = AssetCatalog::FindRom ("", cassoName);
+    bool               hasSource = asset != nullptr;
+    fs::path           destPath;
 
 
 
@@ -2858,42 +2547,14 @@ HRESULT AssetBootstrap::DownloadOptionalRom (
     CBRF (hasSource,
           outError = format ("Casso has no download source for {}.", cassoName));
 
-    host    = AsciiToWide (spec->altHost);
-    urlPath = AsciiToWide (spec->altUrlPath);
+    destPath = GetAssetBaseDirectory() / asset->dir / asset->file;
 
-    hSession = WinHttpOpen (s_kpszUserAgent,
-                            WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-                            WINHTTP_NO_PROXY_NAME,
-                            WINHTTP_NO_PROXY_BYPASS,
-                            0);
-    CBRF (hSession != nullptr,
-          outError = "Cannot initialize WinHTTP session");
-
-    hr = DownloadHttp (hSession,
-                       host.c_str(),
-                       urlPath.c_str(),
-                       spec->expectedSize,
-                       spec->cassoName,
-                       payload,
-                       outError);
+    hr = FetchCatalogAsset (*asset, destPath, outError);
     CHR (hr);
 
-    hr = CheckRomSha256 (*spec, payload, outError);
-    CHR (hr);
-
-    outPath = GetAssetBaseDirectory() / string (spec->localRelDir) / string (spec->cassoName);
-    fs::create_directories (outPath.parent_path(), ec);
-
-    hr = WriteFileBytes (outPath, payload);
-    CHRF (hr,
-          outError = format ("Cannot write {}", outPath.string()));
+    outPath = destPath;
 
 Error:
-    if (hSession != nullptr)
-    {
-        WinHttpCloseHandle (hSession);
-    }
-
     return hr;
 }
 
@@ -2910,19 +2571,19 @@ Error:
 string AssetBootstrap::GetMissingCardRom (const string & device, const vector<fs::path> & searchPaths)
 {
     const BlockCardSpec  * card = BlockDeviceCatalog::FindCard (device);
-    const RomSpec        * spec = nullptr;
+    const AssetSpec      * spec = nullptr;
     string                 missing;
 
 
 
     if (card != nullptr && card->defaultFirmware != nullptr)
     {
-        spec = FindRomSpec ("", card->defaultFirmware);
+        spec = AssetCatalog::FindRom ("", card->defaultFirmware);
     }
 
-    if (spec != nullptr && PathResolver::FindFile (searchPaths, fs::path (string (spec->localRelDir)) / spec->cassoName).empty())
+    if (spec != nullptr && PathResolver::FindFile (searchPaths, fs::path (spec->dir) / spec->file).empty())
     {
-        missing = string (spec->cassoName);
+        missing = spec->file;
     }
 
     return missing;
@@ -2940,19 +2601,19 @@ string AssetBootstrap::GetMissingCardRom (const string & device, const vector<fs
 
 bool AssetBootstrap::IsOptionalRomInstalled (string_view cassoName)
 {
-    const RomSpec  * spec      = FindRomSpec ("", cassoName);
-    error_code       ec;
-    fs::path         path;
-    uintmax_t        size      = 0;
-    bool             installed = false;
+    const AssetSpec  * spec      = AssetCatalog::FindRom ("", cassoName);
+    error_code         ec;
+    fs::path           path;
+    uintmax_t          size      = 0;
+    bool               installed = false;
 
 
 
     if (spec != nullptr)
     {
-        path      = GetAssetBaseDirectory() / string (spec->localRelDir) / string (spec->cassoName);
+        path      = GetAssetBaseDirectory() / spec->dir / spec->file;
         size      = fs::file_size (path, ec);
-        installed = !ec && size == spec->expectedSize;
+        installed = !ec && size == spec->size;
     }
 
     return installed;
@@ -3210,75 +2871,6 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MakeRomDownloadFn
-//
-//  The fetch a ROM row of the download dialog runs: from the ROM's own host
-//  when the catalog lists one, from AppleWin's resource folder otherwise,
-//  with the dialog's progress and cancel flags wired into the transfer.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-static StartupAssetEntry::DownloadFn MakeRomDownloadFn (const RomSpec * spec, fs::path destPath)
-{
-    return [spec, destPath] (
-        std::atomic<std::uint64_t> & bytesDone,
-        std::atomic<bool>          & cancel,
-        std::string                & err) -> HRESULT
-    {
-        HRESULT       hr      = S_OK;
-        HINTERNET     hSes    = nullptr;
-        vector<Byte>  payload;
-        error_code    ecLocal;
-
-        // Default AppleWin source, or the ROM's explicit alternate host
-        // (e.g. the //c ROM on the apple2.org.za mirror).
-        bool          useAlt  = !spec->altHost.empty();
-        wstring       wHost   = useAlt ? AsciiToWide (spec->altHost) : wstring (s_kpszAppleWinHost);
-        wstring       wPath   = useAlt
-                                ? AsciiToWide (spec->altUrlPath)
-                                : (wstring (s_kpszUrlPrefix) + AsciiToWide (spec->appleWinName));
-
-        hSes = WinHttpOpen (s_kpszUserAgent,
-                            WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-                            WINHTTP_NO_PROXY_NAME,
-                            WINHTTP_NO_PROXY_BYPASS,
-                            0);
-        CBRF (hSes != nullptr, err = "Cannot initialize WinHTTP session");
-
-        hr = DownloadHttp (hSes,
-                           wHost.c_str(),
-                           wPath.c_str(),
-                           spec->expectedSize,
-                           spec->cassoName,
-                           payload,
-                           err,
-                           &bytesDone,
-                           &cancel);
-        CHR (hr);
-
-        hr = CheckRomSha256 (*spec, payload, err);
-        CHR (hr);
-
-        fs::create_directories (destPath.parent_path(), ecLocal);
-        hr = WriteFileBytes (destPath, payload);
-        CHRF (hr, err = format ("Cannot write {}", destPath.string()));
-
-    Error:
-        if (hSes != nullptr)
-        {
-            WinHttpCloseHandle (hSes);
-        }
-
-        return hr;
-    };
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  OfferOptionalRomDownload
 //
 //  The startup download dialog, opened for one catalog ROM that no machine
@@ -3297,9 +2889,9 @@ HRESULT AssetBootstrap::OfferOptionalRomDownload (
     bool               & outDownloaded,
     string             & outError)
 {
-    HRESULT                  hr        = S_OK;
-    const RomSpec          * spec      = FindRomSpec ("", cassoName);
-    bool                           hasSource = (spec != nullptr) && (!spec->altHost.empty() || !spec->appleWinName.empty());
+    HRESULT                        hr        = S_OK;
+    const AssetSpec              * spec      = AssetCatalog::FindRom ("", cassoName);
+    bool                           hasSource = spec != nullptr;
     auto                           failure   = std::make_shared<string>();
     HINSTANCE                      hInst     = GetModuleHandleW (nullptr);
     StartupDownloadSet             set;
@@ -3318,17 +2910,15 @@ HRESULT AssetBootstrap::OfferOptionalRomDownload (
 
     entry.kind          = StartupAssetKind::Rom;
     entry.groupLabel    = L"Firmware";
-    entry.displayName   = AsciiToWide (spec->description);
+    entry.displayName   = TextEncoding::Utf8ToWide (spec->description);
     entry.kindLabel     = L"ROM";
-    entry.source        = spec->sourceLabel.empty() ? wstring (L"AppleWin (GitHub)") : AsciiToWide (spec->sourceLabel);
     entry.selectable    = false;
     entry.selected      = true;
-    entry.expectedBytes = (std::uint64_t) spec->expectedSize;
-    entry.destPaths.push_back (GetAssetBaseDirectory() / string (spec->localRelDir) / string (spec->cassoName));
+    SetCatalogDownload (*spec, GetAssetBaseDirectory() / spec->dir / spec->file, entry);
 
     // The dialog reports a failed row only as "Failed", so the reason is
     // copied out for the caller.
-    fetch            = MakeRomDownloadFn (spec, entry.destPaths.front());
+    fetch            = entry.downloadFn;
     entry.downloadFn = [fetch, failure] (
         std::atomic<std::uint64_t> & bytesDone,
         std::atomic<bool>          & cancel,
@@ -3433,8 +3023,8 @@ HRESULT AssetBootstrap::OfferMachineRoms (
 
         for (const string & romFile : romFiles)
         {
-            const RomSpec    * spec    = FindRomSpec (narrowMachine, romFile);
-            fs::path           relPath = (spec != nullptr) ? fs::path (string (spec->localRelDir)) / spec->cassoName : fs::path();
+            const AssetSpec  * spec    = AssetCatalog::FindRom (narrowMachine, romFile);
+            fs::path           relPath = (spec != nullptr) ? fs::path (spec->dir) / spec->file : fs::path();
             StartupAssetEntry  entry;
 
             if (spec == nullptr || !PathResolver::FindFile (searchPaths, relPath).empty() || !listed.insert (relPath).second)
@@ -3446,12 +3036,10 @@ HRESULT AssetBootstrap::OfferMachineRoms (
             entry.groupLabel    = MachineDisplayName (narrowMachine) + L" ROMs";
             entry.displayName   = AsciiToWide (spec->description);
             entry.kindLabel     = L"ROM";
-            entry.source        = spec->sourceLabel.empty() ? L"AppleWin (GitHub)" : AsciiToWide (spec->sourceLabel);
             entry.selectable    = false;
             entry.selected      = true;
-            entry.expectedBytes = (std::uint64_t) spec->expectedSize;
-            entry.destPaths.push_back (baseDir / relPath);
-            entry.downloadFn    = MakeRomDownloadFn (spec, entry.destPaths.front());
+
+            SetCatalogDownload (*spec, baseDir / relPath, entry);
 
             set.entries.push_back (std::move (entry));
         }
@@ -3487,12 +3075,12 @@ Error:
 
 bool AssetBootstrap::TryGetCatalogRom (string_view cassoName, size_t & outSize, bool & outHasSha256)
 {
-    const RomSpec  * spec = FindRomSpec ("", cassoName);
+    const AssetSpec  * spec = AssetCatalog::FindRom ("", cassoName);
 
 
 
-    outSize      = spec != nullptr ? spec->expectedSize : 0;
-    outHasSha256 = spec != nullptr && !spec->expectedSha256.empty();
+    outSize      = spec != nullptr ? spec->size : 0;
+    outHasSha256 = spec != nullptr && !spec->sha256.empty();
 
     return spec != nullptr;
 }
@@ -3559,12 +3147,12 @@ void AssetBootstrap::AddCardRomEntries (
 {
     for (const string & rom : ListCardRoms (config))
     {
-        const RomSpec      * spec = FindRomSpec ("", rom);
+        const AssetSpec    * spec = AssetCatalog::FindRom ("", rom);
         StartupAssetEntry    entry;
 
 
 
-        if (spec == nullptr || !PathResolver::FindFile (searchPaths, fs::path (string (spec->localRelDir)) / spec->cassoName).empty())
+        if (spec == nullptr || !PathResolver::FindFile (searchPaths, fs::path (spec->dir) / spec->file).empty())
         {
             continue;
         }
@@ -3573,12 +3161,10 @@ void AssetBootstrap::AddCardRomEntries (
         entry.groupLabel    = L"Card ROMs";
         entry.displayName   = AsciiToWide (spec->description);
         entry.kindLabel     = L"ROM";
-        entry.source        = AsciiToWide (spec->sourceLabel);
         entry.selectable    = true;
         entry.selected      = true;
-        entry.destPaths.push_back (assetBaseDir / string (spec->localRelDir) / spec->cassoName);
-        entry.expectedBytes = (std::uint64_t) spec->expectedSize;
-        entry.downloadFn    = MakeRomDownloadFn (spec, entry.destPaths.front());
+
+        SetCatalogDownload (*spec, assetBaseDir / spec->dir / spec->file, entry);
 
         set.entries.push_back (std::move (entry));
     }
@@ -3745,7 +3331,7 @@ HRESULT AssetBootstrap::RunStartupDownloader (
 
     for (const string & romFile : romFiles)
     {
-        const RomSpec    * spec      = FindRomSpec (narrowMachine, romFile);
+        const AssetSpec  * spec      = AssetCatalog::FindRom (narrowMachine, romFile);
         fs::path           relPath;
         fs::path           found;
         StartupAssetEntry  entry;
@@ -3756,7 +3342,7 @@ HRESULT AssetBootstrap::RunStartupDownloader (
                                  "URL for it. Place the file under {} and try again.",
                                  romFile, assetBaseDir.string()));
 
-        relPath = fs::path (string (spec->localRelDir)) / spec->cassoName;
+        relPath = fs::path (spec->dir) / spec->file;
         found   = PathResolver::FindFile (searchPaths, relPath);
 
         // A ROM already on disk is satisfied -- unless it is a file Casso
@@ -3779,14 +3365,10 @@ HRESULT AssetBootstrap::RunStartupDownloader (
         entry.groupLabel    = MachineDisplayName (narrowMachine) + L" ROMs";
         entry.displayName   = AsciiToWide (spec->description);
         entry.kindLabel     = L"ROM";
-        entry.source        = spec->sourceLabel.empty()
-                              ? L"AppleWin (GitHub)"
-                              : AsciiToWide (spec->sourceLabel);
         entry.selectable    = isRefresh;
         entry.selected      = true;
-        entry.destPaths.push_back (assetBaseDir / string (spec->localRelDir) / spec->cassoName);
-        entry.expectedBytes = (std::uint64_t) spec->expectedSize;
-        entry.downloadFn    = MakeRomDownloadFn (spec, entry.destPaths.front());
+
+        SetCatalogDownload (*spec, assetBaseDir / spec->dir / spec->file, entry);
 
         set.entries.push_back (std::move (entry));
     }
