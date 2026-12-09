@@ -200,6 +200,9 @@ public:
     bool               traceSearchHeld    = false;
     int                traceSearchCancels = 0;
 
+    //  Called on each poll, as a window's Escape would arrive mid-search.
+    std::function<void()>  onTraceSearchPoll;
+
     void StartTraceSearch (size_t first, bool isForward, const TraceMatchFn & matches) override
     {
         TraceMatchFn  copy = matches;   // as a search thread has
@@ -233,7 +236,17 @@ public:
         }
     }
 
-    void PollTraceSearch   (TraceSearchStatus & outStatus, size_t & outIndex) override { outStatus = traceSearch; outIndex = traceSearchIndex; }
+    void PollTraceSearch (TraceSearchStatus & outStatus, size_t & outIndex) override
+    {
+        if (onTraceSearchPoll)
+        {
+            onTraceSearchPoll();
+        }
+
+        outStatus = traceSearch;
+        outIndex  = traceSearchIndex;
+    }
+
     void CancelTraceSearch () override                                             { ++traceSearchCancels; traceSearch.outcome = TraceSearchOutcome::Canceled; }
 
     std::vector<const IDiagnosticsProvider *>  GetDiagnosticsProviders () const override { return diagnosticsProviders; }

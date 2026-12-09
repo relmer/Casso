@@ -7,6 +7,7 @@
 #include "Debugger/DebugSession.h"
 #include "Debugger/Handlers/DataDirectiveHandlers.h"
 #include "Debugger/HeatAccessJump.h"
+#include "Debugger/TraceFindProgress.h"
 #include "Debugger/TraceRowText.h"
 #include "Disassembler.h"
 #include "Core/TextEncoding.h"
@@ -309,9 +310,14 @@ Error:
 //
 //  Search all of history for text in the trace pane's columns, from the
 //  oldest entry toward newer ones, or with BACK from the newest toward older
-//  ones; FROM starts at a cycle instead, and BACK FROM searches before it. Each match starts the next search, up to MAX matches.
-//  The search stops after LIMIT seconds, kFindSeconds by default, and the
-//  reply has the last cycle searched and the command to go on from there.
+//  ones; FROM starts at a cycle instead, and BACK FROM searches before it.
+//  Each match starts the next search, up to MAX matches. The search stops
+//  after LIMIT seconds, kFindSeconds by default, and the reply has the last
+//  cycle searched and the command to go on from there.
+//
+//  With the session's find progress set, as the console sets it, the search
+//  has no time limit unless LIMIT is given. It reports how far it is through
+//  the progress, and a cancel there stops it with the matches found so far.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -321,6 +327,7 @@ void TraceHandlers::Find (DebugSession & session, const DebugCommand & command, 
     IDebugTarget                          & target   = session.GetTarget();
     size_t                                  total    = target.GetTraceSize();
     size_t                                  wanted   = (command.count != 0) ? command.count : 1;
+    TraceFindProgress                     * progress = session.GetFindProgress();
     uint32_t                                seconds  = command.timeLimit.value_or (kFindSeconds);
     auto                                    deadline = std::chrono::steady_clock::now() + std::chrono::seconds (seconds);
     std::shared_ptr<const SymbolTable>      symbols  = std::make_shared<const SymbolTable> (session.GetSymbols());
@@ -332,6 +339,8 @@ void TraceHandlers::Find (DebugSession & session, const DebugCommand & command, 
     size_t                                  from     = 0;
     size_t                                  index    = 0;
     size_t                                  found    = 0;
+    size_t                                  start    = 0;
+    uint64_t                                offset   = 0;
 
 
 
@@ -351,10 +360,24 @@ void TraceHandlers::Find (DebugSession & session, const DebugCommand & command, 
         from = command.isBackward ? total : 0;
     }
 
+    if (progress != nullptr)
+    {
+        progress->Begin();
+
+        if (!command.timeLimit.has_value())
+        {
+            deadline = std::chrono::steady_clock::time_point::max();
+        }
+    }
+
+    start = from;
+
     while (found < wanted)
     {
+        offset = command.isBackward ? start - from : from - start;
+
         target.StartTraceSearch (from, !command.isBackward, [rowText = text] (const TraceRecord & record) mutable { return rowText.Matches (record); });
-        status = WaitForSearch (target, deadline, index);
+        status = WaitForSearch (target, deadline, { progress, offset, found }, index);
 
         if (status.outcome != TraceSearchOutcome::Found)
         {
@@ -395,7 +418,11 @@ void TraceHandlers::Find (DebugSession & session, const DebugCommand & command, 
         break;
 
     case TraceSearchOutcome::Canceled:
-        message.lines.push_back (std::format ("Search canceled at cycle {}. To go on, use {}.", status.reached, GetGoOnText (command, status.reached)));
+        message.lines.push_back (std::format ("Search canceled at cycle {}, {} {} found. To go on, use {}.",
+                                              status.reached,
+                                              found,
+                                              (found == 1) ? "match" : "matches",
+                                              GetGoOnText (command, status.reached)));
         break;
 
     default:
@@ -405,6 +432,11 @@ void TraceHandlers::Find (DebugSession & session, const DebugCommand & command, 
     reply.data = std::move (message);
 
 Error:
+    if (progress != nullptr)
+    {
+        progress->End();
+    }
+
     return;
 }
 
@@ -417,21 +449,45 @@ Error:
 //  TraceHandlers::WaitForSearch
 //
 //  Poll the target's background search until it ends or the deadline
-//  passes; at the deadline the status is Running.
+//  passes; at the deadline the status is Running. Each poll updates the
+//  watch's progress, counting the instructions searched before this search
+//  began, and a cancel there cancels the search.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-TraceSearchStatus TraceHandlers::WaitForSearch (IDebugTarget & target, std::chrono::steady_clock::time_point deadline, size_t & outIndex)
+TraceSearchStatus TraceHandlers::WaitForSearch (
+    IDebugTarget                           & target,
+    std::chrono::steady_clock::time_point    deadline,
+    const FindWatch                        & watch,
+    size_t                                 & outIndex)
 {
+    constexpr auto     kPollInterval = std::chrono::milliseconds (5);
     TraceSearchStatus  status;
 
 
 
     target.PollTraceSearch (status, outIndex);
 
-    while (status.outcome == TraceSearchOutcome::Running && std::chrono::steady_clock::now() < deadline)
+    while (status.outcome == TraceSearchOutcome::Running)
     {
-        std::this_thread::sleep_for (std::chrono::milliseconds (5));
+        if (watch.progress != nullptr)
+        {
+            watch.progress->Update (watch.offset + status.searched, watch.offset + status.total, watch.found);
+
+            if (watch.progress->IsCancelRequested())
+            {
+                target.CancelTraceSearch();
+                status.outcome = TraceSearchOutcome::Canceled;
+                break;
+            }
+        }
+
+        if (std::chrono::steady_clock::now() >= deadline)
+        {
+            break;
+        }
+
+        std::this_thread::sleep_for (kPollInterval);
         target.PollTraceSearch (status, outIndex);
     }
 

@@ -2,6 +2,7 @@
 
 #include "Debugger/Handlers/TraceHandlers.h"
 #include "Debugger/SymbolTable.h"
+#include "Debugger/TraceFindProgress.h"
 #include "Debugger/TraceFinder.h"
 #include "Debugger/TraceRowText.h"
 #include "HandlerTestRig.h"
@@ -267,6 +268,114 @@ namespace DebuggerTests
 
             Assert::AreEqual (std::string ("Stopped after 0 seconds, 50% searched, at cycle 30. To go on, use HISTORY FIND FROM 30 LIMIT 0 JSR."), lines.back());
             Assert::AreEqual (1, rig.target.traceSearchCancels);
+        }
+
+
+
+        TEST_METHOD (HistoryFindFromTheConsoleReportsProgressAndCancels)
+        {
+            Rig                         rig;
+            TraceFindProgress           progress;
+            std::vector<std::string>    lines;
+            bool                        wasRunning = false;
+
+
+
+            Fill (rig, 20, { 3, 12, 16 });
+            rig.target.traceSearchHeld   = true;
+            rig.target.onTraceSearchPoll = [&]
+            {
+                wasRunning = progress.IsRunning();
+                (void) progress.TryRequestCancel();
+            };
+            rig.session.SetFindProgress (&progress);
+
+            lines = rig.RunOk ("HISTORY FIND JSR").text;
+
+            Assert::IsTrue   (wasRunning, L"under way while the search runs");
+            Assert::AreEqual ((uint64_t) 10, progress.GetSearched(), L"half of the trace");
+            Assert::AreEqual ((uint64_t) 20, progress.GetTotal());
+            Assert::IsFalse  (progress.IsRunning(), L"over once the reply is built");
+            Assert::AreEqual (std::string ("Search canceled at cycle 30, 0 matches found. To go on, use HISTORY FIND FROM 30 JSR."), lines.back());
+            Assert::AreEqual (1, rig.target.traceSearchCancels);
+        }
+
+
+
+        TEST_METHOD (HistoryFindCanceledKeepsTheMatchesFound)
+        {
+            Rig                         rig;
+            TraceFindProgress           progress;
+            std::vector<std::string>    lines;
+            int                         polls = 0;
+
+
+
+            Fill (rig, 20, { 3, 12, 16 });
+            rig.target.onTraceSearchPoll = [&]
+            {
+                //  The first search finds the JSR at 3; the second runs until
+                //  the cancel.
+                if (++polls == 2)
+                {
+                    rig.target.traceSearchHeld = true;
+                    rig.target.StartTraceSearch (4, true, [] (const TraceRecord &) { return false; });
+                    (void) progress.TryRequestCancel();
+                }
+            };
+            rig.session.SetFindProgress (&progress);
+
+            lines = rig.RunOk ("HISTORY FIND MAX 5 JSR").text;
+
+            Assert::AreEqual ((size_t) 2, lines.size());
+            Assert::IsTrue   (lines[0].find ("JSR") != std::string::npos, L"the match before the cancel");
+            Assert::IsTrue   (lines[1].find ("Search canceled at cycle") == 0, L"and that it was canceled");
+            Assert::IsTrue   (lines[1].find ("1 match found") != std::string::npos);
+        }
+
+
+
+        TEST_METHOD (HistoryFindWithoutProgressIgnoresACancel)
+        {
+            Rig                         rig;
+            TraceFindProgress           progress;
+
+
+
+            Fill (rig, 20, { 3, 12, 16 });
+            rig.target.traceSearchHeld = true;
+            progress.Begin();
+            (void) progress.TryRequestCancel();
+
+            Assert::IsTrue (rig.RunOk ("HISTORY FIND LIMIT 0 JSR").text.back().find ("Stopped after 0 seconds") == 0, L"an MCP caller stops at its limit");
+        }
+
+
+
+        TEST_METHOD (TheProgressTextCountsTheSearchAndTheMatches)
+        {
+            TraceFindProgress  progress;
+            std::string        text;
+
+
+
+            Assert::IsFalse  (progress.TryGetStatusText (text), L"nothing while no search runs");
+            Assert::IsFalse  (progress.TryRequestCancel(),      L"nothing to cancel");
+
+            progress.Begin();
+            progress.Update (420, 1000, 1);
+
+            Assert::IsTrue   (progress.TryGetStatusText (text));
+            Assert::AreEqual (std::string ("Searching history: 42% (420 of 1000 instructions), 1 match. Press Esc to cancel."), text);
+            Assert::AreEqual (0, TraceFindProgress::GetPercent (5, 0), L"an empty total");
+
+            Assert::IsTrue   (progress.TryRequestCancel());
+            Assert::IsTrue   (progress.IsCancelRequested());
+
+            progress.End();
+
+            Assert::IsFalse  (progress.IsCancelRequested(), L"cleared for the next search");
+            Assert::IsFalse  (progress.TryGetStatusText (text));
         }
 
 

@@ -4,6 +4,7 @@
 #include "Ui/Debugger/BreakpointImport.h"
 #include "Ui/Debugger/DebuggerActions.h"
 #include "Ui/Debugger/DebuggerViewSnapshot.h"
+#include "Debugger/TraceFindProgress.h"
 
 class CodeViews;
 class DebugSession;
@@ -107,4 +108,5 @@ private:
     bool                                         m_isActionReplyBoxed = false;
     bool                                         m_isActionReplyError = false;
     BreakpointHistory                            m_breakpointHistory;
+    std::shared_ptr<TraceFindProgress>           m_findProgress       = std::make_shared<TraceFindProgress>();
 };

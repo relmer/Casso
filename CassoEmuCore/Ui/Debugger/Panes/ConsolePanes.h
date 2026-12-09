@@ -7,6 +7,7 @@
 
 class DebuggerPaneFrame;
 class ToolbarLabelEntry;
+class TraceFindProgress;
 
 
 
@@ -46,6 +47,10 @@ public:
     void                 Append         (const std::vector<std::string> & lines, const SYSTEMTIME & time);
     void                 Clear          ();
     void                 ScrollToEnd    ();
+
+    //  The status row after the last line, replaced in place and not saved;
+    //  empty for none.
+    void                 SetStatus      (const std::string & text);
 
     //  Over a line's time stamp: the time stamp's rect, and the date and the
     //  time in full for the tip.
@@ -116,6 +121,7 @@ private:
     std::vector<std::vector<std::wstring>>    m_rowLinks;   // by span: a console row's spans are its links
     int                                       m_columns     = 0;   // the view's width the rows were laid out for
     int64_t                                   m_changedMs   = 0;   // when the text last changed and was not yet saved; 0 for saved
+    std::string                               m_status;
 };
 
 
@@ -303,4 +309,5 @@ private:
     CommandLine                           m_commandLine;
     ConsoleModeBar                        m_modeBar;
     std::unique_ptr<DebuggerPaneFrame>    m_frame;
+    std::shared_ptr<TraceFindProgress>    m_findProgress;   // HISTORY FIND's, from the last snapshot
 };
