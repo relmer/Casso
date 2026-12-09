@@ -77,7 +77,7 @@ std::string WatchHandlers::MakeScript (DebugSession & session, WatchListKind kin
         script += (kind == WatchListKind::ZeroPage) ? std::format ("{}{} {:04X}\n", kAdd[(int) kind], item.id, item.address)
                 : !item.basicName.empty()           ? std::format ("{} BASIC {}\n", kAdd[(int) kind], item.basicName)
                 : !item.expression.empty()          ? std::format ("{} EXPR {}\n",  kAdd[(int) kind], item.expression)
-                :                                     std::format ("{} {:04X}\n",   kAdd[(int) kind], item.address);
+                :                                     std::format ("{} {}{:04X}\n", kAdd[(int) kind], item.space.FormatPrefix (DebugAddress::kColon), item.address);
     }
 
     for (const WatchItem & item : table.GetAll())

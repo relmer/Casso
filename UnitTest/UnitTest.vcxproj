@@ -198,6 +198,7 @@
     <ClCompile Include="AddressingModeTests.cpp" />
     <ClCompile Include="OpcodeTableTests.cpp" />
     <ClCompile Include="DebuggerTests\Apple3DisassemblyTests.cpp" />
+    <ClCompile Include="DebuggerTests\Apple3DebuggerStateTests.cpp" />
     <ClCompile Include="DebuggerTests\Apple3StackTests.cpp" />
     <ClCompile Include="DebuggerTests\CapturedDebugTargetTests.cpp" />
     <ClCompile Include="DebuggerTests\DebugViewBuilderTests.cpp" />
