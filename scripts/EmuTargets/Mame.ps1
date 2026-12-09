@@ -72,6 +72,9 @@
 .PARAMETER Headless
     No window and no sound.
 
+.PARAMETER Unthrottled
+    MAME runs as fast as the PC allows, not at the machine's speed.
+
 .PARAMETER HardImage
     IIeSider only. A raw Sider image: 20,054,016 bytes (612 cylinders) or
     10,027,008 bytes (306 cylinders), with 4 heads, 32 sectors a track and
@@ -103,6 +106,7 @@ param (
     [switch] $Disks35,
     [string] $Script,
     [switch] $Headless,
+    [switch] $Unthrottled,
     [string] $HardImage,
     [string] $ExtractHard,
     [switch] $Stop
@@ -278,7 +282,8 @@ if ($Disk2)
     $arguments += @($secondDrive, "`"$((Resolve-Path $Disk2).Path)`"")
 }
 
-$arguments += @('-skip_gameinfo', '-seconds_to_run', '3600')
+# The limit is emulated time, which passes faster when unthrottled.
+$arguments += @('-skip_gameinfo', '-seconds_to_run', ($Unthrottled ? '36000' : '3600'))
 
 if ($Script)
 {
@@ -288,6 +293,11 @@ if ($Script)
 if ($Headless)
 {
     $arguments += @('-video', 'none', '-sound', 'none')
+}
+
+if ($Unthrottled)
+{
+    $arguments += '-nothrottle'
 }
 
 New-Item -ItemType Directory -Force (Split-Path $pidFile) | Out-Null

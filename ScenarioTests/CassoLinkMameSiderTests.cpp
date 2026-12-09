@@ -3,7 +3,16 @@
 #include "EhmTestHelper.h"
 #include "EmulatorLink.h"
 #include "CassoLink/CassoLinkCodec.h"
+#include "FakeDiskFileIo.h"
+#include "GuestSession.h"
 #include "CassoLink/CassoLinkHost.h"
+#include "CassoLink/CassoLinkSession.h"
+#include "CassoLink/Session/CassoLinkBlockDevices.h"
+#include "Devices/Disk/FilePath.h"
+#include "Devices/Disk/MemoryBlockStore.h"
+#include "Devices/Disk/Partitions/SiderLayout.h"
+#include "Machines/Apple2/Common/Dos33Volume.h"
+#include "Machines/Apple2/Common/ProDosVolume.h"
 #include "CassoLink/InMemoryCassoLinkFolder.h"
 #include "CassoLink/LinkProgram.h"
 #include "CassoLink/Session/ISiderReportOutput.h"
@@ -496,5 +505,388 @@ public:
 
         extracted = ReadHostFile (folder / "extracted.raw");
         Assert::IsTrue (extracted == image, L"the drive written out after the report is the image");
+    }
+
+
+
+    //  The session's activity and packet trace, written to a file as they
+    //  arrive.
+    struct TraceSink : EmulatorLink::Sink
+    {
+        std::ofstream  log;
+        std::mutex     logLock;
+
+        void  OnActivity (const std::string & text) override
+        {
+            std::lock_guard<std::mutex>  guard (logLock);
+
+            log << GetTickCount64() << " activity " << text << std::endl;
+        }
+
+        void  OnTrace (bool sent, const std::string & text) override
+        {
+            std::lock_guard<std::mutex>  guard (logLock);
+
+            log << GetTickCount64() << (sent ? " sent " : " received ") << text << std::endl;
+        }
+    };
+
+
+    //  Casso Explorer's session to MAME: the universal disk booted past the
+    //  Sider's menu, the session connected over MAME's socket and the block
+    //  devices listed.
+    struct SessionLink
+    {
+        static constexpr DWORD  kWholeMs = 60 * 60 * 1000;
+        static constexpr DWORD  kListMs  = 10 * 60 * 1000;
+
+        std::filesystem::path              folder;
+        Win32ByteStreamFactory             factory;
+        InMemoryCassoLinkFolder            linkFolder;
+        FakeDiskFileIo                     fileIo;
+        TraceSink                          sink;
+        std::unique_ptr<CassoLinkSession>  session;
+        EmulatorLink::Process              emulator;
+
+        void  Start (const std::filesystem::path & drive, const std::filesystem::path & extract)
+        {
+            LinkShimOptions    options;
+            CassoLinkSettings  settings;
+            std::vector<Byte>  bootDisk;
+            Link               script;
+            ULONGLONG          began = 0;
+            std::wstring       extra = extract.empty() ? std::wstring() : std::format (L" -ExtractHard \"{}\"", extract.wstring());
+
+
+
+            options.baud = kBaud;
+            AssertSucceeded (LinkProgram::BuildUniversalBootDisk (options, bootDisk));
+            EmulatorLink::WriteHostFile (folder / "boot.dsk", bootDisk);
+
+            script.folder = folder;
+            script.WriteScript();
+
+            emulator.stopCommand = EmulatorLink::MakeTargetCommand (L"Mame.ps1", L"-Target IIeSider -Stop");
+            emulator.Start (EmulatorLink::MakeTargetCommand (L"Mame.ps1", std::format (L"-Target IIeSider -Disk1 \"{}\" -HardImage \"{}\" -Port {} -Script \"{}\" -Headless -Unthrottled{}",
+                                                                                       (folder / "boot.dsk").wstring(), drive.wstring(), kPort,
+                                                                                       (folder / "menu.lua").wstring(), extra)),
+                            folder);
+
+            sink.log.open (folder / "session.log");
+            settings.name      = "MameSider";
+            settings.transport = LinkTransport::Tcp;
+            settings.address   = std::format ("127.0.0.1:{}", kPort);
+            settings.baud      = kBaud;
+
+            session = std::make_unique<CassoLinkSession> (factory, linkFolder, fileIo, sink);
+            session->SetConnectTimeout (kConnectMs);
+            AssertSucceeded (session->Start (settings));
+            Assert::IsTrue (sink.WaitForState (LinkState::Ready, kConnectMs), L"the Apple boots the universal disk past the Sider's menu and connects");
+
+            began = GetTickCount64();
+            EmulatorLink::Finish (sink, session->ListBlockDevices(), kListMs);
+            Logger::WriteMessage (std::format ("Listing the block devices took {} s\n", (GetTickCount64() - began) / 1000).c_str());
+        }
+
+        //  The listed unit whose first block is the partition's.
+        int  FindDrive (const Partition & partition) const
+        {
+            std::vector<CassoLinkBlockDevice>  devices = session->GetBlockDevices();
+
+
+
+            for (size_t each = 0; each < devices.size(); each++)
+            {
+                if (devices[each].partition != 0 && devices[each].firstBlock == partition.firstBlock)
+                {
+                    return CassoLinkBlockDevices::kFirstDrive + (int) each;
+                }
+            }
+
+            Assert::Fail (std::format (L"{} is listed", TextEncoding::NarrowToWide (partition.name)).c_str());
+        }
+
+        int  GetWholeDrive() const
+        {
+            std::vector<CassoLinkBlockDevice>  devices = session->GetBlockDevices();
+
+
+
+            for (size_t each = 0; each < devices.size(); each++)
+            {
+                if (devices[each].isWholeDrive && devices[each].partition == 0)
+                {
+                    return CassoLinkBlockDevices::kFirstDrive + (int) each;
+                }
+            }
+
+            Assert::Fail (L"the whole drive is listed");
+        }
+
+        //  The session closed and MAME ended through the script's quit file.
+        void  Quit()
+        {
+            session.reset();
+            EmulatorLink::WriteHostFile (folder / "quit", std::vector<Byte> { 1 });
+            Assert::AreEqual ((DWORD) WAIT_OBJECT_0, WaitForSingleObject (emulator.process.hProcess, kExitMs), L"MAME exits and the drive is written out");
+        }
+    };
+
+
+
+    static std::vector<Partition>  GetPartitions (const std::vector<Byte> & image)
+    {
+        MemoryBlockStore        store (image);
+        std::vector<Partition>  partitions;
+
+
+
+        AssertSucceeded (SiderLayout::TryDetect (store, partitions));
+        Assert::IsFalse (partitions.empty(), L"the drive has a Sider table");
+
+        return partitions;
+    }
+
+
+
+    static const Partition &  FindPartition (const std::vector<Partition> & partitions, const std::string & name)
+    {
+        for (const Partition & partition : partitions)
+        {
+            if (partition.name == name)
+            {
+                return partition;
+            }
+        }
+
+        Assert::Fail (std::format (L"the drive has {}", TextEncoding::NarrowToWide (name)).c_str());
+    }
+
+
+
+    static std::vector<Byte>  CopyPartition (const std::vector<Byte> & image, const Partition & partition)
+    {
+        size_t  from = (size_t) partition.firstBlock * kBlock;
+
+
+
+        return std::vector<Byte> (image.begin() + (ptrdiff_t) from, image.begin() + (ptrdiff_t) (from + (size_t) partition.blockCount * kBlock));
+    }
+
+
+
+    //  MAME booted on `drive`, with `disk1` in slot 6 when it isn't empty, and
+    //  `keys` typed in turn at each screen of `screens`; returns how many of
+    //  the screens appeared before kStageMs.
+    static size_t  RunScreens (const std::filesystem::path & folder, const std::filesystem::path & drive, const std::filesystem::path & disk1,
+                               const std::vector<std::pair<std::string, std::string>> & screens)
+    {
+        static constexpr DWORD  kStageMs = 300'000;
+
+        EmulatorLink::Process  emulator;
+        std::ofstream          lua (folder / "screens.lua");
+        std::wstring           diskArg  = disk1.empty() ? std::wstring() : std::format (L" -Disk1 \"{}\"", disk1.wstring());
+        ULONGLONG              deadline = GetTickCount64() + kStageMs;
+        size_t                 reached  = 0;
+
+
+
+        std::filesystem::remove (folder / "screens.txt");
+        std::filesystem::remove (folder / "quit");
+
+        lua << "local quit = [[" << (folder / "quit").string() << "]]\n"
+            << "local out = [[" << (folder / "screens.txt").string() << "]]\n"
+            << "local screens = {\n";
+
+        for (const auto & [screen, keys] : screens)
+        {
+            lua << "  { [[" << screen << "]], [[" << keys << "]] },\n";
+        }
+
+        lua << "}\n"
+            << "local space = manager.machine.devices[':maincpu'].spaces['program']\n"
+            << "local frames, next = 0, 1\n"
+            << "local function onScreen (text)\n"
+            << "  for at = 0x400, 0x7FF - #text do\n"
+            << "    local same = true\n"
+            << "    for i = 1, #text do\n"
+            << "      if (space:read_u8 (at + i - 1) & 0x7F) ~= text:byte (i) then same = false; break end\n"
+            << "    end\n"
+            << "    if same then return true end\n"
+            << "  end\n"
+            << "  return false\n"
+            << "end\n"
+            << "screenHook = emu.add_machine_frame_notifier (function()\n"
+            << "  frames = frames + 1\n"
+            << "  if frames % 30 ~= 0 then return end\n"
+            << "  local screen = screens[next]\n"
+            << "  if screen and onScreen (screen[1]) then\n"
+            << "    local f = io.open (out, 'a'); f:write ('x\\n'); f:close()\n"
+            << "    if #screen[2] > 0 then manager.machine.natkeyboard:post ((screen[2]:gsub ('\\\\r', '\\r'))) end\n"
+            << "    next = next + 1\n"
+            << "  end\n"
+            << "  local file = io.open (quit, 'r')\n"
+            << "  if file then file:close(); manager.machine:exit() end\n"
+            << "end)\n";
+        lua.close();
+
+        emulator.stopCommand = EmulatorLink::MakeTargetCommand (L"Mame.ps1", L"-Target IIeSider -Stop");
+        emulator.Start (EmulatorLink::MakeTargetCommand (L"Mame.ps1", std::format (L"-Target IIeSider{} -HardImage \"{}\" -Port {} -Script \"{}\" -Headless",
+                                                                                   diskArg, drive.wstring(), kPort, (folder / "screens.lua").wstring())),
+                        folder);
+
+        while (reached < screens.size() && GetTickCount64() < deadline)
+        {
+            std::this_thread::sleep_for (std::chrono::milliseconds (kPromptMs));
+            reached = ReadHostFile (folder / "screens.txt").size() / 2;
+        }
+
+        EmulatorLink::WriteHostFile (folder / "quit", std::vector<Byte> { 1 });
+        Assert::AreEqual ((DWORD) WAIT_OBJECT_0, WaitForSingleObject (emulator.process.hProcess, kExitMs), L"MAME exits");
+
+        return reached;
+    }
+
+
+
+    //  Casso Explorer's session lists every partition of MAME's drive. A file
+    //  put on DOS 3.3 volume 3 and one on /HARD2 read back, are in the drive
+    //  written out after MAME ends, and are listed by CATALOG and CAT when
+    //  MAME boots that drive again.
+    TEST_METHOD (FilesPutThroughTheSession_AreOnMamesDrive)
+    {
+        std::filesystem::path   folder;
+        std::vector<Byte>       image;
+        std::vector<Byte>       extracted;
+        std::vector<Partition>  partitions;
+        FilePayload             text;
+        FilePayload             binary  = EmulatorLink::MakeBinary (1500, 7);
+        FilePayload             onDisk;
+        size_t                  listed  = 0;
+
+
+
+        if (!IsRun (EmulatorLink::GetSetting ("CASSO_SIDER_EMULATOR")))
+        {
+            return;
+        }
+
+        image      = ReadReference();
+        folder     = MakeFolder ("CassoSiderLinkFiles");
+        partitions = GetPartitions (image);
+
+        EmulatorLink::WriteHostFile (folder / "drive.raw", image);
+        EmulatorLink::WriteHostFile (folder / "prodos.dsk", GuestSession::RequireProDosUsersDisk());
+
+        text.bytes.assign (kBlock / 2, 0xA0);
+        text.type = Dos33Volume::kTypeText;
+
+        {
+            SessionLink                     link;
+            std::shared_ptr<LinkOperation>  read;
+
+            link.folder = folder;
+            link.Start (folder / "drive.raw", folder / "extracted.raw");
+
+            for (const CassoLinkBlockDevice & device : link.session->GetBlockDevices())
+            {
+                listed += device.partition != 0 ? 1 : 0;
+            }
+
+            Assert::AreEqual (partitions.size(), listed, L"every partition is listed");
+
+            EmulatorLink::Finish (link.sink, link.session->WriteFile (link.FindDrive (FindPartition (partitions, "Volume 3")), FilePath::Parse ("FROMLINK"), text),   kOperationMs);
+            EmulatorLink::Finish (link.sink, link.session->WriteFile (link.FindDrive (FindPartition (partitions, "HARD2")),    FilePath::Parse ("FROMLINK"), binary), kOperationMs);
+
+            read = EmulatorLink::Finish (link.sink, link.session->ReadFile (link.FindDrive (FindPartition (partitions, "HARD2")), FilePath::Parse ("FROMLINK")), kOperationMs);
+            Assert::IsTrue (read->file.bytes == binary.bytes, L"/HARD2's file is read back through the link");
+
+            link.Quit();
+        }
+
+        extracted = ReadHostFile (folder / "extracted.raw");
+        Assert::AreEqual (image.size(), extracted.size(), L"the drive written out is the drive's size");
+
+        AssertSucceeded (ProDosVolume (CopyPartition (extracted, FindPartition (partitions, "HARD2"))).Read (FilePath::Parse ("FROMLINK"), onDisk));
+        Assert::IsTrue (onDisk.bytes == binary.bytes, L"/HARD2 of the drive written out has the file");
+
+        AssertSucceeded (Dos33Volume (CopyPartition (extracted, FindPartition (partitions, "Volume 3"))).Read (FilePath::Parse ("FROMLINK"), onDisk));
+        Assert::IsTrue (onDisk.bytes == text.bytes, L"volume 3 of the drive written out has the file");
+
+        Assert::AreEqual ((size_t) 3, RunScreens (folder, folder / "extracted.raw", std::filesystem::path(),
+                                                  { { "MAIN MENU", "3" }, { "YOU ARE NOW IN DOS", "CATALOG,S7,D1,V3\\r" }, { "FROMLINK", "" } }),
+                          L"CATALOG lists volume 3's file in MAME");
+
+        Assert::AreEqual ((size_t) 4, RunScreens (folder, folder / "extracted.raw", folder / "prodos.dsk",
+                                                  { { "MAIN MENU", "6" }, { "B - APPLESOFT BASIC", "B" }, { "RUN STARTUP", "CAT /HARD2\\r" }, { "FROMLINK", "" } }),
+                          L"CAT lists /HARD2's file in MAME");
+    }
+
+
+
+    //  The whole drive pulled from MAME is the drive MAME started with, and a
+    //  pull of DOS 3.3 volume 1 is that partition's bytes. The variant drive
+    //  pushed whole is the drive written out after MAME ends, and MAME boots
+    //  it to the Sider main menu.
+    TEST_METHOD (TheWholeDrive_IsPulledAndPushed_OnASiderInMame)
+    {
+        static constexpr const char *  kPulled    = "C:\\Images\\Pulled.raw";
+        static constexpr const char *  kVolume    = "C:\\Images\\Volume1.do";
+        static constexpr const char *  kPushed    = "C:\\Images\\Variant.raw";
+
+        std::filesystem::path   folder;
+        std::vector<Byte>       image;
+        std::vector<Byte>       variant;
+        std::vector<Byte>       extracted;
+        std::vector<Partition>  partitions;
+        ULONGLONG               began     = 0;
+
+
+
+        if (!IsRun (EmulatorLink::GetSetting ("CASSO_SIDER_EMULATOR")))
+        {
+            return;
+        }
+
+        image      = ReadReference();
+        variant    = ReadHostFile (std::filesystem::path (__FILE__).parent_path() / "Fixtures" / "Sider" / "variant.raw");
+        folder     = MakeFolder ("CassoSiderWhole");
+        partitions = GetPartitions (image);
+
+        Assert::AreEqual (image.size(), variant.size(), L"the variant reference image is a 20 MB drive");
+        EmulatorLink::WriteHostFile (folder / "drive.raw", image);
+
+        {
+            SessionLink  link;
+            int          whole = 0;
+
+            link.folder = folder;
+            link.Start (folder / "drive.raw", folder / "extracted.raw");
+
+            whole = link.GetWholeDrive();
+            began = GetTickCount64();
+
+            EmulatorLink::Finish (link.sink, link.session->ReadBlockDevice (whole, kPulled, false), SessionLink::kWholeMs);
+            Logger::WriteMessage (std::format ("The whole-drive pull took {} s\n", (GetTickCount64() - began) / 1000).c_str());
+            Assert::IsTrue (link.fileIo.files[kPulled] == image, L"the drive pulled is the drive MAME started with");
+
+            EmulatorLink::Finish (link.sink, link.session->ReadBlockDevice (link.FindDrive (FindPartition (partitions, "Volume 1")), kVolume, false), kOperationMs);
+            Assert::IsTrue (link.fileIo.files[kVolume] == CopyPartition (image, FindPartition (partitions, "Volume 1")), L"volume 1 pulled is that partition's bytes");
+
+            link.fileIo.files[kPushed]  = variant;
+            link.fileIo.stamps[kPushed] = FileStamp { variant.size(), 1 };
+            began                       = GetTickCount64();
+
+            EmulatorLink::Finish (link.sink, link.session->WriteBlockDevice (whole, kPushed, false), SessionLink::kWholeMs);
+            Logger::WriteMessage (std::format ("The whole-drive push took {} s\n", (GetTickCount64() - began) / 1000).c_str());
+
+            link.Quit();
+        }
+
+        extracted = ReadHostFile (folder / "extracted.raw");
+        Assert::IsTrue (extracted == variant, L"the drive written out after the push is the variant drive");
+
+        Assert::AreEqual ((size_t) 1, RunScreens (folder, folder / "extracted.raw", std::filesystem::path(), { { "MAIN MENU", "" } }),
+                          L"MAME boots the pushed drive to the Sider main menu");
     }
 };

@@ -8,6 +8,14 @@
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
 #include "Core/TextEncoding.h"
+#include "CassoExplorer/Model/DiskOperations.h"
+#include "Devices/Disk/Archives/ContainerDiskFileIo.h"
+#include "Devices/Disk/Archives/ContainerPath.h"
+#include "Devices/Disk/Partitions/PartitionAccess.h"
+#include "Machines/Apple2/Common/Dos33Volume.h"
+#include "Machines/Apple2/Common/PascalVolume.h"
+#include "Machines/Apple2/Common/ProDosVolume.h"
+#include "Seams/Win32DiskFileIo.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -342,6 +350,173 @@ public:
                    { "BLOCKS FREE",           "",               "/HARD1's catalog" } };
 
         AssertEveryStageWritten (RunInMame (folder, folder / "casso.raw", folder / "prodos.dsk", prodos), prodos);
+    }
+
+
+    //  A one-line Applesoft program, `10 PRINT "<text>"`, tokenized for $0801.
+    static std::vector<Byte> MakeBasicProgram (const std::string & text)
+    {
+        constexpr Word     kStart = 0x0801;
+        constexpr Byte     kPrint = 0xBA;
+        std::vector<Byte>  line   = { 0x0A, 0x00, kPrint, '"' };
+        std::vector<Byte>  program;
+        Word               next   = 0;
+
+
+
+        line.insert (line.end(), text.begin(), text.end());
+        line.push_back ('"');
+        line.push_back (0x00);
+
+        next = (Word) (kStart + 2 + line.size());
+
+        program.push_back ((Byte) (next & 0xFF));
+        program.push_back ((Byte) (next >> 8));
+        program.insert (program.end(), line.begin(), line.end());
+        program.push_back (0x00);
+        program.push_back (0x00);
+
+        return program;
+    }
+
+
+    //  The volume number in a DOS 3.3 partition's name, "Volume 3".
+    static int GetVolumeNumber (const std::string & name)
+    {
+        size_t  space = name.rfind (' ');
+
+
+
+        Assert::IsTrue (space != std::string::npos, TextEncoding::NarrowToWide ("a volume number in " + name).c_str());
+
+        return std::stoi (name.substr (space + 1));
+    }
+
+
+    static void WriteFile (DiskOperations & ops, const std::string & partition, const std::string & name, const FilePayload & payload)
+    {
+        DiskOperations::Result  result = ops.WritePayload (partition, name, payload);
+
+
+
+        Assert::IsTrue (result.Succeeded(), TextEncoding::NarrowToWide (partition + " " + name + ": " + result.message).c_str());
+    }
+
+
+    //  (c) FILES ADDED BY CASSO EXPLORER's disk operations to a small DOS 3.3
+    //  volume, a large one and /HARD1 of a copy of the reference drive are
+    //  listed in MAME by CATALOG and CAT with their types and sizes, and each
+    //  BASIC file loads and lists. Volume 1 is passed over, since its catalog
+    //  of the installer's utilities fills the screen.
+    TEST_METHOD (FilesAddedByCasso_AreListedAndLoadInMame)
+    {
+        std::filesystem::path        folder;
+        std::string                  drive;
+        std::vector<Byte>            bytes;
+        std::vector<PartitionEntry>  entries;
+        PartitionLayoutKind          kind        = PartitionLayoutKind::None;
+        Win32DiskFileIo              disk;
+        FilePayload                  binary;
+        FilePayload                  dosBasic;
+        FilePayload                  proDosBasic;
+        int                          smallVolume = 0;
+        int                          largeVolume = 0;
+        bool                         wroteHard1  = false;
+        std::string                  catSmall;
+        std::string                  catLarge;
+        std::string                  loadLarge;
+        std::vector<Stage>           dos;
+        std::vector<Stage>           prodos;
+
+
+
+        if (!IsRun())
+        {
+            return;
+        }
+
+        folder = MakeFolder ("CassoSiderFiles");
+        drive  = (folder / "drive.sider").string();
+        EmulatorLink::WriteHostFile (drive, ReadFixture ("default.raw"));
+        EmulatorLink::WriteHostFile (folder / "prodos.dsk", GuestSession::RequireProDosUsersDisk());
+
+        ContainerDiskFileIo  io (disk);
+        DiskOperations       ops (io);
+
+        binary.bytes.resize (600);
+
+        for (size_t i = 0; i < binary.bytes.size(); i++)
+        {
+            binary.bytes[i] = (Byte) (i * 7);
+        }
+
+        binary.loadAddress         = 0x2000;
+        binary.hasLoadAddress      = true;
+        dosBasic.bytes             = MakeBasicProgram ("FROM CASSO");
+        dosBasic.type              = Dos33Volume::kTypeApplesoft;
+        proDosBasic.bytes          = MakeBasicProgram ("FROM PRODOS");
+        proDosBasic.type           = ProDosVolume::kTypeBasic;
+        proDosBasic.loadAddress    = 0x0801;
+        proDosBasic.hasLoadAddress = true;
+
+        AssertSucceeded (disk.ReadAllBytes (drive, bytes));
+        AssertSucceeded (PartitionAccess::List (bytes, drive, kind, entries));
+
+        for (const PartitionEntry & entry : entries)
+        {
+            const Partition &  partition = entry.partition;
+            std::string        path      = drive + ContainerPath::kPathSeparator + entry.step;
+            bool               isDos     = partition.volumeKind == VolumeKind::Dos33;
+            bool               isLarge   = isDos && partition.blockCount > PascalVolume::kUnitCount;
+
+            if (isDos && !isLarge && smallVolume == 0 && partition.name != "Volume 1")
+            {
+                smallVolume = GetVolumeNumber (partition.name);
+                binary.type = Dos33Volume::kTypeBinary;
+                WriteFile (ops, path, "SMALLBIN", binary);
+                WriteFile (ops, path, "SMALLBAS", dosBasic);
+            }
+            else if (isLarge && largeVolume == 0)
+            {
+                largeVolume = GetVolumeNumber (partition.name);
+                binary.type = Dos33Volume::kTypeBinary;
+                WriteFile (ops, path, "LARGEBIN", binary);
+                WriteFile (ops, path, "LARGEBAS", dosBasic);
+            }
+            else if (partition.volumeKind == VolumeKind::ProDos && entry.volumeName == "HARD1")
+            {
+                binary.type = ProDosVolume::kTypeBinary;
+                WriteFile (ops, path, "PRODBIN", binary);
+                WriteFile (ops, path, "PRODBAS", proDosBasic);
+                wroteHard1 = true;
+            }
+        }
+
+        Assert::IsTrue (smallVolume != 0 && largeVolume != 0 && wroteHard1, L"the drive has a small DOS 3.3 volume, a large one and /HARD1");
+
+        //  CATALOG lists a binary file of 604 bytes in 4 sectors with its
+        //  track and sector list, and the 17-byte program in 2.
+        catSmall  = std::format ("CATALOG,S7,D1,V{}\\r", smallVolume);
+        catLarge  = std::format ("CATALOG,S7,D1,V{}\\r", largeVolume);
+        loadLarge = std::format ("LOAD LARGEBAS,S7,D1,V{}\\rLIST\\r", largeVolume);
+        dos       = { { "MAIN MENU",          "3",                 "the Sider main menu" },
+                      { "YOU ARE NOW IN DOS", catSmall.c_str(),    "DOS 3.3 from the drive" },
+                      { "B 004 SMALLBIN",     "",                  "the small volume's binary file" },
+                      { "A 002 SMALLBAS",     catLarge.c_str(),    "the small volume's BASIC file" },
+                      { "B 004 LARGEBIN",     "",                  "the large volume's binary file" },
+                      { "A 002 LARGEBAS",     loadLarge.c_str(),   "the large volume's BASIC file" },
+                      { "PRINT \"FROM CASSO\"", "",                "the large volume's BASIC file lists" } };
+
+        AssertEveryStageWritten (RunInMame (folder, drive, std::filesystem::path(), dos), dos);
+
+        prodos = { { "MAIN MENU",              "6",                                   "the Sider main menu" },
+                   { "B - APPLESOFT BASIC",    "B",                                   "the ProDOS Users Disk's menu" },
+                   { "RUN STARTUP",            "CAT /HARD1\\r",                       "BASIC.SYSTEM" },
+                   { "PRODBIN",                "",                                    "/HARD1's binary file" },
+                   { "PRODBAS",                "LOAD /HARD1/PRODBAS\\rLIST\\r",       "/HARD1's BASIC file" },
+                   { "PRINT \"FROM PRODOS\"",  "",                                    "/HARD1's BASIC file lists" } };
+
+        AssertEveryStageWritten (RunInMame (folder, drive, folder / "prodos.dsk", prodos), prodos);
     }
 
 
