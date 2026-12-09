@@ -1913,7 +1913,9 @@ void ShellDisks::WriteRealSpeedTag (
     CHR (hr);
 
     meta = image.GetWozMetadata();
-    WozRealSpeedTag::CopyMetaTo (bytes, meta);
+    hr   = WozRealSpeedTag::CopyCassTo (bytes, meta);
+    CHR (hr);
+
     image.SetWozMetadata (meta);
 
 Error:

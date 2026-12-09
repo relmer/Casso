@@ -163,6 +163,7 @@
     <ClCompile Include="Shell\FloppyTurboGovernor.cpp" />
     <ClCompile Include="Config\RealSpeedDiskList.cpp" />
     <ClCompile Include="Devices\Disk\WozRealSpeedTag.cpp" />
+    <ClCompile Include="Devices\Disk\Stamp\CassSettings.cpp" />
     <ClCompile Include="Shell\EmulatorShellStorage.cpp" />
     <ClCompile Include="Shell\Components\ShellDrivePickers.cpp" />
     <ClCompile Include="Shell\Components\ShellTapeDeck.cpp" />
@@ -1625,6 +1626,7 @@
     <ClInclude Include="Shell\FloppyTurboGovernor.h" />
     <ClInclude Include="Config\RealSpeedDiskList.h" />
     <ClInclude Include="Devices\Disk\WozRealSpeedTag.h" />
+    <ClInclude Include="Devices\Disk\Stamp\CassSettings.h" />
     <ClInclude Include="Ui\TapeDeckState.h" />
     <ClInclude Include="Ui\Chrome\TapeDeckWidget.h" />
     <ClInclude Include="Shell\TapeManager.h" />

@@ -3,6 +3,8 @@
 #include "Devices/Disk/WozRealSpeedTag.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Machines/Apple2/Common/WozMetadata.h"
+#include "Devices/Disk/Stamp/FormatStamp.h"
+#include "Devices/Disk/Stamp/FormatStampChunk.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -67,20 +69,75 @@ public:
     }
 
 
-    TEST_METHOD (CopyMetaTo_PutsTheMetaChunkInTheImage)
+    TEST_METHOD (CopyCassTo_PutsTheChunkInTheImage)
     {
-        std::vector<Byte>  woz = MakeWoz();
+        std::vector<Byte>  woz  = MakeWoz();
         WozMetadata        meta;
         std::string        text;
-        HRESULT            hr  = WozRealSpeedTag::Write (woz, true);
+        HRESULT            hr   = WozRealSpeedTag::Write (woz, true);
 
 
 
         Assert::IsTrue (SUCCEEDED (hr));
-        WozRealSpeedTag::CopyMetaTo (woz, meta);
 
+        hr = WozRealSpeedTag::CopyCassTo (woz, meta);
+        Assert::IsTrue (SUCCEEDED (hr));
         Assert::AreEqual ((size_t) 1, meta.passThrough.size());
+        Assert::IsTrue (memcmp (meta.passThrough[0].id, "CASS", 4) == 0);
+
         text.assign (meta.passThrough[0].payload.begin(), meta.passThrough[0].payload.end());
-        Assert::IsTrue (text.find ("casso_real_speed\t1") != std::string::npos);
+        Assert::IsTrue (text.find ("\"realSpeed\"") != std::string::npos);
+    }
+
+
+    TEST_METHOD (Write_KeepsTheFormatStamp_AndTheStampKeepsTheSetting)
+    {
+        std::vector<Byte>  woz   = MakeWoz();
+        FormatStamp        stamp;
+        FormatStamp        read;
+        std::string        text;
+        std::string        fresh;
+        bool               isOn  = false;
+        HRESULT            hr    = S_OK;
+        StampState         state = StampState::Absent;
+
+
+
+        stamp.source = StampSource::Inspector;
+        stamp.tracks.push_back (StampTrack {});
+
+        hr = FormatStampChunk::SetStampInFile (woz, stamp);
+        Assert::IsTrue (SUCCEEDED (hr));
+
+        hr = WozRealSpeedTag::Write (woz, true);
+        Assert::IsTrue (SUCCEEDED (hr));
+
+        hr = FormatStampChunk::GetStampFromFile (woz, text, state, read);
+        Assert::IsTrue (SUCCEEDED (hr));
+        Assert::IsTrue (state == StampState::Readable, L"the stamp survives the setting");
+        Assert::AreEqual ((size_t) 1, read.tracks.size());
+
+        hr = FormatStampChunk::SetStampInFile (woz, stamp);
+        Assert::IsTrue (SUCCEEDED (hr));
+        Assert::IsTrue (WozRealSpeedTag::TryRead (woz, isOn), L"the setting survives a new stamp");
+        Assert::IsTrue (isOn);
+    }
+
+
+    TEST_METHOD (SettingsOnly_IsNoStamp)
+    {
+        std::vector<Byte>  woz   = MakeWoz();
+        FormatStamp        read;
+        std::string        text;
+        HRESULT            hr    = WozRealSpeedTag::Write (woz, false);
+        StampState         state = StampState::Unreadable;
+
+
+
+        Assert::IsTrue (SUCCEEDED (hr));
+
+        hr = FormatStampChunk::GetStampFromFile (woz, text, state, read);
+        Assert::IsTrue (SUCCEEDED (hr));
+        Assert::IsTrue (state == StampState::Absent);
     }
 };

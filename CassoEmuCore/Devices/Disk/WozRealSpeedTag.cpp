@@ -2,12 +2,8 @@
 
 #include "Devices/Disk/WozRealSpeedTag.h"
 
-#include "Machines/Apple2/Common/WozChunkWalker.h"
-#include "Machines/Apple2/Common/WozLoader.h"
-#include "Machines/Apple2/Common/WozMetadata.h"
-
-
-static constexpr Byte  s_kMetaId[4] = { 'M', 'E', 'T', 'A' };
+#include "Devices/Disk/Stamp/CassSettings.h"
+#include "Devices/Disk/Stamp/FormatStampChunk.h"
 
 
 
@@ -23,27 +19,11 @@ bool WozRealSpeedTag::TryRead (
     const std::vector<Byte>  & fileBytes,
     bool                     & outIsRealSpeed)
 {
-    WozLoader::Description  woz;
+    std::string  text;
 
 
 
-    WozLoader::Describe (fileBytes, woz);
-
-    if (!woz.isWoz)
-    {
-        return false;
-    }
-
-    for (const WozLoader::MetaField & field : woz.meta)
-    {
-        if (field.key == kKey)
-        {
-            outIsRealSpeed = (field.value == "1" || field.value == "true");
-            return true;
-        }
-    }
-
-    return false;
+    return FormatStampChunk::TryGetTextInFile (fileBytes, text) && CassSettings::TryGetRealSpeed (text, outIsRealSpeed);
 }
 
 
@@ -54,46 +34,27 @@ bool WozRealSpeedTag::TryRead (
 //
 //  WozRealSpeedTag::Write
 //
-//  The edits restate every INFO field ApplyEdits writes, from the file
-//  itself, so only the META key changes.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT WozRealSpeedTag::Write (
     std::vector<Byte>  & fileBytes,
     bool                 isRealSpeed)
 {
-    HRESULT                 hr      = S_OK;
-    WozLoader::Description  woz;
-    WozLoader::Edits        edits;
-    bool                    isFound = false;
+    HRESULT      hr  = S_OK;
+    std::string  old;
+    std::string  text;
 
 
 
-    WozLoader::Describe (fileBytes, woz);
-    CBREx (woz.isWoz, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
-
-    edits.writeProtected     = woz.writeProtected;
-    edits.bootSectorFormat   = woz.bootSectorFormat;
-    edits.compatibleHardware = woz.compatibleHardware;
-    edits.requiredRamK       = woz.requiredRamK;
-    edits.meta               = woz.meta;
-
-    for (WozLoader::MetaField & field : edits.meta)
+    if (!FormatStampChunk::TryGetTextInFile (fileBytes, old))
     {
-        if (field.key == kKey)
-        {
-            field.value = isRealSpeed ? "1" : "0";
-            isFound     = true;
-        }
+        old.clear();
     }
 
-    if (!isFound)
-    {
-        edits.meta.push_back ({ kKey, isRealSpeed ? "1" : "0" });
-    }
+    hr = CassSettings::SetRealSpeed (old, isRealSpeed, text);
+    CHR (hr);
 
-    hr = WozLoader::ApplyEdits (fileBytes, edits);
+    hr = FormatStampChunk::SetTextInFile (fileBytes, text);
     CHR (hr);
 
 Error:
@@ -106,51 +67,25 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WozRealSpeedTag::CopyMetaTo
+//  WozRealSpeedTag::CopyCassTo
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WozRealSpeedTag::CopyMetaTo (
+HRESULT WozRealSpeedTag::CopyCassTo (
     const std::vector<Byte>  & fileBytes,
     WozMetadata              & ioMetadata)
 {
-    std::vector<WozChunkSpan>  chunks;
-    size_t                     end    = 0;
-    const WozChunkSpan       * meta   = nullptr;
-    WozChunk                 * target = nullptr;
+    HRESULT      hr      = S_OK;
+    std::string  text;
+    bool         hasText = FormatStampChunk::TryGetTextInFile (fileBytes, text);
 
 
 
-    WozChunkWalker::Walk (fileBytes, chunks, end);
+    CBR (hasText);
 
-    for (const WozChunkSpan & chunk : chunks)
-    {
-        if (meta == nullptr && WozChunkWalker::IsChunk (chunk, s_kMetaId))
-        {
-            meta = &chunk;
-        }
-    }
+    hr = FormatStampChunk::SetText (ioMetadata, text);
+    CHR (hr);
 
-    if (meta == nullptr)
-    {
-        return;
-    }
-
-    for (WozChunk & chunk : ioMetadata.passThrough)
-    {
-        if (target == nullptr && memcmp (chunk.id, s_kMetaId, sizeof (s_kMetaId)) == 0)
-        {
-            target = &chunk;
-        }
-    }
-
-    if (target == nullptr)
-    {
-        ioMetadata.passThrough.emplace_back();
-        target = &ioMetadata.passThrough.back();
-        memcpy (target->id, s_kMetaId, sizeof (s_kMetaId));
-    }
-
-    target->payload.assign (fileBytes.begin() + (ptrdiff_t) meta->payload,
-                            fileBytes.begin() + (ptrdiff_t) (meta->payload + meta->size));
+Error:
+    return hr;
 }
