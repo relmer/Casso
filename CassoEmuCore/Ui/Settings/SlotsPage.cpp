@@ -235,6 +235,23 @@ int SlotsPage::FindRunningChoice (const std::vector<SlotCardChoice> & choices, c
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SlotsPage::MakeRunningSlotTip
+//
+//  The running card's tip, then a blank line and the slot's note.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring SlotsPage::MakeRunningSlotTip (const std::wstring & runningTip, const std::wstring & note)
+{
+    return note.empty() ? runningTip : runningTip + L"\n\n" + note;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SlotsPage::SetRunningCardChanges
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -323,7 +340,9 @@ void SlotsPage::ApplyRunningCard (int slot, std::vector<SlotCardChoice> & choice
 //  SlotsPage::LayoutRunningNotice
 //
 //  The infobar across the top of the page, as tall as its wrapped text. The
-//  list and the panel start below it.
+//  list and the panel start below it. The panel's outline is half a pad above
+//  its first row, so the gap between the infobar and the outline is the gap
+//  between the list and the panel.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -345,7 +364,7 @@ void SlotsPage::LayoutRunningNotice()
     noticeH = (int) std::ceil (m_runningNotice.GetPreferredHeightPx ((float) width, m_scaler));
 
     m_runningNotice.Layout (MakeRect (m_pageRect.left + pad, m_pageRect.top + pad, width, noticeH), m_scaler);
-    m_baseRect.top += noticeH + m_scaler.ToPx (s_kRowGapDp);
+    m_baseRect.top += noticeH + m_scaler.ToPx (s_kPanelGapDp) - pad / 2;
 }
 
 
@@ -584,7 +603,8 @@ void SlotsPage::RebuildList()
         std::vector<bool>            headings;
         int                          index    = 0;
         int                          change   = GetRunningChange (slot);
-        int                          icons    = 0;
+        DxuiInfoBar::Severity        severity = DxuiInfoBar::Severity::Info;
+        bool                         hasIcon  = false;
         bool                         isLocked = false;
 
 
@@ -612,15 +632,19 @@ void SlotsPage::RebuildList()
             m_rowLabels[i].SetTextRole (isLocked ? DxuiTextRole::Disabled : DxuiTextRole::Body);
         }
 
-        tip.SetSeverity (advice.level == SlotAdvice::Level::Warning ? DxuiInfoBar::Severity::Warning : DxuiInfoBar::Severity::Info);
+        // A slot with a running card has one tip, which includes the note.
+        severity = (advice.level == SlotAdvice::Level::Warning) ? DxuiInfoBar::Severity::Warning : DxuiInfoBar::Severity::Info;
+        hasIcon  = change >= 0 || !advice.text.empty();
+
+        tip.SetSeverity (severity);
         tip.SetText     (advice.text);
-        tip.SetVisible  (!advice.text.empty());
+        tip.SetVisible  (change < 0 && !advice.text.empty());
 
-        m_runningTips[i].SetText    ((change >= 0) ? HardwarePage::MakeRunningCardTip (m_runningChanges[(size_t) change], m_runningMachineName) : std::wstring());
-        m_runningTips[i].SetVisible (change >= 0);
+        m_runningTips[i].SetSeverity (severity);
+        m_runningTips[i].SetText     ((change >= 0) ? MakeRunningSlotTip (HardwarePage::MakeRunningCardTip (m_runningChanges[(size_t) change], m_runningMachineName), advice.text) : std::wstring());
+        m_runningTips[i].SetVisible  (change >= 0);
 
-        icons = (advice.text.empty() ? 0 : 1) + ((change >= 0) ? 1 : 0);
-        dropdown.SetTrailingReserveDip (icons * (s_kAdviceIconDp + s_kAdviceGapDp));
+        dropdown.SetTrailingReserveDip (hasIcon ? s_kAdviceIconDp + s_kAdviceGapDp : 0);
     }
 }
 

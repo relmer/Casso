@@ -254,6 +254,9 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
     m_sectionGap = sectionGap;
     m_scaler     = scaler;
 
+    // The running cards' infobar is above everything else on the page.
+    y = LayoutRunningNotice (x, y, rect.right - pad);
+
     // Machine + CPU-speed selectors above the read-only spec block.
     m_machineLabel.SetRect (MakeRect (x, y, labelWidth, rowHeight));
     m_machineLabel.SetText (L"Machine:");
@@ -1053,28 +1056,53 @@ void HardwarePage::RebuildRunningCards()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  HardwarePage::LayoutRunningCards
+//  HardwarePage::LayoutRunningNotice
 //
-//  The infobar is as tall as its wrapped text, with a row below it for each
-//  listed change and an info tip just past the end of each row's text.
-//  Returns the y below them, or y when they are hidden.
+//  The infobar is as tall as its wrapped text, with a section gap below it.
+//  Returns the y below the gap, or y when the infobar is hidden.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int HardwarePage::LayoutRunningCards (int x, int y, int right)
+int HardwarePage::LayoutRunningNotice (int x, int y, int right)
 {
-    int     noticeH = 0;
-    size_t  i       = 0;
+    int  noticeH = 0;
 
 
 
     if (m_isRunningNoticeShown)
     {
-        y += m_sectionGap;
-
         noticeH = (int) std::ceil (m_runningNotice.GetPreferredHeightPx ((float) (right - x), m_scaler));
         m_runningNotice.SetRect (MakeRect (x, y, right - x, noticeH));
         y += noticeH + m_sectionGap;
+    }
+
+    m_runningNotice.Layout (m_runningNotice.GetBounds(), m_scaler);
+
+    return y;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::LayoutRunningCards
+//
+//  A row for each listed change, with an info tip just past the end of each
+//  row's text. Returns the y below them, or y when there are none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int HardwarePage::LayoutRunningCards (int x, int y, int right)
+{
+    size_t  i = 0;
+
+
+
+    if (m_runningRowsInUse > 0)
+    {
+        y += m_sectionGap;
     }
 
     for (i = 0; i < m_runningRowsInUse; ++i)
@@ -1083,8 +1111,6 @@ int HardwarePage::LayoutRunningCards (int x, int y, int right)
         m_runningTips[i].SetRect (SettingsInfoTip::GetRect (m_runningRows[i], m_scaler, GetMeasuringRenderer()));
         y += m_rowHeight;
     }
-
-    m_runningNotice.Layout (m_runningNotice.GetBounds(), m_scaler);
 
     for (DxuiLabel & row : m_runningRows)
     {
