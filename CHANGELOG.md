@@ -20,6 +20,11 @@ Entries before versioning was introduced use dates only.
 - Load at real speed, in a floppy drive's right-click menu, for
   copy-protected disks that check drive timing. A writable WOZ disk also
   stores the choice in its metadata.
+- A no-slot clock in the //e, Enhanced //e, //c, and //c Plus, set to your
+  PC's time and on by default. Turn it off on the Hardware page in Settings.
+- CASSONSC.SYSTEM, a ProDOS clock driver, on the ProDOS 2.4.3 and ProDOS
+  1.0.1 disks Casso downloads and on new bootable ProDOS disks. ProDOS dates
+  the files it saves with the clock's date and time.
 
 ### Changed
 

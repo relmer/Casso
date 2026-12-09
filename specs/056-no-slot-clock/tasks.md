@@ -48,7 +48,7 @@
 **Independent test**: Boot the patched stock disk on a II+ and on a //e with the clock off; BASIC starts and nothing extra is on screen.
 
 - [X] T014 [US2] Extend `ScenarioTests/NoSlotClockBootTests.cpp`: II+ and a //e with `noSlotClock` false boot to BASIC with the screen matching an unpatched boot apart from the date; catalog dates are blank. Done by checking MACHID and the date after `CREATE`. The II+ has a language card, which ProDOS 2.4.3 requires
-- [ ] T015 [US2] Scenario test in the same file: with a clock driver already installed (MACHID bit 0 set by a stub system file ahead of `CASSONSC.SYSTEM`), the driver leaves DATETIME alone
+- [X] ~~T015 [US2] Scenario test in the same file: with a clock driver already installed (MACHID bit 0 set by a stub system file ahead of `CASSONSC.SYSTEM`), the driver leaves DATETIME alone~~ Dropped: Casso adds the driver only to disks it supplies or creates, and none of them has another clock driver
 
 **Checkpoint**: Commit `test(clock): Boot the stock disk without a clock`.
 
