@@ -2,6 +2,7 @@
 
 #include "Debugger/IDebugCommandHandler.h"
 
+class DebugAddress;
 class DebugSession;
 struct DebugFile;
 
@@ -14,7 +15,7 @@ struct DebugFile;
 //  SymbolHandlers
 //
 //  SYM and the SYM<table> commands: a lookup by name or address, CLEAR,
-//  LOAD "file"[,offset], SAVE "file", ON, OFF, name = addr, ! name and
+//  LOAD "file"[,[bank:]offset], SAVE "file", ON, OFF, name = addr, ! name and
 //  ~ name; SYMINFO and SYMLIST.
 //
 //  SYM alone reports each table's count. A lookup through SYM searches the
@@ -42,7 +43,7 @@ private:
     static void  List           (DebugSession & session, const DebugCommand & command, Reply & reply);
     static void  Load           (DebugSession & session, const DebugCommand & command, Reply & reply);
     static void  LoadDebugFile (DebugSession & session, SymbolTableId table, const std::string & name,
-                                const std::string & content, int offset, bool isListing, Reply & reply);
+                                const std::string & content, int offset, const DebugAddress & bank, bool isListing, Reply & reply);
     static bool                                     IsListingWithLines  (const std::string & content);
     static std::map<int, std::vector<std::string>>  ReadSources         (DebugSession & session, const DebugFile & file, const std::wstring & debugFilePath);
     static void                                     AddRegisterNameNote (DebugSession & session, SymbolTableId table, std::vector<std::string> & lines);
@@ -54,7 +55,8 @@ private:
 
     static bool         TryGetTable    (const DebugCommand & command, SymbolTableId & table);
     static bool         TryParseHex    (const std::string & text, Word & value);
-    static bool         TryGetFileName (const std::string & text, std::string & name, int & offset, std::string & error);
+    static bool         TryGetFileName (const std::string & text, std::string & name, int & offset, DebugAddress & bank, std::string & error);
     static bool         HasOffset      (const std::string & text);
+    static bool         IsKnownBank    (DebugSession & session, const DebugAddress & bank);
     static std::string  Trim           (const std::string & text);
 };

@@ -182,7 +182,7 @@ debugger tests pass with their expectations as they were.
 - [x] T063 [P] [US7] Write disassembly tests for the extended access annotation and for SOS calls in `UnitTest/DebuggerTests/Apple3DisassemblyTests.cpp`
 - [x] T064 [P] [US7] Write stack tests (stack pane, call stack, step over and step out across a zero page change and the alternate stack bit) in `UnitTest/DebuggerTests/Apple3StackTests.cpp`
 - [ ] T064a [P] [US7] Write tests for the trace record's banks, numbered banks in the heat map and profiler, the bank, environment and zero page change breakpoints, and a project round trip with an older project loading as current view (T067, T068, T073, T076) in `UnitTest/DebuggerTests/Apple3DebuggerStateTests.cpp`
-- [ ] T064b [P] [US7] Write tests for binding a debug file's addresses to the bank a program loaded in (T077) in `UnitTest/DebuggerTests/BankSourceBindingTests.cpp`
+- [x] T064b [P] [US7] Write tests for binding a debug file's addresses to the bank a program loaded in (T077) in `UnitTest/DebuggerTests/BankSourceBindingTests.cpp`
 
 ### Implementation
 
@@ -199,7 +199,7 @@ debugger tests pass with their expectations as they were.
 - [ ] T074 [US7] Add the machine helper to `CassoCore/Disassembler.h` and `.cpp`: the resolved access annotation (FR-039) and inline call formatting (FR-044). The helper (`IDisassemblyMachine`, `Disassembler::SetMachine`) and the Apple /// machine (`Apple3DisassemblyMachine`) are done. Remaining: the debugger's disassembly views do not set the machine yet, pass four bytes where they have them, or call `SetStop` at a stop; the annotation for trace lines waits for the trace record's access (T067)
 - [ ] T075 [P] [US7] Write `SosCallNames` and `Apple3Symbols` (I/O addresses, VIA registers, documented ROM entry points) from the Apple documents in `CassoEmuCore/Machines/Apple3/`. Done except the ROM entry points: no Apple document found so far lists them. The debugger loads the Apple /// table in place of the Monitor table
 - [x] T076 [US7] Store and load `DebugAddress` in debugger projects, with older projects loading as current view (FR-047), in `CassoEmuCore/Debugger/Project/`
-- [ ] T077 [US7] Bind a debug file's addresses to the bank a program loaded in for source-level debugging (FR-048) in `CassoEmuCore/Debugger/Source/`
+- [ ] T077 [US7] Bind a debug file's addresses to the bank a program loaded in for source-level debugging (FR-048) in `CassoEmuCore/Debugger/Source/`. Done: `SYM<table> LOAD "file",BANK2:offset` binds a debug file or Merlin listing to the bank; its source lines in the switched region match only while that bank is mapped; a project stores the bank. Left: a step by source line takes the line table without the bank check, and the debug file's symbols are in the current view
 - [ ] T078 [US7] Get the owner's approval of the debugger strings and the device panel titles in `specs/050-apple3/contracts/ui-strings.md`
 
 **Checkpoint**: the P1 stories are complete.

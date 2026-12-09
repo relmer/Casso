@@ -147,7 +147,7 @@ void DebugProject::CaptureEngine (DebugSession & session, const ExecutionHandler
     {
         if (!IsOtherDebugFile (session, load.path))
         {
-            symbolFiles.push_back ({ load.table, load.path, load.offset });
+            symbolFiles.push_back ({ load.table, load.path, load.offset, load.bank });
         }
     }
 }
@@ -236,8 +236,8 @@ void DebugProject::ApplyEngine (DebugSession & session, std::vector<std::string>
 
         if (!isLoaded && !isLater && isUsable (file) && !IsOtherDebugFile (session, file.path))
         {
-            run (std::format ("SYM{} LOAD \"{}\",{:04X}", SymbolTable::ToUpper (ReplyJson::GetSymbolTableName (file.table)),
-                              TextEncoding::WideToNarrow (file.path), file.offset));
+            run (std::format ("SYM{} LOAD \"{}\",{}{:04X}", SymbolTable::ToUpper (ReplyJson::GetSymbolTableName (file.table)),
+                              TextEncoding::WideToNarrow (file.path), file.bank.FormatPrefix (DebugAddress::kColon), file.offset));
         }
     }
 
@@ -565,9 +565,20 @@ std::string DebugProject::ToJson (const std::wstring & directory) const
 
     for (const SymbolFile & file : symbolFiles)
     {
-        files.push_back (JsonValue (Members { { "table",  JsonValue (std::string (ReplyJson::GetSymbolTableName (file.table))) },
-                                              { "path",   JsonValue (TextEncoding::WideToNarrow (MakeRelative (file.path, directory))) },
-                                              { "offset", JsonValue ((double) file.offset) } }));
+        Members  entry { { "table",  JsonValue (std::string (ReplyJson::GetSymbolTableName (file.table))) },
+                         { "path",   JsonValue (TextEncoding::WideToNarrow (MakeRelative (file.path, directory))) },
+                         { "offset", JsonValue ((double) file.offset) } };
+
+
+
+        //  A project from a machine without banks has no bank, and loads in
+        //  the current view.
+        if (!file.bank.IsCurrentView())
+        {
+            entry.emplace_back ("bank", JsonValue (file.bank.Format (DebugAddress::kColon)));
+        }
+
+        files.push_back (JsonValue (std::move (entry)));
     }
 
     for (const std::string & line : engineScript)
@@ -678,16 +689,27 @@ bool DebugProject::TryParse (const std::string & text, const std::wstring & dire
     {
         for (size_t i = 0; i < array->GetArraySize(); i++)
         {
-            const JsonValue  & entry = array->GetArrayElement (i);
+            const JsonValue  & entry   = array->GetArrayElement (i);
             std::string        table;
             std::string        path;
+            std::string        bank;
             SymbolFile         file;
+            bool               hasBank = false;
+            HRESULT            parsed  = S_OK;
 
 
 
             entry.HasString ("table", table);
             entry.HasString ("path",  path);
             entry.HasInt    ("offset", file.offset);
+
+            hasBank = entry.HasString ("bank", bank);
+            parsed  = hasBank ? DebugAddress::Parse (bank, DebugAddress::kColon, file.bank) : S_OK;
+
+            if (FAILED (parsed))
+            {
+                file.bank = DebugAddress();
+            }
 
             if (SymbolTable::TryGetTableId (table, file.table) && !path.empty())
             {
