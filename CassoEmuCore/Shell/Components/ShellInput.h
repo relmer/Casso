@@ -62,6 +62,7 @@ public:
     void  ReleaseGuestKeys             ();
     void  ReleaseInputsLetGoBehindLive ();
     void  ApplyAppleModifierKeys       (WPARAM vk, bool keyDown);
+    void  ApplyApple3ModifierKeys      ();
 
     // Paste the clipboard's text into the guest keyboard with Caps Lock
     // applied, and say so when that changed the text. Ctrl+V and Edit > Paste.

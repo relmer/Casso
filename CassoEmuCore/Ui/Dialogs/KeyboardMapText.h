@@ -33,6 +33,10 @@ public:
         // the same name and a row saying so would teach nothing.
         bool  hasAppleKeys = false;
 
+        // The Apple ///'s keyboard: Apple 1, Apple 2, Alpha Lock and the
+        // numeric keypad.
+        bool  hasApple3Keys = false;
+
         // A game port or //e soft-switch bank to drive, without which the
         // joystick mapping has nothing to move.
         bool  hasGamePort = false;

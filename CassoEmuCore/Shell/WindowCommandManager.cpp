@@ -1537,9 +1537,11 @@ bool WindowCommandManager::OnHelpCommand (int id)
             // Read the capabilities off the live devices rather than a model
             // name, so a machine gains its row the moment it gains the
             // hardware. The //e keyboard is what carries the two Apple keys.
-            machine.hasAppleKeys = m_shell.m_machine.GetRefs().iieKeyboard != nullptr;
-            machine.hasGamePort  = m_shell.m_machine.GetRefs().iieSoftSwitches != nullptr ||
-                                   m_shell.m_machine.GetRefs().gamePort != nullptr;
+            machine.hasAppleKeys  = m_shell.m_machine.GetRefs().iieKeyboard != nullptr;
+            machine.hasApple3Keys = m_shell.m_machine.GetApple3() != nullptr;
+            machine.hasGamePort   = m_shell.m_machine.GetRefs().iieSoftSwitches != nullptr ||
+                                    m_shell.m_machine.GetRefs().gamePort != nullptr ||
+                                    m_shell.m_machine.GetApple3() != nullptr;
 
             def.title = L"Keyboard map";
             def.icon  = DialogIcon::Info;

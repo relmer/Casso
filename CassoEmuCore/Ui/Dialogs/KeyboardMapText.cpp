@@ -49,6 +49,26 @@ std::vector<DialogTextRun> KeyboardMapText::BuildBody (const Machine & machine)
         body.push_back (row);
     }
 
+    if (machine.hasApple3Keys)
+    {
+        row.text      = L"Left Alt";
+        row.rightText = std::wstring (s_kpszOpenApple) + L" Apple 1";
+        body.push_back (row);
+
+        row.text      = L"Right Alt";
+        row.rightText = std::wstring (s_kpszClosedApple) + L" Apple 2";
+        body.push_back (row);
+
+        row.text = L"Caps Lock";      row.rightText = L"Alpha Lock";
+        body.push_back (row);
+
+        row.text = L"Numeric keypad"; row.rightText = L"Keypad 0-9, period and minus";
+        body.push_back (row);
+
+        row.text = L"Keypad +";       row.rightText = L"Keypad comma";
+        body.push_back (row);
+    }
+
     // True of every model: the Apple has no separate backspace key, so the
     // host's reaches the left arrow, which is the one that erases.
     row.text = L"Backspace";  row.rightText = L"Left arrow, the Apple's backspace";

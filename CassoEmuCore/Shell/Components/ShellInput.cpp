@@ -223,6 +223,39 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ApplyApple3ModifierKeys
+//
+//  Copies the host's modifier state to the Apple ///'s KB port: Shift to
+//  Shift, Ctrl to Control, left Alt to Apple 1, right Alt to Apple 2 and
+//  Caps Lock to Alpha Lock. A no-op on any other machine.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellInput::ApplyApple3ModifierKeys()
+{
+    Apple3System  * apple3       = m_machine.GetApple3();
+    bool            hostCapsLock = (DxuiInputState::GetKeyState (VK_CAPITAL) & 1) != 0;
+
+
+
+    if (apple3 == nullptr)
+    {
+        return;
+    }
+
+    apple3->GetKeyboard().SetShift     (DxuiInputState::IsKeyDown (VK_SHIFT));
+    apple3->GetKeyboard().SetControl   (DxuiInputState::IsKeyDown (VK_CONTROL));
+    apple3->GetKeyboard().SetApple1    (DxuiInputState::IsKeyDown (VK_LMENU));
+    apple3->GetKeyboard().SetApple2    (DxuiInputState::IsKeyDown (VK_RMENU));
+    apple3->GetKeyboard().SetAlphaLock (hostCapsLock);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HandleViewportKey
 //
 //  Applies one guest keystroke to the Apple ][ keyboard latch and game port.
@@ -368,6 +401,18 @@ bool ShellInput::HandleViewportKey (const DxuiKeyEvent & ev)
             m_host.SwallowNextChar();
         }
 
+        // The Apple ///'s keypad keys send their own codes, bit 7 set, so the
+        // character Windows makes from the key is swallowed.
+        if (m_machine.GetApple3() != nullptr && Apple3Keyboard::GetStrokeForKeypadVk (vk).isValid)
+        {
+            m_host.SwallowNextChar();
+
+            if (!ev.repeat)
+            {
+                m_machine.GetApple3()->GetKeyboard().PressStroke (Apple3Keyboard::GetStrokeForKeypadVk (vk));
+            }
+        }
+
         // Arrows / TAB / Escape / DELETE are delivered as KEYS, and the
         // device decides both which code each sends and whether this machine
         // has it at all. Gated on the auto-repeat bit so the host OS repeat
@@ -487,6 +532,8 @@ void ShellInput::RouteKeyToGamePort (const DxuiKeyEvent & ev)
         return;
     }
 
+    ApplyApple3ModifierKeys();
+
     if (ev.kind == DxuiKeyEventKind::Down)
     {
         ApplyAppleModifierKeys (vk, true);
@@ -567,7 +614,10 @@ Byte ShellInput::MapHostCharToApple (WPARAM ch)
         code = m_machine.GetRefs().iieKeyboard->MapTypedChar (code);
     }
 
-    return CapsLockTracker::ApplyCapsLock (code, m_capsLock.IsOn (hostCapsLock));
+    // The Apple ///'s encoder sends a letter's code the same way in either
+    // case, and SOS reads Alpha Lock from the KB port, so the letter keeps
+    // the case Shift gives it.
+    return CapsLockTracker::ApplyCapsLock (code, m_machine.GetApple3() == nullptr && m_capsLock.IsOn (hostCapsLock));
 }
 
 

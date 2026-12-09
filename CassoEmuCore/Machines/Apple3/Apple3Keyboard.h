@@ -87,7 +87,11 @@ public:
     Byte     GetKbPort      () const;
     Byte     MapSpecialKey  (AppleSpecialKey key) const override;
 
-    static Stroke  GetStrokeForChar (Byte asciiChar);
+    static Stroke  GetStrokeForChar     (Byte asciiChar);
+
+    //  The keypad key a PC keypad key maps to: the digits, period and minus
+    //  to their own keys, and plus to the comma. Not valid for any other key.
+    static Stroke  GetStrokeForKeypadVk (WPARAM vk);
 
     HRESULT  SaveState      (StateWriter & writer) const override;
     HRESULT  LoadState      (StateReader & reader) override;

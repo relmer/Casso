@@ -125,6 +125,51 @@ Apple3Keyboard::Stroke Apple3Keyboard::GetStrokeForChar (Byte asciiChar)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetStrokeForKeypadVk
+//
+//  A keypad key sends its character's code with bit 7 set, the special keys'
+//  bit.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Apple3Keyboard::Stroke Apple3Keyboard::GetStrokeForKeypadVk (WPARAM vk)
+{
+    Byte    c      = 0;
+    Stroke  stroke;
+
+
+
+    if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9)
+    {
+        c = (Byte) ('0' + (vk - VK_NUMPAD0));
+    }
+    else if (vk == VK_DECIMAL)
+    {
+        c = '.';
+    }
+    else if (vk == VK_SUBTRACT)
+    {
+        c = '-';
+    }
+    else if (vk == VK_ADD)
+    {
+        c = ',';
+    }
+
+    if (c != 0)
+    {
+        stroke = { (Byte) (c | s_kSpecialBit), false, false, true };
+    }
+
+    return stroke;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TranslateTypedChar
 //
 //  The code the encoder sends for a typed character: the uppercase letter

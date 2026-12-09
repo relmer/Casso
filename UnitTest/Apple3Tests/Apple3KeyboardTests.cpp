@@ -208,6 +208,51 @@ public:
     }
 
 
+    TEST_METHOD (PcKeypad_MapsToTheKeypadKeys)
+    {
+        struct Case { WPARAM vk; Byte code; };
+
+
+
+        for (const Case & each : { Case { VK_NUMPAD0, 0xB0 }, Case { VK_NUMPAD9,  0xB9 }, Case { VK_DECIMAL, 0xAE },
+                                   Case { VK_SUBTRACT, 0xAD }, Case { VK_ADD,     0xAC } })
+        {
+            Apple3Keyboard::Stroke  stroke = Apple3Keyboard::GetStrokeForKeypadVk (each.vk);
+
+            Assert::IsTrue   (stroke.isValid);
+            Assert::AreEqual (each.code, stroke.code);
+        }
+
+        Assert::IsFalse (Apple3Keyboard::GetStrokeForKeypadVk (VK_RETURN).isValid);
+        Assert::IsFalse (Apple3Keyboard::GetStrokeForKeypadVk ('5').isValid);
+    }
+
+
+    TEST_METHOD (PastedText_LatchesEachKeyWithItsShiftAndControl)
+    {
+        struct Case { Byte ch; Byte code; Byte kb; };
+
+        Apple3Keyboard  keyboard;
+
+
+
+        for (const Case & each : { Case { 'h',  0x48, kAllUp },
+                                   Case { 'H',  0x48, (Byte) (kAllUp | Apple3Keyboard::kKbShift) },
+                                   Case { '!',  0x21, (Byte) (kAllUp | Apple3Keyboard::kKbShift) },
+                                   Case { '1',  0x31, kAllUp },
+                                   Case { 0x0D, 0x0D, kAllUp } })
+        {
+            keyboard.PressKeyOnCpuThread (each.ch);
+
+            Assert::AreEqual ((Byte) (each.code | kStrobe), keyboard.Read (kKa));
+            Assert::AreEqual (each.kb, keyboard.Read (kKb));
+
+            keyboard.Read (kClear);
+            Assert::IsTrue (keyboard.IsStrobeClear());
+        }
+    }
+
+
     TEST_METHOD (KbPort_ReportsEachModifierLow)
     {
         Apple3Keyboard  keyboard;

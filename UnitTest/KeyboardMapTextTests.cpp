@@ -108,6 +108,23 @@ public:
         Assert::IsTrue (Mentions (body, L"Closed Apple"), L"//e has a Closed Apple key");
     }
 
+    TEST_METHOD (Apple3_ListsItsKeys_AndNotTheTwoesAppleKeys)
+    {
+        KeyboardMapText::Machine  m;
+
+        m.hasApple3Keys = true;
+        m.hasGamePort   = true;
+
+        std::vector<DialogTextRun>  body = KeyboardMapText::BuildBody (m);
+
+        Assert::IsTrue  (Mentions (body, L"Apple 1"));
+        Assert::IsTrue  (Mentions (body, L"Apple 2"));
+        Assert::IsTrue  (Mentions (body, L"Alpha Lock"));
+        Assert::IsTrue  (Mentions (body, L"Keypad comma"));
+        Assert::IsFalse (Mentions (body, L"Open Apple"));
+        Assert::IsFalse (Mentions (body, L"Closed Apple"));
+    }
+
     //  The dialog sizes itself from the rows, so a machine with fewer keys
     //  must actually produce fewer rows rather than blank ones.
     TEST_METHOD (FewerKeys_ProduceFewerRows)

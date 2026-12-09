@@ -274,6 +274,18 @@ const wchar_t * InputLogPane::GetLineName (uint16_t line)
         case InputLine::GamePortButton2:          name = L"BTN2";            break;
         case InputLine::JoyportAttached:          name = L"Joyport";         break;
         case InputLine::JoyportPaddlesConnected:  name = L"Joyport paddles"; break;
+        case InputLine::Apple3Shift:              name = L"Shift";           break;
+        case InputLine::Apple3Control:            name = L"Control";         break;
+        case InputLine::Apple3AlphaLock:          name = L"Alpha Lock";      break;
+        case InputLine::Apple3Apple1:             name = L"Apple 1";         break;
+        case InputLine::Apple3Apple2:             name = L"Apple 2";         break;
+        case InputLine::Apple3StrokeShift:        name = L"Key's Shift";     break;
+        case InputLine::Apple3StrokeControl:      name = L"Key's Control";   break;
+        case InputLine::Apple3StrokeSpecial:      name = L"Key's bit 7";     break;
+        case InputLine::Apple3Switch0:            name = L"SW0";             break;
+        case InputLine::Apple3Switch1:            name = L"SW1";             break;
+        case InputLine::Apple3Switch2:            name = L"SW2";             break;
+        case InputLine::Apple3Switch3:            name = L"SW3";             break;
     }
 
     return name;
@@ -298,7 +310,8 @@ bool InputLogPane::IsSwitchLine (uint16_t line)
 
 
 
-    return each == InputLine::EightyColumnSwitch || each == InputLine::JoyportAttached || each == InputLine::JoyportPaddlesConnected;
+    return each == InputLine::EightyColumnSwitch || each == InputLine::JoyportAttached || each == InputLine::JoyportPaddlesConnected ||
+           each == InputLine::Apple3AlphaLock;
 }
 
 
