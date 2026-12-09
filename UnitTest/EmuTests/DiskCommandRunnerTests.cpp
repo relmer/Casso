@@ -5,6 +5,7 @@
 #include "FakeDiskFileIo.h"
 #include "Devices/Disk/DiskCommandRunner.h"
 #include "DiskRunnerFixtures.h"
+#include "SiderImageBuilder.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -39,6 +40,27 @@ public:
         Assert::AreEqual (DiskCommandResult::kNoOutput, result.exitStatus);
         Assert::IsTrue (result.output.empty());
         Assert::IsTrue (result.diagnostics.find ("cannot be read") != std::string::npos);
+    }
+
+    //  A Sider drive lists its partitions, each with the path that opens it.
+    TEST_METHOD (SiderImage_ListsItsPartitions)
+    {
+        FakeDiskFileIo     io;
+        DiskCommandRunner  runner (io);
+        DiskCommandResult  result;
+        vector<Byte>       drive;
+
+        AssertSucceeded (SiderImageBuilder::Build (SiderImageBuilder::DefaultDrive(), drive));
+
+        io.files[DiskRunnerFixtures::kImage]  = drive;
+        io.stamps[DiskRunnerFixtures::kImage] = FileStamp { drive.size(), 1 };
+
+        result = runner.Run (DiskRunnerFixtures::MakeOptions (CommandLineOptions::DiskOptions::Command::List));
+
+        Assert::AreEqual (DiskCommandResult::kClean, result.exitStatus);
+        Assert::IsTrue (result.output.find ("Sider partitions") != std::string::npos);
+        Assert::IsTrue (result.output.find ("|#1.do") != std::string::npos);
+        Assert::IsTrue (result.output.find ("HARD1") != std::string::npos);
     }
 
     TEST_METHOD (UnrecognizedFilesystem_IsRefusedRatherThanGuessed)

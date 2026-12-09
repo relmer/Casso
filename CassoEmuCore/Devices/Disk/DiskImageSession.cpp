@@ -821,6 +821,47 @@ std::string DiskImageSession::DescribeUnrecognizedImage (const OpenedImage & ope
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskImageSession::DescribePartitions
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DiskImageSession::DescribePartitions (const std::vector<Byte> & fileBytes, const std::string & imagePath)
+{
+    HRESULT                      hr    = S_OK;
+    PartitionLayoutKind          kind  = PartitionLayoutKind::None;
+    std::vector<PartitionEntry>  entries;
+    std::string                  text;
+    size_t                       width = 0;
+
+
+
+    hr = PartitionAccess::List (fileBytes, imagePath, kind, entries);
+    CHR (hr);
+    BAIL_OUT_IF (entries.empty(), S_OK);
+
+    for (const PartitionEntry & entry : entries)
+    {
+        width = (std::max) (width, entry.step.size() + 1);
+    }
+
+    text = std::format ("{} partitions. To open one, add its path after the image's file name, as \"{}|{}\":\n\n",
+                        PartitionLayout::GetLayoutName (kind), imagePath, entries.back().step);
+
+    for (const PartitionEntry & entry : entries)
+    {
+        text += std::format ("  {:<{}}  {}\n", "|" + entry.step, width, PartitionAccess::GetLabel (entry, true));
+    }
+
+Error:
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskImageSession::DescribeInfocomSaves
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -930,9 +971,17 @@ HRESULT DiskImageSession::OpenImage (
     // stream -- a script that pipes a listing must not suddenly find a
     // survey in the pipe. What changed is only how much the message says.
     identified = outOpened.kind != VolumeKind::Unknown || !requireFilesystem;
-    CBRF (identified,
-          (result.Fail (imagePath, "", kNoFilesystemText),
-             result.diagnostics += DescribeUnrecognizedImage (outOpened)));
+
+    if (!identified)
+    {
+        std::string  partitions = DescribePartitions (outOpened.fileBytes, imagePath);
+
+
+
+        result.Fail (imagePath, "", kNoFilesystemText);
+        result.diagnostics += partitions.empty() ? DescribeUnrecognizedImage (outOpened) : partitions;
+        CBRF (identified, S_OK);
+    }
 
 Error:
     return hr;

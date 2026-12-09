@@ -186,6 +186,10 @@ public:
     //  A section's heading among those lines, at the left edge, ending in a colon.
     static std::string  FormatDetailHeading (const char * heading);
 
+    //  An image's partitions, one line each with the path step that opens
+    //  it, as "drive.sider|#28.po". Empty for an image without partitions.
+    static std::string  DescribePartitions (const std::vector<Byte> & fileBytes, const std::string & imagePath);
+
     //  A WOZ requires_machine value, as 2|2e+, as the machines' names.
     static std::string  DescribeMachines (const std::string & codes);
 
