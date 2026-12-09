@@ -8,6 +8,7 @@
 #include "Machines/Apple2/Common/CxxxRomRouter.h"
 #include "Machines/Apple2/Common/LanguageCard.h"
 #include "Shell/MachineHost.h"
+#include "Debugger/DebugAddress.h"
 #include "Debugger/DebugMemoryImage.h"
 #include "Debugger/IDebugTarget.h"
 #include "Devices/RamDevice.h"
@@ -678,4 +679,110 @@ void DebugMemoryView::WriteSpace (Word address, Byte value)
     *cell = value;
     bus.MarkPointerWritten (cell);
     bus.MarkVideoDirty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::TryPeek
+//
+//  An address in a given space. The current view reads as the Word form
+//  does; a machine without banks has no other space.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugMemoryView::TryPeek (const DebugAddress & address, Byte & value) const
+{
+    value = 0;
+
+    if (address.IsCurrentView())
+    {
+        return TryPeek (address.GetAddress(), value);
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::TryPoke
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugMemoryView::TryPoke (const DebugAddress & address, Byte value)
+{
+    if (address.IsCurrentView())
+    {
+        return TryPoke (address.GetAddress(), value);
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::TryPatch
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugMemoryView::TryPatch (const DebugAddress & address, Byte value)
+{
+    if (address.IsCurrentView())
+    {
+        return TryPatch (address.GetAddress(), value);
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::TryGetRegion
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugMemoryView::TryGetRegion (const DebugAddress & address, MemoryRegion & region) const
+{
+    region = MemoryRegion::MainRam;
+
+    if (address.IsCurrentView())
+    {
+        region = GetRegion (address.GetAddress());
+        return true;
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::ResolveCurrentView
+//
+//  The memory the current view shows at an address. A machine without banks
+//  has only the current view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugAddress DebugMemoryView::ResolveCurrentView (Word address) const
+{
+    return DebugAddress (address);
 }

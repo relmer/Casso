@@ -60,7 +60,7 @@ machine definition and the debugger's address type.
 - [x] T021 Register `Apple3` in `CassoEmuCore/Machines/MachineDefinitions.cpp` and add `Resources/Machines/Apple3/Apple3.json` per `contracts/machine-config.md`, with the new keys parsed and validated in `CassoEmuCore/Core/MachineConfig.h` and its loader, and the version step in `CassoEmuCore/Core/MachineConfigUpgrade.cpp`
 - [x] T022 Factor an `Apple3MachineBuilder` class out of the build path (`CassoEmuCore/Shell/Apple3MachineBuilder.h` and `.cpp`), called from `CassoEmuCore/Shell/MachineBuilder.cpp` for the Apple /// family: create the MMU, VIAs, `Cpu6502Apple3` and the bus wiring
 - [x] T023 Implement `DebugAddress` (address, space, bank; implicit conversion from `Word`; parse and print) in `CassoEmuCore/Debugger/DebugAddress.h` and `.cpp`
-- [ ] T024 Add the `DebugAddress` forms of `TryPeek`, `TryPoke`, `TryPatch` and `GetRegion`, and the current-view resolver, to `CassoEmuCore/Debugger/IDebugTarget.h`, with Apple II implementations in `CassoEmuCore/Debugger/MachineDebugTarget.cpp` and `DebugMemoryView.cpp` that accept the current view only
+- [x] T024 Add the `DebugAddress` forms of `TryPeek`, `TryPoke`, `TryPatch` and `GetRegion`, and the current-view resolver, to `CassoEmuCore/Debugger/IDebugTarget.h`, with Apple II implementations in `CassoEmuCore/Debugger/MachineDebugTarget.cpp` and `DebugMemoryView.cpp` that accept the current view only
 
 **Checkpoint**: an Apple /// machine builds headless, maps memory and
 resets into the ROM. The Apple II debugger tests pass with their
