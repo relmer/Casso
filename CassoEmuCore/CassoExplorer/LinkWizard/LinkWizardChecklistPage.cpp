@@ -59,6 +59,7 @@ LinkWizardChecklistPage::LinkWizardChecklistPage (std::wstring title, CassoLinkW
     AddHeading (kpszModel);
 
     m_model = CreateChild<DxuiComboBox>();
+    m_model->SetPopupHost (m_wizard.GetPopupHost());
     m_model->SetItems  (models);
     m_model->SetSelect ([this] (int index) { OnModelChosen (index); });
 
@@ -133,6 +134,7 @@ void LinkWizardChecklistPage::AddItem (const ItemText & text)
         }
 
         added.slot = CreateChild<DxuiComboBox>();
+        added.slot->SetPopupHost (m_wizard.GetPopupHost());
         added.slot->SetItems  (slots);
         added.slot->SetSelect ([this, item] (int index) { OnSlotChosen (item, index); });
 

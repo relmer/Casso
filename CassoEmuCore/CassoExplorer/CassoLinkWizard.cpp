@@ -144,14 +144,15 @@ LinkWizardPageBase * CassoLinkWizard::GetLinkPage (LinkWizardPage page) const
 //
 //  CassoLinkWizard::ChooseRoute
 //
-//  The first route the checklist allows. With none, the step list has the
-//  last route's labels.
+//  The first route the checklist allows. With none, the step list ends at
+//  How to connect.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void CassoLinkWizard::ChooseRoute()
 {
     std::vector<LinkWizardRoute>  routes = LinkWizardRoutes::GetRoutes (m_checklist);
+    std::vector<std::wstring>     steps;
 
 
 
@@ -163,7 +164,10 @@ void CassoLinkWizard::ChooseRoute()
     }
     else
     {
-        SetPageSteps();
+        //  With no way to connect, the list ends at the page of missing items.
+        steps = LinkWizardRoutes::GetSteps (m_route);
+        steps.resize (kRouteStepCount);
+        SetSteps (steps);
     }
 }
 

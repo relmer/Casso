@@ -28,6 +28,7 @@ LinkWizardWritePage::LinkWizardWritePage (std::wstring title, CassoLinkWizard & 
 
     label   = CreateChild<DxuiLabel> (std::wstring (kpszDrive));
     m_drive = CreateChild<DxuiComboBox>();
+    m_drive->SetPopupHost (m_wizard.GetPopupHost());
 
     labelRow.control  = label;
     labelRow.widthDip = kLabelWidthDip;

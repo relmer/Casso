@@ -67,6 +67,7 @@ DxuiLabel * LinkWizardPageBase::AddText (const std::wstring & text, int indentDi
 
     row.control   = label;
     row.text      = label;
+    row.heightDip = 0;
     row.indentDip = indentDip;
     m_rows.push_back (row);
 
@@ -237,8 +238,8 @@ DxuiProgressBar::State LinkWizardPageBase::GetStatusState() const
 //
 //  LinkWizardPageBase::MeasureRowPx
 //
-//  A text row is as tall as its words wrapped to the width, and never
-//  shorter than one row.
+//  A text row is as tall as its words wrapped to the width. A heading is
+//  never shorter than one row.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

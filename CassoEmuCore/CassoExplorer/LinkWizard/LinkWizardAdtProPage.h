@@ -35,6 +35,7 @@ public:
     const std::wstring  & GetFileName () const { return m_fileName; }
 
     static constexpr const wchar_t *  kpszHeading = L"Send the CassoLink disk with ADTPro";
+    static constexpr const wchar_t *  kpszIntro   = L"Follow these steps on your Apple. The next page opens once ADTPro has the whole disk.";
     static constexpr const wchar_t *  kpszStep1   = L"1. Boot your ADTPro disk on your Apple.";
     static constexpr const wchar_t *  kpszStep2   = L"2. Choose Receive.";
     static constexpr const wchar_t *  kpszStep3   = L"3. Pick {} at the top of the list.";

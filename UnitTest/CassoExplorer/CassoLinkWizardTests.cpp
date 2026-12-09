@@ -464,6 +464,7 @@ public:
         Assert::IsFalse (wizard->HasRoute());
         Assert::IsFalse (wizard->IsNextEnabled());
         Assert::IsFalse (page->GetMissingText().empty());
+        Assert::AreEqual ((size_t) CassoLinkWizard::kRouteStepCount, wizard->GetSteps().size(), L"The steps end at How to connect");
 
         wizard->GoNext();
         Assert::AreEqual ((int) Page::Route, wizard->GetActiveIndex(), L"Next does nothing");

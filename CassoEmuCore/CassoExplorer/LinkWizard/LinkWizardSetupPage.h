@@ -40,11 +40,11 @@ public:
     static constexpr size_t  kMaxSteps = 5;
 
     static constexpr const wchar_t *  kpszHeading = L"Start CassoLink on your Apple";
-    static constexpr const wchar_t *  kpszIntro   = L"Follow these steps on your Apple, then choose Send.";
+    static constexpr const wchar_t *  kpszIntro   = L"Follow these steps on your Apple.";
     static constexpr const wchar_t *  kpszDial    = L"Dial your PC from your Apple through the Wi-Fi modem:";
     static constexpr const wchar_t *  kpszDialCmd = L"ATDT {}:{}";
     static constexpr const wchar_t *  kpszYourPc  = L"your PC's address";
-    static constexpr const wchar_t *  kpszSend    = L"Send";
+    static constexpr const wchar_t *  kpszSend    = L"Bootstrap";
     static constexpr const wchar_t *  kpszNoReply = L"Your Apple didn't answer. Check the cable, the slot or port, and the command you typed.";
 
 

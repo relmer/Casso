@@ -78,6 +78,7 @@ DxuiComboBox * LinkWizardConnectionPage::AddCombo (const wchar_t * label, DxuiLa
 
     outLabel = CreateChild<DxuiLabel> (std::wstring (label));
     combo    = CreateChild<DxuiComboBox>();
+    combo->SetPopupHost (m_wizard.GetPopupHost());
     combo->SetSelect (std::move (onSelect));
 
     labelRow.control  = outLabel;

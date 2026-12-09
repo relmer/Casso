@@ -19,6 +19,7 @@ LinkWizardAdtProPage::LinkWizardAdtProPage (std::wstring title, CassoLinkWizard 
     : LinkWizardPageBase (std::move (title), wizard)
 {
     AddHeading (kpszHeading);
+    AddText    (kpszIntro);
     AddText    (kpszStep1, kIndentDip);
     AddText    (kpszStep2, kIndentDip);
 
