@@ -2,6 +2,7 @@
 
 #include "Apple3DiskController.h"
 #include "Core/StateReader.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 #include "Core/StateWriter.h"
 #include "Machines/Apple3/Apple3TimeBase.h"
 
@@ -610,4 +611,65 @@ HRESULT Apple3DiskController::LoadState (StateReader & reader)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple3DiskController::GetDiagnostics
+//
+//  One group for each of the four drives, the select lines and the drive
+//  they choose, then the Disk II logic's rows for the drive it has connected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3DiskController::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    using P = IDiagnosticsProvider;
+
+    DiagnosticsSnapshot  logic;
+    DiagnosticsGroup     select { "Select lines", {} };
+    int                  chosen = m_isInternalSelected ? 1 : GetSelectedExternal();
+
+
+
+    select.rows.push_back (P::MakeTextRow ("Selected drive",    (chosen > 0) ? std::format ("Drive {}", chosen) : std::string ("none")));
+    select.rows.push_back (P::MakeFlagRow ("Internal select",   m_isInternalSelected));
+    select.rows.push_back (P::MakeFlagRow ("External select 1", m_isExternal1));
+    select.rows.push_back (P::MakeFlagRow ("External select 2", m_isExternal2));
+    snapshot.groups.push_back (std::move (select));
+
+    for (int drive = 0; drive < kDriveCount; drive++)
+    {
+        DriveActivity     activity = GetDriveActivity (drive);
+        const DiskImage * disk     = GetDisk (drive);
+        DiagnosticsGroup  group    { std::format ("Drive {}", drive + 1), {} };
+
+
+
+        group.rows.push_back (P::MakeFlagRow ("Present",        drive <= m_externalCount));
+        group.rows.push_back (P::MakeTextRow ("Quarter track",  (activity.quarterTrack < 0) ? std::string ("?") : std::format ("{}", activity.quarterTrack)));
+        group.rows.push_back (P::MakeFlagRow ("Motor",          activity.isMotorOn));
+        group.rows.push_back (P::MakeFlagRow ("Disk in drive",  disk != nullptr));
+        group.rows.push_back (P::MakeFlagRow ("Write protect",  disk != nullptr && disk->IsWriteProtected()));
+        group.rows.push_back (P::MakeTextRow ("Nibbles read",    std::format ("{}", activity.readNibbles)));
+        group.rows.push_back (P::MakeTextRow ("Nibbles written", std::format ("{}", activity.writeNibbles)));
+
+        snapshot.groups.push_back (std::move (group));
+    }
+
+    m_diskII->GetDiagnostics (logic);
+
+    for (DiagnosticsGroup & group : logic.groups)
+    {
+        if (group.title == "Drive")
+        {
+            group.title = "Connected drive";
+        }
+
+        snapshot.groups.push_back (std::move (group));
+    }
 }

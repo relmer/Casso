@@ -17,6 +17,7 @@
 #include "Devices/Mm58167.h"
 
 class Apple3ProFileCard;
+class IDiagnosticsProvider;
 class IMachineState;
 class InterruptController;
 class MemoryBus;
@@ -77,6 +78,12 @@ public:
     bool      IsResetKeyEnabled  () const { return (m_mmu.GetEnvironment() & Apple3Mmu::kEnvResetEnable) != 0; }
 
     void      GetStateParts      (std::vector<IMachineState *> & outParts);
+
+    //  The devices that publish a debugger panel, in the order of the panel
+    //  list: the memory map, the two VIAs, the display, the character set,
+    //  the keyboard, the floppy drives, the sound, the clock, the built-in
+    //  serial port, the joystick ports and the slots.
+    void      GetDiagnosticsProviders (std::vector<const IDiagnosticsProvider *> & outProviders) const;
 
     //  The master clock count the VIAs and the 6551 were last run to. The
     //  parts are separate sections.

@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Core/IMachineState.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 
 class Prng;
@@ -38,7 +39,7 @@ class Prng;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Apple3DiskController : public IMachineState
+class Apple3DiskController : public IMachineState, public IDiagnosticsProvider
 {
 public:
     static constexpr Word      kFirstSelect     = 0xC0D0;
@@ -114,6 +115,11 @@ public:
 
     HRESULT  SaveState            (StateWriter & writer) const override;
     HRESULT  LoadState            (StateReader & reader) override;
+
+    // IDiagnosticsProvider
+    std::string  GetDiagnosticsId    () const override { return "apple3.disk"; }
+    std::string  GetDiagnosticsTitle () const override { return "Floppy drives"; }
+    void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
 
 private:
     //  A disconnected external drive's head, disk and rotation.

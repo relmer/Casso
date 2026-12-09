@@ -96,6 +96,11 @@ public:
     HRESULT  SaveState      (StateWriter & writer) const override;
     HRESULT  LoadState      (StateReader & reader) override;
 
+    // IDiagnosticsProvider
+    std::string  GetDiagnosticsId    () const override { return "apple3.keyboard"; }
+    std::string  GetDiagnosticsTitle () const override { return "Keyboard"; }
+    void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
+
     //  Reverse execution: a Button entry for each KB port modifier another
     //  thread changed since the last read of it.
     bool     ApplyInput        (const InputRecord & record) override;

@@ -3,6 +3,7 @@
 #include "Apple3Keyboard.h"
 #include "Apple3SystemVias.h"
 #include "Core/StateReader.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 #include "Core/StateWriter.h"
 #include "Debugger/Reverse/InputJournal.h"
 
@@ -673,4 +674,40 @@ bool Apple3Keyboard::ApplyInput (const InputRecord & record)
     m_observedLine[(size_t) index] = record.value != 0;
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple3Keyboard::GetDiagnostics
+//
+//  The KA port's latch, the KB port's flags, the data ready flag that is the
+//  strobe and the keyboard interrupt, and the repeat. Read without touching
+//  the strobe, so the panel does not consume the key.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3Keyboard::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    using P = IDiagnosticsProvider;
+
+    static constexpr std::array<const char *, 8>  kKaBits = { "Data ready", "", "", "", "", "", "", "" };
+    static constexpr std::array<const char *, 8>  kKbBits = { "Special key", "Startup", "Apple 2 up", "Apple 1 up", "Alpha Lock off", "Control up", "Shift down", "Any key down" };
+    Byte                                          latch   = m_latchedKey.load (memory_order_acquire);
+    bool                                          isReady = !IsStrobeClear();
+    DiagnosticsGroup                              group   { "Keyboard", {} };
+
+
+
+    group.rows.push_back (P::MakeByteRow ("Data ($C000)",  latch,       kKaBits));
+    group.rows.push_back (P::MakeByteRow ("Flags ($C008)", GetKbPort(), kKbBits));
+    group.rows.push_back (P::MakeFlagRow ("Strobe",        isReady));
+    group.rows.push_back (P::MakeHexRow  ("Repeat key",    m_repeatKey.load (memory_order_acquire), P::kByteDigits));
+    group.rows.push_back (P::MakeFlagRow ("Repeating",     m_repeatStarted));
+    group.rows.push_back (P::MakeFlagRow ("Interrupt",     isReady));
+
+    snapshot.groups.push_back (std::move (group));
 }

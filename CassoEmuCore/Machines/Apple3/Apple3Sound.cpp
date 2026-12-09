@@ -2,6 +2,7 @@
 
 #include "Machines/Apple3/Apple3Sound.h"
 #include "Core/StateReader.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 #include "Core/StateWriter.h"
 
 
@@ -276,4 +277,37 @@ HRESULT Apple3Sound::LoadState (StateReader & reader)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple3Sound::GetDiagnostics
+//
+//  The speaker's level, whether the beeper is sounding, and the DAC's value,
+//  which is also the panel's meter.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3Sound::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    using P = IDiagnosticsProvider;
+
+    DiagnosticsGroup   group  { "Sound", {} };
+    DiagnosticsMeters  meters;
+    float              dacMax = (float) (kDacLevels - 1);
+
+
+
+    group.rows.push_back (P::MakeTextRow ("Speaker level", std::format ("{:.2f}", m_speaker.GetSpeakerState())));
+    group.rows.push_back (P::MakeFlagRow ("Beeper",        IsBeeping()));
+    group.rows.push_back (P::MakeHexRow  ("DAC value",     m_latestLevel, P::kByteDigits));
+
+    meters.levels.push_back ({ "DAC", (float) m_latestLevel / dacMax, {} });
+
+    snapshot.groups.push_back (std::move (group));
+    snapshot.visual = std::move (meters);
 }

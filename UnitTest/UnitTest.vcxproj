@@ -1647,6 +1647,7 @@
     <ClCompile Include="Apple3Tests\Apple3ProFileTests.cpp" />
     <ClCompile Include="Apple3Tests\Apple3SymbolsTests.cpp" />
     <ClCompile Include="Apple3Tests\Apple3TimingTests.cpp" />
+    <ClCompile Include="Apple3Tests\Apple3DiagnosticsTests.cpp" />
     <ClCompile Include="UiTests\NetworkSettingsTests.cpp" />
     <ClCompile Include="NetworkTests\MacAddressTests.cpp" />
     <ClCompile Include="NetworkTests\NetworkCardSettingsTests.cpp" />

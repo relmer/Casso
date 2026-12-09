@@ -3,6 +3,7 @@
 #include "Apple3AnalogInputs.h"
 #include "Apple3TimeBase.h"
 #include "Core/StateReader.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 #include "Core/StateWriter.h"
 #include "Debugger/Reverse/InputJournal.h"
 
@@ -449,4 +450,45 @@ bool Apple3AnalogInputs::ApplyInput (const InputRecord & record)
     }
 
     return isApplied;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple3AnalogInputs::GetDiagnostics
+//
+//  The input the select bits choose, whether its ramp is running and how
+//  long it takes, each axis, and each switch.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3AnalogInputs::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    using P = IDiagnosticsProvider;
+
+    static constexpr std::array<const char *, 8>  kInputNames  = { "Ground", "Port B X", "Port B Y", "Port A X", "Port A Y", "Battery", "Open", "Reference" };
+    static constexpr std::array<const char *, 4>  kAxisNames   = { "Port A X", "Port B X", "Port A Y", "Port B Y" };
+    static constexpr std::array<const char *, 4>  kButtonNames = { "Port B switch 1 ($C060)", "Port A switch 0 ($C061)", "Port B switch 0 ($C062)", "Port A switch 1 ($C063)" };
+    DiagnosticsGroup                              group        { "Joystick ports", {} };
+
+
+
+    group.rows.push_back (P::MakeTextRow ("Selected input", kInputNames[(size_t) (m_selection & (kInputNames.size() - 1))]));
+    group.rows.push_back (P::MakeFlagRow ("Ramp running",   IsTiming()));
+    group.rows.push_back (P::MakeTextRow ("Ramp time",      std::format ("{} us", GetRampMicros())));
+
+    for (int axis = 0; axis < kAxisCount; axis++)
+    {
+        group.rows.push_back (P::MakeHexRow (kAxisNames[(size_t) axis], m_axes[(size_t) axis], P::kByteDigits));
+    }
+
+    for (int button = 0; button < kButtonCount; button++)
+    {
+        group.rows.push_back (P::MakeFlagRow (kButtonNames[(size_t) button], m_buttons[(size_t) button]));
+    }
+
+    snapshot.groups.push_back (std::move (group));
 }

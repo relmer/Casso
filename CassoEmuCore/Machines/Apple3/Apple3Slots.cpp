@@ -1,10 +1,12 @@
 #include "Pch.h"
 
 #include "Apple3Slots.h"
+#include "Apple3ProFileCard.h"
 #include "Apple3SystemVias.h"
 #include "Core/MemoryBus.h"
 #include "Core/MemoryDevice.h"
 #include "Core/StateReader.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 #include "Core/StateWriter.h"
 
 
@@ -281,4 +283,52 @@ HRESULT Apple3Slots::LoadState (StateReader & reader)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple3Slots::GetDiagnostics
+//
+//  The card in each slot, the slot whose memory space is at $C800, and each
+//  slot's interrupt request.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3Slots::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    using P = IDiagnosticsProvider;
+
+    DiagnosticsGroup  cards    { "Cards", {} };
+    DiagnosticsGroup  requests { "Interrupt requests", {} };
+    std::string       card;
+
+
+
+    for (int slot = 1; slot <= kSlotCount; slot++)
+    {
+        const MemoryDevice  * device = m_cards[(size_t) (slot - 1)];
+
+        card = "Card";
+
+        if (device == nullptr)
+        {
+            card = "Empty";
+        }
+        else if (dynamic_cast<const Apple3ProFileCard *> (device) != nullptr)
+        {
+            card = "ProFile";
+        }
+
+        cards.rows.push_back    (P::MakeTextRow (std::format ("Slot {}", slot), card));
+        requests.rows.push_back (P::MakeFlagRow (std::format ("Slot {} IRQ", slot), IsRequesting (slot)));
+    }
+
+    cards.rows.push_back (P::MakeTextRow ("Selected for $C800", (m_selected == 0) ? std::string ("none") : std::format ("Slot {}", m_selected)));
+
+    snapshot.groups.push_back (std::move (cards));
+    snapshot.groups.push_back (std::move (requests));
 }

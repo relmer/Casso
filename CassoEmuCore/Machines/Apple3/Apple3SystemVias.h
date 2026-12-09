@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Core/IMachineState.h"
+#include "Apple3ViaPanel.h"
 #include "Core/MemoryDevice.h"
 #include "Devices/Via6522.h"
 
@@ -84,6 +85,10 @@ public:
     const Via6522  & GetD () const { return m_d; }
     const Via6522  & GetE () const { return m_e; }
 
+    //  The debugger panels, one for each VIA.
+    const IDiagnosticsProvider  & GetPanelD () const { return m_panelD; }
+    const IDiagnosticsProvider  & GetPanelE () const { return m_panelE; }
+
     HRESULT  SaveState (StateWriter & writer) const override;
     HRESULT  LoadState (StateReader & reader) override;
 
@@ -94,10 +99,12 @@ private:
     void       UpdateOutputs    ();
     void       SetPortAInputBit (Byte bit, bool high);
 
-    Apple3Mmu  & m_mmu;
-    Via6522      m_d;
-    Via6522      m_e;
-    Byte         m_eInputA      = kPulledUp;
-    Byte         m_slotRequests = 0;            // bit n - 1 set while slot n requests
-    uint32_t     m_accesses     = 0;
+    Apple3Mmu       & m_mmu;
+    Via6522           m_d;
+    Via6522           m_e;
+    Apple3ViaPanel    m_panelD       { m_d, Apple3ViaPanel::Kind::D };
+    Apple3ViaPanel    m_panelE       { m_e, Apple3ViaPanel::Kind::E };
+    Byte              m_eInputA      = kPulledUp;
+    Byte              m_slotRequests = 0;            // bit n - 1 set while slot n requests
+    uint32_t          m_accesses     = 0;
 };

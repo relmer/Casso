@@ -4,6 +4,7 @@
 
 #include "Audio/IDriveAudioSource.h"
 #include "Core/IMachineState.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "Machines/Apple2/Common/AppleSpeaker.h"
 
 
@@ -27,7 +28,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Apple3Sound : public IDriveAudioSource, public IMachineState
+class Apple3Sound : public IDriveAudioSource, public IMachineState, public IDiagnosticsProvider
 {
 public:
     static constexpr uint32_t  kBeepHz        = 1000;
@@ -75,6 +76,11 @@ public:
 
     HRESULT         SaveState       (StateWriter & writer) const override;
     HRESULT         LoadState       (StateReader & reader) override;
+
+    // IDiagnosticsProvider
+    std::string  GetDiagnosticsId    () const override { return "apple3.sound"; }
+    std::string  GetDiagnosticsTitle () const override { return "Sound"; }
+    void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
 
 private:
     struct DacChange

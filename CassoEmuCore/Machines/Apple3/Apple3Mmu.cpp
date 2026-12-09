@@ -6,6 +6,7 @@
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
 #include "Debugger/DebugAddress.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 #include "Prng.h"
 
 
@@ -1084,4 +1085,120 @@ HRESULT Apple3Mmu::LoadState (StateReader & reader)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple3Mmu::GetPageSource
+//
+//  The source of a page of the CPU's address space: the I/O space, the ROM,
+//  the system bank, the selected bank, or nothing for an absent bank. Page 0
+//  and the stack page are the pages the zero page register and the stack
+//  selection move them to. A page under write protection has a suffix.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string Apple3Mmu::GetPageSource (int page) const
+{
+    bool         isPrimaryStack = (m_environment & kEnvPrimaryStack) != 0;
+    bool         isRomSelected  = (m_environment & kEnvRomSelect) != 0;
+    bool         isProtected    = (m_environment & kEnvWriteProtect) != 0;
+    int          systemPage     = page;
+    std::string  source;
+
+
+
+    if (page == 0)
+    {
+        systemPage = m_zeroPage;
+    }
+    else if (page == s_kStackPage)
+    {
+        systemPage = isPrimaryStack ? s_kStackPage : (m_zeroPage ^ s_kStackPageXor);
+    }
+
+    if (IsIoPage (page))
+    {
+        source = "I/O";
+    }
+    else if (page == s_kTopPage && !m_isLockedOut)
+    {
+        source = isRomSelected ? "ROM and VIAs" : "system and VIAs";
+    }
+    else if (isRomSelected && page >= s_kFirstRomPage)
+    {
+        source = "ROM";
+    }
+    else if (systemPage < s_kFirstBankPage || systemPage >= s_kFirstHighSystem)
+    {
+        source = "system";
+    }
+    else
+    {
+        source = IsBankPresent (m_bank) ? std::format ("bank {}", (int) m_bank) : "none";
+    }
+
+    if (isProtected && page >= s_kFirstIoPage)
+    {
+        source += " (write-protected)";
+    }
+
+    return source;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple3Mmu::GetDiagnostics
+//
+//  The environment, bank and zero page registers, the stack page they imply,
+//  the lockout, and one row for each run of pages that read the same source.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3Mmu::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    using P = IDiagnosticsProvider;
+
+    static constexpr std::array<const char *, 8>  kEnvironmentBits = { "1 MHz", "I/O on", "Video on", "Reset key on", "Write protect", "Primary stack", "ROM select 2", "ROM select 1" };
+    bool                                          isPrimaryStack    = (m_environment & kEnvPrimaryStack) != 0;
+    Byte                                          stackPage         = isPrimaryStack ? s_kStackPage : (Byte) (m_zeroPage ^ s_kStackPageXor);
+    DiagnosticsGroup                              registers         { "Registers", {} };
+    DiagnosticsGroup                              mapping           { "Mapping", {} };
+    int                                           runStart          = 0;
+    std::string                                   runSource         = GetPageSource (0);
+    std::string                                   source;
+
+
+
+    registers.rows.push_back (P::MakeByteRow ("Environment", m_environment, kEnvironmentBits));
+    registers.rows.push_back (P::MakeHexRow  ("Bank",        m_bank,        P::kByteDigits));
+    registers.rows.push_back (P::MakeHexRow  ("Zero page",   m_zeroPage,    P::kByteDigits));
+    registers.rows.push_back (P::MakeHexRow  ("Stack page",  stackPage,     P::kByteDigits));
+    registers.rows.push_back (P::MakeFlagRow ("Apple II lockout", m_isLockedOut));
+
+    for (int page = 1; page <= kPageCount; page++)
+    {
+        source = (page < kPageCount) ? GetPageSource (page) : std::string();
+
+        if (page < kPageCount && source == runSource)
+        {
+            continue;
+        }
+
+        mapping.rows.push_back (P::MakeTextRow (std::format ("${:02X}00-${:02X}FF", runStart, page - 1), runSource));
+
+        runStart  = page;
+        runSource = source;
+    }
+
+    snapshot.groups.push_back (std::move (registers));
+    snapshot.groups.push_back (std::move (mapping));
 }
