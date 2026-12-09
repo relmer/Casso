@@ -6,6 +6,7 @@
 #include "Config/GlobalUserPrefs.h"
 
 #include "Core/JsonValue.h"
+#include "Core/MachineCards.h"
 
 struct MachineConfig;
 
@@ -100,6 +101,24 @@ public:
                                     const JsonValue   & currentJson,
                                     const JsonValue   & defaultJson,
                                     IFileSystem       & fs) const;
+    // The slots and ports the last Load of the machine found changed
+    // differently by an update's stock cards and by the user
+    // (MachineCards::Merge). Until ResolveCards runs, Load returns the user's
+    // card for each, and the settings stay as they were.
+    std::vector<MachineCardConflict>  GetCardConflicts (const std::string & machineName) const;
+    // Load, with each conflict taking the new stock card where takeStock has
+    // true, and the merged cards saved.
+    HRESULT      ResolveCards      (const std::string       & machineName,
+                                    const JsonValue         & defaultJson,
+                                    const std::vector<bool> & takeStock,
+                                    IFileSystem             & fs,
+                                    JsonValue               & outMerged) const;
+    // ResolveCards without saving.
+    HRESULT      PreviewCards      (const std::string       & machineName,
+                                    const JsonValue         & defaultJson,
+                                    const std::vector<bool> & takeStock,
+                                    IFileSystem             & fs,
+                                    JsonValue               & outMerged) const;
     // Removes the machine's saved overrides from the written file, not only
     // from this store's cache. Callers holding a merged config for it must
     // re-Load before their next SaveDelta.
@@ -157,6 +176,30 @@ private:
     static constexpr const char *  kpszUiPrefsKey       = "$cassoUiPrefs";
     static constexpr const char *  kpszGlobalKey        = "global";
     static constexpr const char *  kpszMachinesKey      = "machines";
+
+    // The stock cards a machine's saved changes were made from, beside any
+    // change to its cards. An update's stock cards are merged with the
+    // user's against them.
+    static constexpr const char *  kpszStockCardsKey    = "$cassoStockCards";
+
+    static JsonValue    GetCards       (const JsonValue & root);
+    static JsonValue    AddStockCards  (const JsonValue & delta, const JsonValue & defaultJson);
+    static JsonValue    RemoveKey      (const JsonValue & root, const std::string & key);
+
+    HRESULT  LoadMerged      (const std::string       & machineName,
+                              const JsonValue         & defaultJson,
+                              IFileSystem             & fs,
+                              const std::vector<bool> * takeStock,
+                              bool                      isSaving,
+                              JsonValue               & outMerged) const;
+    HRESULT  MergeStockCards (const std::string       & machineName,
+                              const JsonValue         & defaultJson,
+                              const JsonValue         & userJson,
+                              const JsonValue         & baseCards,
+                              IFileSystem             & fs,
+                              const std::vector<bool> * takeStock,
+                              bool                      isSaving,
+                              JsonValue               & ioMerged) const;
 
     static std::wstring  Widen  (const std::string & narrow);
     static std::string   Narrow (const std::wstring & wide);
@@ -292,6 +335,7 @@ private:
 
     std::wstring                                m_userDir;
     mutable std::map<std::string, JsonValue>    m_machinePrefs;
+    mutable std::map<std::string, std::vector<MachineCardConflict>>  m_cardConflicts;
 
     // Whether this store has established what the document on disk holds,
     // either through LoadAll or through Load's first-touch read. The cache

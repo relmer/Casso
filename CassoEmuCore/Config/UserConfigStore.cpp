@@ -1703,10 +1703,94 @@ HRESULT UserConfigStore::Load (
     IFileSystem        & fs,
     JsonValue          & outMerged) const
 {
+    return LoadMerged (machineName, defaultJson, fs, nullptr, false, outMerged);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::ResolveCards
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT UserConfigStore::ResolveCards (
+    const std::string        & machineName,
+    const JsonValue          & defaultJson,
+    const std::vector<bool>  & takeStock,
+    IFileSystem              & fs,
+    JsonValue                & outMerged) const
+{
+    return LoadMerged (machineName, defaultJson, fs, &takeStock, true, outMerged);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::PreviewCards
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT UserConfigStore::PreviewCards (
+    const std::string        & machineName,
+    const JsonValue          & defaultJson,
+    const std::vector<bool>  & takeStock,
+    IFileSystem              & fs,
+    JsonValue                & outMerged) const
+{
+    return LoadMerged (machineName, defaultJson, fs, &takeStock, false, outMerged);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::GetCardConflicts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<MachineCardConflict> UserConfigStore::GetCardConflicts (const std::string & machineName) const
+{
+    auto  found = m_cardConflicts.find (machineName);
+
+
+
+    return found != m_cardConflicts.end() ? found->second : std::vector<MachineCardConflict>();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::LoadMerged
+//
+//  Load, and ResolveCards or PreviewCards when takeStock isn't null.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT UserConfigStore::LoadMerged (
+    const std::string        & machineName,
+    const JsonValue          & defaultJson,
+    IFileSystem              & fs,
+    const std::vector<bool>  * takeStock,
+    bool                       isSaving,
+    JsonValue                & outMerged) const
+{
     HRESULT              hr            = S_OK;
     std::string          userContent;
     std::string          migrated;
     JsonValue            userJson;
+    JsonValue            baseCards;
+    const JsonValue    * savedBase     = nullptr;
     JsonValue            canonicalJson;
     JsonParseError       parseErr;
     JsonWriter::Options  opts;
@@ -1719,6 +1803,8 @@ HRESULT UserConfigStore::Load (
     auto                 found         = m_machinePrefs.find (machineName);
 
 
+
+    m_cardConflicts.erase (machineName);
 
     if (found == m_machinePrefs.end() && !m_hasReadFile && fs.Exists (GetUserPrefsFilePath()))
     {
@@ -1818,7 +1904,21 @@ HRESULT UserConfigStore::Load (
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
+    savedBase = FindObjectValue (userJson, kpszStockCardsKey);
+
+    if (savedBase != nullptr)
+    {
+        baseCards = *savedBase;
+        userJson  = RemoveKey (userJson, kpszStockCardsKey);
+    }
+
     outMerged = MergeJson (defaultJson, userJson);
+
+    if (baseCards.GetType() == JsonType::Object)
+    {
+        hr = MergeStockCards (machineName, defaultJson, userJson, baseCards, fs, takeStock, isSaving, outMerged);
+        CHR (hr);
+    }
 
 Error:
     return hr;
@@ -1855,7 +1955,7 @@ HRESULT UserConfigStore::SaveDelta (
         saved = found->second;
     }
 
-    delta = DiffJson (currentJson, defaultJson);
+    delta = AddStockCards (DiffJson (currentJson, defaultJson), defaultJson);
     m_machinePrefs[machineName] = delta;
 
     hr = SaveCombinedJson (m_prefs, fs, nullptr);
@@ -1879,6 +1979,178 @@ Error:
     }
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::MergeStockCards
+//
+//  When the stock cards differ from the ones the user's changes were made
+//  from, ioMerged gets the cards MachineCards::Merge returns. Without
+//  takeStock they are saved when there are no conflicts; otherwise
+//  GetCardConflicts returns the conflicts and the settings stay as they were.
+//  With takeStock, which has the user's picks, they are saved when isSaving
+//  is true.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT UserConfigStore::MergeStockCards (
+    const std::string        & machineName,
+    const JsonValue          & defaultJson,
+    const JsonValue          & userJson,
+    const JsonValue          & baseCards,
+    IFileSystem              & fs,
+    const std::vector<bool>  * takeStock,
+    bool                       isSaving,
+    JsonValue                & ioMerged) const
+{
+    HRESULT                           hr         = S_OK;
+    HRESULT                           hrSave     = S_OK;
+    std::string                       baseText   = JsonWriter::Write (baseCards);
+    std::string                       stockText  = JsonWriter::Write (GetCards (defaultJson));
+    JsonValue                         baseRoot   = defaultJson;
+    std::string                       merged;
+    std::vector<MachineCardConflict>  conflicts;
+    bool                              hasPicks   = takeStock != nullptr;
+
+
+
+    BAIL_OUT_IF (baseText == stockText, S_OK);
+
+    hr = MachineCards::Splice (baseText, baseRoot);
+    CHR (hr);
+
+    hr = MachineCards::Merge (baseText,
+                              stockText,
+                              JsonWriter::Write (GetCards (MergeJson (baseRoot, userJson))),
+                              takeStock != nullptr ? *takeStock : std::vector<bool>(),
+                              merged,
+                              conflicts);
+    CHR (hr);
+
+    hr = MachineCards::Splice (merged, ioMerged);
+    CHR (hr);
+
+    if (!hasPicks)
+    {
+        isSaving = conflicts.empty();
+    }
+
+    if (!hasPicks && !isSaving)
+    {
+        m_cardConflicts[machineName] = conflicts;
+    }
+
+    BAIL_OUT_IF (!isSaving, S_OK);
+
+    m_machinePrefs[machineName] = AddStockCards (DiffJson (ioMerged, defaultJson), defaultJson);
+
+    // As with a migration, a write that didn't land is made again by the next
+    // load.
+    hrSave = SaveCombinedJson (m_prefs, fs, nullptr);
+    IGNORE_RETURN_VALUE (hrSave, S_OK);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::GetCards
+//
+//  The languageCard, slots and ports keys of a machine config, those it has.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue UserConfigStore::GetCards (const JsonValue & root)
+{
+    std::vector<std::pair<std::string, JsonValue>>  cards;
+
+
+
+    if (root.GetType() == JsonType::Object)
+    {
+        for (const auto & [key, value] : root.GetObjectEntries())
+        {
+            if (key == kpszLanguageCardKey || key == MachineCards::kpszSlotsKey || key == MachineCards::kpszPortsKey)
+            {
+                cards.emplace_back (key, value);
+            }
+        }
+    }
+
+    return JsonValue (std::move (cards));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::AddStockCards
+//
+//  A delta that changes the machine's cards gets the stock cards it was made
+//  from; any other delta is returned as it is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue UserConfigStore::AddStockCards (const JsonValue & delta, const JsonValue & defaultJson)
+{
+    std::vector<std::pair<std::string, JsonValue>>  entries;
+    bool                                            isCardDelta = false;
+
+
+
+    if (delta.GetType() == JsonType::Object)
+    {
+        isCardDelta = !GetCards (delta).GetObjectEntries().empty();
+    }
+
+    if (!isCardDelta)
+    {
+        return delta;
+    }
+
+    entries = delta.GetObjectEntries();
+    entries.emplace_back (kpszStockCardsKey, GetCards (defaultJson));
+
+    return JsonValue (std::move (entries));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::RemoveKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue UserConfigStore::RemoveKey (const JsonValue & root, const std::string & key)
+{
+    std::vector<std::pair<std::string, JsonValue>>  entries;
+
+
+
+    for (const auto & [entryKey, value] : root.GetObjectEntries())
+    {
+        if (entryKey != key)
+        {
+            entries.emplace_back (entryKey, value);
+        }
+    }
+
+    return JsonValue (std::move (entries));
 }
 
 

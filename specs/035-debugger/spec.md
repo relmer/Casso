@@ -383,6 +383,14 @@ Settled from the request sent by the disk inspector work (spec 040) on the owner
 - Q: Should the disassembly start a row at a branch or jump target inside a decoded instruction before the PC gets there? -> A: Yes, for the targets of branches, jumps and calls the machine has executed, so data that decodes as a branch doesn't add a row. Neither does an indirect jump or a target in the I/O page. FR-418.
 - Q: Should the "Showing the copy in ..." infobar have Browse? -> A: Yes, unless the copy's hash is the one in the debug file; then the infobar has that its contents are the ones the program was built from, without Browse. FR-419.
 
+### Session 2026-12-06 (owner decisions: the cards in a machine state)
+
+- Q: A state saved before 15bc0bbc7 changed the stock cards doesn't load, because the file has only a hash of the cards it was saved with. What should a state file have? -> A: The cards themselves: each slot's card and its settings, and the machine's ports. A state without them is deleted rather than loaded ("delete any existing state that doesn't have that info. It's an unreleased feature so no big deal"). FR-420, FR-226 amended.
+- Q: Why not load the parts that match and start the rest as if just powered on? -> A: The owner asked whether that was safe: "It's essentially dropping a card into a powered-on, running machine." It isn't, for a card removed or changed: code in memory accesses its slot. Probing the saved $Cn00 pages can't help either, since they are card ROM and registers, not RAM.
+- Q: When a state file saved with different cards is opened, do the saved cards replace the machine's cards in settings? -> A: Yes. The machine is rebuilt with the saved cards before the state loads, as opening a state from another machine kind already switches machines, and the cards are saved to that machine's settings. FR-421.
+- Q: After an update changes a stock machine's cards, the automatic state has the old ones. Which is used at launch? -> A: The user chooses, from the differences between the two: "We need to show the user the difference between their current cards and the new default cards. Relying on reset isn't ok." The same goes for a machine whose cards in settings differ from new stock cards. FR-422.
+- Q: What happens to a user's cards when an update changes the stock cards? -> A: They are merged: "we should probably try to merge the new config's cards with the user's config. If there are no conflicts, no problem. Otherwise they need to choose." A slot or port changed only on one side takes that change; one changed differently on both sides is the user's choice. FR-423.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Break into a running program from a script (Priority: P1, delivered)
@@ -3312,8 +3320,11 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   automatic state MUST be replaced only by a complete new file, so after a
   save that fails partway the previous one is intact, and a failed save MUST
   NOT stop Casso from closing.
-- **FR-226**: A machine state file saved by any released version of Casso MUST
-  load in every later version, for the same machine kind and ROM images. A
+- **FR-226** (amended 2026-12-06): A machine state file saved by any released
+  version of Casso MUST load in every later version, for the same machine kind
+  and ROM images. A state file without the cards of FR-420, which no release
+  wrote, MUST fail as a format no longer read, and an automatic state without
+  them MUST be deleted at the next launch rather than left in place as FR-222 requires. A
   part of the machine whose saved state changes MUST load each earlier
   released form of it, with what the earlier form lacked set to its cold-boot
   value. A state from a newer version of Casso, or saved
@@ -4132,6 +4143,36 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   hash is the one in the debug file; then it MUST have, in place of
   Browse..., that the copy's contents are the ones the program was built from.
 
+**The cards in a machine state (owner decisions 2026-12-06)**
+
+- **FR-420**: Every machine state file MUST record the machine's cards: each
+  slot's card, whether it is turned on, its switches and the drives and
+  devices on its ports, and the machine's ports. Loading MUST compare them
+  with the running machine's cards before any part of the machine changes.
+- **FR-421**: Opening a state file whose cards differ from the machine's MUST
+  rebuild the machine with the saved cards, save them as that machine's cards
+  in settings, and then load the state. A notice MUST list each slot or port
+  that changed. A state whose cards can't be built (a card or ROM this Casso
+  doesn't have) MUST fail with a message that includes the card's name, and the machine
+  MUST NOT change.
+- **FR-422**: When the automatic state's cards differ from the machine's cards
+  in settings, after any merge of FR-423, a dialog MUST appear before the
+  launch or switch that resumes it, listing the differences slot by slot and
+  port by port, saved cards beside current ones, with two choices: resume with
+  the saved cards, which is then the same as FR-421, or start with the current
+  cards, which starts the machine cold and deletes the automatic state.
+  Closing the dialog MUST start with the current cards. When FR-423 also has
+  conflicts to resolve, its choices and these MUST be in one dialog.
+- **FR-423**: When an update changes a stock machine's cards, the new stock
+  cards MUST be merged with the user's cards for that machine, slot by slot
+  and port by port, against the stock cards the user's changes were made
+  from. A slot or port that only one side changed takes that change. A slot
+  or port that both changed differently is a conflict: a dialog MUST appear at
+  the first launch after the update, listing each conflict with the user's
+  card beside the new stock card, and the user picks one for each. Closing the
+  dialog MUST be the same as picking the user's card for each. The merged cards MUST be saved to settings,
+  and a merge with no conflicts MUST NOT show a dialog.
+
 ### Key Entities
 
 - **Debug session**: The debugger's attachment to one running machine; holds
@@ -4221,7 +4262,7 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   on.
 - **Machine state file** (amended 2026-10-12): in addition to the machine and
   its disks, the date and time it was saved and a thumbnail of the emulated
-  screen at that moment.
+  screen at that moment. Amended 2026-12-06: and the machine's cards (FR-420).
 
 ## Success Criteria *(mandatory)*
 

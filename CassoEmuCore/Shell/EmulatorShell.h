@@ -412,8 +412,10 @@ private:
 public:
 
     // A state file's bytes loaded into the machine, the error when they are
-    // not. LoadMachineState reads the file and reports the outcome.
-    HRESULT  LoadMachineStateBytes (const std::vector<Byte> & bytes, struct MachineStateError & outError);
+    // not, and each slot or port whose card the load changed to the one the
+    // state was saved with. LoadMachineState reads the file and reports the
+    // outcome.
+    HRESULT  LoadMachineStateBytes (const std::vector<Byte> & bytes, struct MachineStateError & outError, std::vector<struct MachineCardChange> & outChanges);
 
     // Automatic machine states: the machine's own state file in the state
     // folder, written at exit and on a switch away from the machine, and
@@ -421,10 +423,13 @@ public:
     // ResumeAutoState run on the thread that owns the machine;
     // PromptToReplaceAutoState runs on the UI thread before an exit or a
     // switch away from a machine a command-line launch started.
+    // ReconcileCards runs on the UI thread before a switch to another
+    // machine (MachineManager::ReconcileCards).
     std::filesystem::path  GetAutoStatePath         () const;
     void                   SaveAutoState            (bool isExiting = false);
     void                   ResumeAutoState          (bool isStartup);
     void                   PromptToReplaceAutoState ();
+    void                   ReconcileCards           (const std::wstring & machineName);
 
     // The folder of the automatic states, the user's state folder when
     // empty, and what reports a save that failed at exit, a system box when

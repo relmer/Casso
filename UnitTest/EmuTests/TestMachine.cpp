@@ -325,6 +325,26 @@ void TestMachine::Construct (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TestMachine::EnsureVideoTiming
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TestMachine::EnsureVideoTiming()
+{
+    if (GetVideoTiming() == nullptr)
+    {
+        SetVideoTiming (std::make_unique<VideoTiming>());
+    }
+
+    GetCpu()->SetVideoTiming (GetVideoTiming());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TestMachine::BuildFrom
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -372,13 +392,23 @@ void TestMachine::BuildFrom (const std::string & machineId, const MachineConfig 
 
 void TestMachine::LoadConfig (const std::string & machineId, MachineConfig & outConfig)
 {
-    FixtureProvider  fixtures;
-    fs::path         root       = fs::path (fixtures.GetRoot());
-    std::string      shippedId  = GetShippedId (machineId);
-    int              resourceId = 0;
-    std::string      jsonText;
-    std::string      error;
-    HRESULT          hr         = S_OK;
+    LoadConfigJson (machineId, GetShippedJson (machineId), outConfig);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TestMachine::GetShippedJson
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string TestMachine::GetShippedJson (const std::string & machineId)
+{
+    std::string  shippedId  = GetShippedId (machineId);
+    int          resourceId = 0;
 
 
 
@@ -395,14 +425,40 @@ void TestMachine::LoadConfig (const std::string & machineId, MachineConfig & out
         std::format (L"'{}' is not a machine Casso ships",
                      TextEncoding::NarrowToWide (machineId)).c_str());
 
-    jsonText = EmbeddedMachineJson::Load (resourceId);
+    return EmbeddedMachineJson::Load (resourceId);
+}
 
-    auto  resolveFlat = MakeFixtureResolver();
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TestMachine::LoadConfigJson
+//
+//  A config's JSON through the shipped loader, with the ROMs resolved as
+//  LoadConfig resolves them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TestMachine::LoadConfigJson (
+    const std::string  & machineId,
+    const std::string  & jsonText,
+    MachineConfig      & outConfig)
+{
+    FixtureProvider  fixtures;
+    fs::path         root       = fs::path (fixtures.GetRoot());
+    std::string      shippedId  = GetShippedId (machineId);
+    std::string      error;
+    HRESULT          hr         = S_OK;
+    auto             resolver   = MakeFixtureResolver();
+
+
 
     hr = MachineConfigLoader::Load (jsonText,
                                     shippedId,
                                     { root },
-                                    resolveFlat,
+                                    resolver,
                                     outConfig,
                                     error);
 

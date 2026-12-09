@@ -17,6 +17,11 @@ std::string DeviceDisplayNames::Get (const std::string & type)
     static const struct { const char * id; const char * display; }  s_kNames[] =
     {
         { "disk-ii",                        "Disk ][" },
+        { "disk-ii-drive",                  "Disk ][ drive" },
+        { "imagewriter",                    "ImageWriter II" },
+        { "serial-loopback",                "Loopback plug" },
+        { "serial-file-out",                "Output file" },
+        { "serial-file-in",                 "Input file" },
         { "smartport",                      "SmartPort" },
         { "mockingboard",                   "Mockingboard A (sound)" },
         { "mockingboard-c",                 "Mockingboard C (sound + speech)" },

@@ -52,6 +52,25 @@ bool AutoStatePolicy::ShouldResumeOnSwitch (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  AutoStatePolicy::ShouldDeleteUnresumed
+//
+//  An automatic state saved before states stored the machine's cards is
+//  deleted, and the machine starts cold. Any other failure leaves the file in
+//  place.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AutoStatePolicy::ShouldDeleteUnresumed (HRESULT resumeResult)
+{
+    return resumeResult == MachineStateFile::kOldFormat;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  AutoStatePolicy::IsRebuild
 //
 //  A switch to the machine already running, in any case, rebuilds it, as a

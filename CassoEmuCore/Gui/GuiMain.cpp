@@ -21,7 +21,9 @@
 #include "Core/PathResolver.h"
 #include "Config/DiskSettings.h"
 #include "Shell/AutoStatePolicy.h"
+#include "Shell/CardReconciler.h"
 #include "Shell/EmulatorShell.h"
+#include "Shell/MachineStateFile.h"
 #include "Ui/DriveWidgetState.h"
 #include "Shell/Components/ShellUpdater.h"
 #include "Core/MachineConfigSource.h"
@@ -267,23 +269,98 @@ static int GetFloppyDriveCount (const MachineConfig & config)
 //
 //  Whether the shell resumes the machine's automatic state at startup, by the
 //  rule EmulatorShell::ResumeAutoState applies. That machine starts with the
-//  disks in its state, so it skips the boot-disk picker.
+//  disks in its state, so it skips the boot-disk picker. A state saved
+//  before states stored the machine's cards is deleted here, so the machine
+//  starts cold and the picker appears.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 static bool IsResumingAutoState (const wstring & machineName, bool hasCommandLineMedia)
 {
-    GlobalUserPrefs  prefs;
-    Win32FileSystem  fsIo;
-    std::error_code  ec;
-    HRESULT          hr       = prefs.Load (AssetBootstrap::GetAssetBaseDirectory().wstring(), fsIo);
-    bool             hasState = fs::exists (AutoStatePolicy::GetAutoStatePath (AssetBootstrap::GetStateDirectory(), machineName), ec);
+    GlobalUserPrefs       prefs;
+    Win32FileSystem       fsIo;
+    std::error_code       ec;
+    HRESULT               hr       = prefs.Load (AssetBootstrap::GetAssetBaseDirectory().wstring(), fsIo);
+    fs::path              path     = AutoStatePolicy::GetAutoStatePath (AssetBootstrap::GetStateDirectory(), machineName);
+    bool                  hasState = fs::exists (path, ec);
+    std::string           text;
+    MachineStateContents  contents;
+    MachineStateError     error;
 
 
 
     IGNORE_RETURN_VALUE (hr, S_OK);
 
+    hr = hasState ? fsIo.ReadAllText (path.wstring(), text) : E_FAIL;
+
+    if (SUCCEEDED (hr))
+    {
+        hr = MachineStateFile::Parse (std::vector<Byte> (text.begin(), text.end()), contents, error);
+
+        if (AutoStatePolicy::ShouldDeleteUnresumed (hr))
+        {
+            hasState = !fs::remove (path, ec);
+        }
+    }
+
     return AutoStatePolicy::ShouldResumeAtStartup (prefs.autoSaveMachineState, hasCommandLineMedia, hasState);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReconcileCards
+//
+//  CardReconciler::RunForMachine for the machine starting up, before its
+//  config loads. Its dialog has no owner yet.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static HRESULT ReconcileCards (
+    HINSTANCE                 hInstance,
+    const wstring           & machineName,
+    const fs::path          & configPath,
+    const vector<fs::path>  & romSearchPaths,
+    bool                      isResumingAutoState)
+{
+    HRESULT          hr        = S_OK;
+    GlobalUserPrefs  prefs;
+    Win32FileSystem  fsIo;
+    wstring          assetBase = AssetBootstrap::GetAssetBaseDirectory().wstring();
+    UserConfigStore  store (assetBase);
+    CassoTheme       theme;
+    string           text;
+    JsonValue        defaultJson;
+    JsonParseError   parseErr;
+    fs::path         autoStatePath;
+    HRESULT          hrPrefs   = prefs.Load (assetBase, fsIo);
+
+
+
+    IGNORE_RETURN_VALUE (hrPrefs, S_OK);
+
+    theme = CassoTheme::MakeByName (prefs.activeTheme);
+
+    if (isResumingAutoState)
+    {
+        autoStatePath = AutoStatePolicy::GetAutoStatePath (AssetBootstrap::GetStateDirectory(), machineName);
+    }
+
+    hr = MachineConfigSource::ReadConfigText (hInstance, machineName, configPath, text);
+    CHR (hr);
+
+    hr = JsonParser::Parse (text, defaultJson, parseErr);
+    CHR (hr);
+
+    hr = CardReconciler::RunForMachine (nullptr, &theme, TextEncoding::WideToNarrow (machineName), defaultJson,
+                                        romSearchPaths, store, fsIo, autoStatePath);
+    CHR (hr);
+
+Error:
+    return hr;
 }
 
 
@@ -504,6 +581,7 @@ static HRESULT LoadMachineConfig (
     fs::path            diskDir;
     JsonValue           defaultJson;
     string              error;
+    std::error_code     ec;
 
 
 
@@ -553,6 +631,15 @@ static HRESULT LoadMachineConfig (
         // config; wCassoMain shuts down quietly.
         BAIL_OUT_IF (outUserExited, S_OK);
     }
+
+    // An update's new stock cards are merged with the user's, and a dialog
+    // appears for any conflict and for an automatic state saved with other
+    // cards (FR-422, FR-423).
+    hr = ReconcileCards (hInstance, machineName, configPath, romSearchPaths, isResumingAutoState);
+    CHR (hr);
+
+    // Starting with the cards in settings deletes the automatic state.
+    isResumingAutoState = isResumingAutoState && fs::exists (AutoStatePolicy::GetAutoStatePath (AssetBootstrap::GetStateDirectory(), machineName), ec);
 
     // The user's changes to the machine are applied, so machine-level edits
     // persist across launches, matching MachineManager::SwitchMachine for an

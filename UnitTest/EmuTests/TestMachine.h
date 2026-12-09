@@ -128,9 +128,20 @@ public:
 
         MachineBuilder  &  GetBuilder() noexcept { return m_builder; }
 
+    //  A video timing for a machine built without one, with the CPU pointed
+    //  at the machine's timing. A timing set before the build isn't
+    //  replaced: the keyboard, soft switches and mouse point at it, so a
+    //  replacement would free what they read.
+    void  EnsureVideoTiming ();
+
     //  The shipped config with the fixture ROMs, for a test that builds
     //  another host, such as a shell's machine, from it.
     static void  LoadConfig (const std::string & machineId, MachineConfig & outConfig);
+
+    //  The shipped config's JSON, and a config's JSON loaded with the fixture
+    //  ROMs, for a test that edits the JSON before loading it.
+    static std::string  GetShippedJson (const std::string & machineId);
+    static void         LoadConfigJson (const std::string & machineId, const std::string & jsonText, MachineConfig & outConfig);
 
 private:
 

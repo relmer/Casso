@@ -3,7 +3,12 @@
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "TestMachine.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Core/JsonParser.h"
+#include "Core/JsonWriter.h"
+#include "Core/MachineCards.h"
+#include "Core/TextEncoding.h"
 #include "Shell/MachineStateFile.h"
+#include "Shell/MachineStateStream.h"
 #include "HResultAssert.h"
 #include "Devices/Disk/Store/DiskFileCommit.h"
 
@@ -19,7 +24,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  A machine state saved by a release of Casso loads in every later build:
 //  each state under UnitTest/Fixtures/States/ is loaded into a machine of
-//  its kind and run for a second. A change to a part's saved state that
+//  its kind, built with the cards the state was saved with, and run for a
+//  second. A change to a part's saved state that
 //  stops an older form from loading fails here rather than for the users
 //  whose automatic states were saved by that release.
 //
@@ -41,6 +47,7 @@ public:
     static constexpr uint64_t         kBootCycles       = 3000000;
     static constexpr int              kDiskSlot         = 6;
     static constexpr int              kDiskDrive        = 0;
+    static constexpr int              kMockingboardSlot = 4;
 
     TEST_METHOD (EveryReleasedStateLoadsAndRuns)
     {
@@ -68,8 +75,9 @@ public:
 
     //  The release step's tool: with CASSO_WRITE_STATE_FIXTURES set to a
     //  folder, saves one state per machine kind there, each machine booted
-    //  from a synthetic disk where it has a disk drive. Without the
-    //  variable it writes nothing.
+    //  from a synthetic disk where it has a disk drive, and one of a //e
+    //  without its stock Mockingboard. Without the variable it writes
+    //  nothing.
     TEST_METHOD (WriteStateFixturesForARelease)
     {
         constexpr DWORD   kPathChars         = 1024;
@@ -88,8 +96,13 @@ public:
 
         for (const char * machineId : { "Apple2", "Apple2Plus", "Apple2e", "Apple2eEnhanced", "Apple2c" })
         {
-            WriteFixture (machineId, std::filesystem::path (folder));
+            WriteFixture (machineId, machineId, std::filesystem::path (folder), [] (MachineConfig &) {});
         }
+
+        WriteFixture ("Apple2e", "Apple2eWithoutMockingboard", std::filesystem::path (folder), [] (MachineConfig & config)
+        {
+            std::erase_if (config.slots, [] (const SlotConfig & slot) { return slot.slot == kMockingboardSlot; });
+        });
     }
 
 
@@ -101,6 +114,7 @@ private:
         MachineStateContents          contents;
         MachineStateError             error;
         std::string                   machineId;
+        std::string                   cards;
         std::unique_ptr<TestMachine>  machine;
         uint64_t                      before    = 0;
         HRESULT                       hr        = S_OK;
@@ -117,10 +131,21 @@ private:
             machineId.push_back (static_cast<char> (ch));
         }
 
-        machine = std::make_unique<TestMachine> (machineId);
+        hr = MachineStateStream::ReadSavedCards (contents.machineState, cards);
+        AssertSucceeded (hr, std::format (L"{} has its cards", path.filename().wstring()).c_str());
+
+        machine = std::make_unique<TestMachine> (machineId, [&] (MachineConfig & config)
+        {
+            config = MachineConfig();
+            TestMachine::LoadConfigJson (machineId, Splice (TestMachine::GetShippedJson (machineId), cards), config);
+        });
+
+        Assert::AreEqual (cards, MachineCards::Write (machine->GetConfig()),
+                          std::format (L"{} builds the cards it was saved with", path.filename().wstring()).c_str());
 
         hr = MachineStateFile::Apply (*machine, contents, error);
-        AssertSucceeded (hr, std::format (L"{} loads into a {}", path.filename().wstring(), contents.machineName).c_str());
+        AssertSucceeded (hr, std::format (L"{} loads into a {}: {} {}", path.filename().wstring(), contents.machineName,
+                                          TextEncoding::NarrowToWide (error.label), TextEncoding::NarrowToWide (error.detail)).c_str());
 
         before = machine->GetCpu()->GetTotalCycles();
         machine->GetRunner().RunCycles (kOneSecondCycles);
@@ -130,13 +155,18 @@ private:
     }
 
 
-    static void WriteFixture (const char * machineId, const std::filesystem::path & folder)
+    //  configure changes the stock machine's cards before the machine is built.
+    static void WriteFixture (
+        const char                                  * machineId,
+        const char                                  * fileName,
+        const std::filesystem::path                 & folder,
+        const std::function<void (MachineConfig &)> & configure)
     {
-        TestMachine            machine (machineId);
+        TestMachine            machine (machineId, configure);
         std::vector<Byte>      disk;
         std::vector<Byte>      bytes;
         MachineStateError      error;
-        std::filesystem::path  path    = folder / (std::string (machineId) + ".cassostate");
+        std::filesystem::path  path    = folder / (std::string (fileName) + ".cassostate");
         HRESULT                hr      = S_OK;
 
 
@@ -191,6 +221,24 @@ private:
         disk[3] = static_cast<Byte> (kBootEntry >> CHAR_BIT);
 
         return disk;
+    }
+
+
+    static std::string Splice (const std::string & json, const std::string & cards)
+    {
+        JsonValue       root;
+        JsonParseError  error;
+        HRESULT         hr   = S_OK;
+
+
+
+        hr = JsonParser::Parse (json, root, error);
+        AssertSucceeded (hr, L"Parse");
+
+        hr = MachineCards::Splice (cards, root);
+        AssertSucceeded (hr, L"Splice");
+
+        return JsonWriter::Write (root);
     }
 
 
