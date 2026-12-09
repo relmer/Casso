@@ -220,7 +220,6 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     bool                   foundConfig       = false;
     HRESULT                hrParse           = S_OK;
     HRESULT                hrMerge           = S_OK;
-    HRESULT                hrSave            = S_OK;
     std::string            carryDisk1;
     std::string            carryDisk2;
     const JsonValue *      inputUiPrefs      = nullptr;
@@ -430,14 +429,6 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     // sees the restored mapping rather than being overwritten by it.
     m_shell.m_input->AdoptInputModeForMachine (inputUiPrefs, newConfig.machineId);
     m_shell.m_input->ApplyDefaultPointerForMachine();
-
-    // The machine runs with the saved cards even when the settings can't be
-    // written; they are then as they were.
-    if (!cards.empty() && m_shell.m_settings->GetConfigStore() != nullptr)
-    {
-        hrSave = m_shell.m_settings->GetConfigStore()->SaveDelta (machineNameNarrow, splicedJson, defaultJson, m_shell.m_settings->GetFileSystem());
-        IGNORE_RETURN_VALUE (hrSave, S_OK);
-    }
 
     // The machine being left saves its automatic state here, where the
     // switch can no longer fail and the machine is intact, unless the switch
@@ -733,8 +724,7 @@ Error:
 //
 //  ReconcileCards
 //
-//  The automatic state is the one ResumeAutoState resumes on a switch. A
-//  switch to load a state file isn't made through here.
+//  A switch to load a state file isn't made through here.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -744,14 +734,11 @@ HRESULT MachineManager::ReconcileCards (const std::wstring & machineName)
     std::vector<fs::path>  searchPaths       = PathResolver::BuildSearchPaths (PathResolver::GetExecutableDirectory(), PathResolver::GetWorkingDirectory());
     std::string            machineNameNarrow = fs::path (machineName).string();
     fs::path               configPath;
-    fs::path               autoStatePath;
     std::string            jsonText;
     JsonValue              defaultJson;
     JsonParseError         parseErr;
-    std::error_code        ec;
     UserConfigStore      * store             = m_shell.m_settings->GetConfigStore();
     bool                   foundConfig       = false;
-    bool                   isResuming        = false;
 
 
 
@@ -767,17 +754,54 @@ HRESULT MachineManager::ReconcileCards (const std::wstring & machineName)
     hr = JsonParser::Parse (jsonText, defaultJson, parseErr);
     CHR (hr);
 
-    autoStatePath = AutoStatePolicy::GetAutoStatePath (m_shell.m_stateFolder.empty() ? AssetBootstrap::GetStateDirectory() : m_shell.m_stateFolder, machineName);
-    isResuming    = AutoStatePolicy::ShouldResumeOnSwitch (m_shell.m_settings->GetPrefs().autoSaveMachineState, false, fs::exists (autoStatePath, ec));
-
     hr = CardReconciler::RunForMachine (m_shell.m_hwnd,
                                         &m_shell.m_chrome->GetTheme(),
                                         machineNameNarrow,
                                         defaultJson,
-                                        GetRomSearchPaths (configPath, searchPaths),
                                         *store,
-                                        m_shell.m_settings->GetFileSystem(),
-                                        isResuming ? autoStatePath : fs::path());
+                                        m_shell.m_settings->GetFileSystem());
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetRunningCardChanges
+//
+//  UI thread. The running cards are read under the machine's lifetime lock,
+//  since a rebuild on the CPU thread replaces them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineManager::GetRunningCardChanges (std::vector<MachineCardChange> & outChanges)
+{
+    HRESULT       hr       = S_OK;
+    std::wstring  machineName;
+    std::string   running;
+    std::string   settings;
+    std::string   error;
+
+
+
+    outChanges.clear();
+
+    {
+        std::shared_lock<std::shared_mutex>  lifetime (m_shell.m_machine.GetLifetimeLock());
+
+        machineName = m_shell.m_machine.GetCurrentMachineName();
+        running     = MachineCards::Write (m_shell.m_machine.GetConfig());
+    }
+
+    hr = CheckCards (machineName, running, settings, error);
+    CHR (hr);
+
+    hr = MachineCards::Compare (running, settings, outChanges);
     CHR (hr);
 
 Error:

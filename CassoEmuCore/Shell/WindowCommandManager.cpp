@@ -579,9 +579,9 @@ bool WindowCommandManager::OnMachineCommand (int id)
             {
                 m_shell.RequestReset();
             }
-            else
+            else if (!m_shell.TryTurnOff())
             {
-                m_shell.PostCommand (static_cast<WORD> (id));
+                break;
             }
 
             //  A restart runs the machine: a paused CPU thread drains its

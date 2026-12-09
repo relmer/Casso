@@ -280,11 +280,9 @@ static bool IsResumingAutoState (const wstring & machineName, bool hasCommandLin
 ////////////////////////////////////////////////////////////////////////////////
 
 static HRESULT ReconcileCards (
-    HINSTANCE                 hInstance,
-    const wstring           & machineName,
-    const fs::path          & configPath,
-    const vector<fs::path>  & romSearchPaths,
-    bool                      isResumingAutoState)
+    HINSTANCE          hInstance,
+    const wstring    & machineName,
+    const fs::path   & configPath)
 {
     HRESULT          hr        = S_OK;
     GlobalUserPrefs  prefs;
@@ -295,7 +293,6 @@ static HRESULT ReconcileCards (
     string           text;
     JsonValue        defaultJson;
     JsonParseError   parseErr;
-    fs::path         autoStatePath;
     HRESULT          hrPrefs   = prefs.Load (assetBase, fsIo);
 
 
@@ -304,19 +301,13 @@ static HRESULT ReconcileCards (
 
     theme = CassoTheme::MakeByName (prefs.activeTheme);
 
-    if (isResumingAutoState)
-    {
-        autoStatePath = AutoStatePolicy::GetAutoStatePath (AssetBootstrap::GetStateDirectory(), machineName);
-    }
-
     hr = MachineConfigSource::ReadConfigText (hInstance, machineName, configPath, text);
     CHR (hr);
 
     hr = JsonParser::Parse (text, defaultJson, parseErr);
     CHR (hr);
 
-    hr = CardReconciler::RunForMachine (nullptr, &theme, TextEncoding::WideToNarrow (machineName), defaultJson,
-                                        romSearchPaths, store, fsIo, autoStatePath);
+    hr = CardReconciler::RunForMachine (nullptr, &theme, TextEncoding::WideToNarrow (machineName), defaultJson, store, fsIo);
     CHR (hr);
 
 Error:
@@ -541,7 +532,6 @@ static HRESULT LoadMachineConfig (
     fs::path            diskDir;
     JsonValue           defaultJson;
     string              error;
-    std::error_code     ec;
 
 
 
@@ -593,13 +583,9 @@ static HRESULT LoadMachineConfig (
     }
 
     // An update's new stock cards are merged with the user's, and a dialog
-    // appears for any conflict and for an automatic state saved with other
-    // cards (FR-422, FR-423).
-    hr = ReconcileCards (hInstance, machineName, configPath, romSearchPaths, isResumingAutoState);
+    // appears for any conflict (FR-423).
+    hr = ReconcileCards (hInstance, machineName, configPath);
     CHR (hr);
-
-    // Starting with the cards in settings deletes the automatic state.
-    isResumingAutoState = isResumingAutoState && fs::exists (AutoStatePolicy::GetAutoStatePath (AssetBootstrap::GetStateDirectory(), machineName), ec);
 
     // The user's changes to the machine are applied, so machine-level edits
     // persist across launches, matching MachineManager::SwitchMachine for an

@@ -121,6 +121,34 @@ public:
         Assert::AreEqual (std::wstring (L"Could not resume the Apple //c because its saved state is unreadable."),
                           AutoStatePolicy::FormatResumeFailure (L"Apple //c", "file not read"));
     }
+
+
+    TEST_METHOD (AStateWithOtherCardsResumesWithTheCardsItWasSavedWith)
+    {
+        Assert::IsTrue (AutoStatePolicy::ChooseResumeCards ("saved", "settings", true) == ResumeCards::Saved, L"the saved cards");
+    }
+
+
+    TEST_METHOD (AStateWithTheCardsInSettingsResumesWithThem)
+    {
+        Assert::IsTrue (AutoStatePolicy::ChooseResumeCards ("same", "same", true)  == ResumeCards::Settings, L"the same cards");
+        Assert::IsTrue (AutoStatePolicy::ChooseResumeCards ("same", "same", false) == ResumeCards::Settings, L"without building them");
+        Assert::IsTrue (AutoStatePolicy::ChooseResumeCards ("",     "settings", true) == ResumeCards::Settings, L"a state whose cards weren't read");
+    }
+
+
+    TEST_METHOD (SavedCardsThatCantBeBuiltStartTheMachineFresh)
+    {
+        Assert::IsTrue (AutoStatePolicy::ChooseResumeCards ("saved", "settings", false) == ResumeCards::Fresh);
+    }
+
+
+    TEST_METHOD (AFreshStartGivesTheReason)
+    {
+        Assert::AreEqual (std::wstring (L"The Apple //e started fresh with the cards in settings, because the cards it was saved with can't be built. "
+                                        L"ROM file not found: Mockingboard.rom"),
+                          AutoStatePolicy::FormatFreshStart (L"Apple //e", "ROM file not found: Mockingboard.rom"));
+    }
 };
 
 

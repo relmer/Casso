@@ -211,8 +211,8 @@ Error:
 //  CPU thread. Parses the state and checks its disk images and cards before
 //  anything changes; a state another machine kind saved opens that machine
 //  first, as opening a machine does, and the rest is checked on it. A state
-//  saved with other cards rebuilds the machine with them first, and they
-//  are saved as the machine's cards in settings. History is dropped
+//  saved with other cards rebuilds the machine with them first, and
+//  settings don't change. History is dropped
 //  and starts again at the loaded point, and the debugger is notified of a
 //  state loaded: its breakpoints and watchpoints stay, since the machine is
 //  the kind that saved the state.
@@ -477,20 +477,29 @@ Error:
 //  modified, and a notice with the reason appears. A state saved before
 //  states stored the machine's cards is deleted instead, with no notice.
 //
+//  A state saved with other cards rebuilds the machine with them first, and
+//  settings don't change. When they can't be built, the machine runs on
+//  with the cards in settings, and a notice with the reason appears.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void EmulatorShell::ResumeAutoState (bool isStartup)
 {
-    HRESULT                hr          = S_OK;
-    std::filesystem::path  path        = GetAutoStatePath();
+    HRESULT                hr            = S_OK;
+    HRESULT                hrCheck       = S_OK;
+    std::filesystem::path  path          = GetAutoStatePath();
     std::error_code        ec;
-    bool                   hasState    = std::filesystem::exists (path, ec);
-    bool                   isEnabled   = m_settings->GetPrefs().autoSaveMachineState;
-    bool                   shouldLoad  = false;
+    bool                   hasState      = std::filesystem::exists (path, ec);
+    bool                   isEnabled     = m_settings->GetPrefs().autoSaveMachineState;
+    bool                   shouldLoad    = false;
     std::vector<Byte>      bytes;
     MachineStateContents   contents;
     MachineStateError      error;
-    AppleSpeaker         * speaker     = nullptr;
+    AppleSpeaker         * speaker       = nullptr;
+    std::string            savedCards;
+    std::string            settingsCards;
+    std::string            problem;
+    ResumeCards            cards         = ResumeCards::Settings;
 
 
 
@@ -505,6 +514,23 @@ void EmulatorShell::ResumeAutoState (bool isStartup)
 
     hr = MachineStateFile::Parse (bytes, contents, error);
     CHR (hr);
+
+    hr = MachineStateStream::ReadSavedCards (contents.machineState, savedCards);
+    CHRF (hr, error = MachineStateFile::MakeError ("damaged state file", "The file is not a complete Casso machine state."));
+
+    hrCheck = m_machineManager->CheckCards (m_machine.GetCurrentMachineName(), savedCards, settingsCards, problem);
+    cards   = AutoStatePolicy::ChooseResumeCards (savedCards, settingsCards, SUCCEEDED (hrCheck));
+    BAIL_OUT_IF (cards == ResumeCards::Fresh, S_OK);
+
+    // A switch to the running machine is a rebuild, which doesn't resume
+    // this state again. Its history starts again once the state is in.
+    if (cards == ResumeCards::Saved)
+    {
+        hr = m_machineManager->SwitchMachine (m_machine.GetCurrentMachineName(), savedCards);
+        CHRF (hr, error = MachineStateFile::MakeError ("machine not opened", "The machine could not be built with the cards it was saved with."));
+
+        m_debugger->GetHistory().StopRecording();
+    }
 
     hr = MachineStateFile::Apply (m_machine, contents, error);
     CHR (hr);
@@ -526,6 +552,10 @@ Error:
     {
         m_chrome->PostNotice (AutoStatePolicy::FormatResumeFailure (std::wstring (m_machine.GetConfig().name.begin(), m_machine.GetConfig().name.end()),
                                                                     error.label));
+    }
+    else if (cards == ResumeCards::Fresh)
+    {
+        m_chrome->PostNotice (AutoStatePolicy::FormatFreshStart (TextEncoding::NarrowToWide (m_machine.GetConfig().name), problem));
     }
 
     return;
@@ -550,6 +580,121 @@ void EmulatorShell::ReconcileCards (const std::wstring & machineName)
 
 
     IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetRunningCardChanges
+//
+//  Empty when the cards in settings can't be read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<MachineCardChange> EmulatorShell::GetRunningCardChanges()
+{
+    std::vector<MachineCardChange>  changes;
+    HRESULT                         hr      = m_machineManager->GetRunningCardChanges (changes);
+
+
+
+    if (FAILED (hr))
+    {
+        changes.clear();
+    }
+
+    return changes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MakeTurnOffDialog
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DialogDefinition EmulatorShell::MakeTurnOffDialog (const std::wstring & machineDisplayName)
+{
+    DialogDefinition  def;
+
+
+
+    def.title = std::format (L"Turn off the {}?", machineDisplayName);
+    def.icon  = DialogIcon::Warning;
+    def.body.push_back (DialogTextRun { std::format (L"Anything in the {}'s memory will be lost.", machineDisplayName), false, std::wstring() });
+    def.body.push_back (DialogTextRun { L"It starts fresh with the cards in settings.", false, std::wstring() });
+    def.buttons.push_back (DialogButton { L"Turn off", kTurnOff, true,  false, false });
+    def.buttons.push_back (DialogButton { L"Cancel",   0,        false, true,  false });
+
+    return def;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConfirmTurnOff
+//
+//  The automatic state is deleted here, so the next power-on and the next
+//  launch start fresh. Quitting Casso doesn't come through here and saves
+//  the state.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::ConfirmTurnOff()
+{
+    std::error_code  ec;
+    int              choice    = ShowModalDialog (MakeTurnOffDialog (TextEncoding::NarrowToWide (m_machine.GetConfig().name)));
+    bool             isTurnOff = choice == kTurnOff;
+
+
+
+    if (isTurnOff)
+    {
+        std::filesystem::remove (GetAutoStatePath(), ec);
+    }
+
+    return isTurnOff;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TurnOff
+//
+//  A machine running on saved cards that differ from settings is rebuilt
+//  with the cards in settings, which power-cycles it; any other is
+//  power-cycled.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::TryTurnOff()
+{
+    bool  isTurnOff = ConfirmTurnOff();
+
+
+
+    if (isTurnOff && GetRunningCardChanges().empty())
+    {
+        PostCommand (IDM_MACHINE_POWERCYCLE);
+    }
+    else if (isTurnOff)
+    {
+        PostCommand (IDM_FILE_OPEN, TextEncoding::WideToNarrow (m_machine.GetCurrentMachineName()));
+    }
+
+    return isTurnOff;
 }
 
 

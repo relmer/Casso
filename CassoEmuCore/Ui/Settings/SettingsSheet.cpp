@@ -316,6 +316,11 @@ HRESULT SettingsSheet::OpenModeless (
     m_hardwarePage->SetState (&m_state);
     m_diskPage->SetState     (&m_state);
     m_displayPage->SetState  (&m_state);
+
+    m_hardwarePage->SetRunningCardChanges (TextEncoding::WideToNarrow (emuShell.GetCurrentMachineName()),
+                                           TextEncoding::NarrowToWide (emuShell.GetMachine().GetConfig().name),
+                                           emuShell.GetRunningCardChanges());
+
     m_networkPage->SetFirewall (&emuShell.GetFirewall(), [&emuShell] () { return emuShell.GetGuestInboundPorts(); });
     m_networkPage->SetListenProblem ([&emuShell] () { return emuShell.GetNetworkCard().GetListenProblem(); });
     m_networkPage->SetOnFocusRequest ([this] (IDxuiControl * control) { FocusControl (control); });
@@ -997,8 +1002,20 @@ void SettingsSheet::ActivateControllersPage()
 
 HRESULT SettingsSheet::OnOk()
 {
+    HRESULT  hr        = S_OK;
+    bool     isWarning = m_apply.ShouldWarnBeforeOk() && m_emuShell != nullptr;
+    bool     isTurnOff = !isWarning || m_emuShell->ConfirmTurnOff();
+
+
+
+    // After Cancel in the warning, the sheet stays open and the edit isn't
+    // applied.
+    BAIL_OUT_IF (!isTurnOff, HRESULT_FROM_WIN32 (ERROR_CANCELLED));
+
     m_apply.CommitApply();
-    return S_OK;
+
+Error:
+    return hr;
 }
 
 

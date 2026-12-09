@@ -139,6 +139,13 @@ HardwarePage::HardwarePage(std::wstring title)
         Adopt (m_serialLabels[i]);
         Adopt (m_serialDropdowns[i]);
     }
+
+    Adopt (m_runningNotice);
+
+    for (DxuiLabel & row : m_runningRows)
+    {
+        Adopt (row);
+    }
 }
 
 
@@ -320,6 +327,8 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
         y += (int) m_memoryRowsInUse * rowHeight;
     }
 
+    y = LayoutRunningCards (x, y, rect.right - pad);
+
     treeRect.left = x;
     treeRect.top  = y + sectionGap;
     m_tree.SetRect (treeRect);
@@ -428,6 +437,7 @@ void HardwarePage::Rebuild()
         entries = state->GetHardware();
 
         RebuildSerialPorts (*state);
+        RebuildRunningCards();
 
         // Comma-grouped clock speed (e.g. "1,020,484 Hz"). std::format with
         // the "L" locale-aware flag requires a locale; build the grouped
@@ -946,4 +956,142 @@ std::wstring HardwarePage::DescribeSerialDevice (const std::string & device)
     }
 
     return label;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::SetRunningCardChanges
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::SetRunningCardChanges (
+    const std::string                     & machineId,
+    const std::wstring                    & machineDisplayName,
+    const std::vector<MachineCardChange>  & changes)
+{
+    m_runningMachineId  = machineId;
+    m_runningNoticeText = MakeRunningCardsNotice (machineDisplayName);
+    m_runningChanges    = changes;
+
+    Rebuild();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::RebuildRunningCards
+//
+//  The notice and rows are visible only while the page has the running
+//  machine.
+//  Past the last row, the rest of the changes aren't listed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::RebuildRunningCards()
+{
+    bool    isRunningMachine = m_state != nullptr && m_state->GetMachineName() == m_runningMachineId;
+    size_t  rowsInUse        = isRunningMachine ? std::min (m_runningChanges.size(), kMaxRunningCardRows) : 0;
+    size_t  i                = 0;
+
+
+
+    m_runningNotice.SetText    (m_runningNoticeText);
+    m_runningNotice.SetVisible (rowsInUse > 0);
+
+    for (i = 0; i < kMaxRunningCardRows; ++i)
+    {
+        m_runningRows[i].SetText    ((i < rowsInUse) ? MakeRunningCardLabel (m_runningChanges[i]) : std::wstring());
+        m_runningRows[i].SetVisible (i < rowsInUse);
+    }
+
+    if (rowsInUse != m_runningRowsInUse)
+    {
+        m_runningRowsInUse = rowsInUse;
+        SetRect (m_baseRect, m_scaler);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::LayoutRunningCards
+//
+//  The notice wraps onto two rows, with a row below it for each change.
+//  Returns the y below them, or y when they are hidden.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int HardwarePage::LayoutRunningCards (int x, int y, int right)
+{
+    constexpr int  kNoticeRows = 2;
+    size_t         i           = 0;
+
+
+
+    if (m_runningRowsInUse > 0)
+    {
+        y += m_sectionGap;
+
+        m_runningNotice.SetRect (MakeRect (x, y, right - x, kNoticeRows * m_rowHeight));
+        y += kNoticeRows * m_rowHeight;
+    }
+
+    for (i = 0; i < m_runningRowsInUse; ++i)
+    {
+        m_runningRows[i].SetRect (MakeRect (x, y, right - x, m_rowHeight));
+        y += m_rowHeight;
+    }
+
+    m_runningNotice.Layout (m_runningNotice.GetBounds(), m_scaler);
+
+    for (DxuiLabel & row : m_runningRows)
+    {
+        row.Layout (row.GetBounds(), m_scaler);
+    }
+
+    return y;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::MakeRunningCardsNotice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring HardwarePage::MakeRunningCardsNotice (const std::wstring & machineDisplayName)
+{
+    return std::format (L"The {} is running with the cards it was saved with. Changes take effect the next time it starts fresh.",
+                        machineDisplayName);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::MakeRunningCardLabel
+//
+//  The card in settings, then the running card: a change lists the running
+//  card as saved and the one in settings as current.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring HardwarePage::MakeRunningCardLabel (const MachineCardChange & change)
+{
+    return std::format (L"{}: {} (running: {})", Widen (change.place), Widen (change.current), Widen (change.saved));
 }

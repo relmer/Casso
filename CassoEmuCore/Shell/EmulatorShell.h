@@ -277,6 +277,19 @@ public:
     static DialogDefinition  MakeHardDiskChangeDialog (const std::wstring & driveTitle, const std::wstring & fileName);
     static DialogDefinition  MakePortDriveDialog      (PortDriveChange change, const std::string & device);
     static const wchar_t   * GetPortDriveText         (const std::string & device);
+
+    // The warning before the machine is turned off: Turn off returns
+    // kTurnOff and Cancel 0.
+    static constexpr int  kTurnOff = 1;
+
+    static DialogDefinition  MakeTurnOffDialog (const std::wstring & machineDisplayName);
+
+    // UI thread. ConfirmTurnOff opens the turn-off warning, and on Turn off
+    // the automatic state is deleted. TryTurnOff then starts the machine
+    // fresh with the cards in settings. Both return whether the user turned
+    // the machine off.
+    bool  ConfirmTurnOff ();
+    bool  TryTurnOff     ();
 private:
 
     //  The shell the EHM notification sink forwards to. One per process; set
@@ -428,6 +441,11 @@ public:
     void                   ResumeAutoState          (bool isStartup);
     void                   PromptToReplaceAutoState ();
     void                   ReconcileCards           (const std::wstring & machineName);
+
+    // UI thread. Each slot or port whose running card differs from the one
+    // in settings, the running card as saved and the one in settings as
+    // current. Empty when the machine runs on the cards in settings.
+    std::vector<struct MachineCardChange>  GetRunningCardChanges();
 
     // The folder of the automatic states, the user's state folder when
     // empty, and what reports a save that failed at exit, a system box when
