@@ -93,6 +93,7 @@ void CardChoicesPanel::Layout (const RECT & boundsPx, const DxuiDpiScaler & scal
 //  CardChoicesDialog::Run
 //
 //  The height fits the rows, with up to eight in the list before it scrolls.
+//  The width fits the longest text in each column.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -131,7 +132,7 @@ CardDecision CardChoicesDialog::Run (
     params.title                    = L"Cards changed";
     params.hInstance                = GetModuleHandleW (nullptr);
     params.ownerHwnd                = owner;
-    params.initialSizeDip           = { 640, height };
+    params.initialSizeDip           = { GetWidthDip (machineName, choices), height };
     params.minSizeDip               = { 480, height };
     params.resizable                = true;
     params.insetContentBelowCaption = true;
@@ -165,6 +166,64 @@ std::vector<std::wstring> CardChoicesDialog::GetPickItems (const MachineCardConf
 {
     return { L"Yours: "        + TextEncoding::Utf8ToWide (conflict.user),
              L"This version: " + TextEncoding::Utf8ToWide (conflict.stock) };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CardChoicesDialog::GetWidthDip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int CardChoicesDialog::GetWidthDip (const std::wstring & machineName, const CardChoices & choices)
+{
+    constexpr int  kCharDip     = 7;
+    constexpr int  kCellPadDip  = 24;
+    constexpr int  kComboPadDip = 48;
+    constexpr int  kEdgeDip     = 64;
+    constexpr int  kMinDip      = 640;
+    constexpr int  kMaxDip      = 1200;
+    size_t         place        = std::wcslen (L"Slot or port");
+    size_t         saved        = std::wcslen (L"Saved with");
+    size_t         current      = std::wcslen (L"In settings");
+    size_t         pick         = 0;
+    int            width        = 0;
+
+
+
+    if (!choices.conflicts.empty())
+    {
+        width = (int) std::wcslen (L"This version of Casso changed cards you changed too. Choose the card for each:") * kCharDip;
+    }
+
+    for (const MachineCardConflict & conflict : choices.conflicts)
+    {
+        for (const std::wstring & item : GetPickItems (conflict))
+        {
+            pick = std::max (pick, item.size());
+        }
+    }
+
+    width = std::max (width, CardChoicesPanel::kPlaceDip + CardChoicesPanel::kGapDip + (int) pick * kCharDip + kComboPadDip);
+
+    if (!choices.differences.empty())
+    {
+        width = std::max (width, (int) (std::wcslen (L"The  was saved with other cards. Resume it with them?") + machineName.size()) * kCharDip);
+
+        for (const MachineCardChange & change : choices.differences)
+        {
+            place   = std::max (place,   TextEncoding::Utf8ToWide (change.place).size());
+            saved   = std::max (saved,   TextEncoding::Utf8ToWide (change.saved).size());
+            current = std::max (current, TextEncoding::Utf8ToWide (change.current).size());
+        }
+
+        width = std::max (width, (int) (place + saved + current) * kCharDip + 3 * kCellPadDip);
+    }
+
+    return std::clamp (width + kEdgeDip, kMinDip, kMaxDip);
 }
 
 

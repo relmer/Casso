@@ -72,6 +72,10 @@ public:
     //  update's.
     static std::vector<std::wstring>  GetPickItems (const MachineCardConflict & conflict);
 
+    //  The dialog's width in DIPs: the prompts, the dropdowns and each list
+    //  column at their longest text, estimated from the character counts.
+    static int                        GetWidthDip  (const std::wstring & machineName, const CardChoices & choices);
+
 protected:
     void  OnCreate() override;
 
