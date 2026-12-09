@@ -151,6 +151,7 @@ private:
     std::array<Byte *, kPageCount>  m_writeMap = {};
 
     int                m_extendedPage  = -1;
+    Byte               m_extension     = 0;
     Byte             * m_extendedCells = nullptr;
 
     //  The pages an absent bank reads and writes.
