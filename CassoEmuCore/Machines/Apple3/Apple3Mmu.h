@@ -102,6 +102,9 @@ public:
     bool     TryBeginExtendedAccess (Byte pointerHigh, Word effectiveAddress, DebugAddress & resolved) override;
     void     EndExtendedAccess      () override;
 
+    //  Where an extended access would go, with no change to the map.
+    bool     TryResolveExtendedAccess (Byte pointerHigh, Word effectiveAddress, DebugAddress & resolved) const;
+
     // IMachineState: the RAM and the register values the map was built from.
     HRESULT  SaveState  (StateWriter & writer) const override;
     HRESULT  LoadState  (StateReader & reader) override;
@@ -123,6 +126,7 @@ private:
     Byte   * GetExtendedPage     (Byte extension, Word address);
     bool     IsBankPresent       (Byte bank) const;
     bool     IsIoPage            (int page) const;
+    bool     TryGetExtension     (Byte pointerHigh, Word effectiveAddress, Byte & extension) const;
     bool     IsViaAddress        (Word address) const;
     Byte     ReadFloatingBus     () const;
 

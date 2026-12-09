@@ -760,7 +760,10 @@ void CallRecordCopies::WriteFrame (
     out.push_back ((Byte) frame.kind);
     out.push_back ((Byte) frame.provenance);
     out.push_back (frame.stackLevel);
+    out.push_back ((Byte) frame.stack.GetSpace());
+    out.push_back (frame.stack.GetBank());
 
+    WriteWord   (out, frame.stack.GetAddress());
     WriteNumber (out, frame.cycle);
 
     out.push_back (flags);
@@ -977,6 +980,9 @@ HRESULT CallRecordCopies::ReadFrame (
     hr = ReadByte (reader, outFrame.stackLevel);
     CHR (hr);
 
+    hr = ReadStack (reader, outFrame.stack);
+    CHR (hr);
+
     hr = ReadNumber (reader, outFrame.cycle);
     CHR (hr);
 
@@ -992,6 +998,64 @@ HRESULT CallRecordCopies::ReadFrame (
 
     hr = ReadText (reader, outFrame.note);
     CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallRecordCopies::ReadStack
+//
+//  A frame's stack page: its space, its bank and its address.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CallRecordCopies::ReadStack (
+    Reader        & reader,
+    DebugAddress  & outStack)
+{
+    HRESULT  hr      = S_OK;
+    Byte     space   = 0;
+    Byte     bank    = 0;
+    Word     address = 0;
+
+
+
+    hr = ReadByte (reader, space);
+    CHR (hr);
+
+    hr = ReadByte (reader, bank);
+    CHR (hr);
+
+    hr = ReadWord (reader, address);
+    CHR (hr);
+
+    switch ((DebugAddressSpace) space)
+    {
+    case DebugAddressSpace::CurrentView:
+        outStack = DebugAddress (address);
+        break;
+
+    case DebugAddressSpace::System:
+        outStack = DebugAddress::MakeSystem (address);
+        break;
+
+    case DebugAddressSpace::Bank:
+        outStack = DebugAddress::MakeBank (bank, address);
+        break;
+
+    case DebugAddressSpace::Rom:
+        outStack = DebugAddress::MakeRom (address);
+        break;
+
+    default:
+        CBREx (false, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    }
 
 Error:
     return hr;

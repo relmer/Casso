@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Debugger/DebugAddress.h"
 #include "Debugger/Reply.h"
 #include "Debugger/Reverse/CallerLink.h"
 
@@ -65,6 +66,12 @@ struct CallRecord;
 //  A FRAME ENDS BY THE STACK-POINTER RULE OF R-033: once the stack pointer is
 //  back at its level before the call and a return or a jump has just run.
 //
+//  Each frame has the stack page it was pushed on. The Apple ///
+//  can move the stack, so the rule compares a frame's level only with the
+//  stack pointer on that page. An instruction that moves the stack page
+//  doesn't change any frame, and a frame that ends on one page ends the frames
+//  pushed on other pages after it.
+//
 //  Each way the record can be defeated is kept as a break (FR-069), placed
 //  above the frames it leaves unverified: TXS, a pull into a frame's return
 //  address, a frame ended by a jump, a return to an address other than the
@@ -107,6 +114,10 @@ public:
     //  The machine's cycle count, which dates the start of the record and
     //  each call in it.
     void    SetClock      (std::function<uint64_t ()> clock) { m_clock = std::move (clock); }
+
+    //  The memory mapped at the stack page now, which the Apple /// can move.
+    //  Without one the stack is page $01.
+    void    SetStackLocator (std::function<DebugAddress ()> locate) { m_locateStack = std::move (locate); }
 
     //  Recording starts at the instruction at pc, with nothing known about
     //  the calls already on the stack -- unless the machine has not run an
@@ -180,10 +191,11 @@ private:
 
     struct Pending
     {
-        Word      pc     = 0;
-        Byte      sp     = 0;
-        Byte      opcode = 0;
-        uint64_t  cycle  = 0;    // the cycle count the instruction began at
+        Word          pc     = 0;
+        Byte          sp     = 0;
+        Byte          opcode = 0;
+        uint64_t      cycle  = 0;    // the cycle count the instruction began at
+        DebugAddress  stack;         // the stack page's memory as the instruction began
     };
 
     void  Apply             (const Pending & held, Word pc, Byte sp);
@@ -194,9 +206,13 @@ private:
     void  Pull              (const Pending & held, Byte sp);
     void  ReloadStack       (const Pending & held, Byte sp);
     void  PopFrame          ();
-    void  MarkRisenFrames   (Byte sp);
+    void  PopFrames         (size_t index);
+    void  MarkRisenFrames   (Byte sp, const DebugAddress & stack);
     void  AddBreak          (CallBreakKind kind, const Pending & held);
     Word  PeekWord          (Word address) const;
+
+    DebugAddress  GetStack       () const;
+    size_t        FindInnermost  (const DebugAddress & stack) const;
 
     static int   GetStackDelta     (Byte opcode);
     static Word  GetExpectedReturn (const CallStackFrame & frame);
@@ -206,6 +222,7 @@ private:
     std::function<Word ()>         m_locateWriter;
     std::function<uint16_t (Word)> m_locateSource;
     std::function<uint64_t ()>     m_clock;
+    std::function<DebugAddress ()> m_locateStack;
     bool                           m_active     = false;
     uint64_t                       m_startCycle = 0;
     std::optional<Pending>         m_pending;

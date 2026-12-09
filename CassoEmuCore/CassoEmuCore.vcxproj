@@ -1960,6 +1960,7 @@
     <ClCompile Include="Machines\Apple3\Apple3Color140Mode.cpp" />
     <ClCompile Include="Machines\Apple3\Apple3Sound.cpp" />
     <ClCompile Include="Machines\Apple3\Apple3Symbols.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3DisassemblyMachine.cpp" />
     <ClCompile Include="Machines\Apple3\SosCallNames.cpp" />
     <ClCompile Include="Ui\Settings\NetworkPage.cpp" />
     <ClCompile Include="External\StbVorbisWrapper.cpp">
@@ -3721,6 +3722,7 @@
     <ClInclude Include="Machines\Apple3\Apple3Color140Mode.h" />
     <ClInclude Include="Machines\Apple3\Apple3Sound.h" />
     <ClInclude Include="Machines\Apple3\Apple3Symbols.h" />
+    <ClInclude Include="Machines\Apple3\Apple3DisassemblyMachine.h" />
     <ClInclude Include="Machines\Apple3\SosCallNames.h" />
     <ClInclude Include="Ui\Settings\NetworkPage.h" />
     <ClInclude Include="Devices\BlockDevice\BlockDeviceCatalog.h" />

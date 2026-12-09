@@ -901,20 +901,12 @@ bool Apple3Mmu::TryPeekIo (Word address, Byte & value)
 
 bool Apple3Mmu::TryBeginExtendedAccess (Byte pointerHigh, Word effectiveAddress, DebugAddress & resolved)
 {
-    Word    extensionAddress = (Word) (((m_zeroPage ^ s_kExtensionPageXor) << s_kPageShift) | pointerHigh);
-    Byte    extension        = 0;
-    int     page             = effectiveAddress >> s_kPageShift;
+    Byte    extension = 0;
+    int     page      = effectiveAddress >> s_kPageShift;
 
 
 
-    if (m_zeroPage < s_kFirstExtendedZp || m_zeroPage > s_kLastExtendedZp)
-    {
-        return false;
-    }
-
-    extension = (Byte) (*GetSystemBankCell (extensionAddress) & s_kExtensionBits);
-
-    if ((extension & s_kExtensionEnable) == 0 || effectiveAddress < s_kFirstExtendedAddress)
+    if (!TryGetExtension (pointerHigh, effectiveAddress, extension))
     {
         return false;
     }
@@ -930,6 +922,63 @@ bool Apple3Mmu::TryBeginExtendedAccess (Byte pointerHigh, Word effectiveAddress,
     m_extendedCells = (m_extendedCells != nullptr) ? m_extendedCells : m_absentWrite.data();
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryResolveExtendedAccess
+//
+//  The address an extended access would go to, with no change to the map:
+//  for the debugger, before the instruction runs.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Apple3Mmu::TryResolveExtendedAccess (Byte pointerHigh, Word effectiveAddress, DebugAddress & resolved) const
+{
+    Byte  extension = 0;
+
+
+
+    if (!TryGetExtension (pointerHigh, effectiveAddress, extension))
+    {
+        return false;
+    }
+
+    resolved = GetExtendedAddress (extension, effectiveAddress);
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryGetExtension
+//
+//  The extension byte for an indirect access through the pointer whose high
+//  byte is at pointerHigh, when it extends the access.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Apple3Mmu::TryGetExtension (Byte pointerHigh, Word effectiveAddress, Byte & extension) const
+{
+    Word  extensionAddress = (Word) (((m_zeroPage ^ s_kExtensionPageXor) << s_kPageShift) | pointerHigh);
+
+
+
+    if (m_zeroPage < s_kFirstExtendedZp || m_zeroPage > s_kLastExtendedZp)
+    {
+        return false;
+    }
+
+    extension = (Byte) (PeekSystem (extensionAddress) & s_kExtensionBits);
+
+    return (extension & s_kExtensionEnable) != 0 && effectiveAddress >= s_kFirstExtendedAddress;
 }
 
 

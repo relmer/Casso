@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Disassembler.h"
+#include "IDisassemblyMachine.h"
 #include "Microcode.h"
 #include "OpcodeTable.h"
 
@@ -499,8 +500,68 @@ HRESULT Disassembler::DisassembleOne (
 
     Decode (address, bytes.first (length), instruction);
 
+    if (m_machine != nullptr)
+    {
+        ApplyMachine (address, bytes, instruction);
+    }
+
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disassembler::ApplyMachine
+//
+//  An inline call becomes one line over its opcode, call number and parameter
+//  list address, `SOS OPEN, $3140`, so the next line starts after them. A
+//  call number with no name is written as a number. Any other instruction
+//  gets the address its access resolved to, where the machine reports it, as a
+//  comment: `-> BANK3:4A10`.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disassembler::ApplyMachine (
+    Word                      address,
+    std::span<const Byte>     bytes,
+    DisassembledInstruction & instruction) const
+{
+    std::string  mnemonic;
+    std::string  name;
+    std::string  access;
+    Word         parameters = 0;
+    bool         isCall     = bytes.size() >= kInlineCallBytes && m_machine->TryGetInlineCall (bytes[0], bytes[1], mnemonic, name);
+
+
+
+    if (isCall)
+    {
+        parameters = (Word) (bytes[2] | (bytes[3] << 8));
+
+        instruction.bytes.assign (bytes.begin(), bytes.begin() + kInlineCallBytes);
+        instruction.mnemonic          = mnemonic;
+        instruction.operand           = (name.empty() ? "$" + FormatHexByte (bytes[1]) : name) + ", $" + FormatHexWord (parameters);
+        instruction.hasOperandAddress = true;
+        instruction.operandAddress    = parameters;
+        instruction.isDefined         = true;
+        return;
+    }
+
+    if (!m_machine->TryGetResolvedAccess (address, access))
+    {
+        return;
+    }
+
+    if (!instruction.comment.empty())
+    {
+        instruction.comment += "  ";
+    }
+
+    instruction.comment += "-> " + access;
 }
 
 
