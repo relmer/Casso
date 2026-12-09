@@ -656,20 +656,20 @@ public:
             "60 FOR I=1 TO 3", "70 GOSUB 40", "80 NEXT I", "90 PRINT \"DONE\"", "100 END",
         };
 
-        TestMachine                 machine ("Apple3");
-        Apple3BasicContext          context (machine);
-        int                         nextId  = 0;
-        BreakpointTable             table (nextId);
-        BasicStopMonitor            monitor (table);
-        std::string                 reason;
+        TestMachine                     machine ("Apple3");
+        Apple3BasicContext              context (machine);
+        int                             nextId  = 0;
+        BreakpointTable                 table (nextId);
+        BasicStopMonitor                monitor (table);
+        std::string                     reason;
         std::unique_ptr<IBasicProgram>  program;
-        std::vector<BasicVariable>  variables;
-        std::vector<BasicArray>     arrays;
-        std::vector<BasicFrame>     frames;
-        std::vector<BasicLine>      lines;
-        Word                        text    = 0;
-        BasicReference              element;
-        auto                        find    = [&variables] (const char * name)
+        std::vector<BasicVariable>      variables;
+        std::vector<BasicArray>         arrays;
+        std::vector<BasicFrame>         frames;
+        std::vector<BasicLine>          lines;
+        Word                            text    = 0;
+        BasicReference                  element;
+        auto                            find    = [&variables] (const char * name)
         {
             auto  found = std::ranges::find_if (variables, [name] (const BasicVariable & variable) { return variable.name == name; });
 

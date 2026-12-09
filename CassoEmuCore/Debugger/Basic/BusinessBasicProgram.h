@@ -136,12 +136,12 @@ private:
 
     std::optional<Linear>  FindValue (const BasicReference & reference) const;
 
-    static int           GetWidth    (BasicType type);
-    static BasicType     GetType     (Byte code);
-    static Byte          GetCode     (BasicType type);
+    static int           GetWidth        (BasicType type);
+    static BasicType     GetType         (Byte code);
+    static Byte          GetCode         (BasicType type);
     static bool          IsNameCharacter (Byte ch);
-    static const char  * GetSuffix   (BasicType type);
-    static double        ToDouble    (Byte exponent, uint32_t mantissa, int bits, bool isNegative);
+    static const char  * GetSuffix       (BasicType type);
+    static double        ToDouble        (Byte exponent, uint32_t mantissa, int bits, bool isNegative);
 
     PeekView  m_view;
     PeekBank  m_bank;

@@ -134,6 +134,7 @@ bool BusinessBasicProgram::IsPresentInBank (const PeekBank & bank)
 
 
 
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  BusinessBasicProgram::GetKeyword
@@ -833,6 +834,7 @@ std::optional<BusinessBasicProgram::Linear> BusinessBasicProgram::FindValue (con
 
 
 
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  BusinessBasicProgram::GetTextPointer
@@ -1185,6 +1187,7 @@ bool BusinessBasicProgram::IsName (Linear at, int length) const
 
 
 
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  BusinessBasicProgram::ReadName
@@ -1282,6 +1285,7 @@ bool BusinessBasicProgram::IsNameCharacter (Byte ch)
 {
     return ch < kSignBit && (std::isalnum (ch) || ch == '.');
 }
+
 
 
 

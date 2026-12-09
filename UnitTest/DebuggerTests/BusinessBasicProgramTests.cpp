@@ -356,8 +356,8 @@ namespace DebuggerTests
 
         struct StopRig
         {
-            int               nextId = 0;
-            BreakpointTable   table { nextId };
+            int               nextId  = 0;
+            BreakpointTable   table   { nextId };
             BasicStopMonitor  monitor { table };
             ImageContext      context;
 

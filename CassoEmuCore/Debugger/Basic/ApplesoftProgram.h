@@ -176,6 +176,7 @@ public:
     Word           GetTextPointer   (bool isAtStatement) const override;
     bool           ParseReference   (const std::string & text, BasicReference & reference) const override { return TryParseReference (text, reference); }
     std::string    FormatValueBytes (BasicType type, const std::vector<Byte> & bytes) const override;
+
     Word           GetStatementAddress  () const override { return kStatement; }
     Word           GetProgramEndAddress () const override { return kProgramEnd; }
     Word           GetErrorAddress      () const override { return kError; }

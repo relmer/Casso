@@ -1017,6 +1017,7 @@ bool DebugSession::TryPeekBank (Byte bank, Word address, Byte & value) const
 
 
 
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  DebugSession::TryPeekIo

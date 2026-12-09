@@ -141,6 +141,7 @@ void BasicStopMonitor::MarkPages (DebugHookFilter::Table & pages) const
 
 
 
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  BasicStopMonitor::TryBeginStep

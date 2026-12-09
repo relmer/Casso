@@ -397,6 +397,7 @@ std::wstring BasicProgramPane::FormatNumber (Word number, int numberColumn)
 
 
 
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  BasicProgramPane::GetRows
