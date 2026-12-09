@@ -476,8 +476,8 @@ void HardwarePage::Rebuild()
         entries = state->GetHardware();
 
         RebuildSerialPorts (*state);
-        RebuildBanked       (*state);
-        RebuildRunningCards ();
+        RebuildBanked (*state);
+        RebuildRunningCards();
 
         // Comma-grouped clock speed (e.g. "1,020,484 Hz"). std::format with
         // the "L" locale-aware flag requires a locale; build the grouped
