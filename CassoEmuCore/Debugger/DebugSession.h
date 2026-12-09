@@ -290,6 +290,11 @@ public:
     StopReason          GetLastStopReason     () const { return m_lastStopReason; }
     std::optional<int>  GetLastStopBreakpoint () const { return m_lastStopBreakpoint; }
 
+    //  The cycle on history's clock the run up to now began at: the stop
+    //  before this one while paused, the last stop while running, and 0
+    //  before any.
+    uint64_t            GetLastRunStart       () const { return (m_state == RunState::Paused) ? m_previousStopCycle : m_lastStopCycle; }
+
     //  A line about how the last run was made, such as a step out with no
     //  call on record to return from, empty when there is nothing to report.
     //  The next run clears it.
@@ -409,6 +414,7 @@ private:
     void     ExecuteStepFilter       (const DebugCommand & command, Reply & reply);
     void     ExecuteBasicStep        (const DebugCommand & command, Reply & reply);
     void     UpdateHookInstalled     ();
+    void     NoteStopCycle           ();
     void     RefreshHookFilter       ();
     bool     IsProfiling             () const;
     void     PauseForNextStep        () override;
@@ -460,8 +466,10 @@ private:
     DebugHookFilter                       m_hookFilter;
 
     //  Why the machine last stopped.
-    StopReason                            m_lastStopReason = StopReason::Pause;
+    StopReason                            m_lastStopReason    = StopReason::Pause;
     std::optional<int>                    m_lastStopBreakpoint;
+    uint64_t                              m_lastStopCycle     = 0;
+    uint64_t                              m_previousStopCycle = 0;
 
     DebugLineInterpreter          m_interpreter        { *this };
     ScriptLineRunner              m_scriptLineRunner;

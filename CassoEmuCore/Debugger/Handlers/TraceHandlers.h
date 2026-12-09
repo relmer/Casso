@@ -14,7 +14,7 @@ class IDebugTarget;
 //  TraceHandlers
 //
 //  HISTORY: ON and OFF switch the target's instruction trace, SAVE writes
-//  every retained entry to a file, and HISTORY [first [count]] reports a
+//  a span of entries, or the window kept in memory, to a file, and HISTORY [first [count]] reports a
 //  window of entries, the newest when no first is given. Each entry is
 //  reported with its instruction disassembled and the symbols for its
 //  address and the address it accessed.
@@ -26,9 +26,9 @@ class TraceHandlers : public IDebugCommandHandler
 public:
     static constexpr uint32_t  kDefaultCount = 20;
 
-    //  HISTORY SAVE writes at most the newest this many: with history the
-    //  trace runs to millions of instructions.
-    static constexpr size_t    kMaxSaved     = 1'000'000;
+    //  The most instructions HISTORY SAVE writes for a span; --trace records
+    //  a longer run.
+    static constexpr size_t    kMaxSpan      = 5'000'000;
 
     bool  TryExecute (DebugSession & session, const DebugCommand & command, Reply & reply) override;
 
@@ -43,8 +43,12 @@ public:
     //  trace's size when every entry is before it.
     static size_t     FindCycle  (IDebugTarget & target, uint64_t cycle);
 
+    //  The trace's first cycle when it is after cycle, none otherwise.
+    static std::optional<uint64_t>  GetStartAfter (IDebugTarget & target, uint64_t cycle);
+
 private:
-    static void  Show   (DebugSession & session, const DebugCommand & command, Reply & reply);
-    static void  Switch (DebugSession & session, const DebugCommand & command, Reply & reply);
-    static void  Save   (DebugSession & session, const DebugCommand & command, Reply & reply);
+    static void  Show        (DebugSession & session, const DebugCommand & command, Reply & reply);
+    static void  Switch      (DebugSession & session, const DebugCommand & command, Reply & reply);
+    static void  Save        (DebugSession & session, const DebugCommand & command, Reply & reply);
+    static void  GetSaveSpan (DebugSession & session, const DebugCommand & command, size_t & outFirst, size_t & outLast);
 };

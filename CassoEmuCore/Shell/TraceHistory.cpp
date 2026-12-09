@@ -2,8 +2,10 @@
 
 #include "Shell/TraceHistory.h"
 
+#include "Debugger/Events/TraceEventProbe.h"
 #include "Debugger/Reverse/ReverseController.h"
 #include "Shell/MachineHost.h"
+#include "Shell/ScratchEventReplayer.h"
 
 
 
@@ -13,7 +15,7 @@
 //
 //  MakeProbe
 //
-//  The runner's probe, and a pointer to it for sizing its ring.
+//  A runner's probe, and a pointer to it for sizing its ring.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -33,14 +35,31 @@ static std::unique_ptr<IDebugEventProbe<CpuTrace::Entry>> MakeProbe (TraceEventP
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TraceHistory::Worker
+//
+//  One scratch machine with its trace probe.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct TraceHistory::Worker
+{
+    TraceEventProbe                        * probe  = nullptr;   // owned by the runner
+    ScratchEventReplayer<CpuTrace::Entry>    runner { MakeProbe (probe) };
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TraceHistory::TraceHistory
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 TraceHistory::TraceHistory (MachineHost & machine, DebugEventHistory & history) :
     m_machine (machine),
-    m_history (history),
-    m_runner  (MakeProbe (m_probe))
+    m_history (history)
 {
 }
 
@@ -73,8 +92,14 @@ void TraceHistory::Start (ReverseController * controller)
 {
     Stop();
 
-    m_controller = controller;
-    m_runner.SetMachine (m_machine.GetConfig(), m_machine.GetCurrentMachineName());
+    m_controller  = controller;
+    m_config      = m_machine.GetConfig();
+    m_machineName = m_machine.GetCurrentMachineName();
+
+    for (std::unique_ptr<Worker> & worker : m_workers)
+    {
+        worker->runner.SetMachine (m_config, m_machineName);
+    }
 }
 
 
@@ -89,9 +114,7 @@ void TraceHistory::Start (ReverseController * controller)
 
 void TraceHistory::Stop()
 {
-    m_runner.Cancel();
-    m_rebuilt.clear();
-    m_pending.clear();
+    OnHistoryChanged();
     m_controller = nullptr;
 }
 
@@ -107,9 +130,9 @@ void TraceHistory::Stop()
 
 void TraceHistory::OnHistoryChanged()
 {
-    m_runner.Cancel();
+    CancelWorkers();
     m_rebuilt.clear();
-    m_pending.clear();
+    m_cachedCount = 0;
 }
 
 
@@ -129,19 +152,23 @@ bool TraceHistory::Pump()
 
 
 
-    while (m_runner.TryTakeResult (result))
+    for (std::unique_ptr<Worker> & worker : m_workers)
     {
-        auto  bounds = std::ranges::find_if (m_pending, [&result] (const DebugEventBounds & each) { return each.startPosition == result.startPosition && each.endPosition == result.endPosition; });
-
-
-
-        if (result.generation != m_generation || bounds == m_pending.end())
+        while (worker->runner.TryTakeResult (result))
         {
-            continue;
-        }
+            auto  bounds    = std::ranges::find_if (m_pending, [&result] (const DebugEventBounds & each) { return each.startPosition == result.startPosition && each.endPosition == result.endPosition; });
+            bool  isCurrent = std::ranges::find (m_generations, result.generation) != m_generations.end();
 
-        Store (*bounds, std::move (result));
-        isAny = true;
+
+
+            if (!isCurrent || bounds == m_pending.end())
+            {
+                continue;
+            }
+
+            Store (*bounds, std::move (result));
+            isAny = true;
+        }
     }
 
     return isAny;
@@ -215,7 +242,7 @@ void TraceHistory::GetSpans (std::vector<TraceSpan> & outSpans)
 //  stopped; while it runs, the ones not rebuilt yet are queued for a
 //  background rebuild and this call returns nothing. No stretch the request
 //  overlaps is evicted from the cache, however many there are, so a request
-//  wider than kRebuiltStretches is met.
+//  wider than the window length is met.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -249,7 +276,12 @@ bool TraceHistory::TryGetEntries (uint64_t from, uint64_t to, std::vector<TraceH
     outEntries.clear();
     GetBounds (from, to, bounds);
 
-    m_wanted = bounds.size();
+    m_wanted = 0;
+
+    for (const DebugEventBounds & each : bounds)
+    {
+        m_wanted += (size_t) (each.endPosition - each.startPosition);
+    }
 
     //  Newest first, as a job takes them.
     for (auto each = bounds.rbegin(); each != bounds.rend(); ++each)
@@ -367,6 +399,134 @@ uint64_t TraceHistory::FindCycle (uint64_t cycle)
     }
 
     return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceHistory::Search
+//
+//  The stretches from the one from is in, a batch at a time, one stretch for
+//  each worker, each batch rebuilt in parallel and then searched oldest
+//  first, so the first match found is the first in cycle order and no later
+//  batch is rebuilt. Progress is reported after each batch, which is where a
+//  search can be canceled. The batch being searched stays in the cache
+//  whatever the window length.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TraceSearchOutcome TraceHistory::Search (uint64_t from, const MatchFn & matches, const ProgressFn & progress, uint64_t & outPosition)
+{
+    HRESULT                          hr       = S_OK;
+    TraceSearchOutcome               outcome  = TraceSearchOutcome::NotFound;
+    std::vector<DebugEventBounds>    bounds;
+    std::vector<DebugEventBounds>    batch;
+    std::vector<DebugEventBounds>    missing;
+    uint64_t                         total    = 0;
+    uint64_t                         searched = 0;
+    size_t                           i        = 0;
+    bool                             isGoing  = true;
+
+
+
+    GetBounds (from, UINT64_MAX, bounds);
+
+    for (const DebugEventBounds & each : bounds)
+    {
+        total += each.endPosition - std::max (from, each.startPosition);
+    }
+
+    for (i = 0; i < bounds.size() && outcome == TraceSearchOutcome::NotFound; i += batch.size())
+    {
+        batch.assign (bounds.begin() + (ptrdiff_t) i, bounds.begin() + (ptrdiff_t) std::min (i + m_workerCount, bounds.size()));
+        missing.clear();
+        m_wanted = 0;
+
+        for (const DebugEventBounds & each : batch)
+        {
+            m_wanted += (size_t) (each.endPosition - each.startPosition);
+
+            if (Find (each) == nullptr)
+            {
+                missing.push_back (each);
+            }
+        }
+
+        if (!missing.empty())
+        {
+            hr = Rebuild (missing);
+            CHR (hr);
+        }
+
+        outcome = SearchBatch (from, batch, matches, outPosition);
+
+        for (const DebugEventBounds & each : batch)
+        {
+            searched += each.endPosition - std::max (from, each.startPosition);
+        }
+
+        isGoing = !progress || progress (searched, total);
+
+        if (outcome == TraceSearchOutcome::NotFound && !isGoing)
+        {
+            outcome = TraceSearchOutcome::Canceled;
+        }
+    }
+
+Error:
+    m_wanted = 0;
+
+    return FAILED (hr) ? TraceSearchOutcome::Failed : outcome;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceHistory::SearchBatch
+//
+//  The batch's rebuilt stretches, oldest first, from from on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TraceSearchOutcome TraceHistory::SearchBatch (
+    uint64_t                               from,
+    const std::vector<DebugEventBounds>  & batch,
+    const MatchFn                        & matches,
+    uint64_t                             & outPosition)
+{
+    for (const DebugEventBounds & each : batch)
+    {
+        Rebuilt   * rebuilt = Find (each);
+        uint64_t    first   = std::max (from, each.startPosition);
+
+
+
+        if (rebuilt == nullptr)
+        {
+            continue;
+        }
+
+        for (uint64_t pos = first; pos < each.endPosition; pos++)
+        {
+            const TraceHistoryEntry  & entry = rebuilt->entries[(size_t) (pos - each.startPosition)];
+
+
+
+            if (entry.isAvailable && matches (entry.entry))
+            {
+                outPosition = pos;
+                return TraceSearchOutcome::Found;
+            }
+        }
+    }
+
+    return TraceSearchOutcome::NotFound;
 }
 
 
@@ -519,38 +679,72 @@ TraceHistory::Rebuilt * TraceHistory::Find (const DebugEventBounds & bounds)
 //
 //  TraceHistory::Rebuild
 //
-//  On this thread: any background job is dropped first, since the runner
+//  Now, with the stretches split among the workers: the first group on this
+//  thread and each other group on a separate thread, every one on a
+//  separate scratch machine. Any background job is dropped first, since a runner
 //  replays one job at a time.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT TraceHistory::Rebuild (const std::vector<DebugEventBounds> & stretches)
 {
-    HRESULT                                               hr = S_OK;
-    DebugEventJob                                         job;
-    std::vector<DebugEventStretchResult<CpuTrace::Entry>> results;
-    size_t                                                i  = 0;
+    using Results = std::vector<DebugEventStretchResult<CpuTrace::Entry>>;
+
+    HRESULT                     hr      = S_OK;
+    Groups                      groups;
+    std::vector<DebugEventJob>  jobs;
+    std::vector<Results>        results;
+    std::vector<HRESULT>        hrs;
+    std::vector<std::thread>    threads;
+    size_t                      i       = 0;
+    size_t                      j       = 0;
 
 
 
-    m_runner.Cancel();
-    m_runner.WaitForWork();
-    m_pending.clear();
+    CancelWorkers();
+    Split (stretches, groups);
 
-    for (const DebugEventBounds & each : stretches)
+    UseWorkers (groups.size());
+
+
+    jobs.resize    (groups.size());
+    results.resize (groups.size());
+    hrs.assign     (groups.size(), S_OK);
+
+    for (i = 0; i < groups.size(); i++)
     {
-        m_probe->Reserve ((size_t) (each.endPosition - each.startPosition));
+        for (const DebugEventBounds & each : groups[i])
+        {
+            m_workers[i]->probe->Reserve ((size_t) (each.endPosition - each.startPosition));
+        }
+
+        hr = m_history.BuildJob (groups[i], jobs[i]);
+        CHR (hr);
     }
 
-    hr = m_history.BuildJob (stretches, job);
-    CHR (hr);
-
-    hr = m_runner.Rebuild (job, results);
-    CHR (hr);
-
-    for (i = 0; i < results.size() && i < stretches.size(); i++)
+    for (i = 1; i < groups.size(); i++)
     {
-        Store (stretches[i], std::move (results[i]));
+        threads.emplace_back ([this, i, &jobs, &results, &hrs] { hrs[i] = m_workers[i]->runner.Rebuild (jobs[i], results[i]); });
+    }
+
+    hrs[0] = m_workers[0]->runner.Rebuild (jobs[0], results[0]);
+
+    for (std::thread & thread : threads)
+    {
+        thread.join();
+    }
+
+    for (i = 0; i < groups.size(); i++)
+    {
+        for (j = 0; j < results[i].size() && j < groups[i].size(); j++)
+        {
+            Store (groups[i][j], std::move (results[i][j]));
+        }
+    }
+
+    for (HRESULT each : hrs)
+    {
+        CHR (each);
     }
 
 Error:
@@ -565,33 +759,45 @@ Error:
 //
 //  TraceHistory::RequestAhead
 //
-//  A background job for the stretches, unless the one running already has
-//  them.
+//  Background jobs for the stretches, split among the workers, unless the
+//  ones running already have them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT TraceHistory::RequestAhead (const std::vector<DebugEventBounds> & stretches)
 {
     HRESULT        hr  = S_OK;
+    Groups         groups;
     DebugEventJob  job;
+    size_t         i   = 0;
 
 
 
     BAIL_OUT_IF (stretches == m_pending, S_OK);
 
-    for (const DebugEventBounds & each : stretches)
+    CancelWorkers();
+    Split (stretches, groups);
+
+    UseWorkers (groups.size());
+
+
+    m_pending = stretches;
+
+    for (i = 0; i < groups.size(); i++)
     {
-        m_probe->Reserve ((size_t) (each.endPosition - each.startPosition));
+        for (const DebugEventBounds & each : groups[i])
+        {
+            m_workers[i]->probe->Reserve ((size_t) (each.endPosition - each.startPosition));
+        }
+
+        hr = m_history.BuildJob (groups[i], job);
+        CHR (hr);
+
+        m_generations.push_back (job.generation);
+
+        hr = m_workers[i]->runner.Submit (std::make_shared<const DebugEventJob> (std::move (job)));
+        CHR (hr);
     }
-
-    hr = m_history.BuildJob (stretches, job);
-    CHR (hr);
-
-    m_pending    = stretches;
-    m_generation = job.generation;
-
-    hr = m_runner.Submit (std::make_shared<const DebugEventJob> (std::move (job)));
-    CHR (hr);
 
 Error:
     return hr;
@@ -603,10 +809,112 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TraceHistory::Split
+//
+//  The stretches in runs that follow one another, newest first, one for each
+//  worker, with about as many instructions in each, and no more runs than
+//  stretches.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceHistory::Split (const std::vector<DebugEventBounds> & stretches, Groups & outGroups)
+{
+    std::vector<DebugEventBounds>  ordered = stretches;
+    uint64_t                       total   = 0;
+    uint64_t                       each    = 0;
+    uint64_t                       added   = 0;
+    size_t                         count   = std::min (m_workerCount, stretches.size());
+
+
+
+    outGroups.clear();
+
+    //  Newest first, as a job takes them: a job's inputs start at its last
+    //  stretch's keyframe.
+    std::ranges::sort (ordered, [] (const DebugEventBounds & a, const DebugEventBounds & b) { return a.startPosition > b.startPosition; });
+
+    for (const DebugEventBounds & stretch : ordered)
+    {
+        total += stretch.endPosition - stretch.startPosition;
+    }
+
+    each = (count > 0) ? (total + count - 1) / count : 0;
+
+    for (const DebugEventBounds & stretch : ordered)
+    {
+        if (outGroups.empty() || (added >= each && outGroups.size() < count))
+        {
+            outGroups.emplace_back();
+            added = 0;
+        }
+
+        outGroups.back().push_back (stretch);
+        added += stretch.endPosition - stretch.startPosition;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceHistory::UseWorkers
+//
+//  Adds workers until there are count, each set to the configuration of the
+//  machine being debugged.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceHistory::UseWorkers (size_t count)
+{
+    while (m_workers.size() < count)
+    {
+        m_workers.push_back (std::make_unique<Worker>());
+        m_workers.back()->runner.SetMachine (m_config, m_machineName);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceHistory::CancelWorkers
+//
+//  Every background job stops, and the results not taken are dropped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceHistory::CancelWorkers()
+{
+    for (std::unique_ptr<Worker> & worker : m_workers)
+    {
+        worker->runner.Cancel();
+    }
+
+    for (std::unique_ptr<Worker> & worker : m_workers)
+    {
+        worker->runner.WaitForWork();
+    }
+
+    m_pending.clear();
+    m_generations.clear();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TraceHistory::Store
 //
 //  One entry for each position of the bounds: the probe's, at their
-//  positions, and an unavailable one for any position it has none for.
+//  positions, and an unavailable one for any position it has none for. The
+//  least recently used stretches go while the cache has more than the window
+//  length's entries, or than the last request's when that is more.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -614,6 +922,7 @@ void TraceHistory::Store (const DebugEventBounds & bounds, DebugEventStretchResu
 {
     Rebuilt   rebuilt;
     uint64_t  length  = bounds.endPosition - bounds.startPosition;
+    size_t    limit   = std::max (m_windowLength, m_wanted);
 
 
 
@@ -629,10 +938,12 @@ void TraceHistory::Store (const DebugEventBounds & bounds, DebugEventStretchResu
         }
     }
 
+    m_cachedCount += rebuilt.entries.size();
     m_rebuilt.push_front (std::move (rebuilt));
 
-    while (m_rebuilt.size() > std::max (kRebuiltStretches, m_wanted))
+    while (m_cachedCount > limit && m_rebuilt.size() > 1)
     {
+        m_cachedCount -= m_rebuilt.back().entries.size();
         m_rebuilt.pop_back();
     }
 }

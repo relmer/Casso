@@ -312,6 +312,8 @@ struct DebugCommand
     uint32_t                 count              = 0;
     std::optional<uint64_t>  budget;
     std::optional<uint64_t>  fromCycle;   // HISTORY: the window starts at the first entry at or after this cycle
+    std::optional<uint64_t>  toCycle;     // HISTORY SAVE: the span ends before the first entry at or after this cycle
+    bool                     isFromLastStop     = false;   // HISTORY SAVE: the span is from the stop before the last to now
     CommandMode              mode               = CommandMode::AppleWin;
     OutputFormat             output             = OutputFormat::AppleWin;
 

@@ -541,6 +541,41 @@ namespace DebuggerTests
 
 
 
+        //  HISTORY SAVE's last word is a span when it is from:to in cycles,
+        //  with either side left out, or LAST; otherwise it is part of the
+        //  file name.
+        TEST_METHOD (Engine_HistorySaveSpan)
+        {
+            AppleWinParseResult  both  = ParseOk ("HISTORY SAVE trace one.txt 100:2000");
+            AppleWinParseResult  open  = ParseOk ("HISTORY SAVE trace.txt 100:");
+            AppleWinParseResult  start = ParseOk ("HISTORY SAVE trace.txt :2000");
+            AppleWinParseResult  last  = ParseOk ("HISTORY SAVE trace.txt last");
+            AppleWinParseResult  name  = ParseOk ("HISTORY SAVE 100:200");
+            AppleWinParseResult  word  = ParseOk ("HISTORY SAVE trace a:b");
+
+
+
+            Assert::AreEqual (std::string ("trace one.txt"), both.command.text);
+            Assert::AreEqual ((uint64_t) 100,                both.command.fromCycle.value());
+            Assert::AreEqual ((uint64_t) 2000,               both.command.toCycle.value());
+
+            Assert::AreEqual ((uint64_t) 100,                open.command.fromCycle.value());
+            Assert::IsFalse  (open.command.toCycle.has_value());
+
+            Assert::IsFalse  (start.command.fromCycle.has_value());
+            Assert::AreEqual ((uint64_t) 2000,               start.command.toCycle.value());
+
+            Assert::AreEqual (std::string ("trace.txt"),     last.command.text);
+            Assert::IsTrue   (last.command.isFromLastStop);
+
+            Assert::AreEqual (std::string ("100:200"),       name.command.text, L"one word is the file name");
+            Assert::IsFalse  (name.command.fromCycle.has_value());
+
+            Assert::AreEqual (std::string ("trace a:b"),     word.command.text, L"not cycles, so part of the name");
+        }
+
+
+
         TEST_METHOD (Engine_History)
         {
             AppleWinParseResult  bare   = ParseOk ("HISTORY");
@@ -571,6 +606,7 @@ namespace DebuggerTests
             Assert::AreEqual ((uint32_t) 0,                 from.command.count);
 
             ParseFails ("HISTORY SAVE",       ParseStatus::Invalid);
+            ParseFails ("HISTORY SAVE t 9:9", ParseStatus::Invalid);
             ParseFails ("HISTORY 1F",         ParseStatus::Invalid);
             ParseFails ("HISTORY 10 0",       ParseStatus::Invalid);
             ParseFails ("HISTORY 10 20 30",   ParseStatus::Invalid);

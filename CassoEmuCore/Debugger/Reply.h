@@ -639,12 +639,14 @@ struct TraceRecord
 };
 
 // HISTORY: whether the trace is on, how many entries it retains, and the
-// window of them the command asked for.
+// window of them the command asked for. historyStart is the first entry's
+// cycle when the window starts at a cycle before it.
 struct TraceData
 {
     bool                      isOn  = false;
     uint64_t                  total = 0;
     std::vector<TraceRecord>  entries;
+    std::optional<uint64_t>   historyStart;
 };
 
 // PROJECT: the debug project open: what it is for, its file, and whether

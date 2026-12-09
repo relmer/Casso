@@ -96,6 +96,7 @@ static const std::set<std::string>  s_kKnownTopLevel = {
     "reverseRecording",
     "reverseBudgetMb",
     "reverseIntervalFrames",
+    "traceWindowEntries",
     "autoUpdateCheck",
     "autoSaveMachineState",
     "lastUpdateCheckUtc",
@@ -1376,6 +1377,7 @@ JsonValue GlobalUserPrefs::ToJson() const
     root.emplace_back ("reverseRecording",      JsonValue (debugger.reverseRecording));
     root.emplace_back ("reverseBudgetMb",       JsonValue ((double) debugger.reverseBudgetMb));
     root.emplace_back ("reverseIntervalFrames", JsonValue ((double) debugger.reverseIntervalFrames));
+    root.emplace_back ("traceWindowEntries",    JsonValue ((double) debugger.traceWindowEntries));
 
     // The update check.
     root.emplace_back ("autoUpdateCheck",    JsonValue (autoUpdateCheck));
@@ -1697,6 +1699,7 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
     debugger.reverseRecording      = TryGetBoolOpt (v, "reverseRecording", debugger.reverseRecording);
     debugger.reverseBudgetMb       = std::clamp (GetIntOpt (v, "reverseBudgetMb",       debugger.reverseBudgetMb),       DebuggerSettings::kMinReverseBudgetMb, DebuggerSettings::kMaxReverseBudgetMb);
     debugger.reverseIntervalFrames = std::clamp (GetIntOpt (v, "reverseIntervalFrames", debugger.reverseIntervalFrames), 1,                   DebuggerSettings::kMaxReverseIntervalFrames);
+    debugger.traceWindowEntries    = std::clamp (GetIntOpt (v, "traceWindowEntries",    debugger.traceWindowEntries),    DebuggerSettings::kMinTraceWindowEntries, DebuggerSettings::kMaxTraceWindowEntries);
 
     // The update check; absent keys keep struct defaults.
     autoUpdateCheck    = TryGetBoolOpt (v, "autoUpdateCheck", autoUpdateCheck);

@@ -1464,6 +1464,8 @@ void ShellDebugger::AttachDebugger (std::unique_ptr<DebuggerController> controll
     //  The trace's older instructions are history's, rebuilt at once while
     //  the machine is stopped and in the background while it runs.
     m_eventLogs.GetTraceHistory().SetIsStopped ([this] { return m_cpuManager.IsPaused(); });
+    m_eventLogs.GetTraceHistory().SetWindowLength ((size_t) m_settings.traceWindowEntries);
+    m_debugController->GetTarget().GetTrace().SetWindowLength ((size_t) m_settings.traceWindowEntries);
     m_eventLogs.GetProfileHistory().SetIsStopped ([this] { return m_cpuManager.IsPaused(); });
     m_debugController->GetHandlers().GetExecution().SetHistoryProfiler ([this] (uint64_t fromCycle, std::optional<uint64_t> toCycle, std::string & error)
     {

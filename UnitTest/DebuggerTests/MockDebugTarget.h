@@ -68,6 +68,9 @@ public:
     bool                     traceOn          = false;
     std::vector<TraceRecord> trace;
     int                      traceClears      = 0;
+    size_t                   traceWindow      = SIZE_MAX;
+    size_t                   syntheticTrace   = 0;      // when set, the trace has this many entries, entry i at cycle i, in place of trace
+    mutable int              traceNowReads    = 0;      // GetTraceWindowNow's calls
 
     std::vector<const IDiagnosticsProvider *>  diagnosticsProviders;
 
@@ -164,11 +167,25 @@ public:
     void              SetTraceOn        (bool on) override   { traceOn = on; }
     bool              IsTraceOn         () const override    { return traceOn; }
     void              ClearTrace        () override          { traceOn = false; trace.clear(); ++traceClears; }
-    size_t            GetTraceSize      () const override    { return trace.size(); }
+    size_t            GetTraceSize      () const override    { return (syntheticTrace != 0) ? syntheticTrace : trace.size(); }
+
+    size_t            GetTraceWindowLength () const override { return std::min (traceWindow, trace.size()); }
+
+    void GetTraceWindowNow (size_t first, size_t count, std::vector<TraceRecord> & entries) const override
+    {
+        traceNowReads++;
+        GetTraceWindow (first, count, entries);
+    }
 
     void GetTraceWindow (size_t first, size_t count, std::vector<TraceRecord> & entries) const override
     {
         entries.clear();
+
+        for (size_t index = first; index < syntheticTrace && index - first < count; index++)
+        {
+            entries.emplace_back();
+            entries.back().cycles = index;
+        }
 
         for (size_t index = first; index < trace.size() && index - first < count; index++)
         {

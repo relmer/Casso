@@ -993,10 +993,11 @@ JsonValue ReplyJson::MakeTrace (const TraceData & data)
         entries.push_back (MakeTraceRecord (record));
     }
 
-    return JsonValue (Members { { "kind",    MakeString ("trace") },
-                                { "on",      JsonValue (data.isOn) },
-                                { "total",   MakeNumber ((int64_t) data.total) },
-                                { "entries", JsonValue (std::move (entries)) } });
+    return JsonValue (Members { { "kind",         MakeString ("trace") },
+                                { "on",           JsonValue (data.isOn) },
+                                { "total",        MakeNumber ((int64_t) data.total) },
+                                { "historyStart", data.historyStart.has_value() ? MakeNumber ((int64_t) *data.historyStart) : JsonValue (nullptr) },
+                                { "entries",      JsonValue (std::move (entries)) } });
 }
 
 
