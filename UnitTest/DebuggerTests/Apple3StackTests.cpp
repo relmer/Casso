@@ -38,6 +38,9 @@ namespace DebuggerTests
         static constexpr Byte  kRts         = 0x60;
         static constexpr Byte  kNop         = 0xEA;
         static constexpr Byte  kTxs         = 0x9A;
+        static constexpr Byte  kSta         = 0x8D;
+        static constexpr Byte  kRti         = 0x40;
+        static constexpr Byte  kIrq         = 0x00;    // the CPU reports an interrupt as opcode $00
         static constexpr Byte  kValue       = 0x5C;
         static constexpr Byte  kRomFill     = 0xA5;
         static constexpr Byte  kPrimary     = Apple3Mmu::kEnvPrimaryStack;
@@ -223,6 +226,75 @@ namespace DebuggerTests
             recorder.OnInstruction (0x0A01, 0xEE, kRts);
             recorder.OnInstruction (0x0803, 0xF0, kNop);
             Assert::IsTrue (recorder.GetFrames().empty());
+        }
+
+
+        //  A recorder whose stack page is `stack` and whose memory is `memory`,
+        //  with the return address $0803 pushed below SP $F0.
+        static void SetUpInterrupt (CallStackRecorder & recorder, DebugAddress & stack, std::map<Word, Byte> & memory)
+        {
+            memory[0x01EF] = 0x03;
+            memory[0x01F0] = 0x08;
+
+            recorder.SetPeek         ([&memory] (Word address) { return memory.contains (address) ? memory.at (address) : (Byte) 0; });
+            recorder.SetStackLocator ([&stack] { return stack; });
+            recorder.Begin (0x0800, kSta);
+        }
+
+
+        static void AssertInterruptFrameThenRti (CallStackRecorder & recorder, const DebugAddress & stack)
+        {
+            Assert::AreEqual ((size_t) 1, recorder.GetFrames().size(), L"the interrupt's frame");
+            Assert::IsTrue   (recorder.GetFrames().back().kind == CallFrameKind::Irq);
+            Assert::IsTrue   (recorder.GetFrames().back().stack == stack, L"on the new stack page");
+
+            recorder.OnInstruction (0xF001, 0xED, kRti);
+            recorder.OnInstruction (0x0803, 0xF0, kNop);
+            Assert::IsTrue (recorder.GetFrames().empty(), L"the RTI ended it");
+        }
+
+
+        TEST_METHOD (CallRecord_InterruptAfterAStackMove_IsOnTheNewPage)
+        {
+            //  The store to the zero page register runs, the CPU reports the
+            //  interrupt taken in place of the next instruction, and the
+            //  handler begins.
+            DebugAddress          stack     = DebugAddress::MakeSystem (0x0100);
+            DebugAddress          alternate = DebugAddress::MakeSystem (0x1B00);
+            std::map<Word, Byte>  memory;
+            CallStackRecorder     recorder;
+
+
+
+            SetUpInterrupt (recorder, stack, memory);
+
+            recorder.OnInstruction (0x0800, 0xF0, kSta);
+            stack = alternate;
+            recorder.OnInstruction (0x0803, 0xF0, kIrq);
+            recorder.OnInstruction (0xF000, 0xED, kNop);
+
+            AssertInterruptFrameThenRti (recorder, alternate);
+        }
+
+
+        TEST_METHOD (CallRecord_InterruptHeldAcrossAStackMove_IsOnTheNewPage)
+        {
+            //  The instruction the interrupt replaced was held before the
+            //  stack moved, with no report of the interrupt itself.
+            DebugAddress          stack     = DebugAddress::MakeSystem (0x0100);
+            DebugAddress          alternate = DebugAddress::MakeSystem (0x1B00);
+            std::map<Word, Byte>  memory;
+            CallStackRecorder     recorder;
+
+
+
+            SetUpInterrupt (recorder, stack, memory);
+
+            recorder.OnInstruction (0x0803, 0xF0, kNop);
+            stack = alternate;
+            recorder.OnInstruction (0xF000, 0xED, kNop);
+
+            AssertInterruptFrameThenRti (recorder, alternate);
         }
 
 

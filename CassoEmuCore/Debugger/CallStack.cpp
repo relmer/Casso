@@ -188,7 +188,8 @@ void CallStackRecorder::OnInstruction (Word pc, Byte sp, Byte opcode)
 //  The registers after the held instruction ran. Called at a stop and before
 //  the chain is read, between instructions, so the record includes the last
 //  instruction executed. An instruction that moved the stack page doesn't
-//  change any frame: its stack pointer after is on another page.
+//  change any frame: its stack pointer after is on another page. An
+//  interrupt dispatched in its place is still recorded, on the new page.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -208,8 +209,17 @@ void CallStackRecorder::Settle (Word pc, Byte sp)
     m_pending.reset();
     stack = GetStack();
 
+    //  An interrupt taken after the move pushes onto the new page from the
+    //  same stack pointer.
     if (held.stack != stack)
     {
+        held.stack = stack;
+
+        if (TryApplyInterrupt (held, pc, sp))
+        {
+            MarkRisenFrames (sp, stack);
+        }
+
         return;
     }
 
