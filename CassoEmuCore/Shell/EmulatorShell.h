@@ -275,22 +275,21 @@ public:
     static constexpr int  kHardDiskChangeRestart = 1;
 
     static DialogDefinition  MakeHardDiskChangeDialog (const std::wstring & driveTitle, const std::wstring & fileName);
+    static DialogDefinition  MakePortDriveDialog      (PortDriveChange change, const std::string & device);
+    static const wchar_t   * GetPortDriveText         (const std::string & device);
 
     // The warning before the machine is turned off: Turn off returns
     // kTurnOff and Cancel 0.
     static constexpr int  kTurnOff = 1;
 
-    static DialogDefinition  MakeTurnOffDialog        (const std::wstring & machineDisplayName);
+    static DialogDefinition  MakeTurnOffDialog (const std::wstring & machineDisplayName);
 
-    // UI thread. The turn-off warning; on Turn off the automatic state is
-    // deleted. Returns whether the user turned the machine off.
+    // UI thread. ConfirmTurnOff opens the turn-off warning, and on Turn off
+    // the automatic state is deleted. TryTurnOff then starts the machine
+    // fresh with the cards in settings. Both return whether the user turned
+    // the machine off.
     bool  ConfirmTurnOff ();
-
-    // UI thread. ConfirmTurnOff, then the machine starts fresh with the
-    // cards in settings. Returns whether the user turned it off.
     bool  TryTurnOff     ();
-    static DialogDefinition  MakePortDriveDialog      (PortDriveChange change, const std::string & device);
-    static const wchar_t   * GetPortDriveText         (const std::string & device);
 private:
 
     //  The shell the EHM notification sink forwards to. One per process; set
