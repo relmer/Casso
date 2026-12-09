@@ -13,7 +13,7 @@
 ### Session 2026-12-09
 
 - Q: When software writes a new time to the clock, should Casso ignore it or store it as an offset from the host clock? → A: Store it as an offset from host time until the machine powers off.
-- Q: Should a saved machine state include a time offset that software set? → A: Yes. A restored session reads the set time, moved forward by real elapsed time.
+- Q: Should a saved machine state include a time offset that software set? → A: Yes. Planning found no machine save-state feature in Casso, so FR-011 covers the session only, and a future save-state feature saves the offset.
 - Q: Which machines get the clock? → A: The //e, enhanced //e, //c, and //c Plus. The II and II+ are dropped: the standard no-slot clock driver for ProDOS probes slot ROMs and the //e internal ROM, never the F8 monitor ROM, so a clock there has no software to serve.
 - Q: Which internal ROM addresses does the clock watch? → A: The $C3xx and $C8xx pages, matching AppleWin. Those are the pages the ProDOS driver probes, and the //c's other internal ROM pages remain on the fast read path.
 - Q: How does ProDOS get a driver for the clock? → A: Stock ProDOS 2.4.3 has only a ThunderClock driver, and the common `NS.CLOCK.SYSTEM` has no license that permits redistribution. Casso supplies a clock driver written for Casso, `CASSONSC.SYSTEM`, and installs it on the stock ProDOS 2.4.3 disk. ProDOS file names are limited to 15 characters.
@@ -92,7 +92,7 @@ A user clears the clock checkbox on the Hardware page, either for a program that
 - **FR-008**: The clock MUST be on by default for every machine in FR-001.
 - **FR-009**: The Hardware page MUST have a checkbox that turns the clock on and off for the selected machine. It MUST NOT appear for the II, II+, or Apple ///.
 - **FR-010**: The checkbox setting MUST persist across Casso restarts, and a change MUST take effect when the machine next restarts.
-- **FR-011**: Saved machine state MUST contain the clock's offset from host time. A restored machine adds that offset to host local time at each read.
+- **FR-011**: The offset MUST NOT persist beyond the session. Casso has no machine save-state feature, so a Casso restart clears the offset as a power cycle does.
 - **FR-012**: Casso MUST supply a ProDOS clock driver for the no-slot clock, written for Casso and built from source in the Casso tree. It MUST follow the ProDOS clock driver protocol: do nothing if a clock driver is already installed, probe for the clock and do nothing if absent, install a routine of at most 125 bytes, and then start the next `.SYSTEM` file on the volume.
 - **FR-013**: The driver MUST probe the //e and //c internal ROM. It MUST NOT print messages, beep, or wait for a key, whether or not it finds a clock.
 - **FR-014**: The stock ProDOS 2.4.3 disk MUST contain the driver, as `CASSONSC.SYSTEM`, in its root directory, ahead of BASIC.SYSTEM, so ProDOS runs the driver first. Casso MUST install it when the disk is downloaded.
@@ -120,7 +120,7 @@ A user clears the clock checkbox on the Hardware page, either for a program that
 - The common `NS.CLOCK.SYSTEM` (a2stuff `prodos-drivers`, adapted from an earlier driver by "CAP") has no license file, so Casso has a new driver written from the documented ProDOS clock driver protocol and the DS1215 data sheet, without copying that source.
 - The real chip ignores accesses until the exact 64-bit pattern arrives, and ROM code does not produce that pattern. AppleWin and MAME have shipped the clock on by default for years without known breakage.
 - The time zone is the host's local time zone. UTC is not offered.
-- A save state contains the offset, not a fixed time, so a restored session reads the set date, advanced by the real time elapsed since the save.
+- Casso has no machine save-state feature. If one is added later, it saves the offset, per the earlier clarification.
 - Installing the driver on disks other than the stock ProDOS 2.4.3 disk is out of scope. A user can copy the file with Casso Explorer.
 - A ThunderClock card is a separate feature.
 - References: AppleWin `NoSlotClock.h`, `NoSlotClock.cpp`, and `Memory.cpp`; MAME `src/devices/machine/ds1215.cpp` and `src/mame/apple/apple2e.cpp`; the ProDOS 8 Technical Reference section on adding clock routines. Casso follows clean-room practice: these are behavior references, and no code is copied.
