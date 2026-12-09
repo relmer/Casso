@@ -179,10 +179,31 @@ public:
 
 
 
-        Assert::IsTrue (CassoNscInstaller::PatchStockDisk (stock, pinned, patched) == CassoNscInstaller::StockDiskAction::Install);
+        Assert::IsTrue (CassoNscInstaller::PatchStockDisk (stock, pinned, true, patched) == CassoNscInstaller::StockDiskAction::Install);
 
         StockDisk800K::ToDosOrder (patched, dosOrder);
         AssertSucceeded (ProDosVolume (dosOrder).Enumerate (listing));
+
+        Assert::AreEqual (size_t (2), listing.entries.size());
+        Assert::AreEqual (std::string ("CASSONSC.SYSTEM"), listing.entries[0].name);
+    }
+
+
+
+
+
+    TEST_METHOD (PatchStockDisk_DosOrderDisk_InstallsTheDriver)
+    {
+        vector<Byte>  stock  = MakeVolumeWithBasicSystem();
+        std::string   pinned = AssetFetcher::ComputeSha256Hex (stock);
+        vector<Byte>  patched;
+        VolumeListing listing;
+
+
+
+        Assert::IsTrue (CassoNscInstaller::PatchStockDisk (stock, pinned, false, patched) == CassoNscInstaller::StockDiskAction::Install);
+
+        AssertSucceeded (ProDosVolume (patched).Enumerate (listing));
 
         Assert::AreEqual (size_t (2), listing.entries.size());
         Assert::AreEqual (std::string ("CASSONSC.SYSTEM"), listing.entries[0].name);
@@ -199,7 +220,7 @@ public:
 
 
 
-        Assert::IsTrue (CassoNscInstaller::PatchStockDisk (stock, std::string (64, '0'), patched) == CassoNscInstaller::StockDiskAction::Skip);
+        Assert::IsTrue (CassoNscInstaller::PatchStockDisk (stock, std::string (64, '0'), true, patched) == CassoNscInstaller::StockDiskAction::Skip);
         Assert::IsTrue (patched.empty(), L"A skipped disk has no output bytes");
     }
 
@@ -214,7 +235,7 @@ public:
 
 
 
-        Assert::IsTrue (CassoNscInstaller::PatchStockDisk (stock, std::string(), patched) == CassoNscInstaller::StockDiskAction::Skip);
+        Assert::IsTrue (CassoNscInstaller::PatchStockDisk (stock, std::string(), true, patched) == CassoNscInstaller::StockDiskAction::Skip);
     }
 
 
@@ -230,8 +251,8 @@ public:
 
 
 
-        Assert::IsTrue (CassoNscInstaller::PatchStockDisk (stock, pinned, first)  == CassoNscInstaller::StockDiskAction::Install);
-        Assert::IsTrue (CassoNscInstaller::PatchStockDisk (first, pinned, second) == CassoNscInstaller::StockDiskAction::Skip);
+        Assert::IsTrue (CassoNscInstaller::PatchStockDisk (stock, pinned, true, first)  == CassoNscInstaller::StockDiskAction::Install);
+        Assert::IsTrue (CassoNscInstaller::PatchStockDisk (first, pinned, true, second) == CassoNscInstaller::StockDiskAction::Skip);
     }
 
 
@@ -246,7 +267,7 @@ public:
 
 
 
-        Assert::IsTrue (CassoNscInstaller::PatchStockDisk (junk, pinned, patched) == CassoNscInstaller::StockDiskAction::Failed);
+        Assert::IsTrue (CassoNscInstaller::PatchStockDisk (junk, pinned, true, patched) == CassoNscInstaller::StockDiskAction::Failed);
     }
 };
 

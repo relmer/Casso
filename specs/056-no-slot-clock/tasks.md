@@ -38,6 +38,9 @@
 
 **Checkpoint**: Commit `feat(clock): Date ProDOS files on the //e and //c`.
 
+- [X] T021 [US1] Install the driver on the stock ProDOS 1.0.1 User's Disk after download and on a byte-identical cached copy, in `CassoEmuCore/AssetBootstrap.cpp`. The `.dsk` file is in DOS sector order, so `CassoNscInstaller::PatchStockDisk` takes the file's sector order
+- [X] T022 [US1] Install the driver on a new bootable ProDOS disk for the Apple II in `CassoEmuCore/Machines/Apple2/Common/BlankDiskBuilder.cpp`, after the boot files; not on a disk that boots only the Apple ///
+- [X] T023 [US1] Tests: `PatchStockDisk` on a DOS-order disk; a new bootable ProDOS disk lists `CASSONSC.SYSTEM` first and an Apple /// only disk doesn't; a scenario test boots the patched User's Disk on a //e and reads the clock
 ## Phase 4: User Story 2 - The stock disk boots normally without a clock (P1)
 
 **Goal**: The driver is silent and harmless on machines without the clock.

@@ -25,10 +25,10 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  NoSlotClockBootTests
 //
-//  The stock ProDOS 2.4.3 disk, with CASSONSC.SYSTEM installed, boots to
-//  BASIC. BASIC's CREATE command makes ProDOS read the clock: on a //e or //c
-//  with the no-slot clock, the date and time in the ProDOS global page are the
-//  clock's. Without the clock, MACHID indicates no clock and the date is zero.
+//  The stock ProDOS 2.4.3 disk, with CASSONSC.SYSTEM installed, boots to Bitsy
+//  Bye, the program it boots to without the driver. ProDOS reads the clock on
+//  each MLI call, so on a //e or //c with the no-slot clock, the date and time
+//  in the ProDOS global page are the clock's. Without the clock, MACHID doesn't indicate a clock and the date is zero.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -40,8 +40,7 @@ public:
     static constexpr int           kDrive1      = 0;
     static constexpr uint64_t      kBootCycles  = 80'000'000ULL;
     static constexpr const char *  kpszDiskPath = "C:\\disks\\800k.po";
-    static constexpr const char *  kpszBanner   = "PRODOS BASIC";
-    static constexpr const char *  kpszCreate   = "CREATE CLOCKTEST";
+    static constexpr const char *  kpszBanner   = "BITSY";
     static constexpr Word          kDateTime    = 0xBF90;
     static constexpr Word          kMachId      = 0xBF98;
     static constexpr int           kClockBit    = 0x01;
@@ -119,10 +118,10 @@ public:
     }
 
 
-    //  Boots the mounted disk, then types CREATE at BASIC's prompt. The video
+    //  Boots the mounted disk to Bitsy Bye. The video
     //  timing makes an unmapped I/O read return the scanned screen byte, as
     //  on hardware: ProDOS's probe for a //c memory card waits on one.
-    static void BootAndCreate (TestMachine & machine)
+    static void BootToMenu (TestMachine & machine)
     {
         std::vector<std::string>  rows;
         uint64_t                  ran  = 0;
@@ -143,10 +142,7 @@ public:
             Logger::WriteMessage ((row + "\n").c_str());
         }
 
-        Assert::IsTrue (GuestSession::AnyRowContains (rows, kpszBanner), L"CASSONSC.SYSTEM ran BASIC.SYSTEM");
-
-        rows = GuestSession::TypeAndCollect (machine, kpszCreate);
-        Assert::IsFalse (GuestSession::AnyRowContains (rows, "ERROR"), L"BASIC created the file");
+        Assert::IsTrue (GuestSession::AnyRowContains (rows, kpszBanner), L"CASSONSC.SYSTEM ran the next system file");
     }
 
 
@@ -154,7 +150,7 @@ public:
     {
         machine.PowerCycle();
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (kSlot6, kDrive1, "prodos.dsk", DiskFormat::Dsk, Make140K()));
-        BootAndCreate (machine);
+        BootToMenu (machine);
     }
 
 
@@ -248,13 +244,52 @@ public:
 
             SetFixedTime (machine);
             machine.PowerCycle();
-            BootAndCreate (machine);
+            BootToMenu (machine);
             AssertClockDate (machine);
         }
     }
 
 
-    TEST_METHOD (Apple2PlusWithLanguageCard_BootsToBasicWithoutAClock)
+    //  The ProDOS 1.0.1 User's Disk with the driver boots to its STARTUP menu.
+    //  ProDOS calls the clock driver on each MLI call, so the menu's file
+    //  calls put the clock's date in the global page.
+    static void AssertUsersDiskDated (const char * machineId)
+    {
+        TestMachine        machine (machineId);
+        std::vector<Byte>  image   = GuestSession::RequireProDosUsersDisk();
+        uint64_t           ran     = 0;
+
+
+
+        AssertSucceeded (CassoNscInstaller::Install (image));
+
+        SetFixedTime (machine);
+        machine.SetVideoTiming (std::make_unique<VideoTiming>());
+        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.PowerCycle();
+        AssertSucceeded (machine.GetDiskStore().MountFromBytes (kSlot6, kDrive1, "users.dsk", DiskFormat::Dsk, image));
+
+        GuestSession::StartFromPowerOn (machine);
+        ran = MachineIdle::RunUntilIdle (machine, kBootCycles);
+        IGNORE_RETURN_VALUE (ran, 0);
+
+        AssertClockDate (machine);
+    }
+
+
+    TEST_METHOD (Apple2e_UsersDisk_ProDosReadsTheClock)
+    {
+        AssertUsersDiskDated ("Apple2eEnhanced");
+    }
+
+
+    TEST_METHOD (Apple2c_UsersDisk_ProDosReadsTheClock)
+    {
+        AssertUsersDiskDated ("Apple2c");
+    }
+
+
+    TEST_METHOD (Apple2PlusWithLanguageCard_BootsWithoutAClock)
     {
         TestMachine  machine ("Apple2Plus", [] (MachineConfig & config)
                               {
@@ -271,7 +306,7 @@ public:
     }
 
 
-    TEST_METHOD (Apple2eWithClockOff_BootsToBasicWithoutAClock)
+    TEST_METHOD (Apple2eWithClockOff_BootsWithoutAClock)
     {
         TestMachine  machine ("Apple2eEnhanced", [] (MachineConfig & config) { config.noSlotClock = false; });
 

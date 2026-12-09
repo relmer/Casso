@@ -76,7 +76,7 @@ A user clears the clock checkbox on the Hardware page, either for a program that
 - A reset (Ctrl+Reset) abandons a partial unlock and does not change the time. When software has set the chip's reset-disable bit, a reset does not abandon the unlock either, matching the DS1215.
 - The host clock changes for daylight saving or a manual change. The next read returns the new host local time plus any offset.
 - A two-digit year: the chip stores years 00-99. ProDOS 2.4.3 maps those to 1940-2039, so the clock reports the last two digits of the year.
-- A user who already downloaded the stock ProDOS 2.4.3 disk before this feature: the driver is installed on that copy only if the copy is byte-identical to the original download, so a disk the user changed is left alone.
+- A user who already downloaded a stock ProDOS disk before this feature: the driver is installed on that copy only if the copy is byte-identical to the original download, so a disk the user changed is left alone.
 
 ## Requirements *(mandatory)*
 
@@ -95,14 +95,15 @@ A user clears the clock checkbox on the Hardware page, either for a program that
 - **FR-011**: The offset MUST NOT persist beyond the session. Casso has no machine save-state feature, so a Casso restart clears the offset as a power cycle does.
 - **FR-012**: Casso MUST supply a ProDOS clock driver for the no-slot clock, written for Casso and built from source in the Casso tree. It MUST follow the ProDOS clock driver protocol: do nothing if a clock driver is already installed, probe for the clock and do nothing if absent, install a routine of at most 125 bytes, and then start the next `.SYSTEM` file on the volume.
 - **FR-013**: The driver MUST probe the //e and //c internal ROM. It MUST NOT print messages, beep, or wait for a key, whether or not it finds a clock.
-- **FR-014**: The stock ProDOS 2.4.3 disk MUST contain the driver, as `CASSONSC.SYSTEM`, in its root directory, ahead of BASIC.SYSTEM, so ProDOS runs the driver first. Casso MUST install it when the disk is downloaded.
-- **FR-015**: A stock ProDOS 2.4.3 disk downloaded before this feature MUST receive the driver once, only if the copy is byte-identical to the original download.
+- **FR-014**: The stock ProDOS 2.4.3 disk and the stock ProDOS 1.0.1 User's Disk MUST contain the driver, as `CASSONSC.SYSTEM`, in the root directory, ahead of BASIC.SYSTEM, so ProDOS runs the driver first. Casso MUST install it when either disk is downloaded.
+- **FR-015**: A stock ProDOS disk downloaded before this feature MUST receive the driver once, only if the copy is byte-identical to the original download.
+- **FR-016**: A new bootable ProDOS disk for the Apple II, made by Casso, MUST contain the driver ahead of BASIC.SYSTEM. A disk that boots only the Apple /// MUST NOT.
 
 ### Key Entities
 
 - **No-slot clock**: A timekeeper hidden under the internal ROM. It has a locked or unlocked mode, an unlock pattern position, an offset from host time (zero until software sets a time), a reset-disable bit, and an eight-register time readout of host local time plus that offset.
 - **Clock setting**: A per-machine on/off value stored in user preferences.
-- **Clock driver file**: `CASSONSC.SYSTEM`, a ProDOS system file built from 6502 source in the Casso tree, installed in the stock ProDOS 2.4.3 disk's root directory ahead of BASIC.SYSTEM.
+- **Clock driver file**: `CASSONSC.SYSTEM`, a ProDOS system file built from 6502 source in the Casso tree, installed ahead of BASIC.SYSTEM in the root directory of both stock ProDOS disks and of every new bootable ProDOS disk for the Apple II.
 
 ## Success Criteria *(mandatory)*
 
@@ -121,6 +122,6 @@ A user clears the clock checkbox on the Hardware page, either for a program that
 - The real chip ignores accesses until the exact 64-bit pattern arrives, and ROM code does not produce that pattern. AppleWin and MAME have shipped the clock on by default for years without known breakage.
 - The time zone is the host's local time zone. UTC is not offered.
 - Casso has no machine save-state feature. If one is added later, it saves the offset, per the earlier clarification.
-- Installing the driver on disks other than the stock ProDOS 2.4.3 disk is out of scope. A user can copy the file with Casso Explorer.
+- Casso doesn't install the driver on an existing disk that it didn't download. On real hardware, the owner of the chip installed a driver on each boot disk. A Casso user can copy the file with Casso Explorer and set it as the startup program.
 - A ThunderClock card is a separate feature.
 - References: AppleWin `NoSlotClock.h`, `NoSlotClock.cpp`, and `Memory.cpp`; MAME `src/devices/machine/ds1215.cpp` and `src/mame/apple/apple2e.cpp`; the ProDOS 8 Technical Reference section on adding clock routines. Casso follows clean-room practice: these are behavior references, and no code is copied.

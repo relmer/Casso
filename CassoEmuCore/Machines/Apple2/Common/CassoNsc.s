@@ -331,9 +331,9 @@ nextblk: lda #<DIRBUF
         beq notfirst
         lda #0
         sta first
-        lda DIRBUF+4+ENTPER     ; the key block's header has the entry size and count
+        lda DIRBUF+ENTPER       ; the key block's header has the entry size and count
         sta entper
-        lda DIRBUF+4+ENTLEN
+        lda DIRBUF+ENTLEN
         sta entlen
 notfirst: lda entper
         sta entleft
