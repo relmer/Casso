@@ -4180,6 +4180,8 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   delete its automatic state, and turning it on again MUST start fresh with
   the cards in settings. The warning MUST NOT have a choice to stop showing
   it. Quitting Casso MUST NOT turn the machine off, and saves its state.
+  The warning SHOULD show the history timeline of what is discarded, with hover
+  previews (T1564).
 - **FR-425**: The toolbar MUST have a Reboot button that power-cycles the
   machine at the emulator level on every model: memory is cleared, the
   running cards are kept, and the machine boots as at power-on. It MUST NOT
