@@ -299,6 +299,7 @@
     <ClCompile Include="Apple2cPlusTests.cpp" />
     <ClCompile Include="Apple3SosTests.cpp" />
     <ClCompile Include="Apple3HistoryTests.cpp" />
+    <ClCompile Include="Apple3UtilitiesTests.cpp" />
     <ClCompile Include="DeskModelAssetTests.cpp" />
     <ClCompile Include="MameComparisonTests.cpp" />
   </ItemGroup>

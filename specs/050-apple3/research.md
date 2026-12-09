@@ -545,3 +545,53 @@ joysticks follow the boot. Emulation mode, the Plus and Business BASIC
 debugging come next. Models are independent of all of it. The ProFile is
 last, after a merge from `035-debugger` that includes 048. Merges come only
 from `035-debugger`, early and often, per `CLAUDE.md`.
+
+## R26. System Utilities, Confidence Program and ProFile runs
+
+Run headless in `ScenarioTests/Apple3UtilitiesTests.cpp`, 2026-12-08.
+
+**System Configuration Program (SCP).** It is item S of the Utilities main
+menu (version 1.2). Its menu is Read a Driver File, Delete a Driver, Edit
+Driver Parameters, Change System Parameters and Generate New System. The
+Business BASIC disk's SOS.DRIVER has `.CONSOLE`, `.RS232`, `.GRAFIX`,
+`.SILENTYPE`, `.AUDIO` and `.PRINTER`. The Disk /// driver is not in the
+file. Change System Parameters item 1, Number of Disk III Drives, is 3 in it.
+Setting it to 4 and running Generate New System writes a driver, and SOS
+booted from it lists `.D4`. A BASIC program saved to `.D4` is on the disk
+image afterward. The stock file is write protected, so Generate New System
+requires Y typed twice before it replaces the file. The Utilities disk's
+SOS.DRIVER has `.PROFILE`, `.CONSOLE`, `.FMTD1` to `.FMTD4` and `.RAM`.
+
+**Format.** The Utilities format a volume with the Device handling menu's
+Format command. On a disk image mounted from a 140K sector image it fails
+with "Device-dependent error #34 (For Disk ///, drive is too fast)". The
+formatter's source (Disk /// Formatter Driver 1.30) writes each track with
+NSYNC self-sync nibbles per gap, starting at 27, and lowers NSYNC by 1
+whenever sector 0 is not the first one read back. NSYNC below `MINSYNC` (19)
+is error 4, "too fast". The tracks of an image nibblized from sectors have
+50,624 bits, so 16 sectors of 3,177 bits do not fit. A track of 51,200 bits,
+one turn at 300 rpm, formats. The track length of a new disk is therefore
+what the formatter measures. The sector nibblizer's 50,624-bit track is
+about 1.1 percent short of a real turn, and was not changed.
+
+**Confidence Program.** Disk Tests has Seek/Read/Write/Align, Disk Switch
+Detection Test and Make Ext. Drive Test Diskette. Making the diskette on the
+Utilities-formatted disk in `.D2` takes about 20 seconds of emulated time.
+Seek, Read, Write and Align then pass on `.D1` to `.D4` with the made
+diskette in each external drive. One run in nine failed, with the first row
+of Test Diskette not marked. The screen was not captured. The Disk Switch
+Detection Test waits for each diskette to be removed. The Disk /// driver
+recognizes a switched disk by a motor that does not start until the head
+steps (SOS 1.3 `DISK3`, `DRVSETUP`, `DSWITCH`), and the emulator has no such
+state, so after a disk is ejected the test stays at its prompt.
+
+**ProFile.** With a ProFile in slot 4, the Utilities' List devices command
+lists `.PROFILE`. Formatting it fails with "I/O Error during format
+operation". A trace of the card's registers has block reads of 2 to 5 and
+then a block 0 write with verify, with 14 bytes sent through `$C0C0` before
+the driver aborts. The driver sends the first bytes one at a time and the
+rest of a block through the pseudo DMA code in the ROM at `$F800`. That code
+executes `SBC #1` and `BEQ` pairs while the card moves bytes in the page the
+zero page register (`$FFD0`) selects. The emulator has no model of that, so
+nothing behind the ROM code reads or writes the card. A block read returns 8
+bytes, and the rest of the buffer is not filled.
