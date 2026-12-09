@@ -56,6 +56,12 @@ struct MachineRefs
     std::vector<class IBlockDeviceEventSource *>  blockDeviceSources;
     std::vector<class IFloppy35EventSource *>     floppy35Sources;
 
+    // Every Disk II controller and every 3.5-inch mechanism, polled once per
+    // slice for the guest moving data through a floppy, which runs the load
+    // at Maximum speed.
+    std::vector<class Disk2Controller *>          diskControllers;
+    std::vector<class Sony35Drive *>              floppy35Drives;
+
     // The SCSI cards, given the CPU's cycle count once the CPU exists.
     std::vector<class AppleScsiCard *>            scsiCards;
     std::vector<class ProFileCard *>              proFileCards;

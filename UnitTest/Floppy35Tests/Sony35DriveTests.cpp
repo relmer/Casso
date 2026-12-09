@@ -109,6 +109,29 @@ public:
     }
 
 
+    TEST_METHOD (DataActivity_SetByACellOnATurningDisk)
+    {
+        FakeDiskFileIo  io;
+        Sony35Drive     drive (0);
+
+
+
+        (void) drive.ReadCell (0);
+        Assert::IsFalse (drive.ConsumeDataActivity(), L"no disk, nothing turns");
+
+        Insert (io, drive, Gcr35Track::kBlocksTwoSides);
+        Command (drive, kCmdMotorOn);
+        (void) drive.ReadCell (0);
+
+        Assert::IsTrue  (drive.ConsumeDataActivity());
+        Assert::IsFalse (drive.ConsumeDataActivity(), L"the flag clears once read");
+
+        drive.SetRealSpeed (true);
+        (void) drive.ReadCell (0);
+        Assert::IsFalse (drive.ConsumeDataActivity(), L"a drive set to load at real speed");
+    }
+
+
     TEST_METHOD (DiskInPlace_FollowsInsertAndEject)
     {
         FakeDiskFileIo  io;

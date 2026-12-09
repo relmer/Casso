@@ -337,6 +337,8 @@ void StorageCardWiring::WireApple35Card (const SlotConfig & slot, Apple35Control
     }
 
     m_host.GetRefs().apple35Cards.push_back (&card);
+    m_host.GetRefs().floppy35Drives.push_back (&card.GetCardMemory().GetDrive (0));
+    m_host.GetRefs().floppy35Drives.push_back (&card.GetCardMemory().GetDrive (1));
     m_host.GetRefs().floppy35Sources.push_back (&card);
 }
 
@@ -525,6 +527,7 @@ void StorageCardWiring::AddChainDrives (const PortConfig & port, SmartPortHost &
             }
         }
 
+        m_host.GetRefs().floppy35Drives.push_back (&drive->GetMechanism());
         host.AddDrive (std::move (drive));
     }
 }
@@ -592,6 +595,13 @@ void StorageCardWiring::WireApple2cPlusDrives (Apple2cPlusDiskPort & port)
     port.SetFloppyCount (m_host.GetConfig().CountDiskPortFloppies());
 
     m_host.GetRefs().apple2cPlusDiskPort = &port;
+    m_host.GetRefs().floppy35Drives.push_back (&port.GetInternalDrive());
+
+    for (int i = 0; i < Apple2cPlusDiskPort::kMaxExternal; i++)
+    {
+        m_host.GetRefs().floppy35Drives.push_back (&port.GetExternalDrive (i));
+    }
+
     m_host.GetRefs().floppy35Sources.push_back (&port);
 }
 

@@ -86,6 +86,12 @@ public:
 
     bool  IsMotorOn  () const { return m_motorOn && HasDisk(); }
 
+    //  Whether a cell was read or written since the last call, with the disk
+    //  turning and the drive not set to load at real speed. Clears the flag.
+    bool  ConsumeDataActivity ();
+    void  SetRealSpeed        (bool isOn) { m_isRealSpeed = isOn; }
+    bool  IsRealSpeed         () const    { return m_isRealSpeed; }
+
     //  Nothing changes with time alone: the motor is off and no step or
     //  eject is under way.
     bool  IsIdle     () const { return !IsMotorOn() && m_stepLeftNs == 0 && m_ejectLeftNs == 0; }
@@ -125,6 +131,8 @@ private:
     bool                                        m_motorOn    = false;
     bool                                        m_enabled    = true;
     bool                                        m_diskSwitched = true;
+    bool                                        m_isRealSpeed  = false;
+    bool                                        m_hasDataActivity = false;
     int                                         m_track      = 0;
     uint64_t                                    m_stepLeftNs = 0;
     uint64_t                                    m_spinLeftNs = 0;

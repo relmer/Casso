@@ -8,6 +8,7 @@
 #include "Seams/Win32IntentChannel.h"
 #include "Shell/CpuCommandTargets.h"
 #include "Shell/DiskMenuRule.h"
+#include "Shell/FloppyTurboGovernor.h"
 #include "Ui/Chrome/DriveWidget.h"
 #include "Ui/DriveWidgetController.h"
 #include "Ui/DriveWidgetState.h"
@@ -256,6 +257,12 @@ public:
     //  Closes it once its time is up, unless the pointer is resting on it.
     void  ExpireChangeBannerIfDue ();
 
+    //  Fast floppies: the preference, set from Settings on the UI thread and
+    //  read on the CPU thread, and the governor, used on the CPU thread only.
+    void                   SetFastFloppyLoading (bool enabled) { m_fastFloppyLoading.store (enabled, std::memory_order_relaxed); }
+    bool                   IsFastFloppyLoading  () const       { return m_fastFloppyLoading.load (std::memory_order_relaxed); }
+    FloppyTurboGovernor  & GetFloppyTurbo       ()             { return m_floppyTurbo; }
+
     // Offers a mouse event to the message bar, if one is up.
     //
     // THE SHELL HIT-TESTS ITS CHROME BY NAME rather than walking the panel
@@ -295,6 +302,9 @@ private:
     EmulatorShell                    & m_shell;
 
     std::array<DriveWidget, 2>         m_driveChrome;
+
+    std::atomic<bool>                  m_fastFloppyLoading { true };
+    FloppyTurboGovernor                m_floppyTurbo;
 
     // Live per-drive user write-protect preference; see GetUserWriteProtect.
     std::array<bool, 2>                m_userWriteProtect { { false, false } };

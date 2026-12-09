@@ -719,6 +719,11 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
     {
         Disk2Controller *  dc = dynamic_cast<Disk2Controller *> (dev.get());
 
+        if (dc != nullptr)
+        {
+            m_host.GetRefs().diskControllers.push_back (dc);
+        }
+
         if (dc != nullptr && (m_host.GetRefs().diskController == nullptr || dc->GetSlot() == 6))
         {
             m_host.GetRefs().diskController = dc;
