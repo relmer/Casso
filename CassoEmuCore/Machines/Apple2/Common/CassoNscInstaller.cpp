@@ -103,11 +103,37 @@ Error:
 
 HRESULT CassoNscInstaller::Install (std::vector<Byte> & image)
 {
+    SYSTEMTIME  now = {};
+
+
+
+    GetLocalTime (&now);
+
+    return Install (image, now);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoNscInstaller::Install
+//
+//  The file is locked, as the other system files on Apple's disks are, and
+//  dated `when`.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoNscInstaller::Install (std::vector<Byte> & image, const SYSTEMTIME & when)
+{
     HRESULT             hr          = S_OK;
     ProDosVolume        volume (image);
     VolumeListing       listing;
     FilePayload         payload;
     FilePayload         existing;
+    FileAttributes      unlock;
+    std::vector<Byte>   unlocked;
     FilePath            path        = FilePath::FromName (kpszFileName);
     std::vector<Byte>   written;
     std::vector<Byte>   started;
@@ -144,13 +170,30 @@ HRESULT CassoNscInstaller::Install (std::vector<Byte> & image)
         CHR (hr);
 
         BAIL_OUT_IF (existing.bytes == payload.bytes, S_OK);
+
+        //  An older copy is locked, and a locked file can't be replaced.
+        unlock.access    = kUnlockedAccess;
+        unlock.hasAccess = true;
+
+        hr = volume.SetAttributes (path, unlock, unlocked);
+        CHR (hr);
+
+        image = std::move (unlocked);
     }
 
     payload.type       = ProDosVolume::kTypeSystem;
     payload.auxType    = kLoadAddress;
     payload.hasAuxType = true;
+    payload.access     = kLockedAccess;
+    payload.hasAccess  = true;
+    payload.hasDates   = true;
 
-    hr = volume.Write (path, payload, written);
+    payload.createdDate  = (Word) (((when.wYear % 100) << 9) | (when.wMonth << 5) | when.wDay);
+    payload.createdTime  = (Word) ((when.wHour << 8) | when.wMinute);
+    payload.modifiedDate = payload.createdDate;
+    payload.modifiedTime = payload.createdTime;
+
+    hr = ProDosVolume (image).Write (path, payload, written);
     CHR (hr);
 
     hr = ProDosVolume (written).SetStartupProgram (path, started);

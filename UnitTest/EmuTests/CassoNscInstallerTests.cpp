@@ -169,6 +169,64 @@ public:
 
 
 
+    TEST_METHOD (Install_LocksAndDatesTheDriver)
+    {
+        vector<Byte>  image     = MakeVolumeWithBasicSystem();
+        FilePayload   installed;
+        SYSTEMTIME    when      = {};
+
+
+
+        when.wYear   = 2026;
+        when.wMonth  = 12;
+        when.wDay    = 9;
+        when.wHour   = 14;
+        when.wMinute = 37;
+
+        AssertSucceeded (CassoNscInstaller::Install (image, when));
+        AssertSucceeded (ProDosVolume (image).Read (FilePath::FromName (CassoNscInstaller::kpszFileName), installed));
+
+        Assert::AreEqual (CassoNscInstaller::kLockedAccess, installed.access, L"The driver is locked");
+        Assert::AreEqual ((Word) 0x3589,                    installed.modifiedDate);
+        Assert::AreEqual ((Word) 0x0E25,                    installed.modifiedTime);
+        Assert::AreEqual ((Word) 0x3589,                    installed.createdDate);
+    }
+
+
+
+
+
+    TEST_METHOD (Install_OverALockedOlderDriver_ReplacesIt)
+    {
+        vector<Byte>  image     = MakeVolumeWithBasicSystem();
+        vector<Byte>  written;
+        vector<Byte>  expected;
+        FilePayload   older;
+        FilePayload   installed;
+        size_t        resident  = 0;
+        std::string   errors;
+
+
+
+        older.bytes      = ProDosVolumeFixtures::MakePattern (kBasicSystemBytes);
+        older.type       = kTypeSystem;
+        older.auxType    = CassoNscInstaller::kLoadAddress;
+        older.hasAuxType = true;
+        older.access     = CassoNscInstaller::kLockedAccess;
+        older.hasAccess  = true;
+
+        AssertSucceeded (ProDosVolume (image).Write (FilePath::FromName (CassoNscInstaller::kpszFileName), older, written));
+        AssertSucceeded (CassoNscInstaller::Install (written));
+        AssertSucceeded (CassoNscInstaller::Assemble (expected, resident, errors));
+        AssertSucceeded (ProDosVolume (written).Read (FilePath::FromName (CassoNscInstaller::kpszFileName), installed));
+
+        Assert::IsTrue (installed.bytes == expected, L"The driver is this build's");
+    }
+
+
+
+
+
     TEST_METHOD (PatchStockDisk_MatchingHash_InstallsTheDriver)
     {
         vector<Byte>  stock  = MakeStockFile();
