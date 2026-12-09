@@ -415,7 +415,7 @@ static constexpr CommandLineParser::EmulatorRelaunchRule  s_kEmulatorRelaunchRul
 //  exactly and has no `/` name to rewrite.
 static constexpr CommandLineParser::EmulatorFlag  s_kEmulatorFlags[] =
 {
-    { "--machine", " <name>",  "Which machine to boot, such as Apple2e." },
+    { "--machine", " <name>",  "Which machine to boot, such as Apple2e, Apple3 or Apple3Plus." },
     { "--disk1",   " <image>", "Insert this image into drive 1." },
     { "--disk2",   " <image>", "Insert this image into drive 2." },
     { "--disk3",   " <image>", "Insert this image into drive 3, on an Apple /// with that drive." },

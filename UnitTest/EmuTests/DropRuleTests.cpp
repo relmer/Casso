@@ -68,6 +68,20 @@ public:
 
 
 
+    TEST_METHOD (Apple3BuiltInDriveReceivesA525Image)
+    {
+        ReceivingDrive  drive;
+
+
+
+        Assert::IsTrue   (DriveDropRule::TryGetReceivingDrive (DeskDriveModel::Apple3Body, 0, drive));
+        Assert::AreEqual ((int) ReceivingDriveKind::Floppy525, (int) drive.kind);
+        Assert::IsTrue   (DriveDropRule::TryGetReceivingDrive (DeskDriveModel::Disk3, 0, drive));
+        Assert::AreEqual ((int) ReceivingDriveKind::Floppy525, (int) drive.kind);
+    }
+
+
+
     TEST_METHOD (HardDiskReceivingDriveHasItsCapacity)
     {
         ReceivingDrive  drive;
