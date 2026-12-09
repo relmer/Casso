@@ -110,7 +110,7 @@ it back with Casso's disk tools.
 
 - [x] T039 [P] [US2] Extend `UnitTest/Apple3Tests/Apple3DiskControllerTests.cpp` for four drives: selection, an unconnected drive, write protect, and that selecting one drive does not affect the others' motors or lamps
 - [x] T040 [US2] Add scenario tests (volumes listed for all four drives; format; copy between drives and read back byte for byte; write-protect error; `.D3` with one external drive) to `ScenarioTests/Apple3SosTests.cpp`. `.D2` and `.D3` are listed and saved to; `.D4` is not defined by the stock SOS.DRIVER files, and format is T040a
-- [ ] T040a [US2] Add scenario tests for formatting a disk with the System Utilities and for `.D4`, with a SOS.DRIVER configured for four drives
+- [ ] T040a [US2] Add scenario tests for formatting a disk with the System Utilities and for `.D4`, with a SOS.DRIVER configured for four drives. Not started: the stock SOS.DRIVER files define no `.D4`, and the only way to get one is to run Apple's System Configuration Program on a SOS.DRIVER and save the result, which is not on the available disks (the System Utilities disk's driver list has `.FMTD1` to `.FMTD4` only). Blocked until the SCP disk image, or a SOS.DRIVER configured for four drives, is available
 
 ### Implementation
 
