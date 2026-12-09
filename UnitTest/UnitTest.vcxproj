@@ -1192,6 +1192,7 @@
     <ClCompile Include="EmuTests\Apple2cPlusDeviceTests.cpp" />
     <ClCompile Include="EmuTests\NoSlotClockTests.cpp" />
     <ClCompile Include="EmuTests\CxxxRomRouterClockTests.cpp" />
+    <ClCompile Include="EmuTests\CassoNscInstallerTests.cpp" />
     <ClCompile Include="Audio\DeviceAudioSourceTests.cpp" />
     <ClCompile Include="UiTests\SlotCardsTests.cpp" />
     <ClCompile Include="EmuTests\IdleDevicePerformanceTests.cpp" />

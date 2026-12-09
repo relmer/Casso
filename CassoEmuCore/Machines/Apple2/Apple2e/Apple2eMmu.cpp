@@ -8,6 +8,7 @@
 #include "Devices/RomDevice.h"
 #include "Machines/Apple2/Common/LanguageCard.h"
 #include "Machines/Apple2/Common/AppleSoftSwitchBank.h"
+#include "Machines/Apple2/Common/NoSlotClock.h"
 
 
 
@@ -49,6 +50,18 @@ Apple2eMmu::Apple2eMmu()
       m_cxxxRouter (*this)
 {
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ~Apple2eMmu
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Apple2eMmu::~Apple2eMmu() = default;
 
 
 
@@ -331,6 +344,11 @@ void Apple2eMmu::OnSoftReset()
     m_intC8Rom  = false;
 
     RebindPageTable();
+
+    if (m_clock != nullptr)
+    {
+        m_clock->Reset();
+    }
 }
 
 
@@ -351,6 +369,11 @@ void Apple2eMmu::OnPowerCycle (Prng & prng)
     OnSoftReset();
 
     DramPowerOnPattern::Fill (m_auxRam.data(), m_auxRam.size(), prng);
+
+    if (m_clock != nullptr)
+    {
+        m_clock->PowerCycle();
+    }
 }
 
 
@@ -401,6 +424,28 @@ void Apple2eMmu::RebindCxxxInternalRom()
     {
         m_bus->SetReadPage (page, m_cxxxRouter.GetFastMapReadPtr (page));
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EnableNoSlotClock
+//
+//  Puts a no-slot clock, reading the host's local time, under the internal ROM
+//  at $C3xx and $C8xx, and re-points the read pages that the clock now serves.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2eMmu::EnableNoSlotClock()
+{
+    m_clock = std::make_unique<NoSlotClock> (&HostClock::GetLocalHostTime);
+
+    m_cxxxRouter.SetClockHandler (m_clock.get());
+
+    RebindCxxxInternalRom();
 }
 
 

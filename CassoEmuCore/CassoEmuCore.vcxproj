@@ -1195,6 +1195,7 @@
     <ClCompile Include="Machines\Apple2\Apple2e\Apple2eMmu.cpp" />
     <ClCompile Include="Machines\Apple2\Common\CxxxRomRouter.cpp" />
     <ClCompile Include="Machines\Apple2\Common\HostClock.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\CassoNscInstaller.cpp" />
     <ClCompile Include="Machines\Apple2\Common\NoSlotClock.cpp" />
     <ClCompile Include="Machines\Apple2\Common\ExpansionRomBus.cpp" />
     <ClCompile Include="Machines\Apple2\Common\SlotRomPage.cpp" />
@@ -2433,6 +2434,7 @@
     <ClInclude Include="Machines\Apple2\Apple2e\Apple2eMmu.h" />
     <ClInclude Include="Machines\Apple2\Common\CxxxRomRouter.h" />
     <ClInclude Include="Machines\Apple2\Common\HostClock.h" />
+    <ClInclude Include="Machines\Apple2\Common\CassoNscInstaller.h" />
     <ClInclude Include="Machines\Apple2\Common\NoSlotClock.h" />
     <ClInclude Include="Machines\Apple2\Common\ExpansionRomBus.h" />
     <ClInclude Include="Machines\Apple2\Common\IExpansionRomCard.h" />
@@ -2893,6 +2895,7 @@
     <None Include="CassoLink\Apple\AppleSources.targets" />
     <None Include="Machines\Apple2\Common\ParallelFirmware.a65" />
     <None Include="Devices\BlockDevice\CassoBlock.s" />
+    <None Include="Machines\Apple2\Common\CassoNsc.s" />
   </ItemGroup>
   <ItemGroup>
     <!-- Casso's block firmware, embedded by AppleSources.targets as the

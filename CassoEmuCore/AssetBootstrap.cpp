@@ -15,6 +15,7 @@
 #include "Core/MachineConfigUpgrade.h"
 #include "Core/PathResolver.h"
 #include "Core/TextEncoding.h"
+#include "Machines/Apple2/Common/CassoNscInstaller.h"
 #include "Machines/Apple2/Common/StockBootDisks.h"
 #include "FileTypes/QuickDrawFontLibrary.h"
 #include "EmbeddedMachineConfigs.h"
@@ -2251,11 +2252,63 @@ bool AssetBootstrap::IsStockBootDiskCached (StockBootDisk disk)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  InstallClockDriverOnStockDisk
+//
+//  Puts the no-slot clock driver on the downloaded ProDOS 2.4.3 disk, and on
+//  a cached copy that is still as downloaded. A disk that doesn't match the
+//  catalog's hash, including one that already has the driver, is not changed.
+//  The patched disk is written beside the original and renamed over it, so a
+//  failed write doesn't change the original. After any failure the disk is as
+//  downloaded, which boots without a clock.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static void InstallClockDriverOnStockDisk (const AssetSpec & asset, const fs::path & diskPath)
+{
+    HRESULT                                hr       = S_OK;
+    vector<Byte>                           original;
+    vector<Byte>                           patched;
+    CassoNscInstaller::StockDiskAction     action   = CassoNscInstaller::StockDiskAction::Skip;
+    fs::path                               tempPath = diskPath;
+    error_code                             ec;
+
+
+
+    hr = ReadFileBytes (diskPath, original);
+    CHR (hr);
+
+    action = CassoNscInstaller::PatchStockDisk (original, asset.sha256, patched);
+    BAIL_OUT_IF (action == CassoNscInstaller::StockDiskAction::Skip, S_OK);
+    CBRF (action == CassoNscInstaller::StockDiskAction::Install, DEBUGMSG (L"The no-slot clock driver could not be added to the ProDOS 2.4.3 disk\n"));
+
+    tempPath += L".tmp";
+
+    hr = WriteFileBytes (tempPath, patched);
+    CHR (hr);
+
+    fs::rename (tempPath, diskPath, ec);
+
+    if (ec)
+    {
+        fs::remove (tempPath, ec);
+    }
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EnsureStockBootDisk
 //
 //  Downloads the stock master into the cache when absent (already-cached
 //  returns immediately with the path). Blocking, no UI of its own -- the
 //  caller owns the consenting click and any progress or error reporting.
+//  The ProDOS 2.4.3 disk gets the no-slot clock driver, once.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2277,6 +2330,11 @@ HRESULT AssetBootstrap::EnsureStockBootDisk (
 
     hr = DownloadStockBootDisk (*asset, GetStockBootDiskPath (disk), outDiskPath, outError);
     CHR (hr);
+
+    if (disk == StockBootDisk::ProDos243Disk)
+    {
+        InstallClockDriverOnStockDisk (*asset, GetStockBootDiskPath (disk));
+    }
 
 Error:
     return hr;

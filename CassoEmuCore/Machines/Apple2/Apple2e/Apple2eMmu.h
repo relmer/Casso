@@ -7,6 +7,8 @@
 #include "Devices/IMmu.h"
 #include "Machines/Apple2/Common/CxxxRomRouter.h"
 
+class NoSlotClock;
+
 
 
 
@@ -35,6 +37,7 @@ class Apple2eMmu final : public IMmu
 {
 public:
     Apple2eMmu ();
+    ~Apple2eMmu () override;
 
     HRESULT  Initialize (
         MemoryBus            *   bus,
@@ -81,6 +84,10 @@ public:
     //  after the router's fast pages change.
     void               RebindCxxxInternalRom ();
 
+    // The no-slot clock under the internal ROM. Reset and power cycle go to it.
+    void               EnableNoSlotClock     ();
+    NoSlotClock *      GetNoSlotClock        () { return m_clock.get(); }
+
     // The language card owns $D000-$FFFF and page-maps it for fast reads. ALTZP
     // flips the aux/main LC RAM side, so SetAltZp re-points its window through
     // this handle. Null on machines without an LC (no-op).
@@ -101,6 +108,8 @@ private:
     LanguageCard         *   m_lc          = nullptr;
     vector<Byte>             m_auxRam;
     CxxxRomRouter            m_cxxxRouter;
+
+    std::unique_ptr<NoSlotClock>  m_clock;
 
     bool                     m_ramRd       = false;
     bool                     m_ramWrt      = false;
