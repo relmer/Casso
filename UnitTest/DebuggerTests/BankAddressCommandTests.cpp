@@ -1,0 +1,189 @@
+#include "Pch.h"
+
+#include "Debugger/Handlers/BreakpointHandlers.h"
+#include "Debugger/Handlers/MemoryHandlers.h"
+#include "Debugger/Handlers/MonitorHandlers.h"
+#include "HandlerTestRig.h"
+#include "Core/TextEncoding.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BankAddressCommandTests
+//
+//  The bank-qualified address in each command mode: `:` in the Casso and
+//  WinDbg modes, `/` in the Monitor and GSSquared modes. A breakpoint set
+//  with one stores the bank and prints it; a bank the machine lacks, or an
+//  address outside the bank's range, is an illegal address.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+namespace DebuggerTests
+{
+    TEST_CLASS (BankAddressCommandTests)
+    {
+    public:
+
+        using BreakRig  = HandlerRig<BreakpointHandlers>;
+        using MemoryRig = HandlerRig<MemoryHandlers>;
+
+
+        //  The spaces a 128K Apple /// lists.
+        static void ListApple3Spaces (MockDebugTarget & target)
+        {
+            target.spaces = { { "BANK0",  0x2000, 0x9FFF }, { "BANK1",  0x2000, 0x9FFF }, { "BANK2", 0x2000, 0x9FFF },
+                              { "SYSTEM", 0x0000, 0x1FFF }, { "SYSTEM", 0xA000, 0xFFFF }, { "ROM",   0xF000, 0xFFFF } };
+        }
+
+        static Reply Run (BreakRig & rig, const std::string & line, CommandMode mode)
+        {
+            Reply  reply = rig.session.ExecuteLine (line, mode);
+
+
+
+            rig.session.FormatReply (reply, mode);
+            return reply;
+        }
+
+        static void AssertOneBreakpointAt (BreakRig & rig, const DebugAddress & expected, const std::string & line)
+        {
+            std::wstring  where = TextEncoding::NarrowToWide (line);
+
+
+
+            Assert::AreEqual ((size_t) 1, rig.session.GetBreakpoints().GetAll().size(), where.c_str());
+            Assert::IsTrue   (DebugAddress::MakeInSpace (rig.session.GetBreakpoints().GetAll().at (0).space, rig.session.GetBreakpoints().GetAll().at (0).first) == expected, where.c_str());
+        }
+
+        static std::string JoinText (const Reply & reply)
+        {
+            std::string  text;
+
+
+
+            for (const std::string & line : reply.text)
+            {
+                text += line + "\n";
+            }
+
+            return text;
+        }
+
+
+
+        TEST_METHOD (Casso_SetsAndListsABankBreakpoint)
+        {
+            BreakRig  rig;
+
+
+
+            ListApple3Spaces (rig.target);
+
+            Assert::AreEqual ((int) CommandStatus::Ok, (int) Run (rig, "BP bank2:3000", CommandMode::AppleWin).status);
+            AssertOneBreakpointAt (rig, DebugAddress::MakeBank (2, 0x3000), "BP bank2:3000");
+            Assert::IsTrue (JoinText (Run (rig, "BPL", CommandMode::AppleWin)).find ("BANK2:$3000") != std::string::npos, L"the list prints the bank");
+        }
+
+
+        TEST_METHOD (WinDbg_SetsABankBreakpoint)
+        {
+            BreakRig  rig;
+
+
+
+            ListApple3Spaces (rig.target);
+
+            Assert::AreEqual ((int) CommandStatus::Ok, (int) Run (rig, "bp SYSTEM:A000", CommandMode::WinDbg).status);
+            AssertOneBreakpointAt (rig, DebugAddress::MakeSystem (0xA000), "bp SYSTEM:A000");
+            Assert::IsTrue (JoinText (Run (rig, "bl", CommandMode::WinDbg)).find ("SYSTEM:a000") != std::string::npos, TextEncoding::NarrowToWide (JoinText (Run (rig, "bl", CommandMode::WinDbg))).c_str());
+        }
+
+
+        TEST_METHOD (GSSquared_SetsABankBreakpointWithASlash)
+        {
+            BreakRig  rig;
+
+
+
+            ListApple3Spaces (rig.target);
+
+            Assert::AreEqual ((int) CommandStatus::Ok, (int) Run (rig, "bp BANK1/4000", CommandMode::GSSquared).status);
+            AssertOneBreakpointAt (rig, DebugAddress::MakeBank (1, 0x4000), "bp BANK1/4000");
+            Assert::IsTrue (JoinText (Run (rig, "bp", CommandMode::GSSquared)).find ("BANK1/4000") != std::string::npos && JoinText (Run (rig, "bp", CommandMode::GSSquared)).find ("/00/") == std::string::npos, TextEncoding::NarrowToWide (JoinText (Run (rig, "bp", CommandMode::GSSquared))).c_str());
+        }
+
+
+        TEST_METHOD (Monitor_ReadsABankWithASlash)
+        {
+            MemoryRig        rig;
+            MonitorHandlers  monitor;
+            Reply            reply;
+
+
+
+            rig.session.AddHandler (&monitor);
+            ListApple3Spaces (rig.target);
+
+            reply = rig.session.ExecuteLine ("BANK2/3000", CommandMode::Monitor);
+            Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status);
+            Assert::IsFalse  (rig.target.spaceSelections.empty(), L"the bank was selected");
+            Assert::AreEqual (std::string ("BANK2"), rig.target.spaceSelections.at (0));
+            Assert::IsTrue   (rig.target.spaceSelections.back().empty(), L"and the current view after");
+        }
+
+
+        TEST_METHOD (SavedScript_KeepsTheBank)
+        {
+            BreakRig  rig;
+
+
+
+            ListApple3Spaces (rig.target);
+            Run (rig, "BP BANK2:3000", CommandMode::AppleWin);
+            Run (rig, "BPMW ROM:F000", CommandMode::AppleWin);
+
+            Assert::IsTrue (BreakpointHandlers::MakeScript (rig.session).find ("BP BANK2:3000\n")   != std::string::npos);
+            Assert::IsTrue (BreakpointHandlers::MakeScript (rig.session).find ("BPMW ROM:F000\n")   != std::string::npos);
+        }
+
+
+        TEST_METHOD (IllegalAddress_AbsentBankOutOfRangeOrOtherMachinesSpace)
+        {
+            BreakRig  rig;
+
+
+
+            ListApple3Spaces (rig.target);
+
+            for (const char * line : { "BP BANK5:3000", "BP BANK2:A000", "BP ROM:E000", "BP AUX:3000" })
+            {
+                Reply         reply = Run (rig, line, CommandMode::AppleWin);
+                std::wstring  where = TextEncoding::NarrowToWide (line);
+
+
+
+                Assert::AreEqual ((int) CommandStatus::Error, (int) reply.status, where.c_str());
+                Assert::AreEqual (std::string ("illegal address"), reply.error.label, where.c_str());
+            }
+
+            Assert::IsTrue (rig.session.GetBreakpoints().GetAll().empty(), L"none was set");
+        }
+
+
+        TEST_METHOD (AppleII_ABankIsAnIllegalAddress)
+        {
+            BreakRig  rig;
+            Reply     reply;
+
+
+
+            reply = Run (rig, "BP BANK2:3000", CommandMode::AppleWin);
+            Assert::AreEqual (std::string ("illegal address"), reply.error.label);
+        }
+    };
+}

@@ -27,14 +27,15 @@ public:
     //  The stop line AppleWin mode prints, then r's line.
     static std::string  FormatStop      (const StopEvent & stop);
 
-    static std::string  FormatRegisters (const Cpu6502Registers & registers);
+    static std::string  FormatRegisters (const Cpu6502Registers & registers, const std::vector<DebugMachineRegister> & machine = {});
     static std::string  FormatFlags     (Byte p);
 
 private:
     using Lines = std::vector<std::string>;
 
     static bool         TryFormatData         (const std::string & name, const ReplyData & data, Lines & lines);
-    static std::string  FormatRegister        (const Cpu6502Registers & registers, const std::string & name);
+    static std::string  FormatRegister        (const RegistersData      & data);
+    static std::string  FormatMachineRegister (const DebugMachineRegister & reg);
     static void         FormatBytes           (const MemoryData         & data, Lines & lines);
     static void         FormatUnits           (const MemoryData         & data, size_t unit, Lines & lines);
     static void         FormatString          (const MemoryData         & data, Lines & lines);

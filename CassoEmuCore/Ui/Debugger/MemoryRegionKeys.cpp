@@ -36,6 +36,10 @@ uint16_t MemoryRegionKeys::GetKey (MemoryRegion region, Word address)
     case MemoryRegion::LcBank2: return kRegionLcBank2;
     case MemoryRegion::AuxRam:  return kRegionAux;
     case MemoryRegion::MainRam: return 0;
+    case MemoryRegion::SystemBank:
+    case MemoryRegion::Bank0:
+    case MemoryRegion::BankLast:
+        return 0;
     case MemoryRegion::Io:
         return (address >= kSlotIoFirst && address <= kSlotIoLast) ? (uint16_t) (kRegionSlotIo + ((address - kSlotIoFirst) >> kSlotIoShift)) : kRegionIo;
     case MemoryRegion::SlotRom:

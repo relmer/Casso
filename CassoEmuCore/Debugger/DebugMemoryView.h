@@ -1,10 +1,10 @@
 #pragma once
 
+#include "Debugger/DebugAddress.h"
 #include "Debugger/Reply.h"
 
 struct DebugMemorySpace;
 
-class DebugAddress;
 class MachineHost;
 struct DebugMemoryImage;
 
@@ -56,15 +56,19 @@ private:
     static constexpr size_t  kAuxRamSize   = 0x10000;
     static constexpr Word    kLowRamLast   = 0xBFFF;
 
-    bool          TryPeekRomDevice   (Word address, Byte & value) const;
-    bool          TryPatchRom        (Word address, Byte value);
-    bool          TryPokeShown       (Word address, Byte value);
-    bool          IsAuxPage          (const Byte * page) const;
-    bool          IsInSpace          (Word address) const;
-    Byte        * GetSpaceByte       (Word address) const;
-    void          WriteSpace         (Word address, Byte value);
-    bool          TrySelectLcSpace   (const std::string & word);
-    Byte        * GetApple3Cell      (const DebugAddress & address) const;
+    bool          TryPeekRomDevice     (Word address, Byte & value) const;
+    bool          TryPatchRom          (Word address, Byte value);
+    bool          TryPokeShown         (Word address, Byte value);
+    bool          IsAuxPage            (const Byte * page) const;
+    bool          IsInSpace            (Word address) const;
+    Byte        * GetSpaceByte         (Word address) const;
+    void          WriteSpace           (Word address, Byte value);
+    bool          TrySelectLcSpace     (const std::string & word);
+    bool          TrySelectApple3Space (const std::string & word);
+    DebugAddress  GetInSpace           (Word address) const;
+    Byte        * GetApple3Cell        (const DebugAddress & address) const;
+
+    static MemoryRegion  GetSpaceRegion (const DebugAddress & address);
 
     MachineHost   & m_host;
     Byte          * m_spaceBase   = nullptr;   // the selected space's byte at m_spaceFirst, or null for the current view
@@ -72,4 +76,5 @@ private:
     Word            m_spaceFirst  = 0;
     Word            m_spaceLast   = 0;
     MemoryRegion    m_spaceRegion = MemoryRegion::MainRam;
+    DebugAddress    m_apple3Space;               // the selected Apple /// space, or the current view for none
 };

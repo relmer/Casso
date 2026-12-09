@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Debugger/DebugAddress.h"
 #include "Debugger/Reply.h"
 
 
@@ -19,7 +20,7 @@
 class AppleWinFormatter
 {
 public:
-    static void         Format          (Reply & reply);
+    static void         Format          (Reply & reply, char separator = DebugAddress::kColon);
 
     // The line batch mode and the window print for a stop.
     static std::string  FormatStop      (const StopEvent & stop);
@@ -58,20 +59,20 @@ private:
     using Lines = std::vector<std::string>;
 
     static void  FormatError          (Reply & reply);
-    static void  FormatData           (const ReplyData & data, Lines & lines);
+    static void  FormatData           (const ReplyData & data, char separator, Lines & lines);
     static void  FormatRegisters      (const RegistersData      & data, Lines & lines);
     static void  FormatMemory         (const MemoryData         & data, Lines & lines);
     static void  FormatDisassembly    (const DisassemblyData    & data, Lines & lines);
     static void  FormatBreakpointSet  (const BreakpointSetData  & data, Lines & lines);
     static void  FormatBreakpointList (const BreakpointListData & data, Lines & lines);
-    static void  FormatWatchList      (const WatchListData      & data, Lines & lines);
+    static void  FormatWatchList      (const WatchListData      & data, char separator, Lines & lines);
     static void  FormatSearchHits     (const SearchHitsData     & data, Lines & lines);
     static void  FormatStack          (const StackData          & data, Lines & lines);
     static void  FormatSoftSwitches   (const SoftSwitchData     & data, Lines & lines);
-    static void  FormatSymbols        (const SymbolData         & data, Lines & lines);
+    static void  FormatSymbols        (const SymbolData         & data, char separator, Lines & lines);
     static void  FormatFileIo         (const FileIoData         & data, Lines & lines);
     static void  FormatCompare        (const CompareData        & data, Lines & lines);
-    static void  FormatDataBlocks     (const DataBlockListData  & data, Lines & lines);
+    static void  FormatDataBlocks     (const DataBlockListData  & data, char separator, Lines & lines);
     static void  FormatProfile        (const ProfileData        & data, Lines & lines);
     static void  FormatCalc           (const CalcData           & data, Lines & lines);
     static void  FormatStepFilter     (const StepFilterData     & data, Lines & lines);

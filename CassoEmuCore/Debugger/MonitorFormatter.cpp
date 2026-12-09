@@ -35,7 +35,7 @@ void MonitorFormatter::Format (Reply & reply)
 
     if (isRegisterSet || !TryFormatData (reply.data, reply.text))
     {
-        AppleWinFormatter::Format (reply);
+        AppleWinFormatter::Format (reply, DebugAddress::kSlash);
     }
 }
 
@@ -64,7 +64,7 @@ bool MonitorFormatter::TryFormatData (const ReplyData & data, Lines & lines)
     else if (auto * v = std::get_if<DisassemblyData> (&data)) { FormatDisassembly (*v, lines); }
     else if (auto * v = std::get_if<CompareData>     (&data)) { FormatCompare     (*v, lines); }
     else if (auto * v = std::get_if<SearchHitsData>  (&data)) { FormatSearchHits  (*v, lines); }
-    else if (auto * v = std::get_if<RegistersData>   (&data)) { lines.push_back (FormatRegisters (v->registers)); }
+    else if (auto * v = std::get_if<RegistersData>   (&data)) { lines.push_back (FormatRegisters (v->registers, v->machine)); }
     else if (auto * v = std::get_if<CalcData>        (&data)) { lines.push_back (std::format ("={:0{}X}", v->value, v->value > kByteMax ? kWordDigits : kByteDigits)); }
     else
     {
@@ -212,14 +212,24 @@ void MonitorFormatter::FormatSearchHits (const SearchHitsData & data, Lines & li
 //  MonitorFormatter::FormatRegisters
 //
 //  `A=00 X=00 Y=00 P=30 S=FF`, with no program counter: the Monitor's line
-//  never carried one.
+//  never had one. The machine's registers, as the Apple ///'s E, B and
+//  Z, follow S in the same form.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string MonitorFormatter::FormatRegisters (const Cpu6502Registers & registers)
+std::string MonitorFormatter::FormatRegisters (const Cpu6502Registers & registers, const std::vector<DebugMachineRegister> & machine)
 {
-    return std::format ("A={:02X} X={:02X} Y={:02X} P={:02X} S={:02X}",
-                        registers.a, registers.x, registers.y, registers.p, registers.sp);
+    std::string  text = std::format ("A={:02X} X={:02X} Y={:02X} P={:02X} S={:02X}",
+                                     registers.a, registers.x, registers.y, registers.p, registers.sp);
+
+
+
+    for (const DebugMachineRegister & reg : machine)
+    {
+        text += std::format (" {}={:02X}", reg.name, reg.value);
+    }
+
+    return text;
 }
 
 

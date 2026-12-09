@@ -10,8 +10,6 @@ static constexpr HRESULT  s_kInvalidData   = HRESULT_FROM_WIN32 (ERROR_INVALID_D
 static constexpr size_t   s_kMaxHexDigits  = 4;
 static constexpr int      s_kHexDigitBits  = 4;
 static constexpr int      s_kDecimalDigits = 10;
-static constexpr char     s_kSystemPrefix  = 'S';
-static constexpr char     s_kRomPrefix     = 'R';
 static constexpr char     s_kHexPrefix     = '$';
 
 
@@ -115,9 +113,10 @@ bool DebugAddress::Matches (const DebugAddress & access) const
 //
 //  Parse
 //
-//  `[space separator] hex16`: a bank digit 0-E, S or R, then the separator,
-//  then one to four hex digits with an optional `$`. Without a space the
-//  address is in the current view. Leading and trailing blanks are ignored.
+//  `[space separator] hex16`: BANK0-BANKE, SYSTEM or ROM in any case, then
+//  the separator, then one to four hex digits with an optional `$`. Without
+//  a space the address is in the current view. Leading and trailing blanks
+//  are ignored.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -128,21 +127,21 @@ HRESULT DebugAddress::Parse (std::string_view text, char separator, DebugAddress
     size_t        last     = text.find_last_not_of (' ');
     DebugAddress  result;
     Word          address  = 0;
-    bool          hasSpace = false;
+    size_t        split    = 0;
 
 
 
     CBREx (first != std::string_view::npos, s_kInvalidData);
 
-    text     = text.substr (first, last - first + 1);
-    hasSpace = text.size() > 1 && text[1] == separator;
+    text  = text.substr (first, last - first + 1);
+    split = text.find (separator);
 
-    if (hasSpace)
+    if (split != std::string_view::npos)
     {
-        hr = ParseSpace (text[0], result);
+        hr = ParseSpace (text.substr (0, split), result);
         CHR (hr);
 
-        text = text.substr (2);
+        text = text.substr (split + 1);
     }
 
     hr = ParseHex16 (text, address);
@@ -165,25 +164,33 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT DebugAddress::ParseSpace (char prefix, DebugAddress & out)
+HRESULT DebugAddress::ParseSpace (std::string_view word, DebugAddress & out)
 {
-    HRESULT  hr    = S_OK;
-    char     upper = (char) std::toupper ((unsigned char) prefix);
-    Word     bank  = 0;
+    HRESULT      hr     = S_OK;
+    std::string  upper  (word);
+    Word         bank   = 0;
+    size_t       prefix = kBankWord.size();
+    bool         isBank = false;
 
 
 
-    if (upper == s_kSystemPrefix)
+    std::ranges::transform (upper, upper.begin(), [] (char c) { return (char) std::toupper ((unsigned char) c); });
+
+    isBank = upper.size() == prefix + 1 && upper.starts_with (kBankWord);
+
+    if (upper == kSystemWord)
     {
         out.m_space = DebugAddressSpace::System;
     }
-    else if (upper == s_kRomPrefix)
+    else if (upper == kRomWord)
     {
         out.m_space = DebugAddressSpace::Rom;
     }
     else
     {
-        hr = ParseHex16 (std::string_view (&prefix, 1), bank);
+        CBREx (isBank, s_kInvalidData);
+
+        hr = ParseHex16 (std::string_view (upper).substr (prefix), bank);
         CHR (hr);
 
         CBREx (bank <= kLastBank, s_kInvalidData);
@@ -259,15 +266,37 @@ std::string DebugAddress::Format (char separator) const
 {
     switch (m_space)
     {
-        case DebugAddressSpace::Bank:    return std::format ("{:X}{}{:04X}", m_bank, separator, m_address);
-        case DebugAddressSpace::System:  return std::format ("{}{}{:04X}", s_kSystemPrefix, separator, m_address);
-        case DebugAddressSpace::Rom:     return std::format ("{}{}{:04X}", s_kRomPrefix, separator, m_address);
+        case DebugAddressSpace::Bank:    return std::format ("{}{:X}{}{:04X}", kBankWord, m_bank, separator, m_address);
+        case DebugAddressSpace::System:  return std::format ("{}{}{:04X}", kSystemWord, separator, m_address);
+        case DebugAddressSpace::Rom:     return std::format ("{}{}{:04X}", kRomWord, separator, m_address);
 
         default:
             break;
     }
 
     return std::format ("{:04X}", m_address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FormatPrefix
+//
+//  The space word and separator that go in front of an address, as in
+//  `BANK2:`; empty in the current view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DebugAddress::FormatPrefix (char separator) const
+{
+    std::string  text = Format (separator);
+
+
+
+    return text.substr (0, text.size() - std::string ("0000").size());
 }
 
 

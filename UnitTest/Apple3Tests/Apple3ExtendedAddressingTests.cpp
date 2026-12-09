@@ -387,4 +387,24 @@ public:
             }
         }
     }
+
+
+    //  While an extended access is under way, the page it remaps resolves to
+    //  the bank it reaches, and afterward to the current map again.
+    TEST_METHOD (ResolveAddress_DuringAnExtendedAccess_IsTheBankReached)
+    {
+        Apple3TestFixture  f;
+        DebugAddress       resolved;
+
+
+
+        SetPointer (f, Form::XIndirect, 0x3000, 0x81);
+        f.mmu.SetBank (0);
+
+        Assert::IsTrue (f.mmu.TryBeginExtendedAccess ((Byte) (kPointer + kIndex + 1), 0x3000, resolved));
+        Assert::IsTrue (f.mmu.ResolveAddress (0x3000) == DebugAddress::MakeBank (1, 0x5000), L"during");
+
+        f.mmu.EndExtendedAccess();
+        Assert::IsTrue (f.mmu.ResolveAddress (0x3000) == DebugAddress::MakeBank (0, 0x3000), L"after");
+    }
 };

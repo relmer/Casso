@@ -58,14 +58,24 @@ std::string WinDbgFormatter::FormatStop (const StopEvent & stop)
 //
 //  WinDbgFormatter::FormatRegisters
 //
-//  `a=41 x=00 y=00 sp=f9 pc=0300 nv-bdizc`.
+//  `a=41 x=00 y=00 sp=f9 pc=0300 nv-bdizc`, with the machine's registers,
+//  as the Apple ///'s `e=f7 b=00 z=18`, before the flags.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string WinDbgFormatter::FormatRegisters (const Cpu6502Registers & registers)
+std::string WinDbgFormatter::FormatRegisters (const Cpu6502Registers & registers, const std::vector<DebugMachineRegister> & machine)
 {
-    return std::format ("a={:02x} x={:02x} y={:02x} sp={:02x} pc={:04x} {}",
-                        registers.a, registers.x, registers.y, registers.sp, registers.pc, FormatFlags (registers.p));
+    std::string  text = std::format ("a={:02x} x={:02x} y={:02x} sp={:02x} pc={:04x}",
+                                     registers.a, registers.x, registers.y, registers.sp, registers.pc);
+
+
+
+    for (const DebugMachineRegister & reg : machine)
+    {
+        text += " " + FormatMachineRegister (reg);
+    }
+
+    return text + " " + FormatFlags (registers.p);
 }
 
 
@@ -77,13 +87,15 @@ std::string WinDbgFormatter::FormatRegisters (const Cpu6502Registers & registers
 //  WinDbgFormatter::FormatRegister
 //
 //  One register under WinDbg's name for it: `a=41`, `sp=f9`, `pc=0300`,
-//  `fl=30`.
+//  `fl=30`, and the Apple ///'s `e=f7`.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string WinDbgFormatter::FormatRegister (const Cpu6502Registers & registers, const std::string & name)
+std::string WinDbgFormatter::FormatRegister (const RegistersData & data)
 {
-    std::string  line;
+    const Cpu6502Registers  & registers = data.registers;
+    const std::string       & name      = data.only;
+    std::string               line;
 
 
 
@@ -93,9 +105,39 @@ std::string WinDbgFormatter::FormatRegister (const Cpu6502Registers & registers,
     else if (name == "S")  { line = std::format ("sp={:02x}", registers.sp); }
     else if (name == "PC") { line = std::format ("pc={:04x}", registers.pc); }
     else if (name == "P")  { line = std::format ("fl={:02x}", registers.p);  }
-    else                   { line = FormatRegisters (registers); }
+    else                   { line = FormatRegisters (registers, data.machine); }
+
+    for (const DebugMachineRegister & reg : data.machine)
+    {
+        if (reg.name == name)
+        {
+            line = FormatMachineRegister (reg);
+        }
+    }
 
     return line;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WinDbgFormatter::FormatMachineRegister
+//
+//  `e=f7`: the name in lowercase, as WinDbg prints its registers.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string WinDbgFormatter::FormatMachineRegister (const DebugMachineRegister & reg)
+{
+    std::string  name = reg.name;
+
+
+
+    std::ranges::transform (name, name.begin(), [] (unsigned char ch) { return (char) tolower (ch); });
+    return std::format ("{}={:02x}", name, reg.value);
 }
 
 
@@ -153,7 +195,7 @@ bool WinDbgFormatter::TryFormatData (const std::string & name, const ReplyData &
 
     if (auto * v = std::get_if<RegistersData> (&data))
     {
-        lines.push_back (v->only.empty() ? FormatRegisters (v->registers) : FormatRegister (v->registers, v->only));
+        lines.push_back (v->only.empty() ? FormatRegisters (v->registers, v->machine) : FormatRegister (*v));
     }
     else if (auto * v = std::get_if<MemoryData> (&data))
     {
@@ -418,9 +460,10 @@ void WinDbgFormatter::FormatBreakpoints (const BreakpointListData & data, Lines 
 {
     for (const BreakpointInfo & breakpoint : data.breakpoints)
     {
+        std::string  prefix  = breakpoint.space.FormatPrefix (DebugAddress::kColon);
         std::string  address = (breakpoint.last > breakpoint.address)
-                             ? std::format ("{:04x}-{:04x}", breakpoint.address, breakpoint.last)
-                             : std::format ("{:04x}", breakpoint.address);
+                             ? std::format ("{}{:04x}-{}{:04x}", prefix, breakpoint.address, prefix, breakpoint.last)
+                             : std::format ("{}{:04x}", prefix, breakpoint.address);
         std::string  kind;
         std::string  text;
 

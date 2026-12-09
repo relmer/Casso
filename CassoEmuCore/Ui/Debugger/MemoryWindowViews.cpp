@@ -185,6 +185,11 @@ DebuggerViewSnapshot::MemoryWindow MemoryWindowViews::ReadMemoryWindow (DebugSes
 
 std::string MemoryWindowViews::GetRegionLabel (MemoryRegion region)
 {
+    if (region >= MemoryRegion::Bank0 && region <= MemoryRegion::BankLast)
+    {
+        return std::format ("BANK{:X}", (int) region - (int) MemoryRegion::Bank0);
+    }
+
     switch (region)
     {
     case MemoryRegion::MainRam: return "RAM";
@@ -194,6 +199,10 @@ std::string MemoryWindowViews::GetRegionLabel (MemoryRegion region)
     case MemoryRegion::Rom:     return "ROM";
     case MemoryRegion::SlotRom: return "SLOT";
     case MemoryRegion::Io:      return "I/O";
+    case MemoryRegion::SystemBank:
+        return "SYSTEM";
+    default:
+        break;
     }
 
     return "?";

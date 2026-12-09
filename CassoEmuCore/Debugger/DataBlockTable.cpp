@@ -12,9 +12,10 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DataBlockTable::Add (const std::string & name, Word first, Word last, DataBlockKind kind, int perLine)
+void DataBlockTable::Add (const std::string & name, const DebugAddress & firstAt, Word last, DataBlockKind kind, int perLine)
 {
     DataBlockEntry  entry;
+    Word            first = firstAt.GetAddress();
 
 
 
@@ -28,6 +29,7 @@ void DataBlockTable::Add (const std::string & name, Word first, Word last, DataB
     entry.name    = name.empty() ? MakeName (kind, first) : name;
     entry.first   = first;
     entry.last    = last;
+    entry.space   = firstAt;
     entry.kind    = kind;
     entry.perLine = perLine;
 

@@ -123,6 +123,7 @@ WatchListData WatchHandlers::MakeList (DebugSession & session, WatchListKind kin
         entry.basicName  = item.basicName;
         entry.expression = item.expression;
         entry.isRegister = item.kind == WatchItem::Kind::Register;
+        entry.space      = item.space;
 
         if (!item.basicName.empty())
         {
@@ -134,7 +135,7 @@ WatchListData WatchHandlers::MakeList (DebugSession & session, WatchListKind kin
         }
         else if (kind != WatchListKind::Bookmark)
         {
-            entry.value = PeekWord (session, item.address, kind);
+            entry.value = PeekWord (session, DebugAddress::MakeInSpace (item.space, item.address), kind);
         }
 
         data.entries.push_back (entry);
@@ -210,15 +211,15 @@ void WatchHandlers::Add (DebugSession & session, const DebugCommand & command, W
     }
     else if (TryGetSlot (command.sourceName, slot))
     {
-        id = table.AddAt (slot, address);
+        id = table.AddAt (slot, session.MakeCommandAddress (address));
     }
     else if (kind != WatchListKind::ZeroPage)
     {
-        id = table.Add (address);
+        id = table.Add (session.MakeCommandAddress (address));
     }
     else if (TryGetFreeSlot (table, slot))
     {
-        id = table.AddAt (slot, address);
+        id = table.AddAt (slot, session.MakeCommandAddress (address));
     }
     else
     {
@@ -885,16 +886,18 @@ bool WatchHandlers::TryGetFreeSlot (const WatchTable & table, int & slot)
 //
 //  No value when either byte cannot be read. A zero-page pointer takes its
 //  high byte from within page zero, as (zp) addressing does, so the pointer
-//  at $FF reads $FF and $00.
+//  at $FF reads $FF and $00. An address in a bank reads that bank.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<Word> WatchHandlers::PeekWord (DebugSession & session, Word address, WatchListKind kind)
+std::optional<Word> WatchHandlers::PeekWord (DebugSession & session, const DebugAddress & at, WatchListKind kind)
 {
     static constexpr int  kByteBits = 8;
+    Word                  address   = at.GetAddress();
     Byte                  low       = 0;
     Byte                  high      = 0;
     Word                  next      = (Word) (address + 1);
+    bool                  isRead    = false;
 
 
 
@@ -903,7 +906,10 @@ std::optional<Word> WatchHandlers::PeekWord (DebugSession & session, Word addres
         next = (Word) (next & 0xFF);
     }
 
-    if (!session.TryPeek (address, low) || !session.TryPeek (next, high))
+    isRead = at.IsCurrentView() ? session.TryPeek (address, low) && session.TryPeek (next, high)
+                                : session.GetTarget().TryPeek (at, low) && session.GetTarget().TryPeek (DebugAddress::MakeInSpace (at, next), high);
+
+    if (!isRead)
     {
         return std::nullopt;
     }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Debugger/DebugAddress.h"
 #include "Debugger/Reply.h"
 
 class JsonValue;
@@ -64,6 +65,7 @@ private:
     static JsonValue    MakeStack           (const StackData & data);
     static JsonValue    MakeSoftSwitches    (const SoftSwitchData & data);
     static JsonValue    MakeSymbols         (const SymbolData & data);
+    static void         AddSpace            (const DebugAddress & space, Word address, Members & members);
     static JsonValue    MakeCompare         (const CompareData & data);
     static JsonValue    MakeDataBlocks      (const DataBlockListData & data);
     static JsonValue    MakeStepFilter      (const StepFilterData & data);

@@ -240,6 +240,10 @@
     <ClCompile Include="DebuggerTests\MemoryMapTests.cpp" />
     <ClCompile Include="DebuggerTests\SerialWaveformTests.cpp" />
     <ClCompile Include="DebuggerTests\CommGraphTests.cpp" />
+    <ClCompile Include="DebuggerTests\BankAddressCommandTests.cpp" />
+    <ClCompile Include="DebuggerTests\BankListCommandTests.cpp" />
+    <ClCompile Include="DebuggerTests\MachineRegisterCommandTests.cpp" />
+    <ClCompile Include="DebuggerTests\BankBreakpointTests.cpp" />
     <ClCompile Include="DebuggerTests\BreakpointTableTests.cpp" />
     <ClCompile Include="DebuggerTests\WatchpointTableTests.cpp" />
     <ClCompile Include="DebuggerTests\WatchTableTests.cpp" />
@@ -1620,6 +1624,7 @@
     <ClCompile Include="EmuTests\UthernetGuestTests.cpp" />
     <ClCompile Include="Apple3Tests\Apple3MmuTests.cpp" />
     <ClCompile Include="Apple3Tests\Apple3DebugAddressTests.cpp" />
+    <ClCompile Include="Apple3Tests\Apple3DebugRegistersTests.cpp" />
     <ClCompile Include="Apple3Tests\Apple3ExtendedAddressingTests.cpp" />
     <ClCompile Include="Apple3Tests\Apple3SystemViasTests.cpp" />
     <ClCompile Include="Apple3Tests\Apple3SlotsTests.cpp" />

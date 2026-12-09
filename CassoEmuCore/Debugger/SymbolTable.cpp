@@ -59,7 +59,7 @@ SymbolTable::SymbolTable()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SymbolTable::Add (SymbolTableId table, const std::string & name, Word address, bool isConstant, Word size)
+void SymbolTable::Add (SymbolTableId table, const std::string & name, const DebugAddress & address, bool isConstant, Word size)
 {
     std::vector<Entry> & entries = m_tables[(int) table];
     std::string          upper   = ToUpper (name);
@@ -72,14 +72,15 @@ void SymbolTable::Add (SymbolTableId table, const std::string & name, Word addre
     {
         if (entry.upper == upper)
         {
-            entry.address    = address;
+            entry.address    = address.GetAddress();
             entry.isConstant = isConstant;
             entry.size       = size;
+            entry.space      = address;
             return;
         }
     }
 
-    entries.push_back ({ name, upper, address, isConstant, size });
+    entries.push_back ({ name, upper, address.GetAddress(), isConstant, size, address });
 }
 
 
@@ -289,7 +290,7 @@ void SymbolTable::GetAll (SymbolTableId table, std::vector<SymbolInfo> & symbols
 {
     for (const Entry & entry : m_tables[(int) table])
     {
-        symbols.push_back ({ entry.name, entry.address, table, entry.isConstant, entry.size });
+        symbols.push_back ({ entry.name, entry.address, table, entry.isConstant, entry.size, entry.space });
     }
 
     std::stable_sort (symbols.begin(), symbols.end(), [] (const SymbolInfo & a, const SymbolInfo & b) { return a.address < b.address; });
@@ -313,6 +314,42 @@ bool SymbolTable::TryResolve (const std::string & name, Word & address, SymbolTa
         {
             table = (SymbolTableId) i;
             return true;
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolTable::TryGetSpace
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SymbolTable::TryGetSpace (const std::string & name, DebugAddress & space) const
+{
+    std::string  upper = ToUpper (name);
+
+
+
+    for (int i = 0; i < kTableCount; ++i)
+    {
+        if (!m_enabled[i])
+        {
+            continue;
+        }
+
+        for (const Entry & entry : m_tables[i])
+        {
+            if (entry.upper == upper)
+            {
+                space = entry.space;
+                return true;
+            }
         }
     }
 

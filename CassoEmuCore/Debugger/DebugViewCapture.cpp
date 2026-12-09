@@ -40,6 +40,8 @@ void DebugViewCapture::Take (
     out.isKeyPending   = target.IsKeyPending();
     out.diskState      = target.TryGetDiskState (disk) ? std::optional<DebugDiskState> (disk) : std::nullopt;
 
+    target.GetMachineRegisters (out.machineRegisters);
+
     out.softSwitches.clear();
     target.GetSoftSwitches (out.softSwitches);
     target.TakeMemoryImage (out.memory);

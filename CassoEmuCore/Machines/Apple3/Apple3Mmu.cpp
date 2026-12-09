@@ -278,7 +278,9 @@ Byte * Apple3Mmu::GetDebugCell (const DebugAddress & address)
 //
 //  Follows the read map: the ROM where it is selected, page $00 and the
 //  stack from the zero page register, the switched region from the bank
-//  register, and the system bank elsewhere.
+//  register, and the system bank elsewhere. During an extended access, the
+//  page it remaps resolves to the bank pair, so a data breakpoint in a bank
+//  sees the access.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -292,6 +294,11 @@ DebugAddress Apple3Mmu::ResolveAddress (Word address) const
     Word  systemAddress  = address;
 
 
+
+    if (page == m_extendedPage)
+    {
+        return GetExtendedAddress (m_extension, address);
+    }
 
     if (IsIoPage (page) || IsViaAddress (address))
     {
@@ -913,6 +920,7 @@ bool Apple3Mmu::TryBeginExtendedAccess (Byte pointerHigh, Word effectiveAddress,
     }
 
     m_extendedPage  = page;
+    m_extension     = extension;
     m_extendedCells = GetExtendedPage (extension, effectiveAddress);
     resolved        = GetExtendedAddress (extension, effectiveAddress);
 

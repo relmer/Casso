@@ -93,18 +93,18 @@ public:
 
             Assert::IsTrue (ParseOk ("3000",               separator) == DebugAddress ((Word) 0x3000));
             Assert::IsTrue (ParseOk ("$3000",              separator) == DebugAddress ((Word) 0x3000));
-            Assert::IsTrue (ParseOk ("2" + sep + "3000",   separator) == DebugAddress::MakeBank (2, 0x3000));
-            Assert::IsTrue (ParseOk ("e" + sep + "$9fff",  separator) == DebugAddress::MakeBank (0xE, 0x9FFF));
-            Assert::IsTrue (ParseOk ("S" + sep + "A000",   separator) == DebugAddress::MakeSystem (0xA000));
-            Assert::IsTrue (ParseOk (" r" + sep + "F00 ",  separator) == DebugAddress::MakeRom (0x0F00));
+            Assert::IsTrue (ParseOk ("BANK2" + sep + "3000",   separator) == DebugAddress::MakeBank (2, 0x3000));
+            Assert::IsTrue (ParseOk ("banke" + sep + "$9fff",  separator) == DebugAddress::MakeBank (0xE, 0x9FFF));
+            Assert::IsTrue (ParseOk ("System" + sep + "A000",  separator) == DebugAddress::MakeSystem (0xA000));
+            Assert::IsTrue (ParseOk (" rom" + sep + "F00 ",    separator) == DebugAddress::MakeRom (0x0F00));
         }
     }
 
 
     TEST_METHOD (Parse_TheOtherSeparatorIsAnError)
     {
-        Assert::AreEqual (kInvalidData, ParseResult ("2/3000", DebugAddress::kColon));
-        Assert::AreEqual (kInvalidData, ParseResult ("2:3000", DebugAddress::kSlash));
+        Assert::AreEqual (kInvalidData, ParseResult ("BANK2/3000", DebugAddress::kColon));
+        Assert::AreEqual (kInvalidData, ParseResult ("BANK2:3000", DebugAddress::kSlash));
     }
 
 
@@ -113,21 +113,25 @@ public:
         Assert::AreEqual (kInvalidData, ParseResult ("",        DebugAddress::kColon));
         Assert::AreEqual (kInvalidData, ParseResult ("   ",     DebugAddress::kColon));
         Assert::AreEqual (kInvalidData, ParseResult ("12345",   DebugAddress::kColon));
-        Assert::AreEqual (kInvalidData, ParseResult ("F:3000",  DebugAddress::kColon));
-        Assert::AreEqual (kInvalidData, ParseResult ("X:3000",  DebugAddress::kColon));
-        Assert::AreEqual (kInvalidData, ParseResult ("2:",      DebugAddress::kColon));
-        Assert::AreEqual (kInvalidData, ParseResult ("2:30G0",  DebugAddress::kColon));
+        Assert::AreEqual (kInvalidData, ParseResult ("BANKF:3000",  DebugAddress::kColon));
+        Assert::AreEqual (kInvalidData, ParseResult ("BANK:3000",   DebugAddress::kColon));
+        Assert::AreEqual (kInvalidData, ParseResult ("BANK12:3000", DebugAddress::kColon));
+        Assert::AreEqual (kInvalidData, ParseResult ("2:3000",      DebugAddress::kColon));
+        Assert::AreEqual (kInvalidData, ParseResult ("S:3000",      DebugAddress::kColon));
+        Assert::AreEqual (kInvalidData, ParseResult ("AUX:3000",    DebugAddress::kColon));
+        Assert::AreEqual (kInvalidData, ParseResult ("BANK2:",      DebugAddress::kColon));
+        Assert::AreEqual (kInvalidData, ParseResult ("BANK2:30G0",  DebugAddress::kColon));
     }
 
 
     TEST_METHOD (Format_EachSpaceWithEachSeparator)
     {
-        Assert::AreEqual (std::string ("3000"),   DebugAddress ((Word) 0x3000).Format (DebugAddress::kColon));
-        Assert::AreEqual (std::string ("2:3000"), DebugAddress::MakeBank (2, 0x3000).Format (DebugAddress::kColon));
-        Assert::AreEqual (std::string ("2/3000"), DebugAddress::MakeBank (2, 0x3000).Format (DebugAddress::kSlash));
-        Assert::AreEqual (std::string ("E:00FF"), DebugAddress::MakeBank (0xE, 0x00FF).Format (DebugAddress::kColon));
-        Assert::AreEqual (std::string ("S:A000"), DebugAddress::MakeSystem (0xA000).Format (DebugAddress::kColon));
-        Assert::AreEqual (std::string ("R/F000"), DebugAddress::MakeRom (0xF000).Format (DebugAddress::kSlash));
+        Assert::AreEqual (std::string ("3000"),        DebugAddress ((Word) 0x3000).Format (DebugAddress::kColon));
+        Assert::AreEqual (std::string ("BANK2:3000"),  DebugAddress::MakeBank (2, 0x3000).Format (DebugAddress::kColon));
+        Assert::AreEqual (std::string ("BANK2/3000"),  DebugAddress::MakeBank (2, 0x3000).Format (DebugAddress::kSlash));
+        Assert::AreEqual (std::string ("BANKE:00FF"),  DebugAddress::MakeBank (0xE, 0x00FF).Format (DebugAddress::kColon));
+        Assert::AreEqual (std::string ("SYSTEM:A000"), DebugAddress::MakeSystem (0xA000).Format (DebugAddress::kColon));
+        Assert::AreEqual (std::string ("ROM/F000"),    DebugAddress::MakeRom (0xF000).Format (DebugAddress::kSlash));
     }
 
 

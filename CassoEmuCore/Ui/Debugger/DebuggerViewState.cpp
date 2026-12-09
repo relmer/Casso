@@ -106,6 +106,7 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     const IParallelRunner::Job    jobs[]         = { [this, &session, &snapshot] { m_codeViews.BuildCodeViews       (session, snapshot); },
                                                      [this, &session, &snapshot] { m_memoryWindows.BuildMemoryPanes (session, snapshot); },
                                                      [this, &session, &snapshot] { BuildTrace                       (session, snapshot); } };
+    std::vector<DebugMachineRegister>  machineRegisters;
 
 
 
@@ -132,6 +133,15 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
                            { "P",  std::format ("{:02X}", r.p) },
                            { "S",  std::format ("{:02X}", r.sp) },
                            { "PC", std::format ("{:04X}", r.pc) } };
+
+    //  The machine's registers outside the CPU, as the Apple ///'s E, B and
+    //  Z, after the 6502's.
+    session.GetTarget().GetMachineRegisters (machineRegisters);
+
+    for (const DebugMachineRegister & reg : machineRegisters)
+    {
+        snapshot.registers.push_back ({ reg.name, std::format ("{:02X}", reg.value), reg.bits });
+    }
 
     //  The CPU cycles since power-on, as other emulators' register views
     //  show them; a replay or a seek restores the count with the machine.

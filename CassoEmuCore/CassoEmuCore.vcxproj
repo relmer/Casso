@@ -1932,6 +1932,7 @@
     <ClCompile Include="Devices\Network\VirtualNetwork.cpp" />
     <ClCompile Include="Devices\Network\W5100SocketBridge.cpp" />
     <ClCompile Include="Machines\Apple2\Common\UthernetCard.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3DebugRegisters.cpp" />
     <ClCompile Include="Machines\Apple3\Apple3Mmu.cpp" />
     <ClCompile Include="Machines\Apple3\Apple3ProFileCard.cpp" />
     <ClCompile Include="Machines\Apple3\Cpu6502Apple3.cpp" />
@@ -3687,6 +3688,7 @@
     <ClInclude Include="Devices\Network\W5100SocketBridge.h" />
     <ClInclude Include="Machines\Apple2\Common\UthernetCard.h" />
     <ClInclude Include="Machines\Apple2\Common\ReadEdges.h" />
+    <ClInclude Include="Machines\Apple3\Apple3DebugRegisters.h" />
     <ClInclude Include="Machines\Apple3\Apple3Mmu.h" />
     <ClInclude Include="Machines\Apple3\Apple3ProFileCard.h" />
     <ClInclude Include="Machines\Apple3\Cpu6502Apple3.h" />

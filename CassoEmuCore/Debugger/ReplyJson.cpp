@@ -551,6 +551,23 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
 
         members.insert (members.begin(), { "kind", MakeString ("registers") });
         members.emplace_back ("flags", JsonValue (std::move (flags)));
+
+        //  The machine's registers outside the CPU, as the Apple ///'s E, B
+        //  and Z, by name; absent on a machine without them.
+        if (!v->machine.empty())
+        {
+            Members  machine;
+
+
+
+            for (const DebugMachineRegister & reg : v->machine)
+            {
+                machine.emplace_back (reg.name, JsonValue ((double) reg.value));
+            }
+
+            members.emplace_back ("machine", JsonValue (std::move (machine)));
+        }
+
         return JsonValue (std::move (members));
     }
 
@@ -779,10 +796,15 @@ JsonValue ReplyJson::MakeDataBlocks (const DataBlockListData & data)
 
     for (const DataBlock & block : data.blocks)
     {
-        blocks.push_back (JsonValue (Members { { "name",  MakeString (block.name) },
-                                               { "first", MakeNumber (block.first) },
-                                               { "last",  MakeNumber (block.last) },
-                                               { "kind",  MakeString (GetDataBlockKindName (block.kind)) } }));
+        Members  members = { { "name",  MakeString (block.name) },
+                             { "first", MakeNumber (block.first) },
+                             { "last",  MakeNumber (block.last) },
+                             { "kind",  MakeString (GetDataBlockKindName (block.kind)) } };
+
+
+
+        AddSpace (block.space, block.first, members);
+        blocks.push_back (JsonValue (std::move (members)));
     }
 
     return JsonValue (Members { { "kind", MakeString ("dataBlocks") }, { "blocks", JsonValue (std::move (blocks)) } });
@@ -1176,6 +1198,8 @@ JsonValue ReplyJson::MakeBreakpoint (const BreakpointInfo & breakpoint)
     {
         members.emplace_back ("address", MakeNumber (breakpoint.address));
         members.emplace_back ("last",    MakeNumber (breakpoint.last));
+
+        AddSpace (breakpoint.space, breakpoint.address, members);
     }
 
     if (breakpoint.kind == BreakpointKind::Opcode)
@@ -1273,6 +1297,7 @@ JsonValue ReplyJson::MakeWatchList (const WatchListData & data)
             members.emplace_back ("error",      entry.error.empty() ? JsonValue (nullptr) : MakeString (entry.error));
         }
 
+        AddSpace (entry.space, entry.address, members);
         entries.push_back (JsonValue (std::move (members)));
     }
 
@@ -1333,6 +1358,27 @@ JsonValue ReplyJson::MakeSoftSwitches (const SoftSwitchData & data)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReplyJson::AddSpace
+//
+//  An `at` field with the address in its bank, as `BANK2:3000`, for an
+//  address outside the current view; nothing for the current view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ReplyJson::AddSpace (const DebugAddress & space, Word address, Members & members)
+{
+    if (!space.IsCurrentView())
+    {
+        members.emplace_back ("at", MakeString (DebugAddress::MakeInSpace (space, address).Format (DebugAddress::kColon)));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReplyJson::MakeSymbols
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1345,11 +1391,16 @@ JsonValue ReplyJson::MakeSymbols (const SymbolData & data)
 
     for (const SymbolInfo & symbol : data.symbols)
     {
-        symbols.push_back (JsonValue (Members { { "name",     MakeString (symbol.name) },
-                                                { "address",  MakeNumber (symbol.address) },
-                                                { "table",    MakeString (GetSymbolTableName (symbol.table)) },
-                                                { "constant", JsonValue (symbol.isConstant) },
-                                                { "size",     MakeNumber (symbol.size) } }));
+        Members  members = { { "name",     MakeString (symbol.name) },
+                             { "address",  MakeNumber (symbol.address) },
+                             { "table",    MakeString (GetSymbolTableName (symbol.table)) },
+                             { "constant", JsonValue (symbol.isConstant) },
+                             { "size",     MakeNumber (symbol.size) } };
+
+
+
+        AddSpace (symbol.space, symbol.address, members);
+        symbols.push_back (JsonValue (std::move (members)));
     }
 
     return JsonValue (Members { { "kind", MakeString ("symbols") }, { "symbols", JsonValue (std::move (symbols)) } });

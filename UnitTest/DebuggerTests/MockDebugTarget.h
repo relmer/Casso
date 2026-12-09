@@ -46,6 +46,9 @@ public:
     bool                           isAuxSelected = false;
     std::vector<std::string>       spaceSelections;
 
+    std::vector<DebugMachineRegister>  machineRegisters;   // E, B and Z where a test lists them
+    Byte                               spaceByte = 0x5A;   // what every byte of a listed space reads
+
     IRunObserver           * observer         = nullptr;
     DebugHook              * stopConditions   = nullptr;
     bool                     hookInstalled    = false;
@@ -127,6 +130,28 @@ public:
     bool IsAux (Word address) const { return isAuxSelected && address < kIoFirst; }
 
     void GetMemorySpaces (std::vector<DebugMemorySpace> & out) const override { out = spaces; }
+
+    void GetMachineRegisters (std::vector<DebugMachineRegister> & out) const override { out = machineRegisters; }
+
+    bool TryPeek (const DebugAddress & address, Byte & value) const override
+    {
+        value = spaceByte;
+        return address.IsCurrentView() ? TryPeek (address.GetAddress(), value) : !spaces.empty();
+    }
+
+    bool TrySetMachineRegister (const std::string & name, Byte value) override
+    {
+        for (DebugMachineRegister & reg : machineRegisters)
+        {
+            if (reg.name == name)
+            {
+                reg.value = value;
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     bool TrySelectMemorySpace (const std::string & word) override
     {

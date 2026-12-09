@@ -23,6 +23,7 @@
 struct DebugViewCapture
 {
     Cpu6502Registers                                 registers        = {};
+    std::vector<DebugMachineRegister>                machineRegisters;
     uint64_t                                         cycleCount       = 0;
     VideoPosition                                    video;
     Byte                                             lastPenalties    = 0;

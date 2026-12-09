@@ -22,18 +22,23 @@ class RegisterHandlers : public IDebugCommandHandler
 public:
     bool  TryExecute (DebugSession & session, const DebugCommand & command, Reply & reply) override;
 
-    static StackData  MakeStackData (IDebugTarget & target);
+    static StackData      MakeStackData     (IDebugTarget & target);
+    static RegistersData  MakeRegistersData (const IDebugTarget & target, const Cpu6502Registers & registers, const std::string & only = std::string());
 
 private:
     static constexpr Word  kStackPage = 0x0100;
     static constexpr Byte  kStackTop  = 0xFF;
     static constexpr Word  kMaxByte   = 0xFF;
 
-    static void  ShowRegisters (IDebugTarget & target, const std::string & only, Reply & reply);
-    static void  SetRegister   (IDebugTarget & target, const DebugCommand & command, Reply & reply);
-    static void  ChangeFlag    (IDebugTarget & target, const DebugCommand & command, bool isSet, Reply & reply);
-    static void  Pop           (IDebugTarget & target, bool isWord, Reply & reply);
-    static void  Push          (IDebugTarget & target, const DebugCommand & command, Reply & reply);
-    static bool  TryGetFlagBit (char letter, Byte & bit);
-    static Byte  PeekStack     (IDebugTarget & target, Byte sp);
+    static void         ShowRegisters       (IDebugTarget & target, const std::string & only, Reply & reply);
+    static void         SetRegister         (IDebugTarget & target, const DebugCommand & command, Reply & reply);
+    static void         SetMachineRegister  (IDebugTarget & target, const DebugCommand & command, Reply & reply);
+    static bool         IsCpuRegister       (const std::string & name);
+    static bool         IsMachineRegister   (const IDebugTarget & target, const std::string & name);
+    static std::string  FormatRegisterNames (const IDebugTarget & target);
+    static void         ChangeFlag          (IDebugTarget & target, const DebugCommand & command, bool isSet, Reply & reply);
+    static void         Pop                 (IDebugTarget & target, bool isWord, Reply & reply);
+    static void         Push                (IDebugTarget & target, const DebugCommand & command, Reply & reply);
+    static bool         TryGetFlagBit       (char letter, Byte & bit);
+    static Byte         PeekStack           (IDebugTarget & target, Byte sp);
 };

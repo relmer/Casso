@@ -2,6 +2,7 @@
 
 #include "I6502DebugInfo.h"
 #include "Debugger/Basic/ApplesoftProgram.h"
+#include "Debugger/DebugAddress.h"
 #include "Debugger/DebugCommand.h"
 #include "Debugger/Reverse/ReverseOutcome.h"
 #include "Debugger/RoutineProfile.h"
@@ -40,6 +41,9 @@ enum class MemoryRegion
     Rom,
     SlotRom,
     Io,
+    SystemBank,
+    Bank0,
+    BankLast = Bank0 + 0x0E,    // the Apple ///'s banks 0 to E, in order from Bank0
 };
 
 enum class BreakpointKind
@@ -108,6 +112,15 @@ struct BreakpointMessagesData
     std::vector<std::string>  messages;
 };
 
+//  A register of the machine outside the CPU, as the Apple ///'s environment
+//  register E, and a description of its bits, one line each.
+struct DebugMachineRegister
+{
+    std::string  name;
+    Byte         value = 0;
+    std::string  bits;
+};
+
 struct RegistersData
 {
     Cpu6502Registers  registers = {};
@@ -115,6 +128,10 @@ struct RegistersData
     //  One register to show, as WinDbg's `r a` asks for: A, X, Y, S, PC or P.
     //  Empty for all of them.
     std::string       only;
+
+    //  The machine's registers outside the CPU, after the 6502's; none on an
+    //  Apple II.
+    std::vector<DebugMachineRegister>  machine;
 };
 
 struct MemoryRow
@@ -196,6 +213,9 @@ struct BreakpointInfo
     // Kind UnwrittenRead: true once the heat map tracks which RAM has been
     // written, which starts at a power cycle.
     bool                          isTracking = false;
+
+    // The space address and last are in; the current view for every bank.
+    DebugAddress                  space;
 };
 
 struct BreakpointSetData
@@ -230,6 +250,7 @@ struct WatchEntry
     bool                        isValueEditable = true;
     bool                        isRegister      = false;   // a register watch, whose value is the register's
     std::string                 error;      // why a typed watch has no value
+    DebugAddress                space;      // the space address is in; the current view for most
 };
 
 struct WatchListData
@@ -275,6 +296,7 @@ struct SymbolInfo
     SymbolTableId  table      = SymbolTableId::Main;
     bool           isConstant = false;   // an equate: a value, not an address
     Word           size       = 0;       // the bytes it spans, where its file said
+    DebugAddress   space;                // the space address is in; the current view for most
 };
 
 struct SymbolData
@@ -347,6 +369,7 @@ struct DataBlock
     Word           first = 0;
     Word           last  = 0;
     DataBlockKind  kind  = DataBlockKind::Bytes;
+    DebugAddress   space;                // the space first and last are in
 };
 
 struct DataBlockListData

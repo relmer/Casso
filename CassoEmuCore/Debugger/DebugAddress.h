@@ -53,12 +53,19 @@ public:
     static constexpr char  kColon       = ':';
     static constexpr char  kSlash       = '/';
 
+    static constexpr std::string_view  kBankWord   = "BANK";
+    static constexpr std::string_view  kSystemWord = "SYSTEM";
+    static constexpr std::string_view  kRomWord    = "ROM";
+
     constexpr DebugAddress () = default;
     constexpr DebugAddress (Word address) : m_address (address) {}
 
     static DebugAddress  MakeBank   (Byte bank, Word address);
     static DebugAddress  MakeSystem (Word address);
     static DebugAddress  MakeRom    (Word address);
+
+    //  An address in the same space and bank as space.
+    static DebugAddress  MakeInSpace (const DebugAddress & space, Word address) { DebugAddress result = space; result.m_address = address; return result; }
 
     Word               GetAddress       () const { return m_address; }
     DebugAddressSpace  GetSpace         () const { return m_space;   }
@@ -68,16 +75,20 @@ public:
 
     bool               operator==       (const DebugAddress & other) const = default;
 
+    bool               IsSameSpace      (const DebugAddress & other) const { return m_space == other.m_space && m_bank == other.m_bank; }
+    bool               IsInScope        (const DebugAddress & access) const { return IsCurrentView() || IsSameSpace (access); }
+
     bool               Matches          (const DebugAddress & access) const;
 
     static HRESULT     Parse            (std::string_view text, char separator, DebugAddress & out);
     std::string        Format           (char separator) const;
+    std::string        FormatPrefix     (char separator) const;
     HRESULT            Validate         (size_t bankCount) const;
 
     static std::string FormatBankRule   (size_t bankCount);
 
 private:
-    static HRESULT     ParseSpace       (char prefix, DebugAddress & out);
+    static HRESULT     ParseSpace       (std::string_view word, DebugAddress & out);
     static HRESULT     ParseHex16       (std::string_view text, Word & out);
 
     Word               m_address = 0;
