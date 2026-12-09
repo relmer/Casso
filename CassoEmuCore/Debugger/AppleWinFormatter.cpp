@@ -1251,15 +1251,34 @@ void AppleWinFormatter::FormatProfileOpcodes (const ProfileData & data, Lines & 
 //
 //  AppleWinFormatter::FormatProfileAddresses
 //
+//  The address column widens to fit a bank prefix, as in BANK2:$3000; an
+//  address without one fits the narrow column.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void AppleWinFormatter::FormatProfileAddresses (const ProfileData & data, Lines & lines)
 {
-    lines.push_back (std::format ("{:<7} {:<20} {:>10} {:>7}", "Address", "Symbol", "Cycles", "Percent"));
+    constexpr size_t           kMinWidth = 7;
+    size_t                     width     = kMinWidth;
+    std::vector<std::string>   addresses;
+
+
 
     for (const ProfileAddressEntry & entry : data.addresses)
     {
-        lines.push_back (std::format ("{:<7} {:<20} {:>10} {:>6.1f}%", std::format ("{}${:04X}", entry.at.FormatPrefix (DebugAddress::kColon), entry.address), entry.symbol, entry.cycles, GetShare (entry.cycles, data.cycles)));
+        addresses.push_back (std::format ("{}${:04X}", entry.at.FormatPrefix (DebugAddress::kColon), entry.address));
+        width = std::max (width, addresses.back().size());
+    }
+
+    lines.push_back (std::format ("{:<{}} {:<20} {:>10} {:>7}", "Address", width, "Symbol", "Cycles", "Percent"));
+
+    for (size_t i = 0; i < data.addresses.size(); i++)
+    {
+        const ProfileAddressEntry  & entry = data.addresses[i];
+
+
+
+        lines.push_back (std::format ("{:<{}} {:<20} {:>10} {:>6.1f}%", addresses[i], width, entry.symbol, entry.cycles, GetShare (entry.cycles, data.cycles)));
     }
 }
 

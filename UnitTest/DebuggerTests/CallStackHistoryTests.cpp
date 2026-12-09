@@ -7,6 +7,7 @@
 #include "EmuTests/ReverseSessionRig.h"
 #include "HandlerTestRig.h"
 #include "HResultAssert.h"
+#include "Machines/Apple3/Apple3System.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Shell/ScratchCallReplayer.h"
 #include "Ui/Debugger/Panes/CallStackPane.h"
@@ -1303,6 +1304,77 @@ namespace DebuggerTests
 
             RunTo (reference.base.machine, kAttachAt);
             AssertSameRecord (GetRecord (reference.base.session), result.record, true);
+        }
+
+
+        //  On an Apple /// running on the alternate stack, the rebuilt
+        //  record places each call on the stack page in use, not on $0100.
+        TEST_METHOD (ARebuildPlacesCallsOnTheMovedStackPage)
+        {
+            static constexpr Word      kProgram   = 0xB000;
+            static constexpr Byte      kZeroPage  = 0x1A;
+            static constexpr uint64_t  kRebuildTo = 200;
+            MachineRig                 rig        ("Apple3", TestMachine::Slots::AsShipped);
+            ReverseController          controller (rig.machine);
+            ScratchCallReplayer        replayer;
+            CallStackHistory           history    (rig.machine, rig.session);
+            Apple3Mmu                & mmu        = rig.machine.GetApple3()->GetMmu();
+            Apple3SystemVias         & vias       = rig.machine.GetApple3()->GetVias();
+            DebugAddress               moved      = DebugAddress::MakeSystem ((Word) ((kZeroPage ^ 0x01) << 8));
+            CallStackRebuildJob        job;
+            CallStackRebuildResult     result;
+            bool                       hasJob     = false;
+            HRESULT                    hr         = S_OK;
+
+
+
+            rig.Load (kProgram,
+            {
+                0xA2, 0xFF,             // B000  LDX #$FF
+                0x9A,                   // B002  TXS
+                0x20, 0x10, 0xB0,       // B003  JSR outer
+                0x4C, 0x06, 0xB0,       // B006  JMP $B006
+                0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA,
+                0x20, 0x20, 0xB0,       // B010  outer  JSR inner
+                0x60,                   // B013         RTS
+                0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA,
+                0x4C, 0x20, 0xB0,       // B020  inner  JMP inner
+            }, kProgram);
+
+            //  As the ROM's start-up and the debugger's register edits do:
+            //  the D VIA's ports driven as outputs, then set, so history
+            //  saves the move.
+            vias.GetD().WriteRegister (Via6522::kRegDdra, 0xFF);
+            vias.GetD().WriteRegister (Via6522::kRegDdrb, 0xFF);
+            vias.SetZeroPage    (kZeroPage);
+            vias.SetEnvironment ((Byte) (mmu.GetEnvironment() & ~Apple3Mmu::kEnvPrimaryStack));
+
+            hr = controller.Start (ReverseSettings());
+            AssertSucceeded (hr, L"Start");
+
+            replayer.SetMachine (rig.machine.GetConfig(), rig.machine.GetCurrentMachineName());
+            history.Attach      (&controller, &replayer);
+
+            RunTo (rig.machine, kRebuildTo);
+            Assert::AreEqual (Word (0xB020), rig.machine.GetCpu()->GetPC(), L"inside both calls");
+
+            hr = history.MakeJob (false, 0, 0, kRebuildTo, job, hasJob);
+            AssertSucceeded (hr, L"MakeJob");
+            Assert::IsTrue  (hasJob, L"history holds the run");
+
+            job.generation = 1;
+
+            hr = replayer.Rebuild (job, result);
+            AssertSucceeded (hr, L"Rebuild");
+
+            Assert::AreEqual ((size_t) 2, result.record.frames.size(), L"both calls");
+
+            for (const CallStackFrame & frame : result.record.frames)
+            {
+                Assert::IsTrue (frame.stack == moved, L"on the alternate stack page");
+            }
+
+            history.Attach (nullptr, nullptr);
         }
 
 

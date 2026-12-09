@@ -457,6 +457,40 @@ namespace DebuggerTests
 
 
 
+        //  The PROFILE address column widens to fit a bank prefix, so the
+        //  columns line up; without one, it prints as on an Apple II.
+        TEST_METHOD (Profile_AddressColumnFitsTheBankPrefix)
+        {
+            constexpr uint64_t  kCycles = 8;
+            ProfileData         data;
+            Reply               plain;
+            Reply               banked;
+
+
+
+            data.isOn         = true;
+            data.list         = ProfileList::Addresses;
+            data.instructions = 2;
+            data.cycles       = 2 * kCycles;
+            data.addresses.push_back ({ kPc, "", kCycles, DebugAddress (kPc) });
+
+            plain.data = data;
+            AppleWinFormatter::Format (plain);
+
+            Assert::IsTrue (std::ranges::find (plain.text, std::string ("Address Symbol                   Cycles Percent")) != plain.text.end(), L"the Apple II header");
+            Assert::IsTrue (std::ranges::find (plain.text, std::string ("$3000                                 8   50.0%")) != plain.text.end(), L"the Apple II row");
+
+            data.addresses.push_back ({ kPc, "", kCycles, DebugAddress::MakeBank (2, kPc) });
+
+            banked.data = data;
+            AppleWinFormatter::Format (banked);
+
+            Assert::IsTrue (std::ranges::find (banked.text, std::string ("Address     Symbol                   Cycles Percent")) != banked.text.end(), L"the header widened");
+            Assert::IsTrue (std::ranges::find (banked.text, std::string ("BANK2:$3000                               8   50.0%")) != banked.text.end(), L"the banked row");
+            Assert::IsTrue (std::ranges::find (banked.text, std::string ("$3000                                     8   50.0%")) != banked.text.end(), L"the plain row lines up");
+        }
+
+
         //  A history rebuild connects its map to the replaying machine
         //  before it starts the map, so the map has the machine's banks.
         TEST_METHOD (HistoryRebuild_HeatMapHasTheReplayingMachinesBanks)
