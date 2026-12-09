@@ -73,6 +73,86 @@ public:
             L"Ticking 16 bit-times must advance 16 bits");
     }
 
+    TEST_METHOD (ReadLagIsOffByDefault)
+    {
+        Disk2NibbleEngine     eng;
+
+        Assert::AreEqual (0, eng.GetReadLagCells(),
+            L"An engine must default to nominal speed");
+    }
+
+    TEST_METHOD (ReadLagAddsOneClockEveryNCells)
+    {
+        constexpr int         kLagCells = 10;
+        constexpr int         kCells    = 100;
+        DiskImage             img;
+        Disk2NibbleEngine     eng;
+
+        img.ResizeTrack (0, kSyntheticTrackBytes * kBitsPerNibble);
+
+        eng.SetDiskImage    (&img);
+        eng.SetReadLagCells (kLagCells);
+        eng.SetMotorOn      (true);
+
+        // 800 clocks: nine groups of ten cells plus an extra clock each take
+        // 729, and the last 71 pass the read clock of nine more cells.
+        eng.Tick (Disk2NibbleEngine::kCyclesPerBit * kCells);
+
+        Assert::AreEqual (size_t (99), eng.GetBitPosition(),
+            L"A read lag of 10 cells must turn the disk one cell short in 100");
+    }
+
+    TEST_METHOD (ReadLagDoesNotApplyToWrites)
+    {
+        constexpr int         kLagCells = 10;
+        constexpr int         kCells    = 100;
+        DiskImage             img;
+        Disk2NibbleEngine     eng;
+
+        img.ResizeTrack (0, kSyntheticTrackBytes * kBitsPerNibble);
+
+        eng.SetDiskImage    (&img);
+        eng.SetReadLagCells (kLagCells);
+        eng.SetMotorOn      (true);
+        eng.SetWriteMode    (true);
+        eng.WriteLatch      (0xFF);
+
+        eng.Tick (Disk2NibbleEngine::kCyclesPerBit * kCells);
+
+        Assert::AreEqual (size_t (kCells), eng.GetBitPosition(),
+            L"A write must use the nominal cell");
+    }
+
+    TEST_METHOD (ResetClearsTheReadLagCount)
+    {
+        constexpr int         kLagCells = 2;
+        constexpr uint32_t    kCycles   = 15;
+        DiskImage             img;
+        Disk2NibbleEngine     eng;
+
+        img.ResizeTrack (0, kSyntheticTrackBytes * kBitsPerNibble);
+
+        eng.SetDiskImage    (&img);
+        eng.SetReadLagCells (kLagCells);
+        eng.SetMotorOn      (true);
+
+        // After one cell read the count is 1 of 2.
+        eng.Tick (Disk2NibbleEngine::kCyclesPerBit);
+
+        eng.Reset();
+        eng.SetMotorOn (true);
+
+        // From a count of 0 the extra clocks come after cells 2 and 4, and
+        // cell 4's read clock is clock 30. From a count of 1 they come after
+        // cells 1 and 3, and cell 4's read clock is clock 31.
+        eng.Tick (kCycles);
+
+        Assert::AreEqual (kLagCells, eng.GetReadLagCells(),
+            L"Reset must keep the read lag setting");
+        Assert::AreEqual (size_t (4), eng.GetBitPosition(),
+            L"Reset must clear the count of cells since the last extra clock");
+    }
+
     TEST_METHOD (WriteAdvancesPositionAndMarksDirty)
     {
         DiskImage             img;

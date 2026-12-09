@@ -23,6 +23,47 @@ Disk2Controller::Disk2Controller (int slot) :
     m_ioStart (static_cast<Word> (0xC080 + slot * 16)),
     m_ioEnd   (static_cast<Word> (0xC08F + slot * 16))
 {
+    SetDriveLag (true);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disk2Controller::SetDriveLag
+//
+//  Turns the drive lag on or off for both drives. The Disk II engines take
+//  it as a read lag; the IWM takes it as a longer read cell.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2Controller::SetDriveLag (bool isOn)
+{
+    m_isDriveLagOn = isOn;
+
+    for (Disk2Drive & drive : m_drives)
+    {
+        drive.GetEngine().SetReadLagCells (isOn ? kDriveLagCells : 0);
+    }
+
+    m_iwmPort.SetDriveLag (isOn);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disk2Controller::GetIwmCellNs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t Disk2Controller::GetIwmCellNs() const
+{
+    return m_iwmPort.GetCellNs();
 }
 
 

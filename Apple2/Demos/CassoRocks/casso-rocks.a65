@@ -44,7 +44,7 @@
 ;  whatever the user reaches next is whatever finished loading last.
 ;
 ;  Stage 2 calls back into stage 1's still-resident subroutines
-;  (load_a, load_b, read_track, read_sector, chk, wait_d5_aa). The
+;  (load_a and load_b, which run read_track and read_sector). The
 ;  fixed addresses of those entry points are hard-coded in stage 2
 ;  via the labels exported below, so the two assemblies must move
 ;  together if either is edited.
@@ -68,14 +68,15 @@
 ; -- I/O & soft switches ----------------------------------------------------
 DATA    = $C08C            ; Q6L (slot 6 indexed via X=$60)
 NIBL    = $02D6            ; disk2.rom decode table[raw_nibble]
+FLAGS   = $0240            ; 16 bytes: nonzero once that sector is read
 
 ; -- Zero page scratch ------------------------------------------------------
 DLO     = $26              ; ($26),Y dest pointer lo (always 0)
 DHI     = $27              ; ($26),Y dest pointer hi (page)
 SECW    = $3C              ; saved Y across read loops
 DBASE   = $3D              ; per-track DHI base ($20, $30, $40, $50, $09)
-COUNT   = $40              ; sectors-remaining-on-track counter
-TMP     = $41              ; chk + expand scratch
+SECN    = $40              ; sector number of the last sector read
+TMP     = $41              ; prologue compare + sector decode scratch
 
 
 start
@@ -134,74 +135,85 @@ load_b
 
 
 ; ----------------------------------------------------------------------------
-; chk -- wait for the next valid disk nibble in A and compare it against the
-;        byte already in TMP (which the caller stored). Returns Z=1 on match.
+; read_track -- read sectors in whatever order they arrive on the current
+;               track until all 16 have been read with a good data checksum.
+;               Each sector's address mark identifies the physical sector
+;               number, which becomes the destination page offset
+;               (DHI = DBASE + sector). Caller sets DBASE, and the disk
+;               builder places payload page N under address mark N.
+;               FLAGS+N is zero until sector N has arrived. Decoding a
+;               sector runs past the start of the next one, so a revolution
+;               reads about every other sector. read_sector passes over the
+;               sectors already in, so the next revolution reads the rest.
 ; ----------------------------------------------------------------------------
-chk
+read_track
+    ldy #15
+    lda #0
+rt_clr
+    sta FLAGS,y
+    dey
+    bpl rt_clr
+rt_lp
+    jsr read_sector
+    ldy #15
+rt_chk
+    lda FLAGS,y
+    beq rt_lp
+    dey
+    bpl rt_chk
+    rts
+
+
+; ----------------------------------------------------------------------------
+; wait_prologue -- spin until the disk presents $D5 $AA and then a third
+;                  nibble, and compare that nibble against A. Returns Z=1
+;                  on a match. Any third nibble returns, so a data search
+;                  that finds an address prologue instead goes back to the
+;                  address search rather than reading past it.
+;
+;  NIBBLE TIMING. A nibble arrives every 32 cycles and is in the latch
+;  for at least 8, so a 7-cycle poll catches it at most 7 cycles late. A
+;  read that has to catch the next nibble must therefore come no more than
+;  32 cycles after the previous read. Since the drive and the CPU drift
+;  against each other, every alignment occurs, so every path counts. The
+;  three prologue nibbles are polled inline (10 cycles from one read to
+;  the next, 16 when $AA fails and the nibble is retried as $D5), and the
+;  longest paths in the loader are 28 cycles: the primary data loop, and
+;  the step from the sector number to the address checksum.
+; ----------------------------------------------------------------------------
+wait_prologue
     sta TMP
-chk_w
+wp_lp
     lda DATA,x
-    bpl chk_w
+    bpl wp_lp
+wp_d5
+    cmp #$D5
+    bne wp_lp
+wp_aa
+    lda DATA,x
+    bpl wp_aa
+    cmp #$AA
+    bne wp_d5
+wp_3
+    lda DATA,x
+    bpl wp_3
     cmp TMP
     rts
 
 
 ; ----------------------------------------------------------------------------
-; read_track -- read 16 sectors in whatever order they arrive on the current
-;               track. Each sector's address mark identifies the physical
-;               sector number, which becomes the destination page offset
-;               (DHI = DBASE + sector). Caller sets DBASE, and the disk
-;               builder places payload page N under address mark N.
-; ----------------------------------------------------------------------------
-read_track
-    ; Read more than 16 sectors so we tolerate the odd missed sector
-    ; that can happen when the LSS hasn't fully resynced after a head
-    ; step (read_sector spins forever on garbage nibbles until it
-    ; finds a real D5/AA/96 mark, but the FIRST sector it picks up
-    ; can occasionally be a corrupted/phantom address mark that
-    ; consumes one slot in the loop without storing valid data).
-    ; Reading 18 ensures every logical sector comes around at least
-    ; once even if 1-2 slots are wasted on phantoms; duplicates just
-    ; overwrite the same destination page with identical bytes.
-    lda #18
-    sta COUNT
-rt_lp
-    jsr read_sector
-    dec COUNT
-    bne rt_lp
-    rts
-
-
-; ----------------------------------------------------------------------------
-; wait_d5_aa -- spin until the next disk nibble is $D5 then the next is $AA.
-;               Caller does the third-nibble compare directly. Used by both
-;               the address-mark prologue ($D5 $AA $96) and the data
-;               prologue ($D5 $AA $AD), so the only divergent byte stays
-;               at the call site and the shared "find $D5 $AA" lives once.
-; ----------------------------------------------------------------------------
-wait_d5_aa
-    lda #$D5
-    jsr chk
-    bne wait_d5_aa
-    lda #$AA
-    jsr chk
-    bne wait_d5_aa
-    rts
-
-
-; ----------------------------------------------------------------------------
-; read_sector -- spin until the next D5 AA 96 address-prologue, parse the
-;                logical sector number out of the 4-and-4 address field,
-;                set DHI = DBASE + sector, then spin until the matching
-;                D5 AA AD data prologue and decode the data field into
-;                256 bytes at ($26),Y for Y=0..255.
+; read_sector -- spin until the next D5 AA 96 address prologue, parse the
+;                physical sector number out of the 4-and-4 address field,
+;                set DHI = DBASE + sector, then match the D5 AA AD data
+;                prologue that follows and decode the data field into
+;                256 bytes at ($26),Y for Y=0..255. Starts over on a sector
+;                already read, a bad data prologue, or a bad data checksum,
+;                and sets FLAGS+sector on success.
 ; ----------------------------------------------------------------------------
 read_sector
-sc_d5
-    jsr wait_d5_aa
     lda #$96
-    jsr chk
-    bne sc_d5
+    jsr wait_prologue      ; 19 cycles from the $96 read to the first sk1 read
+    bne read_sector
 
     ; address field: skip 4 nibbles (volume H, volume L, track H, track L)
     ldy #4
@@ -222,11 +234,18 @@ rsl
     lda DATA,x
     bpl rsl
     and TMP
+    sta SECN
+    tay
 
-    ; A = sector number 0..15. DBASE is $20, $30, $40, or $50 (low nibble
-    ; = 0), so OR-merging is equivalent to ADD here and one byte cheaper.
+    ; A = sector number 0..15. DBASE has a zero low nibble, so OR-merging
+    ; is equivalent to ADD here and one byte cheaper.
     ora DBASE
     sta DHI
+
+    ; Pass over a sector that is already in, so the one after it can be
+    ; read. 28 cycles from the rsl read to the first sk2 read.
+    lda FLAGS,y
+    bne read_sector
 
     ; skip 2 checksum nibbles (Y-loop saves bytes vs two unrolled waits)
     ldy #2
@@ -236,19 +255,18 @@ sk2
     dey
     bne sk2
 
-    ; wait for D5 AA AD data prologue
-dd5
-    jsr wait_d5_aa
+    ; The data prologue has to be the next one on the disk. Anything else
+    ; means this sector's data field went by unread, and searching on
+    ; would store the next sector's data under this sector's page.
     lda #$AD
-    jsr chk
-    bne dd5
+    jsr wait_prologue
+    bne read_sector
 
     ; read 86 secondary nibbles into $0300-$0355 in forward order, A =
-    ; running checksum (XOR). Inlined rather than going through a
-    ; subroutine because the round-trip JSR/RTS push us over the ~32-
-    ; cycle disk-nibble window per iteration and the LSS races ahead,
-    ; making us miss every other nibble. The base trick (sta $0256,y,
+    ; running checksum (XOR). Inline, since a JSR/RTS per nibble would
+    ; exceed the 32-cycle nibble period. The base trick (sta $0256,y,
     ; Y starting at $AA) lets the loop exit naturally when Y wraps.
+    ; 27 cycles from one read to the next.
     lda #0
     ldy #$AA
 sec_lp
@@ -262,7 +280,8 @@ sec_w
     iny
     bne sec_lp
 
-    ; read 256 primary nibbles into ($26),Y (Y wraps), A = running checksum
+    ; read 256 primary nibbles into ($26),Y (Y wraps), A = running
+    ; checksum. 28 cycles from one read to the next.
 pri_lp
     sty SECW
 pri_w
@@ -274,53 +293,44 @@ pri_w
     iny
     bne pri_lp
 
-    ; read final checksum nibble; we don't verify (best-effort, deterministic
-    ; nibble stream in the test harness)
-chk_w2
-    lda DATA,x
-    bpl chk_w2
+    ; The checksum nibble brings the running XOR back to zero on a good
+    ; read. On a bad one, read sectors until this one comes around again.
+cks_w
+    ldy DATA,x
+    bpl cks_w
+    eor NIBL,y
+    bne read_sector
 
     ; --- Expand: combine 86 secondary + 256 primary into 256 8-bit bytes ---
-    ; primary[i] currently holds the 6 high bits in low position (bits 5..0).
-    ; Secondary alias bases let one loop body cover all three groups:
-    ;     i =   0..85   -> lda $0300,y (bits 1..0 of secondary[i])
-    ;     i =  86..171  -> lda $02AA,y (bits 1..0 after >>2)
-    ;     i = 172..255  -> lda $0254,y (bits 1..0 after >>4)
-    ; The final iny/bne wraps Y from $FF -> $00 to terminate.
+    ; primary[i] contains the 6 high bits in low position (bits 5..0), and
+    ; secondary[i mod 86] has the low pair for primary i, i + 86 and
+    ; i + 172 in bits 1..0, 3..2 and 5..4, bit-reversed. Two LSR/ROL pairs
+    ; move the low pair in already reversed and shift the next pair to
+    ; bits 1..0 for the following pass. X indexes the secondary buffer,
+    ; so the slot index is saved on the stack meanwhile.
+    txa
+    pha
     ldy #0
+exp_x
+    ldx #0
 exp_lp
-    cpy #172
-    bcc exp_l172
-    lda $0254,y
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    jmp exp_join
-exp_l172
-    cpy #86
-    bcc exp_l86
-    lda $02AA,y
-    lsr a
-    lsr a
-    jmp exp_join
-exp_l86
-    lda $0300,y
-exp_join
-    and #$03               ; A = raw 2-bit pair (b1 b0) for primary[Y]
-    sta TMP                ; reverse the pair inline: output = (b0 b1)
-    asl a
-    and #$02               ; bit 1 of result = original bit 0
-    lsr TMP                ; carry = original bit 0; TMP bit 0 = original bit 1
-    ora TMP                ; A = reversed 2-bit pair in low position
-    sta TMP
     lda ($26),y
-    asl a
-    asl a
-    ora TMP
+    lsr $0300,x
+    rol a
+    lsr $0300,x
+    rol a
     sta ($26),y
     iny
-    bne exp_lp
+    beq exp_end
+    inx
+    cpx #86
+    bcc exp_lp
+    bcs exp_x
+exp_end
+    pla
+    tax                    ; slot << 4, never zero
+    ldy SECN
+    sta FLAGS,y
     rts
 
 

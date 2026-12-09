@@ -653,6 +653,25 @@ size_t Disk2NibbleEngine::GetCurrentTrackBits() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetReadLagCells
+//
+//  Sets how many cells a read runs between extra sequencer clocks. 0 turns
+//  the lag off, for nominal speed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2NibbleEngine::SetReadLagCells (int cells)
+{
+    m_readLagCells = cells;
+    m_lagCellCount = 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Reset
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -671,6 +690,7 @@ void Disk2NibbleEngine::Reset()
     m_bitPos          = 0;
     m_lssState        = kLssInitialState;
     m_lssClock        = 0;
+    m_lagCellCount    = 0;
     m_readLatch       = 0;
     m_bus             = 0;
     m_latchIsFresh    = false;
@@ -862,7 +882,11 @@ void Disk2NibbleEngine::StepLss()
     // head the head window turns silence into noise, as an empty drive does.
     if (m_isFluxSlot)
     {
-        m_fluxNow += kFluxUnitsPerLssClock;
+        // Flux time stops for a read lag's extra clock.
+        if (m_lssClock != kLssLagClock)
+        {
+            m_fluxNow += kFluxUnitsPerLssClock;
+        }
 
         if (readClock || m_fluxNow >= m_fluxDue)
         {
@@ -964,7 +988,13 @@ void Disk2NibbleEngine::StepLss()
         }
     }
 
-    if (++m_lssClock > kLssMaxClock)
+    // A read lag inserts one extra clock after every Nth cell's last clock.
+    if (m_lssClock == kLssMaxClock && !m_writeMode && m_readLagCells > 0 && ++m_lagCellCount >= m_readLagCells)
+    {
+        m_lagCellCount = 0;
+        m_lssClock     = kLssLagClock;
+    }
+    else if (++m_lssClock > kLssMaxClock)
     {
         m_lssClock = 0;
     }

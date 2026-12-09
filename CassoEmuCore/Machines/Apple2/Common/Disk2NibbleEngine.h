@@ -36,6 +36,12 @@
 //  short of the 14 a seven-cycle polling loop needs, and the Disk II boot ROM
 //  cannot read the disk.
 //
+//  A read can run slower than nominal: with a read lag of N cells, every Nth
+//  cell read gets one extra sequencer clock, and flux time stops for that
+//  clock. A real drive and the CPU have separate clocks, so they drift
+//  against each other; the lag models that drift. Writes always use the
+//  nominal cell. The engine's default lag is 0, nominal speed.
+//
 //  A flux track is played by time instead. Each transition reaches the
 //  sequencer on the clock where its recorded time falls, so cells written
 //  longer or shorter than nominal stay that way -- which is what copy
@@ -86,12 +92,14 @@ public:
     void  SetWriteMode     (bool q7);
     void  SetShiftLoadMode (bool q6);
     void  SetCurrentTrack  (int track);
+    void  SetReadLagCells  (int cells);
     void  Reset            ();
 
     bool    IsMotorOn       () const { return m_motorOn; }
     bool    IsWriteMode     () const { return m_writeMode; }
     int     GetCurrentTrack () const { return m_currentTrack; }
     size_t  GetBitPosition  () const { return m_bitPos; }
+    int     GetReadLagCells () const { return m_readLagCells; }
 
     // Lifetime nibble I/O counters surfaced to the UI status-bar
     // tooltip. The read counter increments once per assembled nibble
@@ -203,6 +211,9 @@ private:
     // sampled and a written bit is committed.
     static constexpr int        kLssReadClock  = 4;
 
+    // The extra clock a read lag inserts after a cell's last clock.
+    static constexpr int        kLssLagClock   = 8;
+
     // Sequencer ROM index bit positions (see "Understanding the Apple IIe"
     // Fig 9.11 column ordering): pulse-absent, latch MSB, Q6, Q7, then the
     // 4-bit current state shifted into the high nibble.
@@ -305,6 +316,11 @@ protected:
     uint8_t      m_readLatch     = 0;
     uint8_t      m_bus           = 0;
     bool         m_latchIsFresh  = false;
+
+    // Read lag: one extra clock every m_readLagCells cells read, 0 for none.
+    // m_lagCellCount is the count of cells read since the last extra clock.
+    int          m_readLagCells  = 0;
+    int          m_lagCellCount  = 0;
 
     // The MC3470 read amplifier's window of the last 4 bit cells, and the
     // generator state for the fake bits read when all 4 are empty.
