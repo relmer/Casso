@@ -133,7 +133,9 @@ connection, not an ADTPro server connection:
 - over Ethernet, a Udp connection for the ADTPro step. ADTPro's Ethernet
   client uses UDP for an Uthernet II as well as an Uthernet or LANceGS. For an
   Uthernet II the wizard switches the wizard link to an Uthernet connection
-  for the boot page.
+  for the boot page. Confirmed in ADTPro's source: the Ethernet client
+  listens on UDP port 6502 through ip65 (`src/client/prodos/ethernet/uther.asm`),
+  and its Uthernet II build uses `src/client/w5100/w5100_udp.s`.
 
 `CassoLinkConnections::OfferDisk (name, fileName, bytes)` makes an image
 visible to ADTPro on that connection: `ICassoLinkFolder` gains a decorator,

@@ -140,11 +140,11 @@ static const Step  s_kCassoLinkSteps[] =
 
     { ExplorerArea::None, L"Connecting the Apple",
       L"Connect an Apple with a null-modem serial cable, a serial Wi-Fi modem, or an Uthernet II on your network. You can also use "
-      L"audio cables to the cassette port. Choose Add a CassoLink connection under CassoLink and pick how the Apple is connected." },
+      L"audio cables to the cassette port. Choose Get started under CassoLink, check off what you have, and follow the steps." },
 
     { ExplorerArea::None, L"Starting CassoLink on the Apple",
-      L"Boot the CassoLink disk on the Apple. If you don't have a disk yet, choose Bootstrap the Apple on the connection's menu. "
-      L"A small loader is automatically entered into the Apple, and then CassoLink starts." },
+      L"Boot the CassoLink disk on the Apple. If you don't have a CassoLink disk yet, choose Get started under CassoLink to make "
+      L"one." },
 
     { ExplorerArea::LinkDrives, L"The Apple's drives",
       L"Open a drive to see its disk's catalog, and drag files to and from it. To copy the whole disk to this PC, right-click "

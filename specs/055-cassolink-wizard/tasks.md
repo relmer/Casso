@@ -28,7 +28,7 @@ at the top, blank-line counts, column alignment, banners). Add every new
 ## Phase 1: Setup
 
 - [x] T001 Merge `053-help-pages` and master into `055-cassolink-wizard` (merge `6c1a8453e`)
-- [ ] T002 Capture the baseline: launch Debug Casso and Casso Explorer on the portrait monitor at 125% and 150%, capture every tab of Casso's Settings, Casso Explorer's Options, and a WOZ image's Properties with PrintWindow, and record each page's Tab order, into `%TEMP%\055-baseline\` (quickstart.md section 1)
+- [x] T002 Capture the baseline: launch Debug Casso and Casso Explorer on the portrait monitor at 125% and 150%, capture every tab of Casso's Settings, Casso Explorer's Options, and a WOZ image's Properties with PrintWindow, and record each page's Tab order, into `%TEMP%\055-baseline\` (quickstart.md section 1)
 
 ---
 
@@ -36,48 +36,48 @@ at the top, blank-line counts, column alignment, banners). Add every new
 
 **Purpose**: Move the page hosting into `DxuiPagedWindow`. One commit, no wizard code.
 
-- [ ] T003 Create `Dxui/Window/DxuiPagedWindow.h/.cpp` and move into it, from `Dxui/Window/DxuiPropertySheet.h/.cpp`, the members research.md R1 lists (pages, page area and scrolling, sizing to the largest page, the button row helper, Tab between a page and the buttons), with the virtuals `GetChromeSizePx`, `OnActivePageChanged`, and `OnPageRegistered` per contracts/dxui-wizard.md
-- [ ] T004 Derive `DxuiPropertySheet` from `DxuiPagedWindow` in `Dxui/Window/DxuiPropertySheet.h/.cpp`, keeping the tab strip, page presence, tab measuring, Ctrl+Tab, OK/Cancel/Apply, dirty tracking, the commit hooks, and `ComputeMaxClientSizePx` with its current parameters
-- [ ] T005 Build Debug and Release x64; run `DxuiPropertySheetTests`, `DxuiPropertyPageTests`, `DxuiButtonRowTests`, and the Options, Settings, and WOZ Properties tests without editing them
-- [ ] T006 Repeat T002's captures and Tab walks after the split and compare with the baseline; fix any difference before committing
-- [ ] T007 Commit the split alone: `refactor(dxui): Factor the page hosting out of the property sheet`
+- [x] T003 Create `Dxui/Window/DxuiPagedWindow.h/.cpp` and move into it, from `Dxui/Window/DxuiPropertySheet.h/.cpp`, the members research.md R1 lists (pages, page area and scrolling, sizing to the largest page, the button row helper, Tab between a page and the buttons), with the virtuals `GetChromeSizePx`, `OnActivePageChanged`, and `OnPageRegistered` per contracts/dxui-wizard.md
+- [x] T004 Derive `DxuiPropertySheet` from `DxuiPagedWindow` in `Dxui/Window/DxuiPropertySheet.h/.cpp`, keeping the tab strip, page presence, tab measuring, Ctrl+Tab, OK/Cancel/Apply, dirty tracking, the commit hooks, and `ComputeMaxClientSizePx` with its current parameters
+- [x] T005 Build Debug and Release x64; run `DxuiPropertySheetTests`, `DxuiPropertyPageTests`, `DxuiButtonRowTests`, and the Options, Settings, and WOZ Properties tests without editing them
+- [x] T006 Repeat T002's captures and Tab walks after the split and compare with the baseline; fix any difference before committing
+- [x] T007 Commit the split alone: `refactor(dxui): Factor the page hosting out of the property sheet`
 
 ---
 
 ## Phase 3: Foundational: the Dxui wizard and progress bar (FR-031, FR-032, FR-028)
 
-- [ ] T008 [P] Add `Dxui/Widgets/DxuiProgressBar.h/.cpp` per contracts/dxui-wizard.md (Idle, Indeterminate, Running, Done, Failed)
-- [ ] T009 [P] Add `UnitTest/Dxui/DxuiProgressBarTests.cpp`: clamping, each state's paint calls through a fake painter, no input or focus
-- [ ] T010 Add `Dxui/Window/DxuiWizardPage.h/.cpp` per contracts/dxui-wizard.md (Next enabling, step, `OnEnter`, `OnNext`, `OnBack`, `GetNextPage`, `kFinishPage`)
-- [ ] T011 Add `Dxui/Window/DxuiWizard.h/.cpp`: the step list column (`kStepListWidthDip`, current step bold with an accent bar, earlier steps normal, later steps dimmed), Back, Next or Finish, Cancel hidden on the last page, the history stack, `SetSteps`, `OnFinish`, `OnCancel`, `GetChromeSizePx`, focus to Next after a page change
-- [ ] T012 Add `UnitTest/Dxui/DxuiWizardTests.cpp`: Next follows `GetNextPage` and order; Back returns along the history; `OnNext` false stays; Next disabled follows the page; last page reads Finish and hides Cancel; Back disabled on the first page; the step list relabels; layout puts the page area right of the step list and the buttons along the bottom
-- [ ] T013 Commit: `feat(dxui): Add a wizard window and a progress bar`
+- [x] T008 [P] Add `Dxui/Widgets/DxuiProgressBar.h/.cpp` per contracts/dxui-wizard.md (Idle, Indeterminate, Running, Done, Failed)
+- [x] T009 [P] Add `UnitTest/Dxui/DxuiProgressBarTests.cpp`: clamping, each state's paint calls through a fake painter, no input or focus
+- [x] T010 Add `Dxui/Window/DxuiWizardPage.h/.cpp` per contracts/dxui-wizard.md (Next enabling, step, `OnEnter`, `OnNext`, `OnBack`, `GetNextPage`, `kFinishPage`)
+- [x] T011 Add `Dxui/Window/DxuiWizard.h/.cpp`: the step list column (`kStepListWidthDip`, current step bold with an accent bar, earlier steps normal, later steps dimmed), Back, Next or Finish, Cancel hidden on the last page, the history stack, `SetSteps`, `OnFinish`, `OnCancel`, `GetChromeSizePx`, focus to Next after a page change
+- [x] T012 Add `UnitTest/Dxui/DxuiWizardTests.cpp`: Next follows `GetNextPage` and order; Back returns along the history; `OnNext` false stays; Next disabled follows the page; last page reads Finish and hides Cancel; Back disabled on the first page; the step list relabels; layout puts the page area right of the step list and the buttons along the bottom
+- [x] T013 Commit: `feat(dxui): Add a wizard window and a progress bar`
 
 ---
 
 ## Phase 4: Foundational: the wizard's rules (FR-007 to FR-015, FR-033)
 
-- [ ] T014 [P] Add `CassoEmuCore/CassoExplorer/Model/LinkWizardChecklist.h/.cpp` per data-model.md, with `ToJson`, `FromJson`, defaults, and slot and model validation
-- [ ] T015 [P] Add `CassoEmuCore/CassoExplorer/Model/LinkWizardRoutes.h/.cpp` per data-model.md: `ApplyModel`, `GetPageSequence`, `IsLocked`, `IsHidden`, `GetMedium`, `GetRoutes`, `GetMissing`, `GetDiskSize`, `GetDiskKind`, `GetSteps`, `MakeSettings`, `MakeAdtProSettings`, `MakeBootstrapChoices` (research.md R10)
-- [ ] T016 Add `linkWizard` to `CassoEmuCore/CassoExplorer/Model/CassoExplorerPrefs.h/.cpp` (JSON key `"linkWizard"`, written when it differs from the default)
-- [ ] T017 [P] Add `UnitTest/CassoExplorer/LinkWizardChecklistTests.cpp`: JSON round trip, a bad slot and an unknown model read as defaults, the prefs round trip
-- [ ] T018 [P] Add `UnitTest/CassoExplorer/LinkWizardRoutesTests.cpp`: every route rule in order (SC-003), no route requires an unchecked item (SC-004), every route requires a connection, what is missing for an Uthernet II alone and for disks the model doesn't read, the page sequence per route, sizes (800K for a //c Plus with only 3.5" disks, 140K for an Apple ///, 800K floppy emulator on a IIgs), built-in hardware locked per model, the settings and bootstrap choices for each row of R10
-- [ ] T019 Commit: `feat(explorer): Add the CassoLink wizard's checklist and routes`
+- [x] T014 [P] Add `CassoEmuCore/CassoExplorer/Model/LinkWizardChecklist.h/.cpp` per data-model.md, with `ToJson`, `FromJson`, defaults, and slot and model validation
+- [x] T015 [P] Add `CassoEmuCore/CassoExplorer/Model/LinkWizardRoutes.h/.cpp` per data-model.md: `ApplyModel`, `GetPageSequence`, `IsLocked`, `IsHidden`, `GetMedium`, `GetRoutes`, `GetMissing`, `GetDiskSize`, `GetDiskKind`, `GetSteps`, `MakeSettings`, `MakeAdtProSettings`, `MakeBootstrapChoices` (research.md R10)
+- [x] T016 Add `linkWizard` to `CassoEmuCore/CassoExplorer/Model/CassoExplorerPrefs.h/.cpp` (JSON key `"linkWizard"`, written when it differs from the default)
+- [x] T017 [P] Add `UnitTest/CassoExplorer/LinkWizardChecklistTests.cpp`: JSON round trip, a bad slot and an unknown model read as defaults, the prefs round trip
+- [x] T018 [P] Add `UnitTest/CassoExplorer/LinkWizardRoutesTests.cpp`: every route rule in order (SC-003), no route requires an unchecked item (SC-004), every route requires a connection, what is missing for an Uthernet II alone and for disks the model doesn't read, the page sequence per route, sizes (800K for a //c Plus with only 3.5" disks, 140K for an Apple ///, 800K floppy emulator on a IIgs), built-in hardware locked per model, the settings and bootstrap choices for each row of R10
+- [x] T019 Commit: `feat(explorer): Add the CassoLink wizard's checklist and routes`
 
 ---
 
 ## Phase 5: Foundational: CassoLink plumbing (research.md R6 to R9)
 
-- [ ] T020 Add the wizard link to `CassoEmuCore/CassoExplorer/Model/CassoLinkConnections.h/.cpp`: `SetWizardLink (const CassoLinkSettings *)`, started like any link, not saved in prefs, not listed in the CassoLink tree
-- [ ] T021 Add `ICassoLinkFolder::GetPinnedName` (default empty) in `CassoEmuCore/CassoLink/CassoLinkHost.h`, and `CassoEmuCore/CassoLink/CassoLinkOfferFolder.h/.cpp`, a decorator that lists an offered in-memory image first and reads it from memory
-- [ ] T022 In `CassoEmuCore/CassoLink/Host/CassoLinkAdtProServer.cpp`, list the pinned name first ahead of the sorted names in `ServeDirectory`, and report each block `ServeGet` sends through a new `ICassoLinkSessionSink::OnAdtProSend (fileName, blocksSent, totalBlocks)` in `CassoEmuCore/CassoLink/Session/CassoLinkSessionTypes.h`; give every existing sink an empty override
-- [ ] T023 Add `OfferDisk (name, fileName, bytes)`, `WithdrawDisk (name)`, and `GetOfferProgress (name)` to `CassoLinkConnections`
-- [ ] T024 Factor `CassoLinkManager::StartBootstrap (name, const LinkBootstrapChoices &, completion)` out of `BootstrapConnection` in `CassoEmuCore/CassoExplorer/Window/Managers/CassoLinkManager.cpp`, cassette audio included; `BootstrapConnection` calls it
-- [ ] T025 Make the CassoLink disk write reachable without its dialogs in `CassoEmuCore/CassoExplorer/Window/Managers/CassoLinkDriveManager.cpp` (kind, drive, user's disk passed in), with an option that keeps the job window closed
-- [ ] T026 Add a find-or-add of a connection by `CassoLinkSettings::name` for Finish, beside `EditConnection` in `CassoLinkManager.cpp`
-- [ ] T027 [P] Tests in `UnitTest/CassoLink/CassoLinkHostTests.cpp`: the pinned name lists first on the first directory page; a Get of the offered image reports progress to the last block; the user's folder gets no write
-- [ ] T028 [P] Tests in `UnitTest/CassoExplorer/CassoLinkConnectionsTests.cpp`: the wizard link starts and isn't in prefs; clearing it stops it; find-or-add reuses a saved connection with the same name
-- [ ] T029 Commit: `feat(link): Add a wizard connection and an ADTPro disk offer`
+- [x] T020 Add the wizard link to `CassoEmuCore/CassoExplorer/Model/CassoLinkConnections.h/.cpp`: `SetWizardLink (const CassoLinkSettings *)`, started like any link, not saved in prefs, not listed in the CassoLink tree
+- [x] T021 Add `ICassoLinkFolder::GetPinnedName` (default empty) in `CassoEmuCore/CassoLink/CassoLinkHost.h`, and `CassoEmuCore/CassoLink/CassoLinkOfferFolder.h/.cpp`, a decorator that lists an offered in-memory image first and reads it from memory
+- [x] T022 In `CassoEmuCore/CassoLink/Host/CassoLinkAdtProServer.cpp`, list the pinned name first ahead of the sorted names in `ServeDirectory`, and report each block `ServeGet` sends through a new `ICassoLinkSessionSink::OnAdtProSend (fileName, blocksSent, totalBlocks)` in `CassoEmuCore/CassoLink/Session/CassoLinkSessionTypes.h`; give every existing sink an empty override
+- [x] T023 Add `OfferDisk (name, fileName, bytes)`, `WithdrawDisk (name)`, and `GetOfferProgress (name)` to `CassoLinkConnections`
+- [x] T024 Factor `CassoLinkManager::StartBootstrap (name, const LinkBootstrapChoices &, completion)` out of `BootstrapConnection` in `CassoEmuCore/CassoExplorer/Window/Managers/CassoLinkManager.cpp`, cassette audio included; `BootstrapConnection` calls it
+- [x] T025 Make the CassoLink disk write reachable without its dialogs in `CassoEmuCore/CassoExplorer/Window/Managers/CassoLinkDriveManager.cpp` (kind, drive, user's disk passed in), with an option that keeps the job window closed
+- [x] T026 Add a find-or-add of a connection by `CassoLinkSettings::name` for Finish, beside `EditConnection` in `CassoLinkManager.cpp`
+- [x] T027 [P] Tests in `UnitTest/CassoLink/CassoLinkHostTests.cpp`: the pinned name lists first on the first directory page; a Get of the offered image reports progress to the last block; the user's folder gets no write
+- [x] T028 [P] Tests in `UnitTest/CassoExplorer/CassoLinkConnectionsTests.cpp`: the wizard link starts and isn't in prefs; clearing it stops it; find-or-add reuses a saved connection with the same name
+- [x] T029 Commit: `feat(link): Add a wizard connection and an ADTPro disk offer`
 
 ---
 
@@ -87,7 +87,7 @@ at the top, blank-line counts, column alignment, banners). Add every new
 
 **Independent test**: quickstart.md section 3.
 
-- [ ] T029a [US1] Add `CassoEmuCore/CassoExplorer/ILinkWizardHost.h` per research.md R12, the wizard's only calls into CassoLink
+- [x] T029a [US1] Add `CassoEmuCore/CassoExplorer/ILinkWizardHost.h` per research.md R12, the wizard's only calls into CassoLink
 - [x] T030 [US1] Add `CassoEmuCore/CassoExplorer/CassoLinkWizard.h/.cpp`: `CassoLinkWizard : DxuiWizard`, modeless, centered on Casso Explorer, a fixed design size, the Options dialog's frame and theme (FR-026); the wizard state in data-model.md; a tick that polls the link state and the job and offer progress through `ILinkWizardHost` (R9); the page order from `GetPageSequence`
 - [x] T031 [US1] Add `CassoEmuCore/CassoExplorer/Window/Managers/CassoLinkWizardManager.h/.cpp`, which implements `ILinkWizardHost` over the managers: one wizard per process, a second open brings it forward (FR-003), the checklist saved on close (FR-011), the wizard link cleared on Cancel (FR-024)
 - [x] T032 [P] [US1] Intro page in `CassoEmuCore/CassoExplorer/CassoLinkWizardPages.h/.cpp` (FR-005)
@@ -117,7 +117,7 @@ at the top, blank-line counts, column alignment, banners). Add every new
 
 ## Phase 8: User Story 3: use an ADTPro disk (P2)
 
-- [ ] T048a [US3] Confirm from ADTPro's source that its Uthernet II client uses UDP and that a Udp connection serves it; if not, the ADTPro route over an Uthernet II is listed as missing instead, and research.md R7 and `LinkWizardRoutes` are updated
+- [x] T048a [US3] Confirm from ADTPro's source that its Uthernet II client uses UDP and that a Udp connection serves it; if not, the ADTPro route over an Uthernet II is listed as missing instead, and research.md R7 and `LinkWizardRoutes` are updated
 - [x] T049 [US3] ADTPro page: the steps in ADTPro, `OfferDisk` on the wizard link (a Udp link for Ethernet, switched to Uthernet for an Uthernet II before the boot page), the bar from `GetOfferProgress`, Next on the last block, `WithdrawDisk` on leaving, an error when the COM port is in use (FR-017)
 - [x] T050 [US3] Tests: ADTPro route order and the Ethernet switch in `CassoLinkWizardTests.cpp`
 - [ ] T051 [US3] Run ADTPro's client in an emulated Apple on a serial connection and receive the offered disk; capture the page
@@ -143,7 +143,7 @@ at the top, blank-line counts, column alignment, banners). Add every new
 
 ## Phase 11: Polish
 
-- [ ] T059 [P] Update the CassoLink walkthrough steps in `CassoEmuCore/CassoExplorer/Model/ExplorerWalkthroughTopics.cpp` and the CassoLink help in `ExplorerHelpTopics.cpp` to mention Get started
+- [x] T059 [P] Update the CassoLink walkthrough steps in `CassoEmuCore/CassoExplorer/Model/ExplorerWalkthroughTopics.cpp` and the CassoLink help in `ExplorerHelpTopics.cpp` to mention Get started
 - [ ] T060 [P] CHANGELOG entry, terse and categorized
 - [ ] T061 Run `scripts/CheckStyle.ps1 -Mode Tree`, the analysis build, and the full unit tests
 - [ ] T062 Send the owner every page's text and captures for approval (FR-025)
