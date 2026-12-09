@@ -4164,7 +4164,9 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   MUST NOT change. A state whose cards can't be built (a card or ROM this Casso
   doesn't have) MUST fail with a message that includes the card's name, and the machine
   MUST NOT change. If the saved cards can't be built, the machine MUST start
-  fresh with the cards in settings and an infobar MUST give the reason.
+  fresh with the cards in settings and an infobar MUST give the reason: "The
+  saved history for the Apple //e couldn't be loaded because the cards it was
+  saved with can't be built." followed by the loader's reason.
 - **FR-422**: (Replaced 2026-12-08 by FR-421 and FR-424: no dialog offers a choice of
   cards to resume with.)
 - **FR-423**: When an update changes a stock machine's cards, the new stock
@@ -4176,8 +4178,10 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   card beside the new stock card, and the user picks one for each. Closing the
   dialog MUST be the same as picking the user's card for each. The merged cards MUST be saved to settings,
   and a merge with no conflicts MUST NOT show a dialog.
-- **FR-424**: Turning the machine off MUST first show a warning that anything
-  in its memory will be lost, with Turn off and Cancel. Turning it off MUST
+- **FR-424**: Turning the machine off MUST first show a warning titled "Turn
+  off the Apple //e?" (with the machine's name) and the one line "The Apple
+  //e's saved history will be discarded.", with Turn off (the default) and
+  Cancel. Turning it off MUST
   delete its automatic state, and turning it on again MUST start fresh with
   the cards in settings. The warning MUST NOT have a choice to stop showing
   it. Quitting Casso MUST NOT turn the machine off, and saves its state.
@@ -4193,11 +4197,18 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   FR-424 warning first; Turn off applies the edit at once, rebuilding and
   power-cycling the machine, and Cancel doesn't apply the edit.
 - **FR-427**: While the machine runs on saved cards that differ from those in
-  settings, the Machine page MUST show the cards in settings, a notice that
-  the machine runs on the cards it was saved with until it next starts fresh,
-  and the running card beside each slot or port that differs. The notice and
-  the running cards MUST disappear once the machine runs on the cards in
-  settings.
+  settings, the Machine page MUST show the cards in settings and the notice
+  "The Apple //e is running with the slot configuration from its saved
+  history. Changes take effect when it's power-cycled." Each slot or port that
+  differs MUST have a row with its running card ("Slot 4: Empty") followed by
+  an info icon. The icon's tip MUST give the card in the saved history and
+  the one the next power cycle builds: "This slot is empty in the saved
+  history that loaded with this machine. When the Apple //e is power-cycled,
+  this slot will contain Mockingboard A (sound)." A slot that holds a card
+  reads "This slot contains ...", one empty in settings ends "this slot will
+  be empty.", and a port reads "Nothing is attached to this port" or "...
+  is attached to this port". The notice, rows and icons MUST disappear once
+  the machine runs on the cards in settings.
 
 ### Key Entities
 

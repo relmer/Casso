@@ -80,7 +80,8 @@ public:
         }
 
         Assert::AreEqual (std::wstring (L"Turn off the Apple //e?"), def.title);
-        Assert::IsTrue   (body.find (L"Anything in the Apple //e's memory will be lost.") != std::wstring::npos, body.c_str());
+        Assert::AreEqual ((size_t) 1, def.body.size(), L"one line");
+        Assert::AreEqual (std::wstring (L"The Apple //e's saved history will be discarded."), body);
 
         Assert::AreEqual ((size_t) 2, def.buttons.size());
         Assert::AreEqual (std::wstring (L"Turn off"), def.buttons[0].label);

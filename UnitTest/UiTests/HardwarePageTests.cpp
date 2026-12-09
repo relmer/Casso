@@ -332,15 +332,49 @@ public:
         Assert::AreEqual (std::wstring (L"COM9 at 9600 baud"), labels[2]);
     }
 
-    TEST_METHOD (RunningCards_ShowTheCardInSettingsThenTheRunningCard)
+    TEST_METHOD (RunningCards_ShowTheRunningCard)
     {
         MachineCardChange  change { "Slot 4", "Empty", "Mockingboard A (sound)" };
 
 
 
-        Assert::AreEqual (std::wstring (L"Slot 4: Mockingboard A (sound) (running: Empty)"), HardwarePage::MakeRunningCardLabel (change));
-        Assert::AreEqual (std::wstring (L"The Apple //e is running with the cards it was saved with. Changes take effect the next time it starts fresh."),
+        Assert::AreEqual (std::wstring (L"Slot 4: Empty"), HardwarePage::MakeRunningCardLabel (change));
+        Assert::AreEqual (std::wstring (L"The Apple //e is running with the slot configuration from its saved history. Changes take effect when it's power-cycled."),
                           HardwarePage::MakeRunningCardsNotice (L"Apple //e"));
+    }
+
+    TEST_METHOD (RunningCards_TipGivesTheSavedAndTheSettingsCard)
+    {
+        MachineCardChange  emptySaved    { "Slot 4", "Empty", "Mockingboard A (sound)" };
+        MachineCardChange  otherCard     { "Slot 4", "Mockingboard A (sound)", "Mockingboard C (sound)" };
+        MachineCardChange  emptySettings { "Slot 4", "Mockingboard A (sound)", "Empty" };
+
+
+
+        Assert::AreEqual (std::wstring (L"This slot is empty in the saved history that loaded with this machine. "
+                                        L"When the Apple //e is power-cycled, this slot will contain Mockingboard A (sound)."),
+                          HardwarePage::MakeRunningCardTip (emptySaved, L"Apple //e"));
+        Assert::AreEqual (std::wstring (L"This slot contains Mockingboard A (sound) in the saved history that loaded with this machine. "
+                                        L"When the Apple //e is power-cycled, this slot will contain Mockingboard C (sound)."),
+                          HardwarePage::MakeRunningCardTip (otherCard, L"Apple //e"));
+        Assert::AreEqual (std::wstring (L"This slot contains Mockingboard A (sound) in the saved history that loaded with this machine. "
+                                        L"When the Apple //e is power-cycled, this slot will be empty."),
+                          HardwarePage::MakeRunningCardTip (emptySettings, L"Apple //e"));
+    }
+
+    TEST_METHOD (RunningCards_TipUsesPortWordingForAPort)
+    {
+        MachineCardChange  emptySaved    { "Port serial1", "Empty", "ImageWriter II" };
+        MachineCardChange  emptySettings { "Port serial1", "ImageWriter II", "Empty" };
+
+
+
+        Assert::AreEqual (std::wstring (L"Nothing is attached to this port in the saved history that loaded with this machine. "
+                                        L"When the Apple //c is power-cycled, ImageWriter II will be attached to this port."),
+                          HardwarePage::MakeRunningCardTip (emptySaved, L"Apple //c"));
+        Assert::AreEqual (std::wstring (L"ImageWriter II is attached to this port in the saved history that loaded with this machine. "
+                                        L"When the Apple //c is power-cycled, nothing will be attached to this port."),
+                          HardwarePage::MakeRunningCardTip (emptySettings, L"Apple //c"));
     }
 
     TEST_METHOD (RunningCards_ShowANoticeAndARowForEachChange)
@@ -356,9 +390,12 @@ public:
 
         Assert::IsTrue   (page.IsRunningCardsNoticeShown());
         Assert::IsTrue   (page.GetRunningCardsNotice().IsVisible());
-        Assert::AreEqual (std::wstring (L"Slot 4: Mockingboard A (sound) (running: Empty)"), page.GetRunningCardRow (0).GetText());
+        Assert::AreEqual (std::wstring (L"Slot 4: Empty"), page.GetRunningCardRow (0).GetText());
         Assert::IsTrue   (page.GetRunningCardRow (0).IsVisible());
+        Assert::IsTrue   (page.GetRunningCardTip (0).IsVisible(), L"an info icon follows the row");
+        Assert::AreEqual (HardwarePage::MakeRunningCardTip ({ "Slot 4", "Empty", "Mockingboard A (sound)" }, L"Apple //e"), page.GetRunningCardTip (0).GetText());
         Assert::IsFalse  (page.GetRunningCardRow (1).IsVisible());
+        Assert::IsFalse  (page.GetRunningCardTip (1).IsVisible());
     }
 
     TEST_METHOD (RunningCards_AreHiddenOnTheCardsInSettings)
@@ -376,6 +413,7 @@ public:
         Assert::IsFalse (page.IsRunningCardsNoticeShown());
         Assert::IsFalse (page.GetRunningCardsNotice().IsVisible());
         Assert::IsFalse (page.GetRunningCardRow (0).IsVisible());
+        Assert::IsFalse (page.GetRunningCardTip (0).IsVisible());
     }
 
     TEST_METHOD (RunningCards_AreHiddenForAnotherMachine)
