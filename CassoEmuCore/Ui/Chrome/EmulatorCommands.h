@@ -233,6 +233,7 @@ private:
     void                          RebuildActionTips    ();
     void                          BindStatusFaces      ();
     std::wstring                  GetSpeedLabel        () const;
+    const wchar_t               * GetSpeedGlyph        () const;
     std::wstring                  GetThemeLabel        () const;
 
     std::vector<DxuiToolbar::Entry>  MakeEntries          (std::span<const ToolbarRow> rows) const;

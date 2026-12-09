@@ -549,6 +549,8 @@ void EmulatorShell::RequestReset()
 //  Runs a floppy or tape load at Maximum speed while its governor returns
 //  true, and restores the user's speed as soon as neither does. A floppy load
 //  takes precedence, for the status bar's icon. Only a change is written.
+//  The clock is the CPU's cycle count, not the bus cycle, which advances only
+//  on an I/O access and stops in a loop that doesn't touch I/O.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -556,7 +558,7 @@ void EmulatorShell::ApplyLoadTurbo()
 {
     MachineRefs          & refs        = m_machine.GetRefs();
     FloppyTurboGovernor  & floppyTurbo = m_disks->GetFloppyTurbo();
-    uint64_t               now         = *m_machine.GetCpu()->GetBusCyclePtr();
+    uint64_t               now         = *m_machine.GetCpu()->GetCycleCounterPtr();
     double                 clockHz     = (double) m_machine.GetConfig().clockSpeed;
     bool                   isEnabled   = m_disks->IsFastFloppyLoading() && m_machine.GetConfig().fastFloppies;
     bool                   hadActivity = FloppyTurboGovernor::ConsumeActivity (refs.diskControllers, refs.floppy35Drives);
