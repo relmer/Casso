@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+class DebugAddress;
+
 
 
 
@@ -17,7 +19,8 @@
 //  page offset of the pointer's high byte and the address the pointer
 //  produced. When the extension byte beside the pointer enables it, the
 //  memory map sends that instruction's data access to the bank the byte
-//  selects, and the core ends the redirection once the instruction is done.
+//  selects, and returns the address the access resolves to. The core ends
+//  the redirection once the instruction is done.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -26,6 +29,6 @@ class IExtendedAddressing
 public:
     virtual ~IExtendedAddressing() = default;
 
-    virtual bool  TryBeginExtendedAccess (Byte pointerHigh, Word effectiveAddress) = 0;
-    virtual void  EndExtendedAccess      ()                                        = 0;
+    virtual bool  TryBeginExtendedAccess (Byte pointerHigh, Word effectiveAddress, DebugAddress & resolved) = 0;
+    virtual void  EndExtendedAccess      ()                                                                 = 0;
 };

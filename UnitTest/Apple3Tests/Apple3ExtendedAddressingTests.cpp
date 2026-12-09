@@ -352,4 +352,39 @@ public:
 
         Assert::AreEqual ((Byte) 0x11, LoadAbsolute (f, 0x0240, 0x81));
     }
+
+
+    //  The address each extended load resolves to, on 128K: bank 1 for an
+    //  address below $8000 in pair 1, bank 2 above it, the system bank past
+    //  the last switched bank, and $8F's bank 0 and system bank.
+    TEST_METHOD (ResolvedAddress_IsTheBankAndAddressAccessed)
+    {
+        struct Case { Byte extension; Word address; DebugAddress expected; };
+
+        const Case  cases[] =
+        {
+            { 0x81, 0x3000, DebugAddress::MakeBank   (1, 0x5000) },
+            { 0x81, 0x8100, DebugAddress::MakeBank   (2, 0x2100) },
+            { 0x82, 0x9000, DebugAddress::MakeSystem (0x1000)    },
+            { 0x82, 0xC000, DebugAddress::MakeSystem (0xC000)    },
+            { 0x8F, 0x3000, DebugAddress::MakeBank   (0, 0x3000) },
+            { 0x8F, 0xFFD0, DebugAddress::MakeSystem (0xFFD0)    },
+        };
+
+        for (Form form : { Form::IndirectY, Form::XIndirect })
+        {
+            for (const Case & c : cases)
+            {
+                Apple3TestFixture  f;
+                std::wstring       where = std::format (L"${:02X} ${:04X}", c.extension, c.address);
+
+
+
+                SetPointer (f, form, c.address, c.extension);
+                Load (f, form);
+
+                Assert::IsTrue (f.cpu.GetExtendedAddress() == c.expected, where.c_str());
+            }
+        }
+    }
 };

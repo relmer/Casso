@@ -7,6 +7,7 @@
 #include "Core/RamPages.h"
 #include "IExtendedAddressing.h"
 
+class DebugAddress;
 class MemoryBus;
 class Prng;
 
@@ -91,7 +92,7 @@ public:
     bool     TryPeekIo  (Word address, Byte & value) override;
 
     // IExtendedAddressing
-    bool     TryBeginExtendedAccess (Byte pointerHigh, Word effectiveAddress) override;
+    bool     TryBeginExtendedAccess (Byte pointerHigh, Word effectiveAddress, DebugAddress & resolved) override;
     void     EndExtendedAccess      () override;
 
     // IMachineState: the RAM and the register values the map was built from.
@@ -123,6 +124,8 @@ private:
     void     BuildWriteMap       ();
     void     PublishPage         (int page);
     void     WriteRam            (Word address, Byte value);
+
+    DebugAddress  GetExtendedAddress (Byte extension, Word address) const;
 
     MemoryBus        * m_bus           = nullptr;
     MemoryDevice     * m_io            = nullptr;

@@ -5,6 +5,7 @@
 #include "Core/MemoryBus.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Debugger/DebugAddress.h"
 #include "Prng.h"
 
 
@@ -410,6 +411,45 @@ Byte * Apple3Mmu::GetExtendedPage (Byte extension, Word address)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetExtendedAddress
+//
+//  The address an extended access goes to, as GetExtendedPage maps it: in
+//  the bank pair's RAM an address of $8000 or above is in bank n + 1, and
+//  the bank past the last switched bank is the system bank.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugAddress Apple3Mmu::GetExtendedAddress (Byte extension, Word address) const
+{
+    size_t  index  = ((size_t) (extension & s_kExtensionBankBits) * kBankBytes) + address;
+    size_t  bank   = index / kBankBytes;
+    Word    offset = (Word) (index % kBankBytes);
+
+
+
+    if (extension == s_kSystemArrangement)
+    {
+        bool  isBanked = address >= s_kFirstBankAddress && address < s_kFirstHighAddress;
+
+
+
+        return isBanked ? DebugAddress::MakeBank (0, address) : DebugAddress::MakeSystem (address);
+    }
+
+    if (bank + 1 == m_physicalBanks)
+    {
+        return DebugAddress::MakeSystem ((offset < s_kFirstBankAddress) ? offset : (Word) (offset + s_kHighSystemOffset));
+    }
+
+    return DebugAddress::MakeBank ((Byte) bank, (Word) (s_kFirstBankAddress + offset));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  IsIoPage
 //
 //  Whether a page in $C000-$CFFF is in the I/O space: every one while I/O
@@ -759,11 +799,12 @@ bool Apple3Mmu::TryPeekIo (Word address, Byte & value)
 //  select the bank pair of the access. An access to $0000-$00FF goes to
 //  the current zero page, as an ordinary one does. The page the access
 //  touches is mapped from the extension byte's bank until the instruction is
-//  done.
+//  done. resolved receives the address the access goes to, in its bank or
+//  the system bank.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool Apple3Mmu::TryBeginExtendedAccess (Byte pointerHigh, Word effectiveAddress)
+bool Apple3Mmu::TryBeginExtendedAccess (Byte pointerHigh, Word effectiveAddress, DebugAddress & resolved)
 {
     Word    extensionAddress = (Word) (((m_zeroPage ^ s_kExtensionPageXor) << s_kPageShift) | pointerHigh);
     Byte    extension        = 0;
@@ -785,6 +826,7 @@ bool Apple3Mmu::TryBeginExtendedAccess (Byte pointerHigh, Word effectiveAddress)
 
     m_extendedPage  = page;
     m_extendedCells = GetExtendedPage (extension, effectiveAddress);
+    resolved        = GetExtendedAddress (extension, effectiveAddress);
 
     m_bus->SetReadPage  (page, (m_extendedCells != nullptr) ? m_extendedCells : m_absentRead.data());
     m_bus->SetWritePage (page, (m_extendedCells != nullptr) ? m_extendedCells : m_absentWrite.data());
