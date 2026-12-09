@@ -145,6 +145,120 @@ namespace DebuggerTests
 
 
 
+        //  Each entry's cycle is three times its place in the trace, so the
+        //  span 30:60 is the ten entries from cycle 30 to cycle 57.
+        TEST_METHOD (Save_WritesASpanOfCycles)
+        {
+            Rig          rig;
+            std::string  saved;
+
+
+
+            Fill (rig, 50);
+
+            Assert::AreEqual (std::string ("Saved 10 trace entries to C:\\Work\\trace.txt."), rig.RunOk ("HISTORY SAVE trace.txt 30:60").text.at (0));
+            saved = rig.files.PeekContent (L"C:\\Work\\trace.txt");
+            Assert::IsTrue (saved.starts_with ("          30  030A"), L"from the first entry at or after the start");
+
+            Assert::AreEqual (std::string ("Saved 40 trace entries to C:\\Work\\trace.txt."), rig.RunOk ("HISTORY SAVE trace.txt 30:").text.at (0), L"to now");
+            Assert::AreEqual (std::string ("Saved 10 trace entries to C:\\Work\\trace.txt."), rig.RunOk ("HISTORY SAVE trace.txt :30").text.at (0), L"from history's start");
+        }
+
+
+
+        //  A window or a span from before the first entry reports
+        //  the cycle history starts at.
+        TEST_METHOD (ACycleBeforeTheStartReportsWhereHistoryStarts)
+        {
+            Rig                       rig;
+            Reply                     reply;
+            std::vector<std::string>  lines;
+
+
+
+            Fill (rig, 50);
+            rig.target.trace.erase (rig.target.trace.begin(), rig.target.trace.begin() + 10);
+
+            reply = rig.RunOk ("HISTORY 5 2");
+            Assert::AreEqual ((uint64_t) 30, GetData (reply).historyStart.value_or (0));
+            Assert::AreEqual ((uint64_t) 30, GetData (reply).entries.front().cycles);
+
+            reply = rig.RunOk ("HISTORY 30 2");
+            Assert::IsFalse  (GetData (reply).historyStart.has_value(), L"not before the start");
+
+            lines = rig.RunOk ("HISTORY SAVE trace.txt 5:60").text;
+            Assert::AreEqual ((size_t) 2, lines.size());
+            Assert::AreEqual (std::string ("History starts at cycle 30."), lines[1]);
+        }
+
+
+
+        //  With no span, the window in memory, the newest entries.
+        TEST_METHOD (Save_WithNoSpanWritesTheWindow)
+        {
+            Rig  rig;
+
+
+
+            Fill (rig, 50);
+            rig.target.traceWindow = 20;
+
+            Assert::AreEqual (std::string ("Saved the newest 20 of 50 trace entries to C:\\Work\\trace.txt."), rig.RunOk ("HISTORY SAVE trace.txt").text.at (0));
+        }
+
+
+
+        //  SAVE reads entries rebuilt before the read returns, never ones
+        //  being rebuilt.
+        TEST_METHOD (Save_RebuildsItsEntries)
+        {
+            Rig  rig;
+
+
+
+            Fill (rig, 5);
+            rig.RunOk ("HISTORY SAVE trace.txt");
+
+            Assert::AreEqual (1, rig.target.traceNowReads);
+        }
+
+
+
+        TEST_METHOD (Save_ASpanPastTheLimitFails)
+        {
+            Rig  rig;
+
+
+
+            rig.target.syntheticTrace = TraceHandlers::kMaxSpan + 1;
+
+            rig.RunFails ("HISTORY SAVE trace.txt 0:", "span too long");
+            Assert::AreEqual (0, rig.target.traceNowReads, L"nothing rebuilt for a span that fails");
+        }
+
+
+
+        TEST_METHOD (Save_LastIsFromTheLastStop)
+        {
+            Rig        rig;
+            StopEvent  stop;
+
+
+
+            Fill (rig, 50);
+
+            rig.target.cycleCount = 60;
+            stop.reason           = StopReason::Pause;
+            rig.target.Stop (stop);
+
+            rig.target.cycleCount = 147;
+            rig.target.Stop (stop);
+
+            Assert::AreEqual (std::string ("Saved 30 trace entries to C:\\Work\\trace.txt."), rig.RunOk ("HISTORY SAVE trace.txt LAST").text.at (0));
+        }
+
+
+
         TEST_METHOD (Save_EmptyTraceOrNoFiles_Fails)
         {
             Rig  rig;

@@ -382,8 +382,8 @@ bool AppleWinRunParser::TryParseCallsArguments (const AppleWinArguments & args, 
 //
 //  AppleWinRunParser::TryParseHistoryArguments
 //
-//  HISTORY ON and HISTORY OFF switch the trace; HISTORY SAVE file writes it;
-//  HISTORY cycle [count] lists count entries from the first at or after the
+//  HISTORY ON and HISTORY OFF switch the trace; HISTORY SAVE file [span]
+//  writes it; HISTORY cycle [count] lists count entries from the first at or after the
 //  cycle, and a bare HISTORY the newest. The numbers are decimal, since a
 //  cycle count runs past what a 16-bit expression has room for.
 //
@@ -423,7 +423,7 @@ bool AppleWinRunParser::TryParseHistoryArguments (const AppleWinArguments & args
             return false;
         }
 
-        return true;
+        return TryParseSaveSpan (command, syntax, error);
     }
 
     if (args.tokens.size() > 2 || !AppleWinArgumentForms::TryParseDecimal (args.tokens[0], value, syntax))
@@ -445,6 +445,81 @@ bool AppleWinRunParser::TryParseHistoryArguments (const AppleWinArguments & args
         command.count = (uint32_t) value;
     }
 
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleWinRunParser::TryParseSaveSpan
+//
+//  HISTORY SAVE's last word after the file name, when it is a span: from:to,
+//  two cycles in decimal, either one left out for the start or the end of
+//  history, or LAST, from the last stop to now. The span is taken off the
+//  file name. A file name of one word is never a span.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AppleWinRunParser::TryParseSaveSpan (DebugCommand & command, NumberSyntax syntax, std::string & error)
+{
+    size_t                   space   = command.text.find_last_of (" \t");
+    std::string              word;
+    size_t                   colon   = std::string::npos;
+    std::optional<uint64_t>  from;
+    std::optional<uint64_t>  to;
+    uint64_t                 value   = 0;
+    bool                     isSpan  = false;
+
+
+
+    if (space == std::string::npos)
+    {
+        return true;
+    }
+
+    word  = command.text.substr (space + 1);
+    colon = word.find (':');
+
+    if (AppleWinText::ToUpper (word) == "LAST")
+    {
+        command.isFromLastStop = true;
+        isSpan                 = true;
+    }
+    else if (colon != std::string::npos && word.size() > 1)
+    {
+        isSpan = true;
+
+        if (colon > 0)
+        {
+            isSpan = AppleWinArgumentForms::TryParseDecimal (word.substr (0, colon), value, syntax);
+            from   = value;
+        }
+
+        if (isSpan && colon + 1 < word.size())
+        {
+            isSpan = AppleWinArgumentForms::TryParseDecimal (word.substr (colon + 1), value, syntax);
+            to     = value;
+        }
+    }
+
+    //  A last word that is not a span is part of the file name.
+    if (!isSpan)
+    {
+        return true;
+    }
+
+    if (from.has_value() && to.has_value() && *to <= *from)
+    {
+        error = "HISTORY SAVE's span must end after it starts.";
+        return false;
+    }
+
+    command.fromCycle = from;
+    command.toCycle   = to;
+    command.text      = command.text.substr (0, command.text.find_last_not_of (" \t", space) + 1);
     return true;
 }
 

@@ -2043,25 +2043,35 @@ the second, and `CYCLES PART` reports the cycles in between.
 ### The instruction trace
 
 With `HISTORY ON`, every instruction the machine runs is saved, up to the
-newest 100,000: the cycle count, the registers before it, and the memory access it
+newest 1,000,000: the cycle count, the registers before it, and the memory access it
 made, with symbols. `HISTORY OFF` stops recording without clearing the trace.
 
 While history recording is on, the trace starts where history starts,
 `HISTORY ON` or not, and the window's Trace switch is unavailable: the window
 turns the live ring on only while the trace pane is visible and the machine
 runs at 1x, the only time the newest instructions are watched as they come.
-Older instructions are rebuilt from history by replaying it, at once while the
-machine is stopped and in the background while it runs, and the 100,000 newest
-are a cache that makes the newest quick to list. While the machine runs, the
-trace ends at history's newest keyframe unless `HISTORY ON` is set, and then
-the ring has the instructions since. A row history cannot replay, because its
-disks were changed since, reads "Not available". `HISTORY SAVE` writes at most
-the newest 1,000,000 entries.
+Older instructions are rebuilt from history by replaying it, on every core of
+the host, at once while the machine is stopped and in the background while it
+runs. The 1,000,000 newest are a cache that makes the newest quick to list,
+and the rebuilt ones a cache of up to as many again; the debugger setting
+`traceWindowEntries` sets both. While the machine runs, the trace ends at
+history's newest keyframe unless `HISTORY ON` is set, and then the ring has
+the instructions since. A row history cannot replay, because its disks were
+changed since, reads "Not available".
+
+`HISTORY SAVE` with no span writes the newest 1,000,000 entries. With a span
+in cycles, or `LAST` for the instructions since the last stop, it writes at
+most 5,000,000. For a longer run, start Casso with `--trace`. A window or a span that
+starts before history reports the cycle history starts at.
 
 ```text
 HISTORY                  the newest 20 entries
 HISTORY 1175751201 40    40 entries from the first at or after that cycle (decimal)
-HISTORY SAVE run.txt     every retained entry
+HISTORY SAVE run.txt     the newest 1,000,000 entries
+HISTORY SAVE run.txt 1175751201:1176000000
+                         the entries from the first cycle up to the second
+HISTORY SAVE run.txt LAST
+                         the entries since the last stop
 ```
 
 Each entry is identified by its cycle count, which no later instruction

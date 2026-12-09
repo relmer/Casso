@@ -230,6 +230,14 @@ public:
     virtual size_t              GetTraceSize      () const = 0;
     virtual void                GetTraceWindow    (size_t first, size_t count, std::vector<TraceRecord> & entries) const = 0;
 
+    //  As GetTraceWindow, with every entry rebuilt from history before it
+    //  returns, so none is a placeholder for one being rebuilt.
+    virtual void                GetTraceWindowNow (size_t first, size_t count, std::vector<TraceRecord> & entries) const { GetTraceWindow (first, count, entries); }
+
+    //  The most entries in memory for the trace, live and rebuilt; HISTORY SAVE
+    //  with no span writes the newest this many.
+    virtual size_t              GetTraceWindowLength () const { return GetTraceSize(); }
+
     //  The index of the trace's first entry at or after cycle, when the
     //  target can find it faster than a search through its entries; false
     //  otherwise.

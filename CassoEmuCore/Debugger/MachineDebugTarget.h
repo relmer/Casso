@@ -85,6 +85,8 @@ public:
     size_t                     GetTraceSize          () const override { return m_trace.GetSize(); }
     bool                       TryFindTraceCycle     (uint64_t cycle, size_t & outIndex) const override { return m_trace.TryFindCycle (cycle, outIndex); }
     void                       GetTraceWindow        (size_t first, size_t count, std::vector<TraceRecord> & entries) const override;
+    void                       GetTraceWindowNow     (size_t first, size_t count, std::vector<TraceRecord> & entries) const override { m_trace.GetWindow (first, count, entries, true); }
+    size_t                     GetTraceWindowLength  () const override { return m_trace.GetWindowLength(); }
 
     TraceController   & GetTrace          () { return m_trace; }
 

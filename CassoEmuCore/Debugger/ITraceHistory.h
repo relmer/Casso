@@ -50,6 +50,26 @@ struct TraceHistoryEntry
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TraceSearchOutcome
+//
+//  How a search of history's instructions ended.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class TraceSearchOutcome
+{
+    Found,
+    NotFound,
+    Canceled,
+    Failed,
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ITraceHistory
 //
 //  The instruction trace's depth (FR-198, FR-210 to FR-212): the
@@ -60,6 +80,13 @@ struct TraceHistoryEntry
 class ITraceHistory
 {
 public:
+    //  Whether an instruction is the one a search is for.
+    using MatchFn    = std::function<bool (const CpuTrace::Entry &)>;
+
+    //  The instructions searched so far and in all; false cancels the
+    //  search.
+    using ProgressFn = std::function<bool (uint64_t searched, uint64_t total)>;
+
     virtual ~ITraceHistory() = default;
 
     //  The spans history covers, oldest first, ending at the machine's
@@ -71,7 +98,15 @@ public:
     //  running; the next call after it finishes returns them.
     virtual bool      TryGetEntries (uint64_t from, uint64_t to, std::vector<TraceHistoryEntry> & outEntries) = 0;
 
+    //  As TryGetEntries, with their stretches rebuilt now even while the
+    //  machine runs, so it returns them unless the rebuild fails.
+    virtual bool      TryGetEntriesNow (uint64_t from, uint64_t to, std::vector<TraceHistoryEntry> & outEntries) = 0;
+
     //  The position of the first instruction at or after cycle; UINT64_MAX
     //  when every one history covers is before it.
     virtual uint64_t  FindCycle     (uint64_t cycle) = 0;
+
+    //  The position of the first instruction at or after from that matches,
+    //  in position order, so in cycle order too.
+    virtual TraceSearchOutcome  Search (uint64_t from, const MatchFn & matches, const ProgressFn & progress, uint64_t & outPosition) = 0;
 };

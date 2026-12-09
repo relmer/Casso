@@ -6,6 +6,7 @@
 #include "Debugger/AppleWinFormatter.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/Handlers/DataDirectiveHandlers.h"
+#include "Debugger/HeatAccessJump.h"
 #include "Disassembler.h"
 
 
@@ -109,9 +110,10 @@ void TraceHandlers::Describe (DebugSession & session, std::vector<TraceRecord> &
 
 void TraceHandlers::Show (DebugSession & session, const DebugCommand & command, Reply & reply)
 {
-    size_t  total = session.GetTarget().GetTraceSize();
-    size_t  count = (command.count != 0) ? command.count : kDefaultCount;
-    size_t  first = 0;
+    size_t     total = session.GetTarget().GetTraceSize();
+    size_t     count = (command.count != 0) ? command.count : kDefaultCount;
+    size_t     first = 0;
+    TraceData  data;
 
 
 
@@ -124,7 +126,43 @@ void TraceHandlers::Show (DebugSession & session, const DebugCommand & command, 
         first = (total > count) ? total - count : 0;
     }
 
-    reply.data = MakeWindow (session, first, count);
+    data = MakeWindow (session, first, count);
+
+    if (command.fromCycle.has_value())
+    {
+        data.historyStart = GetStartAfter (session.GetTarget(), *command.fromCycle);
+    }
+
+    reply.data = std::move (data);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceHandlers::GetStartAfter
+//
+//  The first entry's cycle when it is after cycle, so a span from there
+//  starts before the trace does; none otherwise.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<uint64_t> TraceHandlers::GetStartAfter (IDebugTarget & target, uint64_t cycle)
+{
+    std::vector<TraceRecord>  one;
+
+
+
+    target.GetTraceWindow (0, 1, one);
+
+    if (one.empty() || !one.front().isAvailable || one.front().cycles <= cycle)
+    {
+        return std::nullopt;
+    }
+
+    return one.front().cycles;
 }
 
 
@@ -231,7 +269,10 @@ void TraceHandlers::Switch (DebugSession & session, const DebugCommand & command
 //
 //  TraceHandlers::Save
 //
-//  Every retained entry, oldest first, one HISTORY line each.
+//  The span's entries, or with none the window in memory,
+//  oldest first, one HISTORY line each. Every entry is rebuilt from history
+//  first, so none is saved as one being rebuilt. A span longer than
+//  kMaxSpan fails.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -241,17 +282,33 @@ void TraceHandlers::Save (DebugSession & session, const DebugCommand & command, 
     IDebugTarget             & target  = session.GetTarget();
     IFileSystem              * files   = session.GetHostFiles().GetFileSystem();
     size_t                     total   = target.GetTraceSize();
-    size_t                     first   = (total > kMaxSaved) ? total - kMaxSaved : 0;
+    size_t                     first   = 0;
+    size_t                     last    = total;
+    bool                       hasSpan = command.isFromLastStop || command.fromCycle.has_value() || command.toCycle.has_value();
     std::vector<TraceRecord>   entries;
     std::string                text;
     std::string                saved;
+    MessageData                message;
+    std::optional<uint64_t>    start;
 
 
 
     CBRF (files != nullptr, reply.SetError (CommandStatus::Error, "no file access", "This session cannot read or write host files."));
     CBRF (total != 0,       reply.SetError (CommandStatus::Error, "no trace", "The trace is empty. Use HISTORY ON to start one."));
 
-    target.GetTraceWindow (first, total - first, entries);
+    GetSaveSpan (session, command, first, last);
+
+    if (command.fromCycle.has_value())
+    {
+        start = GetStartAfter (target, *command.fromCycle);
+    }
+
+    CBRF (!hasSpan || last - first <= kMaxSpan,
+          reply.SetError (CommandStatus::Error, "span too long",
+                          std::format ("HISTORY SAVE writes at most {} instructions, and this span has {}. For a longer run, start Casso with --trace.",
+                                       HeatAccessJump::GroupDigits (kMaxSpan), HeatAccessJump::GroupDigits (last - first))));
+
+    target.GetTraceWindowNow (first, last - first, entries);
     Describe (session, entries);
 
     for (const TraceRecord & record : entries)
@@ -262,10 +319,67 @@ void TraceHandlers::Save (DebugSession & session, const DebugCommand & command, 
     hr = files->WriteAllText (session.GetHostFiles().ResolvePath (command.text), text);
     CHRF (hr, reply.SetError (CommandStatus::Error, "file not written", std::format ("{} could not be written.", session.GetHostFiles().GetFullPath (command.text))));
 
-    saved = (first > 0) ? std::format ("the newest {} of {}", entries.size(), total) : std::format ("{}", entries.size());
+    saved = (!hasSpan && first > 0) ? std::format ("the newest {} of {}", entries.size(), total) : std::format ("{}", entries.size());
 
-    reply.data = MessageData { { std::format ("Saved {} trace {}{}.", saved, entries.size() == 1 ? "entry" : "entries", session.GetHostFiles().GetPathEcho (command.text, "to", reply)) } };
+    message.lines.push_back (std::format ("Saved {} trace {}{}.", saved, entries.size() == 1 ? "entry" : "entries", session.GetHostFiles().GetPathEcho (command.text, "to", reply)));
+
+    if (start.has_value())
+    {
+        message.lines.push_back (std::format ("History starts at cycle {}.", *start));
+    }
+
+    reply.data = std::move (message);
 
 Error:
     return;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceHandlers::GetSaveSpan
+//
+//  The places in the trace HISTORY SAVE writes, [first, last): the span's,
+//  from the last stop with LAST, or the newest of the window's length with
+//  no span.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceHandlers::GetSaveSpan (DebugSession & session, const DebugCommand & command, size_t & outFirst, size_t & outLast)
+{
+    IDebugTarget  & target = session.GetTarget();
+    size_t          total  = target.GetTraceSize();
+    size_t          window = target.GetTraceWindowLength();
+
+
+
+    outFirst = 0;
+    outLast  = total;
+
+    if (command.isFromLastStop)
+    {
+        outFirst = FindCycle (target, session.GetLastRunStart());
+    }
+    else if (command.fromCycle.has_value())
+    {
+        outFirst = FindCycle (target, *command.fromCycle);
+    }
+    else if (!command.toCycle.has_value())
+    {
+        outFirst = (total > window) ? total - window : 0;
+    }
+
+    if (command.toCycle.has_value())
+    {
+        outLast = FindCycle (target, *command.toCycle);
+    }
+
+    outLast = std::max (outFirst, outLast);
+}
+
+
+
+

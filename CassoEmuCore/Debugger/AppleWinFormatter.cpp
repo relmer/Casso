@@ -889,13 +889,19 @@ void AppleWinFormatter::FormatStepFilter (const StepFilterData & data, Lines & l
 //
 //  AppleWinFormatter::FormatTrace
 //
-//  A line for the state and the count retained, then one per entry.
+//  A line for the state and the count retained, one for where history starts
+//  when the window starts before it, then one per entry.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void AppleWinFormatter::FormatTrace (const TraceData & data, Lines & lines)
 {
     lines.push_back (std::format ("Trace {}, {} {} retained.", data.isOn ? "on" : "off", data.total, data.total == 1 ? "entry" : "entries"));
+
+    if (data.historyStart.has_value())
+    {
+        lines.push_back (std::format ("History starts at cycle {}.", *data.historyStart));
+    }
 
     for (const TraceRecord & record : data.entries)
     {
