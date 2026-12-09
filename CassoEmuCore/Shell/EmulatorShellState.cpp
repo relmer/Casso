@@ -627,8 +627,7 @@ DialogDefinition EmulatorShell::MakeTurnOffDialog (const std::wstring & machineD
 
     def.title = std::format (L"Turn off the {}?", machineDisplayName);
     def.icon  = DialogIcon::Warning;
-    def.body.push_back (DialogTextRun { std::format (L"Anything in the {}'s memory will be lost.", machineDisplayName), false, std::wstring() });
-    def.body.push_back (DialogTextRun { L"It starts fresh with the cards in settings.", false, std::wstring() });
+    def.body.push_back (DialogTextRun { std::format (L"The {}'s saved history will be discarded.", machineDisplayName), false, std::wstring() });
     def.buttons.push_back (DialogButton { L"Turn off", kTurnOff, true,  false, false });
     def.buttons.push_back (DialogButton { L"Cancel",   0,        false, true,  false });
 

@@ -78,21 +78,25 @@ public:
     void  Rebuild    ();
 
     // The running machine's cards where they differ from the ones in
-    // settings, for a machine running on the cards it was saved with: a
-    // notice and a row for each slot or port, visible while the page has
-    // that machine. With no changes they are hidden.
+    // settings, for a machine running on the cards from its saved history: a
+    // notice, and a row with the running card and an info tip for each slot
+    // or port, visible while the page has that machine. With no changes they
+    // are hidden.
     void  SetRunningCardChanges (const std::string                     & machineId,
                                  const std::wstring                    & machineDisplayName,
                                  const std::vector<MachineCardChange>  & changes);
 
-    bool               IsRunningCardsNoticeShown () const { return m_runningRowsInUse > 0; }
-    const DxuiLabel  & GetRunningCardsNotice     () const { return m_runningNotice; }
-    const DxuiLabel  & GetRunningCardRow         (size_t i) const { return m_runningRows[i]; }
+    bool                 IsRunningCardsNoticeShown () const { return m_runningRowsInUse > 0; }
+    const DxuiLabel    & GetRunningCardsNotice     () const { return m_runningNotice; }
+    const DxuiLabel    & GetRunningCardRow         (size_t i) const { return m_runningRows[i]; }
+    const DxuiInfoTip  & GetRunningCardTip         (size_t i) const { return m_runningTips[i]; }
 
-    // "The Apple //e is running with the cards it was saved with. ..." and
-    // "Slot 4: Mockingboard (running: Empty)". Exposed for unit tests.
+    // "The Apple //e is running with the slot configuration from its saved
+    // history. ...", "Slot 4: Empty", and the row's tip, with the card in the
+    // saved history and the one in settings. Exposed for unit tests.
     static std::wstring  MakeRunningCardsNotice (const std::wstring & machineDisplayName);
     static std::wstring  MakeRunningCardLabel   (const MachineCardChange & change);
+    static std::wstring  MakeRunningCardTip     (const MachineCardChange & change, const std::wstring & machineDisplayName);
 
     static constexpr size_t  kMaxRunningCardRows = 8;
 
@@ -159,6 +163,8 @@ private:
     void                           RebuildSerialPorts (SettingsPanelState & state);
     void                           RebuildRunningCards();
     int                            LayoutRunningCards (int x, int y, int right);
+
+    IDxuiTextRenderer  * GetMeasuringRenderer() const;
     // The spec block is CPU / Clock / Memory-header (3 fixed rows) + N dynamic
     // memory-region rows (one per region). The machine identity is shown by the
     // dropdown above, so no read-only "Machine:" spec row. Cap the memory rows
@@ -188,6 +194,7 @@ private:
     RECT                                  m_baseRect        = {};
     DxuiDpiScaler                         m_scaler;
     DxuiTreeView                          m_tree;
+    DxuiHwndSource                      * m_popupHost       = nullptr;
 
     std::array<DxuiLabel, kSerialPortCount>                  m_serialLabels;
     std::array<DxuiComboBox, kSerialPortCount>               m_serialDropdowns;
@@ -197,9 +204,11 @@ private:
 
     std::string                                              m_runningMachineId;
     std::wstring                                             m_runningNoticeText;
+    std::wstring                                             m_runningMachineName;
     std::vector<MachineCardChange>                           m_runningChanges;
     DxuiLabel                                                m_runningNotice;
     std::array<DxuiLabel, kMaxRunningCardRows>               m_runningRows;
+    std::array<DxuiInfoTip, kMaxRunningCardRows>             m_runningTips;
     size_t                                                   m_runningRowsInUse = 0;
 
 };

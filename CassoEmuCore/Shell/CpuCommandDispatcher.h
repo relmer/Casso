@@ -157,6 +157,7 @@ public:
 
     static constexpr uint16_t  kResetHoldsOpenApple   = 1;
     static constexpr uint16_t  kResetHoldsClosedApple = 2;
+    static constexpr uint16_t  kResetReboots          = 4;     // the Reboot button's reset, which cold-starts the ROM
 
 private:
 

@@ -253,7 +253,7 @@ std::wstring AutoStatePolicy::FormatFreshStart (
     const std::wstring  & machineDisplayName,
     const std::string   & problem)
 {
-    return std::format (L"The {} started fresh with the cards in settings, because the cards it was saved with can't be built. {}",
+    return std::format (L"The saved history for the {} couldn't be loaded because the cards it was saved with can't be built. {}",
                         machineDisplayName,
                         TextEncoding::NarrowToWide (problem));
 }

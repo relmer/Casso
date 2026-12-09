@@ -60,6 +60,7 @@ public:
 
     void     SoftReset            ();
     void     PowerCycle           ();
+    void     Reboot               ();
 
 private:
     static WORD                   ResolveMachineSpeedCommand (const JsonValue & mergedJson);

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "HardwarePage.h"
+#include "SettingsInfoTip.h"
 
 #include "Core/UnicodeSymbols.h"
 #include "Ui/Chrome/EmulatorCommands.h"
@@ -145,6 +146,11 @@ HardwarePage::HardwarePage(std::wstring title)
     for (DxuiLabel & row : m_runningRows)
     {
         Adopt (row);
+    }
+
+    for (DxuiInfoTip & tip : m_runningTips)
+    {
+        Adopt (tip);
     }
 }
 
@@ -376,12 +382,19 @@ void HardwarePage::SetState (SettingsPanelState * state)
 
 void HardwarePage::SetPopupHost (DxuiHwndSource * host)
 {
+    m_popupHost = host;
+
     m_machineDropdown.SetPopupHost (host);
     m_speed.SetPopupHost           (host);
 
     for (DxuiComboBox & dropdown : m_serialDropdowns)
     {
         dropdown.SetPopupHost (host);
+    }
+
+    for (DxuiInfoTip & tip : m_runningTips)
+    {
+        tip.SetPopupHost (host);
     }
 
 }
@@ -973,9 +986,10 @@ void HardwarePage::SetRunningCardChanges (
     const std::wstring                    & machineDisplayName,
     const std::vector<MachineCardChange>  & changes)
 {
-    m_runningMachineId  = machineId;
-    m_runningNoticeText = MakeRunningCardsNotice (machineDisplayName);
-    m_runningChanges    = changes;
+    m_runningMachineId   = machineId;
+    m_runningNoticeText  = MakeRunningCardsNotice (machineDisplayName);
+    m_runningMachineName = machineDisplayName;
+    m_runningChanges     = changes;
 
     Rebuild();
 }
@@ -1009,6 +1023,8 @@ void HardwarePage::RebuildRunningCards()
     {
         m_runningRows[i].SetText    ((i < rowsInUse) ? MakeRunningCardLabel (m_runningChanges[i]) : std::wstring());
         m_runningRows[i].SetVisible (i < rowsInUse);
+        m_runningTips[i].SetText    ((i < rowsInUse) ? MakeRunningCardTip (m_runningChanges[i], m_runningMachineName) : std::wstring());
+        m_runningTips[i].SetVisible (i < rowsInUse);
     }
 
     if (rowsInUse != m_runningRowsInUse)
@@ -1026,8 +1042,9 @@ void HardwarePage::RebuildRunningCards()
 //
 //  HardwarePage::LayoutRunningCards
 //
-//  The notice wraps onto two rows, with a row below it for each change.
-//  Returns the y below them, or y when they are hidden.
+//  The notice wraps onto two rows, with a row below it for each change and
+//  an info tip just past the end of each row's text. Returns the y below
+//  them, or y when they are hidden.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1049,6 +1066,7 @@ int HardwarePage::LayoutRunningCards (int x, int y, int right)
     for (i = 0; i < m_runningRowsInUse; ++i)
     {
         m_runningRows[i].SetRect (MakeRect (x, y, right - x, m_rowHeight));
+        m_runningTips[i].SetRect (SettingsInfoTip::GetRect (m_runningRows[i], m_scaler, GetMeasuringRenderer()));
         y += m_rowHeight;
     }
 
@@ -1057,6 +1075,11 @@ int HardwarePage::LayoutRunningCards (int x, int y, int right)
     for (DxuiLabel & row : m_runningRows)
     {
         row.Layout (row.GetBounds(), m_scaler);
+    }
+
+    for (DxuiInfoTip & tip : m_runningTips)
+    {
+        tip.Layout (tip.GetBounds(), m_scaler);
     }
 
     return y;
@@ -1074,7 +1097,7 @@ int HardwarePage::LayoutRunningCards (int x, int y, int right)
 
 std::wstring HardwarePage::MakeRunningCardsNotice (const std::wstring & machineDisplayName)
 {
-    return std::format (L"The {} is running with the cards it was saved with. Changes take effect the next time it starts fresh.",
+    return std::format (L"The {} is running with the slot configuration from its saved history. Changes take effect when it's power-cycled.",
                         machineDisplayName);
 }
 
@@ -1086,12 +1109,83 @@ std::wstring HardwarePage::MakeRunningCardsNotice (const std::wstring & machineD
 //
 //  HardwarePage::MakeRunningCardLabel
 //
-//  The card in settings, then the running card: a change lists the running
-//  card as saved and the one in settings as current.
+//  The slot or port and its running card. A change lists the running card as
+//  saved and the one in settings as current.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring HardwarePage::MakeRunningCardLabel (const MachineCardChange & change)
 {
-    return std::format (L"{}: {} (running: {})", Widen (change.place), Widen (change.current), Widen (change.saved));
+    return std::format (L"{}: {}", Widen (change.place), Widen (change.saved));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::MakeRunningCardTip
+//
+//  The card in the saved history, then the one in settings that the next
+//  power cycle builds. A slot contains a card; a port has a device attached.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring HardwarePage::MakeRunningCardTip (
+    const MachineCardChange  & change,
+    const std::wstring       & machineDisplayName)
+{
+    constexpr const char *  kpszEmpty     = "Empty";
+    constexpr const char *  kpszPortPlace = "Port ";
+
+
+
+    bool          isPort        = change.place.starts_with (kpszPortPlace);
+    bool          isSavedEmpty  = change.saved == kpszEmpty;
+    bool          isFutureEmpty = change.current == kpszEmpty;
+    std::wstring  saved         = Widen (change.saved);
+    std::wstring  current       = Widen (change.current);
+    std::wstring  now;
+    std::wstring  next;
+
+
+
+    if (isPort)
+    {
+        now  = isSavedEmpty  ? std::wstring (L"Nothing is attached to this port")
+                             : std::format (L"{} is attached to this port", saved);
+        next = isFutureEmpty ? std::wstring (L"nothing will be attached to this port")
+                             : std::format (L"{} will be attached to this port", current);
+    }
+    else
+    {
+        now  = isSavedEmpty  ? std::wstring (L"This slot is empty")
+                             : std::format (L"This slot contains {}", saved);
+        next = isFutureEmpty ? std::wstring (L"this slot will be empty")
+                             : std::format (L"this slot will contain {}", current);
+    }
+
+    return std::format (L"{} in the saved history that loaded with this machine. When the {} is power-cycled, {}.",
+                        now,
+                        machineDisplayName,
+                        next);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::GetMeasuringRenderer
+//
+//  The popup host's renderer, which Layout measures a row's text with to
+//  place its info tip. Null before the host has one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IDxuiTextRenderer * HardwarePage::GetMeasuringRenderer() const
+{
+    return (m_popupHost != nullptr) ? m_popupHost->GetTextRenderer() : nullptr;
 }

@@ -57,6 +57,10 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             break;
 
         case IDM_MACHINE_REBOOT:
+            targets.disks.RemountDisks();
+            targets.machine.Reboot();
+            break;
+
         case IDM_MACHINE_POWERCYCLE:
             targets.machine.PowerCycle();
             targets.disks.RemountDisks();
@@ -253,11 +257,13 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
 //
 //  TryGetJournalInput
 //
-//  The commands that change what the machine computes: reset, power cycle,
-//  and a disk mount, eject or write-protect change. Each is recorded with the
-//  drive in value, and a reset with the Apple keys it holds in detail, so a
-//  replay can make the same call. Everything else -- audio, the debugger,
-//  a machine switch, which replaces the whole machine -- is not an input.
+//  The commands that change what the machine computes: reset, reboot, power
+//  cycle, and a disk mount, eject or write-protect change. Each is recorded
+//  with the drive in value, and a reset with the Apple keys it holds in
+//  detail, so a replay can make the same call. A reboot is a reset with
+//  kResetReboots in detail, since memory survives it. Everything else --
+//  audio, the debugger, a machine switch, which replaces the whole machine --
+//  is not an input.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -287,6 +293,10 @@ bool CpuCommandDispatcher::TryGetJournalInput (const EmulatorCommand & cmd, Inpu
             break;
 
         case IDM_MACHINE_REBOOT:
+            input.kind   = InputKind::Reset;
+            input.detail = kResetReboots;
+            break;
+
         case IDM_MACHINE_POWERCYCLE:
             input.kind = InputKind::PowerCycle;
             break;

@@ -122,15 +122,15 @@ public:
     }
 
 
-    TEST_METHOD (RebootPowerCyclesTheMachineAndRemountsTheDisksAfter)
+    TEST_METHOD (RebootRemountsTheDisksAndRebootsWithoutAPowerCycle)
     {
         Notebook  target;
 
         Dispatch (IDM_MACHINE_REBOOT, "", target);
 
-        Assert::AreEqual ((size_t) 2, target.calls.size(), L"a reboot is a power cycle and a remount, nothing else");
-        Assert::AreEqual (std::string ("PowerCycle"),   target.calls[0]);
-        Assert::AreEqual (std::string ("RemountDisks"), target.calls[1]);
+        Assert::AreEqual ((size_t) 2, target.calls.size(), L"a reboot is a remount and a reboot, nothing else");
+        Assert::AreEqual (std::string ("RemountDisks"), target.calls[0]);
+        Assert::AreEqual (std::string ("Reboot"),       target.calls[1]);
     }
 
 
@@ -521,6 +521,7 @@ private:
         }
 
         void     PowerCycle() override      { calls.push_back ("PowerCycle"); }
+        void     Reboot() override          { calls.push_back ("Reboot"); }
         void     StepInstruction() override { calls.push_back ("StepInstruction"); }
         void     SaveTrace() override       { calls.push_back ("SaveTrace"); }
 

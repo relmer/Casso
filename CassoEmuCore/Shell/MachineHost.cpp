@@ -8,6 +8,7 @@
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
 #include "Machines/Apple2/Apple2c/Apple2cRomBank.h"
+#include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Common/AppleMouse.h"
 #include "Machines/Apple2/Common/CharacterRomData.h"
@@ -470,6 +471,104 @@ void MachineHost::PowerCycle()
     {
         m_parts.joyport->OnMachineReset();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::Reboot
+//
+//  A cold start of the software without a power cycle: memory, cards and
+//  disks stay. Each model's ROM goes through the same cold start a user
+//  gets from the keyboard.
+//
+//  A //e or //c is reset with Open Apple down through the reset, as with
+//  Ctrl+Open Apple+Reset.
+//
+//  On a ][+, the power-up byte at $03F4 is set to fail the Autostart ROM's
+//  warm-start check before the ROM runs, so the ROM cold-starts and boots.
+//
+//  A ]['s monitor has no warm-start check and doesn't boot a disk. After its
+//  reset, the CPU jumps to the startup disk controller's ROM at $Cn00 once
+//  the monitor waits at its prompt, as if a user typed C600G. The reset
+//  vector the CPU has just loaded is $FF59 only on that ROM. With no disk
+//  controller the reset alone is the reboot.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::Reboot()
+{
+    constexpr Word  kOldMonitorReset = 0xFF59;
+    constexpr Word  kSoftEntryHi     = 0x03F3;
+    constexpr Word  kPowerUpByte     = 0x03F4;
+    constexpr Byte  kPowerUpXor      = 0xA5;
+
+
+
+    Apple2eKeyboard  * keyboard = m_parts.refs.iieKeyboard;
+    bool               isOldRom = false;
+    Byte               validTag = 0;
+
+
+
+    if (keyboard != nullptr)
+    {
+        keyboard->HoldAppleKeysThroughReset (true, false);
+    }
+
+    SoftReset();
+
+    isOldRom = keyboard == nullptr && m_parts.cpu != nullptr && m_parts.cpu->GetPC() == kOldMonitorReset;
+
+    if (isOldRom)
+    {
+        m_runner.SetBootSlot (GetStartupDiskSlot());
+    }
+    else if (keyboard == nullptr)
+    {
+        validTag = static_cast<Byte> (m_parts.memoryBus->ReadByte (kSoftEntryHi) ^ kPowerUpXor);
+        m_parts.memoryBus->WriteByte (kPowerUpByte, static_cast<Byte> (~validTag));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::GetStartupDiskSlot
+//
+//  The slot a temporary machine was set to start, or else the first enabled
+//  Disk II controller's; 0 for none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int MachineHost::GetStartupDiskSlot() const
+{
+    int  slot = 0;
+
+
+
+    if (m_config == nullptr)
+    {
+        return 0;
+    }
+
+    slot = m_config->bootSlot;
+
+    for (const SlotConfig & entry : m_config->slots)
+    {
+        if (slot == 0 && entry.enabled && entry.device == kpszDiskIiDevice)
+        {
+            slot = entry.slot;
+        }
+    }
+
+    return slot;
 }
 
 
