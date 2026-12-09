@@ -50,6 +50,7 @@ public:
     void  SetOnDownload     (std::function<void()> fn) { m_onDownload = std::move (fn); }
     void  SetOnBrowse       (BrowseFn fn)              { m_attachment.SetOnBrowse (std::move (fn)); }
     void  SetSerialPorts    (IHostSerialPorts * ports) { m_attachment.SetSerialPorts (ports); }
+    void  SetAdapters       (SerialAttachmentView::AdaptersFn fn) { m_attachment.SetAdapters (std::move (fn)); }
 
     // Reports a change a switch made on another tab, such as the ImageWriter
     // II disconnected when the card is switched out of printer mode.

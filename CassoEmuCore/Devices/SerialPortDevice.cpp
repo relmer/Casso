@@ -54,13 +54,8 @@ HRESULT SerialPortDevice::Parse (const std::string & device, SerialPortDevice & 
     }
     else if (text == s_kModem || text.starts_with (std::string (s_kModem) + ":"))
     {
-        outDevice.kind = Kind::Modem;
-
-        if (text.size() > s_kModem.size())
-        {
-            hr = ParsePort (text.substr (s_kModem.size() + 1), outDevice.tcpPort);
-            CHR (hr);
-        }
+        hr = ParseModem (text.substr (s_kModem.size()), outDevice);
+        CHR (hr);
     }
     else
     {
@@ -125,6 +120,115 @@ HRESULT SerialPortDevice::ParseTcp (std::string_view text, SerialPortDevice & ou
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialPortDevice::ParseModem
+//
+//  The text after "modem": nothing, ":6400", or ":127.0.0.1:6400". The
+//  address must be a dotted IPv4 address. 0.0.0.0 is read as every address.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SerialPortDevice::ParseModem (std::string_view text, SerialPortDevice & outDevice)
+{
+    HRESULT   hr        = S_OK;
+    size_t    colon     = 0;
+    uint32_t  address   = 0;
+    bool      isAddress = false;
+
+
+
+    outDevice.kind = Kind::Modem;
+
+    BAIL_OUT_IF (text.empty(), S_OK);
+
+    text  = text.substr (1);
+    colon = text.rfind (':');
+
+    if (colon != std::string_view::npos)
+    {
+        isAddress = TryParseIpv4 (text.substr (0, colon), address);
+        CBREx (isAddress, E_INVALIDARG);
+
+        outDevice.host = (address == 0) ? std::string() : FormatIpv4 (address);
+        text           = text.substr (colon + 1);
+    }
+
+    hr = ParsePort (text, outDevice.tcpPort);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialPortDevice::TryParseIpv4
+//
+//  Four decimal numbers from 0 to 255, separated by dots.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SerialPortDevice::TryParseIpv4 (std::string_view text, uint32_t & outAddress)
+{
+    constexpr int  kParts   = 4;
+    constexpr int  kByte    = 8;
+    uint32_t       address  = 0;
+    uint32_t       part     = 0;
+    size_t         dot      = 0;
+    int            i        = 0;
+    HRESULT        hr       = S_OK;
+
+
+
+    for (i = 0; i < kParts; i++)
+    {
+        dot = text.find ('.');
+
+        if ((i < kParts - 1) != (dot != std::string_view::npos))
+        {
+            return false;
+        }
+
+        hr = ParseNumber (text.substr (0, dot), UINT8_MAX, part);
+
+        if (FAILED (hr))
+        {
+            return false;
+        }
+
+        address = (address << kByte) | part;
+        text    = (dot == std::string_view::npos) ? std::string_view() : text.substr (dot + 1);
+    }
+
+    outAddress = address;
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialPortDevice::FormatIpv4
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string SerialPortDevice::FormatIpv4 (uint32_t address)
+{
+    return std::format ("{}.{}.{}.{}", (address >> 24) & 0xFF, (address >> 16) & 0xFF, (address >> 8) & 0xFF, address & 0xFF);
 }
 
 
@@ -231,6 +335,11 @@ std::string SerialPortDevice::Format (const SerialPortDevice & device)
 
         case Kind::Modem:
             text = s_kModem;
+
+            if (device.tcpPort != 0 && !device.host.empty())
+            {
+                text += ":" + device.host;
+            }
 
             if (device.tcpPort != 0)
             {

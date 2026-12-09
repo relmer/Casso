@@ -87,7 +87,37 @@ public:
 
         Assert::AreEqual (S_OK, SerialPortDevice::Parse ("modem:6400?telnet=0", device));
         Assert::AreEqual<uint16_t> (6400, device.tcpPort);
+        Assert::IsTrue (device.host.empty(), L"with no address, calls arrive at every address");
         Assert::IsFalse (device.isTelnet);
+    }
+
+
+    TEST_METHOD (TheModemAnswersAtOneAddress)
+    {
+        SerialPortDevice  device;
+
+        Assert::AreEqual (S_OK, SerialPortDevice::Parse ("modem:127.0.0.1:6400", device));
+        Assert::AreEqual (std::string ("127.0.0.1"), device.host);
+        Assert::AreEqual<uint16_t> (6400, device.tcpPort);
+
+        Assert::AreEqual (S_OK, SerialPortDevice::Parse ("modem:0.0.0.0:6400", device));
+        Assert::IsTrue (device.host.empty(), L"0.0.0.0 is every address");
+        Assert::AreEqual (std::string ("modem:6400"), SerialPortDevice::Format (device));
+    }
+
+
+    TEST_METHOD (Ipv4AddressesParse)
+    {
+        uint32_t  address = 0;
+
+        Assert::IsTrue  (SerialPortDevice::TryParseIpv4 ("192.168.1.20", address));
+        Assert::AreEqual<uint32_t> (0xC0A80114, address);
+        Assert::AreEqual (std::string ("192.168.1.20"), SerialPortDevice::FormatIpv4 (address));
+
+        for (const char * text : { "", "1.2.3", "1.2.3.4.5", "1.2.3.256", "1..3.4", "a.b.c.d", "host", "1.2.3.4." })
+        {
+            Assert::IsFalse (SerialPortDevice::TryParseIpv4 (text, address), TextEncoding::NarrowToWide (text).c_str());
+        }
     }
 
 
@@ -110,6 +140,7 @@ public:
     {
         const char *  bad[] = { "tcp:", "tcp:0", "tcp:70000", "tcp:12x", "tcp::23", "tcp:host:", "com:", "com:@9600", "com:COM3@",
                                 "com:COM3@0", "com:COM3?telnet", "printer", "TCP:6502", "modem:", "modem:0", "modemx",
+                                "modem:host:6400", "modem:127.0.0.1:", "modem::6400",
                                 "tcp:6502?telnet=2", "tcp:6502?bogus", "imagewriter?telnet", "serial-tcp" };
 
         for (const char * text : bad)
@@ -126,6 +157,7 @@ public:
     {
         const char *  texts[] = { "", "serial-loopback", "imagewriter", "tcp:1977", "tcp:6502?telnet", "tcp:example.com:23",
                                   "tcp:10.0.0.2:6502?telnet", "modem", "modem:6400", "modem?telnet=0", "modem:6400?telnet=0",
+                                  "modem:127.0.0.1:6400", "modem:192.168.1.20:6400?telnet=0",
                                   "com:COM3", "com:COM4@9600" };
 
         for (const char * text : texts)

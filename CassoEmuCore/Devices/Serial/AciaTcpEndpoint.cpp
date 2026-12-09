@@ -90,7 +90,7 @@ void AciaTcpEndpoint::StartListening()
 
 
 
-    hr      = m_link.Listen ((uint16_t) m_settings.port);
+    hr      = m_link.Listen (0, (uint16_t) m_settings.port);
     isInUse = hr == HRESULT_FROM_WIN32 (WSAEADDRINUSE);
 
     CBRF (!isInUse, Report (std::format ("Port {} is in use by another program.", m_settings.port)));

@@ -20,6 +20,9 @@
 //      "tcp:host:23"           connect to port 23 on host
 //      "modem"                 the Hayes modem
 //      "modem:6400"            the modem, answering calls on TCP port 6400
+//                              at every address of this PC
+//      "modem:127.0.0.1:6400"  the modem, answering calls on TCP port 6400
+//                              at one IPv4 address of this PC
 //      "com:COM3"              a PC COM port at the rate the 6551 sets
 //      "com:COM3@9600"         a PC COM port fixed at 9600 baud
 //
@@ -35,8 +38,8 @@ struct SerialPortDevice
     enum class Kind { None, Loopback, Tcp, Modem, Com, Printer };
 
     Kind          kind     = Kind::None;
-    std::string   host;                 // Tcp: the host to connect to; empty to listen
-    uint16_t      tcpPort  = 0;         // Tcp: the port; Modem: the port that answers calls, 0 for none
+    std::string   host;                 // Tcp: the host to connect to, empty to listen; Modem: the IPv4 address for incoming calls, empty for all
+    uint16_t      tcpPort  = 0;         // Tcp: the port; Modem: the port for incoming calls, 0 for none
     bool          isTelnet = false;
     std::wstring  comPort;
     DWORD         baud     = 0;         // Com: a fixed rate, or 0 to follow the 6551
@@ -49,8 +52,13 @@ struct SerialPortDevice
     static HRESULT      Parse  (const std::string & device, SerialPortDevice & outDevice);
     static std::string  Format (const SerialPortDevice & device);
 
+    // A dotted IPv4 address, such as 192.168.1.20, in host byte order.
+    static bool         TryParseIpv4 (std::string_view text, uint32_t & outAddress);
+    static std::string  FormatIpv4   (uint32_t address);
+
 private:
     static HRESULT      ParseTcp     (std::string_view text, SerialPortDevice & outDevice);
+    static HRESULT      ParseModem   (std::string_view text, SerialPortDevice & outDevice);
     static HRESULT      ParseCom     (std::string_view text, SerialPortDevice & outDevice);
     static HRESULT      ParseTelnet  (std::string_view suffix, bool & outIsTelnet);
     static HRESULT      ParseNumber  (std::string_view text, uint32_t maximum, uint32_t & outValue);

@@ -139,7 +139,7 @@ namespace SerialPortsPageTestNs
                     SerialAttachmentView &  view = page.GetPort (port);
 
                     for (IDxuiControl * control : std::initializer_list<IDxuiControl *> { &view.GetAttachDropdown(), &view.GetComPortDropdown(), &view.GetBaudDropdown(), &view.GetConnectDropdown(),
-                                                                                         &view.GetHostInput(), &view.GetPortInput(), &view.GetListenPortInput(),
+                                                                                         &view.GetHostInput(), &view.GetPortInput(), &view.GetAnswerToggle(), &view.GetAddressDropdown(), &view.GetListenPortInput(),
                                                                                          &view.GetTelnetCheckbox(), &view.GetBrowseButton() })
                     {
                         if (control->IsVisible())

@@ -697,11 +697,13 @@ HRESULT SettingsSheet::OpenModeless (
     m_serialPage->SetListenProblem ([&emuShell] () { return emuShell.GetNetworkCard().GetSerialListenProblem(); });
     m_serialPage->SetOnBrowse      ([this] (bool forOutput, std::string & inOutPath) { return BrowseSerialFile (forOutput, inOutPath); });
     m_serialPage->SetSerialPorts   (&m_emuShell->GetHostSerialPorts());
+    m_serialPage->SetAdapters      (&Win32NetworkAdapters::List);
 
     // Serial ports page, on a //c: the same pickers and the PC's COM ports.
     m_serialPortsPage->SetState       (&m_state);
     m_serialPortsPage->SetOnBrowse    ([this] (bool forOutput, std::string & inOutPath) { return BrowseSerialFile (forOutput, inOutPath); });
     m_serialPortsPage->SetSerialPorts (&m_emuShell->GetHostSerialPorts());
+    m_serialPortsPage->SetAdapters    (&Win32NetworkAdapters::List);
 
     m_shotsPage->SetDefaultFolder (ScreenshotCapture::DefaultFolder().wstring());
     m_shotsPage->SetPrefs (&prefs);

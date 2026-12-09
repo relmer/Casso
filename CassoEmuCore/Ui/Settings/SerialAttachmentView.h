@@ -3,10 +3,12 @@
 #include "Pch.h"
 
 #include "Devices/SerialPortDevice.h"
+#include "Seams/Win32NetworkAdapters.h"
 #include "Ui/Settings/SerialAttachmentChoice.h"
 
 class DxuiHwndSource;
 class IHostSerialPorts;
+class SettingsPanelState;
 
 
 
@@ -20,9 +22,10 @@ class IHostSerialPorts;
 //  note on what the attachment does, then the chosen attachment's options.
 //  A file attachment has its file and Browse; a COM port, the PC's ports,
 //  read again each time the list opens, and the baud rate; TCP, connect or
-//  listen, the host and the port, and Telnet; the modem, its listen port and
-//  Telnet. The CassoLink port, TCP port 6500 plus the port or slot number on
-//  this PC, is a separate item.
+//  listen, the host and the port, and Telnet; the modem, whether incoming
+//  calls are allowed, the IP address and port they arrive on, and Telnet.
+//  The CassoLink port, TCP port 6500 plus the port or slot number on this
+//  PC, is a separate item.
 //
 //  The choice is a SerialPortDevice string. The options of each of TCP, the
 //  modem and the COM port stay set while another attachment is picked, so
@@ -58,14 +61,17 @@ public:
         int  noteWidth  = 0;     // the controls' width when 0
     };
 
-    using BrowseFn = std::function<bool (bool forOutput, std::string & inOutPath)>;
-    using ChangeFn = std::function<void (const SerialAttachmentChoice & choice)>;
+    using BrowseFn   = std::function<bool (bool forOutput, std::string & inOutPath)>;
+    using ChangeFn   = std::function<void (const SerialAttachmentChoice & choice)>;
+    using AdaptersFn = std::function<HRESULT (std::vector<NetworkAdapter> & outAdapters)>;
 
     SerialAttachmentView (Kind kind, std::wstring label);
 
     void  AdoptInto        (DxuiPanel & panel);
     void  SetPopupHost     (DxuiHwndSource * host);
     void  SetSerialPorts   (IHostSerialPorts * ports) { m_ports = ports; }
+    void  SetAdapters      (AdaptersFn fn)            { m_listAdapters = std::move (fn); }
+    void  SetMachineName   (std::wstring name)        { m_machineName = std::move (name); }
     void  SetTextRenderer  (IDxuiTextRenderer * renderer);
     void  SetOnBrowse      (BrowseFn fn)              { m_onBrowse = std::move (fn); }
     void  SetOnChange      (ChangeFn fn)              { m_onChange = std::move (fn); }
@@ -96,8 +102,11 @@ public:
     DxuiComboBox        & GetConnectDropdown  () { return m_connect; }
     DxuiTextInput       & GetHostInput        () { return m_host; }
     DxuiTextInput       & GetPortInput        () { return m_port; }
+    DxuiToggle          & GetAnswerToggle     () { return m_answer; }
+    DxuiComboBox        & GetAddressDropdown  () { return m_address; }
     DxuiTextInput       & GetListenPortInput  () { return m_listenPort; }
     DxuiCheckbox        & GetTelnetCheckbox   () { return m_telnet; }
+    DxuiInfoTip         & GetTelnetInfoTip    () { return m_telnetTip; }
     DxuiButton          & GetBrowseButton     () { return m_browse; }
     const std::wstring  & GetNoteText         () const { return m_noteText; }
     const std::wstring  & GetErrorText        () const { return m_error.GetText(); }
@@ -106,6 +115,10 @@ public:
     // A port number from 1 to 65535, or, when isZeroAllowed, an empty text
     // for 0.
     static bool  TryParsePort (const std::wstring & text, bool isZeroAllowed, int & outPort);
+
+    // The staged machine's name, such as "Apple //c", or "machine" without
+    // one.
+    static std::wstring  GetMachineTitle (const SettingsPanelState * state);
 
     static constexpr uint16_t  kCassoLinkBasePort = 6500;
 
@@ -131,18 +144,20 @@ private:
     static constexpr int  kConnectChoice = 0;
     static constexpr int  kListenChoice  = 1;
 
-    bool          IsSelected      (const char * device) const;
-    bool          IsSelectedKind  (SerialPortDevice::Kind kind) const;
-    std::string   GetItemDevice   (int item) const;
-    std::wstring  GetItemNote     (int item) const;
-    int           FindItem        (const std::string & device) const;
-    void          BuildItems      ();
-    void          ReadOptions     (const std::string & device);
-    void          SyncControls    ();
-    void          RefreshComPorts ();
-    void          Stage           ();
-    void          Report          ();
-    void          ShowError       (Error error);
+    bool          IsSelected       (const char * device) const;
+    bool          IsSelectedKind   (SerialPortDevice::Kind kind) const;
+    std::string   GetItemDevice    (int item) const;
+    std::wstring  GetItemNote      (int item) const;
+    int           FindItem         (const std::string & device) const;
+    void          BuildItems       ();
+    void          ReadOptions      (const std::string & device);
+    void          SyncControls     ();
+    void          RefreshComPorts  ();
+    void          RefreshAddresses ();
+    void          Stage            ();
+    void          Report           ();
+    int           MeasureTelnetPx  (const DxuiDpiScaler & scaler) const;
+    void          ShowError        (Error error);
 
     static std::wstring  DescribeDevice (const std::string & device);
 
@@ -152,6 +167,8 @@ private:
     void  OnConnectPicked (int choice);
     void  OnHostChanged   (const std::wstring & text);
     void  OnPortChanged   (const std::wstring & text);
+    void  OnAnswerChanged (bool isOn);
+    void  OnAddressPicked (int choice);
     void  OnListenChanged (const std::wstring & text);
     void  OnTelnetChanged (bool isOn);
     void  OnBrowse        ();
@@ -166,6 +183,12 @@ private:
     bool                        m_isTcpConnect  = false;
     std::string                 m_tcpHost;
     SerialPortDevice            m_modem;
+    bool                        m_isAnswering   = false;
+    uint16_t                    m_answerPort    = 0;
+    std::string                 m_answerAddress;
+    std::vector<std::string>    m_addresses;
+    AdaptersFn                  m_listAdapters;
+    std::wstring                m_machineName   { L"machine" };
     SerialPortDevice            m_com;
     std::vector<std::string>    m_comPortNames;
     std::vector<DWORD>          m_baudRates;
@@ -190,8 +213,13 @@ private:
     DxuiTextInput              m_host;
     DxuiLabel                  m_portLabel;
     DxuiTextInput              m_port;
+    DxuiToggle                 m_answer;
+    DxuiLabel                  m_addressLabel;
+    DxuiComboBox               m_address;
     DxuiLabel                  m_listenPortLabel;
     DxuiTextInput              m_listenPort;
     DxuiCheckbox               m_telnet { L"Telnet" };
+    DxuiInfoTip                m_telnetTip;
+    IDxuiTextRenderer        * m_textRenderer  = nullptr;
     DxuiInfoBar                m_error;
 };

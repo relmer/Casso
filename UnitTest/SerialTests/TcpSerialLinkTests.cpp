@@ -280,7 +280,7 @@ namespace TcpSerialLinkTestNs
 
 
 
-            hr = link.Listen (kListenPort);
+            hr = link.Listen (0, kListenPort);
             Assert::IsTrue (SUCCEEDED (hr));
             listener = network.FindBound (HostSocketKind::Tcp, kListenPort);
             Assert::IsNotNull (listener.get());
@@ -313,7 +313,7 @@ namespace TcpSerialLinkTestNs
 
 
             network.OccupyPort (HostSocketKind::Tcp, kListenPort);
-            hr = link.Listen (kListenPort);
+            hr = link.Listen (0, kListenPort);
 
             Assert::AreEqual (HRESULT_FROM_WIN32 (WSAEADDRINUSE), hr);
         }
@@ -327,7 +327,7 @@ namespace TcpSerialLinkTestNs
 
 
 
-            link.Listen (kListenPort);
+            link.Listen (0, kListenPort);
             network.SetHostAddress ("bbs.example.org", kBbsAddress);
             link.Connect ("bbs.example.org", kBbsPort);
             Poll (link);
@@ -348,7 +348,7 @@ namespace TcpSerialLinkTestNs
 
 
             connected = link.Connect ("bbs.example.org", kBbsPort);
-            listened  = link.Listen (kListenPort);
+            listened  = link.Listen (0, kListenPort);
 
             Assert::IsTrue (FAILED (connected));
             Assert::IsTrue (FAILED (listened));

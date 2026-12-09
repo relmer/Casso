@@ -3,6 +3,8 @@
 #include "Ui/Settings/SerialAttachmentView.h"
 #include "Core/TextEncoding.h"
 #include "Seams/IHostSerialPort.h"
+#include "Ui/Settings/SettingsInfoTip.h"
+#include "Ui/Settings/SettingsPanelState.h"
 
 
 
@@ -11,6 +13,8 @@
 static constexpr float     s_kNoteFontDp      = 12.0f;
 static constexpr int       s_kPortWidthDp     = 90;
 static constexpr uint16_t  s_kDefaultTcpPort  = 1977;
+static constexpr uint16_t  s_kDefaultModemPort = 6400;
+static constexpr char      s_kLoopbackAddress[] = "127.0.0.1";
 static constexpr DWORD     s_kBaudRates[]     = { 0, 300, 600, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200 };
 
 
@@ -21,8 +25,9 @@ static constexpr DWORD     s_kBaudRates[]     = { 0, 300, 600, 1200, 2400, 4800,
 //
 //  SerialAttachmentView::SerialAttachmentView
 //
-//  TCP listens on port 1977 until another port or a host is set, and the
-//  modem uses Telnet until it is turned off.
+//  TCP listens on port 1977 until another port or a host is set. The modem
+//  uses Telnet until it is turned off. Once incoming calls are allowed, they
+//  arrive on port 6400 at every address.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -37,6 +42,7 @@ SerialAttachmentView::SerialAttachmentView (
     m_modem.kind     = SerialPortDevice::Kind::Modem;
     m_modem.isTelnet = SerialPortDevice::IsTelnetDefault (SerialPortDevice::Kind::Modem);
     m_com.kind       = SerialPortDevice::Kind::Com;
+    m_answerPort     = s_kDefaultModemPort;
 
     m_connect.SetItems ({ L"Connect to a host", L"Listen for a connection" });
 
@@ -44,13 +50,21 @@ SerialAttachmentView::SerialAttachmentView (
     m_note.SetFontSizeDip (s_kNoteFontDp);
     m_error.SetSeverity   (DxuiInfoBar::Severity::Warning);
     m_error.SetVisible    (false);
-    m_listenPort.SetPlaceholder (L"None");
+    m_answer.SetLabelVisible (true);
+    m_telnetTip.SetText (L"Telnet is the protocol most internet BBSes use. With Telnet on, Casso replies to the other "
+                         L"end's option requests and removes them from the data. It also converts the bytes Telnet "
+                         L"treats specially, $FF and CR, in both directions.\n\n"
+                         L"Turn it off when the other end is not a Telnet server, such as another emulator's serial "
+                         L"port, so binary transfers arrive exactly as sent.");
 
     m_attach.SetSelect      ([this] (int picked) { OnAttachPicked (picked); });
     m_comPort.SetSelect     ([this] (int picked) { OnComPortPicked (picked); });
     m_comPort.SetOnOpen     ([this] () { RefreshComPorts(); });
     m_baud.SetSelect        ([this] (int picked) { OnBaudPicked (picked); });
     m_connect.SetSelect     ([this] (int picked) { OnConnectPicked (picked); });
+    m_answer.SetOnChange    ([this] (bool isOn) { OnAnswerChanged (isOn); });
+    m_address.SetSelect     ([this] (int picked) { OnAddressPicked (picked); });
+    m_address.SetOnOpen     ([this] () { RefreshAddresses(); });
     m_host.SetOnChange      ([this] (const std::wstring & text) { OnHostChanged (text); });
     m_port.SetOnChange      ([this] (const std::wstring & text) { OnPortChanged (text); });
     m_listenPort.SetOnChange ([this] (const std::wstring & text) { OnListenChanged (text); });
@@ -89,9 +103,13 @@ void SerialAttachmentView::AdoptInto (DxuiPanel & panel)
     panel.Adopt (m_host);
     panel.Adopt (m_portLabel);
     panel.Adopt (m_port);
+    panel.Adopt (m_answer);
+    panel.Adopt (m_addressLabel);
+    panel.Adopt (m_address);
     panel.Adopt (m_listenPortLabel);
     panel.Adopt (m_listenPort);
     panel.Adopt (m_telnet);
+    panel.Adopt (m_telnetTip);
     panel.Adopt (m_error);
 }
 
@@ -111,6 +129,8 @@ void SerialAttachmentView::SetPopupHost (DxuiHwndSource * host)
     m_comPort.SetPopupHost (host);
     m_baud.SetPopupHost    (host);
     m_connect.SetPopupHost (host);
+    m_address.SetPopupHost (host);
+    m_telnetTip.SetPopupHost (host);
 }
 
 
@@ -130,6 +150,8 @@ void SerialAttachmentView::SetTextRenderer (IDxuiTextRenderer * renderer)
     m_host.SetTextRenderer       (renderer);
     m_port.SetTextRenderer       (renderer);
     m_listenPort.SetTextRenderer (renderer);
+
+    m_textRenderer = renderer;
 }
 
 
@@ -220,7 +242,15 @@ void SerialAttachmentView::ReadOptions (const std::string & device)
             break;
 
         case SerialPortDevice::Kind::Modem:
-            m_modem = parsed;
+            m_modem       = parsed;
+            m_isAnswering = parsed.tcpPort != 0;
+
+            if (m_isAnswering)
+            {
+                m_answerPort    = parsed.tcpPort;
+                m_answerAddress = parsed.host;
+            }
+
             break;
 
         case SerialPortDevice::Kind::Com:
@@ -392,6 +422,7 @@ bool SerialAttachmentView::IsSelectedKind (SerialPortDevice::Kind kind) const
 std::string SerialAttachmentView::GetItemDevice (int item) const
 {
     SerialPortDevice  tcp    = m_tcp;
+    SerialPortDevice  modem  = m_modem;
     std::string       device;
 
 
@@ -409,7 +440,9 @@ std::string SerialAttachmentView::GetItemDevice (int item) const
             break;
 
         case SerialPortDevice::Kind::Modem:
-            device = SerialPortDevice::Format (m_modem);
+            modem.tcpPort = m_isAnswering ? m_answerPort : 0;
+            modem.host    = m_isAnswering ? m_answerAddress : std::string();
+            device        = SerialPortDevice::Format (modem);
             break;
 
         case SerialPortDevice::Kind::Com:
@@ -473,7 +506,8 @@ void SerialAttachmentView::SyncControls()
     m_connect.SetSelected (m_isTcpConnect ? kConnectChoice : kListenChoice);
     m_host.SetText        (TextEncoding::NarrowToWide (m_tcpHost));
     m_port.SetText        (std::format (L"{}", m_tcp.tcpPort));
-    m_listenPort.SetText  ((m_modem.tcpPort == 0) ? std::wstring() : std::format (L"{}", m_modem.tcpPort));
+    m_answer.SetChecked   (m_isAnswering);
+    m_listenPort.SetText  (std::format (L"{}", m_answerPort));
     m_telnet.SetChecked   (IsSelectedKind (SerialPortDevice::Kind::Modem) ? m_modem.isTelnet : m_tcp.isTelnet);
     m_pathValue.SetText   (m_choice.path.empty() ? std::wstring (L"(none chosen)") : TextEncoding::NarrowToWide (m_choice.path));
 
@@ -494,6 +528,7 @@ void SerialAttachmentView::SyncControls()
     m_baud.SetSelected (rateSelected);
 
     RefreshComPorts();
+    RefreshAddresses();
 }
 
 
@@ -556,6 +591,68 @@ void SerialAttachmentView::RefreshComPorts()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SerialAttachmentView::RefreshAddresses
+//
+//  Every address, then this PC's loopback address, then the address of each
+//  network adapter that is up. The staged address is added when no adapter
+//  has it, so a choice made on another network is listed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SerialAttachmentView::RefreshAddresses()
+{
+    HRESULT                      hr       = S_OK;
+    std::vector<NetworkAdapter>  adapters;
+    std::vector<std::wstring>    items    = { L"All addresses (0.0.0.0)", L"Only programs on this PC (127.0.0.1)" };
+    std::string                  address;
+    int                          selected = -1;
+    size_t                       i        = 0;
+    bool                         isListed = false;
+
+
+
+    m_addresses = { std::string(), s_kLoopbackAddress };
+
+    if (m_listAdapters)
+    {
+        hr = m_listAdapters (adapters);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    for (const NetworkAdapter & adapter : adapters)
+    {
+        address = std::format ("{}.{}.{}.{}", adapter.address[0], adapter.address[1], adapter.address[2], adapter.address[3]);
+
+        if (std::find (m_addresses.begin(), m_addresses.end(), address) == m_addresses.end())
+        {
+            m_addresses.push_back (address);
+            items.push_back (TextEncoding::NarrowToWide (address));
+        }
+    }
+
+    isListed = std::find (m_addresses.begin(), m_addresses.end(), m_answerAddress) != m_addresses.end();
+
+    if (!isListed)
+    {
+        m_addresses.push_back (m_answerAddress);
+        items.push_back (TextEncoding::NarrowToWide (m_answerAddress) + L" (not present)");
+    }
+
+    for (i = 0; i < m_addresses.size(); i++)
+    {
+        selected = (m_addresses[i] == m_answerAddress) ? (int) i : selected;
+    }
+
+    m_address.SetItems    (items);
+    m_address.SetSelected (selected);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SerialAttachmentView::Layout
 //
 //  The attachment row and its note, then the rows of the chosen
@@ -571,15 +668,18 @@ int SerialAttachmentView::Layout (
     const Metrics         & metrics,
     const DxuiDpiScaler   & scaler)
 {
-    int   controlsX  = x + labelWidth;
-    int   portWidth  = scaler.ToPx (s_kPortWidthDp);
-    bool  isFile     = IsSelected (kpszSerialFileOut) || IsSelected (kpszSerialFileIn);
-    bool  isComPort  = IsSelectedKind (SerialPortDevice::Kind::Com);
-    bool  isTcp      = IsSelectedKind (SerialPortDevice::Kind::Tcp);
-    bool  isModem    = IsSelectedKind (SerialPortDevice::Kind::Modem);
-    bool  isConnect  = isTcp && m_isTcpConnect;
-    int   errorWidth = labelWidth + controlsWidth;
-    int   noteWidth  = (metrics.noteWidth > 0) ? metrics.noteWidth : controlsWidth;
+    int   controlsX   = x + labelWidth;
+    int   portWidth   = scaler.ToPx (s_kPortWidthDp);
+    bool  isFile      = IsSelected (kpszSerialFileOut) || IsSelected (kpszSerialFileIn);
+    bool  isComPort   = IsSelectedKind (SerialPortDevice::Kind::Com);
+    bool  isTcp       = IsSelectedKind (SerialPortDevice::Kind::Tcp);
+    bool  isModem     = IsSelectedKind (SerialPortDevice::Kind::Modem);
+    bool  isConnect   = isTcp && m_isTcpConnect;
+    int   errorWidth  = labelWidth + controlsWidth;
+    int   noteWidth   = (metrics.noteWidth > 0) ? metrics.noteWidth : controlsWidth;
+    int   telnetWidth = MeasureTelnetPx (scaler);
+    int   glyphPx     = (int) std::ceil (scaler.ToPxf (DxuiInfoTip::kGlyphDip));
+    int   tipLeft     = controlsX + telnetWidth + scaler.ToPx (SettingsInfoTip::kGapDp) - (metrics.rowHeight - glyphPx) / 2;
     auto  row        = [&] (DxuiLabel & label, const wchar_t * text, IDxuiControl * control, int width, bool isShown)
     {
         label.SetVisible (isShown);
@@ -628,10 +728,28 @@ int SerialAttachmentView::Layout (
     row (m_connectLabel,    L"Connection:",  &m_connect,    controlsWidth, isTcp);
     row (m_hostLabel,       L"Host:",        &m_host,       controlsWidth, isConnect);
     row (m_portLabel,       L"Port:",        &m_port,       portWidth,     isTcp);
-    row (m_listenPortLabel, L"Listen port:", &m_listenPort, portWidth,     isModem);
+
+    m_answer.SetVisible (isModem);
+    m_answer.SetLabel   (L"Allow incoming calls");
+    m_answer.Layout     ({ controlsX, y, controlsX + controlsWidth, y + metrics.rowHeight }, scaler);
+
+    if (isModem)
+    {
+        y += metrics.rowHeight + metrics.rowGap;
+    }
+
+    m_address.SetEnabled    (m_isAnswering);
+    m_listenPort.SetEnabled (m_isAnswering);
+
+    row (m_addressLabel,    L"IP address:",  &m_address,    controlsWidth, isModem);
+    row (m_listenPortLabel, L"Port:",        &m_listenPort, portWidth,     isModem);
 
     m_telnet.SetVisible (isTcp || isModem);
-    m_telnet.Layout     ({ controlsX, y, controlsX + controlsWidth, y + metrics.rowHeight }, scaler);
+    m_telnet.Layout     ({ controlsX, y, controlsX + telnetWidth, y + metrics.rowHeight }, scaler);
+
+    m_telnetTip.SetVisible (isTcp || isModem);
+    m_telnetTip.SetRect    ({ tipLeft, y, tipLeft + metrics.rowHeight, y + metrics.rowHeight });
+    m_telnetTip.Layout     (m_telnetTip.GetBounds(), scaler);
 
     if (isTcp || isModem)
     {
@@ -655,11 +773,51 @@ int SerialAttachmentView::Layout (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SerialAttachmentView::MeasureTelnetPx
+//
+//  The Telnet checkbox's box, the gap after it, and its text, so the info
+//  tip follows the text. Without a renderer, an average glyph width per
+//  character is used.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int SerialAttachmentView::MeasureTelnetPx (const DxuiDpiScaler & scaler) const
+{
+    constexpr float  kBoxAndGapDp  = 22.0f;     // DxuiCheckbox's 16-DIP box and 6-DIP gap
+    constexpr float  kFontDp       = 13.0f;     // DxuiCheckbox's text size
+    constexpr int    kGlyphWidthDp = 7;
+    HRESULT          hr            = S_OK;
+    float            widthPx       = 0.0f;
+    float            heightPx      = 0.0f;
+
+
+
+    if (m_textRenderer != nullptr)
+    {
+        hr = m_textRenderer->MeasureString (m_telnet.GetLabel().c_str(), scaler.ToPxf (kFontDp), DxuiTheme::GetUiFace(), widthPx, heightPx);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    if (widthPx <= 0.0f)
+    {
+        widthPx = (float) (m_telnet.GetLabel().size() * scaler.ToPx (kGlyphWidthDp));
+    }
+
+    return (int) std::ceil (scaler.ToPxf (kBoxAndGapDp) + widthPx);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SerialAttachmentView::GetLargestHeightPx
 //
 //  The height Layout returns past `y` for the tallest attachment: its note
-//  wrapped by `noteHeightPx`, then its options. TCP connect has the most
-//  rows: connection, host, port and Telnet.
+//  wrapped by `noteHeightPx`, then its options. TCP connect and the modem
+//  have the most rows: connection, host, port and Telnet, and incoming
+//  calls, IP address, port and Telnet.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -667,7 +825,7 @@ int SerialAttachmentView::GetLargestHeightPx (
     const Metrics                                    & metrics,
     const std::function<int (const std::wstring &)>  & noteHeightPx) const
 {
-    constexpr int  kTcpConnectRows = 4;
+    constexpr int  kMostRows       = 4;
     constexpr int  kTwoRows        = 2;
     int            row             = metrics.rowHeight + metrics.rowGap;
     int            largest         = 0;
@@ -687,9 +845,9 @@ int SerialAttachmentView::GetLargestHeightPx (
             height += noteHeightPx (note) + metrics.sectionGap;
         }
 
-        if (!item.isExact && item.kind == SerialPortDevice::Kind::Tcp)
+        if (!item.isExact && (item.kind == SerialPortDevice::Kind::Tcp || item.kind == SerialPortDevice::Kind::Modem))
         {
-            height += kTcpConnectRows * row;
+            height += kMostRows * row;
         }
         else if (isFile || !item.isExact)
         {
@@ -714,7 +872,7 @@ int SerialAttachmentView::GetLargestHeightPx (
 
 std::vector<std::wstring> SerialAttachmentView::GetRowLabels() const
 {
-    return { m_label, L"File:", L"COM port:", L"Baud rate:", L"Connection:", L"Host:", L"Port:", L"Listen port:" };
+    return { m_label, L"File:", L"COM port:", L"Baud rate:", L"Connection:", L"Host:", L"Port:", L"IP address:" };
 }
 
 
@@ -757,7 +915,8 @@ std::wstring SerialAttachmentView::GetItemNote (int item) const
                 break;
 
             case SerialPortDevice::Kind::Modem:
-                note = L"A Hayes-compatible modem that dials over TCP: ATDT host:port. With a listen port, a call to it rings.";
+                note = std::format (L"Programs on the {0} can dial out by sending \"ATDT host:port\". Programs can call into the {0} "
+                                    L"by connecting to the IP address and port below, which makes the modem send RING.", m_machineName);
                 break;
 
             default:
@@ -804,6 +963,30 @@ std::wstring SerialAttachmentView::GetItemNote (int item) const
 std::wstring SerialAttachmentView::DescribeDevice (const std::string & device)
 {
     return (device == kpszImageWriterDevice) ? std::wstring (L"ImageWriter II") : TextEncoding::NarrowToWide (device);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialAttachmentView::GetMachineTitle
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring SerialAttachmentView::GetMachineTitle (const SettingsPanelState * state)
+{
+    std::string  name;
+
+
+
+    if (state != nullptr && state->GetDefaultJson().HasString ("name", name) && !name.empty())
+    {
+        return TextEncoding::NarrowToWide (name);
+    }
+
+    return L"machine";
 }
 
 
@@ -1097,16 +1280,52 @@ void SerialAttachmentView::OnPortChanged (const std::wstring & text)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SerialAttachmentView::OnAnswerChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SerialAttachmentView::OnAnswerChanged (bool isOn)
+{
+    m_isAnswering = isOn;
+    Stage();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialAttachmentView::OnAddressPicked
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SerialAttachmentView::OnAddressPicked (int choice)
+{
+    if (choice >= 0 && choice < (int) m_addresses.size())
+    {
+        m_answerAddress = m_addresses[(size_t) choice];
+        Stage();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SerialAttachmentView::OnListenChanged
 //
-//  An empty listen port means no listening.
+//  A port that does not parse is not staged, and the error is displayed
+//  until one does.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SerialAttachmentView::OnListenChanged (const std::wstring & text)
 {
     int   port     = 0;
-    bool  isParsed = TryParsePort (text, true, port);
+    bool  isParsed = TryParsePort (text, false, port);
 
 
 
@@ -1116,7 +1335,7 @@ void SerialAttachmentView::OnListenChanged (const std::wstring & text)
         return;
     }
 
-    m_modem.tcpPort = (uint16_t) port;
+    m_answerPort = (uint16_t) port;
     Stage();
 }
 

@@ -40,8 +40,9 @@ class AciaModemEndpoint : public IAciaEndpoint
 public:
     struct Settings
     {
-        bool  isTelnet   = true;
-        int   listenPort = 0;
+        bool      isTelnet      = true;
+        int       listenPort    = 0;
+        uint32_t  listenAddress = 0;     // host byte order; 0 for every address
     };
 
     AciaModemEndpoint (Acia6551           & acia,

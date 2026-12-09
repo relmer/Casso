@@ -32,6 +32,7 @@ public:
     void  SetState       (SettingsPanelState * state);
     void  SetPopupHost   (DxuiHwndSource * host);
     void  SetSerialPorts (IHostSerialPorts * ports);
+    void  SetAdapters    (const SerialAttachmentView::AdaptersFn & fn) { m_port1.SetAdapters (fn); m_port2.SetAdapters (fn); }
     void  SetOnBrowse    (SerialAttachmentView::BrowseFn fn);
 
     void  Layout  (const RECT & rect, const DxuiDpiScaler & scaler) override;

@@ -51,7 +51,7 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT TcpSerialLink::Listen (uint16_t port)
+HRESULT TcpSerialLink::Listen (uint32_t address, uint16_t port)
 {
     HRESULT                       hr       = S_OK;
     std::unique_ptr<IHostSocket>  listener;
@@ -65,7 +65,7 @@ HRESULT TcpSerialLink::Listen (uint16_t port)
     hr = m_network->CreateSocket (HostSocketKind::Tcp, listener);
     CHR (hr);
 
-    hr = listener->Bind ({ 0, port }, false);
+    hr = listener->Bind ({ address, port }, false);
     CHR (hr);
 
     hr = listener->Listen();

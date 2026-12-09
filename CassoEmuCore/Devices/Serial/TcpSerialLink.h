@@ -60,7 +60,7 @@ public:
 
     void     SetTelnet      (bool isOn) { m_isTelnet = isOn; }
     HRESULT  Connect        (const std::string & host, uint16_t port);
-    HRESULT  Listen         (uint16_t port);
+    HRESULT  Listen         (uint32_t address, uint16_t port);
     void     StopListening  ();
     void     Close          ();
     void     Send           (std::span<const Byte> data);

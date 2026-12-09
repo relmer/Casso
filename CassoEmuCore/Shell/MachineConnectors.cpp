@@ -400,9 +400,10 @@ Error:
 
 void MachineConnectors::AttachHostLink (int port, const SerialPortDevice & device)
 {
-    Acia6551                        & acia  = *m_serialPorts[(size_t) port];
-    std::string                       title = GetPortTitle (port);
+    Acia6551                        & acia          = *m_serialPorts[(size_t) port];
+    std::string                       title         = GetPortTitle (port);
     std::unique_ptr<IAciaEndpoint>    endpoint;
+    uint32_t                          listenAddress = 0;
 
 
 
@@ -419,11 +420,13 @@ void MachineConnectors::AttachHostLink (int port, const SerialPortDevice & devic
     }
     else if (device.kind == SerialPortDevice::Kind::Modem)
     {
+        (void) SerialPortDevice::TryParseIpv4 (device.host, listenAddress);
+
         endpoint = std::make_unique<AciaModemEndpoint> (acia,
                                                         m_services.network,
                                                         m_reports,
                                                         title,
-                                                        AciaModemEndpoint::Settings { device.isTelnet, device.tcpPort });
+                                                        AciaModemEndpoint::Settings { device.isTelnet, device.tcpPort, listenAddress });
     }
     else
     {

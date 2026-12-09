@@ -73,6 +73,12 @@ namespace SerialAttachmentViewTestNs
             combo.HandleKey (VK_RETURN);
         }
 
+        static void  Flip (DxuiToggle & toggle)
+        {
+            toggle.SetFocused (true);
+            toggle.OnKey      ((WPARAM) VK_SPACE);
+        }
+
         static void  Type (DxuiTextInput & input, const std::wstring & text)
         {
             input.SetFocused (true);
@@ -222,7 +228,9 @@ namespace SerialAttachmentViewTestNs
         }
 
 
-        TEST_METHOD (AnEmptyListenPortIsNone)
+        //  Incoming calls are off until they are allowed. Allowing them uses
+        //  port 6400 at every address.
+        TEST_METHOD (IncomingCallsAreOffUntilAllowed)
         {
             ViewRig  rig;
 
@@ -230,12 +238,21 @@ namespace SerialAttachmentViewTestNs
 
             ViewRig::Pick (rig.view.GetAttachDropdown(), kModemChoice);
             rig.Lay();
-            Assert::IsTrue (rig.view.GetListenPortInput().IsVisible());
-            Assert::IsTrue (rig.view.GetTelnetCheckbox().IsChecked(), L"the modem uses Telnet by default");
             Assert::AreEqual (std::string ("modem"), rig.reported.back().device);
+            Assert::IsTrue  (rig.view.GetAnswerToggle().IsVisible());
+            Assert::IsFalse (rig.view.GetAnswerToggle().IsChecked());
+            Assert::IsFalse (rig.view.GetAddressDropdown().IsEnabled(), L"the address is unused until calls are allowed");
+            Assert::IsFalse (rig.view.GetListenPortInput().IsEnabled(), L"the port is unused until calls are allowed");
+            Assert::IsTrue  (rig.view.GetTelnetCheckbox().IsChecked(), L"the modem uses Telnet by default");
 
-            ViewRig::Type (rig.view.GetListenPortInput(), L"6400");
+            ViewRig::Flip (rig.view.GetAnswerToggle());
+            rig.Lay();
             Assert::AreEqual (std::string ("modem:6400"), rig.reported.back().device);
+            Assert::IsTrue (rig.view.GetAddressDropdown().IsEnabled());
+            Assert::IsTrue (rig.view.GetListenPortInput().IsEnabled());
+
+            ViewRig::Type (rig.view.GetListenPortInput(), L"6401");
+            Assert::AreEqual (std::string ("modem:6401"), rig.reported.back().device);
 
             rig.view.GetListenPortInput().OnKey (VK_END);
 
@@ -244,7 +261,67 @@ namespace SerialAttachmentViewTestNs
                 rig.view.GetListenPortInput().OnKey (VK_BACK);
             }
 
+            Assert::IsTrue (rig.view.IsErrorShown(), L"a port is required while calls are allowed");
+            Assert::AreEqual (std::string ("modem:6"), rig.reported.back().device, L"the last port that parsed, one digit before");
+
+            ViewRig::Type (rig.view.GetListenPortInput(), L"6402");
+            ViewRig::Flip (rig.view.GetAnswerToggle());
             Assert::AreEqual (std::string ("modem"), rig.reported.back().device);
+
+            ViewRig::Flip (rig.view.GetAnswerToggle());
+            Assert::AreEqual (std::string ("modem:6402"), rig.reported.back().device, L"the port typed before is used again");
+        }
+
+
+        //  Every address, this PC only, then each adapter's address. An
+        //  address missing from every adapter is listed as not present.
+        TEST_METHOD (IncomingCallsArriveAtTheAddressPicked)
+        {
+            ViewRig  rig;
+
+
+
+            rig.view.SetAdapters ([] (std::vector<NetworkAdapter> & outAdapters)
+            {
+                NetworkAdapter  wifi;
+                NetworkAdapter  wired;
+
+                wifi.address  = { 192, 168, 1, 20 };
+                wired.address = { 10, 0, 0, 7 };
+                outAdapters   = { wifi, wired };
+                return S_OK;
+            });
+
+            rig.view.SetChoice ({ "modem:6400", "" });
+            rig.Lay();
+            Assert::IsTrue (std::vector<std::wstring> { L"All addresses (0.0.0.0)", L"Only programs on this PC (127.0.0.1)", L"192.168.1.20", L"10.0.0.7" }
+                            == rig.view.GetAddressDropdown().GetItems());
+            Assert::AreEqual (0, rig.view.GetAddressDropdown().GetSelectedIndex());
+
+            ViewRig::Pick (rig.view.GetAddressDropdown(), 1);
+            Assert::AreEqual (std::string ("modem:127.0.0.1:6400"), rig.reported.back().device);
+
+            ViewRig::Pick (rig.view.GetAddressDropdown(), 2);
+            Assert::AreEqual (std::string ("modem:192.168.1.20:6400"), rig.reported.back().device);
+
+            rig.view.SetChoice ({ "modem:172.16.0.9:6400", "" });
+            Assert::AreEqual (std::wstring (L"172.16.0.9 (not present)"), rig.view.GetAddressDropdown().GetItems().back());
+            Assert::AreEqual (4, rig.view.GetAddressDropdown().GetSelectedIndex());
+        }
+
+
+        TEST_METHOD (TheModemNoteHasTheMachinesName)
+        {
+            ViewRig  rig;
+
+
+
+            rig.view.SetMachineName (L"Apple //c");
+            ViewRig::Pick (rig.view.GetAttachDropdown(), kModemChoice);
+            Assert::IsTrue (rig.view.GetNote().find (L"Programs on the Apple //c can dial out") == 0, rig.view.GetNote().c_str());
+
+            rig.Lay();
+            Assert::AreEqual (std::wstring (L"Allow incoming calls"), rig.view.GetAnswerToggle().GetLabel());
         }
 
 

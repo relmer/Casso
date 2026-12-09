@@ -119,6 +119,8 @@ void SerialPortsPage::Rebuild()
 
 
 
+    m_port1.SetMachineName   (SerialAttachmentView::GetMachineTitle (m_state));
+    m_port2.SetMachineName   (SerialAttachmentView::GetMachineTitle (m_state));
     m_port1.SetCassoLinkPort (SerialAttachmentView::kCassoLinkBasePort + 1);
     m_port2.SetCassoLinkPort (SerialAttachmentView::kCassoLinkBasePort + 2);
     m_port1.SetChoice        ((m_state != nullptr) ? m_state->GetSerialAttachment (SerialPortId::Port1) : none);
