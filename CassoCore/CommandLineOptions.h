@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ExternalChangeIntent.h"
+#include "SavedStateChoice.h"
 
 #include "AssemblerTypes.h"
 
@@ -426,6 +427,10 @@ struct CommandLineOptions
         //  window readable while it runs, and a label that took the whole
         //  caption would buy identity at the cost of all of it.
         std::string  titlePrefix;                       // --title <text>
+
+        //  Whether closing replaces the automatic state of an earlier session
+        //  when this launch started with media from the command line.
+        SavedStateChoice  savedState = SavedStateChoice::Ask;  // --saved-state keep|replace|ask
 
         //  A file that every byte on a bridged serial port is written to, with
         //  its port, direction and machine cycle, for protocol captures. The

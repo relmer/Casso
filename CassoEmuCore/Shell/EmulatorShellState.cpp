@@ -420,7 +420,8 @@ void EmulatorShell::SaveAutoState (bool isExiting)
     bool                   isApproved = m_isAutoStateReplaceApproved.load();
     AutoStateSave          action     = AutoStatePolicy::GetSaveAction (m_settings->GetPrefs().autoSaveMachineState,
                                                                         m_isCommandLineMediaSession,
-                                                                        hasState);
+                                                                        hasState,
+                                                                        m_savedStateChoice.load());
     std::vector<Byte>      thumbnail;
     std::vector<Byte>      bytes;
     MachineStateError      error;
@@ -723,7 +724,8 @@ void EmulatorShell::PromptToReplaceAutoState()
     bool                   hasState    = std::filesystem::exists (path, ec);
     AutoStateSave          action      = AutoStatePolicy::GetSaveAction (m_settings->GetPrefs().autoSaveMachineState,
                                                                          m_isCommandLineMediaSession,
-                                                                         hasState);
+                                                                         hasState,
+                                                                         m_savedStateChoice.load());
     std::vector<Byte>      bytes;
     MachineStateContents   contents;
     MachineStateError      error;

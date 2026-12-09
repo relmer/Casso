@@ -3357,6 +3357,36 @@ namespace CommandLineTests
                 L"an invocation that names no label carries none");
         }
 
+        //  `--saved-state` takes keep, replace or ask, in any case, and
+        //  defaults to ask. Any other value refuses the command line.
+        TEST_METHOD (Emulator_SavedStateTakesKeepReplaceOrAsk)
+        {
+            ArgVector  keep    = { "--saved-state", "keep", "--machine", "Apple2e" };
+            ArgVector  replace = { "/saved-state", "REPLACE" };
+            ArgVector  ask     = { "--saved-state", "Ask" };
+            ArgVector  absent  = { "--machine", "Apple2e" };
+            ArgVector  bad     = { "--saved-state", "maybe" };
+            ArgVector  missing = { "--saved-state" };
+
+            CommandLineOptions::EmulatorOptions  withKeep    = CommandLineParser::ParseEmulator (keep.Count(),    keep.Data());
+            CommandLineOptions::EmulatorOptions  withReplace = CommandLineParser::ParseEmulator (replace.Count(), replace.Data());
+            CommandLineOptions::EmulatorOptions  withAsk     = CommandLineParser::ParseEmulator (ask.Count(),     ask.Data());
+            CommandLineOptions::EmulatorOptions  without     = CommandLineParser::ParseEmulator (absent.Count(),  absent.Data());
+            CommandLineOptions::EmulatorOptions  withBad     = CommandLineParser::ParseEmulator (bad.Count(),     bad.Data());
+            CommandLineOptions::EmulatorOptions  withNone    = CommandLineParser::ParseEmulator (missing.Count(), missing.Data());
+
+            Assert::IsTrue (withKeep.savedState    == SavedStateChoice::Keep);
+            Assert::AreEqual (std::string ("Apple2e"), withKeep.machine, L"the flags after it still land");
+            Assert::IsTrue (withReplace.savedState == SavedStateChoice::Replace, L"the slash form, in any case");
+            Assert::IsTrue (withAsk.savedState     == SavedStateChoice::Ask);
+            Assert::IsTrue (without.savedState     == SavedStateChoice::Ask, L"the default");
+
+            Assert::IsTrue   (withBad.verdict == CommandLineOptions::EmulatorOptions::Verdict::Refused);
+            Assert::AreEqual (std::string ("Error: invalid saved state choice maybe\n"
+                                           "       Use keep, replace, or ask."), withBad.refusalMessage);
+            Assert::AreEqual (std::string ("Error: missing value for --saved-state"), withNone.refusalMessage);
+        }
+
         //  `--debugger` opens the channel at start. It takes no value, so the
         //  flag after it is still a flag rather than a name it swallowed.
         TEST_METHOD (Emulator_DebuggerOpensTheChannelAtStart)

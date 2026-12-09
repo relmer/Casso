@@ -148,7 +148,7 @@ namespace DebuggerTests
                 m_incoming.push_back (std::format (R"({{"type":"reply","id":{},"status":"ok","text":["ran {}"],"data":{{"kind":"message"}}}})", id, echo));
             }
 
-            if (text == "EXIT")
+            if (text.starts_with ("EXIT"))
             {
                 m_casso.isRunning = false;
             }
@@ -672,8 +672,39 @@ namespace DebuggerTests
 
             result = rig.Call ("close");
             Assert::IsFalse  (IsError (result), TextEncoding::NarrowToWide (GetText (result)).c_str());
-            Assert::AreEqual (std::string ("EXIT"), rig.directory.instances[4242].lines.back());
+            Assert::AreEqual (std::string ("EXIT ASK"), rig.directory.instances[4242].lines.back());
             Assert::IsFalse  (rig.directory.instances[4242].isRunning);
+        }
+
+
+
+        //  A launch passes --saved-state with the saved_state argument, ask by
+        //  default, and a close sends it with EXIT unless it has its own.
+        TEST_METHOD (LaunchAndCloseSpecifyTheSavedStateChoice)
+        {
+            Rig        rig;
+            JsonValue  result;
+
+
+
+            result = rig.Call ("launch", R"({"disk1":"a.dsk","saved_state":"keep"})");
+            Assert::IsFalse (IsError (result), TextEncoding::NarrowToWide (GetText (result)).c_str());
+            Assert::IsTrue  (rig.launcher.launched.find (L"--saved-state keep") != std::wstring::npos, rig.launcher.launched.c_str());
+
+            result = rig.Call ("close", R"({"saved_state":"replace"})");
+            Assert::IsFalse  (IsError (result), TextEncoding::NarrowToWide (GetText (result)).c_str());
+            Assert::AreEqual (std::string ("EXIT REPLACE"), rig.directory.instances[4242].lines.back(), L"the close's choice over the launch's");
+
+            rig.directory.instances[4242].isRunning = true;
+            result = rig.Call ("launch", R"({"saved_state":"replace"})");
+            Assert::IsFalse (IsError (result), TextEncoding::NarrowToWide (GetText (result)).c_str());
+            Assert::IsTrue  (rig.launcher.launched.find (L"--saved-state replace") != std::wstring::npos, rig.launcher.launched.c_str());
+
+            Assert::IsTrue   (IsError (rig.Call ("close", R"({"saved_state":"maybe"})")));
+            Assert::IsFalse  (IsError (rig.Call ("close")));
+            Assert::AreEqual (std::string ("EXIT REPLACE"), rig.directory.instances[4242].lines.back(), L"the launch's choice");
+
+            Assert::IsTrue (IsError (rig.Call ("launch", R"({"saved_state":"maybe"})")));
         }
 
 
@@ -693,7 +724,8 @@ namespace DebuggerTests
                                                        L"--title",   L"x\" --script \"C:\\evil.txt",
                                                        L"--machine", L"Apple2c\\",
                                                        L"--disk1",   L"C:\\a b\\\\",
-                                                       L"--disk2",   L"a\\\\\"b\\\" --script c" };
+                                                       L"--disk2",   L"a\\\\\"b\\\" --script c",
+                                                       L"--saved-state", L"ask" };
 
 
 

@@ -260,8 +260,8 @@ Casso commands:
     BASICOUT                  Run to the Applesoft statement after the active GOSUB returns
     BASICSTEP                 Run to the start of the next Applesoft statement
     BUDGET cycles             Stop each run after a number of cycles, in decimal; 0 removes the limit
-    HISTORY [ON|OFF|SAVE file|cycle [n]]
-                              List the instruction trace, turn it on or off, or save it
+    HISTORY [ON|OFF|SAVE file [span]|FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT s] text|cycle [n]]
+                              List the instruction trace, turn it on or off, save it, or find text in it
     PASTE ["text"]            Type text as Edit > Paste does; \n is a return. With no text, the characters left to type
     PAUSE                     Stop the running machine
     PROFILE [ON|OFF|RESET|LIST [ADDR|ROUTINES|TREE]|SAVE [file]|HISTORY [seconds|ALL|CYCLES first last]]
@@ -296,7 +296,7 @@ Casso commands:
     VIDEOLOG [CLEAR|LIST [n]|SAVE [file]]
                               List video mode changes with the frame and beam position
   Session and settings
-    EXIT                      Close Casso, as File > Exit does
+    EXIT [KEEP|REPLACE|ASK]   Close Casso, as File > Exit does. KEEP or REPLACE skips the saved state prompt
     LOADSTATE file            Replace the whole machine, disks included, with one a state file holds
     MODE [mode]               Show or set the command mode, which sets the output too
     OUTPUT [format]           Show or set the format replies are written in
@@ -355,8 +355,8 @@ Casso commands:
     /GG [addr [skip[,len|:last]]]
                               Run at full speed, stopping as G does
     /GU-                      Step back out to the JSR that called the current subroutine
-    /HISTORY [ON|OFF|SAVE file|cycle [n]]
-                              List the instruction trace, turn it on or off, or save it
+    /HISTORY [ON|OFF|SAVE file [span]|FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT s] text|cycle [n]]
+                              List the instruction trace, turn it on or off, save it, or find text in it
     /JSR addr                 Call a subroutine and run until it returns
     /KEY byte [byte ...]      Queue key codes for the machine to read
     /LBR                      Show the last branch taken
@@ -589,7 +589,7 @@ Casso commands:
     /CALC expr                Evaluate an expression
     /CD dir                   Change the current directory
     /ECHO text                Print text
-    /EXIT                     Close Casso, as File > Exit does
+    /EXIT [KEEP|REPLACE|ASK]  Close Casso, as File > Exit does. KEEP or REPLACE skips the saved state prompt
     /HELP [all|section|command|text]
                               List the help sections, one section, every command, one command or the matches for text
     /LOAD file                Run a script of commands, such as one SAVE wrote
@@ -662,8 +662,8 @@ Casso commands:
     FRAME [count]             Run one video frame, or count of them
     GG [addr [skip[,len|:last]]]
                               Run at full speed, stopping as G does
-    HISTORY [ON|OFF|SAVE file|cycle [n]]
-                              List the instruction trace, turn it on or off, or save it
+    HISTORY [ON|OFF|SAVE file [span]|FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT s] text|cycle [n]]
+                              List the instruction trace, turn it on or off, save it, or find text in it
     JSR addr                  Call a subroutine and run until it returns
     KEY byte [byte ...]       Queue key codes for the machine to read
     LBR                       Show the last branch taken
@@ -836,7 +836,7 @@ Casso commands:
   Session and settings
     CALC expr                 Evaluate an expression
     ECHO text                 Print text
-    EXIT                      Close Casso, as File > Exit does
+    EXIT [KEEP|REPLACE|ASK]   Close Casso, as File > Exit does. KEEP or REPLACE skips the saved state prompt
     LOADSTATE file            Replace the whole machine, disks included, with one a state file holds
     LOG [level]               Show or set which notifications print
     MODE [mode]               Show or set the command mode, which sets the output too
@@ -915,8 +915,8 @@ Casso commands:
     !FRAME [count]            Run one video frame, or count of them
     !GG [addr [skip[,len|:last]]]
                               Run at full speed, stopping as G does
-    !HISTORY [ON|OFF|SAVE file|cycle [n]]
-                              List the instruction trace, turn it on or off, or save it
+    !HISTORY [ON|OFF|SAVE file [span]|FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT s] text|cycle [n]]
+                              List the instruction trace, turn it on or off, save it, or find text in it
     !JSR addr                 Call a subroutine and run until it returns
     !KEY byte [byte ...]      Queue key codes for the machine to read
     !LBR                      Show the last branch taken
@@ -1100,7 +1100,7 @@ Casso commands:
   Session and settings
     !CD dir                   Change the current directory
     !ECHO text                Print text
-    !EXIT                     Close Casso, as File > Exit does
+    !EXIT [KEEP|REPLACE|ASK]  Close Casso, as File > Exit does. KEEP or REPLACE skips the saved state prompt
     !LOAD file                Run a script of commands, such as one SAVE wrote
     !LOADSTATE file           Replace the whole machine, disks included, with one a state file holds
     !LOG [level]              Show or set which notifications print
@@ -1140,8 +1140,8 @@ Casso commands:
     GG [addr [skip[,len|:last]]]
                               Run at full speed, stopping as G does
     GU-                       Step back out to the JSR that called the current subroutine
-    HISTORY [ON|OFF|SAVE file|cycle [n]]
-                              List the instruction trace, turn it on or off, or save it
+    HISTORY [ON|OFF|SAVE file [span]|FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT s] text|cycle [n]]
+                              List the instruction trace, turn it on or off, save it, or find text in it
     JSR addr                  Call a subroutine and run until it returns
     KEY byte [byte ...]       Queue key codes for the machine to read
     LBR                       Show the last branch taken
@@ -1391,7 +1391,7 @@ Casso commands:
     CALC expr                 Evaluate an expression
     CD dir                    Change the current directory
     ECHO text                 Print text
-    EXIT                      Close Casso, as File > Exit does
+    EXIT [KEEP|REPLACE|ASK]   Close Casso, as File > Exit does. KEEP or REPLACE skips the saved state prompt
     HELP [all|section|command|text]
                               List the help sections, one section, every command, one command or the matches for text
     LOAD file                 Run a script of commands, such as one SAVE wrote

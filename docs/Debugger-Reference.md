@@ -912,7 +912,7 @@ batch run replies that they are not available.
 | `DISK INSERT [D1\|D2] file`, `DISK EJECT [D1\|D2]` | inserts or ejects a disk, drive 1 by default |
 | `SCREEN` | lists the text screen as displayed, 40 or 80 columns |
 | `SCREENSHOT [file]` | saves the machine's picture as a PNG file, by default `casso-screenshot-` and the date and time in the current directory |
-| `EXIT` | closes Casso, as File > Exit does |
+| `EXIT [KEEP\|REPLACE\|ASK]` | closes Casso, as File > Exit does. `KEEP` or `REPLACE` keeps or replaces the machine state an earlier session saved, with no prompt, and `ASK` prompts first |
 
 A paused machine doesn't read the keyboard, so the text `PASTE` types stays in
 the paste buffer until the machine runs again.

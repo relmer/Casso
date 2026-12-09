@@ -59,7 +59,7 @@ public:
     size_t                  GetPasteRemaining   () override;
     bool                    GetScreenText       (int & columns, std::vector<std::string> & rows) override;
     HRESULT                 SaveScreenshot      (const std::wstring & path, int & width, int & height) override;
-    void                    Exit                () override;
+    void                    Exit                (std::optional<SavedStateChoice> choice) override;
 
 private:
     EmulatorShell  & m_shell;
