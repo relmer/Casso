@@ -87,6 +87,9 @@ public:
     void                       GetTraceWindow        (size_t first, size_t count, std::vector<TraceRecord> & entries) const override;
     void                       GetTraceWindowNow     (size_t first, size_t count, std::vector<TraceRecord> & entries) const override { m_trace.GetWindow (first, count, entries, true); }
     size_t                     GetTraceWindowLength  () const override { return m_trace.GetWindowLength(); }
+    void                       StartTraceSearch      (size_t first, bool isForward, const TraceMatchFn & matches) override;
+    void                       PollTraceSearch       (TraceSearchStatus & outStatus, size_t & outIndex) override { m_trace.PollSearch (outStatus, outIndex); }
+    void                       CancelTraceSearch     () override { m_trace.CancelSearch(); }
 
     TraceController   & GetTrace          () { return m_trace; }
 

@@ -7,6 +7,7 @@
 #include "Debugger/DebugSession.h"
 #include "Debugger/Handlers/DataDirectiveHandlers.h"
 #include "Debugger/HeatAccessJump.h"
+#include "Debugger/TraceRowText.h"
 #include "Disassembler.h"
 
 
@@ -46,52 +47,14 @@ bool TraceHandlers::TryExecute (DebugSession & session, const DebugCommand & com
 
 void TraceHandlers::Describe (DebugSession & session, std::vector<TraceRecord> & entries)
 {
-    const SymbolTable        & symbols           = session.GetSymbols();
-    const Microcode          * instructionSet    = session.GetTarget().GetInstructionSet();
-    bool                       hasInstructionSet = instructionSet != nullptr;
-    Disassembler               disassembler      (instructionSet);
-    DisassemblyLine            line;
-    SymbolTableId              table             = SymbolTableId::Main;
-    HRESULT                    hr                = S_OK;
+    std::shared_ptr<const SymbolTable>  symbols (std::shared_ptr<const SymbolTable>(), &session.GetSymbols());
+    TraceRowText                        text    (session.GetTarget().GetInstructionSet(), symbols);
 
 
 
     for (TraceRecord & record : entries)
     {
-        Byte  bytes[Disassembler::kMaxInstructionBytes] = { record.opcode, record.op1, record.op2 };
-
-
-
-        if (!record.isAvailable)
-        {
-            continue;
-        }
-
-        if (hasInstructionSet)
-        {
-            line = DisassemblyLine();
-
-            hr = disassembler.DisassembleOne (record.pc, bytes, line.instruction);
-            IGNORE_RETURN_VALUE (hr, S_OK);
-
-            if (line.instruction.hasOperandAddress)
-            {
-                DataDirectiveHandlers::ChooseOperandSymbol (session, line);
-            }
-
-            record.instruction = line.instruction.operand.empty() ? line.instruction.mnemonic
-                                                                  : line.instruction.mnemonic + " " + line.GetShownOperand();
-            record.length      = (Byte) line.instruction.bytes.size();
-        }
-
-        record.symbol.clear();
-        record.accessSymbol.clear();
-        symbols.TryFindName (record.pc, record.symbol, table);
-
-        if (record.hasAccess)
-        {
-            symbols.TryFindName (record.accessAddress, record.accessSymbol, table);
-        }
+        text.Describe (record);
     }
 }
 

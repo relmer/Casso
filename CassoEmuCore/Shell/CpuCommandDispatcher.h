@@ -6,6 +6,7 @@
 #include "Debugger/Events/DebugLogDelta.h"
 #include "Debugger/HeatAccessJump.h"
 #include "Debugger/Reverse/ReverseCommand.h"
+#include "Debugger/TraceFinder.h"
 #include "Shell/CpuCommandTargets.h"
 
 struct EmulatorCommand;
@@ -66,6 +67,10 @@ public:
 
     //  Where the trace pane reads from: an entry, or the newest when empty.
     virtual void     SetDebugTraceView        (std::optional<uint64_t> first)                   = 0;
+
+    //  A find in the trace pane started, or the one under way stopped.
+    virtual void     StartDebugTraceFind      (const TraceFindRequest & request)                { (void) request; }
+    virtual void     CancelDebugTraceFind     ()                                                {}
 
     //  An event log pane's request.
     virtual void     SetDebugEventLog         (DebugLogKind kind, const DebugLogRequest & request) { (void) kind; (void) request; }

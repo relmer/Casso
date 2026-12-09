@@ -62,6 +62,29 @@ enum class TraceSearchOutcome
     NotFound,
     Canceled,
     Failed,
+    Running,
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceSearchStatus
+//
+//  Where a search running in the background is: the outcome is Running until
+//  it ends.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct TraceSearchStatus
+{
+    TraceSearchOutcome  outcome  = TraceSearchOutcome::NotFound;
+    uint64_t            position = 0;     // the match's, once found
+    uint64_t            cycle    = 0;     // and its cycle
+    uint64_t            searched = 0;     // instructions searched so far
+    uint64_t            total    = 0;     // instructions to search in all
 };
 
 
@@ -109,4 +132,14 @@ public:
     //  The position of the first instruction at or after from that matches,
     //  in position order, so in cycle order too.
     virtual TraceSearchOutcome  Search (uint64_t from, const MatchFn & matches, const ProgressFn & progress, uint64_t & outPosition) = 0;
+
+    //  A search in the background of the instructions from from on, or with
+    //  isForward false of those before it, nearest first. tail's entries, at
+    //  positions from tailFrom on and newer than history's, are searched last
+    //  going forward and first going back. matches is called on other
+    //  threads, a copy of it on each. PollSearch starts each next part and
+    //  returns where the search is; CancelSearch stops it.
+    virtual void  StartSearch  (uint64_t from, bool isForward, const MatchFn & matches, std::vector<CpuTrace::Entry> tail, uint64_t tailFrom) = 0;
+    virtual void  PollSearch   (TraceSearchStatus & outStatus) = 0;
+    virtual void  CancelSearch () = 0;
 };

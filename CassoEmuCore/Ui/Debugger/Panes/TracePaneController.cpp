@@ -9,6 +9,7 @@
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/KeyHintLine.h"
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
+#include "Ui/Debugger/Panes/TraceFindView.h"
 #include "Ui/Debugger/Panes/TracePane.h"
 
 
@@ -96,6 +97,42 @@ void TracePaneController::CreateControls()
             host->SetDebuggerTraceTop (first);
         }
     });
+
+    //  Next and Previous search all of history on the machine's thread.
+    m_findView = std::make_unique<TraceFindView> (*m_list,
+        [this] (const TraceFindRequest & request)
+        {
+            IDebuggerWindowHost  * host = m_windowHost;
+
+            if (host != nullptr)
+            {
+                host->StartDebuggerTraceFind (request);
+            }
+        },
+        [this]
+        {
+            IDebuggerWindowHost  * host = m_windowHost;
+
+            if (host != nullptr)
+            {
+                host->CancelDebuggerTraceFind();
+            }
+        });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePaneController::GetFindView
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IDxuiFindTarget * TracePaneController::GetFindView() const
+{
+    return m_findView.get();
 }
 
 
@@ -200,6 +237,11 @@ void TracePaneController::Apply (const DebuggerViewSnapshot & snapshot)
     m_model->SetColors  (m_look.GetTextColors());
     m_model->SetPcStyle (m_look.GetPcIcon (nullptr), m_look.GetTextColors().pcRow);
     m_model->Apply      (snapshot.trace);
+
+    if (m_findView != nullptr)
+    {
+        m_findView->Apply (snapshot.traceFind);
+    }
 }
 
 

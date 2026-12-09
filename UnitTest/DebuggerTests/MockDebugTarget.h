@@ -193,6 +193,48 @@ public:
         }
     }
 
+    //  A trace search over trace, done at once unless traceSearchHeld keeps
+    //  it running.
+    TraceSearchStatus  traceSearch;
+    size_t             traceSearchIndex   = 0;
+    bool               traceSearchHeld    = false;
+    int                traceSearchCancels = 0;
+
+    void StartTraceSearch (size_t first, bool isForward, const TraceMatchFn & matches) override
+    {
+        TraceMatchFn  copy = matches;   // as a search thread has
+        size_t        step = 0;
+        size_t        size = trace.size();
+
+        traceSearch          = TraceSearchStatus();
+        traceSearch.outcome  = TraceSearchOutcome::NotFound;
+        traceSearch.total    = isForward ? size - std::min (first, size) : std::min (first, size);
+
+        for (step = 0; step < traceSearch.total; step++)
+        {
+            size_t  index = isForward ? first + step : first - 1 - step;
+
+            if (copy (trace[index]))
+            {
+                traceSearch.outcome = TraceSearchOutcome::Found;
+                traceSearch.cycle   = trace[index].cycles;
+                traceSearchIndex    = index;
+                break;
+            }
+        }
+
+        traceSearch.searched = step;
+
+        if (traceSearchHeld)
+        {
+            traceSearch.outcome  = TraceSearchOutcome::Running;
+            traceSearch.searched = traceSearch.total / 2;
+        }
+    }
+
+    void PollTraceSearch   (TraceSearchStatus & outStatus, size_t & outIndex) override { outStatus = traceSearch; outIndex = traceSearchIndex; }
+    void CancelTraceSearch () override                                             { ++traceSearchCancels; traceSearch.outcome = TraceSearchOutcome::Canceled; }
+
     std::vector<const IDiagnosticsProvider *>  GetDiagnosticsProviders () const override { return diagnosticsProviders; }
 
     void Stop (const StopEvent & stop)

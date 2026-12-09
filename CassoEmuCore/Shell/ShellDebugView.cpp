@@ -233,6 +233,7 @@ void ShellDebugView::Gather (DebugViewInput & input, DebuggerViewSnapshot & live
     live.stepFilters     = session.GetStepFilter().GetEntries();
     live.isProfiling     = controller.GetHandlers().GetExecution().IsProfiling();
     live.profileProgress = m_eventLogs.GetProfileHistory().GetProgress();
+    live.traceFind       = controller.GetTraceFinder().GetState();
 
     //  The profile is the execution handlers', and a real in it is written by
     //  the ROM's routine, so it is read only while the machine is paused.

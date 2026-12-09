@@ -207,6 +207,22 @@ once the machine has been stopped for a moment with no step, so it costs
 nothing while you step; until then, and while the machine runs, the find
 searches the rows on screen.
 
+In the Trace pane, typing searches the rows already read, as in any list. Enter,
+F3 and the down arrow search all of history from the selected row toward newer
+instructions, and Shift+Enter, Shift+F3 and the up arrow toward older ones,
+rebuilding from history the rows not rebuilt yet. The search runs in the
+background on all of the host's cores, so the debugger and the machine keep
+running, and the bar shows "Searching... 40%" while it runs. The match is
+selected and scrolled to, and the bar shows its cycle ("Match at cycle
+1,234,567") in place of a count, since counting every match would replay all
+of history. A search stops at either end of history rather than going round,
+and the bar shows "No more matches back to the start of history" or "No more
+matches up to the newest instruction". Escape stops a search still running and
+shows "Search canceled"; the next Escape closes the bar, and closing the bar
+stops the search too. The match case, whole word and regular expression
+toggles apply, and only the visible columns are searched, with the text the
+rows show.
+
 ### Menus
 
 - **File**: Open source file..., Open symbol or debug file..., Unload symbol

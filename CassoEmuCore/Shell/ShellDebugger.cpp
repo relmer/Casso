@@ -523,6 +523,82 @@ void ShellDebugger::SetDebuggerTraceTop (std::optional<uint64_t> first)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  StartDebuggerTraceFind
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugger::StartDebuggerTraceFind (const TraceFindRequest & request)
+{
+    m_cpuManager.PostCommand (IDM_DEBUG_VIEW, [request] (IDebugCommandTarget & target) { target.StartDebugTraceFind (request); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CancelDebuggerTraceFind
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugger::CancelDebuggerTraceFind()
+{
+    m_cpuManager.PostCommand (IDM_DEBUG_VIEW, [] (IDebugCommandTarget & target) { target.CancelDebugTraceFind(); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StartDebugTraceFind
+//
+//  CPU thread.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugger::StartDebugTraceFind (const TraceFindRequest & request)
+{
+    if (m_debugController == nullptr)
+    {
+        return;
+    }
+
+    m_debugController->GetTraceFinder().Start (m_debugController->GetSession(), request);
+    m_viewModel.MarkDirty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CancelDebugTraceFind
+//
+//  CPU thread.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugger::CancelDebugTraceFind()
+{
+    if (m_debugController == nullptr)
+    {
+        return;
+    }
+
+    m_debugController->GetTraceFinder().Cancel (m_debugController->GetTarget());
+    m_viewModel.MarkDirty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SendDebuggerEventLogRequest
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1634,6 +1710,13 @@ void ShellDebugger::ServiceEventLogs()
         {
             m_viewModel.MarkDirty();
         }
+    }
+
+    //  A find in the trace pane over history; each change of where it is
+    //  goes out in the next snapshot.
+    if (m_debugController != nullptr && m_debugController->GetTraceFinder().Pump (m_debugController->GetTarget()))
+    {
+        m_viewModel.MarkDirty();
     }
 
     if (m_eventLogs.TakeDeltas (deltas))
