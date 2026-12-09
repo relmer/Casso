@@ -429,31 +429,6 @@ namespace Disk2NibbleRecordTests
             Assert::AreEqual ((Byte) 0, (Byte) (loaded.GetEntry (Disk2NibbleRecord::kDriveCount).flags & Disk2NibbleRecord::kAfterGap));
         }
 
-        //  Until a third or fourth drive is used, the section is the two-drive
-        //  one, so a machine with two drives saves the same bytes.
-        TEST_METHOD (TwoDrivesSaveTheTwoDriveSection)
-        {
-            Disk2NibbleRecord  twoDrives;
-            Disk2NibbleRecord  fourDrives;
-            StateWriter        two;
-            StateWriter        four;
-            HRESULT            hr = S_OK;
-
-
-
-            twoDrives.AddRead  (1, kEntryNibble, 0, kEntryAddress, kAssembled);
-            fourDrives.AddRead (3, kEntryNibble, 0, kEntryAddress, kAssembled);
-
-            hr = twoDrives.SaveState (two);
-            Assert::IsTrue (SUCCEEDED (hr));
-
-            hr = fourDrives.SaveState (four);
-            Assert::IsTrue (SUCCEEDED (hr));
-
-            Assert::AreEqual (two.GetBytes().size() + (Disk2NibbleRecord::kDriveCount - Disk2NibbleRecord::kTwoDriveCount) * sizeof (uint64_t),
-                              four.GetBytes().size(), L"the other two drives' counts");
-        }
-
         //  A section saved with the Disk II logic's two drives has two counts
         //  of assembled nibbles.
         TEST_METHOD (ASectionSavedWithTwoDrivesLoads)

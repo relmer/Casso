@@ -31,32 +31,25 @@ void Disk2NibbleRecord::Clear()
 //  Disk2NibbleRecord::SaveState
 //
 //  The count, the drives whose disk changed since their last entry, each
-//  drive's count of assembled nibbles at its last read, then the entries in
-//  the ring, oldest first. A version 1 section has the counts of two drives.
-//  It is written while drives 3 and 4 have no count and no pending disk
-//  change, so a machine with two drives saves the same bytes.
+//  drive's count of assembled nibbles at its last read (four drives; a
+//  version 1 section has two), then the entries in the ring, oldest first.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT Disk2NibbleRecord::SaveState (StateWriter & writer) const
 {
-    HRESULT   hr          = S_OK;
-    uint64_t  index       = 0;
-    int       drive       = 0;
-    int       drives      = kDriveCount;
-    bool      isTwoDrives = false;
+    HRESULT   hr    = S_OK;
+    uint64_t  index = 0;
+    int       drive = 0;
 
 
 
-    isTwoDrives = (m_pendingNewDisk & ~0x03) == 0 && m_lastAssembled[2] == 0 && m_lastAssembled[3] == 0;
-    drives      = isTwoDrives ? kTwoDriveCount : kDriveCount;
-
-    writer.BeginSection (kStateTag, isTwoDrives ? kTwoDriveVersion : kStateVersion);
+    writer.BeginSection (kStateTag, kStateVersion);
 
     writer.WriteUInt64 (m_count);
     writer.WriteByte   (m_pendingNewDisk);
 
-    for (drive = 0; drive < drives; drive++)
+    for (drive = 0; drive < kDriveCount; drive++)
     {
         writer.WriteUInt64 (m_lastAssembled[(size_t) drive]);
     }
