@@ -31,6 +31,7 @@ enum class BasicType
     Real,
     Integer,
     String,
+    LongInteger,     // Business BASIC's eight-byte integer
 };
 
 struct BasicVariable

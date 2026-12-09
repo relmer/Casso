@@ -45,6 +45,12 @@ public:
     //  device without operating it; false where reading is the operation. The
     //  default returns false, since it has no devices.
     virtual bool          TryPeekIo        (Word address, Byte & value) const                { (void) address; value = 0; return false; }
+
+    //  A byte of a physical memory bank, or of the system bank for kSystemBank,
+    //  for a machine with banks beyond its 64K view (the Apple ///); false for
+    //  an absent bank and on every other machine.
+    static constexpr Byte  kSystemBank = 0xFF;
+    virtual bool          TryPeekBank      (Byte bank, Word address, Byte & value) const     { (void) bank; (void) address; value = 0; return false; }
     virtual bool          TryResolveSymbol (const std::string & name, Word & address) const  = 0;
     virtual NumberSyntax  GetNumberSyntax  () const                                          { return NumberSyntax::AppleWin; }
 

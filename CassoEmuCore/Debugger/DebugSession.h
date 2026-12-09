@@ -394,6 +394,7 @@ public:
     // IDebugExpressionContext
     bool      TryGetRegister     (const std::string & name, Word & value) const override;
     bool      TryPeek            (Word address, Byte & value) const override;
+    bool      TryPeekBank        (Byte bank, Word address, Byte & value) const override;
     bool      TryPeekIo          (Word address, Byte & value) const override;
     bool      TryResolveSymbol   (const std::string & name, Word & address) const override;
     uint64_t  GetSymbolRevision  (const std::string & name) const override;

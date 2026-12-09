@@ -28,7 +28,7 @@ class IBasicProgram
 public:
     virtual ~IBasicProgram() = default;
 
-    //  The interpreter's name, as the BASIC view shows it.
+    //  The interpreter's name, for the BASIC view.
     virtual const char         * GetDialectName    () const = 0;
 
     //  False when the program in memory cannot be followed to its end: no
