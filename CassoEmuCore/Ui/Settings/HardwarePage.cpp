@@ -255,7 +255,7 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
     m_scaler     = scaler;
 
     // The running cards' infobar is above everything else on the page.
-    y = LayoutRunningNotice (x, y, rect.right - pad);
+    y = LayoutRunningNotice (x, y, rect.right);
 
     // Machine + CPU-speed selectors above the read-only spec block.
     m_machineLabel.SetRect (MakeRect (x, y, labelWidth, rowHeight));

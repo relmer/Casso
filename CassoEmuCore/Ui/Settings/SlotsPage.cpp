@@ -339,17 +339,18 @@ void SlotsPage::ApplyRunningCard (int slot, std::vector<SlotCardChoice> & choice
 //
 //  SlotsPage::LayoutRunningNotice
 //
-//  The infobar across the top of the page, as tall as its wrapped text. The
-//  list and the panel start below it. The panel's outline is half a pad above
-//  its first row, so the gap between the infobar and the outline is the gap
-//  between the list and the panel.
+//  The infobar across the top of the page, as tall as its wrapped text, with
+//  its right edge at the panel's right edge. The list and the panel start
+//  below it. The panel's outline is half a pad above its first row, so the
+//  gap between the infobar and the outline is the gap between the list and
+//  the panel.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SlotsPage::LayoutRunningNotice()
 {
     int  pad     = m_scaler.ToPx (s_kPagePadDp);
-    int  width   = (int) (m_pageRect.right - m_pageRect.left) - 2 * pad;
+    int  width   = (int) (m_pageRect.right - m_pageRect.left) - pad;
     int  noticeH = 0;
 
 
@@ -364,7 +365,7 @@ void SlotsPage::LayoutRunningNotice()
     noticeH = (int) std::ceil (m_runningNotice.GetPreferredHeightPx ((float) width, m_scaler));
 
     m_runningNotice.Layout (MakeRect (m_pageRect.left + pad, m_pageRect.top + pad, width, noticeH), m_scaler);
-    m_baseRect.top += noticeH + m_scaler.ToPx (s_kPanelGapDp) - pad / 2;
+    m_baseRect.top += pad + noticeH + m_scaler.ToPx (s_kPanelGapDp) - pad / 2;
 }
 
 
