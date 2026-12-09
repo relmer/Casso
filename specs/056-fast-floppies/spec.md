@@ -82,15 +82,15 @@ time matches Authentic speed.
 
 ### User Story 3 - Programs that keep the drive running (Priority: P2)
 
-Some programs leave the motor on during music, animate a title
-screen, or wait at a menu, and a few read the disk continuously while they
-play. Speeding the whole machine during those stretches would speed up the music
+In some programs the motor stays on during music, a title animation,
+or a menu, and a few read the disk continuously during music or animation.
+Speeding the whole machine during those stretches would speed up the music
 too fast or race the animation.
 
 **Why this priority**: Without it, the default setting breaks the first
 impression of a class of games.
 
-**Independent Test**: Run a program that leaves the motor on during its title
+**Independent Test**: Run a program whose motor stays on during its title
 music and confirm the music is at its proper tempo.
 
 **Acceptance Scenarios**:
@@ -218,7 +218,7 @@ listen.
   access, the machine runs at the user's chosen speed.
 - **SC-003**: A WOZ test disk with bit-timing protection boots the same with
   the switch on and off.
-- **SC-004**: A program that leaves the motor on during title music runs it at
+- **SC-004**: In a program whose motor stays on during title music, the music runs at
   its proper tempo with the switch on.
 - **SC-005**: Every byte written to an image during a fast copy matches the
   same copy made with the switch off.
