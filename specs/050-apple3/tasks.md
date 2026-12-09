@@ -181,7 +181,7 @@ debugger tests pass with their expectations as they were.
 - [x] T062 [P] [US7] Write command tests for the text form in each of the four modes (accept, print, the "illegal address" errors) in `UnitTest/DebuggerTests/BankAddressCommandTests.cpp`
 - [x] T063 [P] [US7] Write disassembly tests for the extended access annotation and for SOS calls in `UnitTest/DebuggerTests/Apple3DisassemblyTests.cpp`
 - [x] T064 [P] [US7] Write stack tests (stack pane, call stack, step over and step out across a zero page change and the alternate stack bit) in `UnitTest/DebuggerTests/Apple3StackTests.cpp`
-- [ ] T064a [P] [US7] Write tests for the trace record's banks, numbered banks in the heat map and profiler, the bank, environment and zero page change breakpoints, and a project round trip with an older project loading as current view (T067, T068, T073, T076) in `UnitTest/DebuggerTests/Apple3DebuggerStateTests.cpp`
+- [ ] T064a [P] [US7] Write tests for the trace record's banks, numbered banks in the heat map and profiler, the bank, environment and zero page change breakpoints, and a project round trip with an older project loading as current view (T067, T068, T073, T076) in `UnitTest/DebuggerTests/Apple3DebuggerStateTests.cpp`. The change breakpoint tests are in `UnitTest/DebuggerTests/RegisterChangeBreakpointTests.cpp`; the heat map and profiler tests remain
 - [x] T064b [P] [US7] Write tests for binding a debug file's addresses to the bank a program loaded in (T077) in `UnitTest/DebuggerTests/BankSourceBindingTests.cpp`
 
 ### Implementation
@@ -195,7 +195,7 @@ debugger tests pass with their expectations as they were.
 - [ ] T070 [US7] Add the bank column and bank selection to the memory windows, disassembly views, trace pane, breakpoints, watches, bookmarks, symbols and data blocks panes and every Go to box in `CassoEmuCore/Ui/Debugger/Panes/`, hidden on machines without banks
 - [x] T071 [US7] Add E, B and Z to the registers pane with bit tips and editing, and to the register commands of every mode (FR-040)
 - [x] T072 [US7] Make the stack pane, call stack, step over, step out and the stack stop rules use the stack page in use (FR-041) in `CassoEmuCore/Debugger/CallStack.cpp` and the stack pane
-- [ ] T073 [US7] Add the bank, environment and zero page change breakpoints (FR-043) to `CassoEmuCore/Debugger/` and the Breakpoints pane
+- [x] T073 [US7] Add the bank, environment and zero page change breakpoints (FR-043) to `CassoEmuCore/Debugger/` and the Breakpoints pane
 - [ ] T074 [US7] Add the machine helper to `CassoCore/Disassembler.h` and `.cpp`: the resolved access annotation (FR-039) and inline call formatting (FR-044). The helper (`IDisassemblyMachine`, `Disassembler::SetMachine`) and the Apple /// machine (`Apple3DisassemblyMachine`) are done. Remaining: the debugger's disassembly views do not set the machine yet, pass four bytes where they have them, or call `SetStop` at a stop; the annotation for trace lines waits for the trace record's access (T067)
 - [ ] T075 [P] [US7] Write `SosCallNames` and `Apple3Symbols` (I/O addresses, VIA registers, documented ROM entry points) from the Apple documents in `CassoEmuCore/Machines/Apple3/`. Done except the ROM entry points: no Apple document found so far lists them. The debugger loads the Apple /// table in place of the Monitor table
 - [x] T076 [US7] Store and load `DebugAddress` in debugger projects, with older projects loading as current view (FR-047), in `CassoEmuCore/Debugger/Project/`

@@ -7,6 +7,7 @@
 #include "Debugger/CommandModeNames.h"
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/IDebugExpressionContext.h"
+#include "Debugger/RegisterChangeSpecText.h"
 
 
 
@@ -23,17 +24,18 @@ bool AppleWinBreakpointParser::TryParseBreakpointArguments (const AppleWinArgume
     static constexpr std::string_view  kOperators = "<>=!";
     AppleWinArguments                  args          = source;
     bool                               isConditional = !args.tokens.empty() && kOperators.find (args.tokens[0][0]) != std::string_view::npos;
-    bool                               takesIf       = command.verb == DebugVerb::SetMemoryWatchpoint        ||
-                                                       command.verb == DebugVerb::SetReadWatchpoint          ||
-                                                       command.verb == DebugVerb::SetWriteWatchpoint         ||
-                                                       command.verb == DebugVerb::SetValueBreakpoint         ||
-                                                       command.verb == DebugVerb::SetDiskBreakpoint          ||
-                                                       command.verb == DebugVerb::BreakOnOpcode              ||
-                                                       command.verb == DebugVerb::BreakOnBrk                 ||
-                                                       command.verb == DebugVerb::BreakOnInterrupt           ||
-                                                       command.verb == DebugVerb::SetBasicLineBreakpoint     ||
-                                                       command.verb == DebugVerb::SetBasicVariableBreakpoint ||
-                                                       command.verb == DebugVerb::BreakOnBasicError          ||
+    bool                               takesIf       = command.verb == DebugVerb::SetMemoryWatchpoint         ||
+                                                       command.verb == DebugVerb::SetReadWatchpoint           ||
+                                                       command.verb == DebugVerb::SetWriteWatchpoint          ||
+                                                       command.verb == DebugVerb::SetValueBreakpoint          ||
+                                                       command.verb == DebugVerb::SetDiskBreakpoint           ||
+                                                       command.verb == DebugVerb::BreakOnOpcode               ||
+                                                       command.verb == DebugVerb::BreakOnBrk                  ||
+                                                       command.verb == DebugVerb::BreakOnInterrupt            ||
+                                                       command.verb == DebugVerb::SetBasicLineBreakpoint      ||
+                                                       command.verb == DebugVerb::SetBasicVariableBreakpoint  ||
+                                                       command.verb == DebugVerb::BreakOnBasicError           ||
+                                                       command.verb == DebugVerb::SetRegisterChangeBreakpoint ||
                                                        (command.verb == DebugVerb::SetBreakpoint && !isConditional);
     bool                               takesOne      = command.verb == DebugVerb::SetBreakpointAndWatchpoint ||
                                                        command.verb == DebugVerb::ClearBreakpoint            ||
@@ -122,6 +124,9 @@ bool AppleWinBreakpointParser::TryParseBreakpointArguments (const AppleWinArgume
 
     case DebugVerb::SetDiskBreakpoint:
         return TryParseDiskArguments (args, command, error);
+
+    case DebugVerb::SetRegisterChangeBreakpoint:
+        return TryParseRegisterChangeArguments (args, command, error);
 
     case DebugVerb::RunFrame:
         return TryParseFrameArguments (args, command, error);
@@ -714,4 +719,63 @@ bool AppleWinBreakpointParser::TryParseCondition (
     }
 
     return SUCCEEDED (hr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleWinBreakpointParser::TryParseRegisterChangeArguments
+//
+//  BPREG BANK|ENV|ZP [value | BIT n [0|1]]: the register, then the value it
+//  changes to, or a bit and the level it changes to. The IF clause is parsed
+//  before this.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AppleWinBreakpointParser::TryParseRegisterChangeArguments (const AppleWinArguments & args, DebugCommand & command, std::string & error)
+{
+    constexpr Word        kMaxValue = 0xFF;
+    const Tokens        & tokens    = args.tokens;
+    size_t                at        = 1;
+    Word                  value     = 0;
+    RegisterChangeSpec    spec;
+    bool                  isOk      = !tokens.empty() && RegisterChangeSpecText::TryParseRegister (tokens[0], spec.reg);
+
+
+
+    if (isOk && at < tokens.size() && AppleWinText::ToUpper (tokens[at]) == "BIT")
+    {
+        isOk = at + 1 < tokens.size() && tokens[at + 1].size() == 1 && tokens[at + 1][0] >= '0' && tokens[at + 1][0] <= '0' + RegisterChangeSpec::kMaxBit;
+
+        if (isOk)
+        {
+            spec.bit  = tokens[at + 1][0] - '0';
+            at       += 2;
+        }
+
+        if (isOk && at < tokens.size())
+        {
+            isOk       = tokens[at] == "0" || tokens[at] == "1";
+            spec.value = (Byte) (tokens[at] == "1");
+            at++;
+        }
+    }
+    else if (isOk && at < tokens.size())
+    {
+        isOk       = TryEvaluateQuietly (tokens[at], *args.context, value) && value <= kMaxValue;
+        spec.value = (Byte) value;
+        at++;
+    }
+
+    if (!isOk || at != tokens.size())
+    {
+        error = RegisterChangeSpecText::kpszSyntax;
+        return false;
+    }
+
+    command.registerChange = spec;
+    return true;
 }

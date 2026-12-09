@@ -4,6 +4,7 @@
 #include "Debugger/Reply.h"
 
 class JsonValue;
+struct RegisterChangeSpec;
 
 
 
@@ -77,6 +78,7 @@ private:
     static JsonValue    MakeTextArray       (const std::vector<std::string> & lines);
     static JsonValue    MakeDiskSpec        (const DiskBreakSpec & spec, const std::optional<Word> & resolved);
     static JsonValue    MakeMarks           (const DiskMarkPattern & marks);
+    static JsonValue    MakeRegisterChange  (const RegisterChangeSpec & spec);
     static JsonValue    MakeDiskReport      (const DiskReport & report);
     static JsonValue    MakeDiskField       (const DiskFieldEvent & field);
     static JsonValue    MakeDiskRequest     (const DiskCallRequest & request);

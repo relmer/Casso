@@ -7,10 +7,12 @@
 #include "Core/RamPages.h"
 #include "Debugger/DiagnosticsSnapshot.h"
 #include "Debugger/IDiagnosticsProvider.h"
+#include "Debugger/RegisterChangeSpec.h"
 #include "ITraceBankSource.h"
 #include "IExtendedAddressing.h"
 
 class DebugAddress;
+class IRegisterChangeSink;
 class MemoryBus;
 class Prng;
 
@@ -72,6 +74,10 @@ public:
     void     SetZeroPage    (Byte value);
     void     SetBank        (Byte value);
     void     SetLockout     (bool isLockedOut);
+
+    //  The debugger's listener for a change of the three registers; null, the
+    //  default, for none.
+    void     SetRegisterChangeSink (IRegisterChangeSink * sink) { m_registerSink = sink; }
 
     Byte     GetEnvironment () const { return m_environment; }
     Byte     GetZeroPage    () const { return m_zeroPage;    }
@@ -146,6 +152,7 @@ private:
     void     BuildReadMap        ();
     void     BuildWriteMap       ();
     void     PublishPage         (int page);
+    void     NoteRegisterChange  (ChangedRegister reg, Byte previous, Byte value);
     void     WriteRam            (Word address, Byte value);
 
     DebugAddress  GetExtendedAddress (Byte extension, Word address) const;
@@ -165,6 +172,8 @@ private:
     Byte               m_zeroPage      = 0;
     Byte               m_bank          = 0;
     bool               m_isLockedOut   = false;
+
+    IRegisterChangeSink  * m_registerSink = nullptr;
 
     std::array<Byte *, kPageCount>  m_readMap  = {};
     std::array<Byte *, kPageCount>  m_writeMap = {};

@@ -7,6 +7,7 @@
 #include "Core/StateWriter.h"
 #include "Debugger/DebugAddress.h"
 #include "Debugger/DiagnosticsSnapshot.h"
+#include "Debugger/IRegisterChangeSink.h"
 #include "Prng.h"
 
 
@@ -122,10 +123,15 @@ Error:
 
 void Apple3Mmu::SetEnvironment (Byte value)
 {
-    if (value != m_environment)
+    Byte  previous = m_environment;
+
+
+
+    if (value != previous)
     {
         m_environment = value;
         Remap();
+        NoteRegisterChange (ChangedRegister::Environment, previous, value);
     }
 }
 
@@ -141,10 +147,15 @@ void Apple3Mmu::SetEnvironment (Byte value)
 
 void Apple3Mmu::SetZeroPage (Byte value)
 {
-    if (value != m_zeroPage)
+    Byte  previous = m_zeroPage;
+
+
+
+    if (value != previous)
     {
         m_zeroPage = value;
         Remap();
+        NoteRegisterChange (ChangedRegister::ZeroPage, previous, value);
     }
 }
 
@@ -163,7 +174,8 @@ void Apple3Mmu::SetZeroPage (Byte value)
 
 void Apple3Mmu::SetBank (Byte value)
 {
-    Byte  bank = (Byte) (value & s_kBankBits);
+    Byte  bank     = (Byte) (value & s_kBankBits);
+    Byte  previous = m_bank;
 
 
 
@@ -171,6 +183,28 @@ void Apple3Mmu::SetBank (Byte value)
     {
         m_bank = bank;
         Remap();
+        NoteRegisterChange (ChangedRegister::Bank, previous, bank);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoteRegisterChange
+//
+//  Calls the debugger's listener, while there is one, on a change of the
+//  environment, bank or zero page register.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3Mmu::NoteRegisterChange (ChangedRegister reg, Byte previous, Byte value)
+{
+    if (m_registerSink != nullptr)
+    {
+        m_registerSink->OnRegisterChange (reg, previous, value);
     }
 }
 

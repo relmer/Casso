@@ -623,8 +623,8 @@ bool BreakpointsPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems 
 
     //  Its type and the fields of that type, in a dialog; the result is
     //  the definition BPEDIT takes, as a person could have typed it
-    //  (FR-094).
-    if (bp.info.kind != BreakpointKind::UnwrittenRead)
+    //  (FR-094). The dialog has no type for a register change.
+    if (bp.info.kind != BreakpointKind::UnwrittenRead && bp.info.kind != BreakpointKind::RegisterChange)
     {
         items.push_back ({ L"Settings...", [this, bp] { EditInDialog (bp); } });
     }

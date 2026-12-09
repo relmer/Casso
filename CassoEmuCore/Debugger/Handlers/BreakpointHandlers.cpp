@@ -10,6 +10,7 @@
 #include "Debugger/ConditionContext.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/DiskBreakSpecText.h"
+#include "Debugger/RegisterChangeSpecText.h"
 #include "Debugger/Handlers/BasicHandlers.h"
 
 
@@ -30,30 +31,31 @@ bool BreakpointHandlers::TryExecute (DebugSession & session, const DebugCommand 
 
     switch (command.verb)
     {
-    case DebugVerb::SetBreakpoint:              SetAddress                     (session, command, reply);                         return true;
-    case DebugVerb::SetSourceBreakpoint:        SetSourceLine                  (session, command, reply);                         return true;
+    case DebugVerb::SetBreakpoint:               SetAddress                     (session, command, reply);                         return true;
+    case DebugVerb::SetSourceBreakpoint:         SetSourceLine                  (session, command, reply);                         return true;
     case DebugVerb::SetConditionalBreakpoint:
-    case DebugVerb::SetRegisterBreakpoint:      SetCondition                   (session, command, reply);                         return true;
-    case DebugVerb::SetBreakpointAndWatchpoint: SetBoth                        (session, command, reply);                         return true;
-    case DebugVerb::SetMemoryWatchpoint:        SetWatchpoint                  (session, command, WatchAccess::ReadWrite, reply); return true;
-    case DebugVerb::SetReadWatchpoint:          SetWatchpoint                  (session, command, WatchAccess::Read,      reply); return true;
-    case DebugVerb::SetWriteWatchpoint:         SetWatchpoint                  (session, command, WatchAccess::Write,     reply); return true;
-    case DebugVerb::SetValueBreakpoint:         SetValue                       (session, command, reply);                         return true;
-    case DebugVerb::BreakOnBrk:                 BrkHandlers::SetBrk            (session, command, reply);                         return true;
-    case DebugVerb::BreakOnOpcode:              BrkHandlers::SetOpcode         (session, command, reply);                         return true;
-    case DebugVerb::BreakOnInterrupt:           BrkHandlers::SetInterrupt      (session, command, reply);                         return true;
-    case DebugVerb::BreakOnUnwrittenRead:       BrkHandlers::SetUnwritten      (session, command, reply);                         return true;
-    case DebugVerb::SetDiskBreakpoint:          SetDisk                        (session, command, reply);                         return true;
-    case DebugVerb::ClearBreakpoint:            Clear                          (session, command, reply);                         return true;
-    case DebugVerb::DisableBreakpoint:          Enable                         (session, command, false, reply);                  return true;
-    case DebugVerb::EnableBreakpoint:           Enable                         (session, command, true,  reply);                  return true;
-    case DebugVerb::EditBreakpoint:             Edit                           (session, command, reply);                         return true;
-    case DebugVerb::ChangeBreakpoint:           Change                         (session, command, reply);                         return true;
-    case DebugVerb::SaveBreakpoints:            Save                           (session, command, reply);                         return true;
-    case DebugVerb::SetBreakpointName:          SetName                        (session, command, reply);                         return true;
-    case DebugVerb::SetBreakpointLog:           SetLog                         (session, command, reply);                         return true;
-    case DebugVerb::ListBreakpointLogs:         ListLogs                       (session, command, reply);                         return true;
-    case DebugVerb::GroupBreakpoints:           BreakpointGroupHandlers::Group (session, command, reply);                         return true;
+    case DebugVerb::SetRegisterBreakpoint:       SetCondition                   (session, command, reply);                         return true;
+    case DebugVerb::SetBreakpointAndWatchpoint:  SetBoth                        (session, command, reply);                         return true;
+    case DebugVerb::SetMemoryWatchpoint:         SetWatchpoint                  (session, command, WatchAccess::ReadWrite, reply); return true;
+    case DebugVerb::SetReadWatchpoint:           SetWatchpoint                  (session, command, WatchAccess::Read,      reply); return true;
+    case DebugVerb::SetWriteWatchpoint:          SetWatchpoint                  (session, command, WatchAccess::Write,     reply); return true;
+    case DebugVerb::SetValueBreakpoint:          SetValue                       (session, command, reply);                         return true;
+    case DebugVerb::BreakOnBrk:                  BrkHandlers::SetBrk            (session, command, reply);                         return true;
+    case DebugVerb::BreakOnOpcode:               BrkHandlers::SetOpcode         (session, command, reply);                         return true;
+    case DebugVerb::BreakOnInterrupt:            BrkHandlers::SetInterrupt      (session, command, reply);                         return true;
+    case DebugVerb::BreakOnUnwrittenRead:        BrkHandlers::SetUnwritten      (session, command, reply);                         return true;
+    case DebugVerb::SetDiskBreakpoint:           SetDisk                        (session, command, reply);                         return true;
+    case DebugVerb::SetRegisterChangeBreakpoint: SetRegisterChange              (session, command, reply);                         return true;
+    case DebugVerb::ClearBreakpoint:             Clear                          (session, command, reply);                         return true;
+    case DebugVerb::DisableBreakpoint:           Enable                         (session, command, false, reply);                  return true;
+    case DebugVerb::EnableBreakpoint:            Enable                         (session, command, true,  reply);                  return true;
+    case DebugVerb::EditBreakpoint:              Edit                           (session, command, reply);                         return true;
+    case DebugVerb::ChangeBreakpoint:            Change                         (session, command, reply);                         return true;
+    case DebugVerb::SaveBreakpoints:             Save                           (session, command, reply);                         return true;
+    case DebugVerb::SetBreakpointName:           SetName                        (session, command, reply);                         return true;
+    case DebugVerb::SetBreakpointLog:            SetLog                         (session, command, reply);                         return true;
+    case DebugVerb::ListBreakpointLogs:          ListLogs                       (session, command, reply);                         return true;
+    case DebugVerb::GroupBreakpoints:            BreakpointGroupHandlers::Group (session, command, reply);                         return true;
 
     case DebugVerb::ListBreakpoints:
         ListAll (session, list);
@@ -111,25 +113,26 @@ BreakpointInfo BreakpointHandlers::MakeInfo (const Breakpoint & entry)
 
 
 
-    info.id        = entry.id;
-    info.kind      = entry.kind;
-    info.address   = entry.first;
-    info.last      = entry.last;
-    info.opcode    = entry.opcode;
-    info.value     = entry.value;
-    info.condition = entry.condition.text;
-    info.enabled   = entry.enabled;
-    info.temporary = entry.temporary;
-    info.stops     = entry.stops;
-    info.hits      = entry.hits;
-    info.symbol    = entry.symbol;
-    info.name      = entry.name;
-    info.log       = entry.log;
-    info.group     = entry.group;
-    info.disk      = entry.disk;
-    info.resolved  = entry.resolved;
-    info.basicName = entry.basicName;
-    info.space     = entry.space;
+    info.id             = entry.id;
+    info.kind           = entry.kind;
+    info.address        = entry.first;
+    info.last           = entry.last;
+    info.opcode         = entry.opcode;
+    info.value          = entry.value;
+    info.condition      = entry.condition.text;
+    info.enabled        = entry.enabled;
+    info.temporary      = entry.temporary;
+    info.stops          = entry.stops;
+    info.hits           = entry.hits;
+    info.symbol         = entry.symbol;
+    info.name           = entry.name;
+    info.log            = entry.log;
+    info.group          = entry.group;
+    info.disk           = entry.disk;
+    info.resolved       = entry.resolved;
+    info.basicName      = entry.basicName;
+    info.registerChange = entry.registerChange;
+    info.space          = entry.space;
     return info;
 }
 
@@ -196,17 +199,18 @@ std::string BreakpointHandlers::MakeDefinition (const BreakpointInfo & info)
 
     switch (info.kind)
     {
-    case BreakpointKind::Address:       return "BP " + (info.symbol.empty() ? range : info.symbol) + clause;
-    case BreakpointKind::Register:      return "BPR " + info.condition.substr (0, op) + " " + info.condition.substr (op == std::string::npos ? 0 : op);
-    case BreakpointKind::Opcode:        return std::format ("BRKOP {:02X}", info.opcode) + clause;
-    case BreakpointKind::Brk:           return "BRK ON" + clause;
-    case BreakpointKind::Interrupt:     return "BRKINT ON" + clause;
-    case BreakpointKind::MemoryValue:   return std::format ("BPMV {} {:02X}", range, info.value.value_or (0)) + clause;
-    case BreakpointKind::Disk:          return "BPDISK " + DiskBreakSpecText::FormatArguments (info.disk.value_or (DiskBreakSpec {})) + clause;
-    case BreakpointKind::BasicLine:     return std::format ("BPBASIC {}", info.address) + clause;
-    case BreakpointKind::BasicVariable: return "BPBASICVAR " + info.basicName + clause;
-    case BreakpointKind::BasicError:    return "BRKBASIC ON" + clause;
-    default:                            return std::string (kAccessNames[(int) info.access]) + " " + range + (info.mode == WatchMode::Before ? " BEFORE" : "") + clause;
+    case BreakpointKind::Address:        return "BP " + (info.symbol.empty() ? range : info.symbol) + clause;
+    case BreakpointKind::Register:       return "BPR " + info.condition.substr (0, op) + " " + info.condition.substr (op == std::string::npos ? 0 : op);
+    case BreakpointKind::Opcode:         return std::format ("BRKOP {:02X}", info.opcode) + clause;
+    case BreakpointKind::Brk:            return "BRK ON" + clause;
+    case BreakpointKind::Interrupt:      return "BRKINT ON" + clause;
+    case BreakpointKind::MemoryValue:    return std::format ("BPMV {} {:02X}", range, info.value.value_or (0)) + clause;
+    case BreakpointKind::Disk:           return "BPDISK " + DiskBreakSpecText::FormatArguments (info.disk.value_or (DiskBreakSpec {})) + clause;
+    case BreakpointKind::BasicLine:      return std::format ("BPBASIC {}", info.address) + clause;
+    case BreakpointKind::BasicVariable:  return "BPBASICVAR " + info.basicName + clause;
+    case BreakpointKind::BasicError:     return "BRKBASIC ON" + clause;
+    case BreakpointKind::RegisterChange: return "BPREG " + RegisterChangeSpecText::FormatArguments (info.registerChange.value_or (RegisterChangeSpec {})) + clause;
+    default:                             return std::string (kAccessNames[(int) info.access]) + " " + range + (info.mode == WatchMode::Before ? " BEFORE" : "") + clause;
     }
 }
 
@@ -286,17 +290,18 @@ std::string BreakpointHandlers::Describe (const BreakpointInfo & info)
 
     switch (info.kind)
     {
-    case BreakpointKind::Address:       return "exec " + range;
-    case BreakpointKind::Register:      return "when " + info.condition;
-    case BreakpointKind::Opcode:        return std::format ("opcode {:02X}", info.opcode);
-    case BreakpointKind::Brk:           return "BRK";
-    case BreakpointKind::Interrupt:     return "interrupt";
-    case BreakpointKind::MemoryValue:   return std::format ("write {}={:02X}", range, info.value.value_or (0));
-    case BreakpointKind::Disk:          return "disk " + DiskBreakSpecText::GetDescription (info.disk.value_or (DiskBreakSpec {}));
-    case BreakpointKind::BasicLine:     return std::format ("BASIC line {}", info.address);
-    case BreakpointKind::BasicVariable: return "BASIC variable " + info.basicName;
-    case BreakpointKind::BasicError:    return "BASIC error";
-    default:                            return std::string (kAccessWords[(int) info.access]) + " " + range;
+    case BreakpointKind::Address:        return "exec " + range;
+    case BreakpointKind::Register:       return "when " + info.condition;
+    case BreakpointKind::Opcode:         return std::format ("opcode {:02X}", info.opcode);
+    case BreakpointKind::Brk:            return "BRK";
+    case BreakpointKind::Interrupt:      return "interrupt";
+    case BreakpointKind::MemoryValue:    return std::format ("write {}={:02X}", range, info.value.value_or (0));
+    case BreakpointKind::Disk:           return "disk " + DiskBreakSpecText::GetDescription (info.disk.value_or (DiskBreakSpec {}));
+    case BreakpointKind::BasicLine:      return std::format ("BASIC line {}", info.address);
+    case BreakpointKind::BasicVariable:  return "BASIC variable " + info.basicName;
+    case BreakpointKind::BasicError:     return "BASIC error";
+    case BreakpointKind::RegisterChange: return RegisterChangeSpecText::GetDescription (info.registerChange.value_or (RegisterChangeSpec {}));
+    default:                             return std::string (kAccessWords[(int) info.access]) + " " + range;
     }
 }
 
@@ -693,6 +698,48 @@ void BreakpointHandlers::SetDisk (DebugSession & session, const DebugCommand & c
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BreakpointHandlers::SetRegisterChange
+//
+//  BPREG on a machine with the environment, bank and zero page registers,
+//  with the user's IF alone as the condition.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BreakpointHandlers::SetRegisterChange (DebugSession & session, const DebugCommand & command, Reply & reply)
+{
+    int                                 id           = 0;
+    std::vector<DebugMachineRegister>   registers;
+    bool                                hasRegisters = false;
+    Breakpoint                          entry;
+
+
+
+    session.GetTarget().GetMachineRegisters (registers);
+    hasRegisters = !registers.empty();
+
+    if (!hasRegisters)
+    {
+        reply.SetError (CommandStatus::Error, "no such register", "This machine has no bank, environment, or zero page register.");
+        return;
+    }
+
+    if (!TryValidateCondition (session, command.expression, false, false, reply))
+    {
+        return;
+    }
+
+    id = session.GetBreakpoints().AddRegisterChange (command.registerChange.value_or (RegisterChangeSpec {}), command.expression);
+    session.OnStopConditionsChanged();
+    session.GetBreakpoints().TryFind (id, entry);
+    reply.data = BreakpointSetData { MakeInfo (entry) };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BreakpointHandlers::Clear
 //
 //  BPC # or BPC *.
@@ -855,7 +902,7 @@ void BreakpointHandlers::Edit (DebugSession & session, const DebugCommand & comm
         }
 
         reply.SetError (CommandStatus::Error, "invalid arguments",
-                        "BPEDIT # takes one definition as BP, BPX, BPR, BPM, BPMR, BPMW, BPMV, BPDISK, BPBASIC, BPBASICVAR or BRKOP would take it, "
+                        "BPEDIT # takes one definition as BP, BPX, BPR, BPM, BPMR, BPMW, BPMV, BPDISK, BPBASIC, BPBASICVAR, BPREG or BRKOP would take it, "
                         "or BRK ON, BRKINT ON or BRKBASIC ON.");
         return;
     }
@@ -989,6 +1036,12 @@ bool BreakpointHandlers::TryMakeEntry (
     case DebugVerb::BreakOnBasicError:
         breakpoint.kind = BreakpointKind::BasicError;
         return definition.text == "ON";
+
+    case DebugVerb::SetRegisterChangeBreakpoint:
+        breakpoint.kind           = BreakpointKind::RegisterChange;
+        breakpoint.registerChange = definition.registerChange;
+        breakpoint.condition      = definition.expression;
+        return definition.registerChange.has_value();
 
     case DebugVerb::SetMemoryWatchpoint: watchpoint.access = WatchAccess::ReadWrite; isWatchpoint = true; return true;
     case DebugVerb::SetReadWatchpoint:   watchpoint.access = WatchAccess::Read;      isWatchpoint = true; return true;
@@ -1514,6 +1567,7 @@ bool BreakpointHandlers::IsDefinition (DebugVerb verb)
     case DebugVerb::SetBasicLineBreakpoint:
     case DebugVerb::SetBasicVariableBreakpoint:
     case DebugVerb::BreakOnBasicError:
+    case DebugVerb::SetRegisterChangeBreakpoint:
         return true;
 
     default:

@@ -4,6 +4,7 @@
 #include "Debugger/Basic/ApplesoftProgram.h"
 #include "Debugger/DebugAddress.h"
 #include "Debugger/DebugCommand.h"
+#include "Debugger/RegisterChangeSpec.h"
 #include "Debugger/Reverse/ReverseOutcome.h"
 #include "Debugger/RoutineProfile.h"
 #include "Disassembler.h"
@@ -59,6 +60,7 @@ enum class BreakpointKind
     BasicLine,
     BasicVariable,
     BasicError,
+    RegisterChange,
     UnwrittenRead,      // the session's own stops, listed in the Breakpoints
     VideoLine,          // pane but no entries of the breakpoint table
     Beam,
@@ -209,6 +211,9 @@ struct BreakpointInfo
     // Kind BasicVariable: the variable or array element, as BPBASICVAR was
     // given it. Kind BasicLine has its line number in address.
     std::string                   basicName;
+
+    // Kind RegisterChange: the register and what about its change stops.
+    std::optional<RegisterChangeSpec>  registerChange;
 
     // Kind UnwrittenRead: true once the heat map tracks which RAM has been
     // written, which starts at a power cycle.

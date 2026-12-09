@@ -63,4 +63,7 @@ private:
     static bool         TryParseDiskMarks           (const Tokens & tokens, size_t & at, std::optional<DiskMarkPattern> & outMarks);
     static bool         IsDiskOptionWord            (const std::string & token);
     static bool         TryEvaluateQuietly          (const std::string & text, const IDebugExpressionContext & context, Word & value);
+
+    //  BPREG.
+    static bool         TryParseRegisterChangeArguments (const AppleWinArguments & args, DebugCommand & command, std::string & error);
 };

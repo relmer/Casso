@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Debugger/BeamBreakMonitor.h"
+#include "Debugger/RegisterChangeMonitor.h"
 #include "Debugger/Reply.h"
 
 class BasicStopMonitor;
@@ -46,6 +47,10 @@ public:
 
     BeamBreakMonitor        & GetBeamBreaks     ()       { return m_beamBreaks; }
     const BeamBreakMonitor  & GetBeamBreaks     () const { return m_beamBreaks; }
+
+    //  Attaches the register change listener while one of its breakpoints
+    //  is enabled.
+    void   RefreshRegisterChanges   () { m_registerChanges.Refresh(); }
 
     void   SetUnwrittenBreak        (bool isOn);
     bool   HasUnwrittenBreak        () const { return m_isUnwrittenBreak; }
@@ -95,6 +100,7 @@ private:
     DiskBreakpointMonitor       & m_diskMonitor;
     BasicStopMonitor            & m_basicMonitor;
     BeamBreakMonitor              m_beamBreaks;
+    RegisterChangeMonitor         m_registerChanges;
     std::optional<int>            m_lastBreakpointId;
     std::optional<WatchHit>       m_beforeHit;
     std::optional<Word>           m_monitorReturn;

@@ -5,6 +5,7 @@
 #include "Debugger/CallStack.h"
 #include "Debugger/CommandModeNames.h"
 #include "Debugger/DiskBreakSpecText.h"
+#include "Debugger/RegisterChangeSpecText.h"
 #include "Debugger/ReplyJson.h"
 
 
@@ -1415,6 +1416,9 @@ std::string AppleWinFormatter::DescribeBreakpoint (const BreakpointInfo & breakp
         break;
     case BreakpointKind::BasicError:
         text = "on BASIC error";
+        break;
+    case BreakpointKind::RegisterChange:
+        text = "on " + RegisterChangeSpecText::GetDescription (breakpoint.registerChange.value_or (RegisterChangeSpec {}));
         break;
     default:                        text = "at " + FormatAddress (breakpoint);                                                    break;
     }

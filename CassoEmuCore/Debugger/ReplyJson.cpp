@@ -5,6 +5,7 @@
 #include "Core/JsonWriter.h"
 #include "Debugger/CallStack.h"
 #include "Debugger/CommandModeNames.h"
+#include "Debugger/RegisterChangeSpecText.h"
 #include "Core/JsonValue.h"
 
 
@@ -325,7 +326,7 @@ const char * ReplyJson::GetRegionName (MemoryRegion region)
 const char * ReplyJson::GetBreakpointKindName (BreakpointKind kind)
 {
     static constexpr const char * kNames[] = { "address", "opcode", "register", "memory", "brk", "interrupt", "memoryValue", "disk",
-                                               "basicLine", "basicVariable", "basicError" };
+                                               "basicLine", "basicVariable", "basicError", "registerChange" };
 
 
 
@@ -1177,6 +1178,40 @@ JsonValue ReplyJson::MakeDisassembly (const DisassemblyData & data)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReplyJson::MakeRegisterChange
+//
+//  What BPREG was given: the register's letter, and the value or the bit
+//  and level when one was given.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue ReplyJson::MakeRegisterChange (const RegisterChangeSpec & spec)
+{
+    Members  members;
+
+
+
+    members.emplace_back ("name", MakeString (RegisterChangeSpecText::GetLetter (spec.reg)));
+
+    if (spec.bit.has_value())
+    {
+        members.emplace_back ("bit", MakeNumber (*spec.bit));
+    }
+
+    if (spec.value.has_value())
+    {
+        members.emplace_back ("value", MakeNumber (*spec.value));
+    }
+
+    return JsonValue (std::move (members));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReplyJson::MakeBreakpoint
 //
 //  Fields that do not apply to the kind are omitted.
@@ -1241,6 +1276,11 @@ JsonValue ReplyJson::MakeBreakpoint (const BreakpointInfo & breakpoint)
     if (breakpoint.kind == BreakpointKind::BasicVariable)
     {
         members.emplace_back ("variable", MakeString (breakpoint.basicName));
+    }
+
+    if (breakpoint.registerChange.has_value())
+    {
+        members.emplace_back ("register", MakeRegisterChange (*breakpoint.registerChange));
     }
 
     if (!breakpoint.name.empty())

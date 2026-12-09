@@ -65,6 +65,8 @@ AppleWin commands:
                               Stop on a write to memory
     BPNAME # ["text"]         Set a breakpoint's name, or with none return it to the default
     BPR reg [op] value        Stop when a register meets a condition
+    BPREG BANK|ENV|ZP [value|BIT n [0|1]] [IF expr]
+                              Stop when the Apple ///'s bank, environment, or zero page register changes
     BPSAVE file               Save the breakpoints as a script
     BPV line[,len|:last]|OFF  Stop at a video scanline
     BPX addr[,len|:last]|file:line [IF expr]
@@ -412,6 +414,8 @@ Casso commands:
                               Stop on a write to memory
     /BPNAME # ["text"]        Set a breakpoint's name, or with none return it to the default
     /BPR reg [op] value       Stop when a register meets a condition
+    /BPREG BANK|ENV|ZP [value|BIT n [0|1]] [IF expr]
+                              Stop when the Apple ///'s bank, environment, or zero page register changes
     /BPSAVE file              Save the breakpoints as a script
     /BPV line[,len|:last]|OFF
                               Stop at a video scanline
@@ -705,6 +709,8 @@ Casso commands:
                               Stop when a write sets a byte of the range to byte
     BPNAME # ["text"]         Set a breakpoint's name, or with none return it to the default
     BPR reg [op] value        Stop when a register meets a condition
+    BPREG BANK|ENV|ZP [value|BIT n [0|1]] [IF expr]
+                              Stop when the Apple ///'s bank, environment, or zero page register changes
     BPSAVE file               Save the breakpoints as a script
     BPV line[,len|:last]|OFF  Stop at a video scanline
     BRK [0|1|2|3|ALL] [ON|OFF] [IF expr]
@@ -956,6 +962,8 @@ Casso commands:
                               Stop when a write sets a byte of the range to byte
     !BPNAME # ["text"]        Set a breakpoint's name, or with none return it to the default
     !BPR reg [op] value       Stop when a register meets a condition
+    !BPREG BANK|ENV|ZP [value|BIT n [0|1]] [IF expr]
+                              Stop when the Apple ///'s bank, environment, or zero page register changes
     !BPSAVE file              Save the breakpoints as a script
     !BPV line[,len|:last]|OFF
                               Stop at a video scanline
@@ -1198,6 +1206,8 @@ Casso commands:
                               Stop on a write to memory
     BPNAME # ["text"]         Set a breakpoint's name, or with none return it to the default
     BPR reg [op] value        Stop when a register meets a condition
+    BPREG BANK|ENV|ZP [value|BIT n [0|1]] [IF expr]
+                              Stop when the Apple ///'s bank, environment, or zero page register changes
     BPSAVE file               Save the breakpoints as a script
     BPV line[,len|:last]|OFF  Stop at a video scanline
     BPX addr[,len|:last]|file:line [IF expr]

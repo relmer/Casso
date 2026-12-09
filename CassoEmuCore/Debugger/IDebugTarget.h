@@ -15,6 +15,7 @@ class IHeatAccessFinder;
 class IHeatRebuilder;
 class IHistoryObserver;
 class IOpcodeWatcher;
+class IRegisterChangeSink;
 class IRunObserver;
 class IWatchSink;
 class KeyframeStore;
@@ -237,6 +238,10 @@ public:
     virtual const Disk2NibbleRecord   * GetDiskRecord           () const { return nullptr; }
     virtual bool                        PeekDiskNibbles         (int, int, std::vector<Byte> &, bool &) const { return false; }
     virtual Word                        GetInstructionAddress   () const { return 0; }
+
+    // The Apple ///'s memory map's listener for a change of its environment,
+    // bank or zero page register. A target without them has none.
+    virtual void                        SetRegisterChangeSink   (IRegisterChangeSink *) {}
 
     // The cassette deck and the bus cycle its transport runs by; null on a
     // target with no deck.

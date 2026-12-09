@@ -73,6 +73,7 @@ static constexpr AppleWinCommand s_kAppleWinCommands[] =
     { "BPBASIC",     V::SetBasicLineBreakpoint,   F::Breakpoints, A::Headless,     nullptr,     nullptr },
     { "BPBASICVAR",  V::SetBasicVariableBreakpoint, F::Breakpoints, A::Headless,   nullptr,     nullptr },
     { "BRKBASIC",    V::BreakOnBasicError,        F::Breakpoints, A::Headless,     nullptr,     nullptr },
+    { "BPREG",       V::SetRegisterChangeBreakpoint, F::Breakpoints, A::Headless,  nullptr,     nullptr },
     { "BPNAME",      V::SetBreakpointName,        F::Breakpoints, A::Headless,     nullptr,     nullptr },
     { "BPLOG",       V::SetBreakpointLog,         F::Breakpoints, A::Headless,     nullptr,     nullptr },
     { "BPLOGS",      V::ListBreakpointLogs,       F::Breakpoints, A::Headless,     nullptr,     nullptr },
