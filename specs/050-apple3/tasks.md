@@ -295,13 +295,13 @@ Phases 3 to 11; can start after T001.
 
 Depends on Phase 7.
 
-- [ ] T123 [US14] Find the interpreter's pointers from Apple's Business BASIC source listing in the docs folder, and match each release on the fetched disks to it by signature and by observing it in Casso's debugger; write the releases, signatures and pointers in `specs/050-apple3/research.md` under R19
-- [ ] T124 [US14] Factor the interface the BASIC panes and `BasicStopMonitor` use out of `ApplesoftProgram` in `CassoEmuCore/Debugger/Basic/`, if they use the class directly, with the Applesoft tests passing as they were
-- [ ] T125 [P] [US14] Write Business BASIC tests (listing as `LIST` prints it, every variable type including long integers, arrays, GOSUB and FOR frames, an unknown release reported; statement and line stepping, line and variable breakpoints and the error stop through `BasicStopMonitor`) from memory images the test builds: program lines, variable and array tables and stack frames written at the release's pointers, never an image of the interpreter, which is Apple's software. In `UnitTest/DebuggerTests/BusinessBasicProgramTests.cpp`
-- [ ] T126 [US14] Implement `BusinessBasicProgram` (token table from the Reference Manual, release identification, lines, variables, arrays, frames) in `CassoEmuCore/Debugger/Basic/BusinessBasicProgram.h` and `.cpp`
-- [ ] T127 [US14] Add Business BASIC statement and line stepping, line and variable breakpoints and the error stop to `CassoEmuCore/Debugger/Basic/BasicStopMonitor.cpp`
-- [ ] T128 [US14] Select the BASIC dialect by machine and interpreter in the BASIC panes, the commands of every mode and the debug channel (FR-076), in `CassoEmuCore/Debugger/Basic/`, `CassoEmuCore/Debugger/Channel/` and `CassoEmuCore/Ui/Debugger/Panes/`
-- [ ] T129 [US14] Add a scenario test in `ScenarioTests/Apple3SosTests.cpp`: the release on each fetched Business BASIC disk is identified; type the ten-line program of the story's Independent Test, break on line 40, check variables and stack, step a statement
+- [x] T123 [US14] Find the interpreter's pointers from Apple's Business BASIC source listing in the docs folder, and match each release on the fetched disks to it by signature and by observing it in Casso's debugger; write the releases, signatures and pointers in `specs/050-apple3/research.md` under R19
+- [x] T124 [US14] Factor the interface the BASIC panes and `BasicStopMonitor` use out of `ApplesoftProgram` in `CassoEmuCore/Debugger/Basic/`, if they use the class directly, with the Applesoft tests passing as they were
+- [x] T125 [P] [US14] Write Business BASIC tests (listing as `LIST` prints it, every variable type including long integers, arrays, GOSUB and FOR frames, an unknown release reported; statement and line stepping, line and variable breakpoints and the error stop through `BasicStopMonitor`) from memory images the test builds: program lines, variable and array tables and stack frames written at the release's pointers, never an image of the interpreter, which is Apple's software. In `UnitTest/DebuggerTests/BusinessBasicProgramTests.cpp`
+- [x] T126 [US14] Implement `BusinessBasicProgram` (token table from the Reference Manual, release identification, lines, variables, arrays, frames) in `CassoEmuCore/Debugger/Basic/BusinessBasicProgram.h` and `.cpp`
+- [x] T127 [US14] Add Business BASIC statement and line stepping, line and variable breakpoints and the error stop to `CassoEmuCore/Debugger/Basic/BasicStopMonitor.cpp`
+- [x] T128 [US14] Select the BASIC dialect by machine and interpreter in the BASIC panes, the commands of every mode and the debug channel (FR-076), in `CassoEmuCore/Debugger/Basic/`, `CassoEmuCore/Debugger/Channel/` and `CassoEmuCore/Ui/Debugger/Panes/`
+- [x] T129 [US14] Add a scenario test in `ScenarioTests/Apple3SosTests.cpp`: the release on each fetched Business BASIC disk is identified; type the ten-line program of the story's Independent Test, break on line 40, check variables and stack, step a statement
 
 ---
 

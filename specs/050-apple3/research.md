@@ -463,6 +463,67 @@ in Casso's debugger.
 disks are matched to it by signature and observation. The work is scheduled
 after the debugger's bank work, which it depends on.
 
+**Found, 2026-12-08** (T123): the listing in the docs folder is
+`Apple 3 Source - Business BASIC List.pdf`, a reformatted print of
+Business BASIC 1.3's EDASM source (David Craig, 1997). The only Business
+BASIC on the fetched disks is `apple3-business-basic.dsk`, whose banner is
+`Apple Business BASIC v1.23`. `system-utilities`, `sos-demo` and
+`confidence-test` have none. Release 1.23 was booted headless in a
+scenario test, a ten-line program typed and run, and every bank and the
+system bank dumped at the statement dispatch, then read against the
+listing. 1.23 matches the listing's data layout but not its code addresses:
+its NEWSTT does not call SETSOS, so the listing's code cannot be used for
+addresses, only for structure.
+
+- **Interpreter zero page** `$1A00`, its extension bytes at `$1600` (the
+  listing's `SYSPAG` is `$1601`, indexed by the pointer's low byte), and the
+  6502 stack in `$1B00`. The zero page register is `$1A` while BASIC runs
+  and `$18` during SOS calls. Zero page offsets, from the listing's `DS`
+  order and confirmed in the dump: `TXTTAB $39`, `VARTAB $3B`, `ARYTAB
+  $3D`, `STREND $3F`, `FRETOP $41`, `MEMSIZ $49`, `CURLIN $4B` (`$FFxx` in
+  direct mode), `OLDTXT $4F`, `ERRNUM $95`, `ERRFLG $96` (bit 7 set under
+  `ON ERR`), `REMSTK $97`, `TXTPTR $BC` (CHRGOT's operand). 1.23 moves the
+  zero page variables after `TEMPFOR` from where the 1.3 listing has them.
+- **Pointers** are a 16-bit address with an extension byte `$8n`. High
+  bytes run from `$02` to `$81`; at `$82` the bank byte steps up and `$80`
+  comes off the high byte. In a 128K machine the program starts at
+  `$80:0201`, bank 0, and strings run down from `$81:7000`, bank 1.
+- **Lines**: a one-byte length of the whole line, the line number low byte
+  first, the tokens, and a zero. A length of zero ends the program.
+  Statement words are `$80` (END) to `$E0` (NEW); the other words (TO,
+  STEP, THEN, the functions) are `$FF` followed by a second byte from `$80`.
+  The two word lists are the listing's `RESLST` and `RESL2`, less the
+  debugger build's extra word at `$AF`, and the dump agrees: FOR `$81`, DIM
+  `$85`, GOSUB `$BE`, STOP `$C1`, PRINT `$D9`, TAB( `$FF $80`, STEP `$FF
+  $87`. Operators are stored as their characters. The Reference Manual
+  (volume 2, the reserved word list) has the same words.
+- **Variables**, as the Reference Manual's appendix describes them: arrays
+  from `ARYTAB` to `VARTAB`, then simple variables to `STREND`. A simple
+  variable is a one-byte length, the name (1 to 64 characters, without the
+  type character), a type byte (`$00` real, `$40` long integer, `$80`
+  integer, `$FF` string) and the value. An array is a two-byte length, low
+  byte first, the name, the type, the count of subscripts, each size
+  high byte first, then the elements with the rightmost subscript slowest.
+  A real is four bytes: the exponent, then three mantissa bytes with the
+  sign in the first one's top bit. An integer is two bytes, high byte
+  first; a long integer eight bytes, high byte first (the manual's table
+  has it the other way round; the dump of 123456789012 settles it). A
+  string is its length and two bytes giving its distance below `MEMSIZ`,
+  low byte first.
+- **Stack frames** from `REMSTK + 1` up: a GOSUB is six bytes, `$BE`, the
+  line low and high, then the text pointer as a three-byte offset from
+  `TXTTAB` (bank, high, low; bank signed). A FOR is twenty: `$81`, a type
+  byte, the variable as a two-byte distance from `VARTAB`
+  (`VARTAB - offset`), the step as five unpacked bytes and a sign byte, the
+  limit as five packed bytes, the line and the three-byte text offset.
+- **Code in 1.23** (view addresses with the interpreter's bank switched in,
+  bank 2 on 128K): NEWSTT `$67E9` (`A9 00 85 D6 BA 86 97 A5 0F 85 0E`), the
+  JSR to the statement dispatcher `$685C` (`20 6B 68`), INTERM, where
+  NEWSTT finds the end of the program, `$6886`, and ERROR `$5E3C` (`A9 00
+  85 D6 A5 0F 85 0E 86 95`) with the error's code in X. The codes are the
+  Reference Manual's error code table. These bytes are the release's
+  signature; a different release is reported as not supported.
+
 ## R20. 3D models and the desk scene
 
 **Decision**: Three CadQuery generators in `scripts/modelgen/`:

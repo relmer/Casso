@@ -10,6 +10,7 @@
 #include "Debugger/ConditionContext.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/DiskBreakSpecText.h"
+#include "Debugger/Basic/BasicProgramFactory.h"
 #include "Debugger/RegisterChangeSpecText.h"
 #include "Debugger/Handlers/BasicHandlers.h"
 
@@ -1031,7 +1032,7 @@ bool BreakpointHandlers::TryMakeEntry (
     case DebugVerb::SetBasicVariableBreakpoint:
         breakpoint.kind      = BreakpointKind::BasicVariable;
         breakpoint.basicName = definition.text;
-        return ApplesoftProgram::TryParseReference (definition.text, reference);
+        return BasicProgramFactory::TryParseReference (definition.text, reference);
 
     case DebugVerb::BreakOnBasicError:
         breakpoint.kind = BreakpointKind::BasicError;

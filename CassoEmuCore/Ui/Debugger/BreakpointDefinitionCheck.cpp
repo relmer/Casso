@@ -3,6 +3,7 @@
 #include "Ui/Debugger/BreakpointDefinitionCheck.h"
 #include "Debugger/AppleWinBreakpointParser.h"
 #include "Debugger/Basic/ApplesoftProgram.h"
+#include "Debugger/Basic/BasicProgramFactory.h"
 #include "Debugger/ConditionContext.h"
 #include "Debugger/DiskValueSymbols.h"
 #include "Debugger/Handlers/BasicHandlers.h"
@@ -108,7 +109,7 @@ std::string BreakpointDefinitionCheck::GetRangeError (const DebugCommand & comma
         return BasicHandlers::TryParseLine (command.text, line) ? std::string() : std::string ("The line number must be 0 to 63999.");
 
     case DebugVerb::SetBasicVariableBreakpoint:
-        return ApplesoftProgram::TryParseReference (command.text, reference) ? std::string()
+        return BasicProgramFactory::TryParseReference (command.text, reference) ? std::string()
              : std::string ("The variable must be written as a program writes it: A, B%, C$ or D(3,4).");
 
     case DebugVerb::BreakOnVideoLine:

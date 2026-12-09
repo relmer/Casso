@@ -5,6 +5,7 @@
 #include "Config/IFileSystem.h"
 #include "Debugger/AppleWinArgumentForms.h"
 #include "Debugger/Basic/ApplesoftProgram.h"
+#include "Debugger/Basic/BasicProgramFactory.h"
 #include "Debugger/Basic/BasicStopMonitor.h"
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/DebugSession.h"
@@ -528,7 +529,8 @@ bool WatchHandlers::TryGetBasicName (DebugSession & session, const std::string &
     Word                               address  = 0;
     bool                               isForced = false;
     bool                               isMarked = false;
-    ApplesoftProgram                   program ([&session] (Word at) { Byte value = 0; session.TryPeek (at, value); return value; });
+    std::string                        reason;
+    std::unique_ptr<IBasicProgram>     program  = BasicProgramFactory::Create (session, reason);
 
 
 
@@ -540,7 +542,7 @@ bool WatchHandlers::TryGetBasicName (DebugSession & session, const std::string &
     name.erase (0, std::min (name.size(), name.find_first_not_of (" \t")));
     std::erase (name, ' ');
 
-    if (!ApplesoftProgram::TryParseReference (name, reference))
+    if (!BasicProgramFactory::TryParseReference (name, reference))
     {
         return false;
     }
@@ -557,9 +559,9 @@ bool WatchHandlers::TryGetBasicName (DebugSession & session, const std::string &
         return false;
     }
 
-    isMarked = name.find_first_of ("$%(") != std::string::npos;
+    isMarked = name.find_first_of ("$%&(") != std::string::npos;
 
-    return isMarked || (IsProgramRunning (session, program) && program.HasValue (reference));
+    return isMarked || (IsProgramRunning (session, program.get()) && !program->GetValueBytes (reference).empty());
 }
 
 
@@ -574,18 +576,19 @@ bool WatchHandlers::TryGetBasicName (DebugSession & session, const std::string &
 
 std::optional<std::string> WatchHandlers::ReadBasicValue (DebugSession & session, const std::string & name)
 {
-    BasicReference    reference;
-    std::string       value;
-    ApplesoftProgram  program ([&session] (Word at) { Byte peeked = 0; session.TryPeek (at, peeked); return peeked; });
+    BasicReference                  reference;
+    std::string                     value;
+    std::string                     reason;
+    std::unique_ptr<IBasicProgram>  program = BasicProgramFactory::Create (session, reason);
 
 
 
-    if (!ApplesoftProgram::TryParseReference (name, reference) || !IsProgramRunning (session, program))
+    if (!IsProgramRunning (session, program.get()) || !program->ParseReference (name, reference))
     {
         return std::nullopt;
     }
 
-    value = program.GetValueText (reference);
+    value = program->GetValueText (reference);
     return (reference.type == BasicType::String) ? "\"" + value + "\"" : value;
 }
 
@@ -599,10 +602,10 @@ std::optional<std::string> WatchHandlers::ReadBasicValue (DebugSession & session
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool WatchHandlers::IsProgramRunning (DebugSession & session, const ApplesoftProgram & program)
+bool WatchHandlers::IsProgramRunning (DebugSession & session, const IBasicProgram * program)
 {
-    return BasicStopMonitor::IsApplesoftVisible (session) && program.GetCurrentLine().has_value() &&
-           !program.IsAtPrompt (session.GetTarget().GetRegisters().sp);
+    return program != nullptr && program->GetCurrentLine().has_value() &&
+           !program->IsAtPrompt (session.GetTarget().GetRegisters().sp);
 }
 
 

@@ -9,6 +9,9 @@
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/Denibblizer.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
+#include "Debugger/Basic/BasicProgramFactory.h"
+#include "Debugger/Basic/BasicStopMonitor.h"
+#include "Debugger/BreakpointTable.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -555,5 +558,181 @@ public:
         apple3.SoftReset();
         Assert::IsFalse (apple3.GetApple3()->GetMmu().IsLockedOut(), L"Control-Reset ends the lockout");
         Assert::IsTrue  (apple3.GetCpu()->GetPC() >= Apple3System::kRomStart, L"and the CPU starts in the ROM");
+    }
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  Business BASIC debugging (User Story 14)
+    //
+    //  The release in memory is identified, a ten-line program with a GOSUB,
+    //  a FOR loop, a string, an integer, a long integer and an array runs to
+    //  a breakpoint on line 40, its variables and stack are read, and a
+    //  statement step moves the text pointer. BasicStopMonitor is polled
+    //  before each instruction, as the debugger does, within a fixed count.
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    class Apple3BasicContext : public IDebugExpressionContext
+    {
+    public:
+        explicit Apple3BasicContext (TestMachine & machine) : m_machine (machine) {}
+
+        bool TryGetRegister (const std::string & name, Word & value) const override
+        {
+            value = (name == "X") ? m_machine.GetCpu()->GetX() : 0;
+            return name == "X";
+        }
+
+        //  The 64K view: the switched bank at $2000-$9FFF, the system bank elsewhere.
+        bool TryPeek (Word address, Byte & value) const override
+        {
+            Apple3Mmu  & mmu = m_machine.GetApple3()->GetMmu();
+
+
+
+            value = (address >= 0x2000 && address < 0xA000) ? mmu.PeekPhysical (mmu.GetBank(), (Word) (address - 0x2000)) : mmu.PeekSystem (address);
+            return true;
+        }
+
+        bool TryPeekBank (Byte bank, Word address, Byte & value) const override
+        {
+            Apple3Mmu  & mmu = m_machine.GetApple3()->GetMmu();
+
+
+
+            if (bank == kSystemBank)
+            {
+                value = mmu.PeekSystem (address);
+                return true;
+            }
+
+            value = (bank < mmu.GetBankCount()) ? mmu.PeekPhysical (bank, address) : 0;
+            return bank < mmu.GetBankCount();
+        }
+
+        bool TryResolveSymbol (const std::string & name, Word & address) const override
+        {
+            (void) name;
+            address = 0;
+            return false;
+        }
+
+    private:
+        TestMachine  & m_machine;
+    };
+
+
+    //  Steps the CPU, polling the monitor before each instruction, until a
+    //  stop or the instruction count runs out.
+    static bool RunToBasicStop (TestMachine & machine, BasicStopMonitor & monitor, const IDebugExpressionContext & context)
+    {
+        static constexpr int  kMaxInstructions = 20'000'000;
+        bool                  isStopped        = false;
+
+
+
+        for (int i = 0; i < kMaxInstructions && !isStopped; i++)
+        {
+            isStopped = monitor.Poll (machine.GetCpu()->GetPC(), context);
+
+            if (!isStopped)
+            {
+                machine.GetCpu()->StepOne();
+            }
+        }
+
+        return isStopped;
+    }
+
+
+    TEST_METHOD (BusinessBasic_DebugsAProgramAtSourceLevel)
+    {
+        static constexpr const char * kLines[] =
+        {
+            "10 A=1.5:B%=7", "20 C&=123456789012:D$=\"HELLO\"", "30 DIM E(3):GOTO 60", "40 E(I)=I*2:PRINT E(I)", "50 RETURN",
+            "60 FOR I=1 TO 3", "70 GOSUB 40", "80 NEXT I", "90 PRINT \"DONE\"", "100 END",
+        };
+
+        TestMachine                     machine ("Apple3");
+        Apple3BasicContext              context (machine);
+        int                             nextId  = 0;
+        BreakpointTable                 table (nextId);
+        BasicStopMonitor                monitor (table);
+        std::string                     reason;
+        std::unique_ptr<IBasicProgram>  program;
+        std::vector<BasicVariable>      variables;
+        std::vector<BasicArray>         arrays;
+        std::vector<BasicFrame>         frames;
+        std::vector<BasicLine>          lines;
+        Word                            text    = 0;
+        BasicReference                  element;
+        auto                            find    = [&variables] (const char * name)
+        {
+            auto  found = std::ranges::find_if (variables, [name] (const BasicVariable & variable) { return variable.name == name; });
+
+
+
+            return (found != variables.end()) ? found->value : std::string ("(missing)");
+        };
+
+
+
+        MountBusinessBasic (machine);
+        Assert::IsTrue (RunUntilScreenHas (machine, "BLOCKS FREE", kSecondsToPrompt));
+
+        for (const char * line : kLines)
+        {
+            RunCommand (machine, line);
+        }
+
+        program = BasicProgramFactory::Create (context, reason);
+        Assert::IsNotNull (program.get(), TextEncoding::Utf8ToWide (reason).c_str());
+        Assert::AreEqual (std::string ("Business BASIC"), std::string (program->GetDialectName()), L"release 1.23 is identified");
+        Assert::IsTrue   (program->TryGetListing (lines));
+        Assert::AreEqual ((size_t) 10, lines.size());
+
+        table.AddBasicLine (40);
+        Type (machine, "RUN\r");
+        Assert::IsTrue (RunToBasicStop (machine, monitor, context), L"the program stops");
+        Assert::AreEqual (40, (int) monitor.GetStop().report.line.value_or (0), L"on line 40");
+
+        program = BasicProgramFactory::Create (context, reason);
+        program->GetVariables (variables);
+        program->GetArrays    (arrays);
+        program->GetFrames    (frames);
+        text = program->GetTextPointer (true);
+
+        Assert::AreEqual (std::string ("1.5"),          find ("A"));
+        Assert::AreEqual (std::string ("7"),            find ("B%"));
+        Assert::AreEqual (std::string ("123456789012"), find ("C&"));
+        Assert::AreEqual (std::string ("HELLO"),        find ("D$"));
+        Assert::AreEqual (std::string ("1"),            find ("I"));
+        Assert::AreEqual ((size_t) 1, arrays.size(), L"E is the only array");
+        Assert::AreEqual (4, arrays[0].sizes[0]);
+
+        Assert::AreEqual ((size_t) 2, frames.size(), L"a GOSUB inside a FOR");
+        Assert::IsTrue   (frames[0].kind == BasicFrameKind::Gosub);
+        Assert::AreEqual (70, (int) frames[0].line);
+        Assert::IsTrue   (frames[1].kind == BasicFrameKind::For);
+        Assert::AreEqual (std::string ("I"), frames[1].variable);
+        Assert::AreEqual (std::string ("3"), frames[1].limit);
+
+        monitor.ClearStop();
+        table.ClearKind (BreakpointKind::BasicLine);
+        Assert::IsTrue (monitor.TryBeginStep (BasicStepKind::Statement, context, reason));
+        machine.GetCpu()->StepOne();
+        Assert::IsTrue (RunToBasicStop (machine, monitor, context), L"the step stops");
+        Assert::IsTrue (monitor.GetStop().reason == StopReason::BasicStep);
+
+        program = BasicProgramFactory::Create (context, reason);
+        Assert::AreEqual (40, (int) program->GetCurrentLine().value_or (0), L"PRINT E(I) is on line 40");
+        Assert::IsTrue   (program->GetTextPointer (true) > text, L"the mark moves to the second statement");
+        Assert::IsFalse  (program->IsAtLineStart (40));
+
+        Assert::IsTrue   (program->ParseReference ("E(1)", element));
+        Assert::AreEqual (std::string ("2"), program->GetValueText (element), L"E(1) was set by the first statement");
     }
 };

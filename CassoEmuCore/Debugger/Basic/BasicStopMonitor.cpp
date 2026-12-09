@@ -1,17 +1,11 @@
 #include "Pch.h"
 
 #include "Debugger/Basic/BasicStopMonitor.h"
+#include "Debugger/Basic/BasicProgramFactory.h"
+#include "Debugger/Basic/BusinessBasicProgram.h"
 #include "Debugger/BreakpointTable.h"
 #include "Debugger/IDebugExpressionContext.h"
 #include "Debugger/IDebugTarget.h"
-
-
-
-
-
-static constexpr Byte  kHighBit      = 0x80;
-static constexpr Word  kStackPage    = 0x0100;
-static constexpr int   kMaxMessage   = 32;
 
 
 
@@ -125,15 +119,24 @@ void BasicStopMonitor::MarkPages (DebugHookFilter::Table & pages) const
 
         if (entry.kind == BreakpointKind::BasicError)
         {
-            pages[kError >> 8] = true;
+            pages[ApplesoftProgram::kError     >> 8] = true;
+            pages[BusinessBasicProgram::kError >> 8] = true;
         }
         else
         {
-            pages[kStatement   >> 8] = true;
-            pages[kProgramEnd  >> 8] = true;
+            pages[ApplesoftProgram::kStatement       >> 8] = true;
+            pages[ApplesoftProgram::kProgramEnd      >> 8] = true;
+            pages[BusinessBasicProgram::kStatement   >> 8] = true;
+            pages[BusinessBasicProgram::kProgramEnd  >> 8] = true;
         }
     }
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
 
 
 
@@ -150,15 +153,14 @@ void BasicStopMonitor::MarkPages (DebugHookFilter::Table & pages) const
 
 bool BasicStopMonitor::TryBeginStep (BasicStepKind kind, const IDebugExpressionContext & context, std::string & error)
 {
-    ApplesoftProgram         program (MakePeek (context));
-    std::vector<BasicFrame>  frames;
-    Step                     step    = { kind, 0 };
+    std::unique_ptr<IBasicProgram>  program = m_create (context, error);
+    std::vector<BasicFrame>         frames;
+    Step                            step    = { kind, 0 };
 
 
 
-    if (!IsApplesoftVisible (context))
+    if (program == nullptr)
     {
-        error = "Applesoft is not in memory: the $D000 bank has other code.";
         return false;
     }
 
@@ -168,7 +170,7 @@ bool BasicStopMonitor::TryBeginStep (BasicStepKind kind, const IDebugExpressionC
 
 
 
-        program.GetFrames (frames);
+        program->GetFrames (frames);
         found = std::ranges::find_if (frames, [] (const BasicFrame & frame) { return frame.kind == BasicFrameKind::Gosub; });
 
         if (found == frames.end())
@@ -213,13 +215,14 @@ void BasicStopMonitor::Rebase()
 
 void BasicStopMonitor::TakeValues (const IDebugExpressionContext & context)
 {
-    ApplesoftProgram  program (MakePeek (context));
+    std::string                     reason;
+    std::unique_ptr<IBasicProgram>  program = m_create (context, reason);
 
 
 
     Rebase();
 
-    if (!IsApplesoftVisible (context))
+    if (program == nullptr)
     {
         return;
     }
@@ -230,13 +233,13 @@ void BasicStopMonitor::TakeValues (const IDebugExpressionContext & context)
 
 
 
-        if (entry.enabled && entry.kind == BreakpointKind::BasicVariable && ApplesoftProgram::TryParseReference (entry.basicName, reference))
+        if (entry.enabled && entry.kind == BreakpointKind::BasicVariable && program->ParseReference (entry.basicName, reference))
         {
-            m_values[entry.id] = program.GetValueBytes (reference);
+            m_values[entry.id] = program->GetValueBytes (reference);
         }
     }
 
-    m_lastLine   = program.GetCurrentLine();
+    m_lastLine   = program->GetCurrentLine();
     m_wasProgram = m_lastLine.has_value();
 }
 
@@ -248,21 +251,43 @@ void BasicStopMonitor::TakeValues (const IDebugExpressionContext & context)
 //
 //  BasicStopMonitor::Poll
 //
+//  The addresses of both interpreters are tested first,
+//  so other code costs one comparison each.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BasicStopMonitor::Poll (Word pc, const IDebugExpressionContext & context)
 {
-    if (pc != kStatement && pc != kProgramEnd && pc != kError)
+    static constexpr Word  kAddresses[] = { ApplesoftProgram::kStatement,     ApplesoftProgram::kProgramEnd,     ApplesoftProgram::kError,
+                                            BusinessBasicProgram::kStatement, BusinessBasicProgram::kProgramEnd, BusinessBasicProgram::kError };
+    std::string                     reason;
+    std::unique_ptr<IBasicProgram>  program;
+
+
+
+    if (std::ranges::find (kAddresses, pc) == std::end (kAddresses))
     {
         return false;
     }
 
-    if (!IsApplesoftVisible (context))
+    program = m_create (context, reason);
+
+    if (program == nullptr)
     {
         return false;
     }
 
-    return (pc == kError) ? PollError (context) : PollBoundary (pc, context);
+    if (pc == program->GetErrorAddress())
+    {
+        return PollError (*program, context);
+    }
+
+    if (pc == program->GetStatementAddress() || pc == program->GetProgramEndAddress())
+    {
+        return PollBoundary (pc, *program, context);
+    }
+
+    return false;
 }
 
 
@@ -279,19 +304,19 @@ bool BasicStopMonitor::Poll (Word pc, const IDebugExpressionContext & context)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BasicStopMonitor::PollBoundary (Word pc, const IDebugExpressionContext & context)
+bool BasicStopMonitor::PollBoundary (Word pc, const IBasicProgram & program, const IDebugExpressionContext & context)
 {
     using Change = std::pair<std::string, std::string>;
 
-    ApplesoftProgram         program    (MakePeek (context));
-    std::optional<Word>      line       = program.GetCurrentLine();
-    std::optional<Word>      changeLine = m_lastLine;
-    bool                     isProgram  = line.has_value();
-    bool                     isLine     = pc == kStatement && isProgram && IsLineStart (*line, context);
+    std::optional<Word>      line        = program.GetCurrentLine();
+    std::optional<Word>      changeLine  = m_lastLine;
+    bool                     isProgram   = line.has_value();
+    bool                     isStatement = pc == program.GetStatementAddress();
+    bool                     isLine      = isStatement && isProgram && program.IsAtLineStart (*line);
     std::map<int, Change>    changes;
-    int                      hitId      = -1;
-    bool                     isHit      = false;
-    auto                     isMatch    = [&] (const Breakpoint & entry)
+    int                      hitId       = -1;
+    bool                     isHit       = false;
+    auto                     isMatch     = [&] (const Breakpoint & entry)
     {
         return (entry.kind == BreakpointKind::BasicLine     && isLine && entry.first == *line) ||
                (entry.kind == BreakpointKind::BasicVariable && changes.contains (entry.id));
@@ -307,7 +332,7 @@ bool BasicStopMonitor::PollBoundary (Word pc, const IDebugExpressionContext & co
 
 
 
-        if (!entry.enabled || entry.kind != BreakpointKind::BasicVariable || !ApplesoftProgram::TryParseReference (entry.basicName, reference))
+        if (!entry.enabled || entry.kind != BreakpointKind::BasicVariable || !program.ParseReference (entry.basicName, reference))
         {
             continue;
         }
@@ -316,7 +341,7 @@ bool BasicStopMonitor::PollBoundary (Word pc, const IDebugExpressionContext & co
 
         if (isProgram && m_wasProgram && found != m_values.end() && found->second != bytes)
         {
-            changes[entry.id] = { FormatBytes (program, reference.type, found->second), FormatBytes (program, reference.type, bytes) };
+            changes[entry.id] = { program.FormatValueBytes (reference.type, found->second), program.FormatValueBytes (reference.type, bytes) };
         }
 
         m_values[entry.id] = bytes;
@@ -352,7 +377,7 @@ bool BasicStopMonitor::PollBoundary (Word pc, const IDebugExpressionContext & co
         return true;
     }
 
-    if (pc == kStatement && isProgram && IsStepDone (isLine, context))
+    if (isStatement && isProgram && IsStepDone (isLine, program))
     {
         m_stop = BasicStop { StopReason::BasicStep, std::nullopt, { line } };
         return true;
@@ -369,18 +394,16 @@ bool BasicStopMonitor::PollBoundary (Word pc, const IDebugExpressionContext & co
 //
 //  BasicStopMonitor::PollError
 //
-//  ERROR's own first instruction tests ONERR's flag, so the stop comes
-//  before ONERR's handler takes the error.
+//  The stop is at ERROR's first instruction, before ON ERR's handler
+//  runs.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BasicStopMonitor::PollError (const IDebugExpressionContext & context)
+bool BasicStopMonitor::PollError (const IBasicProgram & program, const IDebugExpressionContext & context)
 {
-    ApplesoftProgram  program (MakePeek (context));
-    Word              code    = 0;
-    Byte              flag    = 0;
-    int               hitId   = -1;
-    auto              isMatch = [] (const Breakpoint & entry) { return entry.kind == BreakpointKind::BasicError; };
+    Word  code    = 0;
+    int   hitId   = -1;
+    auto  isMatch = [] (const Breakpoint & entry) { return entry.kind == BreakpointKind::BasicError; };
 
 
 
@@ -395,12 +418,11 @@ bool BasicStopMonitor::PollError (const IDebugExpressionContext & context)
     }
 
     context.TryGetRegister ("X", code);
-    context.TryPeek (ApplesoftProgram::kErrFlag, flag);
 
     m_stop                     = BasicStop { StopReason::BasicError, hitId, { program.GetCurrentLine() } };
     m_stop->report.errorCode   = (Byte) code;
-    m_stop->report.error       = GetErrorMessage ((Byte) code, context);
-    m_stop->report.isHandled   = (flag & kHighBit) != 0;
+    m_stop->report.error       = program.GetErrorMessage ((Byte) code);
+    m_stop->report.isHandled   = program.IsErrorHandled();
     return true;
 }
 
@@ -412,18 +434,13 @@ bool BasicStopMonitor::PollError (const IDebugExpressionContext & context)
 //
 //  BasicStopMonitor::IsStepDone
 //
-//  NEWSTT stores the stack pointer each statement begins with in REMSTK,
-//  and the newest frame is just above it, so a GOSUB frame has been taken
-//  off once REMSTK is at or past the frame's first byte.
+//  A GOSUB frame has been taken off once the statement's newest frame
+//  starts past the frame's first byte.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BasicStopMonitor::IsStepDone (bool isLine, const IDebugExpressionContext & context) const
+bool BasicStopMonitor::IsStepDone (bool isLine, const IBasicProgram & program) const
 {
-    Byte  stack = 0;
-
-
-
     if (!m_step.has_value())
     {
         return false;
@@ -435,8 +452,7 @@ bool BasicStopMonitor::IsStepDone (bool isLine, const IDebugExpressionContext & 
         return isLine;
 
     case BasicStepKind::Out:
-        context.TryPeek (ApplesoftProgram::kRemStk, stack);
-        return kStackPage + stack >= m_step->frame;
+        return program.GetStatementStack() > m_step->frame;
 
     default:
         return true;
@@ -464,108 +480,4 @@ BasicStopMonitor::Peek BasicStopMonitor::MakePeek (const IDebugExpressionContext
         context.TryPeek (address, value);
         return value;
     };
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BasicStopMonitor::IsLineStart
-//
-//  At a new line's first statement TXTPTR is on the token just past its
-//  number's high byte, with the low byte before that and the zero that ends
-//  the line before, or the one before the program, three bytes further
-//  back. After a colon the byte before the token is the colon, which no
-//  line number's high byte and zero together match.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool BasicStopMonitor::IsLineStart (Word line, const IDebugExpressionContext & context)
-{
-    Byte  low  = 0;
-    Byte  high = 0;
-    Byte  end  = 0;
-    Word  text = 0;
-
-
-
-    context.TryPeek (ApplesoftProgram::kTxtPtr,              low);
-    context.TryPeek ((Word) (ApplesoftProgram::kTxtPtr + 1), high);
-    text = (Word) ((low | (high << 8)) - 1);
-
-    context.TryPeek (text,              high);
-    context.TryPeek ((Word) (text - 1), low);
-    context.TryPeek ((Word) (text - 4), end);
-
-    return high == (Byte) (line >> 8) && low == (Byte) line && end == 0;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BasicStopMonitor::FormatBytes
-//
-//  The bytes GetValueBytes reads, as PRINT prints the value.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::string BasicStopMonitor::FormatBytes (const ApplesoftProgram & program, BasicType type, const std::vector<Byte> & bytes)
-{
-    std::string          text;
-    std::array<Byte, 5>  real = {};
-
-
-
-    if (bytes.empty())
-    {
-        return (type == BasicType::String) ? std::string() : std::string ("0");
-    }
-
-    switch (type)
-    {
-    case BasicType::Integer:
-        return std::to_string ((int16_t) ((bytes[0] << 8) | bytes[1]));
-
-    case BasicType::String:
-        std::ranges::transform (bytes, std::back_inserter (text), [] (Byte ch) { return (char) (ch & (Byte) ~kHighBit); });
-        return text;
-
-    default:
-        std::copy_n (bytes.begin(), std::min (bytes.size(), real.size()), real.begin());
-        return program.FormatRealByRom (real);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BasicStopMonitor::GetErrorMessage
-//
-//  The message ERROR prints, read where it prints it from: X indexes the
-//  table, and the message's last character has its high bit set.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::string BasicStopMonitor::GetErrorMessage (Byte code, const IDebugExpressionContext & context)
-{
-    std::string  message;
-    Byte         ch      = 0;
-
-
-
-    for (int i = 0; i < kMaxMessage && (ch & kHighBit) == 0; i++)
-    {
-        context.TryPeek ((Word) (kMessages + code + i), ch);
-        message += (char) (ch & (Byte) ~kHighBit);
-    }
-
-    return message;
 }

@@ -1559,6 +1559,7 @@
     <ClCompile Include="DebuggerTests\ApplesoftProgramTests.cpp" />
     <ClCompile Include="DebuggerTests\BasicPanesTests.cpp" />
     <ClCompile Include="DebuggerTests\BasicStopTests.cpp" />
+    <ClCompile Include="DebuggerTests\BusinessBasicProgramTests.cpp" />
     <ClCompile Include="DebuggerTests\BreakpointNameTests.cpp" />
     <ClCompile Include="DebuggerTests\ProjectShellTests.cpp" />
     <ClCompile Include="EmuTests\TraceHistoryTests.cpp" />
