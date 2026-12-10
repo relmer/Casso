@@ -191,6 +191,7 @@ public:
     // whether closing replaces an earlier automatic state that a launch with
     // media from the command line didn't resume. Any thread.
     void SetSavedStateChoice (SavedStateChoice choice) { m_savedStateChoice = choice; }
+    SavedStateChoice GetSavedStateChoice() const       { return m_savedStateChoice.load(); }
 
     // --serial-log: every byte on a bridged serial port is written to the file,
     // for protocol captures. Called before Initialize builds the machine.
@@ -934,6 +935,14 @@ protected:
     RECT  GetDriveRectForTest        (size_t drive) const;
     RECT  GetTapeAnchorForTest       () const;
     void  SetRecorderAttachedForTest (bool attached);
+
+    // For the exit choice tests: a debugger EXIT request, and a function that
+    // replaces the disk inspector's unsaved-changes confirmation. The function
+    // returns whether the close goes ahead, and may call afterSave first, as
+    // a Save in the confirmation does.
+    void  RequestExitForTest (std::optional<SavedStateChoice> choice);
+
+    std::function<bool (std::function<void()> afterSave)>  m_inspectorDiscardFn;
 
 private:
 

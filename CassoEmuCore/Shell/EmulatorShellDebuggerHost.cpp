@@ -602,3 +602,18 @@ void EmulatorShell::DebuggerHost::Exit (std::optional<SavedStateChoice> choice)
 
     PostMessageW (m_shell.m_hwnd, WM_CLOSE, 0, 0);
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::RequestExitForTest
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::RequestExitForTest (std::optional<SavedStateChoice> choice)
+{
+    m_debuggerHost->Exit (choice);
+}

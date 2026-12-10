@@ -396,6 +396,11 @@ bool EmulatorShell::ConfirmInspectorDiscard (std::function<void()> afterSave)
 
 
 
+    if (m_inspectorDiscardFn)
+    {
+        return m_inspectorDiscardFn (afterSave);
+    }
+
     for (std::unique_ptr<DiskInspectorEntry> & entry : m_diskInspectors)
     {
         if (isUi && isGoingOn && !entry->isClosed && entry->window->GetHwnd() != nullptr)

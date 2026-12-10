@@ -285,5 +285,87 @@ namespace ShellDebuggerViewStateTests
                 Assert::IsTrue (isDone.load(), label);
             }
         }
+
+
+
+        //  The CPU thread of a running machine, parked by the rig's pause, so
+        //  IsRunning is true without the machine executing.
+        static void StartCpu (ViewRig & rig)
+        {
+            HRESULT  hr = rig.shell->GetCpuManager().Start (nullptr, nullptr, [] () {}, nullptr);
+
+
+
+            AssertSucceeded (hr, L"the CPU thread starts");
+        }
+
+
+        static TraceFindProgress & GetFindProgress (ViewRig & rig)
+        {
+            return rig.shell->GetDebugger().GetViewModel().GetState().GetCommands().GetFindProgress();
+        }
+
+
+        //  A console HISTORY FIND has no time limit, so it goes on while the
+        //  window is open and the CPU thread runs.
+        TEST_METHOD (ConsoleFindGoesOnWhileTheWindowIsShownAndTheCpuRuns)
+        {
+            ViewRig  rig;
+            bool     isCanceled = false;
+
+
+
+            StartCpu (rig);
+            GetFindProgress (rig).Begin();
+
+            isCanceled = GetFindProgress (rig).IsCancelRequested();
+
+            GetFindProgress (rig).End();
+            rig.shell->GetCpuManager().Stop();
+
+            Assert::IsFalse (isCanceled, L"no cancel while the window is shown and the CPU runs");
+        }
+
+
+        //  Closing the debugger window ends a console HISTORY FIND.
+        TEST_METHOD (ConsoleFindEndsWhenTheWindowCloses)
+        {
+            ViewRig  rig;
+            bool     isCanceled = false;
+
+
+
+            StartCpu (rig);
+            GetFindProgress (rig).Begin();
+
+            rig.shell->GetDebugger().OnDebuggerWindowClosed();
+            isCanceled = GetFindProgress (rig).IsCancelRequested();
+
+            GetFindProgress (rig).End();
+            rig.shell->GetCpuManager().Stop();
+
+            Assert::IsTrue (isCanceled, L"the closed window cancels the search");
+        }
+
+
+        //  Stopping the CPU thread, as quitting Casso does, ends a console
+        //  HISTORY FIND.
+        TEST_METHOD (ConsoleFindEndsWhenTheCpuStops)
+        {
+            ViewRig  rig;
+            bool     isCanceled = false;
+
+
+
+            StartCpu (rig);
+            GetFindProgress (rig).Begin();
+
+            rig.shell->GetCpuManager().Stop();
+            isCanceled = GetFindProgress (rig).IsCancelRequested();
+
+            GetFindProgress (rig).End();
+
+            Assert::IsTrue (isCanceled, L"the stopped CPU thread cancels the search");
+        }
     };
 }
