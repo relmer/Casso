@@ -242,6 +242,23 @@ public:
     }
 
 
+    //  A machine with the //e family's MMU gets a checkable "No-slot clock"
+    //  leaf after the mouse. Any other machine's tree doesn't have the leaf.
+    TEST_METHOD (BuildNodes_NoSlotClockNodeOnlyWhenSupported)
+    {
+        std::vector<DxuiTreeNode>  with    = HardwarePage::BuildNodes ({}, false, true, /*supportsNoSlotClock*/ true, /*on*/ false);
+        std::vector<DxuiTreeNode>  without = HardwarePage::BuildNodes ({}, false, true);
+
+
+
+        Assert::AreEqual<size_t> (1u, with.size(), L"just the clock leaf");
+        Assert::AreEqual (std::wstring (L"No-slot clock"), with[0].label);
+        Assert::IsFalse (with[0].checked, L"the off preference -> unchecked node");
+        Assert::IsTrue  (with[0].capabilityFlag == DxuiTreeCapabilityFlag::Optional);
+        Assert::IsTrue  (with[0].children.empty());
+        Assert::IsTrue  (without.empty(), L"no clock row without an MMU device");
+    }
+
     // The second drive connects live from the Storage menu and its
     // right-click menu, so no machine's tree offers it -- under either of
     // the names it used to have here.

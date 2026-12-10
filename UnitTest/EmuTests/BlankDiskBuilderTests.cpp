@@ -8,6 +8,10 @@
 #include "Devices/Disk/DiskImageStore.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
+#include "Machines/Apple2/Common/ProDosVolume.h"
+#include "Devices/Disk/FilePath.h"
+#include "Machines/Apple2/Common/StockDisk800K.h"
+#include "ProDosVolumeFixtures.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
@@ -653,6 +657,60 @@ public:
         {
             Assert::AreEqual ((Byte) 0, buffer[Sector (18, 15) + i]);
         }
+    }
+
+
+    //  A volume with PRODOS and BASIC.SYSTEM files, in place of the User's Disk.
+    static vector<Byte> MakeSyntheticUsersDisk()
+    {
+        vector<Byte>  volume = ProDosVolumeFixtures::MakeVolume ("USERS");
+        vector<Byte>  written;
+        FilePayload   payload;
+
+
+
+        payload.bytes      = ProDosVolumeFixtures::MakePattern (600);
+        payload.type       = 0xFF;
+        payload.auxType    = 0x2000;
+        payload.hasAuxType = true;
+
+        AssertSucceeded (ProDosVolume (volume).Write (FilePath::FromName ("PRODOS"), payload, written));
+        volume = written;
+        AssertSucceeded (ProDosVolume (volume).Write (FilePath::FromName ("BASIC.SYSTEM"), payload, written));
+
+        return written;
+    }
+
+
+    TEST_METHOD (Build_BootableProDos_PutsTheClockDriverAheadOfBasicSystem)
+    {
+        BlankDiskSpec  spec    = MakeSpec (DiskFormat::Po, BlankDiskContents::ProDos, true);
+        BootPayload    payload;
+        vector<Byte>   proDosOrder;
+        vector<Byte>   image;
+        VolumeListing  listing;
+        size_t         driver  = SIZE_MAX;
+        size_t         basic   = SIZE_MAX;
+        size_t         i       = 0;
+
+
+
+        spec.volumeName         = "NEW";
+        payload.proDosUsersDisk = MakeSyntheticUsersDisk();
+
+        AssertSucceeded (BlankDiskBuilder::Build (spec, payload, proDosOrder));
+        StockDisk800K::ToDosOrder (proDosOrder, image);
+        AssertSucceeded (ProDosVolume (image).Enumerate (listing));
+
+        for (i = 0; i < listing.entries.size(); i++)
+        {
+            if (listing.entries[i].name == "CASSONSC.SYSTEM") { driver = i; }
+            if (listing.entries[i].name == "BASIC.SYSTEM")    { basic  = i; }
+        }
+
+        Assert::IsTrue (driver != SIZE_MAX, L"the disk has the clock driver");
+        Assert::IsTrue (basic  != SIZE_MAX, L"the disk has BASIC.SYSTEM");
+        Assert::IsTrue (driver < basic,     L"ProDOS runs the driver first");
     }
 
 

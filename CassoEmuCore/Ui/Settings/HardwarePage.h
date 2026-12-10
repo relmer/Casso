@@ -96,13 +96,17 @@ public:
     // Pure helper: convert one hardware-entry list into the DxuiTreeNode
     // tree the underlying DxuiTreeView consumes. Exposed for unit tests.
     // When supportsMouse is set (the //c), a synthetic checkable "Mouse" node
-    // is appended, reflecting mouseConnected.
+    // is appended, reflecting mouseConnected. When supportsNoSlotClock is set
+    // (a machine with the //e family's MMU), a checkable "No-slot clock" node
+    // follows it, reflecting noSlotClock.
     //
     // The second drive and the cassette recorder are not here: they connect
     // live, from the Storage menu and their right-click menus.
     static std::vector<DxuiTreeNode>  BuildNodes (const std::vector<HardwareEntry> & entries,
-                                                  bool supportsMouse  = false,
-                                                  bool mouseConnected = true);
+                                                  bool supportsMouse        = false,
+                                                  bool mouseConnected       = true,
+                                                  bool supportsNoSlotClock  = false,
+                                                  bool noSlotClock          = true);
 
     // A SmartPort or hard disk card's drive row, "SCSI ID 6: Apple Hard Disk
     // 20SC (Stock hard disk.hdv)", and its real timing row. Exposed for unit

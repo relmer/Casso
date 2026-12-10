@@ -45,9 +45,49 @@ public:
     };
 
 
-    TEST_METHOD (ReadOfTheLatchWithTheMotorOnCounts)
+    //  A controller with a blank disk in drive 1, since an empty drive's
+    //  reads don't count.
+    struct Rig
+    {
+        std::unique_ptr<DiskImage>        disk;
+        std::unique_ptr<Disk2Controller>  controller;
+    };
+
+
+    static Rig MakeRig()
+    {
+        static constexpr size_t  kDskBytes = 143360;
+        Rig                      rig;
+
+
+
+        rig.disk       = std::make_unique<DiskImage>();
+        rig.controller = std::make_unique<Disk2Controller> (kSlot);
+
+        rig.disk->LoadFromBytes (DiskFormat::Dsk, vector<Byte> (kDskBytes, 0), "blank.dsk");
+        rig.controller->SetExternalDisk (0, rig.disk.get());
+
+        return rig;
+    }
+
+
+    TEST_METHOD (EmptyDriveReadsDoNotCount)
     {
         auto  controller = std::make_unique<Disk2Controller> (kSlot);
+
+
+
+        controller->Write (kMotorOn, 0);
+        (void) controller->Read (kQ6Low);
+
+        Assert::IsFalse (controller->ConsumeDataActivity(), L"the boot ROM reads an empty drive while it waits for a disk");
+    }
+
+
+    TEST_METHOD (ReadOfTheLatchWithTheMotorOnCounts)
+    {
+        Rig     rig        = MakeRig();
+        auto &  controller = rig.controller;
 
 
 
@@ -61,7 +101,8 @@ public:
 
     TEST_METHOD (WriteThroughTheLatchCounts)
     {
-        auto  controller = std::make_unique<Disk2Controller> (kSlot);
+        Rig     rig        = MakeRig();
+        auto &  controller = rig.controller;
 
 
 
@@ -75,7 +116,8 @@ public:
 
     TEST_METHOD (MotorOnWithNoDataAccessDoesNotCount)
     {
-        auto  controller = std::make_unique<Disk2Controller> (kSlot);
+        Rig     rig        = MakeRig();
+        auto &  controller = rig.controller;
 
 
 
@@ -89,7 +131,8 @@ public:
 
     TEST_METHOD (LatchReadWithTheMotorOffDoesNotCount)
     {
-        auto  controller = std::make_unique<Disk2Controller> (kSlot);
+        Rig     rig        = MakeRig();
+        auto &  controller = rig.controller;
 
 
 
@@ -102,7 +145,8 @@ public:
 
     TEST_METHOD (RealSpeedDriveDoesNotCount)
     {
-        auto  controller = std::make_unique<Disk2Controller> (kSlot);
+        Rig     rig        = MakeRig();
+        auto &  controller = rig.controller;
 
 
 
@@ -116,7 +160,8 @@ public:
 
     TEST_METHOD (IwmReadOfTheInternalDriveCounts)
     {
-        auto  controller = std::make_unique<Disk2Controller> (kSlot);
+        Rig     rig        = MakeRig();
+        auto &  controller = rig.controller;
 
 
 

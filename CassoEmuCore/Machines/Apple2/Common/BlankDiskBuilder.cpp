@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/BlankDiskBuilder.h"
+#include "Machines/Apple2/Common/CassoNscInstaller.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/FluxTrack.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
@@ -352,7 +353,8 @@ void BlankDiskBuilder::ReorderDosToPo (const vector<Byte> & dosOrdered, vector<B
 //
 //  A bootable spec additionally installs the OS from the payload: DOS 3.3
 //  gets the master's tracks 0-2 plus a HELLO greeting; ProDOS gets the
-//  Users Disk's boot blocks plus PRODOS and BASIC.SYSTEM as real files. An
+//  Users Disk's boot blocks plus PRODOS and BASIC.SYSTEM as real files, and
+//  CASSONSC.SYSTEM, the no-slot clock driver, ahead of BASIC.SYSTEM. An
 //  empty payload fails the build cleanly -- availability is the shell's
 //  problem, checked before Build is called.
 //
@@ -404,6 +406,9 @@ HRESULT BlankDiskBuilder::Build (
             CBREx (havePayload, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND));
 
             hr = ProDosSkeleton::InstallBoot (buffer, payload.proDosUsersDisk);
+            CHR (hr);
+
+            hr = CassoNscInstaller::Install (buffer);
             CHR (hr);
         }
 

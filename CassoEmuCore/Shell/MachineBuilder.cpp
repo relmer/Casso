@@ -437,6 +437,10 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
         {
             DEBUGMSG (L"Apple2eMmu::Initialize failed (hr=0x%08x)\n", hrMmu);
         }
+        else if (config.noSlotClock)
+        {
+            m_host.GetMmu()->EnableNoSlotClock();
+        }
     }
 
     // Slot devices and slot ROMs. The last machine's Disk II ROMs go with its
