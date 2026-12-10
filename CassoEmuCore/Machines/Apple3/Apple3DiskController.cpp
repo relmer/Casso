@@ -257,6 +257,48 @@ void Apple3DiskController::SetDisk (int drive, DiskImage * disk)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetRealSpeed
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3DiskController::SetRealSpeed (int drive, bool isOn)
+{
+    if (drive >= 0 && drive < kDriveCount)
+    {
+        m_isRealSpeed[(size_t) drive] = isOn;
+    }
+
+    if (drive == s_kInternal)
+    {
+        m_diskII->SetRealSpeed (s_kInternal, isOn);
+    }
+    else if (drive - 1 == m_connected)
+    {
+        m_diskII->SetRealSpeed (s_kExternalLine, isOn);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsRealSpeed
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Apple3DiskController::IsRealSpeed (int drive) const
+{
+    return drive >= 0 && drive < kDriveCount && m_isRealSpeed[(size_t) drive];
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ConnectExternal
 //
 //  Stores the connected drive's head and rotation, and puts the chosen
@@ -311,6 +353,7 @@ void Apple3DiskController::ConnectExternal (int index)
     drive.GetEngine().SetMotorOn (m_diskII->GetLines().IsMotorOn());
 
     m_connected = index;
+    m_diskII->SetRealSpeed (s_kExternalLine, m_isRealSpeed[(size_t) (1 + index)]);
 
     // The debugger's drive is the Apple /// drive: .D2 to .D4 are drives 1 to 3.
     m_diskII->GetSignals().SetReportedDrive (s_kExternalLine, 1 + index);

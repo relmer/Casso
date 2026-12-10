@@ -3,6 +3,7 @@
 #include "Shell/Components/ShellDisks.h"
 #include "CassoExplorer/Model/DiskIdentity.h"
 #include "Devices/Floppy35/Sony35Drive.h"
+#include "Machines/Apple3/Apple3DiskController.h"
 #include "Devices/Disk/WozRealSpeedTag.h"
 #include "Config/UserConfigStore.h"
 #include "Devices/Disk/DiskImage.h"
@@ -2059,9 +2060,10 @@ void ShellDisks::SetDriveRealSpeed (
     int           drive,
     bool          isRealSpeed)
 {
-    Disk2Controller  * controller = m_diskManager ? m_diskManager->FindSlot6Controller() : nullptr;
-    Sony35Drive      * target     = nullptr;
-    bool               inRange    = drive >= 0 && drive < (int) m_isDriveRealSpeed.size();
+    Disk2Controller       * controller = m_diskManager ? m_diskManager->FindSlot6Controller() : nullptr;
+    Apple3DiskController  * apple3Disk = m_shell.m_machine.GetRefs().apple3Disk;
+    Sony35Drive           * target     = nullptr;
+    bool                    inRange    = drive >= 0 && drive < (int) m_isDriveRealSpeed.size();
 
 
 
@@ -2084,7 +2086,12 @@ void ShellDisks::SetDriveRealSpeed (
 
     m_isDriveRealSpeed[(size_t) drive].store (isRealSpeed);
 
-    if (controller != nullptr)
+    // The Apple ///'s external drives share the Disk II logic's second drive.
+    if (apple3Disk != nullptr)
+    {
+        apple3Disk->SetRealSpeed (drive, isRealSpeed);
+    }
+    else if (controller != nullptr)
     {
         controller->SetRealSpeed (drive, isRealSpeed);
     }

@@ -111,6 +111,11 @@ public:
     //  The disk in drive 0 to 3, or null for an empty drive.
     DiskImage    * GetDisk          (int drive) const;
 
+    //  Whether drive 0 to 3 loads at real speed. An external drive's mark
+    //  applies to the Disk II logic while that drive is connected.
+    void           SetRealSpeed     (int drive, bool isOn);
+    bool           IsRealSpeed      (int drive) const;
+
     Disk2Controller        & GetDiskII ()       { return *m_diskII; }
     const Disk2Controller  & GetDiskII () const { return *m_diskII; }
 
@@ -150,6 +155,7 @@ private:
     bool                                 m_isExternal1        = false;
     bool                                 m_isExternal2        = false;
     std::array<External, kMaxExternal>   m_externals;
+    std::array<bool, kDriveCount>        m_isRealSpeed        = {};
     int                                  m_connected          = 0;
     int                                  m_externalCount      = 1;
 };

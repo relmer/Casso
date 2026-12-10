@@ -337,7 +337,7 @@ private:
     std::atomic<bool>                  m_fastFloppyLoading { true };
     FloppyTurboGovernor                m_floppyTurbo;
     RealSpeedDiskList                  m_realSpeedDisks;
-    std::array<std::atomic<bool>, 2>   m_isDriveRealSpeed  {};
+    std::array<std::atomic<bool>, 4>   m_isDriveRealSpeed  {};   // the Disk II's two drives, or the Apple ///'s four
 
     // Live per-drive user write-protect preference; see GetUserWriteProtect.
     std::array<bool, DiskBayTable::kDriveCount>                  m_userWriteProtect {};

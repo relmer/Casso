@@ -294,6 +294,33 @@ public:
     }
 
 
+    TEST_METHOD (FourDrives_EachDriveLoadsAtItsRealSpeed)
+    {
+        auto  rig = std::make_unique<FourDrives>();
+
+
+
+        rig->controller->SetRealSpeed (2, true);
+
+        Select (*rig->controller, 2);
+        Assert::IsFalse (rig->controller->GetDiskII().IsRealSpeed (1));
+
+        Select (*rig->controller, 3);
+        Assert::IsTrue  (rig->controller->GetDiskII().IsRealSpeed (1));
+        Assert::IsFalse (rig->controller->GetDiskII().IsRealSpeed (0));
+
+        Select (*rig->controller, 4);
+        Assert::IsFalse (rig->controller->GetDiskII().IsRealSpeed (1));
+
+        rig->controller->SetRealSpeed (3, true);
+        Assert::IsTrue  (rig->controller->GetDiskII().IsRealSpeed (1));
+
+        rig->controller->SetRealSpeed (0, true);
+        Assert::IsTrue  (rig->controller->GetDiskII().IsRealSpeed (0));
+        Assert::IsTrue  (rig->controller->IsRealSpeed (2));
+    }
+
+
     TEST_METHOD (UnpluggedDrive_HasNoDisk)
     {
         auto  rig = std::make_unique<FourDrives>();
