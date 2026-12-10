@@ -9,9 +9,6 @@
 static constexpr const char *  s_kPortNames[] = { "superSerialCard", "appleIIcSerial", "cassette" };
 static constexpr const char *  s_kOsNames[]   = { "none", "dos33", "prodos" };
 
-static constexpr const wchar_t *  s_kpszAtPrompt   = L"At the Apple's ] prompt, type this and press Return:";
-static constexpr const wchar_t *  s_kpszThenType   = L"Then type this and press Return:";
-
 
 
 
@@ -134,7 +131,7 @@ std::wstring LinkBootstrapSteps::BuildPort1Pokes (LinkBootstrapChoices::Os os)
 std::vector<LinkBootstrapSteps::Step> LinkBootstrapSteps::Build (const LinkBootstrapChoices & choices, const Cassette & cassette)
 {
     std::vector<Step>  steps;
-    std::wstring       finish = std::format (L"Choose Bootstrap. The loader is typed into the Apple, which takes about {} seconds.", kSerialSeconds);
+    std::wstring       finish = MakeSerialFinish();
 
 
 
@@ -144,7 +141,7 @@ std::vector<LinkBootstrapSteps::Step> LinkBootstrapSteps::Build (const LinkBoots
                                ? L"Connect this PC's sound output to the cassette input of the ][+ or //e, and the Apple's cassette output to this PC's sound input. Turn the volume up most of the way."
                                : L"Connect this PC's sound output to the cassette input of the ][+ or //e. Turn the volume up most of the way.",
                            L"" });
-        steps.push_back ({ s_kpszAtPrompt, L"CALL -151" });
+        steps.push_back ({ kpszAtPrompt, L"CALL -151" });
         steps.push_back ({ L"At the * prompt, type this and press Return:", cassette.readCommand });
         steps.push_back ({ std::format (L"Choose Bootstrap. The audio takes about {} seconds.", cassette.seconds), L"" });
         return steps;
@@ -157,15 +154,72 @@ std::vector<LinkBootstrapSteps::Step> LinkBootstrapSteps::Build (const LinkBoots
             steps.push_back ({ L"Turn the Apple on with no disk in the drive, then press Ctrl+Reset.", L"" });
         }
 
-        steps.push_back ({ s_kpszAtPrompt, L"IN#1" });
-        steps.push_back ({ s_kpszThenType, BuildPort1Pokes (choices.os) });
+        steps.push_back ({ kpszAtPrompt, L"IN#1" });
+        steps.push_back ({ kpszThenType, BuildPort1Pokes (choices.os) });
         steps.push_back ({ finish, L"" });
         return steps;
     }
 
-    steps.push_back ({ s_kpszAtPrompt, std::format (L"IN#{}", choices.port == LinkBootstrapChoices::Port::AppleIIcSerial ? 2 : choices.slot) });
-    steps.push_back ({ L"Press Ctrl+A, then type this and press Return:", L"14B" });
+    steps.push_back ({ kpszAtPrompt, std::format (L"IN#{}", choices.port == LinkBootstrapChoices::Port::AppleIIcSerial ? 2 : choices.slot) });
+    steps.push_back ({ kpszCtrlA, L"14B" });
     steps.push_back ({ finish, L"" });
 
     return steps;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkBootstrapSteps::MakeSerialFinish
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring LinkBootstrapSteps::MakeSerialFinish()
+{
+    return std::format (L"Choose Bootstrap. The loader is typed into the Apple, which takes about {} seconds.", kSerialSeconds);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkBootstrapSteps::BuildForModem
+//
+//  The Apple's serial input is selected and set to the modem's speed, the
+//  terminal mode sends the dial command to the modem, and the terminal
+//  mode ends once the modem connects. A //c uses port 2. The typed loader
+//  sets the Apple's serial port to kModemBaud, so no other speed works.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<LinkBootstrapSteps::Step> LinkBootstrapSteps::BuildForModem (const LinkBootstrapChoices & choices, DWORD baud, const std::wstring & address, uint16_t port)
+{
+    std::vector<Step>  steps;
+    int                slot = choices.port == LinkBootstrapChoices::Port::AppleIIcSerial ? LinkBootstrapChoices::kDefaultIIcPort : choices.slot;
+
+
+
+    if (baud != kModemBaud)
+    {
+        return steps;
+    }
+
+    steps.push_back ({ kpszAtPrompt, std::format (L"IN#{}", slot) });
+    steps.push_back ({ kpszCtrlA,    L"14B" });
+    steps.push_back ({ kpszCtrlA,    L"T" });
+    steps.push_back ({ kpszDial,     std::vformat (kpszDialCmd, std::make_wformat_args (address, port)) });
+    steps.push_back ({ kpszCtrlA,    L"Q" });
+    steps.push_back ({ MakeSerialFinish(), L"" });
+
+    return steps;
+}
+
+
+
+
+

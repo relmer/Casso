@@ -116,8 +116,9 @@ Next is enabled once the whole disk has been sent.
 
 1. **Given** an ADTPro disk and a serial cable are checked, **When** the user
    chooses Next on the checklist, **Then** the ADTPro route is chosen and its
-   steps are listed: boot ADTPro, choose Receive, type the CassoLink file name
-   and write it to a blank disk.
+   steps are listed: boot ADTPro, press S at its startup menu, choose
+   Configure and set the serial settings, choose Receive, type the CassoLink
+   file name and write it to a blank disk.
 2. **Given** the ADTPro page, **When** ADTPro's client asks for the file name
    and the user types it, **Then** ADTPro receives the CassoLink disk image.
 3. **Given** ADTPro is receiving the disk, **When** the last block is sent,
@@ -248,8 +249,12 @@ page lists what is missing and Next is disabled.
   side's fields for the connection the route uses: the COM port and speed for
   a serial cable, the address for an Uthernet II or an Uthernet or LANceGS,
   and the audio devices for an audio cable. For a Wi-Fi modem, which dials
-  the PC, the page has no fields and lists the PC's address and port to
-  dial. Its fields and
+  the PC, the page lists the PC's address and port to dial, then the speed
+  the modem is set to, kept apart from the serial cable's and 9600 by
+  default; on a //c or //c Plus it also asks for the modem on port 2, the
+  modem port, the only port the boot disk dials on. For a serial cable on a
+  Super Serial Card, the page asks for the card's jumper block toward MODEM.
+  Its fields and
   defaults MUST match the connection dialog's, and the COM port list MUST
   contain the PC's ports.
 
@@ -277,12 +282,21 @@ page lists what is missing and Next is disabled.
 
 - **FR-016**: The save-the-image routes MUST save the CassoLink disk image
   where the user picks and list the steps to put it on the device or disk.
-- **FR-017**: The ADTPro route MUST list the steps in ADTPro, serve the
-  CassoLink disk image under the file name the user types in ADTPro's Receive, run a progress bar while
-  ADTPro receives it, and enable Next when the whole disk has been sent.
+- **FR-017**: The ADTPro route MUST list the steps in ADTPro: the startup
+  menu key for the connection (not on the Apple ///), the Configure settings
+  for a serial cable (COMMS DEVICE and BAUD RATE) or an Ethernet card (ETHERNET SLOT and SERVER IP ADDR), Receive,
+  and writing the disk. It MUST include a HOST TIMEOUT hint for a serial cable or
+  an Ethernet card, serve the CassoLink disk image under the file name the
+  user types in ADTPro's Receive, run a progress bar while ADTPro receives it,
+  and enable Next when the whole disk has been sent. BAUD RATE offers 19200
+  and 115200 only, so a serial cable is served at 19200 when that speed is
+  chosen and at 115200 otherwise.
 - **FR-018**: The one-time setup route MUST list the steps for the checked
-  port and slot, with the command to type in a monospace box, and for a
-  Wi-Fi modem a first step that dials the PC; Send MUST send
+  port and slot, with the command to type in a monospace box. For a Wi-Fi
+  modem the steps are IN# with the port or slot (port 2 on a //c), Ctrl+A
+  14B, Ctrl+A T, the dial command, and Ctrl+A Q. The typed loader runs at
+  9600, so at any other speed the page lists no steps, asks for 9600, and
+  disables Bootstrap. Send MUST send
   CassoLink with a progress bar; Next MUST be enabled once the link is up.
 - **FR-019**: After the one-time setup, the route MUST write the CassoLink
   disk over the link to a blank disk in the Apple's drive, with progress.

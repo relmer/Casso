@@ -92,9 +92,9 @@ at the top, blank-line counts, column alignment, banners). Add every new
 - [x] T031 [US1] Add `CassoEmuCore/CassoExplorer/Window/Managers/CassoLinkWizardManager.h/.cpp`, which implements `ILinkWizardHost` over the managers: one wizard per process, a second open brings it forward (FR-003), the checklist saved on close (FR-011), the wizard link cleared on Cancel (FR-024)
 - [x] T032 [P] [US1] Intro page in `CassoEmuCore/CassoExplorer/CassoLinkWizardPages.h/.cpp` (FR-005)
 - [x] T033 [US1] Checklist page: the model list, connections, disks and tools, locks and hides per `LinkWizardRoutes` (FR-007 to FR-010); Super Serial Card, Uthernet II, and Uthernet slots
-- [x] T034 [US1] Connection page (FR-033): only the medium's fields, from `CassoExplorerLinkChoices`, with the PC's COM ports and audio devices; for a Wi-Fi modem, no fields and the PC's addresses and port 6400 to dial
+- [x] T034 [US1] Connection page (FR-033): only the medium's fields, from `CassoExplorerLinkChoices`, with the PC's COM ports and audio devices; for a Wi-Fi modem, the PC's addresses and port 6400 to dial, a port 2 line on a //c or //c Plus, then the modem's speed (a separate field, 9600 by default); for a Super Serial Card, the jumper line
 - [x] T035 [US1] Route page: the chosen route in a sentence, its steps, relabels the step list (FR-013, FR-027)
-- [x] T036 [US1] Setup page: `LinkBootstrapSteps` for the checklist's port and slot, commands in `CassoLinkCommandBox`, a dial step first for a Wi-Fi modem, Send through `StartBootstrap`, status line with `DxuiProgressBar`, an error when the COM port is in use (FR-018, FR-028)
+- [x] T036 [US1] Setup page: `LinkBootstrapSteps` for the checklist's port and slot, commands in `CassoLinkCommandBox`, for a Wi-Fi modem IN#, 14B, terminal mode, the dial, and Ctrl+A Q, at 9600 only, Send through `StartBootstrap`, status line with `DxuiProgressBar`, an error when the COM port is in use (FR-018, FR-028)
 - [x] T037 [US1] Write page: the Apple's drives, Write through the factored write, progress, Try again for an empty drive (FR-019)
 - [x] T038 [US1] Boot page: steps to boot the CassoLink disk, waits for the Apple, what to check and Try again after the timeout (FR-020, FR-023)
 - [x] T039 [US1] Last page: saves or reuses the connection, lists the Apple's drives, Take the CassoLink tour, Finish (FR-021, FR-022)

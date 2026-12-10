@@ -17,7 +17,8 @@
 //  connection, as the connection dialog has them: the COM port and speed
 //  for a serial cable, the address for an Uthernet II or an Uthernet, and
 //  the sound devices for an audio cable. A Wi-Fi modem dials the PC, so its
-//  page lists the PC's addresses and port to dial.
+//  page lists the PC's addresses and port to dial, and the modem's speed.
+//  A serial cable on a Super Serial Card has the card's jumper setting.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -27,6 +28,10 @@ public:
     LinkWizardConnectionPage (std::wstring title, CassoLinkWizard & wizard);
 
     void  OnEnter () override;
+
+    bool  IsSpeedShown  () const { return m_speed->IsVisible() || m_modemSpeed->IsVisible(); }
+    bool  IsPort2Shown  () const { return m_modemPort->IsVisible(); }
+    bool  IsJumperShown () const { return m_jumper->IsVisible(); }
 
     static constexpr const wchar_t *  kpszHeading   = L"Your PC's side of the connection";
     static constexpr const wchar_t *  kpszSerial    = L"Choose the COM port your serial cable is plugged into. With Any, each port is searched in turn.";
@@ -39,6 +44,9 @@ public:
     static constexpr const wchar_t *  kpszInput     = L"Sound input";
     static constexpr const wchar_t *  kpszWifi      = L"There's nothing to set up on your PC. On your Apple, have your Wi-Fi modem dial one of these addresses:";
     static constexpr const wchar_t *  kpszDial      = L"{}:{}";
+    static constexpr const wchar_t *  kpszModemBaud = L"Choose the speed your Wi-Fi modem is set to:";
+    static constexpr const wchar_t *  kpszModemPort = L"Plug your Wi-Fi modem into port 2, the modem port.";
+    static constexpr const wchar_t *  kpszJumper    = L"On the Super Serial Card, point the jumper block toward MODEM.";
     static constexpr const wchar_t *  kpszNoAddress = L"Your PC isn't on a network. Connect it to the network your Wi-Fi modem uses.";
     static constexpr const wchar_t *  kpszNone      = L"You haven't checked a connection. Go back and check how your Apple connects to your PC.";
     static constexpr const wchar_t *  kpszNeedsAddr = L"Type the address of your Uthernet or LANceGS.";
@@ -54,6 +62,7 @@ private:
     void             ShowMedium   ();
 
     DxuiLabel                       * m_serialNote  = nullptr;
+    DxuiLabel                       * m_jumper      = nullptr;
     DxuiLabel                       * m_portLabel   = nullptr;
     DxuiComboBox                    * m_port        = nullptr;
     DxuiLabel                       * m_speedLabel  = nullptr;
@@ -69,6 +78,10 @@ private:
     DxuiComboBox                    * m_input       = nullptr;
     DxuiLabel                       * m_wifiNote    = nullptr;
     DxuiLabel                       * m_dial        = nullptr;
+    DxuiLabel                       * m_modemPort   = nullptr;
+    DxuiLabel                       * m_modemNote   = nullptr;
+    DxuiLabel                       * m_modemLabel  = nullptr;
+    DxuiComboBox                    * m_modemSpeed  = nullptr;
     DxuiLabel                       * m_none        = nullptr;
     std::vector<AudioDeviceChoice>    m_outputs;
     std::vector<AudioDeviceChoice>    m_inputs;

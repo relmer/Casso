@@ -1,8 +1,10 @@
 #include "Pch.h"
 
+#include "CassoExplorer/CassoExplorerLinkDialog.h"
 #include "CassoExplorer/CassoLinkWizard.h"
 #include "CassoExplorer/ILinkWizardHost.h"
 #include "CassoExplorer/LinkWizard/LinkWizardAdtProPage.h"
+#include "CassoExplorer/LinkWizard/LinkWizardConnectionPage.h"
 #include "CassoExplorer/LinkWizard/LinkWizardRoutePage.h"
 #include "CassoExplorer/LinkWizard/LinkWizardSavePage.h"
 #include "CassoExplorer/LinkWizard/LinkWizardSetupPage.h"
@@ -287,6 +289,192 @@ public:
     }
 
 
+    static LinkWizardChecklist  MakeWifiChecklist()
+    {
+        LinkWizardChecklist  checklist;
+
+        checklist.model              = AppleModel::AppleIIe;
+        checklist.hasSuperSerialCard = true;
+        checklist.hasWifiModem       = true;
+        checklist.hasBlank525        = true;
+        return checklist;
+    }
+
+    //  The Setup page for a Wi-Fi modem set to `baud`.
+    static LinkWizardSetupPage *  GoToWifiSetup (TestWizard & wizard, DWORD baud)
+    {
+        wizard.Build();
+        GoToRoute (wizard);
+        wizard.GetFields().wifiSpeedIndex = CassoExplorerLinkChoices::GetSpeedIndex (baud);
+        wizard.GoNext();
+        Assert::AreEqual ((int) Page::Setup, wizard.GetActiveIndex());
+
+        return wizard.GetPageAs<LinkWizardSetupPage> (Page::Setup);
+    }
+
+    //  The checklist on a //c, which has no Super Serial Card.
+    static LinkWizardChecklist  MakeIIc (LinkWizardChecklist checklist)
+    {
+        checklist.model              = AppleModel::AppleIIc;
+        checklist.hasSuperSerialCard = false;
+        return checklist;
+    }
+
+    //  The Connection page for a checklist.
+    static LinkWizardConnectionPage *  GoToConnection (TestWizard & wizard)
+    {
+        wizard.Build();
+        wizard.GoNext();
+        wizard.GoNext();
+        Assert::AreEqual ((int) Page::Connection, wizard.GetActiveIndex());
+
+        return wizard.GetPageAs<LinkWizardConnectionPage> (Page::Connection);
+    }
+
+
+    TEST_METHOD (SetupPage_WifiModemSetsTheSpeedThenDials)
+    {
+        FakeLinkWizardHost                                  host;
+        TestWizard                                          wizard (host, MakeWifiChecklist());
+        LinkWizardSetupPage                               * setup = nullptr;
+        std::vector<std::pair<std::wstring, std::wstring>>  steps;
+
+        wizard.Build();
+        GoToRoute (wizard);
+        wizard.GoNext();
+        Assert::AreEqual ((int) Page::Setup, wizard.GetActiveIndex(), L"the default Wi-Fi speed reaches the steps");
+
+        setup = wizard.GetPageAs<LinkWizardSetupPage> (Page::Setup);
+        steps = setup->GetListedSteps();
+
+        Assert::AreEqual ((size_t) 6, steps.size());
+        Assert::AreEqual (L"IN#2",                   steps[0].second.c_str());
+        Assert::AreEqual (L"14B",                    steps[1].second.c_str());
+        Assert::AreEqual (L"T",                      steps[2].second.c_str());
+        Assert::AreEqual (L"ATDT 192.168.1.20:6400", steps[3].second.c_str());
+        Assert::AreEqual (L"Q",                      steps[4].second.c_str());
+        Assert::AreEqual (L"",                       steps[5].second.c_str());
+        Assert::IsTrue   (steps[3].first.find (LinkBootstrapSteps::kpszDial) != std::wstring::npos);
+        Assert::IsTrue   (setup->IsSendEnabled());
+        Assert::IsFalse  (setup->IsWrongSpeedShown());
+    }
+
+
+    TEST_METHOD (BuildForModem_At19200_ListsNoSteps)
+    {
+        LinkBootstrapChoices  choices;
+
+        Assert::IsTrue (LinkBootstrapSteps::BuildForModem (choices, 19200, L"10.0.0.5", CassoLinkSettings::kModemPort).empty());
+    }
+
+
+    TEST_METHOD (BuildForModem_AppleIIcUsesPort2)
+    {
+        LinkBootstrapChoices                   choices;
+        std::vector<LinkBootstrapSteps::Step>  steps;
+
+        choices.port    = LinkBootstrapChoices::Port::AppleIIcSerial;
+        choices.iicPort = 1;
+        steps = LinkBootstrapSteps::BuildForModem (choices, LinkBootstrapSteps::kModemBaud, L"10.0.0.5", CassoLinkSettings::kModemPort);
+
+        Assert::AreEqual (L"IN#2", steps[0].command.c_str());
+    }
+
+
+    TEST_METHOD (SetupPage_WifiModemAt19200_ListsNoStepsAndDisablesSend)
+    {
+        FakeLinkWizardHost     host;
+        TestWizard             wizard (host, MakeWifiChecklist());
+        LinkWizardSetupPage  * setup = GoToWifiSetup (wizard, 19200);
+
+        Assert::IsTrue  (setup->GetListedSteps().empty());
+        Assert::IsTrue  (setup->IsWrongSpeedShown());
+        Assert::IsFalse (setup->IsSendEnabled());
+    }
+
+
+    TEST_METHOD (ConnectionFields_DefaultWifiSpeedIs9600)
+    {
+        LinkWizardConnectionFields  fields;
+
+        Assert::AreEqual ((DWORD) 9600, CassoExplorerLinkChoices::kSpeeds[fields.wifiSpeedIndex]);
+        Assert::AreEqual ((DWORD) 9600, LinkWizardRoutes::MakeSettings (MakeWifiChecklist(), fields).baud);
+    }
+
+
+    TEST_METHOD (MakeBootstrapChoices_WifiModemOnIIcPort1_UsesPort2)
+    {
+        LinkWizardChecklist   checklist;
+        LinkBootstrapChoices  choices;
+
+        checklist.model        = AppleModel::AppleIIc;
+        checklist.hasWifiModem = true;
+        checklist.iicPort      = 1;
+        choices = LinkWizardRoutes::MakeBootstrapChoices (checklist);
+
+        Assert::IsTrue   (choices.port == LinkBootstrapChoices::Port::AppleIIcSerial);
+        Assert::AreEqual (2, choices.iicPort);
+    }
+
+
+    TEST_METHOD (MakeSettings_WifiModem_UsesTheWifiSpeedForBoth)
+    {
+        LinkWizardConnectionFields  fields;
+        CassoLinkSettings           settings;
+
+        fields.speedIndex     = CassoExplorerLinkChoices::GetSpeedIndex (115200);
+        fields.wifiSpeedIndex = CassoExplorerLinkChoices::GetSpeedIndex (19200);
+        settings = LinkWizardRoutes::MakeSettings (MakeWifiChecklist(), fields);
+
+        Assert::IsTrue   (settings.transport == LinkTransport::WifiModem);
+        Assert::AreEqual ((DWORD) 19200, settings.baud);
+        Assert::AreEqual (settings.baud, settings.bootstrapBaud);
+    }
+
+
+    TEST_METHOD (MakeAdtProSettings_SerialAt9600_Uses115200)
+    {
+        LinkWizardConnectionFields  fields;
+
+        fields.speedIndex = CassoExplorerLinkChoices::GetSpeedIndex (9600);
+        Assert::AreEqual ((DWORD) 115200, LinkWizardRoutes::MakeAdtProSettings (MakeSerialChecklist(), fields).baud);
+
+        fields.speedIndex = CassoExplorerLinkChoices::GetSpeedIndex (19200);
+        Assert::AreEqual ((DWORD) 19200, LinkWizardRoutes::MakeAdtProSettings (MakeSerialChecklist(), fields).baud);
+    }
+
+
+    TEST_METHOD (ConnectionPage_WifiModemShowsTheSpeed)
+    {
+        FakeLinkWizardHost  host;
+        TestWizard          wizard (host, MakeWifiChecklist());
+
+        Assert::IsTrue (GoToConnection (wizard)->IsSpeedShown());
+    }
+
+
+    TEST_METHOD (ConnectionPage_Port2LineOnTheIIcOnly)
+    {
+        FakeLinkWizardHost  host;
+        TestWizard          wizardIIe (host, MakeWifiChecklist());
+        TestWizard          wizardIIc (host, MakeIIc (MakeWifiChecklist()));
+
+        Assert::IsTrue  (GoToConnection (wizardIIc)->IsPort2Shown());
+        Assert::IsFalse (GoToConnection (wizardIIe)->IsPort2Shown());
+    }
+
+
+    TEST_METHOD (ConnectionPage_JumperLineOnASuperSerialCardOnly)
+    {
+        FakeLinkWizardHost  host;
+        TestWizard          wizardIIe (host, MakeSerialChecklist());
+        TestWizard          wizardIIc (host, MakeIIc (MakeSerialChecklist()));
+
+        Assert::IsTrue  (GoToConnection (wizardIIe)->IsJumperShown());
+        Assert::IsFalse (GoToConnection (wizardIIc)->IsJumperShown());
+    }
+
+
     TEST_METHOD (Cancel_SavesNoConnectionAndClearsTheLink)
     {
         FakeLinkWizardHost  host;
@@ -535,6 +723,85 @@ public:
         checklist.model   = AppleModel::AppleIIe;
         checklist.sscSlot = 4;
         Assert::AreEqual (L"SSC SLOT 4", LinkWizardAdtProPage::GetCommsDevice (checklist).c_str());
+    }
+
+
+    TEST_METHOD (AdtProStartupKey_MatchesTheMedium)
+    {
+        Assert::AreEqual (L"S", LinkWizardAdtProPage::GetStartupKey (LinkWizardMedium::SerialCable).c_str());
+        Assert::AreEqual (L"A", LinkWizardAdtProPage::GetStartupKey (LinkWizardMedium::AudioCable).c_str());
+        Assert::AreEqual (L"E", LinkWizardAdtProPage::GetStartupKey (LinkWizardMedium::Uthernet2).c_str());
+        Assert::AreEqual (L"E", LinkWizardAdtProPage::GetStartupKey (LinkWizardMedium::Uthernet).c_str());
+        Assert::IsTrue   (LinkWizardAdtProPage::GetStartupKey (LinkWizardMedium::None).empty());
+    }
+
+
+    TEST_METHOD (AdtProStartupMenu_IsHiddenOnTheApple3)
+    {
+        LinkWizardChecklist  checklist;
+
+        checklist.model = AppleModel::AppleIIe;
+        Assert::IsTrue (LinkWizardAdtProPage::HasStartupMenu (checklist));
+
+        checklist.model = AppleModel::Apple3;
+        Assert::IsFalse (LinkWizardAdtProPage::HasStartupMenu (checklist));
+    }
+
+
+    TEST_METHOD (AdtProConfigText_SetsTheEthernetSlotAndAddress)
+    {
+        LinkWizardChecklist        checklist;
+        std::vector<std::wstring>  addresses = { L"192.168.1.20", L"10.0.0.5" };
+        std::vector<std::wstring>  none;
+
+        checklist.uthernet2Slot = 5;
+        checklist.uthernetSlot  = 4;
+
+        Assert::AreEqual (L"3. Choose Configure, and set ETHERNET SLOT to 5 and SERVER IP ADDR to 192.168.1.20.",
+                          LinkWizardAdtProPage::GetConfigText (checklist, LinkWizardMedium::Uthernet2, 3, 9600, addresses).c_str());
+        Assert::AreEqual (L"2. Choose Configure, and set ETHERNET SLOT to 4 and SERVER IP ADDR to 192.168.1.20.",
+                          LinkWizardAdtProPage::GetConfigText (checklist, LinkWizardMedium::Uthernet, 2, 9600, addresses).c_str());
+        Assert::AreEqual (L"2. Choose Configure, and set ETHERNET SLOT to 5 and SERVER IP ADDR to your PC's address.",
+                          LinkWizardAdtProPage::GetConfigText (checklist, LinkWizardMedium::Uthernet2, 2, 9600, none).c_str());
+    }
+
+
+    TEST_METHOD (AdtProConfigText_SerialSetsTheDeviceAndBaudRate)
+    {
+        LinkWizardChecklist        checklist;
+        std::vector<std::wstring>  addresses = { L"192.168.1.20" };
+
+        checklist.model   = AppleModel::AppleIIe;
+        checklist.sscSlot = 4;
+        Assert::AreEqual (L"3. Choose Configure, and set COMMS DEVICE to SSC SLOT 4 and BAUD RATE to 115200.",
+                          LinkWizardAdtProPage::GetConfigText (checklist, LinkWizardMedium::SerialCable, 3, 115200, addresses).c_str());
+
+        checklist.model = AppleModel::Apple3;
+        Assert::AreEqual (L"2. Choose Configure, and set COMMS DEVICE to /// SERIAL and BAUD RATE to 115200.",
+                          LinkWizardAdtProPage::GetConfigText (checklist, LinkWizardMedium::SerialCable, 2, 115200, addresses).c_str());
+
+        Assert::IsTrue (LinkWizardAdtProPage::GetConfigText (checklist, LinkWizardMedium::AudioCable, 2, 115200, addresses).empty());
+    }
+
+
+    TEST_METHOD (AdtProIIgsDevice_IsTheModemPort)
+    {
+        LinkWizardChecklist  checklist;
+
+        checklist.model = AppleModel::AppleIIgs;
+        Assert::AreEqual (L"IIGS MODEM (the modem port)", LinkWizardAdtProPage::GetCommsDevice (checklist).c_str());
+
+        checklist.model = AppleModel::Apple3;
+        Assert::AreEqual (L"/// SERIAL", LinkWizardAdtProPage::GetCommsDevice (checklist).c_str());
+    }
+
+
+    TEST_METHOD (AdtProTimeoutHint_MatchesTheMedium)
+    {
+        Assert::AreEqual (LinkWizardAdtProPage::kpszTimeoutSerial,   LinkWizardAdtProPage::GetTimeoutHint (LinkWizardMedium::SerialCable).c_str());
+        Assert::AreEqual (LinkWizardAdtProPage::kpszTimeoutEthernet, LinkWizardAdtProPage::GetTimeoutHint (LinkWizardMedium::Uthernet2).c_str());
+        Assert::AreEqual (LinkWizardAdtProPage::kpszTimeoutEthernet, LinkWizardAdtProPage::GetTimeoutHint (LinkWizardMedium::Uthernet).c_str());
+        Assert::IsTrue   (LinkWizardAdtProPage::GetTimeoutHint (LinkWizardMedium::AudioCable).empty());
     }
 };
 

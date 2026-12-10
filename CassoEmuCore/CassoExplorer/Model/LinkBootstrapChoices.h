@@ -84,10 +84,24 @@ public:
         int           seconds      = 0;
     };
 
-    static constexpr int  kSerialSeconds = 40;
+    static constexpr int    kSerialSeconds = 40;
+    static constexpr DWORD  kModemBaud     = 9600;     // the typed loader's speed
+
+    static constexpr const wchar_t *  kpszAtPrompt = L"At the Apple's ] prompt, type this and press Return:";
+    static constexpr const wchar_t *  kpszThenType = L"Then type this and press Return:";
+    static constexpr const wchar_t *  kpszCtrlA    = L"Press Ctrl+A, then type this and press Return:";
+    static constexpr const wchar_t *  kpszDial     = L"Dial your PC through the Wi-Fi modem, and wait for CONNECT:";
+    static constexpr const wchar_t *  kpszDialCmd  = L"ATDT {}:{}";
 
     static std::vector<Step>  Build (const LinkBootstrapChoices & choices, const Cassette & cassette);
 
+    //  The steps for a Wi-Fi modem at `baud`, which dial `address` and `port`;
+    //  empty for any speed but kModemBaud.
+    static std::vector<Step>  BuildForModem (const LinkBootstrapChoices & choices, DWORD baud, const std::wstring & address, uint16_t port);
+
     //  The POKE line for //c port 1, with a space before and after each colon.
     static std::wstring       BuildPort1Pokes (LinkBootstrapChoices::Os os);
+
+private:
+    static std::wstring       MakeSerialFinish ();
 };

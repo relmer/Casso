@@ -576,6 +576,21 @@ std::vector<LinkWizardPage> LinkWizardRoutes::GetPageSequence (LinkWizardRoute r
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LinkWizardConnectionFields::GetDefaultWifiSpeedIndex
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int LinkWizardConnectionFields::GetDefaultWifiSpeedIndex()
+{
+    return CassoExplorerLinkChoices::GetSpeedIndex (LinkBootstrapSteps::kModemBaud);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LinkWizardRoutes::MakeSettingsFor
 //
 //  The connection dialog's settings for a transport. A cassette link also
@@ -613,25 +628,35 @@ CassoLinkSettings LinkWizardRoutes::MakeSettingsFor (LinkTransport transport, co
 //
 //  LinkWizardRoutes::MakeSettings
 //
-//  Settings with no connection when nothing is checked.
+//  Settings with no connection when nothing is checked. A Wi-Fi modem has
+//  a separate speed field and runs at that one speed, so the bootstrap uses the
+//  link's speed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 CassoLinkSettings LinkWizardRoutes::MakeSettings (const LinkWizardChecklist & checklist, const LinkWizardConnectionFields & fields)
 {
-    LinkWizardMedium   medium = GetMedium (checklist);
-    CassoLinkSettings  settings;
+    LinkWizardMedium            medium = GetMedium (checklist);
+    CassoLinkSettings           settings;
+    LinkWizardConnectionFields  modem  = fields;
 
 
+
+    modem.speedIndex = fields.wifiSpeedIndex;
 
     switch (medium)
     {
         case LinkWizardMedium::SerialCable: settings = MakeSettingsFor (LinkTransport::Serial,    fields);  break;
-        case LinkWizardMedium::WifiModem:   settings = MakeSettingsFor (LinkTransport::WifiModem, fields);  break;
+        case LinkWizardMedium::WifiModem:   settings = MakeSettingsFor (LinkTransport::WifiModem, modem);   break;
         case LinkWizardMedium::AudioCable:  settings = MakeSettingsFor (LinkTransport::Cassette,  fields);  break;
         case LinkWizardMedium::Uthernet2:   settings = MakeSettingsFor (LinkTransport::Uthernet,  fields);  break;
         case LinkWizardMedium::Uthernet:    settings = MakeSettingsFor (LinkTransport::Udp,       fields);  break;
         case LinkWizardMedium::None:                                                                        break;
+    }
+
+    if (medium == LinkWizardMedium::WifiModem)
+    {
+        settings.bootstrapBaud = settings.baud;
     }
 
     return settings;
@@ -648,7 +673,9 @@ CassoLinkSettings LinkWizardRoutes::MakeSettings (const LinkWizardChecklist & ch
 //  Every CassoLink session serves ADTPro's client on its line, so a serial
 //  cable and an audio cable use the same settings as MakeSettings. An
 //  Uthernet II or an Uthernet uses a UDP connection. The settings have no connection when ADTPro has
-//  no connection to use.
+//  no connection to use. ADTPro's BAUD RATE offers 19200 and 115200 only,
+//  so a serial cable at any other speed is served at 115200; the link's
+//  speed after boot comes from MakeSettings.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -668,6 +695,11 @@ CassoLinkSettings LinkWizardRoutes::MakeAdtProSettings (const LinkWizardChecklis
         default:                                                                                               break;
     }
 
+    if (medium == LinkWizardMedium::SerialCable && settings.baud != kAdtProLowBaud)
+    {
+        settings.baud = kAdtProHighBaud;
+    }
+
     return settings;
 }
 
@@ -680,7 +712,7 @@ CassoLinkSettings LinkWizardRoutes::MakeAdtProSettings (const LinkWizardChecklis
 //  LinkWizardRoutes::MakeBootstrapChoices
 //
 //  The //c and //c Plus start over the serial port the checklist selects,
-//  and the IIgs over its modem port, which is a Super Serial Card in slot 2. Other
+//  or port 2 for a Wi-Fi modem, and the IIgs over its modem port, which is a Super Serial Card in slot 2. Other
 //  models use the Super Serial Card in the checked slot. An audio cable
 //  uses the cassette port. An Uthernet has no bootstrap, so its choices are
 //  the defaults.
@@ -705,7 +737,7 @@ LinkBootstrapChoices LinkWizardRoutes::MakeBootstrapChoices (const LinkWizardChe
     else if (isSerial && isIIc)
     {
         choices.port    = LinkBootstrapChoices::Port::AppleIIcSerial;
-        choices.iicPort = checklist.iicPort;
+        choices.iicPort = (medium == LinkWizardMedium::WifiModem) ? LinkBootstrapChoices::kDefaultIIcPort : checklist.iicPort;
     }
     else if (isSerial && isIIgs)
     {
@@ -720,3 +752,30 @@ LinkBootstrapChoices LinkWizardRoutes::MakeBootstrapChoices (const LinkWizardChe
 
     return choices;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardRoutes::UsesSlotCard
+//
+//  The model test matches MakeBootstrapChoices: an Apple ][ or //e has no
+//  built-in serial port.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool LinkWizardRoutes::UsesSlotCard (const LinkWizardChecklist & checklist)
+{
+    bool  isOnSlot = checklist.model == AppleModel::AppleII || checklist.model == AppleModel::AppleIIe;
+
+
+
+    return isOnSlot && IsPresent (checklist, LinkWizardItem::SuperSerialCard);
+}
+
+
+
+
+

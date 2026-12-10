@@ -26,6 +26,7 @@ LinkWizardConnectionPage::LinkWizardConnectionPage (std::wstring title, CassoLin
     AddHeading (kpszHeading);
 
     m_serialNote = AddText  (kpszSerial);
+    m_jumper     = AddText  (kpszJumper);
     m_port       = AddCombo (kpszPort,  m_portLabel,  [this] (int index) { m_wizard.GetFields().comPortIndex = index; });
     m_speed      = AddCombo (kpszSpeed, m_speedLabel, [this] (int index) { m_wizard.GetFields().speedIndex   = index; });
 
@@ -53,7 +54,13 @@ LinkWizardConnectionPage::LinkWizardConnectionPage (std::wstring title, CassoLin
 
     m_wifiNote = AddText (kpszWifi);
     m_dial     = AddText (std::wstring(), kIndentDip);
-    m_none     = AddText (kpszNone);
+
+    m_modemPort  = AddText  (kpszModemPort);
+    m_modemNote  = AddText  (kpszModemBaud);
+    m_modemSpeed = AddCombo (kpszSpeed, m_modemLabel, [this] (int index) { m_wizard.GetFields().wifiSpeedIndex = index; });
+    m_modemSpeed->SetItems (CassoExplorerLinkChoices::GetSpeedLabels());
+
+    m_none = AddText (kpszNone);
 }
 
 
@@ -141,6 +148,8 @@ void LinkWizardConnectionPage::FillLists()
     m_port->SetSelected  (fields.comPortIndex);
     m_speed->SetSelected (fields.speedIndex);
 
+    m_modemSpeed->SetSelected (fields.wifiSpeedIndex);
+
     m_outputs.clear();
     m_inputs.clear();
 
@@ -213,7 +222,9 @@ void LinkWizardConnectionPage::OnAddress (const std::wstring & text)
 //  LinkWizardConnectionPage::ShowMedium
 //
 //  The rows of the connection the link uses after boot, and the address
-//  too when ADTPro's client uses an Uthernet.
+//  too when ADTPro's client uses an Uthernet. A Wi-Fi modem's speed has a
+//  separate combo, below the addresses to dial, after the port 2 line on
+//  a //c or //c Plus. A Super Serial Card has its jumper line.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -227,10 +238,12 @@ void LinkWizardConnectionPage::ShowMedium()
                                     || adtPro == LinkWizardMedium::Uthernet2 || adtPro == LinkWizardMedium::Uthernet;
     bool                   sound     = medium == LinkWizardMedium::AudioCable;
     bool                   wifi      = medium == LinkWizardMedium::WifiModem;
+    bool                   isIIc     = checklist.model == AppleModel::AppleIIc || checklist.model == AppleModel::AppleIIcPlus;
 
 
 
     m_serialNote->SetVisible (serial);
+    m_jumper->SetVisible     (serial && LinkWizardRoutes::UsesSlotCard (checklist));
     m_portLabel->SetVisible  (serial);
     m_port->SetVisible       (serial);
     m_speedLabel->SetVisible (serial);
@@ -245,6 +258,10 @@ void LinkWizardConnectionPage::ShowMedium()
     m_input->SetVisible      (sound);
     m_wifiNote->SetVisible   (wifi);
     m_dial->SetVisible       (wifi);
+    m_modemPort->SetVisible  (wifi && isIIc);
+    m_modemNote->SetVisible  (wifi);
+    m_modemLabel->SetVisible (wifi);
+    m_modemSpeed->SetVisible (wifi);
     m_none->SetVisible       (medium == LinkWizardMedium::None && adtPro == LinkWizardMedium::None);
 
     OnAddress (m_address->GetText());

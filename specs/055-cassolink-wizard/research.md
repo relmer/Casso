@@ -194,9 +194,9 @@ and Try again (FR-023).
 | Checklist | Wizard connection | Bootstrap choices |
 |---|---|---|
 | Serial cable, Super Serial Card in slot N | Serial, the COM port from the connection page | `Port::SuperSerialCard`, `slot = N` |
-| Serial cable, //c or //c Plus | Serial | `Port::AppleIIcSerial`, `iicPort = 2` |
+| Serial cable, //c or //c Plus | Serial | `Port::AppleIIcSerial`, `iicPort` from the checklist |
 | Serial cable, IIgs | Serial | `Port::SuperSerialCard`, `slot = 2` (the IIgs modem port answers as a Super Serial Card in slot 2) |
-| Wi-Fi modem | WifiModem | as for the serial port it is plugged into |
+| Wi-Fi modem | WifiModem | as for the serial port it is plugged into; port 2 on a //c or //c Plus |
 | Audio cable | Cassette, the audio devices from the connection page | `Port::Cassette` |
 | Uthernet II | Uthernet, an address or search | none (ADTPro route only) |
 | Uthernet or LANceGS | Udp | none (ADTPro route only) |

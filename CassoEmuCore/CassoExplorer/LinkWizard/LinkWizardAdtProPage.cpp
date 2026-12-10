@@ -22,9 +22,11 @@ LinkWizardAdtProPage::LinkWizardAdtProPage (std::wstring title, CassoLinkWizard 
     AddText    (kpszIntro);
     AddText    (kpszStep1, kIndentDip);
 
+    m_startup = AddText (std::wstring(), kIndentDip);
     m_config  = AddText (std::wstring(), kIndentDip);
     m_receive = AddText (std::wstring(), kIndentDip);
     m_write   = AddText (std::wstring(), kIndentDip);
+    m_timeout = AddText (std::wstring());
 
     AddStatusLine();
 
@@ -40,7 +42,8 @@ LinkWizardAdtProPage::LinkWizardAdtProPage (std::wstring title, CassoLinkWizard 
 //  LinkWizardAdtProPage::GetCommsDevice
 //
 //  The //c and //c Plus connect on the port the checklist selects, which
-//  ADTPro lists as the slot with the same number.
+//  ADTPro lists as the slot with the same number. The IIgs and the Apple ///
+//  each have a separate entry for the built-in port.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -58,6 +61,10 @@ std::wstring LinkWizardAdtProPage::GetCommsDevice (const LinkWizardChecklist & c
     {
         device = kpszIIgs;
     }
+    else if (checklist.model == AppleModel::Apple3)
+    {
+        device = kpszApple3;
+    }
     else
     {
         device = std::vformat (kpszSsc, std::make_wformat_args (checklist.sscSlot));
@@ -72,31 +79,177 @@ std::wstring LinkWizardAdtProPage::GetCommsDevice (const LinkWizardChecklist & c
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LinkWizardAdtProPage::GetStartupKey
+//
+//  ADTPro's startup menu lists (S)ERIAL, (A)UDIO and (E)THERNET. An Uthernet
+//  and an Uthernet II both use Ethernet.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring LinkWizardAdtProPage::GetStartupKey (LinkWizardMedium medium)
+{
+    std::wstring  key;
+
+
+
+    switch (medium)
+    {
+        case LinkWizardMedium::SerialCable:
+            key = kpszKeySerial;
+            break;
+
+        case LinkWizardMedium::AudioCable:
+            key = kpszKeyAudio;
+            break;
+
+        case LinkWizardMedium::Uthernet2:
+        case LinkWizardMedium::Uthernet:
+            key = kpszKeyEthernet;
+            break;
+
+        default:
+            break;
+    }
+
+    return key;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardAdtProPage::HasStartupMenu
+//
+//  The Apple /// client is a SOS program with no startup menu, so the page
+//  has no startup key step for it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool LinkWizardAdtProPage::HasStartupMenu (const LinkWizardChecklist & checklist)
+{
+    return checklist.model != AppleModel::Apple3;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardAdtProPage::GetConfigText
+//
+//  A serial cable sets the comms device and baud rate. An Ethernet card sets its
+//  slot and the PC's address, or a generic phrase when the list is empty.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring LinkWizardAdtProPage::GetConfigText (
+    const LinkWizardChecklist        & checklist,
+    LinkWizardMedium                   medium,
+    int                                step,
+    DWORD                              baud,
+    const std::vector<std::wstring>  & addresses)
+{
+    std::wstring  text;
+    std::wstring  device;
+    std::wstring  address;
+    int           slot = 0;
+
+
+
+    if (medium == LinkWizardMedium::SerialCable)
+    {
+        device = GetCommsDevice (checklist);
+        text   = std::vformat (kpszConfig, std::make_wformat_args (step, device, baud));
+    }
+    else if (medium == LinkWizardMedium::Uthernet2 || medium == LinkWizardMedium::Uthernet)
+    {
+        slot    = (medium == LinkWizardMedium::Uthernet2) ? checklist.uthernet2Slot : checklist.uthernetSlot;
+        address = addresses.empty() ? std::wstring (kpszAddress) : addresses.front();
+        text    = std::vformat (kpszConfigEth, std::make_wformat_args (step, slot, address));
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardAdtProPage::GetTimeoutHint
+//
+//  The check to make after a HOST TIMEOUT message. An audio cable has no
+//  settings to check.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring LinkWizardAdtProPage::GetTimeoutHint (LinkWizardMedium medium)
+{
+    std::wstring  hint;
+
+
+
+    if (medium == LinkWizardMedium::SerialCable)
+    {
+        hint = kpszTimeoutSerial;
+    }
+    else if (medium == LinkWizardMedium::Uthernet2 || medium == LinkWizardMedium::Uthernet)
+    {
+        hint = kpszTimeoutEthernet;
+    }
+
+    return hint;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LinkWizardAdtProPage::OnEnter
 //
-//  A serial cable gets a step for ADTPro's serial settings. The other
-//  connections have none, so the steps after it are numbered one lower.
+//  The startup key step is numbered 2 when the model has a startup menu. A
+//  serial cable or an Ethernet card gets a step for ADTPro's settings. The
+//  steps after a missing step are numbered one lower.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void LinkWizardAdtProPage::OnEnter()
 {
-    LinkWizardChecklist  & checklist = m_wizard.GetChecklist();
-    LinkDiskChoices::Size  size      = LinkWizardRoutes::GetDiskSize (checklist, LinkWizardRoute::AdtPro);
-    bool                   isSerial  = LinkWizardRoutes::GetAdtProMedium (checklist) == LinkWizardMedium::SerialCable;
-    int                    step      = 2;
-    std::wstring           device    = GetCommsDevice (checklist);
-    DWORD                  baud      = m_wizard.MakeAdtProSettings().baud;
+    LinkWizardChecklist       & checklist = m_wizard.GetChecklist();
+    LinkDiskChoices::Size       size      = LinkWizardRoutes::GetDiskSize (checklist, LinkWizardRoute::AdtPro);
+    LinkWizardMedium            medium    = LinkWizardRoutes::GetAdtProMedium (checklist);
+    std::wstring                key       = GetStartupKey (medium);
+    bool                        hasMenu   = HasStartupMenu (checklist) && !key.empty();
+    int                         step      = 2;
+    DWORD                       baud      = m_wizard.MakeAdtProSettings().baud;
+    std::vector<std::wstring>   addresses = m_wizard.GetHost().GetPcAddresses();
+    std::wstring                config;
+    std::wstring                hint      = GetTimeoutHint (medium);
 
 
 
     m_fileName = (size == LinkDiskChoices::Size::Disk35) ? kpszFile800 : kpszFile140;
 
-    m_config->SetVisible (isSerial);
+    m_startup->SetVisible (hasMenu);
 
-    if (isSerial)
+    if (hasMenu)
     {
-        m_config->SetText (std::vformat (kpszConfig, std::make_wformat_args (step, device, baud)));
+        m_startup->SetText (std::vformat (kpszStartup, std::make_wformat_args (step, key)));
+        step++;
+    }
+
+    config = GetConfigText (checklist, medium, step, baud, addresses);
+    m_config->SetVisible (!config.empty());
+
+    if (!config.empty())
+    {
+        m_config->SetText (config);
         step++;
     }
 
@@ -104,6 +257,9 @@ void LinkWizardAdtProPage::OnEnter()
     step++;
 
     m_write->SetText (std::vformat (kpszWrite, std::make_wformat_args (step)));
+
+    m_timeout->SetText (hint);
+    m_timeout->SetVisible (!hint.empty());
 
     Offer();
 }

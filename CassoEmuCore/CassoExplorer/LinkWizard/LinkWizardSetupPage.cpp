@@ -20,7 +20,9 @@ LinkWizardSetupPage::LinkWizardSetupPage (std::wstring title, CassoLinkWizard & 
 {
     AddHeading (kpszHeading);
 
-    m_intro = AddText (kpszIntro);
+    m_intro      = AddText (kpszIntro);
+    m_wrongSpeed = AddText (kpszTooFast);
+    m_wrongSpeed->SetTextRole (DxuiTextRole::Error);
 
     for (size_t i = 0; i < kMaxSteps; i++)
     {
@@ -54,33 +56,44 @@ LinkWizardSetupPage::LinkWizardSetupPage (std::wstring title, CassoLinkWizard & 
 //  LinkWizardSetupPage::OnEnter
 //
 //  Opens the wizard's connection and lists the steps for it. A Wi-Fi modem
-//  dials the PC first, at its first address.
+//  dials the PC at its first address. A Wi-Fi modem at any speed but 9600
+//  lists no steps, the speed to choose is shown, and Send is disabled.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void LinkWizardSetupPage::OnEnter()
 {
-    HRESULT                                              hr        = S_OK;
-    LinkWizardChecklist                                & checklist = m_wizard.GetChecklist();
-    ILinkWizardHost                                    & host      = m_wizard.GetHost();
-    std::vector<LinkBootstrapSteps::Step>                steps;
-    std::vector<std::wstring>                            addresses;
-    std::wstring                                         address   = kpszYourPc;
+    HRESULT                                hr        = S_OK;
+    LinkWizardChecklist                  & checklist = m_wizard.GetChecklist();
+    ILinkWizardHost                      & host      = m_wizard.GetHost();
+    CassoLinkSettings                      settings  = m_wizard.MakeSettings();
+    LinkBootstrapChoices                   choices   = LinkWizardRoutes::MakeBootstrapChoices (checklist);
+    bool                                   isModem   = LinkWizardRoutes::GetMedium (checklist) == LinkWizardMedium::WifiModem;
+    std::vector<LinkBootstrapSteps::Step>  steps;
+    std::vector<std::wstring>              addresses;
+    std::wstring                           address   = kpszYourPc;
+    bool                                   tooFast   = false;
 
 
 
-    hr = m_wizard.UseLink (m_wizard.MakeSettings());
+    hr = m_wizard.UseLink (settings);
     m_isOpen = SUCCEEDED (hr);
 
-    steps = host.GetBootstrapSteps (m_wizard.GetLinkName(), LinkWizardRoutes::MakeBootstrapChoices (checklist));
-
-    if (LinkWizardRoutes::GetMedium (checklist) == LinkWizardMedium::WifiModem)
+    if (isModem)
     {
         addresses = host.GetPcAddresses();
         address   = addresses.empty() ? address : addresses.front();
-
-        steps.insert (steps.begin(), LinkBootstrapSteps::Step { kpszDial, std::vformat (kpszDialCmd, std::make_wformat_args (address, CassoLinkSettings::kModemPort)) });
+        steps     = LinkBootstrapSteps::BuildForModem (choices, settings.baud, address, CassoLinkSettings::kModemPort);
     }
+    else
+    {
+        steps = host.GetBootstrapSteps (m_wizard.GetLinkName(), choices);
+    }
+
+    tooFast = isModem && steps.empty();
+
+    m_wrongSpeed->SetVisible (tooFast);
+    m_send->SetEnabled       (!tooFast);
 
     for (size_t i = 0; i < kMaxSteps; i++)
     {
