@@ -190,8 +190,8 @@ public:
     // --saved-state, and EXIT KEEP or EXIT REPLACE from the debug channel:
     // whether closing replaces an earlier automatic state that a launch with
     // media from the command line didn't resume. Any thread.
-    void SetSavedStateChoice (SavedStateChoice choice) { m_savedStateChoice = choice; }
-    SavedStateChoice GetSavedStateChoice() const       { return m_savedStateChoice.load(); }
+    void              SetSavedStateChoice (SavedStateChoice choice) { m_savedStateChoice = choice; }
+    SavedStateChoice  GetSavedStateChoice () const       { return m_savedStateChoice.load(); }
 
     // --serial-log: every byte on a bridged serial port is written to the file,
     // for protocol captures. Called before Initialize builds the machine.
