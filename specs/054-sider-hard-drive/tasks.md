@@ -252,7 +252,7 @@ run in the last phase.
 
 ## Phase 10: Polish and merge gates
 
-- [ ] T060 Walk every section of `quickstart.md` in a Debug build and write the results into `specs/054-sider-hard-drive/validation.md`
+- [x] T060 Walk every section of `quickstart.md` in a Debug build and write the results into `specs/054-sider-hard-drive/validation.md`
 - [x] T061 Check SC-009: run the existing scenario tests and the idle-cost test for a machine without the card and a linked Apple without a Sider
 - [x] T062 Update `docs/file-formats/sider-layout.md` with everything found (FR-007) and the "Card and ROM" section with the entry points of `research.md` R1
 - [ ] T063 Write the `CHANGELOG.md` and `README.md` entries, last, and run Check-Prose on them. Take them to the owner before push

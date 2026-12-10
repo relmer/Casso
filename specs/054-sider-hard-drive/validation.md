@@ -114,9 +114,48 @@ window weren't walked.
 | 3. Desk | `DeskModelAssetTests`, `DeskDrivePlanTests`, and a capture of the desk with a 20 MB Sider booted to its main menu | pass. The drive bar and the right-click menus weren't checked |
 | 4. Link | `FakeApple` tests and the eight MAME Sider tests | pass |
 
-Not walked: the Machine tab steps of section 2, the Pascal Filer
-check, the right-click menus of section 3, and an interrupted pull in
-section 4.
+### Steps walked in the window
+
+Walked 2026-12-09 in a Debug build by posting mouse and key messages to the
+window, with no change of focus.
+
+| Step | Result |
+|---|---|
+| 2.5: ProDOS from the Sider menu, with `PRODOS` and `BASIC.SYSTEM` from the ProDOS Users Disk copied onto `/HARD1` | pass. `CAT /HARD1` lists both files and `CAT /HARD2` lists an empty volume |
+| 3.3: the right-click menu of a Sider on the desk and in the drive dock | pass. The header reads "Sider 20 MB, drive 1" |
+| 3.3: moving the hard disks between the desk and the dock | pass. The window resizes to fit, as Ctrl+0 does |
+| 4.4: a whole-drive pull canceled partway, then resumed | pass, by `OnDemand_AnInterruptedPull_Resumes` |
+| New image, Custom: the save picker, the confirmation, and the installer run at Maximum speed to the partition screen, with its first questions typed for the user | pass. The speed returns to 1 MHz at the prompt for the support disk |
+
+Found on the walk:
+
+- The pickers' Formatted size column listed a 20 MB Sider as 19 MB. Fixed.
+- The New Sider disk image picker opened on the monitor with the mouse
+  pointer, not over the picker that opened it.
+- In the dock, a Sider's drive 2 appears only while the pointer is over
+  drive 1. Posted input can't drive that, so it wasn't checked.
+
+The owner walked section 2 on an enhanced //e the same day:
+
+| Step | Result |
+|---|---|
+| 2.1: a 20 MB Sider added on the Machine tab, and a new image with Custom partitions | pass |
+| 2.3: the install. "TESTING ROM", "TESTING HOST ADAPTER" and "TESTING CONTROLLER" end with no error, and the install ends at the prompt for the Backup/Restore disk | pass |
+| 2.4: a restart with no floppy starts the Sider main menu | pass |
+| 2.5: DOS 3.3 from the menu, `CATALOG,S7,D1,V3` and `CATALOG,S7,D1,V1` | pass |
+| 2.5: ProDOS 2.4.3 through the menu's slot 6 choice. Bitsy Bye's Tab lists `/HARD1` and `/HARD2` | pass |
+| 2.5: Apple Pascal 1.3 through the menu's Pascal choice, from unit 4. The Filer's volume list has `HARD1:` to `HARD4:` as units 9 to 12 | pass |
+
+Pascal started from the floppy without the Sider menu has no units 9 to 12.
+The Sider ROM attaches them only through the menu's Pascal choice.
+
+Found on the owner's walk:
+
+- The Custom flow returns to 1 MHz at the prompt for the support disk, so
+  the surface check after GO runs at the machine's speed: about 34 minutes
+  for 20 MB. The rest of the install should run at Maximum speed too.
+- While the install runs at Maximum speed, the status bar has the floppy
+  icon and "M" in place of "Max".
 
 ## SC-009: machines and links without a Sider (T061)
 
