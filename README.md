@@ -373,7 +373,7 @@ records onto a blank tape, as a 16-bit or an 8-bit WAV. Loading was tested
 against the 25 most-downloaded Apple II cassette titles on the Internet Archive.
 
 The tapes play on a Panasonic RQ-309DS, the recorder Apple II owners actually
-used, modeled in CAD and sitting on the desk beside the drives. All of it works:
+used. It has a full 3D model, shown beside the drives. All of it works:
 
 - The six keys go down when pressed and latch the way the real mechanism does:
   Record and Play go down together, pressing any key releases the others, and
@@ -553,8 +553,8 @@ parameter change against live output.
 The **CRT monitor** that frames the display is one of the CAD models pictured
 in [the 1.21 write-up](docs/WhatsNew.md#v1-21), lit and shadowed with the rest
 of the desk scene. It can be turned off with **3D CRT monitor**
-on **Settings → Theme**, which leaves the drives standing on the desk under a
-flat picture. Alt+Enter goes full screen: every chrome band hides and the glass
+on **Settings → Theme**. The picture is then flat, with the drives below it.
+Alt+Enter goes full screen: every chrome band hides and the glass
 fills the screen edge to edge, with the drives available as an overlay strip
 from the View menu.
 
@@ -592,7 +592,7 @@ Here is what that does, on one letter of the demo's title:
 
 <p align="center"><sub>The same pixels, one capture apart, doubled with nearest-neighbor so every screen pixel is a whole block. Nothing else changes: same picture, same phosphor, same brightness. Watch the scanline gaps immediately beside a lit pixel -- that is the bloom, and it is why the strokes look like they are glowing rather than merely striped.</sub></p>
 
-**The drives are Disk II models on the desk**, the same CAD objects as the
+**The drives are full 3D Disk II models**, the same CAD objects as the
 monitor, with the DRIVE 1 and IN USE marks, the `disk ][` logotype and the
 cassowary badge molded into the faceplate. An empty drive rests with its door
 open, as the real one does; mounting a disk swings the door shut on its
