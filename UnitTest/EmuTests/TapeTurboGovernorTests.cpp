@@ -370,4 +370,15 @@ public:
         cpu.SetTurboReason (TurboReason::None);
         Assert::IsTrue (cpu.GetEffectiveSpeedMode() == SpeedMode::Double);
     }
+
+
+    TEST_METHOD (ALoadIsNoReasonWhenAlreadyAtMaximum)
+    {
+        Assert::IsTrue (ChooseTurboReason (true,  false, true,  false) == TurboReason::None,    L"a floppy read at the user's Maximum");
+        Assert::IsTrue (ChooseTurboReason (true,  true,  false, true)  == TurboReason::None,    L"an install at the user's Maximum");
+        Assert::IsTrue (ChooseTurboReason (false, true,  true,  false) == TurboReason::Install, L"a floppy read during an install");
+        Assert::IsTrue (ChooseTurboReason (false, false, true,  true)  == TurboReason::Floppy,  L"a floppy read at 1 MHz");
+        Assert::IsTrue (ChooseTurboReason (false, false, false, true)  == TurboReason::Tape,    L"a tape load at 1 MHz");
+        Assert::IsTrue (ChooseTurboReason (false, false, false, false) == TurboReason::None,    L"no load");
+    }
 };

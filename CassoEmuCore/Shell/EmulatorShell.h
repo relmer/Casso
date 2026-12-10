@@ -375,6 +375,7 @@ private:
     void     StepInstruction           () override;
     void     ServiceInspectorRequests  () override;
     void     StartFromSlotOnce         (int slot) override;
+    void     CancelInstall             () override;
     void     SaveTrace                 () override;
     void     ConfigureNetworkCard      (const NetworkCardSettings & settings) override;
     void     HoldAppleKeysThroughReset (bool openApple, bool closedApple) override;

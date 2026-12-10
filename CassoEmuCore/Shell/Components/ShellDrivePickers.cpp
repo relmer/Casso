@@ -362,6 +362,7 @@ bool ShellDrivePickers::StartSiderInstaller (const PickerDrive & drive, const st
     HRESULT           hr        = S_OK;
     bool              isStarted = false;
     std::wstring      installer;
+    std::wstring      installEnd;
     std::string       error;
     DialogDefinition  def;
 
@@ -374,7 +375,7 @@ bool ShellDrivePickers::StartSiderInstaller (const PickerDrive & drive, const st
     def.icon  = DialogIcon::Warning;
     def.body.push_back (DialogTextRun { std::format (L"The machine restarts now with {} in {} and the SiderWare installer in drive 1.", std::filesystem::path (imagePath).filename().wstring(), drive.label), false, std::wstring() });
     def.body.push_back (DialogTextRun { L"Anything the running program hasn't saved is lost.", false, std::wstring() });
-    def.body.push_back (DialogTextRun { L"\n\nCasso types the answers to the installer's first questions for this drive, up to the partition screen. The machine runs at maximum speed until the partitions are formatted.", false, std::wstring() });
+    def.body.push_back (DialogTextRun { L"\n\nCasso types the answers to the installer's first questions for this drive, up to the partition screen. The machine runs at maximum speed until the install is complete.", false, std::wstring() });
     def.buttons.push_back (DialogButton { L"Restart", EmulatorShell::kHardDiskChangeRestart, true,  false, false });
     def.buttons.push_back (DialogButton { L"Cancel",  0,                                     false, true,  false });
 
@@ -386,15 +387,19 @@ bool ShellDrivePickers::StartSiderInstaller (const PickerDrive & drive, const st
 
     //  Casso types the answers to the introduction and to the drive's
     //  subsystem and size, up to the partition screen. The machine runs at
-    //  Maximum speed until the installer prompts for the support disk, after
-    //  the format.
+    //  Maximum speed to the end of the install: the prompt for the
+    //  Backup/Restore disk on a first drive, or the completion message on a
+    //  second drive. The surface check after the support disk is most of the
+    //  install's time.
+    installEnd = (drive.address.drive == 0) ? L"INSERT THE 'BACKUP" : L"IS COMPLETE";
+
     m_shell.m_isInstallTurbo.store (true, std::memory_order_release);
     m_shell.m_clipboardManager->QueueTypingSteps ({
         { L"Introduction",              "\r",                                                  {} },
         { L"Please take time",          "\r",                                                  {} },
         { L"Subsystem 1 or 2?",         std::to_string (drive.address.drive + 1) + "\r",       {} },
         { L"Which Sider do you have?",  std::string ((device == kpszSider10Device) ? "1" : "2") + "\r", {} },
-        { L"SUPPORT UTILITY",           std::string(),                                         [this] () { m_shell.m_isInstallTurbo.store (false, std::memory_order_release); } },
+        { installEnd,                   std::string(),                                         ClipboardManager::TypingStepAction::ClearInstallTurbo },
     });
 
     isStarted = true;

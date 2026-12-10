@@ -32,6 +32,7 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
     switch (cmd.id)
     {
         case IDM_FILE_OPEN:
+            targets.machine.CancelInstall();
             hr = targets.machine.SwitchMachine (TextEncoding::NarrowToWide (cmd.payload));
             if (FAILED (hr))
             {
@@ -47,11 +48,13 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             // state moves around the click.
             targets.machine.HoldAppleKeysThroughReset (cmd.payload.find ("open")   != std::string::npos,
                                                        cmd.payload.find ("closed") != std::string::npos);
+            targets.machine.CancelInstall();
             targets.disks.RemountDisks();
             targets.machine.SoftReset();
             break;
 
         case IDM_MACHINE_POWERCYCLE:
+            targets.machine.CancelInstall();
             targets.machine.PowerCycle();
             targets.disks.RemountDisks();
             break;
