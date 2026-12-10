@@ -263,6 +263,11 @@ appear on the Apple as ProDOS drives. CFFA and A2Pico storage cards in a PC
 card reader open in Casso Explorer too: initialize a card for its adapter, copy
 files and disk images onto it, and assign images to expose as drives.
 
+**Hard drives too.** Link an Apple that has a Sider, and Casso Explorer shows
+everything on it: the DOS 3.3, CP/M, ProDOS, and Pascal partitions, side by
+side. Copy files in and out of any of them, or back up the whole drive to one
+image file and restore it later. A Sider image file opens the same way.
+
 #### The hardware it took
 
 Every piece of hardware that Casso Explorer and CassoLink work with now runs
@@ -283,7 +288,10 @@ mechanism.
 
 **Hard disks.** The ProFile on its interface card, SCSI and SmartPort hard disk
 cards, and a fast hard disk firmware written for Casso. Whole collections such
-as Total Replay boot from one hard disk image.
+as Total Replay boot from one hard disk image. The Sider from First Class
+Peripherals is here too, in 10 MB and 20 MB, and it runs SiderWare just as the
+real drive did. Start with a drive that's already partitioned, or with an empty
+one and run the SiderWare installer yourself.
 
 **The Super Serial Card and the Uthernet II.** Apple's serial card and an
 Ethernet card, for the ][ through the Enhanced //e. Connect the serial card to
@@ -295,9 +303,9 @@ both, and over the //c's serial ports.
 to your PC's time. The ProDOS disks Casso supplies and creates include a clock
 driver, so ProDOS dates your files.
 
-**All of it sits on the desk.** The UniDisk 3.5, Apple 3.5 Drive, ProFile and
-Apple's SCSI hard disk are CAD models built from photographs, with working
-lights, slots and buttons. Drop a disk image on one to insert it.
+**All of it sits on the desk.** The UniDisk 3.5, Apple 3.5 Drive, ProFile,
+Sider, and Apple's SCSI hard disk are CAD models built from photographs, with
+working lights, slots and buttons. Drop a disk image on one to insert it.
 
 <table align="center" width="100%">
 <tr>
