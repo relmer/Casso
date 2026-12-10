@@ -147,6 +147,8 @@ void Disk2Controller::Write (Word address, Byte value)
 //  motor left on with no such access, and the spindown after the last one,
 //  don't set it. Neither does an empty drive, which the boot ROM reads
 //  forever while it waits for a disk, nor a drive set to load at real speed.
+//  On the IWM the motor switch counts, not the drive, which spins on for a
+//  second after the switch goes off.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -158,10 +160,11 @@ void Disk2Controller::NoteDataAccess (int offset)
     int                  drive            = m_lines.GetActiveDrive();
     const DiskImage    * disk             = m_drives[(size_t) drive].GetDisk();
     bool                 hasDisk          = disk != nullptr && disk->IsLoaded();
+    bool                 isMotorOn        = m_lines.IsMotorOn() && (!m_iwmMode || m_iwmPort.GetIwm().IsMotorSwitchOn());
 
 
 
-    if (isEnabled && isData && hasDisk && m_lines.IsMotorOn() && !m_isRealSpeed[(size_t) drive])
+    if (isEnabled && isData && hasDisk && isMotorOn && !m_isRealSpeed[(size_t) drive])
     {
         m_hasDataActivity = true;
     }
