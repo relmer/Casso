@@ -79,11 +79,18 @@ bool CassoLinkConnections::IsAnnounceAdmitted() const
 //
 //  CassoLinkConnections::IsSearching
 //
+//  A saved search, or the wizard's connection set as a search.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool CassoLinkConnections::IsSearching() const
 {
-    return std::any_of (m_saved.begin(), m_saved.end(), [] (const CassoLinkSettings & settings) { return settings.IsSearch(); });
+    bool  saved  = std::any_of (m_saved.begin(), m_saved.end(), [] (const CassoLinkSettings & settings) { return settings.IsSearch(); });
+    bool  wizard = m_wizard.has_value() && m_wizard->IsSearch();
+
+
+
+    return saved || wizard;
 }
 
 

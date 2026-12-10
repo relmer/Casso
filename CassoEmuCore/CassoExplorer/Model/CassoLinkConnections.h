@@ -124,8 +124,8 @@ public:
     using FolderMaker = std::function<std::unique_ptr<ICassoLinkFolder> (const std::wstring & path)>;
     void  SetFolderMaker (FolderMaker maker) { m_makeFolder = std::move (maker); }
 
-    //  The announcement listener, opened while a saved Uthernet II has no
-    //  address and closed otherwise, so no announcement port is bound for a
+    //  The announcement listener, opened while a saved Uthernet II or the
+    //  wizard's has no address and closed otherwise, so no announcement port is bound for a
     //  user who links to no Apple over the network.
     void                                    SetAnnouncements (ILinkAnnouncements * announcements) { m_announcements = announcements; }
 
@@ -163,8 +163,9 @@ public:
     //  The Apples of universal boot disks' announcements, each an Uthernet
     //  II link at its announcement's address, never saved. One whose address
     //  a saved link has is left out, and all of them while no saved Uthernet
-    //  II is without an address. Each one listed is connected to unless the
-    //  user disconnected it.
+    //  II, and no wizard's, is without an address. Each one listed is
+    //  connected to unless the user disconnected it. A wizard's search becomes
+    //  a connection to the Apple announced last, under the wizard's name.
     void                                    SetAnnounced (const std::vector<LinkAnnouncement> & announced);
 
     //  Every link: the saved ones, then the running Cassos, then the Apples
@@ -415,6 +416,7 @@ private:
     void                      ApplyVerify        (Link & link) const;
     std::vector<std::string>  GetPortRivals      (const std::string & name);
     void                      Merge              ();
+    CassoLinkSettings         MakeWizardSettings () const;
     bool                      IsSearching        () const;
     bool                      IsAnnounceAdmitted () const;
     void                      ApplyListening     ();

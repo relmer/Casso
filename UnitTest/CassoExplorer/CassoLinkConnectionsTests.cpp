@@ -1036,6 +1036,91 @@ public:
     }
 
 
+    //  A wizard's search opens the listener while it is the wizard's
+    //  connection, with no search saved, and clearing it closes the listener.
+    TEST_METHOD (AWizardSearch_OpensTheListenerWhileItIsTheWizardLink)
+    {
+        Rig                 rig;
+        FakeAnnouncements   announcements;
+        CassoLinkSettings   search = MakeSearch();
+
+        rig.links->SetAnnouncements (&announcements);
+        rig.links->SetLinks ({});
+        rig.links->SetWizardLink (&search);
+
+        Assert::IsTrue (announcements.listening, L"the wizard's search listens");
+
+        rig.links->SetWizardLink (nullptr);
+        Assert::IsFalse (announcements.listening, L"no listener once the wizard's search is cleared");
+    }
+
+
+    //  A wizard's search whose port the firewall blocks opens no listener.
+    TEST_METHOD (ABlockedWizardSearch_OpensNoListener)
+    {
+        Rig                 rig;
+        FakeAnnouncements   announcements;
+        FakeFirewall        firewall;
+        FirewallMonitor     monitor (firewall, nullptr, FirewallProgram());
+        CassoLinkSettings   search = MakeSearch();
+
+        firewall.snapshot.active = FirewallProfile::Private;
+
+        rig.links->SetAnnouncements (&announcements);
+        rig.links->SetFirewall (&monitor);
+        rig.links->SetLinks ({});
+        rig.links->SetWizardLink (&search);
+
+        Assert::IsFalse (announcements.listening, L"no listener on a port the firewall blocks");
+    }
+
+
+    //  An announced Apple becomes the wizard's connection under the wizard's
+    //  name, is connected to, and is not listed as a separate link.
+    TEST_METHOD (AWizardSearch_ConnectsToTheAnnouncedAppleUnderItsName)
+    {
+        Rig                 rig;
+        CassoLinkSettings   search = MakeSearch();
+        bool                found  = false;
+
+        rig.links->SetLinks ({});
+        rig.links->SetWizardLink (&search);
+        AssertSucceeded (rig.links->Start (search.name));
+        Assert::IsFalse (rig.links->IsStarted (search.name), L"nothing to connect to before an announcement");
+
+        rig.links->SetAnnounced ({ MakeAnnouncement() });
+
+        Assert::IsTrue  (rig.links->IsStarted (search.name), L"the wizard's connection connects to the Apple");
+        Assert::IsFalse (rig.links->IsStarted ("Uthernet II at 192.168.1.77:6502"), L"no second connection to the Apple");
+
+        for (const CassoLinkSettings & settings : rig.links->GetLinks())
+        {
+            found = found || (settings.name == search.name && settings.address == "192.168.1.77:6502" && settings.transport == LinkTransport::Uthernet);
+        }
+
+        Assert::IsTrue (found, L"the wizard's connection has the announced address");
+    }
+
+
+    //  Clearing the wizard's search stops its connection, and with no search
+    //  saved, the Apple is not listed.
+    TEST_METHOD (AWizardSearchCleared_StopsItsConnection)
+    {
+        Rig                 rig;
+        CassoLinkSettings   search = MakeSearch();
+
+        rig.links->SetLinks ({});
+        rig.links->SetWizardLink (&search);
+        rig.links->SetAnnounced ({ MakeAnnouncement() });
+        Assert::IsTrue (rig.links->IsStarted (search.name));
+
+        rig.links->SetWizardLink (nullptr);
+
+        Assert::IsFalse (rig.links->IsStarted (search.name));
+        Assert::IsFalse (rig.links->IsDiscovered ("Uthernet II at 192.168.1.77:6502"), L"no search saved");
+    }
+
+
 
 
     TEST_METHOD (ARunningCassoThatExits_StopsItsLink)

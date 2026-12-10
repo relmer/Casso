@@ -101,6 +101,7 @@ void CassoLinkConnections::SetRunning (const std::vector<RunningCasso> & running
 //  Each Apple an announcement lists is connected to, as a saved connection
 //  is at launch, so an Apple is connected again after the link drops or
 //  Casso Explorer restarts. One the user disconnected is left disconnected.
+//  A wizard's search connects once an announcement gives it an address.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -115,7 +116,8 @@ void CassoLinkConnections::SetAnnounced (const std::vector<LinkAnnouncement> & a
 
     for (const CassoLinkSettings & settings : m_links)
     {
-        bool  apple = (settings.transport == LinkTransport::Uthernet || settings.transport == LinkTransport::Udp) && !settings.IsSearch() && IsDiscovered (settings.name);
+        bool  apple = (settings.transport == LinkTransport::Uthernet || settings.transport == LinkTransport::Udp) && !settings.IsSearch()
+                   && (IsDiscovered (settings.name) || IsWizardLink (settings.name));
 
         if (apple && !IsStarted (settings.name) && !IsHeld (settings.name))
         {
@@ -161,7 +163,8 @@ bool CassoLinkConnections::IsDiscovered (const std::string & name) const
 //
 //  The connection joins the running set without joining the saved ones, so
 //  no preference is written for it. A wizard connection replaced or removed
-//  is stopped by Merge, as a changed saved one is.
+//  is stopped by Merge, as a changed saved one is. A search turns the
+//  announcement listener on while it is the wizard's connection.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -185,6 +188,7 @@ void CassoLinkConnections::SetWizardLink (const CassoLinkSettings * settings)
         m_wizard.reset();
     }
 
+    ApplyListening();
     Merge();
     Notify();
 }
@@ -391,7 +395,7 @@ void CassoLinkConnections::Merge()
     //  an announced Apple at its address is left out as for a saved one.
     if (m_wizard.has_value() && IsWizardLink (m_wizard->name))
     {
-        links.push_back (*m_wizard);
+        links.push_back (MakeWizardSettings());
     }
 
     for (const RunningCasso & running : m_running)
@@ -460,6 +464,47 @@ void CassoLinkConnections::Merge()
     }
 
     m_links = links;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkConnections::MakeWizardSettings
+//
+//  A wizard's search becomes a connection to the Apple announced last, under
+//  the wizard connection's name, so the wizard's pages test the Apple the
+//  user booted. An Apple a saved connection reaches is passed over, as its
+//  saved connection connects to it. With no announcement, the search is
+//  returned as set.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+CassoLinkSettings CassoLinkConnections::MakeWizardSettings() const
+{
+    CassoLinkSettings  wizard = *m_wizard;
+
+
+
+    for (const LinkAnnouncement & announced : wizard.IsSearch() ? m_announced : std::vector<LinkAnnouncement>())
+    {
+        LinkTransport  transport = announced.udp ? LinkTransport::Udp : LinkTransport::Uthernet;
+        std::string    address   = announced.GetAddressText();
+        bool           covered   = std::any_of (m_saved.begin(), m_saved.end(), [&] (const CassoLinkSettings & link)
+        {
+            return link.transport == transport && link.address == address;
+        });
+
+        if (!covered)
+        {
+            wizard.transport = transport;
+            wizard.address   = address;
+        }
+    }
+
+    return wizard;
 }
 
 

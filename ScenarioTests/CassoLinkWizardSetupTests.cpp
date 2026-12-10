@@ -31,6 +31,7 @@
 #include "Machines/Apple2/Common/SuperSerialCard.h"
 #include "NetworkTests/FakeHostNetwork.h"
 #include "Seams/IByteStreamFactory.h"
+#include "Seams/ILinkAnnouncements.h"
 #include "Seams/InProcessByteStream.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -1263,6 +1264,7 @@ public:
         Factory                       factory;
         InMemoryCassoLinkFolder       folder;
         FakeDiskFileIo                fileIo;
+        NetworkAnnouncements          announcements;
         bool                          isReady = false;
         HRESULT                       started = S_OK;
 
@@ -1301,14 +1303,24 @@ public:
         machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
         BootFloppy (machine, disk);
 
-        factory.machine = &machine;
-        factory.network = &network;
+        factory.machine       = &machine;
+        factory.network       = &network;
+        announcements.network = &network;
 
         {
             CassoLinkConnections  connections (factory, folder, fileIo);
 
+            connections.SetAnnouncements (&announcements);
             connections.SetWizardLink (&settings);
             started = connections.Start (settings.name);
+
+            //  A search connects to nothing until an Apple announces itself.
+            if (settings.IsSearch())
+            {
+                Assert::IsTrue (announcements.listening, L"the wizard's search opens the announcement listener");
+                DeliverAnnouncements (machine, announcements, connections);
+                Assert::IsFalse (announcements.GetAnnounced().empty(), Widen (std::format ("the card announces itself: {}", GetScreen (machine))).c_str());
+            }
 
             isReady = SUCCEEDED (started) && WaitUntil ([&] ()
             {
@@ -1322,6 +1334,74 @@ public:
         }
 
         Assert::IsTrue (isReady, Widen (std::format ("the wizard's link is Ready ({:08X}, connected to '{}'): {} {}", (uint32_t) started, factory.connectedTo, GetScreen (machine), factory.log.Format())).c_str());
+    }
+
+
+    //  The PC's announcement listener on the fake host network: each
+    //  datagram the card sent to the announcement port, read only while the
+    //  listener is open. The card's datagrams come from this PC, so each
+    //  Apple's address is 127.0.0.1, as Win32LinkAnnouncements stores it.
+    struct NetworkAnnouncements : ILinkAnnouncements
+    {
+        FakeHostNetwork  * network   = nullptr;
+        bool               listening = false;
+        bool               opened    = false;
+
+        HRESULT  SetListening (bool listen) override
+        {
+            opened    = opened || listen;
+            listening = listen;
+            return S_OK;
+        }
+
+        std::vector<LinkAnnouncement>  GetAnnounced() const override
+        {
+            std::vector<LinkAnnouncement>  announced;
+            LinkAnnouncement               apple;
+
+
+
+            for (const std::shared_ptr<FakeSocketState> & socket : listening ? network->GetSockets() : std::vector<std::shared_ptr<FakeSocketState>>())
+            {
+                for (const FakeSocketState::Datagram & datagram : socket->sentDatagrams)
+                {
+                    bool  parsed = datagram.peer.port == LinkProgram::kAnnouncePort && LinkAnnouncement::Parse (datagram.bytes, apple);
+
+                    if (parsed && std::find (announced.begin(), announced.end(), apple) == announced.end())
+                    {
+                        apple.address = { 127, 0, 0, 1 };
+                        announced.push_back (apple);
+                    }
+                }
+            }
+
+            return announced;
+        }
+
+        uint32_t  GetChangeCount() const override
+        {
+            return (uint32_t) GetAnnounced().size();
+        }
+    };
+
+
+    //  Runs the machine until the PC's listener has an announcement, as the
+    //  explorer's drive poll reads it, and passes the announcements to the
+    //  connections. Runs before the session starts, so only this thread runs
+    //  the machine.
+    static void  DeliverAnnouncements (TestMachine & machine, NetworkAnnouncements & announcements, CassoLinkConnections & connections)
+    {
+        uint64_t  spent = 0;
+
+
+
+        while (announcements.GetAnnounced().empty() && spent < kListenCycles)
+        {
+            machine.RunCycles (MachineSocketStream::kStepCycles);
+            spent += MachineSocketStream::kStepCycles;
+        }
+
+        connections.SetAnnounced (announcements.GetAnnounced());
     }
 
 
@@ -1353,14 +1433,9 @@ public:
     }
 
 
-    //  Defect: with the address empty, MakeSettings returns a search
-    //  (CassoLinkSettings::IsSearch), and CassoLinkConnections::StartLink
-    //  returns before it creates a session for a search. An Apple a search finds is listed as
-    //  a separate link from its announcement, but CassoLinkConnections::
-    //  IsSearching considers saved connections only, so the wizard's link
-    //  turns on no announcement listener, and the Boot page tests the
-    //  wizard's link name, which never has a session.
-    TEST_METHOD (OnDemand_TheUthernetDisk_EndsReady_WithNoAddress)
+    //  With the address empty, MakeSettings returns a search, and the wizard's
+    //  connection reaches the Apple from its announcement.
+    TEST_METHOD (TheUthernetDisk_EndsReady_WithNoAddress)
     {
         RunUthernetDisk (std::wstring(), LinkWizardChecklist::kDefaultUthernetSlot);
     }
