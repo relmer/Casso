@@ -81,7 +81,7 @@ run in the last phase.
 - [X] T049 [P] [US7] Add a whole-drive unit over an in-memory Sider image (from `SiderImageBuilder`) to `UnitTest/CassoLink/FakeApple.h`, and tests under `UnitTest/CassoLink/`: kind `$FE` sets `CassoLinkBlockDevice::isWholeDrive`; a whole-drive unit with 0 blocks is not listed; an older host ignores the unit
 - [X] T050 [US7] Add `isWholeDrive` and the unit's description to `CassoEmuCore/CassoLink/Session/CassoLinkSessionTypes.h`, `CassoLinkCodec.*` and `CassoLinkBlockDevices.*`
 - [X] T047 [US7] Add the whole-drive unit to `CassoEmuCore/CassoLink/Apple/Modules/Block.s` by `contracts/link-whole-drive-unit.md`: detect the ROM (`$59` at `$CnFF` and `(C) XEBEC` at `$Cn50`), read sectors 0 and 1 through `$Cn1A` for the size, add the unit to the list, and route Read and Write blocks for unit 0 to a command block call. Update the module's header comment. Increase `kBlockModuleVersion` in `CassoEmuCore/CassoLink/LinkProgram.h`
-- [ ] T048 [US4] Check the SOS block module (`LinkProgram::MakeSosBlockModule`) builds and the Apple /// link tests succeed with the module change
+- [X] T048 [US4] Check the SOS block module (`LinkProgram::MakeSosBlockModule`) builds and the Apple /// link tests succeed with the module change
 - [X] T068 [US7] Write `ScenarioTests/CassoLinkMameSiderTests.cpp`, in the form of `CassoLinkMame35Tests.cpp`, run when `CASSO_SIDER_EMULATOR` is `mame` and time-limited: the link program on MAME's //e with the `IIeSider` target and the default reference image lists the whole-drive unit with the drive's block count; reads of the first block, a block in each partition kind and the last block equal the image's; a blank CHD's unit has 0 blocks; verify and run packets work on the unit
 
 - [X] T081 [US7] List the Sider's ProDOS drives: in `CassoEmuCore/CassoLink/Apple/Modules/Block.s`, when a ProDOS driver's STATUS fails for drive 1 or 2, read block 0 of that drive and call STATUS again (research R8). Add a case to `ScenarioTests/CassoLinkMameSiderTests.cpp`: the slot 7 list has `/HARD1` and `/HARD2` with the table's sizes ahead of the whole-drive unit
@@ -210,7 +210,7 @@ run in the last phase.
 - [x] T041 [P] [US3] Add `Sider` to the model lists in `ScenarioTests/DeskModelAssetTests.cpp`, and cases to `UnitTest/UiTests/DeskDrivePlanTests.cpp`, `DeskSceneLayoutTests.cpp` and `DeskSceneModelTests.cpp`: a Sider is class `HardDisk`; it is placed by its case width under the existing rules; it has a face label and a light
 - [x] T042 [US3] Add `DeskDriveModel::Sider` ahead of `Count` in `CassoEmuCore/Ui/Scene/DeskDrivePlan.*`, the baked model and its light to `DeskScene.*` and `DeskSceneModel.*`, its label to `DeskSceneFaceLabels.h` and `DeskSceneHardDiskLabels.h`, and the mesh to the build's asset list in `Casso/Casso.vcxproj`
 - [x] T043 [US3] Add the Sider to the drive bar and to the hard disks' click, right-click and drop handling in `CassoEmuCore/Shell/Components/ShellDeskScene.*` and `CassoEmuCore/Ui/Chrome/EmulatorCommands.*`, and its seeks to `CassoEmuCore/Audio/HardDiskAudioSource.*`, with the Sider added to those files' existing tests
-- [ ] T044 [US3] Launch the Debug build with a Sider attached, capture the desk and the drive bar, and compare with the photographs. Send the captures to the owner
+- [X] T044 [US3] Launch the Debug build with a Sider attached, capture the desk and the drive bar, and compare with the photographs. Send the captures to the owner
 
 **Checkpoint**: Story 3's acceptance scenarios are met.
 
