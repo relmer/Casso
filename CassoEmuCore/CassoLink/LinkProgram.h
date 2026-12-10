@@ -294,6 +294,7 @@ public:
     //  the slot finder checks for before it runs.
     static HRESULT      AssembleSlotFinder     (std::vector<Byte> & outBytes, std::string & outErrors);
     static HRESULT      AssembleSerialLoader   (std::vector<Byte> & outBytes, std::string & outErrors);
+    static HRESULT      AssembleSccLoader      (std::vector<Byte> & outBytes, std::string & outErrors);
     static HRESULT      BuildBootstrapImage    (const LinkShimOptions & options, std::vector<Byte> & outImage, Word & outStart);
 
     static std::string  GetShimSource                 ();

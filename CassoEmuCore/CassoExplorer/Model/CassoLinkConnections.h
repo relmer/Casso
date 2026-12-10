@@ -232,8 +232,9 @@ public:
 
     //  Starts a link on an Apple with no link program, typing the loader in
     //  first. The completion runs when the program is running or the
-    //  Apple does not answer.
-    HRESULT  Bootstrap (const std::string & name, std::function<std::wstring (const LinkOperation & operation)> completion);
+    //  Apple does not answer. With forScc, the loader is the one for a
+    //  IIgs's modem port.
+    HRESULT  Bootstrap (const std::string & name, bool forScc, std::function<std::wstring (const LinkOperation & operation)> completion);
     void     Stop      (const std::string & name);
     bool     IsStarted (const std::string & name) const;
 
@@ -452,6 +453,7 @@ private:
     bool                       m_verifyReads        = false;
     bool                       m_verifyWrites       = false;
     bool                       m_autoVerify         = true;
+    bool                       m_bootstrapScc       = false;
     std::vector<Job>           m_jobs;
     std::deque<Activity>       m_activity;
     CassoLinkLogFile           m_logFile;

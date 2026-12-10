@@ -1077,6 +1077,36 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LinkProgram::AssembleSccLoader
+//
+//  The serial loader for a IIgs's modem port, which reads the shim from the
+//  port's 8530. The loader must end before the shim starts.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT LinkProgram::AssembleSccLoader (std::vector<Byte> & outBytes, std::string & outErrors)
+{
+    HRESULT  hr   = S_OK;
+    bool     fits = false;
+
+
+
+    hr = Assemble ("SERIALLOAD = 1\nSCCLOAD = 1\n" + GetSlotFinderSource(), kSerialLoaderAddress, LinkChip::Acia, outBytes, outErrors);
+    CHR (hr);
+
+    fits = outBytes.size() <= (size_t) (kShimAddress - kSerialLoaderAddress);
+    CBREx (fits, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LinkProgram::BuildBootstrapImage
 //
 ////////////////////////////////////////////////////////////////////////////////

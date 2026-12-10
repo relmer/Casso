@@ -175,6 +175,10 @@ public:
     static CassoLinkSettings  MakeSettings       (const LinkWizardChecklist & checklist, const LinkWizardConnectionFields & fields);
     static CassoLinkSettings  MakeAdtProSettings (const LinkWizardChecklist & checklist, const LinkWizardConnectionFields & fields);
 
+    //  The serial speed index the connection page selects: kApple3MaxBaud's
+    //  on an Apple /// when the index is faster, else the index.
+    static int  GetSpeedIndex (const LinkWizardChecklist & checklist, int speedIndex);
+
     //  False when ADTPro's serial cable has no COM port: Any with several on
     //  the PC.
     static bool  HasAdtProPort (const LinkWizardChecklist & checklist, const LinkWizardConnectionFields & fields);
@@ -188,6 +192,10 @@ public:
     //  ADTPro's BAUD RATE choices.
     static constexpr DWORD  kAdtProLowBaud  = 19200;
     static constexpr DWORD  kAdtProHighBaud = 115200;
+
+    //  The fastest serial speed the Apple ///'s 6551 runs at. Its CassoLink
+    //  SOS disk is made only at this speed or slower.
+    static constexpr DWORD  kApple3MaxBaud  = 19200;
 
 private:
     static bool  HasSerialPort    (const LinkWizardChecklist & checklist);

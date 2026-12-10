@@ -52,6 +52,7 @@ struct CassoLinkSettings
     std::string    address;
     DWORD          baud              = kDefaultBaud;
     DWORD          bootstrapBaud     = kDefaultBootstrapBaud;
+    bool           bootstrapScc      = false;    // the loader for a IIgs's modem port; not saved
     bool           hardwareHandshake = false;
     bool           use40             = false;    // 40 columns on the Apple even where it has 80
     int            verify            = kVerifyDefault;

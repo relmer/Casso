@@ -6,7 +6,7 @@
 
 
 
-static constexpr const char *  s_kPortNames[] = { "superSerialCard", "appleIIcSerial", "cassette" };
+static constexpr const char *  s_kPortNames[] = { "superSerialCard", "appleIIcSerial", "cassette", "appleIIgsModem" };
 static constexpr const char *  s_kOsNames[]   = { "none", "dos33", "prodos" };
 
 
@@ -160,11 +160,34 @@ std::vector<LinkBootstrapSteps::Step> LinkBootstrapSteps::Build (const LinkBoots
         return steps;
     }
 
-    steps.push_back ({ kpszAtPrompt, std::format (L"IN#{}", choices.port == LinkBootstrapChoices::Port::AppleIIcSerial ? 2 : choices.slot) });
+    steps.push_back ({ kpszAtPrompt, std::format (L"IN#{}", GetSerialSlot (choices)) });
     steps.push_back ({ kpszCtrlA, L"14B" });
     steps.push_back ({ finish, L"" });
 
     return steps;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkBootstrapSteps::GetSerialSlot
+//
+//  The number IN# takes: port 2 on a //c and on a IIgs, whose modem port is
+//  port 2, else the Super Serial Card's slot.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int LinkBootstrapSteps::GetSerialSlot (const LinkBootstrapChoices & choices)
+{
+    bool  isPort2 = choices.port == LinkBootstrapChoices::Port::AppleIIcSerial
+                 || choices.port == LinkBootstrapChoices::Port::AppleIIgsModem;
+
+
+
+    return isPort2 ? LinkBootstrapChoices::kDefaultIIcPort : choices.slot;
 }
 
 
@@ -200,7 +223,7 @@ std::wstring LinkBootstrapSteps::MakeSerialFinish()
 std::vector<LinkBootstrapSteps::Step> LinkBootstrapSteps::BuildForModem (const LinkBootstrapChoices & choices, DWORD baud, const std::wstring & address, uint16_t port)
 {
     std::vector<Step>  steps;
-    int                slot = choices.port == LinkBootstrapChoices::Port::AppleIIcSerial ? LinkBootstrapChoices::kDefaultIIcPort : choices.slot;
+    int                slot = GetSerialSlot (choices);
 
 
 

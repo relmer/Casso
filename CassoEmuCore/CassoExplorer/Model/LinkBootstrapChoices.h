@@ -26,6 +26,7 @@ struct LinkBootstrapChoices
         SuperSerialCard,
         AppleIIcSerial,
         Cassette,
+        AppleIIgsModem,
     };
 
     enum class Os
@@ -104,4 +105,5 @@ public:
 
 private:
     static std::wstring       MakeSerialFinish ();
+    static int                GetSerialSlot    (const LinkBootstrapChoices & choices);
 };

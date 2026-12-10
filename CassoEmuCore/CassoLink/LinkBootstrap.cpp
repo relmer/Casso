@@ -16,6 +16,21 @@
 
 HRESULT LinkBootstrap::BuildLines (std::vector<std::string> & outLines)
 {
+    return BuildLines (false, outLines);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkBootstrap::BuildLines
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT LinkBootstrap::BuildLines (bool forScc, std::vector<std::string> & outLines)
+{
     HRESULT            hr     = S_OK;
     std::vector<Byte>  loader;
     std::string        errors;
@@ -25,7 +40,7 @@ HRESULT LinkBootstrap::BuildLines (std::vector<std::string> & outLines)
 
     outLines.clear();
 
-    hr = LinkProgram::AssembleSerialLoader (loader, errors);
+    hr = forScc ? LinkProgram::AssembleSccLoader (loader, errors) : LinkProgram::AssembleSerialLoader (loader, errors);
     CHR (hr);
 
     outLines.push_back (kCancelLine);

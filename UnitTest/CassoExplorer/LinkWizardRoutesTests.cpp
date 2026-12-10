@@ -1128,6 +1128,40 @@ public:
 
 
 
+    TEST_METHOD (MakeSettings_Apple3AboveItsFastestSpeed_Is19200)
+    {
+        LinkWizardChecklist         checklist = MakeChecklist (AppleModel::Apple3);
+        LinkWizardConnectionFields  fields    = MakeFields();
+
+        checklist.hasNullModemCable = true;
+
+        for (DWORD baud : { (DWORD) 230400, (DWORD) 115200 })
+        {
+            fields.speedIndex = CassoExplorerLinkChoices::GetSpeedIndex (baud);
+            Assert::AreEqual ((DWORD) 19200, LinkWizardRoutes::MakeSettings (checklist, fields).baud);
+        }
+
+        fields.speedIndex = CassoExplorerLinkChoices::GetSpeedIndex (9600);
+        Assert::AreEqual ((DWORD) 9600, LinkWizardRoutes::MakeSettings (checklist, fields).baud);
+    }
+
+
+
+    TEST_METHOD (GetSpeedIndex_Apple3AboveItsFastestSpeed_Is19200)
+    {
+        LinkWizardChecklist  checklist = MakeChecklist (AppleModel::Apple3);
+        int                  index19k  = CassoExplorerLinkChoices::GetSpeedIndex (19200);
+        int                  index115k = CassoExplorerLinkChoices::GetSpeedIndex (115200);
+        int                  index9600 = CassoExplorerLinkChoices::GetSpeedIndex (9600);
+
+        Assert::AreEqual (index19k,  LinkWizardRoutes::GetSpeedIndex (checklist, index115k));
+        Assert::AreEqual (index19k,  LinkWizardRoutes::GetSpeedIndex (checklist, CassoExplorerLinkChoices::GetSpeedIndex (230400)));
+        Assert::AreEqual (index9600, LinkWizardRoutes::GetSpeedIndex (checklist, index9600));
+        Assert::AreEqual (index115k, LinkWizardRoutes::GetSpeedIndex (MakeChecklist (AppleModel::AppleIIe), index115k));
+    }
+
+
+
     TEST_METHOD (MakeSettings_AnyPort_SearchesThePorts)
     {
         LinkWizardConnectionFields  fields = MakeFields();
@@ -1387,17 +1421,46 @@ public:
 
 
 
-    TEST_METHOD (MakeBootstrapChoices_AppleIIgs_UsesSuperSerialCardSlot2)
+    TEST_METHOD (MakeBootstrapChoices_AppleIIgs_UsesTheModemPort)
     {
         LinkWizardChecklist   checklist = MakeChecklist (AppleModel::AppleIIgs);
         LinkBootstrapChoices  choices;
 
         checklist.hasNullModemCable = true;
-        checklist.sscSlot           = 6;
+        checklist.hasBlank35        = true;
         choices                     = LinkWizardRoutes::MakeBootstrapChoices (checklist);
 
-        Assert::IsTrue   (choices.port == LinkBootstrapChoices::Port::SuperSerialCard);
-        Assert::AreEqual (2, choices.slot);
+        Assert::IsTrue (choices.port == LinkBootstrapChoices::Port::AppleIIgsModem);
+        Assert::IsTrue (HasRoute (LinkWizardRoutes::GetRoutes (checklist), Route::Bootstrap));
+    }
+
+
+
+    TEST_METHOD (BootstrapSteps_AppleIIgsModemPort_AreIn2AndCtrlA14B)
+    {
+        LinkBootstrapChoices                   choices;
+        std::vector<LinkBootstrapSteps::Step>  steps;
+
+        choices.port = LinkBootstrapChoices::Port::AppleIIgsModem;
+        choices.slot = 6;
+        steps        = LinkBootstrapSteps::Build (choices, LinkBootstrapSteps::Cassette());
+
+        Assert::AreEqual ((size_t) 3, steps.size());
+        Assert::AreEqual (std::wstring (L"IN#2"), steps[0].command);
+        Assert::AreEqual (std::wstring (L"14B"),  steps[1].command);
+    }
+
+
+
+    TEST_METHOD (BootstrapChoices_AppleIIgsModemPort_RoundTripsThroughJson)
+    {
+        LinkBootstrapChoices  choices;
+        LinkBootstrapChoices  read;
+
+        choices.port = LinkBootstrapChoices::Port::AppleIIgsModem;
+
+        Assert::IsTrue (LinkBootstrapChoices::TryFromJson (choices.ToJson(), read));
+        Assert::IsTrue (read == choices);
     }
 
 

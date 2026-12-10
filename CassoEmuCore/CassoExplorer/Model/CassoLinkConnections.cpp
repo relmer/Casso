@@ -753,7 +753,7 @@ bool CassoLinkConnections::IsHeldByUser (const std::string & name) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT CassoLinkConnections::Bootstrap (const std::string & name, Completion completion)
+HRESULT CassoLinkConnections::Bootstrap (const std::string & name, bool forScc, Completion completion)
 {
     HRESULT                         hr        = S_OK;
     std::shared_ptr<LinkOperation>  operation;
@@ -765,7 +765,9 @@ HRESULT CassoLinkConnections::Bootstrap (const std::string & name, Completion co
     hr = TakePort (name);
     CHR (hr);
 
-    hr = StartLink (name, false, &operation);
+    m_bootstrapScc = forScc;
+    hr             = StartLink (name, false, &operation);
+    m_bootstrapScc = false;
     CHR (hr);
 
     {
@@ -845,7 +847,8 @@ HRESULT CassoLinkConnections::StartLink (const std::string & name, bool search, 
 
     if (outBootstrap != nullptr)
     {
-        hr = link->session->StartWithBootstrap (opening, *outBootstrap);
+        opening.bootstrapScc = m_bootstrapScc;
+        hr                   = link->session->StartWithBootstrap (opening, *outBootstrap);
     }
     else
     {

@@ -3,6 +3,7 @@
 #include "../EhmTestHelper.h"
 #include "IigsTestCpu.h"
 #include "CassoLink/CassoLinkCodec.h"
+#include "CassoLink/LinkBootstrap.h"
 #include "CassoLink/LinkProgram.h"
 #include "Core/TextEncoding.h"
 
@@ -245,5 +246,66 @@ public:
         }
 
         Assert::AreEqual (0, cpu.scc.GetGarbled (FakeScc8530::kB));
+    }
+
+
+    //  The typed serial loader on a IIgs after IN# and Ctrl+A 14B: the
+    //  port's firmware has the channel at 9,600 baud and the input hook at
+    //  the port's firmware. The loader sends its ready byte on the port's
+    //  channel, reads the shim from it, and starts the shim for that port.
+    static void  LoaderRunsTheShimOn (Byte slot, int channel)
+    {
+        static constexpr std::pair<Byte, Byte>  kFirmware9600[] =
+        {
+            { 4, 0x44 }, { 12, 10 }, { 13, 0 }, { 14, 0x01 }, { 11, 0xD0 }, { 3, 0xC1 }, { 5, 0xEA },
+        };
+
+        IigsTestCpu        cpu;
+        std::vector<Byte>  loader;
+        std::vector<Byte>  transfer;
+        std::string        errors;
+        Word               command = channel == FakeScc8530::kB ? FakeScc8530::kBCommand : FakeScc8530::kACommand;
+
+
+
+        AssertSucceeded (LinkProgram::AssembleSccLoader (loader, errors));
+        AssertSucceeded (LinkBootstrap::BuildShimTransfer (9600, transfer));
+
+        cpu.InitForTest (LinkProgram::kSerialLoaderAddress);
+
+        for (size_t i = 0; i < loader.size(); i++)
+        {
+            cpu.Poke ((Word) (LinkProgram::kSerialLoaderAddress + i), loader[i]);
+        }
+
+        cpu.SetUpIigs();
+        cpu.Poke (0x39, (Byte) (0xC0 | slot));
+        cpu.scc.SetLineBaud (9600);
+
+        for (const auto & [reg, value] : kFirmware9600)
+        {
+            cpu.WriteByte (command, reg);
+            cpu.WriteByte (command, value);
+        }
+
+        cpu.RegPC() = LinkProgram::kSerialLoaderAddress;
+
+        Assert::IsTrue (cpu.StepUntil ([&cpu, channel]() { return !cpu.scc.GetSent (channel).empty(); }, kStartSteps), L"the loader sends on the port's channel");
+        Assert::AreEqual (LinkBootstrap::kLoaderReady, cpu.scc.GetSent (channel).front());
+
+        for (Byte b : transfer)
+        {
+            cpu.scc.Receive (channel, { b });
+        }
+
+        Assert::IsTrue (cpu.StepUntil ([&cpu]() { return cpu.RegPC() >= kShim; }, kStartSteps), L"the loader starts the shim");
+        Assert::AreEqual (slot, cpu.Peek (kSlot), L"the shim's slot is the port's");
+    }
+
+
+
+    TEST_METHOD (TheSerialLoader_OnTheModemPort_StartsTheShim)
+    {
+        LoaderRunsTheShimOn (2, FakeScc8530::kB);
     }
 };

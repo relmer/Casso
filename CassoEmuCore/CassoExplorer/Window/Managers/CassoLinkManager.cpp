@@ -430,7 +430,7 @@ HRESULT CassoLinkManager::StartBootstrap (
     }
     else
     {
-        hr = m_context.app.links->Bootstrap (name, [completion] (const LinkOperation & operation) -> std::wstring
+        hr = m_context.app.links->Bootstrap (name, choices.port == LinkBootstrapChoices::Port::AppleIIgsModem, [completion] (const LinkOperation & operation) -> std::wstring
         {
             std::wstring  error = FAILED (operation.result) ? CassoLinkConnectionText::DescribeFailure (operation) : std::wstring();
 

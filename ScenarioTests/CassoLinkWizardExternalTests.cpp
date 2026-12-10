@@ -460,16 +460,9 @@ public:
 
     //  B. A IIgs's one-time setup: the Setup page's steps typed at BASIC's
     //  prompt after Ctrl+Reset with no disk, then the bootstrap, to Ready.
-    //  MakeBootstrapChoices returns the Super Serial Card in slot 2 for the
-    //  modem port, so the steps are IN#2 and Ctrl+A 14B.
-    //
-    //  Defect: the IIgs's modem port is a Zilog 8530, not a 6551. IN#2 and
-    //  Ctrl+A 14B work through the port's firmware and the loader is typed
-    //  in, but the loader drives a Super Serial Card's 6551 at $C088,X and
-    //  $C089,X, so after 3950G it loops on a status bit that never sets and
-    //  the IIgs never sends its ready byte. LinkWizardRoutes::CanBootstrap
-    //  offers the one-time setup on a IIgs regardless.
-    TEST_METHOD (OnDemand_TheIIgsCableSetup_EndsReady)
+    //  MakeBootstrapChoices returns the modem port, so the steps are IN#2
+    //  and Ctrl+A 14B, and the loader reads the shim from the port's 8530.
+    TEST_METHOD (TheIIgsCableSetup_EndsReady)
     {
         std::filesystem::path                  folder    = std::filesystem::temp_directory_path() / "CassoWizardIIgsSetup";
         LinkWizardChecklist                    checklist = MakeCableChecklist (AppleModel::AppleIIgs);
@@ -524,6 +517,9 @@ public:
 
         Assert::IsTrue (isTyped, Widen ("the steps are typed; " + DescribeScreen (folder)).c_str());
         Logger::WriteMessage (("After the steps:\n" + ReadText (folder / "screen.txt")).c_str());
+
+        settings.bootstrapScc = LinkWizardRoutes::MakeBootstrapChoices (checklist).port == LinkBootstrapChoices::Port::AppleIIgsModem;
+        Assert::IsTrue (settings.bootstrapScc, L"the IIgs's loader is the one for its modem port");
 
         session = std::make_unique<CassoLinkSession> (factory, linkFolder, fileIo, sink);
         session->SetConnectTimeout (kConnectMs);
@@ -608,11 +604,10 @@ public:
     }
 
 
-    //  Defect: the connection page starts at 115,200 baud for every model,
-    //  and MakeSettings returns that speed for an Apple ///, whose serial
-    //  port runs at 19,200 at most. CassoLinkSosDisk::Make fails at that
-    //  speed, so the Save page fails until the user chooses a slower speed.
-    TEST_METHOD (OnDemand_TheApple3SosDisk_IsMade_AtTheConnectionPagesSpeed)
+    //  The connection page starts at 115,200 baud, and MakeSettings returns
+    //  19,200 for an Apple ///, the fastest its serial port runs at, so the
+    //  SOS disk is made at the page's first speed.
+    TEST_METHOD (TheApple3SosDisk_IsMade_AtTheConnectionPagesSpeed)
     {
         LinkWizardChecklist  checklist = MakeApple3Checklist();
         CassoLinkSettings    settings  = LinkWizardRoutes::MakeSettings (checklist, LinkWizardConnectionFields());
@@ -825,6 +820,7 @@ public:
         {
             CassoLinkConnections  connections (factory, linkFolder, fileIo);
 
+            connections.SetLogFolder (folder / "log");
             connections.SetWizardLink (&settings);
             AssertSucceeded (connections.Start (settings.name));
             AssertSucceeded (connections.OfferDisk (settings.name, fileName, disk));

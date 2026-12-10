@@ -126,7 +126,8 @@ void LinkWizardConnectionPage::OnEnter()
 //
 //  The PC's COM ports and sound devices, read each time the page opens, so
 //  an adapter plugged in since is listed. A list that can't be read is
-//  left empty, with Any or the default device.
+//  left empty, with Any or the default device. On an Apple ///, a serial
+//  speed above 19,200 baud is changed to 19,200.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -146,6 +147,7 @@ void LinkWizardConnectionPage::FillLists()
 
     m_port->SetItems     (CassoExplorerLinkChoices::GetPortLabels (LinkTransport::Serial, fields.comPorts));
     m_port->SetSelected  (fields.comPortIndex);
+    fields.speedIndex = LinkWizardRoutes::GetSpeedIndex (m_wizard.GetChecklist(), fields.speedIndex);
     m_speed->SetSelected (fields.speedIndex);
 
     m_modemSpeed->SetSelected (fields.wifiSpeedIndex);

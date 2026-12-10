@@ -46,8 +46,10 @@ public:
     static constexpr const char *  kCancelLine = "\x18";
 
     //  The lines to type: Ctrl-X, CALL -151, the serial loader, and the
-    //  command that runs it, each with its carriage return.
+    //  command that runs it, each with its carriage return. With forScc, the
+    //  loader is the one for a IIgs's modem port.
     static HRESULT  BuildLines (std::vector<std::string> & outLines);
+    static HRESULT  BuildLines (bool forScc, std::vector<std::string> & outLines);
 
     //  What the loader reads: the page count, the shim starting at the given
     //  speed padded with zeros to whole pages, and the XOR of those pages.

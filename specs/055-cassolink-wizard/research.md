@@ -202,7 +202,7 @@ and Try again (FR-023).
 |---|---|---|
 | Serial cable, Super Serial Card in slot N | Serial, the COM port from the connection page | `Port::SuperSerialCard`, `slot = N` |
 | Serial cable, //c or //c Plus | Serial | `Port::AppleIIcSerial`, `iicPort` from the checklist |
-| Serial cable, IIgs | Serial | `Port::SuperSerialCard`, `slot = 2` (the IIgs modem port answers as a Super Serial Card in slot 2) |
+| Serial cable, IIgs | Serial | `Port::AppleIIgsModem`: IN#2 and Ctrl+A 14B through the modem port's firmware, then a loader that reads the shim from the port's 8530, channel B, rather than a 6551 |
 | Wi-Fi modem | WifiModem | as for the serial port it is plugged into; port 2 on a //c or //c Plus |
 | Audio cable | Cassette, the audio devices from the connection page | `Port::Cassette` |
 | Uthernet II | Uthernet, an address or search | none (ADTPro route only) |

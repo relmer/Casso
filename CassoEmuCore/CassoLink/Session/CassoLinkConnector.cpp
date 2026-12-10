@@ -120,7 +120,7 @@ HRESULT CassoLinkConnector::RunBootstrap (std::stop_token stop, LinkOperation & 
 
     CBREx (hasPort, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
 
-    hr = LinkBootstrap::BuildLines (lines);
+    hr = LinkBootstrap::BuildLines (m_session.m_settings.bootstrapScc, lines);
     CHR (hr);
 
     hr = LinkBootstrap::BuildShimTransfer (m_session.m_settings.bootstrapBaud, transfer);

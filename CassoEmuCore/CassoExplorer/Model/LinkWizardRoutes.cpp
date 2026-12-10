@@ -630,7 +630,7 @@ CassoLinkSettings LinkWizardRoutes::MakeSettingsFor (LinkTransport transport, co
 //
 //  Settings with no connection when nothing is checked. A Wi-Fi modem has
 //  a separate speed field and runs at that one speed, so the bootstrap uses the
-//  link's speed.
+//  link's speed. An Apple /// runs at kApple3MaxBaud at most.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -654,12 +654,38 @@ CassoLinkSettings LinkWizardRoutes::MakeSettings (const LinkWizardChecklist & ch
         case LinkWizardMedium::None:                                                                        break;
     }
 
+    if (checklist.model == AppleModel::Apple3 && settings.baud > kApple3MaxBaud)
+    {
+        settings.baud = kApple3MaxBaud;
+    }
+
     if (medium == LinkWizardMedium::WifiModem)
     {
         settings.bootstrapBaud = settings.baud;
     }
 
     return settings;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardRoutes::GetSpeedIndex
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int LinkWizardRoutes::GetSpeedIndex (const LinkWizardChecklist & checklist, int speedIndex)
+{
+    int   apple3Index = CassoExplorerLinkChoices::GetSpeedIndex (kApple3MaxBaud);
+    bool  isKnown     = speedIndex >= 0 && speedIndex < (int) std::size (CassoExplorerLinkChoices::kSpeeds);
+    bool  isTooFast   = isKnown && CassoExplorerLinkChoices::kSpeeds[speedIndex] > kApple3MaxBaud;
+
+
+
+    return (checklist.model == AppleModel::Apple3 && isTooFast) ? apple3Index : speedIndex;
 }
 
 
@@ -747,10 +773,10 @@ bool LinkWizardRoutes::HasAdtProPort (const LinkWizardChecklist & checklist, con
 //  LinkWizardRoutes::MakeBootstrapChoices
 //
 //  The //c and //c Plus start over the serial port the checklist selects,
-//  or port 2 for a Wi-Fi modem, and the IIgs over its modem port, which is a Super Serial Card in slot 2. Other
-//  models use the Super Serial Card in the checked slot. An audio cable
-//  uses the cassette port. An Uthernet has no bootstrap, so its choices are
-//  the defaults.
+//  or port 2 for a Wi-Fi modem, and the IIgs over its modem port. An Apple
+//  ][ or //e uses the Super Serial Card in the checked slot. An audio cable
+//  uses the cassette port. An Uthernet has no bootstrap, so its choices
+//  are the defaults.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -776,8 +802,7 @@ LinkBootstrapChoices LinkWizardRoutes::MakeBootstrapChoices (const LinkWizardChe
     }
     else if (isSerial && isIIgs)
     {
-        choices.port = LinkBootstrapChoices::Port::SuperSerialCard;
-        choices.slot = LinkBootstrapChoices::kDefaultSlot;
+        choices.port = LinkBootstrapChoices::Port::AppleIIgsModem;
     }
     else if (isSerial && isOnSlot)
     {
