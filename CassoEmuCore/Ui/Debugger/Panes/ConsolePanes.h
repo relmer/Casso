@@ -303,6 +303,7 @@ public:
     void                             PlaceBar       () override { m_modeBar.GetSlot().Place(); }
     bool                             RouteBarMouse  (const DxuiMouseEvent & ev) override { return m_modeBar.GetSlot().RouteMouse (ev); }
     bool                             TryGetTipAt    (POINT clientPx, DxuiTip & tip);
+    bool                             TryCancelFind  ();
 
 private:
     ConsoleOutput                         m_output;
