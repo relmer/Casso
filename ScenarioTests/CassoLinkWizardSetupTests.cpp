@@ -8,8 +8,10 @@
 #include "CassoLink/MachineSocketStream.h"
 #include "TestMachine.h"
 #include "TextScreenScraper.h"
+#include "CassoExplorer/CassoExplorerBrowser.h"
 #include "CassoExplorer/Actions/ActionsLinkDisk.h"
 #include "CassoExplorer/Model/CassoLinkConnections.h"
+#include "CassoExplorer/Model/CassoLinkConnectionText.h"
 #include "CassoExplorer/Model/CassoLinkShimBuilder.h"
 #include "CassoExplorer/Model/LinkBootstrapChoices.h"
 #include "CassoExplorer/Model/LinkWizardChecklist.h"
@@ -29,10 +31,12 @@
 #include "Devices/Disk/DiskImageStore.h"
 #include "Machines/Apple2/Common/BlockBootBuilder.h"
 #include "Machines/Apple2/Common/SuperSerialCard.h"
+#include "Machines/Apple2/Common/WozLoader.h"
 #include "NetworkTests/FakeHostNetwork.h"
 #include "Seams/IByteStreamFactory.h"
 #include "Seams/ILinkAnnouncements.h"
 #include "Seams/InProcessByteStream.h"
+#include "UiTests/InMemoryFileSystem.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -86,6 +90,7 @@ public:
     static constexpr int              kModemIicPort    = 2;
     static constexpr int              kOtherIicPort    = 1;
     static constexpr size_t           kLatest          = 32;
+    static constexpr size_t           kDiskBytes       = 143'360;
     static constexpr uint16_t         kUthernetPeer    = 50000;
     static constexpr const char *     kComPort         = "COM9";
     static constexpr const char *     kBlockPath       = "C:\\Wizard\\casso-link.po";
@@ -1438,5 +1443,133 @@ public:
     TEST_METHOD (TheUthernetDisk_EndsReady_WithNoAddress)
     {
         RunUthernetDisk (std::wstring(), LinkWizardChecklist::kDefaultUthernetSlot);
+    }
+
+
+    //  The connection's drive in slot 6, drive 2, from the tree's entries
+    //  the Write page lists, or -1 before the drives are listed.
+    static int  FindSecondDrive (const CassoLinkConnections & connections, const std::string & link)
+    {
+        std::wstring  name  = TextEncoding::NarrowToWide (link);
+        int           found = -1;
+
+
+
+        for (const LinkTreeEntry & entry : connections.BuildTreeEntries (true))
+        {
+            for (const LinkTreeEntry::Drive & drive : entry.name == name ? entry.drives : std::vector<LinkTreeEntry::Drive>())
+            {
+                if (!drive.isBlockDevice && drive.slot == kDiskSlot && drive.drive == 2)
+                {
+                    found = drive.drive;
+                }
+            }
+        }
+
+        return found;
+    }
+
+
+    //  G. The Write page after the one-time setup on an enhanced //e with a
+    //  Super Serial Card: the Setup page's steps typed at DOS 3.3's prompt,
+    //  the bootstrap started as CassoLinkManager::StartBootstrap starts it,
+    //  the drives probed as the explorer's poll probes them, then the Write
+    //  page's write to a blank disk in drive 2, as
+    //  CassoLinkDriveManager::StartLinkDiskWrite makes it for the wizard. The
+    //  written disk then boots from drive 1 and the wizard's connection
+    //  gets to Ready.
+    TEST_METHOD (TheWritePage_WritesADiskThatEndsReady_OnAnApple2eWithACard)
+    {
+        LinkWizardChecklist                    checklist = MakeCableChecklist (AppleModel::AppleIIe, LinkWizardChecklist::kDefaultSscSlot, LinkWizardChecklist::kDefaultIIcPort);
+        LinkWizardConnectionFields             fields    = MakeFields();
+        CassoLinkSettings                      settings  = LinkWizardRoutes::MakeSettings (checklist, fields);
+        std::vector<LinkBootstrapSteps::Step>  steps     = GetWizardSteps (checklist, fields);
+        std::unique_ptr<TestMachine>           machine   = MakeMachine (AppleModel::AppleIIe, LinkWizardChecklist::kDefaultSscSlot);
+        std::shared_ptr<InProcessByteStream>   machineEnd;
+        std::shared_ptr<InProcessByteStream>   pcEnd;
+        std::vector<Byte>                      blank (kDiskBytes, 0);
+        std::vector<Byte>                      written;
+        Factory                                factory;
+        InMemoryCassoLinkFolder                folder;
+        FakeDiskFileIo                         fileIo;
+        InMemoryFileSystem                     fs;
+        CassoExplorerBrowser                   browser (fs, fileIo);
+        ActionsLinkDisk                        disks (browser);
+        ActionsTypes::Outcome                  outcome;
+        LinkWriteProgress                      progress;
+        std::wstring                           setupError;
+        std::atomic<bool>                      noDisk    = false;
+        int                                    drive     = -1;
+        int                                    lastState = -2;
+        bool                                   isReady   = false;
+        bool                                   isWritten = false;
+        HRESULT                                hr        = S_OK;
+
+
+
+        Assert::IsTrue (LinkWizardRoutes::GetDiskKind (checklist) == LinkDiskChoices::Kind::AppleIIBoot, L"the Apple II boot disk");
+
+        InProcessByteStream::CreatePair (machineEnd, pcEnd);
+        AssertSucceeded (machine->AttachSerialStream (LinkWizardChecklist::kDefaultSscSlot, machineEnd));
+        ReachPrompt (*machine, true);
+        AssertSucceeded (machine->GetDiskStore().MountFromBytes (kDiskSlot, 1, "", DiskFormat::Dsk, blank));
+
+        setupError = TextEncoding::NarrowToWide (FollowSteps (*machine, steps, nullptr));
+        Assert::IsTrue (setupError.empty(), setupError.c_str());
+
+        factory.machine = machine.get();
+        factory.serial  = std::make_shared<SteppedByteStream> (*machine, pcEnd);
+
+        {
+            CassoLinkConnections  connections (factory, folder, fileIo);
+
+            browser.SetLinks (&connections);
+            connections.SetWizardLink (&settings);
+
+            hr = connections.Bootstrap (settings.name, false, [&setupError] (const LinkOperation & operation) -> std::wstring
+            {
+                setupError = FAILED (operation.result) ? CassoLinkConnectionText::DescribeFailure (operation) : std::wstring();
+                return std::wstring();
+            });
+            AssertSucceeded (hr);
+
+            isReady = WaitUntil ([&] ()
+            {
+                CassoLinkSession  * session = connections.GetSession (settings.name);
+
+                connections.ProbeDrives();
+                connections.RunCompletions();
+                drive = FindSecondDrive (connections, settings.name);
+                lastState = session != nullptr ? (int) session->GetState() : -1;
+                return session != nullptr && session->GetState() == LinkState::Ready && drive > 0;
+            }, kReadyMs);
+
+            Assert::IsTrue (isReady, Widen (std::format ("the setup's link is Ready with drive 2 listed ({} state {} drive {}): {} {}", TextEncoding::WideToNarrow (setupError), lastState, drive, GetScreen (*machine), factory.log.Format())).c_str());
+
+            connections.SetQuietWrite (settings.name);
+            outcome = disks.SaveLinkToDisk (settings.name, drive, [&noDisk] () { noDisk = true; });
+            Assert::IsTrue (outcome.Succeeded(), outcome.message.c_str());
+
+            isWritten = WaitUntil ([&] ()
+            {
+                connections.RunCompletions();
+                progress = connections.GetWriteProgress (settings.name);
+                return noDisk || progress.state == LinkWriteProgress::State::Done || progress.state == LinkWriteProgress::State::Failed;
+            }, kBootstrapMs);
+
+            connections.SetWizardLink (nullptr);
+            browser.SetLinks (nullptr);
+        }
+
+        Assert::IsFalse (noDisk.load(), L"the blank disk is in drive 2");
+        Assert::IsTrue  (isWritten && progress.state == LinkWriteProgress::State::Done, Widen (std::format ("the Write page's write is done: {}", TextEncoding::WideToNarrow (progress.message))).c_str());
+
+        AssertSucceeded (WozLoader::Serialize (*machine->GetDiskStore().GetImage (kDiskSlot, 1), written));
+        machine->GetDiskStore().Eject (kDiskSlot, 1);
+        AssertSucceeded (machine->GetDiskStore().MountFromBytes (kDiskSlot, 0, "", DiskFormat::Woz, written));
+        machine->PowerCycle();
+        machine->RunCycles (kBootCycles);
+
+        AssertStartReachesReady (*machine, factory, settings);
     }
 };

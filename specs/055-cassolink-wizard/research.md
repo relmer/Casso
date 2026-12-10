@@ -275,6 +275,22 @@ change follows Ready. Measured in MAME apple3 at real speed: 140K disk read in
 
 **IIgs**: the 8530's baud rate generator tops out at 19,200; 115,200 is the 3.6864
 MHz RTxC clock divided by 32, and 230,400 by 16. No 38,400 or 57,600. MAME's
-null modem has no 230,400 setting, so MAME can't run 230,400. ADTPro's IIgs
-client fails at 115,200 in MAME's apple2gs, and the cause is not yet
-isolated, so the wizard sets ADTPro on a IIgs to 19,200.
+null modem has no 230,400 setting, so MAME can't run 230,400.
+
+MAME 0.289's 8530 drops received bits when the receiver is clocked from
+RTxC and the baud rate generator is off, which is how 115,200 is set up, so
+nothing is received at that speed. MAME fixed it after 0.289 (GitHub
+#16062). Measured 2026-12-10 in MAME 0.289's apple2gs at 115,200: ADTPro
+sent its Size request, the PC replied in 2 ms, but the 8530 never
+flagged a received byte. With the scenario test's Lua tap turning the
+generator on (the receive clock stays RTxC divided by 32), ADTPro received
+the 140K disk in 80 s. The wizard therefore sets ADTPro on a IIgs to 115,200
+like every other Apple.
+
+CassoLink's IIgs program at 115,200 in the same patched MAME gets to Ready
+and then fails loading the program: the shim reads the 8530 through the
+firmware's receive path, about 130 cycles a byte at 1 MHz against 89 at
+115,200, so the 3-byte FIFO overruns and the load stalls. KEGS 1.38 and
+GSplus model the 8530's speed but queue received bytes without overrun, and
+both pass the IIgs scenario test at 115,200. A real IIgs probably overruns
+as MAME does; not measured on hardware.

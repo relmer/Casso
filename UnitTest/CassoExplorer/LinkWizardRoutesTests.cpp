@@ -1253,7 +1253,7 @@ public:
 
 
 
-    TEST_METHOD (MakeAdtProSettings_SerialCableOnAIIgs_Is19200)
+    TEST_METHOD (MakeAdtProSettings_SerialCableOnAIIgs_Is115200)
     {
         LinkWizardChecklist  checklist = MakeSerialIIe();
         CassoLinkSettings    settings;
@@ -1263,7 +1263,7 @@ public:
         settings = LinkWizardRoutes::MakeAdtProSettings (checklist, MakeFields());
 
         Assert::IsTrue   (settings.transport == LinkTransport::AdtProServer);
-        Assert::AreEqual (LinkWizardRoutes::kAdtProLowBaud, settings.baud);
+        Assert::AreEqual (LinkWizardRoutes::kAdtProHighBaud, settings.baud);
     }
 
 

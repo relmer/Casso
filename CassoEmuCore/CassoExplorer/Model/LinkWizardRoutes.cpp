@@ -738,13 +738,7 @@ CassoLinkSettings LinkWizardRoutes::MakeAdtProSettings (const LinkWizardChecklis
         default:                                                                                                 break;
     }
 
-    //  ADTPro's IIgs client fails at 115,200 baud in MAME's apple2gs, so a
-    //  IIgs gets the lower speed.
-    if (medium == LinkWizardMedium::SerialCable && checklist.model == AppleModel::AppleIIgs)
-    {
-        settings.baud = kAdtProLowBaud;
-    }
-    else if (medium == LinkWizardMedium::SerialCable && settings.baud != kAdtProLowBaud)
+    if (medium == LinkWizardMedium::SerialCable && settings.baud != kAdtProLowBaud)
     {
         settings.baud = kAdtProHighBaud;
     }

@@ -83,17 +83,16 @@ public:
     static constexpr DWORD  kAdtProFirst    = 115200;
     static constexpr DWORD  kTransferMs     = 4 * 60 * 1000;
     static constexpr int    kAdtProFrame    = 25 * kFps;
-    static constexpr DWORD  kAdtProIIgsBaud = 19200;
 
-    //  The IIgs's ADTPro speed: kAdtProIIgsBaud, or CASSO_ADTPRO_IIGS_BAUD
-    //  to try another.
+    //  The IIgs's ADTPro speed: the connection page's first, 115,200, or
+    //  CASSO_ADTPRO_IIGS_BAUD for another.
     static DWORD  GetAdtProIIgsBaud()
     {
         std::string  setting = EmulatorLink::GetSetting ("CASSO_ADTPRO_IIGS_BAUD");
 
 
 
-        return setting.empty() ? kAdtProIIgsBaud : (DWORD) std::stoul (setting);
+        return setting.empty() ? kAdtProFirst : (DWORD) std::stoul (setting);
     }
 
     //  On MAME's IIgs, ADTPro doesn't get the arrow keys tapped by field, so
@@ -226,6 +225,13 @@ public:
 
     //  The Lua script: the actions at their frames, the text screen saved
     //  to `screen` each second on a IIgs, and a snapshot each five seconds.
+    //
+    //  On a IIgs, each write of the modem port's register 14 also sets bit
+    //  0, which turns on the baud rate generator. MAME 0.289's 8530 passes
+    //  received bits to a receiver clocked from RTxC only while the generator
+    //  runs, so 115,200 baud, RTxC divided by 32 with the generator off,
+    //  receives nothing; MAME fixed it after 0.289 (GitHub #16062). The
+    //  receiver's clock stays RTxC, so the speed is the one the program sets.
     static void  WriteScript (const std::filesystem::path & path, const std::filesystem::path & screen, const std::filesystem::path & mark, const std::vector<Action> & actions, bool dumpsScreen)
     {
         std::ofstream  lua (path);
@@ -248,6 +254,16 @@ public:
         }
 
         lua << "}\n"
+            << "if dumps then\n"
+            << "  local space, phase, reg = manager.machine.devices[':maincpu'].spaces['program'], 0, 0\n"
+            << "  local function onwrite (offset, data, mask)\n"
+            << "    if phase == 0 then reg = data; phase = 1 else phase = 0; if reg == 14 then data = data | 1 end end\n"
+            << "    return data\n"
+            << "  end\n"
+            << "  local function onread (offset, data, mask) phase = 0; return data end\n"
+            << "  sccTaps = { space:install_write_tap (0x00C038, 0x00C038, 'sccw', onwrite), space:install_read_tap (0x00C038, 0x00C038, 'sccr', onread),\n"
+            << "              space:install_write_tap (0xE0C038, 0xE0C038, 'sccwe', onwrite), space:install_read_tap (0xE0C038, 0xE0C038, 'sccre', onread) }\n"
+            << "end\n"
             << "local function field (name)\n"
             << "  for tag, port in pairs (manager.machine.ioport.ports) do\n"
             << "    local found = port.fields[name]\n"
