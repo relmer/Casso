@@ -929,7 +929,7 @@ public:
         GuestScript              script;
         InMemoryCassoLinkFolder  folder;
         FakeDiskFileIo           fileIo;
-        OfferRun                run;
+        OfferRun                 run;
 
 
 
@@ -1049,7 +1049,7 @@ public:
         CassoLinkSettings           settings;
         TestMachine                 machine ("Apple2e");
         Factory                     factory;
-        OfferRun                   run;
+        OfferRun                    run;
         std::string                 key = TextEncoding::WideToNarrow (LinkWizardAdtProPage::GetStartupKey (LinkWizardMedium::AudioCable));
 
 
@@ -1093,7 +1093,7 @@ public:
         LinkWizardConnectionFields  fields;
         CassoLinkSettings           settings;
         Factory                     factory;
-        OfferRun                   run;
+        OfferRun                    run;
         std::string                 key = TextEncoding::WideToNarrow (LinkWizardAdtProPage::GetStartupKey (LinkWizardMedium::Uthernet2));
         std::string                 config;
 

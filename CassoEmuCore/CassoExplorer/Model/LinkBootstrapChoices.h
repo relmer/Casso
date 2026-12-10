@@ -90,7 +90,7 @@ public:
     static constexpr const wchar_t *  kpszAtPrompt = L"At the Apple's ] prompt, type this and press Return:";
     static constexpr const wchar_t *  kpszThenType = L"Then type this and press Return:";
     static constexpr const wchar_t *  kpszCtrlA    = L"Press Ctrl+A, then type this and press Return:";
-    static constexpr const wchar_t *  kpszDial     = L"Dial your PC through the Wi-Fi modem, and wait for CONNECT:";
+    static constexpr const wchar_t *  kpszDial     = L"Type this to dial your PC through the Wi-Fi modem, press Return, and wait for CONNECT:";
     static constexpr const wchar_t *  kpszDialCmd  = L"ATDT {}:{}";
 
     static std::vector<Step>  Build (const LinkBootstrapChoices & choices, const Cassette & cassette);
