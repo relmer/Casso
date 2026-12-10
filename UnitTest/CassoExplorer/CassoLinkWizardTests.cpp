@@ -445,10 +445,12 @@ public:
     {
         LinkWizardConnectionFields  fields;
 
-        fields.speedIndex = CassoExplorerLinkChoices::GetSpeedIndex (9600);
+        fields.comPorts     = { L"COM3" };
+        fields.comPortIndex = 1;
+        fields.speedIndex   = CassoExplorerLinkChoices::GetSpeedIndex (9600);
         Assert::AreEqual ((DWORD) 115200, LinkWizardRoutes::MakeAdtProSettings (MakeSerialChecklist(), fields).baud);
 
-        fields.speedIndex = CassoExplorerLinkChoices::GetSpeedIndex (19200);
+        fields.speedIndex   = CassoExplorerLinkChoices::GetSpeedIndex (19200);
         Assert::AreEqual ((DWORD) 19200, LinkWizardRoutes::MakeAdtProSettings (MakeSerialChecklist(), fields).baud);
     }
 

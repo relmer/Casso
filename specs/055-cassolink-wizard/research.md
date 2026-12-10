@@ -123,13 +123,20 @@ would result in a saved connection the user didn't finish.
 
 ## R7. The ADTPro route
 
-**Decision**: Every CassoLink session serves ADTPro's client (the serial and
-audio links do so on the same line: see `DualCassetteByteStream` and
-`CassoLinkConnections::Start`), so the ADTPro route uses the wizard
-connection, not an ADTPro server connection:
+**Decision**: Only an ADTPro server session (`LinkTransport::AdtProServer`,
+run by `CassoLinkConnector::ServeAdtPro`) serves ADTPro's client. Every other
+session sets `CassoLinkHost::Clients::Casso`, and `CassoLinkAdtProServer::ServePacket`
+skips ADTPro's requests for those clients. A Serial session also switches the
+line between the link speed and 9600 and sends a prompt every second, which
+disturbs ADTPro's client. So the ADTPro route uses:
 
-- over a serial cable, the wizard's Serial connection;
-- over an audio cable, the wizard's Cassette connection;
+- over a serial cable, an ADTPro server connection on the COM port, at 19200
+  or 115200. Next replaces it with the wizard's Serial connection; the ADTPro
+  server's session is stopped, and its COM port closed, before the Serial
+  one opens the port;
+- over an audio cable, the wizard's Cassette connection. Its session sets
+  the Casso clients, so ADTPro's audio client is not served; this is an
+  open defect;
 - over Ethernet, a Udp connection for the ADTPro step. ADTPro's Ethernet
   client uses UDP for an Uthernet II as well as an Uthernet or LANceGS. For an
   Uthernet II the wizard switches the wizard link to an Uthernet connection

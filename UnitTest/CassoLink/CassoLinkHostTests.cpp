@@ -530,6 +530,37 @@ public:
     }
 
 
+    //  The clients a CassoLink session on a serial line sets (Casso) leave
+    //  ADTPro's request for the offered disk without a reply; the clients an
+    //  ADTPro-compatible server sets serve it.
+    TEST_METHOD (AnOfferedDisk_IsServedToAdtProOnlyWhenTheClientsAreAdtPro)
+    {
+        InMemoryCassoLinkFolder  inner;
+        CassoLinkOfferFolder     offer (inner);
+        std::vector<Byte>        wire;
+
+        inner.open = false;
+        offer.Offer ("CASSOLINK.DSK", std::vector<Byte> (CassoLinkHost::kDosImageSize, 0));
+        AssertSucceeded (CassoLinkCodec::Encode (CassoLinkCodec::kSize, Name ("CASSOLINK.DSK"), wire));
+
+        {
+            Session  session (offer);
+
+            session.host->SetClients (CassoLinkHost::Clients::Casso);
+            session.Send (wire);
+            Assert::IsTrue (session.IsQuiet(), L"no reply for Casso's clients");
+        }
+
+        {
+            Session  session (offer);
+
+            session.host->SetClients (CassoLinkHost::Clients::AdtPro);
+            session.Send (wire);
+            Assert::IsTrue (session.Receive (3) == std::vector<Byte> ({ 0x18, 0x01, CassoLinkHost::kReplyOk }), L"the size of the offered disk");
+        }
+    }
+
+
     TEST_METHOD (WithNoFolderOpenRequestsAreRefused)
     {
         InMemoryCassoLinkFolder  folder;

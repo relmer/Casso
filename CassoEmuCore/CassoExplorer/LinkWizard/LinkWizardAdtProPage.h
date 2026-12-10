@@ -46,7 +46,7 @@ public:
     static constexpr const wchar_t *  kpszConfig          = L"{}. Choose Configure, set COMMS DEVICE to {} and BAUD RATE to {}, and press Return.";
     static constexpr const wchar_t *  kpszConfigEth       = L"{}. Choose Configure, set ETHERNET SLOT to {} and SERVER IP ADDR to {}, and press Return.";
     static constexpr const wchar_t *  kpszReceive         = L"{}. Choose Receive, type {}, and press Return.";
-    static constexpr const wchar_t *  kpszWrite           = L"{}. Write it to a blank disk.";
+    static constexpr const wchar_t *  kpszWrite           = L"{}. Choose the drive with your blank disk, and press Return.";
     static constexpr const wchar_t *  kpszFile140         = L"CASSOLINK.DSK";
     static constexpr const wchar_t *  kpszFile800         = L"CASSOLINK.PO";
     static constexpr const wchar_t *  kpszIIcPort1        = L"SSC SLOT 1 (port 1, the printer port)";

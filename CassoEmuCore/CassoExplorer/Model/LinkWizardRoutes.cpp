@@ -670,12 +670,13 @@ CassoLinkSettings LinkWizardRoutes::MakeSettings (const LinkWizardChecklist & ch
 //
 //  LinkWizardRoutes::MakeAdtProSettings
 //
-//  Every CassoLink session serves ADTPro's client on its line, so a serial
-//  cable and an audio cable use the same settings as MakeSettings. An
-//  Uthernet II or an Uthernet uses a UDP connection. The settings have no
-//  connection when ADTPro has no connection to use. ADTPro's BAUD RATE offers
-//  19200 and 115200 only, so a serial cable at any other speed is served at
-//  115200; the link's speed after boot comes from MakeSettings.
+//  A serial cable uses an ADTPro-compatible server on the COM port, the only
+//  session that serves ADTPro's client on a serial line. An audio cable uses
+//  the same settings as MakeSettings. An Uthernet II or an Uthernet uses a
+//  UDP connection. The settings have no connection when ADTPro has no
+//  connection to use. ADTPro's BAUD RATE offers 19200 and 115200 only, so a
+//  serial cable at any other speed is served at 115200; the link's speed
+//  after boot comes from MakeSettings.
 //
 //  ADTPro's client never sends the reply that CassoLink's port search
 //  recognizes, so a serial cable with COM port Any is never found. When the
@@ -699,10 +700,10 @@ CassoLinkSettings LinkWizardRoutes::MakeAdtProSettings (const LinkWizardChecklis
 
     switch (medium)
     {
-        case LinkWizardMedium::SerialCable: settings = MakeSettingsFor (LinkTransport::Serial,       adtPro);  break;
-        case LinkWizardMedium::AudioCable:  settings = MakeSettingsFor (LinkTransport::Cassette,      fields);  break;
+        case LinkWizardMedium::SerialCable: settings = MakeSettingsFor (LinkTransport::AdtProServer, adtPro);  break;
+        case LinkWizardMedium::AudioCable:  settings = MakeSettingsFor (LinkTransport::Cassette,     fields);  break;
         case LinkWizardMedium::Uthernet2:
-        case LinkWizardMedium::Uthernet:    settings = MakeSettingsFor (LinkTransport::Udp,           fields);  break;
+        case LinkWizardMedium::Uthernet:    settings = MakeSettingsFor (LinkTransport::Udp,          fields);  break;
         default:                                                                                               break;
     }
 

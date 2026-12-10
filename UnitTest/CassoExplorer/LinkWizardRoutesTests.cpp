@@ -1207,13 +1207,15 @@ public:
 
 
 
-    TEST_METHOD (MakeAdtProSettings_SerialCable_IsTheSameAsMakeSettings)
+    TEST_METHOD (MakeAdtProSettings_SerialCable_IsAnAdtProServerOnTheComPort)
     {
         CassoLinkSettings  settings = LinkWizardRoutes::MakeAdtProSettings (MakeSerialIIe(), MakeFields());
 
-        Assert::IsTrue   (settings.transport == LinkTransport::Serial);
+        Assert::IsTrue   (settings.transport == LinkTransport::AdtProServer);
         Assert::AreEqual (std::string ("COM3"), settings.port);
-        Assert::IsTrue   (settings == LinkWizardRoutes::MakeSettings (MakeSerialIIe(), MakeFields()));
+        Assert::AreEqual ((DWORD) 115200, settings.baud);
+        Assert::IsTrue   (settings.IsComPort());
+        Assert::IsTrue   (settings.name != LinkWizardRoutes::MakeSettings (MakeSerialIIe(), MakeFields()).name, L"a separate connection from the link after boot");
     }
 
 

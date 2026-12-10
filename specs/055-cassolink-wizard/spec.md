@@ -290,7 +290,9 @@ page lists what is missing and Next is disabled.
   user types in ADTPro's Receive, run a progress bar while ADTPro receives it,
   and enable Next when the whole disk has been sent. BAUD RATE offers 19200
   and 115200 only, so a serial cable is served at 19200 when that speed is
-  chosen and at 115200 otherwise. ADTPro's client is never found by the
+  chosen and at 115200 otherwise. A serial cable is served by an ADTPro
+  server connection on the COM port, since a CassoLink Serial connection
+  does not serve ADTPro's client. ADTPro's client is never found by the
   port search, so a serial cable with COM port Any uses the PC's only COM
   port. With several, the page lists what to choose ("Go back and choose
   the COM port your serial cable is plugged into. ADTPro can't be found
