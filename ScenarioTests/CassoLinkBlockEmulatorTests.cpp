@@ -11,6 +11,7 @@
 #include "CassoLink/InMemoryCassoLinkFolder.h"
 #include "CassoLink/LinkProgram.h"
 #include "CassoLink/Session/CassoLinkBlockDevices.h"
+#include "CassoLink/Session/CassoLinkResume.h"
 #include "CassoLink/Session/ISiderReportOutput.h"
 #include "CassoLink/Session/SiderReport.h"
 #include "CassoLink/Session/SiderReportLink.h"
@@ -1082,5 +1083,56 @@ public:
         }
 
         Assert::IsTrue (listed, L"the pushed drive boots to the Sider main menu");
+    }
+
+
+
+    //  A whole-drive pull canceled partway continues from its record: block 0,
+    //  marked in the partial file after the cancel, isn't read again, and
+    //  every other byte is the drive's.
+    TEST_METHOD (OnDemand_AnInterruptedPull_Resumes)
+    {
+        static constexpr const char *  kImage    = "C:\Images\Whole.raw";
+        static constexpr DWORD         kWholeMs  = 60 * 60 * 1000;
+        static constexpr int           kStopAt   = 3;
+        static constexpr Byte          kMarker   = 0xA5;
+
+        std::vector<Byte>               drive   = ReadFixture ("default.raw");
+        std::vector<Byte>               pulled;
+        std::string                     partial = CassoLinkResume::GetPartialPath (kImage);
+        std::shared_ptr<LinkOperation>  first;
+        ULONGLONG                       until   = 0;
+
+
+
+        if (drive.empty())
+        {
+            return;
+        }
+
+        SessionRig  rig (drive);
+
+        first = rig.session->ReadBlockDevice (rig.GetWholeDrive(), kImage, false);
+        until = GetTickCount64() + kWholeMs;
+
+        while (first->progress.load() < kStopAt && first->state.load() != LinkOperationState::Done && GetTickCount64() < until)
+        {
+            Sleep (100);
+        }
+
+        rig.session->Cancel();
+        Assert::IsTrue (rig.sink.WaitForDone (first, kWholeMs), L"the first pull ends");
+        Assert::IsTrue (first->state.load() == LinkOperationState::Canceled, L"the first pull is canceled");
+        Assert::IsTrue (rig.fileIo.files.contains (CassoLinkResume::GetRecordPath (kImage)), L"the cancel leaves a resume record");
+
+        rig.fileIo.files[partial][0] = kMarker;
+
+        EmulatorLink::Finish (rig.sink, rig.session->ReadBlockDevice (rig.GetWholeDrive(), kImage, true), kWholeMs);
+
+        pulled = rig.fileIo.files[kImage];
+
+        Assert::AreEqual (drive.size(), pulled.size(), L"the resumed pull is the drive's size");
+        Assert::AreEqual (kMarker, pulled[0], L"block 0 isn't read again");
+        Assert::IsTrue (std::equal (pulled.begin() + 1, pulled.end(), drive.begin() + 1), L"every other byte is the drive's");
     }
 };
