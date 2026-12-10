@@ -82,6 +82,8 @@ void ProFileDrive::SetRealTiming (bool isOn, uint32_t cpuClockHz, uint64_t power
     m_realTiming = isOn;
     m_clockHz    = cpuClockHz;
     m_readyCycle = isOn ? powerOnCycle + readySeconds * cpuClockHz : 0;
+
+    ApplyMechanics();
 }
 
 
@@ -92,21 +94,49 @@ void ProFileDrive::SetRealTiming (bool isOn, uint32_t cpuClockHz, uint64_t power
 //
 //  GetSeekDelay
 //
-//  An average seek and half a revolution at 3,600 RPM, with real timing on.
+//  The drive's seek to `block` and the wait for it to come under the head,
+//  with real timing on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-uint64_t ProFileDrive::GetSeekDelay() const
+uint64_t ProFileDrive::GetSeekDelay (uint32_t block)
 {
-    constexpr uint64_t  kSeek5MbMs   = 180;
-    constexpr uint64_t  kSeek10MbMs  = 85;
-    constexpr uint64_t  kHalfTurnMs  = 8;
-    constexpr uint64_t  kMsPerSecond = 1000;
-    uint64_t            seekMs       = (m_capacity > s_k5MbBlocks) ? kSeek10MbMs : kSeek5MbMs;
+    return m_realTiming ? m_timing.GetAccessCycles (GetNow(), block, 1) : 0;
+}
 
 
 
-    return m_realTiming ? (seekMs + kHalfTurnMs) * m_clockHz / kMsPerSecond : 0;
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplyMechanics
+//
+//  4 heads and 16 sectors a track, at 3,600 RPM. The average seek is from
+//  Apple's Technical Note 1128: 180 ms for the 5 MB drive and 85 ms for the
+//  10 MB. The track-to-track time and the overhead aren't documented, so
+//  they are estimates.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProFileDrive::ApplyMechanics()
+{
+    constexpr uint32_t  kHeads           = 4;
+    constexpr uint32_t  kSectorsPerTrack = 16;
+    bool                is10Mb           = m_capacity > s_k5MbBlocks;
+    DriveMechanics      mechanics;
+
+
+
+    mechanics.cylinders       = m_capacity / (kHeads * kSectorsPerTrack);
+    mechanics.heads           = kHeads;
+    mechanics.sectorsPerTrack = kSectorsPerTrack;
+    mechanics.rpm             = 3600;
+    mechanics.trackToTrackMs  = is10Mb ? 20 : 30;
+    mechanics.averageSeekMs   = is10Mb ? 85 : 180;
+    mechanics.overheadMs      = 2;
+
+    m_timing.SetMechanics (mechanics, m_clockHz);
 }
 
 
@@ -305,7 +335,7 @@ void ProFileDrive::RunCommand()
         return;
     }
 
-    m_readyCycle = GetNow() + GetSeekDelay();
+    m_readyCycle = GetNow() + GetSeekDelay (m_block);
 
     if (op != kOpRead)
     {

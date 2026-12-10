@@ -8,6 +8,7 @@
 #include "Devices/Disk/Partitions/FocusDriveLayout.h"
 #include "Devices/Disk/Partitions/MicroDriveLayout.h"
 #include "Devices/Disk/Partitions/PpmLayout.h"
+#include "Devices/Disk/Partitions/SiderLayout.h"
 #include "Devices/Disk/Partitions/UniDosLayout.h"
 #include "Machines/Apple2/Common/Dos33Geometry.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
@@ -31,6 +32,7 @@ HRESULT PartitionLayout::Detect (IBlockStore & store, PartitionLayoutKind & outK
 
     static constexpr Probe  kProbes[] =
     {
+        SiderLayout::TryDetect,
         ApmLayout::TryDetect,
         MicroDriveLayout::TryDetect,
         FocusDriveLayout::TryDetect,
@@ -202,6 +204,7 @@ const char * PartitionLayout::GetLayoutName (PartitionLayoutKind kind)
         case PartitionLayoutKind::UniDos:     return "UniDOS";
         case PartitionLayoutKind::OzDos:      return "OzDOS";
         case PartitionLayoutKind::Ppm:        return "Pascal ProFile Manager";
+        case PartitionLayoutKind::Sider:      return "Sider";
         default:                              return "";
     }
 }

@@ -20,11 +20,31 @@ Entries before versioning was introduced use dates only.
 - Load at real speed, in a floppy drive's right-click menu, for
   copy-protected disks that check drive timing. A writable WOZ disk also
   stores the choice in its metadata.
+- Add the First Class Peripherals Sider hard drive, in 10 MB and 20 MB. It
+  uses the Sider's Multi-OS ROM and has a full 3D model.
+- Create a new Sider disk image instantly using SiderWare's defaults, or
+  customize it.
+- List the SiderWare disks with the Disk ][ picker's stock disks when the
+  machine has a Sider.
+- Support for MAME's CHD hard drive image containers.
+- Show hard drive sizes in the right-click menu.
+- Choose a partition of a hard disk image with `--partition` on the command
+  line, or list the image's partitions.
 - A no-slot clock in the //e, Enhanced //e, //c, and //c Plus, set to your
   PC's time and on by default. Turn it off on the Hardware page in Settings.
 - CASSONSC.SYSTEM, a ProDOS clock driver, on the ProDOS 2.4.3 and ProDOS
   1.0.1 disks Casso downloads and on new bootable ProDOS disks. ProDOS dates
   the files it saves with the clock's date and time.
+
+#### Casso Explorer
+
+- Support for browsing Sider's unique partition and volume structure, in an
+  image file or on a real Sider linked by CassoLink.
+- Copy a Sider partition to a disk image, or replace a partition with an
+  image of the same size.
+- Back up a whole Sider from a linked Apple to an image file, and restore it
+  from one.
+- Show CP/M blocks in the Block Inspector.
 
 ### Changed
 
@@ -47,6 +67,8 @@ Entries before versioning was introduced use dates only.
 
 - Fix a raw capture from an emulated Apple taking many extra reads of some
   tracks.
+- A CP/M `.TXT` file copied to the PC no longer includes CP/M's `$1A` sector
+  fill bytes.
 
 ## [1.33.2] - 2026-12-08: The one with a guided tour
 

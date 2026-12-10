@@ -25,5 +25,6 @@ public:
     static std::wstring  FormatLinkError         (HRESULT result, const std::string & message);
     static std::wstring  ShortenPaths            (const std::wstring & message);
     static std::wstring  MakeSentences           (const std::wstring & message);
+    static std::wstring  MakeFileSentences       (const std::wstring & message);
     static std::wstring  BreakAfterFirstSentence (std::wstring text);
 };

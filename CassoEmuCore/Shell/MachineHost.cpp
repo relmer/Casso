@@ -14,6 +14,7 @@
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
 #include "Devices/BlockDevice/IBlockDeviceEventSink.h"
 #include "Devices/BlockDevice/ProFileCard.h"
+#include "Devices/BlockDevice/SiderCard.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
 #include "Shell/StorageCardWiring.h"
 #include "Devices/Disk/DiskImageStore.h"
@@ -357,8 +358,9 @@ void MachineHost::StartBootSlot()
 
     if (isAtBoot)
     {
-        m_cpu->SetPC ((Word) (0xC000 | (m_config->bootSlot << 8)));
+        m_cpu->SetPC ((Word) (0xC000 | (((m_onceBootSlot != 0) ? m_onceBootSlot : m_config->bootSlot) << 8)));
         m_isBootPending = false;
+        m_onceBootSlot  = 0;
     }
 }
 
@@ -1204,6 +1206,7 @@ void MachineHost::PowerCycle()
     }
 
     m_isBootPending = m_config != nullptr && m_config->bootSlot != 0;
+    m_onceBootSlot  = 0;
 
     // After the CPU's power cycle, which is what fills main RAM.
     ApplyPowerOnOverrides();
@@ -1602,6 +1605,11 @@ HRESULT MachineHost::AttachHardDisk (int slot, int drive, const std::string & pa
     PortConfig             * port       = nullptr;
     const BlockDriveSpec   * spec       = nullptr;
     uint32_t                 maxBlocks  = 0;
+    SiderCard              * sider      = nullptr;
+    uint64_t                 imageBytes = 0;
+    std::string              device;
+    std::string              label      = "hard disk";
+    std::wstring             notice;
     std::string              previous;
     std::wstring             ignored;
 
@@ -1612,6 +1620,15 @@ HRESULT MachineHost::AttachHardDisk (int slot, int drive, const std::string & pa
         if (card->GetSlot() == slot && drive >= 0 && drive < AppleScsiCard::kTargets)
         {
             media = &card->GetTarget (drive).GetMedia();
+        }
+    }
+
+    for (SiderCard * card : m_refs.siderCards)
+    {
+        if (card->GetDrive().GetSlot() == slot && drive >= 0 && card->HasDrive ((size_t) drive))
+        {
+            media = &card->GetDrive ((size_t) drive).GetMedia();
+            sider = card;
         }
     }
 
@@ -1633,6 +1650,29 @@ HRESULT MachineHost::AttachHardDisk (int slot, int drive, const std::string & pa
     }
 
     CBREx (media != nullptr && port != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+
+    spec = BlockDeviceCatalog::FindDrive (port->device);
+
+    if (spec != nullptr)
+    {
+        label = spec->label;
+    }
+
+    hr = StorageCardWiring::CheckChdImage (GetBlockMediaFileIo(), path, sider != nullptr, label, outError);
+    CHR (hr);
+
+    if (sider != nullptr)
+    {
+        hr = StorageCardWiring::GetSiderImageBytes (GetBlockMediaFileIo(), path, imageBytes);
+        CHRF (hr, outError = L"The image can't be read.");
+
+        device = port->device;
+        hr     = StorageCardWiring::ChooseSiderModel (imageBytes, device, notice, outError);
+        CHR (hr);
+
+        spec      = BlockDeviceCatalog::FindDrive (device);
+        maxBlocks = spec->maxBlocks;
+    }
 
     if (maxBlocks == 0)
     {
@@ -1660,6 +1700,13 @@ HRESULT MachineHost::AttachHardDisk (int slot, int drive, const std::string & pa
     CHR (hr);
 
     port->image = path;
+
+    if (sider != nullptr && !notice.empty())
+    {
+        port->device = device;
+        sider->SetDriveModel (device, (size_t) drive);
+        outError     = notice;
+    }
 
 Error:
     return hr;

@@ -54,7 +54,7 @@ TEST_CLASS (ClipboardTextTests)
 
     static void  MapMainTextPages (MemoryBus & bus, std::vector<Byte> & main)
     {
-        main.assign (0x10000, 0);
+        main.assign (0x10000, 0xA0);
         for (int page = 0x04; page <= 0x07; ++page)
         {
             bus.SetReadPage (page, main.data() + page * 0x100);
@@ -87,14 +87,127 @@ TEST_CLASS (ClipboardTextTests)
         return (nl == std::wstring::npos) ? text : text.substr (0, nl);
     }
 
+    // The display status switches $C018 to $C01F. 80STORE, PAGE2 and
+    // RD80VID read as set when the constructor sets them; the others read as clear.
+    class StatusStub : public MemoryDevice
+    {
+    public:
+        StatusStub (bool store80, bool page2, bool eighty) : m_store80 (store80), m_page2 (page2), m_eighty (eighty) {}
+
+        Byte Read (Word address) override
+        {
+            bool  isSet = (address == 0xC018 && m_store80) || (address == 0xC01C && m_page2) || (address == 0xC01F && m_eighty);
+
+            return isSet ? 0x80 : 0x00;
+        }
+
+        void Write (Word, Byte) override {}
+        Word GetStart() const override { return 0xC018; }
+        Word GetEnd() const override { return 0xC01F; }
+        void Reset() override {}
+
+    private:
+        bool  m_store80;
+        bool  m_page2;
+        bool  m_eighty;
+    };
+
+    static void  WriteRow0 (std::vector<Byte> & main, const char * text)
+    {
+        for (size_t i = 0; text[i] != 0; i++)
+        {
+            main[kRow0 + i] = Screen (text[i]);
+        }
+    }
+
 public:
+
+    TEST_METHOD (TypingSteps_TakeEachStepWhenItsTextAppears)
+    {
+        MemoryBus          bus;
+        std::vector<Byte>  main (0x10000, 0xA0);
+        ClipboardManager  clip = MakeClipboard (bus);
+
+        clip.QueueTypingSteps ({ { L"ONE", "1", {} }, { L"TWO", "2", ClipboardManager::TypingStepAction::ClearInstallTurbo } });
+
+        WriteRow0 (main, "ONE");
+        clip.AdvanceTypingSteps (main.data(), nullptr, 100'000);
+        Assert::AreEqual (std::string(), m_pasteBuffer, L"one sighting isn't enough");
+        clip.AdvanceTypingSteps (main.data(), nullptr, 100'000);
+        Assert::AreEqual (std::string ("1"), m_pasteBuffer);
+
+        WriteRow0 (main, "TWO");
+        clip.AdvanceTypingSteps (main.data(), nullptr, 100'000);
+        Assert::IsTrue (clip.AdvanceTypingSteps (main.data(), nullptr, 100'000) == ClipboardManager::TypingStepAction::ClearInstallTurbo);
+        Assert::AreEqual (std::string ("12"), m_pasteBuffer);
+    }
+
+    TEST_METHOD (TypingSteps_SkipAStepWhoseTextNeverAppears)
+    {
+        MemoryBus          bus;
+        std::vector<Byte>  main (0x10000, 0xA0);
+        ClipboardManager  clip = MakeClipboard (bus);
+
+        clip.QueueTypingSteps ({ { L"ONE", "1", {} }, { L"TWO", "2", {} }, { L"END", "", ClipboardManager::TypingStepAction::ClearInstallTurbo } });
+
+        WriteRow0 (main, "ONE");
+        clip.AdvanceTypingSteps (main.data(), nullptr, 100'000);
+        clip.AdvanceTypingSteps (main.data(), nullptr, 100'000);
+
+        //  The program skips the question that TWO is typed for.
+        WriteRow0 (main, "END");
+        clip.AdvanceTypingSteps (main.data(), nullptr, 100'000);
+        Assert::IsTrue (clip.AdvanceTypingSteps (main.data(), nullptr, 100'000) == ClipboardManager::TypingStepAction::ClearInstallTurbo);
+
+        Assert::AreEqual (std::string ("1"), m_pasteBuffer, L"the skipped step's keys aren't typed");
+    }
+
+    TEST_METHOD (BuildScreenText_ReadsEveryUppercaseRange)
+    {
+        MemoryBus          bus;
+        std::vector<Byte>  main (0x10000, 0xA0);
+        ClipboardManager   clip = MakeClipboard (bus);
+
+        //  'W' as normal $D7, normal $97, inverse $17 and flashing $57, then
+        //  a normal lowercase 'h' and an inverse '?'.
+        main[0x0400] = 0xD7;
+        main[0x0401] = 0x97;
+        main[0x0402] = 0x17;
+        main[0x0403] = 0x57;
+        main[0x0404] = 0xE8;
+        main[0x0405] = 0x3F;
+
+        Assert::AreEqual (std::wstring (L"WWWWh?"), FirstRow (clip.BuildScreenText (main.data(), nullptr)));
+    }
+
+    TEST_METHOD (BuildScreenText_Page2_ReadsTextPage2)
+    {
+        MemoryBus          bus;
+        std::vector<Byte>  main (0x10000, 0xA0);
+        std::vector<Byte>  aux  (0x10000, 0xA0);
+        StatusStub         page2   (false, true, false);
+        StatusStub         store80 (true,  true, false);
+        ClipboardManager   clip = MakeClipboard (bus);
+
+        main[0x0400] = Screen ('A');
+        main[0x0800] = Screen ('B');
+
+        bus.AddDevice (&page2);
+        Assert::AreEqual (std::wstring (L"B"), FirstRow (clip.BuildScreenText (main.data(), aux.data())), L"PAGE2 shows text page 2");
+
+        MemoryBus          bus2;
+        ClipboardManager   clip2 = MakeClipboard (bus2);
+
+        bus2.AddDevice (&store80);
+        Assert::AreEqual (std::wstring (L"A"), FirstRow (clip2.BuildScreenText (main.data(), aux.data())), L"with 80STORE on, PAGE2 selects aux memory, not page 2");
+    }
 
     TEST_METHOD (BuildScreenText_EightyColumn_InterleavesAuxAndMain)
     {
         MemoryBus          bus;
         std::vector<Byte>  main;
         std::wstring       row;
-        std::vector<Byte>  aux (0x10000, 0);
+        std::vector<Byte>  aux (0x10000, 0xA0);
         Rd80VidStub        rd80 (/*on*/ true);
         // Construction only wires references; nothing is read until
         // BuildScreenText, so the manager can bind before the bus is set up.
@@ -134,7 +247,7 @@ public:
         MemoryBus          bus;
         std::vector<Byte>  main;
         std::wstring       row;
-        std::vector<Byte>  aux (0x10000, 0);
+        std::vector<Byte>  aux (0x10000, 0xA0);
         Rd80VidStub        rd80 (/*on*/ false);
         ClipboardManager   clip = MakeClipboard (bus);
 
@@ -156,7 +269,7 @@ public:
     // reading.
     static void  BankTextPageToOther (MemoryBus & bus, std::vector<Byte> & other)
     {
-        other.assign (0x10000, 0);
+        other.assign (0x10000, 0xA0);
         other[kRow0 + 0] = Screen ('X');
         other[kRow0 + 1] = Screen ('Y');
 
@@ -191,7 +304,7 @@ public:
         std::vector<Byte>  main;
         std::vector<Byte>  banked;
         std::wstring       row;
-        std::vector<Byte>  aux (0x10000, 0);
+        std::vector<Byte>  aux (0x10000, 0xA0);
         Rd80VidStub        rd80 (/*on*/ true);
         ClipboardManager   clip = MakeClipboard (bus);
 

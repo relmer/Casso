@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/Managers/ExplorerDragDrop.h"
+#include "CassoExplorer/Window/Managers/ExplorerBusyWork.h"
 #include "CassoExplorer/Actions/ActionsCopy.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "CassoExplorer/Model/LinkImageDropRule.h"
@@ -1583,29 +1584,29 @@ void ExplorerDragDrop::HandleDrop (IDataObject * data, int tag, POINT screen)
         return;
     }
 
-    if (source.fromImage)
-    {
-        outcome = m_context.actions.CopyEntriesInto (source.image, source.kind, source.catalogPaths, location.path, targetKind, inner);
-    }
-    else
-    {
-        outcome = m_context.actions.PutInto (location.path, targetKind, inner, source.hostPaths, m_context.prompts.MakeAddressPrompt());
-    }
-
     //  Only a copy that landed whole is taken from where it came: one salvaged
     //  from a damaged disk does not delete the original.
-    if (effect == DROPEFFECT_MOVE && outcome.IsWhole())
+    outcome = ExplorerBusyWork::Run (m_context, (effect == DROPEFFECT_MOVE) ? L"Moving files" : L"Copying files", [&] ()
     {
-        if (source.fromImage)
+        CassoExplorerActions::Outcome  copied = source.fromImage ? m_context.actions.CopyEntriesInto (source.image, source.kind, source.catalogPaths, location.path, targetKind, inner)
+                                                                 : m_context.actions.PutInto (location.path, targetKind, inner, source.hostPaths, m_context.prompts.MakeAddressPrompt());
+
+        if (effect == DROPEFFECT_MOVE && copied.IsWhole() && source.fromImage)
         {
             removed = m_context.actions.DeleteEntries (source.image, source.catalogPaths);
 
             if (!removed.Succeeded())
             {
-                outcome = removed;
+                copied = removed;
             }
         }
-        else
+
+        return copied;
+    });
+
+    if (effect == DROPEFFECT_MOVE && outcome.IsWhole())
+    {
+        if (!source.fromImage)
         {
             recycled = m_context.deletion.RecycleHostFiles (source.hostPaths);
         }
@@ -1799,7 +1800,7 @@ void ExplorerDragDrop::BeginDragOut()
     }
     else if (moved && inImage && !paths.empty())
     {
-        outcome = m_context.actions.DeleteEntries (image, paths);
+        outcome = ExplorerBusyWork::Run (m_context, L"Deleting files", [&] () { return m_context.actions.DeleteEntries (image, paths); });
         m_context.verbs.ReportOutcome (outcome, L"Move");
         m_context.folderSync.RefreshAfterHostChange();
     }
@@ -1909,16 +1910,13 @@ void ExplorerDragDrop::RunDrop (CassoExplorerActions::Conversion conversion)
         return;
     }
 
-    if (drop.fromImage)
+    outcome = ExplorerBusyWork::Run (m_context, L"Copying files", [&] ()
     {
-        outcome = m_context.actions.CopyEntriesInto (drop.sourceImage, drop.sourceKind, drop.catalogPaths,
-                                                      drop.location.path, drop.targetKind, drop.inner);
-    }
-    else
-    {
-        outcome = m_context.actions.PutInto (drop.location.path, drop.targetKind, drop.inner, drop.hostPaths,
-                                              m_context.prompts.MakeAddressPrompt(), conversion);
-    }
+        return drop.fromImage ? m_context.actions.CopyEntriesInto (drop.sourceImage, drop.sourceKind, drop.catalogPaths,
+                                                                    drop.location.path, drop.targetKind, drop.inner)
+                              : m_context.actions.PutInto (drop.location.path, drop.targetKind, drop.inner, drop.hostPaths,
+                                                            m_context.prompts.MakeAddressPrompt(), conversion);
+    });
 
     m_context.undo.PushPut    (outcome, drop.location.path, drop.inner);
     m_context.verbs.ReportOutcome  (outcome, L"Put");

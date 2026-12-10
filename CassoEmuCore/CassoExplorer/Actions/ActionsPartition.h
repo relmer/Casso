@@ -41,6 +41,11 @@ public:
     //  an image that cannot be read.
     ActionsTypes::Outcome  DescribeReplace (const std::wstring & partitionPath, const std::wstring & imagePath, std::wstring & outQuestion);
 
+    //  The questions a write of an image to a partition, or to a whole
+    //  Sider drive, is confirmed with.
+    static std::wstring  FormatWriteQuestion      (const std::wstring & partition, const std::wstring & drive, const std::wstring & image, uint64_t imageBytes);
+    static std::wstring  FormatDriveWriteQuestion (const std::wstring & drive, const std::wstring & image, uint64_t imageBytes);
+
     //  The partition verbs in the list's and the tree's menus.
     static void  AddVerbs        (bool writable, std::vector<ActionsTypes::Verb> & inOutVerbs);
     static bool  IsPartitionPath (const std::wstring & path);

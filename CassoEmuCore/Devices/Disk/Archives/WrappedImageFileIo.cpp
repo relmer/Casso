@@ -41,7 +41,7 @@ bool WrappedImageFileIo::IsWrapped (const std::string & path)
     //  container.
     return std::any_of (parsed.steps.begin(), parsed.steps.end(), [] (const ContainerStep & step)
     {
-        return step.kind == ContainerStep::Kind::ZipMember || step.kind == ContainerStep::Kind::Gzip;
+        return step.kind == ContainerStep::Kind::ZipMember || step.kind == ContainerStep::Kind::Gzip || step.kind == ContainerStep::Kind::Chd;
     });
 }
 
@@ -54,7 +54,8 @@ bool WrappedImageFileIo::IsWrapped (const std::string & path)
 //  WrappedImageFileIo::ParseWrapped
 //
 //  A ContainerPath opens a .gz only when a step follows it, so a path that
-//  ends in a gzip file has a gzip step added for the image inside it.
+//  ends in a gzip file has a gzip step added for the image inside it, and a
+//  path that ends in a CHD file has a CHD step added for the drive in it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -70,6 +71,10 @@ ContainerPath WrappedImageFileIo::ParseWrapped (const std::string & path)
     if (parsed.steps.back().kind != ContainerStep::Kind::Gzip && last.ends_with (".gz"))
     {
         parsed.steps.push_back ({ ContainerStep::Kind::Gzip, std::string() });
+    }
+    else if (last.ends_with (".chd"))
+    {
+        parsed.steps.push_back ({ ContainerStep::Kind::Chd, std::string() });
     }
 
     return parsed;

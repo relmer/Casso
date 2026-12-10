@@ -364,6 +364,9 @@
     <ClCompile Include="EmuTests\HybridVolumeTests.cpp" />
     <ClCompile Include="EmuTests\PartitionAccessTests.cpp" />
     <ClCompile Include="EmuTests\PartitionLayoutTests.cpp" />
+    <ClCompile Include="EmuTests\SiderImageBuilderTests.cpp" />
+    <ClCompile Include="EmuTests\SiderLayoutTests.cpp" />
+    <ClCompile Include="Devices\ChdImageTests.cpp" />
     <ClCompile Include="CassoExplorer\CardLayoutModelTests.cpp" />
     <ClCompile Include="EmuTests\PhysicalCardsTests.cpp" />
     <ClCompile Include="EmuTests\RawDeviceTests.cpp" />
@@ -645,6 +648,7 @@
     <ClCompile Include="CassoLink\DiskDriverTimingTests.cpp" />
     <ClCompile Include="CassoLink\KrunchProgramTests.cpp" />
     <ClCompile Include="CassoLink\ModuleProgramTests.cpp" />
+    <ClCompile Include="CassoLink\SiderReportTests.cpp" />
     <ClCompile Include="CassoLink\ModuleFitTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkBlockTransferTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkVirtualDrivesTests.cpp" />
@@ -763,6 +767,7 @@
     <ClCompile Include="CassoExplorer\VolumeLabelActionsTests.cpp" />
     <ClCompile Include="CassoExplorer\LinkDiskActionsTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveImageActionsTests.cpp" />
+    <ClCompile Include="CassoExplorer\SiderReportActionsTests.cpp" />
     <ClCompile Include="CassoExplorer\LinkCompletionGuardTests.cpp" />
     <ClCompile Include="CassoExplorer\FileAssociationsTests.cpp" />
     <ClCompile Include="CassoExplorer\Win32ShellMenuHandlersTests.cpp" />
@@ -1183,6 +1188,9 @@
     <ClCompile Include="BlockDeviceTests\BlockDeviceAttachmentsTests.cpp" />
     <ClCompile Include="BlockDeviceTests\StockHardDiskImageTests.cpp" />
     <ClCompile Include="BlockDeviceTests\ProFileTests.cpp" />
+    <ClCompile Include="BlockDeviceTests\SiderCardTests.cpp" />
+    <ClCompile Include="BlockDeviceTests\DriveTimingTests.cpp" />
+    <ClCompile Include="BlockDeviceTests\XebecS1410Tests.cpp" />
     <ClCompile Include="BlockDeviceTests\HardDiskAttachTests.cpp" />
     <ClCompile Include="Floppy35Tests\Floppy35AttachTests.cpp" />
     <ClCompile Include="Floppy35Tests\Gcr35TrackTests.cpp" />
@@ -1218,6 +1226,8 @@
     <ClInclude Include="EhmTestHelper.h" />
     <ClInclude Include="FileTypes\WizardryScenarioBuilder.h" />
     <ClInclude Include="EmuTests\InfocomSaveBuilder.h" />
+    <ClInclude Include="EmuTests\SiderImageBuilder.h" />
+    <ClInclude Include="Devices\ChdTestData.h" />
     <ClInclude Include="HarteTestRunner.h" />
     <ClInclude Include="EmuTests\IFixtureProvider.h" />
     <ClInclude Include="EmuTests\EmbeddedMachineJson.h" />

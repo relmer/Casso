@@ -26,6 +26,7 @@ enum class BlockFileSystem
     Pascal,
     Hfs,
     Dos33,
+    Cpm,
 };
 
 
@@ -47,6 +48,7 @@ enum class BlockStructure
     Dos33Vtoc,
     Dos33Catalog,
     Dos33TsList,
+    CpmDirectory,
     FileData,
 };
 

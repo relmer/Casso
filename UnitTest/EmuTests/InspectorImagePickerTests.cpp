@@ -54,6 +54,7 @@ public:
 
         AssertSucceeded (InspectorImagePicker::PickImageToCompare (&dialogs, nullptr, L"A.hdv", true, path, isPicked));
         Assert::IsTrue (dialogs.lastSpec.filters.front().pattern.find (L"*.hdv") != std::wstring::npos);
+        Assert::IsTrue (dialogs.lastSpec.filters.front().pattern.find (L"*.sider") != std::wstring::npos);
 
         AssertSucceeded (InspectorImagePicker::PickImageToCompare (&dialogs, nullptr, L"A.woz", false, path, isPicked));
         Assert::IsTrue (dialogs.lastSpec.filters.front().pattern.find (L"*.woz") != std::wstring::npos);

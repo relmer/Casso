@@ -30,6 +30,11 @@ const wchar_t * StockBootDisks::GetFileName (Which disk)
         case Which::CpamBootDisk:     return kpszCpamBootDiskFile;
         case Which::SoftCardBootDisk: return kpszSoftCardBootDiskFile;
         case Which::SosSystemDisk:    return kpszSosSystemDiskFile;
+        case Which::SiderWareInstaller: return kpszSiderWareInstallerFile;
+        case Which::SiderWareDos33:     return kpszSiderWareDos33File;
+        case Which::SiderWareProDos:    return kpszSiderWareProDosFile;
+        case Which::SiderWareCpm:       return kpszSiderWareCpmFile;
+        case Which::SiderWarePascal:    return kpszSiderWarePascalFile;
     }
 
     return L"";
@@ -56,6 +61,11 @@ const wchar_t * StockBootDisks::GetLabel (Which disk)
         case Which::CpamBootDisk:     return L"CP/AM 5.1";
         case Which::SoftCardBootDisk: return L"CP/M 2.23";
         case Which::SosSystemDisk:    return L"SOS";
+        case Which::SiderWareInstaller: return L"SiderWare installer";
+        case Which::SiderWareDos33:     return L"SiderWare for DOS 3.3";
+        case Which::SiderWareProDos:    return L"SiderWare for ProDOS";
+        case Which::SiderWareCpm:       return L"SiderWare for CP/M";
+        case Which::SiderWarePascal:    return L"SiderWare for Pascal";
     }
 
     return L"";
@@ -82,6 +92,11 @@ const wchar_t * StockBootDisks::GetDisplayName (Which disk)
         case Which::CpamBootDisk:     return L"CP/AM 5.1";
         case Which::SoftCardBootDisk: return L"CP/M 2.23";
         case Which::SosSystemDisk:    return L"Apple /// System Utilities";
+        case Which::SiderWareInstaller: return L"SiderWare installation utilities";
+        case Which::SiderWareDos33:     return L"SiderWare support utilities for DOS 3.3";
+        case Which::SiderWareProDos:    return L"SiderWare support utilities for ProDOS";
+        case Which::SiderWareCpm:       return L"SiderWare support utilities for CP/M";
+        case Which::SiderWarePascal:    return L"SiderWare support utilities for Pascal";
     }
 
     return L"";
@@ -111,9 +126,30 @@ const wchar_t * StockBootDisks::GetCompatibility (Which disk)
         case Which::CpamBootDisk:
         case Which::SoftCardBootDisk:
         case Which::SosSystemDisk:    return L"";
+
+        case Which::SiderWareInstaller:
+        case Which::SiderWareDos33:
+        case Which::SiderWareProDos:
+        case Which::SiderWareCpm:
+        case Which::SiderWarePascal:  return L"For a Sider hard drive.";
     }
 
     return L"";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StockBootDisks::GetSiderWareDisks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<StockBootDisks::Which> StockBootDisks::GetSiderWareDisks()
+{
+    return { Which::SiderWareInstaller, Which::SiderWareDos33, Which::SiderWareProDos, Which::SiderWareCpm, Which::SiderWarePascal };
 }
 
 

@@ -1279,7 +1279,7 @@ const wchar_t * BrowserLoader::GetCassoLinkHelp()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT BrowserLoader::LoadImage (const std::wstring & path, const std::string & directory)
+HRESULT BrowserLoader::LoadImage (const std::wstring & path, const std::string & directory, int system)
 {
     ImageContents  contents;
     HRESULT        hrReadOnly = S_OK;
@@ -1302,7 +1302,7 @@ HRESULT BrowserLoader::LoadImage (const std::wstring & path, const std::string &
         m_parts.list.listing = std::move (contents.listing);
         m_parts.list.kind    = contents.kind;
 
-        if (!contents.result.Succeeded() && AddPartitionRows (path, contents.layout, contents.partitions))
+        if (!contents.result.Succeeded() && AddPartitionRows (path, contents.layout, contents.partitions, system))
         {
             return S_OK;
         }
@@ -1430,12 +1430,13 @@ HRESULT BrowserLoader::LoadCard (const std::wstring & path)
 //
 //  BrowserLoader::AddPartitionRows
 //
-//  The partitions of an image that has no catalog, one row for each. False
-//  for an image with no partitions.
+//  The partitions of an image that has no catalog, one row for each, or with
+//  a `system`, each of that VolumeKind. False for an image with no
+//  partitions.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BrowserLoader::AddPartitionRows (const std::wstring & path, PartitionLayoutKind layout, const std::vector<PartitionEntry> & entries)
+bool BrowserLoader::AddPartitionRows (const std::wstring & path, PartitionLayoutKind layout, const std::vector<PartitionEntry> & entries, int system)
 {
     HRESULT  hrReadOnly = S_OK;
 
@@ -1448,11 +1449,16 @@ bool BrowserLoader::AddPartitionRows (const std::wstring & path, PartitionLayout
 
     for (const PartitionEntry & entry : entries)
     {
+        if (system != 0 && (int) entry.partition.volumeKind != system)
+        {
+            continue;
+        }
+
         CatalogRow  row;
         bool        isVolume = !entry.partition.damaged && !PhysicalCards::IsOnCard (path) && (entry.partition.volumeKind != VolumeKind::Unknown || entry.partition.isHfs);
 
         row.name          = DiskImageCatalog::GetPartitionLabel (path, entry, false);
-        row.typeText      = TextEncoding::NarrowToWide (PartitionLayout::GetLayoutName (layout)) + (entry.partition.damaged ? L" partition, damaged" : L" partition");
+        row.typeText      = TextEncoding::NarrowToWide (PartitionLayout::GetLayoutName (layout)) + (entry.partition.damaged ? L" partition (damaged)" : L" partition");
         row.sizeBytes     = entry.byteCount;
         row.isDiskImage   = true;
         row.isPartition   = true;
@@ -1465,6 +1471,13 @@ bool BrowserLoader::AddPartitionRows (const std::wstring & path, PartitionLayout
         {
             row.name     = TextEncoding::NarrowToWide (PartitionAccess::GetVolumeLabel (entry));
             row.typeText = TextEncoding::NarrowToWide (std::string (VolumeImage::GetSystemName (entry.partition.isHfs ? VolumeKind::Hfs : entry.partition.volumeKind))) + L" volume in " + DiskImageCatalog::GetPartitionLabel (path, entry, false);
+        }
+
+        //  A Sider partition's name is its volume's name, so the type is the
+        //  operating system alone.
+        if (isVolume && layout == PartitionLayoutKind::Sider)
+        {
+            row.typeText = TextEncoding::NarrowToWide (std::string (VolumeImage::GetSystemName (entry.partition.volumeKind))) + L" volume";
         }
 
         m_parts.list.rows.push_back (std::move (row));
@@ -1629,12 +1642,13 @@ Error:
 
 HRESULT BrowserLoader::LoadAppleDrive (const Location & location)
 {
-    HRESULT       hr      = S_OK;
-    std::wstring  link;
-    std::string   message;
-    int           slot    = 0;
-    int           drive   = 0;
-    bool          parsed  = TreeModel::TryParseLinkId (location.path, link, slot, drive) && drive != 0;
+    HRESULT               hr      = S_OK;
+    std::wstring          link;
+    std::string           message;
+    int                   slot    = 0;
+    int                   drive   = 0;
+    bool                  parsed  = TreeModel::TryParseLinkId (location.path, link, slot, drive) && drive != 0;
+    LinkTreeEntry::Drive  row;
 
 
 
@@ -1642,6 +1656,12 @@ HRESULT BrowserLoader::LoadAppleDrive (const Location & location)
     {
         m_parts.list.listError = DiskMessageText::FormatLinkError (HRESULT_FROM_WIN32 (ERROR_INVALID_DRIVE), std::string());
         return HRESULT_FROM_WIN32 (ERROR_INVALID_DRIVE);
+    }
+
+    //  A Sider's whole drive lists its partitions, as the tree does.
+    if (m_parts.tree.TryGetLinkDrive (location.path, row) && row.isWholeDrive && row.partition == 0)
+    {
+        return LoadRoot (location.path);
     }
 
     if (m_parts.sources.links->IsWritingDisk (TextEncoding::WideToNarrow (link), drive))

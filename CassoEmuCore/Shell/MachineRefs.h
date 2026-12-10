@@ -92,6 +92,7 @@ struct MachineRefs
     std::vector<class ProFileCard *>              proFileCards;
     std::vector<class Apple35ControllerCard *>    apple35Cards;
     std::vector<class LironCard *>                lironCards;
+    std::vector<class SiderCard *>                siderCards;
     class Apple2cSmartPort                      * apple2cSmartPort    = nullptr;
     class Apple2cPlusDiskPort                   * apple2cPlusDiskPort = nullptr;
     class MigChip                               * migChip             = nullptr;

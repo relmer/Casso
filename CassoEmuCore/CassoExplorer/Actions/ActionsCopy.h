@@ -69,8 +69,9 @@ public:
     static constexpr uint64_t         kDos33SectorBytes        = 256;
     static constexpr uint64_t         kDos33ListEntries        = 122;
     static constexpr uint64_t         kDos33NewDiskFreeSectors = 496;   // 560 less tracks 0-2 and the catalog track
-    static void  AppendMessage (ActionsTypes::Outcome & inOutOutcome, HRESULT hr, const std::wstring & message);
-    static void  AppendWarning (ActionsTypes::Outcome & inOutOutcome, const std::wstring & warning);
+    static void  AppendMessage    (ActionsTypes::Outcome & inOutOutcome, HRESULT hr, const std::wstring & message);
+    static void  AppendWarning    (ActionsTypes::Outcome & inOutOutcome, const std::wstring & warning);
+    static void  AppendConversion (ActionsTypes::Outcome & inOutOutcome, const std::string & name, VolumeKind target, const std::wstring & note, const std::optional<Word> & lostAddress);
 
     bool  IsHostFolder    (const std::wstring & path);
 

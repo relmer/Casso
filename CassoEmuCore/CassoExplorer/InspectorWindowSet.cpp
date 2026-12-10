@@ -137,7 +137,7 @@ std::wstring InspectorWindowSet::MakeKey (const std::wstring & path)
 
 bool InspectorWindowSet::CanInspect (const std::wstring & path)
 {
-    static constexpr std::array<const wchar_t *, 6>  s_kBlockExtensions = { L".hdv", L".2mg", L".2img", L".dc", L".dc42", L".image" };
+    static constexpr std::array<const wchar_t *, 7>  s_kBlockExtensions = { L".hdv", L".sider", L".2mg", L".2img", L".dc", L".dc42", L".image" };
     std::wstring                                      extension         = fs::path (path).extension().wstring();
 
 

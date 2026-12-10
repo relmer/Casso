@@ -123,9 +123,9 @@ public:
     static constexpr int  kBarDropTagBase     = 64;
     static constexpr int  kBarDropClassStride = 16;
 
-    // A drive's name, as its right-click menu is headed, and Disk II drive
-    // `drive` (0 or 1) as the desk plans it.
-    static std::wstring  GetDriveTitle  (const DeskDrive & drive);
+    // A drive's name, as its right-click menu is headed, with a hard
+    // drive's size, and Disk II drive `drive` (0 or 1) as the desk plans it.
+    std::wstring         GetDriveTitle  (const DeskDrive & drive) const;
     DeskDrive            GetDiskIiDrive (int drive) const;
 
     // The overlays drawn over the scene, which the chrome hides and lays out
@@ -206,6 +206,10 @@ public:
     // landed on is nearer.
     int             GetExtraAt    (int xPx, int yPx, float & outDistance) const;
     int             GetExtraUnder (const SceneHitResult & hit, int xPx, int yPx) const;
+
+    // Whether a client point lies on the front face of a desk drive (or an
+    // extra drive), with that face turned toward the camera.
+    bool            IsOverDriveFront (const DeskSceneComposition & comp, bool isExtra, int index, int xPx, int yPx) const;
 
     // Whichever of those two holds the recorder the pointer can reach: the
     // strip while it is up in fullscreen, the desk otherwise.

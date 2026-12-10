@@ -548,6 +548,51 @@ public:
     }
 
 
+    //  A Sider stands on the left, beside the machine, with the monitor on
+    //  the desk and the Disk II pair stacked on the right.
+    TEST_METHOD (Sider_OnTheLeft_DrivesStackOnTheRight)
+    {
+        DeskSceneMetrics      metrics = MakeMetrics();
+        RECT                  vp      = { 0, 0, 1600, 900 };
+        DeskSceneComposition  comp;
+
+
+
+        AddExtra (metrics, DeskDriveModel::Sider, DeskDriveSpot::LeftStack, 0, 86.4f, 406.4f, 190.5f);
+        metrics.driveSpot     = DeskDriveSpot::RightStack;
+        metrics.driveLevel[0] = 0;
+        metrics.driveLevel[1] = 1;
+
+        AssertSucceeded (DeskSceneLayout::Compute (vp, 96, 2, metrics, comp));
+
+        Assert::AreEqual (1, comp.extraCount);
+        Assert::AreEqual (0.0f, comp.monitorWorld[13], 0.01f, L"the monitor is on the desk");
+        Assert::IsTrue   (comp.extraRectPx[0].right <= comp.driveRectPx[0].left, L"the Sider is left of the drives");
+    }
+
+
+    //  Two Siders at one level of the left stack stand side by side on the
+    //  desk, not one on top of the other.
+    TEST_METHOD (TwoSiders_StandSideBySide)
+    {
+        DeskSceneMetrics      metrics = MakeMetrics();
+        RECT                  vp      = { 0, 0, 1600, 900 };
+        DeskSceneComposition  comp;
+
+
+
+        AddExtra (metrics, DeskDriveModel::Sider, DeskDriveSpot::LeftStack, 0, 86.4f, 406.4f, 190.5f);
+        AddExtra (metrics, DeskDriveModel::Sider, DeskDriveSpot::LeftStack, 0, 86.4f, 406.4f, 190.5f);
+
+        AssertSucceeded (DeskSceneLayout::Compute (vp, 96, 2, metrics, comp));
+
+        Assert::AreEqual (2, comp.extraCount);
+        Assert::AreEqual (0.0f, comp.extraWorld[0][13], 0.01f, L"the first Sider is on the desk");
+        Assert::AreEqual (0.0f, comp.extraWorld[1][13], 0.01f, L"the second Sider is on the desk");
+        Assert::IsTrue   (comp.extraWorld[0][12] + 86.4f <= comp.extraWorld[1][12], L"the second Sider is right of the first, without overlap");
+    }
+
+
     //  Hard disks on the left and floppies on the right, each a stack, with
     //  nothing under the monitor.
     TEST_METHOD (Stacks_OnBothSides)
@@ -592,6 +637,11 @@ public:
         {
             lo[1] = -0.85f;
             hi[0] = 438.91f;  hi[1] = 227.27f;  hi[2] = 111.51f;
+        }
+        else if (model == DeskDriveModel::Sider)
+        {
+            lo[1] = 0.0f;
+            hi[0] = 86.4f;  hi[1] = 406.4f;  hi[2] = 190.5f;
         }
 
         extra.model = model;
@@ -752,6 +802,23 @@ public:
                             configs.push_back (drives);
                         }
                     }
+                }
+            }
+        }
+
+        for (int diskIi = 0; diskIi <= 2; diskIi++)
+        {
+            for (int sider = 1; sider <= 2; sider++)
+            {
+                for (int proFile = 0; proFile <= 1; proFile++)
+                {
+                    std::vector<DeskDrive>  drives;
+
+                    for (int i = 0; i < diskIi;  i++) { drives.push_back ({ DeskDriveModel::DiskII,  6, i }); }
+                    for (int i = 0; i < sider;   i++) { drives.push_back ({ DeskDriveModel::Sider,   7, i }); }
+                    for (int i = 0; i < proFile; i++) { drives.push_back ({ DeskDriveModel::ProFile, 4, i }); }
+
+                    configs.push_back (drives);
                 }
             }
         }

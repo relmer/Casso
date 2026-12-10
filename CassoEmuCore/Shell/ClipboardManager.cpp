@@ -55,26 +55,27 @@ ClipboardManager::ClipboardManager (
 //
 //  ClipboardManager::DecodeScreenByte
 //
-//  Map one raw text-screen byte to a printable wchar. Normal, inverse, and
-//  flashing glyphs all live in the $80-$FF span, so strip the high bit and
-//  blank anything outside printable ASCII.
+//  Map one raw text-screen byte to a printable wchar. Normal $A0-$FF is ASCII
+//  with bit 7 set. Normal $80-$9F and inverse $00-$1F are uppercase letters
+//  at ASCII minus $40, so setting bit 6 restores the letter. Anything outside
+//  printable ASCII is blanked.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 wchar_t ClipboardManager::DecodeScreenByte (Byte ch)
 {
-    constexpr Byte  kInverseHighStart = 0xA0;
+    constexpr Byte  kNormalSymbols = 0xA0;
+    constexpr Byte  kUpperBit      = 0x40;
+    constexpr Byte  kInverseSymbol = 0x20;
 
 
 
-    if (ch >= kInverseHighStart)
+    if (ch < kInverseSymbol || (ch >= kHighBitMask && ch < kNormalSymbols))
     {
-        ch -= kHighBitMask;
+        ch |= kUpperBit;
     }
-    else if (ch >= kHighBitMask)
-    {
-        ch -= kHighBitMask;
-    }
+
+    ch &= static_cast<Byte> (~kHighBitMask);
 
     if (ch < kPrintableLow || ch > kPrintableHigh)
     {
@@ -102,7 +103,8 @@ std::wstring ClipboardManager::BuildScreenText (const Byte * mainRam, const Byte
 {
     constexpr int   kTextRows          = 24;
     constexpr int   kTextCols          = 40;
-    constexpr Word  kTextBase          = 0x0400;
+    constexpr Word  kTextPage1         = 0x0400;
+    constexpr Word  kTextPage2         = 0x0800;
     constexpr Word  kRowGroupStride    = 0x28;
     constexpr Word  kRowSubgroupStride = 0x80;
     constexpr int   kRowsPerGroup      = 8;
@@ -121,11 +123,19 @@ std::wstring ClipboardManager::BuildScreenText (const Byte * mainRam, const Byte
                 && ((m_memoryBus.ReadByte (kRd80Vid) & kHighBitMask) != 0);
     cols = eighty ? kTextCols80 : kTextCols;
 
+    // The displayed page: PAGE2 selects text page 2 unless 80STORE is on,
+    // when PAGE2 selects aux memory instead. Only a machine with an aux bank
+    // has the status switches to read; any other is read at page 1.
+    bool  page2 = (auxRam != nullptr)
+               && ((m_memoryBus.ReadByte (kRdPage2)   & kHighBitMask) != 0)
+               && ((m_memoryBus.ReadByte (kRd80Store) & kHighBitMask) == 0);
+    Word  textBase = page2 ? kTextPage2 : kTextPage1;
+
 
 
     for (int row = 0; row < kTextRows; row++)
     {
-        Word  base = static_cast<Word> (kTextBase
+        Word  base = static_cast<Word> (textBase
                                         + (row / kRowsPerGroup) * kRowGroupStride
                                         + (row % kRowsPerGroup) * kRowSubgroupStride);
 
@@ -462,6 +472,132 @@ void ClipboardManager::DrainPasteBuffer (uint32_t cyclesElapsed)
         keyboard->PressKey (ch);
         m_strobeClearCycles = 0;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClipboardManager::QueueTypingSteps
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ClipboardManager::QueueTypingSteps (std::vector<TypingStep> steps)
+{
+    std::lock_guard<std::mutex>  lock (m_cmdMutex);
+
+
+
+    m_typingSteps.assign (std::make_move_iterator (steps.begin()), std::make_move_iterator (steps.end()));
+    m_typingCycles      = 0;
+    m_typingSightings   = 0;
+    m_typingSightedStep = 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClipboardManager::CancelTypingSteps
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ClipboardManager::CancelTypingSteps()
+{
+    QueueTypingSteps ({});
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClipboardManager::AdvanceTypingSteps
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ClipboardManager::TypingStepAction ClipboardManager::AdvanceTypingSteps (const Byte * mainRam, const Byte * auxRam, uint32_t cyclesElapsed)
+{
+    constexpr uint32_t  kCheckCycles = 100'000;
+
+
+
+    std::vector<std::wstring>  waitFors;
+    std::wstring               screen;
+    TypingStepAction           action  = TypingStepAction::None;
+    size_t                     sighted = 0;
+
+
+
+    {
+        std::lock_guard<std::mutex>  lock (m_cmdMutex);
+
+        if (m_typingSteps.empty())
+        {
+            goto Exit;
+        }
+
+        m_typingCycles += cyclesElapsed;
+
+        if (m_typingCycles < kCheckCycles)
+        {
+            goto Exit;
+        }
+
+        m_typingCycles = 0;
+
+        for (const TypingStep & step : m_typingSteps)
+        {
+            waitFors.push_back (step.waitFor);
+        }
+    }
+
+    //  The first step whose text is on the screen.
+    screen = BuildScreenText (mainRam, auxRam);
+
+    while (sighted < waitFors.size() && screen.find (waitFors[sighted]) == std::wstring::npos)
+    {
+        sighted++;
+    }
+
+    if (sighted == waitFors.size())
+    {
+        m_typingSightings = 0;
+        goto Exit;
+    }
+
+    if (sighted != m_typingSightedStep)
+    {
+        m_typingSightedStep = sighted;
+        m_typingSightings   = 0;
+    }
+
+    if (++m_typingSightings < 2)
+    {
+        goto Exit;
+    }
+
+    {
+        std::lock_guard<std::mutex>  lock (m_cmdMutex);
+
+        if (sighted < m_typingSteps.size() && m_typingSteps[sighted].waitFor == waitFors[sighted])
+        {
+            m_typingSteps.erase (m_typingSteps.begin(), m_typingSteps.begin() + (ptrdiff_t) sighted);
+            m_pasteBuffer      += m_typingSteps.front().keys;
+            action              = m_typingSteps.front().action;
+            m_typingSightings   = 0;
+            m_typingSightedStep = 0;
+            m_typingSteps.pop_front();
+        }
+    }
+
+Exit:
+    return action;
 }
 
 

@@ -257,7 +257,7 @@ HRESULT CassoExplorerBrowser::Refresh()
 
         case Location::Kind::DiskImage:
         case Location::Kind::DiskDirectory:
-            hr = m_loader.LoadImage (location.path, (location.kind == Location::Kind::DiskDirectory) ? location.innerPath : std::string());
+            hr = m_loader.LoadImage (location.path, (location.kind == Location::Kind::DiskDirectory) ? location.innerPath : std::string(), location.system);
             break;
 
         case Location::Kind::Partition:

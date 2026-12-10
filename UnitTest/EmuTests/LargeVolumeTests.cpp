@@ -257,11 +257,31 @@ public:
     TEST_METHOD (ContainerKind_FollowsExtensionAndSize)
     {
         Assert::IsTrue (ImageContainer::GetKind ("a.hdv", 1) == ImageContainerKind::Blocks);
+        Assert::IsTrue (ImageContainer::GetKind ("a.sider", 1) == ImageContainerKind::Blocks);
+        Assert::IsTrue (ImageContainer::GetKind ("a.SIDER", 10027008) == ImageContainerKind::Blocks);
+        Assert::IsTrue (ImageContainer::IsListedExtension ("sider"));
         Assert::IsTrue (ImageContainer::GetKind ("a.PO", k800KBlocks * kBlockBytes) == ImageContainerKind::Blocks);
         Assert::IsTrue (ImageContainer::GetKind ("a.po", NibbleFormat::kImageByteSize) == ImageContainerKind::None);
         Assert::IsTrue (ImageContainer::GetKind ("a.2mg", 1) == ImageContainerKind::TwoImg);
         Assert::IsTrue (ImageContainer::GetKind ("a.dc42", 1) == ImageContainerKind::DiskCopy42);
         Assert::IsTrue (ImageContainer::GetKind ("a.woz", 1) == ImageContainerKind::None);
+    }
+
+
+    //  A ProDOS partition smaller than a floppy, such as a Sider drive's
+    //  96-block ProDOS drive, is raw blocks; a .po file of that size isn't.
+    TEST_METHOD (ContainerKind_SmallProDosPartitionIsBlocks)
+    {
+        constexpr size_t  kSmallBytes = 96 * kBlockBytes;
+
+
+
+        Assert::IsTrue (ImageContainer::GetKind ("d.sider|#13.po", kSmallBytes) == ImageContainerKind::Blocks);
+        Assert::IsTrue (ImageContainer::GetKind ("#13.po", kSmallBytes) == ImageContainerKind::Blocks);
+        Assert::IsTrue (ImageContainer::GetKind ("#13.po", NibbleFormat::kImageByteSize) == ImageContainerKind::None);
+        Assert::IsTrue (ImageContainer::GetKind ("#13.po", 0) == ImageContainerKind::None);
+        Assert::IsTrue (ImageContainer::GetKind ("#2.do", kSmallBytes) == ImageContainerKind::None);
+        Assert::IsTrue (ImageContainer::GetKind ("a.po", kSmallBytes) == ImageContainerKind::None);
     }
 
 

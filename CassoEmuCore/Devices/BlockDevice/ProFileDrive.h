@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "Devices/BlockDevice/DriveTiming.h"
+
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
 #include "Devices/BlockDevice/ICassoBlockUnit.h"
 #include "Devices/BlockDevice/IBlockDeviceEventSink.h"
@@ -93,12 +95,13 @@ private:
         WriteData,
     };
 
-    void      RunCommand   ();
-    void      FinishWrite  ();
-    uint64_t  GetSeekDelay () const;
-    void      BuildIdBlock (std::vector<Byte> & outBlock) const;
-    void      Emit         (BlockDeviceOp op, uint32_t block, Byte result);
-    uint64_t  GetNow       () const { return m_clock != nullptr ? *m_clock : 0; }
+    void      RunCommand     ();
+    void      FinishWrite    ();
+    uint64_t  GetSeekDelay   (uint32_t block);
+    void      ApplyMechanics ();
+    void      BuildIdBlock   (std::vector<Byte> & outBlock) const;
+    void      Emit           (BlockDeviceOp op, uint32_t block, Byte result);
+    uint64_t  GetNow         () const { return m_clock != nullptr ? *m_clock : 0; }
 
     int                      m_slot         = 0;
     uint32_t                 m_capacity     = 0;
@@ -115,6 +118,7 @@ private:
     size_t                   m_index        = 0;
     bool                     m_realTiming   = false;
     uint32_t                 m_clockHz      = 0;
+    DriveTiming              m_timing;
     uint64_t                 m_readyCycle   = 0;
     std::atomic<uint64_t>    m_lastActivity { 0 };
 };

@@ -215,7 +215,7 @@ void DiskFileCommands::RunRmdir (const CommandLineOptions & options, DiskCommand
     }
     else
     {
-        hr = VolumeImage::CreateVolume (kind, opened.sectors)->BuildRemovalPlan (path, plan);
+        hr = VolumeImage::CreatePartitionVolume (kind, opened.sectors, opened.cpm)->BuildRemovalPlan (path, plan);
     }
 
     CHRF (hr, result.FailAction (options.disk.imagePath, "remove " + options.disk.path,
@@ -261,7 +261,7 @@ void DiskFileCommands::RunRmdir (const CommandLineOptions & options, DiskCommand
     }
     else
     {
-        hr = VolumeImage::CreateVolume (kind, opened.sectors)->RemoveDirectory (path, options.disk.force, edited, outcome);
+        hr = VolumeImage::CreatePartitionVolume (kind, opened.sectors, opened.cpm)->RemoveDirectory (path, options.disk.force, edited, outcome);
     }
 
     CHRF (hr, result.FailAction (options.disk.imagePath, "remove " + options.disk.path,
@@ -334,7 +334,7 @@ void DiskFileCommands::RunGet (const CommandLineOptions & options, DiskCommandRe
         hr = ResolveEntryPath (options, kind, opened.sectors, path, name, result);
         CHR (hr);
 
-        std::unique_ptr<IVolume>  volume = VolumeImage::CreateVolume (opened.kind, opened.sectors);
+        std::unique_ptr<IVolume>  volume = VolumeImage::CreatePartitionVolume (opened.kind, opened.sectors, opened.cpm);
 
         hr = volume->Read (path, payload);
     }
@@ -438,7 +438,7 @@ void DiskFileCommands::RunTest (const CommandLineOptions & options, DiskCommandR
     }
     else
     {
-        std::unique_ptr<IVolume>  volume = VolumeImage::CreateVolume (opened.kind, opened.sectors);
+        std::unique_ptr<IVolume>  volume = VolumeImage::CreatePartitionVolume (opened.kind, opened.sectors, opened.cpm);
 
         hr = volume->BuildIntegrityReport (report);
         CHRF (hr, result.Fail (options.disk.imagePath, "", "could not be checked"));
@@ -719,7 +719,7 @@ void DiskFileCommands::RunPut (const CommandLineOptions & options, DiskCommandRe
     }
     else
     {
-        std::unique_ptr<IVolume>  volume = VolumeImage::CreateVolume (kind, opened.sectors);
+        std::unique_ptr<IVolume>  volume = VolumeImage::CreatePartitionVolume (kind, opened.sectors, opened.cpm);
 
         hr = volume->Write (path, payload, edited);
     }
@@ -792,7 +792,7 @@ void DiskFileCommands::RunDelete (const CommandLineOptions & options, DiskComman
     }
     else
     {
-        std::unique_ptr<IVolume>  volume = VolumeImage::CreateVolume (kind, opened.sectors);
+        std::unique_ptr<IVolume>  volume = VolumeImage::CreatePartitionVolume (kind, opened.sectors, opened.cpm);
 
         hr = volume->Delete (path, edited, outcome);
     }

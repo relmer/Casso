@@ -189,6 +189,9 @@ public:
     std::shared_ptr<LinkOperation>  ReadBlockDevice  (int drive, const std::string & imagePath, bool resume, bool forceVerify = false);
     std::shared_ptr<LinkOperation>  WriteBlockDevice (int drive, const std::string & imagePath, bool resume, bool forceVerify = false);
 
+    //  A Sider report's work, run on the session's thread with its host.
+    std::shared_ptr<LinkOperation>  RunSiderReport (LinkOperation::HostWorkFn work);
+
     //  The devices the last list found, by drive from kFirstDrive; any thread.
     std::vector<CassoLinkBlockDevice>  GetBlockDevices () const { return m_blockDevices.GetDevices(); }
 

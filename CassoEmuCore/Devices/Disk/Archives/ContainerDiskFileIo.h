@@ -26,7 +26,11 @@
 class ContainerDiskFileIo : public IDiskFileIo
 {
 public:
-    explicit ContainerDiskFileIo (IDiskFileIo & inner) : m_inner (inner) {}
+    //  The last host read outside a batch is cached in memory and freed after
+    //  it goes unread for the idle time.
+    static constexpr std::chrono::milliseconds  s_kCacheIdle { 60'000 };
+
+    explicit ContainerDiskFileIo (IDiskFileIo & inner, std::chrono::milliseconds cacheIdle = s_kCacheIdle) : m_inner (inner), m_cacheIdle (cacheIdle) {}
 
     HRESULT  ReadAllBytes           (const std::string & path, std::vector<Byte> & outBytes) override;
     HRESULT  WriteAllBytes          (const std::string & path, const std::vector<Byte> & bytes) override;
@@ -46,17 +50,64 @@ public:
 
     HRESULT  WritePayloadToStandardOutput (const std::vector<Byte> & bytes) override;
 
+    //  While a batch is open, writing a nested file rebuilds its host file in
+    //  memory, a commit to a plain file is stored in memory, and reads and Stat
+    //  return those copies. The end of the outermost batch commits each
+    //  changed file once, unless the file on disk changed since it was read.
+    void     BeginBatch () override;
+    HRESULT  EndBatch   () override;
+
     //  Whether a path is inside a container. A storage card's partition, such
     //  as `\\.\PhysicalDrive5|#1.po`, is not: the inner file I/O reads and
     //  writes it by the block.
     static bool  IsNested (const std::string & path);
 
 private:
-    HRESULT  ReadNested   (const std::string & path, std::vector<Byte> & outBytes);
-    HRESULT  CommitNested (const std::string & path, std::span<const Byte> bytes);
-    bool     TakePending  (const std::string & path, std::vector<Byte> & outBytes);
+    using SharedBytes = std::shared_ptr<const std::vector<Byte>>;
+
+    //  A plain file, or a nested file's host, changed in memory during a batch.
+    struct BatchedHost
+    {
+        SharedBytes  bytes;
+        FileStamp    read;                // the file on disk when it was read
+        FileStamp    current;             // what Stat returns; each change moves it on
+        bool         isChanged = false;
+    };
+
+    //  The last host a nested file was read from outside a batch, and the
+    //  nested files opened from it, reused while its stamp on disk matches.
+    struct CachedHost
+    {
+        std::string                            path;
+        FileStamp                              stamp;
+        SharedBytes                            bytes;
+        std::map<std::string, SharedBytes>     opened;
+        size_t                                 totalBytes = 0;   // the host and every opened file
+        std::chrono::steady_clock::time_point  used;   // the last read from it
+    };
+
+    HRESULT  ReadNested      (const std::string & path, std::vector<Byte> & outBytes);
+    HRESULT  OpenNested      (const std::string & path, SharedBytes & outBytes);
+    HRESULT  ReadHost        (const std::string & hostPath, SharedBytes & outBytes);
+    HRESULT  CommitNested    (const std::string & path, std::span<const Byte> bytes);
+    HRESULT  CommitHost      (const std::string & hostPath, const BatchedHost & host);
+    bool     StoreBatched    (const std::string & hostPath, std::vector<Byte> & bytes);
+    bool     FindBatched     (const std::string & hostPath, BatchedHost & outHost);
+    bool     HoldReplacement (const std::string & path, const std::vector<Byte> & bytes);
+    bool     IsPending       (const std::string & path);
+    bool     TakePending     (const std::string & path, std::vector<Byte> & outBytes);
+    void     ForgetCached    ();
+    void     TouchCached     ();
+    void     FreeIdleCache   (std::stop_token stop);
 
     IDiskFileIo                               & m_inner;
     std::mutex                                  m_mutex;
     std::map<std::string, std::vector<Byte>>    m_pending;
+    int                                         m_batchDepth = 0;
+    std::map<std::string, BatchedHost>          m_batched;
+    std::map<std::string, SharedBytes>          m_opened;      // nested files opened in this batch
+    CachedHost                                  m_cached;
+    std::chrono::milliseconds                   m_cacheIdle;
+    std::condition_variable_any                 m_cacheUsed;
+    std::jthread                                m_cacheFreer;   // last, so it stops before the members it uses
 };

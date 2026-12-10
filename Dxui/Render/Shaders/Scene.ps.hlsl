@@ -20,7 +20,7 @@ cbuffer Light : register(b1)
     float4 lampCol;   // xyz, zero disables; w = emission wrap
     row_major float4x4 shadow0;
     row_major float4x4 shadow1;
-    float4 shadowParm;   // x texel (0 disables), y bias, z strength
+    float4 shadowParm;   // x texel (0 disables), y bias, z strength, w 1 to read occTex
     row_major float4x4 lampShadow;
     float4 lampShadowParm;   // x texel (0 disables), y bias, zw throw cone
     float4 parm3;            // x pebble pitch (mm), y pebble amount
@@ -56,6 +56,7 @@ Texture2D              shadowTex0 : register(t1);
 Texture2D              shadowTex1 : register(t2);
 Texture2D              lampShadowTex : register(t3);
 TextureCube            envTex : register(t4);
+Texture2D<float>       occTex : register(t5);   // screen-space ambient occlusion
 SamplerComparisonState shadowSamp : register(s1);
 struct PSIn { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float4 col : COLOR;
               float3 nrm : NORMAL;      float3 emi : COLOR1;   float3 wp : TEXCOORD1;
@@ -259,7 +260,16 @@ float4 main (PSIn input) : SV_TARGET
         }
         // Ambient by FACING: ceiling bounce above, desk bounce below.
         float3 amb = lerp (ambDown.rgb, ambUp.rgb, saturate (n.z * 0.5f + 0.5f));
-        float  ramp = parm.y * (1.0f - exp (-diff * parm.z));
+// Less of the room's ambient light reaches a recess. The occlusion pass
+// measured that per pixel from the scene's depth.
+        float  occ = 1.0f;
+        if (shadowParm.w > 0.5f)
+        {
+            occ = occTex.Load (int3 (input.pos.xy, 0));
+            amb *= occ;
+        }
+        // A recess too small for the shadow maps also dims direct light.
+        float  ramp = parm.y * (1.0f - exp (-diff * parm.z)) * occ;
         lit = base.rgb * (amb + ramp) + spec * parm.w;
 // Polished chrome, flagged by a negative pebble value, is a mirror: it shows
 // the scene around it, captured into a cube map from where it stands, along

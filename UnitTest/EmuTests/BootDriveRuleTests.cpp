@@ -193,6 +193,23 @@ namespace BootDriveRuleTests
         }
 
 
+        //  A Sider in slot 7 with an image in drive 1 boots.
+        TEST_METHOD (SiderInSlot7_BootsWithAnImage)
+        {
+            MachineConfig  config = MakeDiskIiMachine();
+            BootDrive      drive;
+
+
+
+            config.slots.push_back (MakeSlot (7, kpszSiderCardDevice, { MakePort ("", kpszSider20Device), MakePort ("", kpszSider20Device) }));
+
+            Assert::IsTrue  (BootDriveRule::TryFindDriveToFill (config, false, false, drive));
+
+            config.slots.back().ports[0].image = "C:\\Disks\\drive.sider";
+            Assert::IsFalse (BootDriveRule::TryFindDriveToFill (config, false, false, drive));
+        }
+
+
         TEST_METHOD (NoDiskDrive_NothingIsAsked)
         {
             MachineConfig  config;

@@ -261,7 +261,7 @@ public:
         Assert::AreEqual ((uint32_t) kBlocks800K, device.blocks);
         Assert::AreEqual (kKind35Disk, device.kind);
         Assert::AreEqual (GetVolumeName (disk), device.volume);
-        Assert::AreEqual ((Byte) 20, device.runBlocks);
+        Assert::AreEqual ((Byte) 19, device.runBlocks);
     }
 
 

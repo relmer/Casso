@@ -225,6 +225,7 @@ JsonValue ImageRecordCodec::FormatEntry (const FileEntry & entry)
     values.push_back (MakeNumber (entry.user));
     values.push_back (MakeNumber (entry.isReadOnly));
     values.push_back (MakeNumber (entry.isSystem));
+    values.push_back (MakeNumber (entry.unitBytes));
 
     return JsonValue (std::move (values));
 }
@@ -275,6 +276,7 @@ bool ImageRecordCodec::ParseEntry (const JsonValue & value, FileEntry & outEntry
     outEntry.user              = (int) in.Number();
     outEntry.isReadOnly        = in.Flag();
     outEntry.isSystem          = in.Flag();
+    outEntry.unitBytes         = (uint32_t) in.Number();
 
     return in.isGood;
 }
@@ -417,6 +419,7 @@ JsonValue ImageRecordCodec::FormatContents (const ImageContents & contents)
     values.push_back (MakeText   (TextEncoding::WideToNarrow (contents.error)));
     values.push_back (MakeNumber (contents.broken));
     values.push_back (MakeNumber (contents.listing.isReadOnly));
+    values.push_back (MakeNumber (contents.listing.unitBytes));
 
     return JsonValue (std::move (values));
 }
@@ -515,6 +518,7 @@ bool ImageRecordCodec::ParseContents (const JsonValue & value, ImageContents & o
     outContents.error  = TextEncoding::NarrowToWide (in.Text());
     outContents.broken             = in.Flag();
     outContents.listing.isReadOnly = in.Flag();
+    outContents.listing.unitBytes  = (uint32_t) in.Number();
 
     return in.isGood && isGood;
 }

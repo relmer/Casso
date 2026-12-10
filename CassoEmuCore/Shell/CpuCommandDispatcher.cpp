@@ -32,6 +32,7 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
     switch (cmd.id)
     {
         case IDM_FILE_OPEN:
+            targets.machine.CancelInstall();
             hr = targets.machine.SwitchMachine (TextEncoding::NarrowToWide (cmd.payload));
             if (FAILED (hr))
             {
@@ -47,11 +48,13 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             // state moves around the click.
             targets.machine.HoldAppleKeysThroughReset (cmd.payload.find ("open")   != std::string::npos,
                                                        cmd.payload.find ("closed") != std::string::npos);
+            targets.machine.CancelInstall();
             targets.disks.RemountDisks();
             targets.machine.SoftReset();
             break;
 
         case IDM_MACHINE_POWERCYCLE:
+            targets.machine.CancelInstall();
             targets.machine.PowerCycle();
             targets.disks.RemountDisks();
             break;
@@ -81,6 +84,10 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
 
         case IDM_HARDDISK_ATTACH:
             DispatchHardDiskAttach (cmd, targets);
+            break;
+
+        case IDM_START_FROM_SLOT_ONCE:
+            DispatchStartFromSlotOnce (cmd.payload, targets.machine);
             break;
 
         case IDM_DISK_EJECT1:
@@ -491,6 +498,30 @@ void CpuCommandDispatcher::DispatchFloppy35 (const EmulatorCommand & cmd, ICpuDi
     else
     {
         disks.EjectFloppy35 (slot, drive);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DispatchStartFromSlotOnce
+//
+//  The payload is the slot, 1 to 7.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuCommandDispatcher::DispatchStartFromSlotOnce (const std::string & payload, ICpuMachineCommands & machine)
+{
+    int  slot = 0;
+
+
+
+    if (sscanf_s (payload.c_str(), "%d", &slot) == 1 && slot >= 1 && slot <= 7)
+    {
+        machine.StartFromSlotOnce (slot);
     }
 }
 

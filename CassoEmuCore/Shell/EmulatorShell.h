@@ -374,6 +374,8 @@ private:
     // commands go to ShellDisks, ShellAudio and ShellTapeDeck.
     void     StepInstruction           () override;
     void     ServiceInspectorRequests  () override;
+    void     StartFromSlotOnce         (int slot) override;
+    void     CancelInstall             () override;
     void     SaveTrace                 () override;
     void     ConfigureNetworkCard      (const NetworkCardSettings & settings) override;
     void     HoldAppleKeysThroughReset (bool openApple, bool closedApple) override;
@@ -390,6 +392,10 @@ private:
     // Engages or releases the fast-load override from the floppy and tape
     // governors.
     void ApplyLoadTurbo ();
+
+    // Set while the SiderWare installer runs, from its restart until its
+    // partitions are formatted, to run it at Maximum speed.
+    std::atomic<bool>  m_isInstallTurbo { false };
 
     void  OnCpuThreadStart       ();
     void  OnCpuThreadStop        ();

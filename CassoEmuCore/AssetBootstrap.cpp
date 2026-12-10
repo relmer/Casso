@@ -2200,13 +2200,18 @@ const AssetSpec * AssetBootstrap::FindStockBootDiskAsset (StockBootDisk disk)
 
     switch (disk)
     {
-        case AssetBootstrap::StockBootDisk::ProDosUsersDisk:  id = "ProDosUsersDisk";  break;
-        case AssetBootstrap::StockBootDisk::ProDos243Disk:    id = "ProDos243Disk";    break;
-        case AssetBootstrap::StockBootDisk::PascalBootDisk:   id = "PascalBootDisk";   break;
-        case AssetBootstrap::StockBootDisk::CpamBootDisk:     id = "CpamBootDisk";     break;
-        case AssetBootstrap::StockBootDisk::SoftCardBootDisk: id = "SoftCardBootDisk"; break;
-        case AssetBootstrap::StockBootDisk::SosSystemDisk:    id = "SosSystemDisk";    break;
-        default:                                                                       break;
+        case AssetBootstrap::StockBootDisk::ProDosUsersDisk:    id = "ProDosUsersDisk";    break;
+        case AssetBootstrap::StockBootDisk::ProDos243Disk:      id = "ProDos243Disk";      break;
+        case AssetBootstrap::StockBootDisk::PascalBootDisk:     id = "PascalBootDisk";     break;
+        case AssetBootstrap::StockBootDisk::CpamBootDisk:       id = "CpamBootDisk";       break;
+        case AssetBootstrap::StockBootDisk::SoftCardBootDisk:   id = "SoftCardBootDisk";   break;
+        case AssetBootstrap::StockBootDisk::SosSystemDisk:      id = "SosSystemDisk";      break;
+        case AssetBootstrap::StockBootDisk::SiderWareInstaller: id = "SiderWareInstaller"; break;
+        case AssetBootstrap::StockBootDisk::SiderWareDos33:     id = "SiderWareDos33";     break;
+        case AssetBootstrap::StockBootDisk::SiderWareProDos:    id = "SiderWareProDos";    break;
+        case AssetBootstrap::StockBootDisk::SiderWareCpm:       id = "SiderWareCpm";       break;
+        case AssetBootstrap::StockBootDisk::SiderWarePascal:    id = "SiderWarePascal";    break;
+        default:                                                                           break;
     }
 
     return AssetCatalog::FindById (id);

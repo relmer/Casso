@@ -364,6 +364,10 @@ public:
     void  SetCurrentMachineName (const std::wstring & name) { m_currentMachineName = name; }
     void  SetAssetBaseDir       (const std::wstring & dir)  { m_assetBaseDir = dir; }
 
+    //  Starts from `slot` the next time the machine is at boot, once, as the
+    //  config's boot slot does. A power cycle cancels it.
+    void  StartFromSlotOnce (int slot) { m_onceBootSlot = slot; m_isBootPending = slot != 0; }
+
 private:
 
     //  The memory bus's floating-bus source: the byte the video scanner is
@@ -466,6 +470,7 @@ private:
     class RomDevice                 * m_disk2RomDevice = nullptr;
     bool                              m_isDisk2Rom13   = false;
     bool                              m_isBootPending  = false;
+    int                               m_onceBootSlot   = 0;
     std::string                       m_stockImageFolder;
 
     std::wstring  m_currentMachineName;

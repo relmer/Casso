@@ -319,6 +319,7 @@
     <ClCompile Include="CassoLink\Session\CaptureTurn.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkBlockDevices.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkBlockTransfer.cpp" />
+    <ClCompile Include="CassoLink\Session\CassoLinkPartitionIo.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkCapture.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkCaptureAlign.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkCaptureNoise.cpp" />
@@ -327,6 +328,11 @@
     <ClCompile Include="CassoLink\Session\CassoLinkResume.cpp" />
     <ClCompile Include="CassoLink\Session\LinkImageSource.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkThirteenSector.cpp" />
+    <ClCompile Include="CassoLink\Session\SiderReport.cpp" />
+    <ClCompile Include="CassoLink\Session\SiderReportBlockIo.cpp" />
+    <ClCompile Include="CassoLink\Session\SiderReportFolderOutput.cpp" />
+    <ClCompile Include="CassoLink\Session\SiderReportLink.cpp" />
+    <ClCompile Include="CassoLink\Session\SiderReportStore.cpp" />
     <ClCompile Include="CassoLink\Session\RawWriteArcs.cpp" />
     <ClCompile Include="CassoLink\Session\RawWritePass.cpp" />
     <ClCompile Include="CassoLink\Session\RawWriteStream.cpp" />
@@ -408,6 +414,7 @@
     <ClCompile Include="Devices\Disk\Inspector\Blocks\BlockMapBuilder.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\BlockRepair.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\BootLoaderId.cpp" />
+    <ClCompile Include="Devices\Disk\Inspector\Blocks\CpmBlockLayout.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\Dos33SectorLayout.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\HfsBlockLayout.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\PascalBlockLayout.cpp" />
@@ -477,6 +484,7 @@
     <ClCompile Include="Machines\Apple2\Common\Dos33SectorAccess.cpp" />
     <ClCompile Include="Machines\Apple2\Common\NativeListing.cpp" />
     <ClCompile Include="Machines\Apple2\Common\PascalVolume.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\CpmDiskParameters.cpp" />
     <ClCompile Include="Machines\Apple2\Common\CpmVolume.cpp" />
     <ClCompile Include="Machines\Apple2\Common\GutenbergVolume.cpp" />
     <ClCompile Include="Machines\Apple2\Common\RdosVolume.cpp" />
@@ -504,6 +512,7 @@
     <ClCompile Include="CassoExplorer\Actions\ActionsAppleDrive.cpp" />
     <ClCompile Include="CassoExplorer\Actions\ActionsCopy.cpp" />
     <ClCompile Include="CassoExplorer\Actions\ActionsArchive.cpp" />
+    <ClCompile Include="CassoExplorer\Actions\ActionsSiderReport.cpp" />
     <ClCompile Include="CassoExplorer\Actions\ActionsTape.cpp" />
     <ClCompile Include="CassoExplorer\Actions\ActionsLinkDisk.cpp" />
     <ClCompile Include="CassoExplorer\Actions\ActionsDriveImage.cpp" />
@@ -562,6 +571,7 @@
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerDragDrop.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerDragDropAppleDrive.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerClipboard.cpp" />
+    <ClCompile Include="CassoExplorer\Window\Managers\ExplorerBusyWork.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerTransferPrompts.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerDeletion.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerUndo.cpp" />
@@ -1094,6 +1104,16 @@
     <ClCompile Include="Devices\Disk\Archives\AppleLinkArchive.cpp" />
     <ClCompile Include="Devices\Disk\Archives\BinaryTwoArchive.cpp" />
     <ClCompile Include="Devices\Disk\Archives\GzipFile.cpp" />
+    <ClCompile Include="Devices\Disk\Chd\ChdBitReader.cpp" />
+    <ClCompile Include="Devices\Disk\Chd\ChdBitWriter.cpp" />
+    <ClCompile Include="Devices\Disk\Chd\ChdHuffman.cpp" />
+    <ClCompile Include="Devices\Disk\Chd\ChdImage.cpp" />
+    <ClCompile Include="Devices\Disk\Chd\FlacDecoder.cpp" />
+    <ClCompile Include="Devices\Disk\Chd\LzmaDecoder.cpp" />
+    <ClCompile Include="Devices\Disk\Chd\LzmaRangeDecoder.cpp" />
+    <ClCompile Include="Devices\Disk\Chd\Sha1Digest.cpp" />
+    <ClCompile Include="Devices\Disk\Chd\ZstdDecoder.cpp" />
+    <ClCompile Include="Devices\Disk\Chd\ChdDiskFile.cpp" />
     <ClCompile Include="Devices\Disk\Archives\ArchiveVolume.cpp" />
     <ClCompile Include="Devices\Disk\MemoryBlockStore.cpp" />
     <ClCompile Include="Devices\Disk\MemoryImageFileIo.cpp" />
@@ -1119,6 +1139,8 @@
     <ClCompile Include="Devices\Disk\Partitions\PhysicalCardFileIo.cpp" />
     <ClCompile Include="Devices\Disk\Partitions\PartitionLayout.cpp" />
     <ClCompile Include="Devices\Disk\Partitions\PpmLayout.cpp" />
+    <ClCompile Include="Devices\Disk\Partitions\SiderLayout.cpp" />
+    <ClCompile Include="Devices\Disk\Partitions\SiderDefaultImage.cpp" />
     <ClCompile Include="Devices\Disk\Partitions\UniDosLayout.cpp" />
     <ClCompile Include="Machines\Apple2\Common\WozCompatibility.cpp" />
     <ClCompile Include="Machines\Apple2\Common\WozLoader.cpp" />
@@ -1564,6 +1586,9 @@
     <ClCompile Include="Devices\BlockDevice\StockHardDiskImage.cpp" />
     <ClCompile Include="Devices\BlockDevice\ProFileDrive.cpp" />
     <ClCompile Include="Devices\BlockDevice\ProFileCard.cpp" />
+    <ClCompile Include="Devices\BlockDevice\SiderCard.cpp" />
+    <ClCompile Include="Devices\BlockDevice\DriveTiming.cpp" />
+    <ClCompile Include="Devices\BlockDevice\XebecS1410.cpp" />
     <ClCompile Include="Devices\Floppy35\Gcr35Track.cpp" />
     <ClCompile Include="Devices\Floppy35\Disk35Zones.cpp" />
     <ClCompile Include="Devices\Floppy35\Sony35Drive.cpp" />
@@ -1774,6 +1799,7 @@
     <ClInclude Include="Devices\Disk\Inspector\Blocks\BlockMapBuilder.h" />
     <ClInclude Include="Devices\Disk\Inspector\Blocks\BlockRepair.h" />
     <ClInclude Include="Devices\Disk\Inspector\Blocks\BootLoaderId.h" />
+    <ClInclude Include="Devices\Disk\Inspector\Blocks\CpmBlockLayout.h" />
     <ClInclude Include="Devices\Disk\Inspector\Blocks\Dos33SectorLayout.h" />
     <ClInclude Include="Devices\Disk\Inspector\Blocks\HfsBlockLayout.h" />
     <ClInclude Include="Devices\Disk\Inspector\Blocks\PascalBlockLayout.h" />
@@ -1855,6 +1881,7 @@
     <ClInclude Include="Machines\Apple2\Common\Dos33SectorAccess.h" />
     <ClInclude Include="Machines\Apple2\Common\NativeListing.h" />
     <ClInclude Include="Machines\Apple2\Common\PascalVolume.h" />
+    <ClInclude Include="Machines\Apple2\Common\CpmDiskParameters.h" />
     <ClInclude Include="Machines\Apple2\Common\CpmVolume.h" />
     <ClInclude Include="Machines\Apple2\Common\GutenbergVolume.h" />
     <ClInclude Include="Machines\Apple2\Common\RdosVolume.h" />
@@ -1880,6 +1907,7 @@
     <ClInclude Include="CassoExplorer\Actions\ActionsAppleDrive.h" />
     <ClInclude Include="CassoExplorer\Actions\ActionsCopy.h" />
     <ClInclude Include="CassoExplorer\Actions\ActionsArchive.h" />
+    <ClInclude Include="CassoExplorer\Actions\ActionsSiderReport.h" />
     <ClInclude Include="CassoExplorer\Actions\ActionsTape.h" />
     <ClInclude Include="CassoExplorer\Actions\ActionsLinkDisk.h" />
     <ClInclude Include="CassoExplorer\Actions\ActionsDriveImage.h" />
@@ -1950,6 +1978,7 @@
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerVerbs.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerDragDrop.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerClipboard.h" />
+    <ClInclude Include="CassoExplorer\Window\Managers\ExplorerBusyWork.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerTransferPrompts.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerDeletion.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerUndo.h" />
@@ -2191,6 +2220,16 @@
     <ClInclude Include="Devices\Disk\Archives\AppleLinkArchive.h" />
     <ClInclude Include="Devices\Disk\Archives\BinaryTwoArchive.h" />
     <ClInclude Include="Devices\Disk\Archives\GzipFile.h" />
+    <ClInclude Include="Devices\Disk\Chd\ChdBitReader.h" />
+    <ClInclude Include="Devices\Disk\Chd\ChdBitWriter.h" />
+    <ClInclude Include="Devices\Disk\Chd\ChdHuffman.h" />
+    <ClInclude Include="Devices\Disk\Chd\ChdImage.h" />
+    <ClInclude Include="Devices\Disk\Chd\FlacDecoder.h" />
+    <ClInclude Include="Devices\Disk\Chd\LzmaDecoder.h" />
+    <ClInclude Include="Devices\Disk\Chd\LzmaRangeDecoder.h" />
+    <ClInclude Include="Devices\Disk\Chd\Sha1Digest.h" />
+    <ClInclude Include="Devices\Disk\Chd\ZstdDecoder.h" />
+    <ClInclude Include="Devices\Disk\Chd\ChdDiskFile.h" />
     <ClInclude Include="Devices\Disk\Archives\ArchiveVolume.h" />
     <ClInclude Include="Devices\Disk\IBlockStore.h" />
     <ClInclude Include="Devices\Disk\MemoryBlockStore.h" />
@@ -2217,6 +2256,8 @@
     <ClInclude Include="Devices\Disk\Partitions\PhysicalCardFileIo.h" />
     <ClInclude Include="Devices\Disk\Partitions\PartitionLayout.h" />
     <ClInclude Include="Devices\Disk\Partitions\PpmLayout.h" />
+    <ClInclude Include="Devices\Disk\Partitions\SiderLayout.h" />
+    <ClInclude Include="Devices\Disk\Partitions\SiderDefaultImage.h" />
     <ClInclude Include="Devices\Disk\Partitions\UniDosLayout.h" />
     <ClInclude Include="Machines\Apple2\Common\WozCompatibility.h" />
     <ClInclude Include="Machines\Apple2\Common\WozLoader.h" />
@@ -2368,10 +2409,18 @@
     <ClInclude Include="CassoLink\Session\CaptureTurn.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkBlockDevices.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkBlockTransfer.h" />
+    <ClInclude Include="CassoLink\Session\CassoLinkPartitionIo.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkCapture.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkResume.h" />
     <ClInclude Include="CassoLink\Session\LinkImageSource.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkThirteenSector.h" />
+    <ClInclude Include="CassoLink\Session\SiderReport.h" />
+    <ClInclude Include="CassoLink\Session\SiderReportBlockIo.h" />
+    <ClInclude Include="CassoLink\Session\SiderReportFolderOutput.h" />
+    <ClInclude Include="CassoLink\Session\SiderReportLink.h" />
+    <ClInclude Include="CassoLink\Session\SiderReportStore.h" />
+    <ClInclude Include="CassoLink\Session\ISiderReportLink.h" />
+    <ClInclude Include="CassoLink\Session\ISiderReportOutput.h" />
     <ClInclude Include="CassoLink\Session\RawWriteArcs.h" />
     <ClInclude Include="CassoLink\Session\RawWritePass.h" />
     <ClInclude Include="CassoLink\Session\RawWriteStream.h" />
@@ -2861,6 +2910,10 @@
     <ClInclude Include="Ui\Scene\DeskSceneHardDiskLabels.h" />
     <ClInclude Include="Devices\BlockDevice\ProFileDrive.h" />
     <ClInclude Include="Devices\BlockDevice\ProFileCard.h" />
+    <ClInclude Include="Devices\BlockDevice\ISasiController.h" />
+    <ClInclude Include="Devices\BlockDevice\SiderCard.h" />
+    <ClInclude Include="Devices\BlockDevice\DriveTiming.h" />
+    <ClInclude Include="Devices\BlockDevice\XebecS1410.h" />
     <ClInclude Include="Devices\Floppy35\Gcr35Track.h" />
     <ClInclude Include="Devices\Floppy35\Disk35Zones.h" />
     <ClInclude Include="Devices\Floppy35\Sony35Drive.h" />
@@ -2897,6 +2950,7 @@
     <None Include="CassoLink\Apple\Modules\Block.s" />
     <None Include="CassoLink\Apple\Modules\RawWrite.s" />
     <None Include="CassoLink\Apple\Modules\ThirteenSector.s" />
+    <None Include="CassoLink\Apple\Modules\Sider.s" />
     <None Include="CassoLink\Apple\VirtualDrive.s" />
     <None Include="CassoLink\Apple\Modules\Capture.s" />
     <None Include="CassoLink\Apple\SosInterp.s" />
