@@ -241,6 +241,8 @@ public:
         Assert::AreEqual (std::wstring (L"5 MB"),   ImageClassifier::FormatSize (B::ClassifyRaw (L".hdv", 9728 * B::kBlock)), L"a 5 MB ProFile");
         Assert::AreEqual (std::wstring (L"10 MB"),  ImageClassifier::FormatSize (B::ClassifyRaw (L".hdv", 19456 * B::kBlock)), L"a 10 MB ProFile");
         Assert::AreEqual (std::wstring (L"32 MB"),  ImageClassifier::FormatSize (B::ClassifyRaw (L".hdv", B::k32M)));
+        Assert::AreEqual (std::wstring (L"20 MB"),  ImageClassifier::FormatSize (B::ClassifyRaw (L".sider", 20'054'016)), L"a 20 MB Sider");
+        Assert::AreEqual (std::wstring (L"10 MB"),  ImageClassifier::FormatSize (B::ClassifyRaw (L".sider", 10'027'008)), L"a 10 MB Sider");
     }
 
 

@@ -5,6 +5,7 @@
 #include "Devices/Disk/IDiskFileIo.h"
 #include "Devices/Disk/ImageClassifier.h"
 #include "Devices/Disk/Inspector/Blocks/BlockImageFile.h"
+#include "Devices/Disk/Partitions/SiderLayout.h"
 #include "Devices/Floppy35/Gcr35Track.h"
 #include "Machines/Apple2/Common/TrackstarImageCodec.h"
 #include "Machines/Apple2/Common/WozLoader.h"
@@ -279,13 +280,21 @@ std::wstring ImageClassifier::FormatSize (const ImageClass & imageClass)
 
 
 
-    uint64_t  bytes = imageClass.formattedBytes;
+    uint64_t  bytes     = imageClass.formattedBytes;
+    int       siderSize = SiderLayout::GetDriveMegabytes (bytes);
 
 
 
     if (!imageClass.IsClassified() || imageClass.formFactor == ImageFormFactor::Tape)
     {
         return std::wstring();
+    }
+
+    //  A Sider drive is labeled by its rated size: 20,054,016 bytes is a
+    //  20 MB Sider, not 19 MB.
+    if (siderSize != 0)
+    {
+        return std::format (L"{} MB", siderSize);
     }
 
     if (bytes < kMegabyte)
