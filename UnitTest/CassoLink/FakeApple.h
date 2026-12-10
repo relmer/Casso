@@ -131,7 +131,7 @@ public:
     //  page is part 2's reply; part 3's byte 0 is 1 after a whole-drive read
     //  that failed, and its bytes 1 to 4 are siderSense.
     std::vector<Byte>                 siderRom       = std::vector<Byte> (2048, 0);
-    std::array<Byte, 256>             siderStatus    = {};
+    std::vector<Byte>                 siderStatus    = std::vector<Byte> (256, 0);
     std::array<Byte, 4>               siderSense     = {};
     //  Whole-drive blocks whose reads fail with error $27, with the block
     //  module loaded; and each Write blocks request received.

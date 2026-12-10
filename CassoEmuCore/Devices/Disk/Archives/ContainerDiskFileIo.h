@@ -91,7 +91,7 @@ private:
     HRESULT  ReadHost        (const std::string & hostPath, SharedBytes & outBytes);
     HRESULT  CommitNested    (const std::string & path, std::span<const Byte> bytes);
     HRESULT  CommitHost      (const std::string & hostPath, const BatchedHost & host);
-    bool     StoreBatched    (const std::string & hostPath, std::vector<Byte> && bytes);
+    bool     StoreBatched    (const std::string & hostPath, std::vector<Byte> & bytes);
     bool     FindBatched     (const std::string & hostPath, BatchedHost & outHost);
     bool     HoldReplacement (const std::string & path, const std::vector<Byte> & bytes);
     bool     IsPending       (const std::string & path);

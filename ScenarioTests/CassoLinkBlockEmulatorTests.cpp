@@ -1092,7 +1092,7 @@ public:
     //  every other byte is the drive's.
     TEST_METHOD (OnDemand_AnInterruptedPull_Resumes)
     {
-        static constexpr const char *  kImage    = "C:\Images\Whole.raw";
+        static constexpr const char *  kImage    = "C:\\Images\\Whole.raw";
         static constexpr DWORD         kWholeMs  = 60 * 60 * 1000;
         static constexpr int           kStopAt   = 3;
         static constexpr Byte          kMarker   = 0xA5;

@@ -136,7 +136,7 @@ HRESULT ContainerDiskFileIo::WriteAt (const std::string & path, uint64_t offset,
 
     std::copy (bytes.begin(), bytes.end(), changed.begin() + (ptrdiff_t) offset);
 
-    if (!StoreBatched (path, std::move (changed)))
+    if (!StoreBatched (path, changed))
     {
         hr = m_inner.WriteAt (path, offset, bytes);
         CHR (hr);
@@ -326,7 +326,7 @@ HRESULT ContainerDiskFileIo::ReplaceAtomically (const std::string & tempPath, co
 
     if (!IsNested (targetPath))
     {
-        BAIL_OUT_IF (StoreBatched (targetPath, std::move (bytes)), S_OK);
+        BAIL_OUT_IF (StoreBatched (targetPath, bytes), S_OK);
 
         hr = DurableCommit::Commit (m_inner, targetPath, bytes, CommitPlan::NextInvocationTag(), CommitMode::Replace, progress);
         CHR (hr);
@@ -631,7 +631,7 @@ HRESULT ContainerDiskFileIo::CommitNested (const std::string & path, std::span<c
     hr = ContainerPath::ReplaceBytes (parsed, *host, bytes, rebuilt, error);
     CHR (hr);
 
-    BAIL_OUT_IF (StoreBatched (parsed.GetHost(), std::move (rebuilt)), S_OK);
+    BAIL_OUT_IF (StoreBatched (parsed.GetHost(), rebuilt), S_OK);
 
     hr = DurableCommit::Commit (m_inner, parsed.GetHost(), rebuilt, CommitPlan::NextInvocationTag(), CommitMode::Replace, progress);
     CHR (hr);
@@ -825,12 +825,12 @@ Error:
 //
 //  Store a rebuilt host file in the open batch and move its stamp on, so it
 //  differs from any stamp read before this change. A file not yet read in
-//  the batch is added with its stamp on disk. Returns false outside a
-//  batch.
+//  the batch is added with its stamp on disk. `bytes` is moved into the
+//  batch only when this returns true. Returns false outside a batch.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool ContainerDiskFileIo::StoreBatched (const std::string & hostPath, std::vector<Byte> && bytes)
+bool ContainerDiskFileIo::StoreBatched (const std::string & hostPath, std::vector<Byte> & bytes)
 {
     std::lock_guard<std::mutex>  lock    (m_mutex);
     auto                         it      = m_batched.find (hostPath);

@@ -402,11 +402,12 @@ public:
         {
             TestMachine         machine ("Apple2eEnhanced",TestMachine::Slots::AsShipped, std::vector<TestMachine::BlockCard> { { kSlot, kpszSiderCardDevice, ports } }, disk);
             bool                hasCard = machine.GetRefs().siderCards.size() == 1;
-            BlockDeviceMedia  * media   = hasCard ? &machine.GetRefs().siderCards[0]->GetDrive (0).GetMedia() : nullptr;
+            BlockDeviceMedia  * media   = nullptr;
 
 
 
             Assert::IsTrue  (hasCard,             L"the Sider card is in slot 7");
+            media = &machine.GetRefs().siderCards[0]->GetDrive (0).GetMedia();
             Assert::IsTrue  (media->IsAttached(), L"the CHD file is attached");
             AssertSucceeded (media->WriteBlock (kBlock, block));
             AssertSucceeded (media->Detach());

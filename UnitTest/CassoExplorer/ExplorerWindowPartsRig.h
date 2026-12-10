@@ -54,7 +54,8 @@ struct ExplorerWindowPartsRig
     CassoExplorerPrefs                       prefs;
     CassoExplorerWindowContext               app;
     FakeFolderWatcher                        watcher;
-    FakeApple                                apple;
+    std::unique_ptr<FakeApple>               heapApple = std::make_unique<FakeApple>();   // on the heap: a test's stack frame stays under C6262's limit
+    FakeApple                              & apple     = *heapApple;
     FakeAppleFactory                         factory { apple };
     InMemoryCassoLinkFolder                  folder;
     FakeDiskFileIo                           linkIo;
