@@ -23,6 +23,7 @@
 #include "Machines/Apple2/Common/AppleSpeaker.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/LanguageCard.h"
+#include "Machines/Apple2/Common/NoSlotClock.h"
 #include "Machines/Apple2/Common/VideoTiming.h"
 
 
@@ -50,6 +51,10 @@
 //
 //  The Prng is pinned, so two runs of the same test see the same power-on
 //  memory.
+//
+//  A machine with the //e family's MMU has a no-slot clock unless its config
+//  turns it off. GetMmu()->GetNoSlotClock()->SetTimeSource replaces the host's
+//  time with a fixed one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -128,10 +133,10 @@ public:
 
         MachineBuilder  &  GetBuilder() noexcept { return m_builder; }
 
-    //  A video timing for a machine built without one, with the CPU pointed
-    //  at the machine's timing. A timing set before the build isn't
-    //  replaced: the keyboard, soft switches and mouse point at it, so a
-    //  replacement would free what they read.
+    //  A video timing for a machine built without one, with the CPU and the
+    //  floating bus pointed at the machine's timing. A timing set before the
+    //  build isn't replaced: the keyboard, soft switches and mouse point at
+    //  it, so a replacement would free what they read.
     void  EnsureVideoTiming ();
 
     //  The shipped config with the fixture ROMs, for a test that builds

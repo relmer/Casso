@@ -35,6 +35,9 @@ static constexpr size_t  s_kMemoryRow        = 2;
 // label to route it to SetMouseConnected instead of SetHardwareEnabled.
 static constexpr wchar_t s_kMouseLabel[]         = L"Mouse";
 
+// Label of the synthetic node for the no-slot clock, routed to SetNoSlotClock.
+static constexpr wchar_t s_kNoSlotClockLabel[]    = L"No-slot clock";
+
 
 
 
@@ -524,6 +527,8 @@ void HardwarePage::Rebuild()
         // the flag that distinguishes it.
         bool  supportsMouse  = (info != nullptr) && info->supportsExternalDrive;
         bool  mouseConnected = (state == nullptr) || state->GetPrefs().mouseConnected;
+        bool  hasClockRow    = (state != nullptr) && state->IsNoSlotClockAvailable();
+        bool  clockOn        = (state == nullptr) || state->GetPrefs().noSlotClock;
 
         // On a machine with slots, the cards are on the Slots tab.
         if (info != nullptr && !info->supportsExternalDrive)
@@ -531,7 +536,7 @@ void HardwarePage::Rebuild()
             std::erase_if (entries, [] (const HardwareEntry & e) { return e.kind == HardwareEntryKind::Slot; });
         }
 
-        nodes = BuildNodes (entries, supportsMouse, mouseConnected);
+        nodes = BuildNodes (entries, supportsMouse, mouseConnected, hasClockRow, clockOn);
     }
 
     m_tree.SetNodes (std::move (nodes));
@@ -551,6 +556,14 @@ void HardwarePage::Rebuild()
         if (label == s_kMouseLabel)
         {
             state->SetMouseConnected (checked);
+            return;
+        }
+
+        // The no-slot clock is a machine-document setting, applied at the
+        // next restart, so it too is not a HardwareEntry.
+        if (label == s_kNoSlotClockLabel)
+        {
+            state->SetNoSlotClock (checked);
             return;
         }
 
@@ -633,7 +646,9 @@ void HardwarePage::Rebuild()
 
 std::vector<DxuiTreeNode> HardwarePage::BuildNodes (const std::vector<HardwareEntry> & entries,
                                                     bool supportsMouse,
-                                                    bool mouseConnected)
+                                                    bool mouseConnected,
+                                                    bool supportsNoSlotClock,
+                                                    bool noSlotClock)
 {
     std::vector<DxuiTreeNode>  out;
     DxuiTreeNode               internalGroup;
@@ -709,6 +724,20 @@ std::vector<DxuiTreeNode> HardwarePage::BuildNodes (const std::vector<HardwareEn
         mouse.checked        = mouseConnected;
         mouse.expanded       = false;   // leaf: no children, no twisty
         out.push_back (std::move (mouse));
+    }
+
+    // The no-slot clock: a top-level checkable leaf on a machine with the MMU
+    // device. Toggling it changes the machine document, and the machine is
+    // rebuilt at the next restart.
+    if (supportsNoSlotClock)
+    {
+        DxuiTreeNode  clock;
+
+        clock.label          = s_kNoSlotClockLabel;
+        clock.capabilityFlag = DxuiTreeCapabilityFlag::Optional;
+        clock.checked        = noSlotClock;
+        clock.expanded       = false;
+        out.push_back (std::move (clock));
     }
 
     return out;

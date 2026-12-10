@@ -115,6 +115,13 @@ public:
     std::string  GetDiagnosticsTitle () const override { return "Disk II"; }
     void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
 
+    // Drive lag: both drives read about 0.2% slower than nominal, so the
+    // disk drifts against the CPU as a real drive does. On by default; off
+    // for tests that count exact cycles at the nominal cell.
+    void      SetDriveLag   (bool isOn);
+    bool      IsDriveLagOn  () const { return m_isDriveLagOn; }
+    uint32_t  GetIwmCellNs  () const;
+
     static unique_ptr<MemoryDevice> Create (const DeviceConfig & config, MemoryBus & bus);
 
     // IMachineState: the lines, both heads, the spin-up and spin-down
@@ -159,4 +166,10 @@ private:
     Disk2Lines           m_lines    { m_drives, m_recorder, m_signals };
     Disk2CardSequencer   m_card     { m_lines, m_drives, m_signals, m_recorder, m_clock };
     Disk2IwmPort         m_iwmPort  { m_lines, m_drives, m_signals, m_recorder, m_clock };
+
+    // The drive lag: a Disk II engine adds one sequencer clock every 62
+    // cells read. Disk2IwmDriveBus lengthens an IWM read cell to match.
+    static constexpr int  kDriveLagCells = 62;
+
+    bool                 m_isDriveLagOn = true;
 };

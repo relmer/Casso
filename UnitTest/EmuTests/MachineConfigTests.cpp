@@ -68,6 +68,40 @@ public:
 
 
 
+    //  The no-slot clock is on unless the document turns it off.
+    TEST_METHOD (Load_NoSlotClockKeyAbsent_DefaultsToOn)
+    {
+        std::string            json  = MinimalJson();
+        MachineConfig          config;
+        std::string            error;
+        std::vector<fs::path>  paths = { "/mock" };
+
+
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::IsTrue (config.noSlotClock);
+    }
+
+
+
+    TEST_METHOD (Load_NoSlotClockKeyFalse_TurnsTheClockOff)
+    {
+        std::string            json  = MinimalJson();
+        MachineConfig          config;
+        std::string            error;
+        std::vector<fs::path>  paths = { "/mock" };
+
+
+
+        json.insert (json.find ('{') + 1, "\"noSlotClock\": false,");
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::IsFalse (config.noSlotClock);
+    }
+
+
     TEST_METHOD (Load_ValidJson_ParsesAllFields)
     {
         std::string   json = MinimalJson();

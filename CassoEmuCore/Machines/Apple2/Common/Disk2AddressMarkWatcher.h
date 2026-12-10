@@ -39,12 +39,17 @@ class IDisk2EventSink;
 //  field is reported as the checksum nibble its address field's prologue
 //  sets the length of is read, as a sector read or a data checksum error,
 //  and nothing is reported for one the search passed over. A data field
-//  with no address field before it is reported at its epilogue.
+//  after a gap, with no address field before it, is reported at its
+//  epilogue, unless the instruction that read its prologue also reads the
+//  epilogue.
 //
 //  The controller passes the watcher only the nibbles the CPU read, so when
 //  the CPU pauses longer than kGapCycles between them, nibbles went by
 //  unread. A field in progress at a gap is dropped without an event: the
-//  program stopped reading, which is not a fault on the disk.
+//  program stopped reading, which is not a fault on the disk. An address
+//  field with only its checksum unread is the exception. The boot ROM reads
+//  the volume, track and sector, compares the sector, and doesn't check the
+//  checksum, so the field counts as read.
 //
 //  The errors and warnings, each through its own sink call:
 //
@@ -180,14 +185,16 @@ private:
         CutOff,
     };
 
-    void      StepAddrMarkState (uint8_t nibble) noexcept;
-    void      StepDataMarkState (uint8_t nibble) noexcept;
-    void      StepWriteState    (uint8_t nibble) noexcept;
-    void      CountForStall     () noexcept;
-    void      BeginReadField    () noexcept;
-    void      FinishReadField   () noexcept;
-    void      ReportReadField   () noexcept;
-    void      FireCutOff        () noexcept;
+    void      StepAddrMarkState      (uint8_t nibble) noexcept;
+    void      AcceptUncheckedAddress () noexcept;
+    void      AcceptAddressField     (uint8_t vol, uint8_t trk, uint8_t sec) noexcept;
+    void      StepDataMarkState      (uint8_t nibble, Word instruction) noexcept;
+    void      StepWriteState         (uint8_t nibble) noexcept;
+    void      CountForStall          () noexcept;
+    void      BeginReadField         () noexcept;
+    void      FinishReadField        (Word instruction) noexcept;
+    void      ReportReadField        () noexcept;
+    void      FireCutOff             () noexcept;
 
     static FieldEnd  StepField  (DataField & field, uint8_t nibble) noexcept;
     static bool      TryDecode  (const DataField & field, std::array<Byte, 256> & outBytes, bool & outIsGood);

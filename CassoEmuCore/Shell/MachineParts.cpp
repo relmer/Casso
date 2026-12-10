@@ -9,6 +9,7 @@
 #include "Machines/Apple2/Common/AppleMouse.h"
 #include "Machines/Apple2/Common/CharacterRomData.h"
 #include "Machines/Apple2/Common/SiriusJoyport.h"
+#include "Machines/Apple2/Common/VideoTiming.h"
 
 
 
@@ -21,8 +22,9 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 MachineParts::MachineParts() :
-    memoryBus (std::make_unique<MemoryBus>()),
-    charRom   (std::make_unique<CharacterRomData>())
+    memoryBus   (std::make_unique<MemoryBus>()),
+    charRom     (std::make_unique<CharacterRomData>()),
+    videoTiming (std::make_unique<VideoTiming>())
 {
 }
 

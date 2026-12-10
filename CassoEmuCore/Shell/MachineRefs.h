@@ -64,6 +64,10 @@ struct MachineRefs
     class PrinterByteRing *       printerRing      = nullptr;
     class UthernetCard *          uthernet         = nullptr;
 
+    // The //e family's no-slot clock, owned by the MMU; null when the machine
+    // has none.
+    class NoSlotClock *           noSlotClock      = nullptr;
+
     // The $C800-$CFFF expansion space the slot cards share, created with the
     // first card that has expansion ROM. A bus device on the ][ and ][+; on
     // the //e the CxxxRomRouter calls it.

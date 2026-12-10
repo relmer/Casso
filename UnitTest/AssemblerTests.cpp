@@ -609,6 +609,46 @@ namespace AssemblerTests
 
         ////////////////////////////////////////////////////////////////////////////////
         //
+        //  EmptyImmediate_ReportsError
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (EmptyImmediate_ReportsError)
+        {
+            Assembler asm6502 = BuildAssembler();
+            auto result = asm6502.Assemble ("LDA #");
+
+            Assert::IsFalse (result.success);
+            Assert::AreEqual ((size_t) 1, result.errors.size());
+            Assert::AreEqual (1, result.errors[0].lineNumber);
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
+        //  EmptyImmediateBeforeComment_ReportsError
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (EmptyImmediateBeforeComment_ReportsError)
+        {
+            Assembler asm6502 = BuildAssembler();
+            auto result = asm6502.Assemble ("LDA #                ; /");
+
+            Assert::IsFalse (result.success);
+            Assert::AreEqual ((size_t) 1, result.errors.size());
+            Assert::AreEqual (1, result.errors[0].lineNumber);
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
         //  LabelCollisionWithMnemonic_ReportsError
         //
         ////////////////////////////////////////////////////////////////////////////////

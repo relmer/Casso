@@ -22,6 +22,11 @@ Entries before versioning was introduced use dates only.
 - Load at real speed, in a floppy drive's right-click menu, for
   copy-protected disks that check drive timing. A writable WOZ disk also
   stores the choice in its metadata.
+- A no-slot clock in the //e, Enhanced //e, //c, and //c Plus, set to your
+  PC's time and on by default. Turn it off on the Hardware page in Settings.
+- CASSONSC.SYSTEM, a ProDOS clock driver, on the ProDOS 2.4.3 and ProDOS
+  1.0.1 disks Casso downloads and on new bootable ProDOS disks. ProDOS dates
+  the files it saves with the clock's date and time.
 
 ### Changed
 
@@ -29,6 +34,10 @@ Entries before versioning was introduced use dates only.
 
 - Casso downloads ROMs and disks from a backup site when the first site is
   down or has the wrong file. The site in use appears in the download dialog.
+- More realistic 5.25-inch drive speed. No real drive turns at exactly 300
+  rpm, so the emulated drives read about 0.2% slow, well within Apple's
+  tolerance. Disk capture and copy software that relies on that drift
+  works as it does on real hardware.
 
 ### Fixed
 
@@ -37,6 +46,11 @@ Entries before versioning was introduced use dates only.
 - Fix buzzing Disk II seek sounds at Maximum speed.
 - No window is larger than its screen's work area, including a window restored
   from a larger screen or moved to a more scaled one.
+
+#### Casso Explorer
+
+- Fix a raw capture from an emulated Apple taking many extra reads of some
+  tracks.
 
 ## [1.33.2] - 2026-12-08: The one with a guided tour
 

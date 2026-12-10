@@ -442,6 +442,85 @@ public:
     }
 
 
+    //  The no-slot clock is on unless the machine's document turns it off, and
+    //  a machine with the //e family's MMU is the one that offers it.
+    TEST_METHOD (NoSlotClock_DefaultsOn_AndIsOfferedOnlyWithAnMmu)
+    {
+        SettingsPanelState  e;
+        SettingsPanelState  plus;
+        SettingsPanelState  three;
+        JsonValue           v = ParseOrFail (kFixtureJson);
+
+
+
+        AssertSucceeded (e.LoadFromMachine     ("Apple2e",    v, v));
+        AssertSucceeded (plus.LoadFromMachine  ("Apple2Plus", v, v));
+        AssertSucceeded (three.LoadFromMachine ("Apple3",     v, v));
+
+        Assert::IsTrue  (e.GetPrefs().noSlotClock);
+        Assert::IsFalse (e.IsDirty());
+        Assert::IsTrue  (e.IsNoSlotClockAvailable());
+        Assert::IsFalse (plus.IsNoSlotClockAvailable());
+        Assert::IsFalse (three.IsNoSlotClockAvailable());
+    }
+
+
+    TEST_METHOD (NoSlotClock_Toggled_IsDirtyAndRequiresReset)
+    {
+        SettingsPanelState  st;
+        JsonValue           v = ParseOrFail (kFixtureJson);
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", v, v));
+
+        st.SetNoSlotClock (false);
+        Assert::IsTrue (st.IsDirty());
+        Assert::IsTrue (st.RequiresReset(), L"the machine is rebuilt to add or remove the clock");
+
+        st.SetNoSlotClock (true);
+        Assert::IsFalse (st.RequiresReset());
+    }
+
+
+    TEST_METHOD (NoSlotClock_Off_RoundTripsThroughJson)
+    {
+        SettingsPanelState  st;
+        SettingsPanelState  reloaded;
+        JsonValue           v    = ParseOrFail (kFixtureJson);
+        JsonValue           saved;
+        std::string         text;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", v, v));
+
+        st.SetNoSlotClock (false);
+        saved = st.BuildCurrentJson();
+        text  = WriteCompactOrFail (saved);
+
+        Assert::IsTrue (text.find ("\"noSlotClock\":false") != std::string::npos, TextEncoding::NarrowToWide (text).c_str());
+
+        AssertSucceeded (reloaded.LoadFromMachine ("Apple2e", saved, saved));
+        Assert::IsFalse (reloaded.GetPrefs().noSlotClock);
+    }
+
+
+    TEST_METHOD (NoSlotClock_On_WritesNoKey)
+    {
+        SettingsPanelState  st;
+        JsonValue           v = ParseOrFail (kFixtureJson);
+        std::string         text;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", v, v));
+
+        text = WriteCompactOrFail (st.BuildCurrentJson());
+
+        Assert::IsTrue (text.find ("noSlotClock") == std::string::npos, TextEncoding::NarrowToWide (text).c_str());
+    }
+
     TEST_METHOD (FastTapeLoading_DefaultsOnAndRoundTrips)
     {
         SettingsPanelState  st;

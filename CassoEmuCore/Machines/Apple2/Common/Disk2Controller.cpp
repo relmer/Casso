@@ -23,6 +23,47 @@ Disk2Controller::Disk2Controller (int slot) :
     m_ioStart (static_cast<Word> (0xC080 + slot * 16)),
     m_ioEnd   (static_cast<Word> (0xC08F + slot * 16))
 {
+    SetDriveLag (true);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disk2Controller::SetDriveLag
+//
+//  Turns the drive lag on or off for both drives. The Disk II engines take
+//  it as a read lag; the IWM takes it as a longer read cell.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2Controller::SetDriveLag (bool isOn)
+{
+    m_isDriveLagOn = isOn;
+
+    for (Disk2Drive & drive : m_drives)
+    {
+        drive.GetEngine().SetReadLagCells (isOn ? kDriveLagCells : 0);
+    }
+
+    m_iwmPort.SetDriveLag (isOn);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disk2Controller::GetIwmCellNs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t Disk2Controller::GetIwmCellNs() const
+{
+    return m_iwmPort.GetCellNs();
 }
 
 
@@ -104,19 +145,23 @@ void Disk2Controller::Write (Word address, Byte value)
 //  Sets the data activity flag for an access that moves data: the Q6 and Q7
 //  switches, read or written, with a floppy enabled and its motor on. A
 //  motor left on with no such access, and the spindown after the last one,
-//  don't set it. Neither does a drive set to load at real speed.
+//  don't set it. Neither does an empty drive, which the boot ROM reads
+//  forever while it waits for a disk, nor a drive set to load at real speed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disk2Controller::NoteDataAccess (int offset)
 {
-    constexpr int  kFirstDataSwitch = 0xC;
-    bool           isData           = offset >= kFirstDataSwitch;
-    bool           isEnabled        = m_portHook == nullptr || m_portHook->AreFloppiesEnabled();
+    constexpr int        kFirstDataSwitch = 0xC;
+    bool                 isData           = offset >= kFirstDataSwitch;
+    bool                 isEnabled        = m_portHook == nullptr || m_portHook->AreFloppiesEnabled();
+    int                  drive            = m_lines.GetActiveDrive();
+    const DiskImage    * disk             = m_drives[(size_t) drive].GetDisk();
+    bool                 hasDisk          = disk != nullptr && disk->IsLoaded();
 
 
 
-    if (isEnabled && isData && m_lines.IsMotorOn() && !m_isRealSpeed[(size_t) m_lines.GetActiveDrive()])
+    if (isEnabled && isData && hasDisk && m_lines.IsMotorOn() && !m_isRealSpeed[(size_t) drive])
     {
         m_hasDataActivity = true;
     }
