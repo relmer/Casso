@@ -101,8 +101,8 @@ the chosen size is saved and the boot page follows.
 
 A user already has an ADTPro disk that boots on their Apple, over a serial
 cable, an audio cable or an Uthernet II. The CassoLink disk is offered to
-ADTPro's client: the user boots ADTPro, chooses Receive, picks the CassoLink
-disk at the top of the list and writes it to a blank disk. They boot that
+ADTPro's client: the user boots ADTPro, chooses Receive, types the CassoLink
+file name and writes it to a blank disk. They boot that
 disk, the link is up, and the connection is saved.
 
 **Why this priority**: This route is the only one for an Apple whose only
@@ -116,10 +116,10 @@ Next is enabled once the whole disk has been sent.
 
 1. **Given** an ADTPro disk and a serial cable are checked, **When** the user
    chooses Next on the checklist, **Then** the ADTPro route is chosen and its
-   steps are listed: boot ADTPro, choose Receive, pick the CassoLink disk and
-   write it to a blank disk.
-2. **Given** the ADTPro page, **When** ADTPro's client lists the folder,
-   **Then** the CassoLink disk image is first in the list.
+   steps are listed: boot ADTPro, choose Receive, type the CassoLink file name
+   and write it to a blank disk.
+2. **Given** the ADTPro page, **When** ADTPro's client asks for the file name
+   and the user types it, **Then** ADTPro receives the CassoLink disk image.
 3. **Given** ADTPro is receiving the disk, **When** the last block is sent,
    **Then** Next is enabled and the next page has the steps to boot the disk.
 4. **Given** an ADTPro disk and only an Uthernet II are checked, **When** the
@@ -131,24 +131,22 @@ Next is enabled once the whole disk has been sent.
 
 A user who has more than one route open wants a different one than the
 shortest, for example the one-time setup even though they have an ADTPro
-disk. The route page has a Choose a different way link that lists every route
-their checklist allows, and the steps change to the one they pick.
+disk. The route page has a radio list of every route their checklist allows,
+and the steps change to the one they select.
 
 **Why this priority**: The automatic choice fits most users; this covers a
 user who prefers another way or whose first route failed.
 
-**Independent Test**: Check items that allow two routes, choose Choose a
-different way, and pick the second; its steps replace the first route's.
+**Independent Test**: Check items that allow two routes, and select the
+second in the radio list; its steps replace the first route's.
 
 **Acceptance Scenarios**:
 
 1. **Given** a floppy emulator and a serial cable are checked, **When** the
-   user chooses Choose a different way, **Then** the save-the-image and
-   one-time setup routes are listed, and routes the checklist doesn't allow
-   are not.
+   route page opens, **Then** the save-the-image and one-time setup routes are
+   listed as radio options, and routes the checklist doesn't allow are not.
 2. **Given** a route failed, **When** the user goes Back to the route page,
-   **Then** Choose a different way is there and the checklist is as they left
-   it.
+   **Then** the radio list is there and the checklist is as they left it.
 
 ---
 
@@ -263,9 +261,9 @@ page lists what is missing and Next is disabled.
   over a checked connection; (4) the one-time setup over a serial cable, a
   Wi-Fi modem, or an audio cable. Every route also requires a connection,
   since every route ends by connecting to CassoLink.
-- **FR-013**: The route page MUST contain the chosen route in a sentence and its
-  steps, and a Choose a different way link listing every other route the
-  checklist allows.
+- **FR-013**: The route page MUST contain a radio list of every route the
+  checklist allows, with the chosen route selected, and below it the chosen
+  route in a sentence and its steps.
 - **FR-014**: When no route is allowed, the route page MUST list what is
   missing (a connection, an ADTPro disk, a floppy emulator, storage card, or
   disk writer, a blank disk the model reads, or for an Apple /// its SOS
@@ -280,7 +278,7 @@ page lists what is missing and Next is disabled.
 - **FR-016**: The save-the-image routes MUST save the CassoLink disk image
   where the user picks and list the steps to put it on the device or disk.
 - **FR-017**: The ADTPro route MUST list the steps in ADTPro, serve the
-  CassoLink disk image first in the folder ADTPro lists, run a progress bar while
+  CassoLink disk image under the file name the user types in ADTPro's Receive, run a progress bar while
   ADTPro receives it, and enable Next when the whole disk has been sent.
 - **FR-018**: The one-time setup route MUST list the steps for the checked
   port and slot, with the command to type in a monospace box, and for a

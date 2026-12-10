@@ -127,7 +127,7 @@ at the top, blank-line counts, column alignment, banners). Add every new
 
 ## Phase 9: User Story 4: choose a different route (P3)
 
-- [x] T053 [US4] Choose a different way on the route page: lists every other allowed route, switches the steps and step labels; Back from a failed route returns with the checklist as left (FR-013, FR-006)
+- [x] T053 [US4] Radio list on the route page: lists every allowed route, switches the steps and step labels; Back from a failed route returns with the checklist as left (FR-013, FR-006)
 - [x] T054 [US4] Tests in `CassoLinkWizardTests.cpp`
 - [x] T055 [US4] Commit: `feat(explorer): Choose another way to get CassoLink`
 

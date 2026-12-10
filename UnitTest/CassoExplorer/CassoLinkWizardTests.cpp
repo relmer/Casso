@@ -439,12 +439,14 @@ public:
     }
 
 
-    TEST_METHOD (ChooseADifferentWay_SwitchesTheRouteAndSteps)
+    TEST_METHOD (RouteRadio_ListsEveryAllowedRouteAndSelectingOneSwitchesTheSteps)
     {
         FakeLinkWizardHost     host;
         LinkWizardChecklist    checklist = MakeSerialChecklist();
         TestWizard           * wizard    = nullptr;
         LinkWizardRoutePage  * page      = nullptr;
+        DxuiRadioGroup       * radio     = nullptr;
+        std::wstring           before;
 
         checklist.hasFloppyEmulator = true;
 
@@ -452,16 +454,26 @@ public:
         wizard->Build();
         GoToRoute (*wizard);
 
-        page = wizard->GetPageAs<LinkWizardRoutePage> (Page::Route);
+        page  = wizard->GetPageAs<LinkWizardRoutePage> (Page::Route);
+        radio = &page->GetRouteRadio();
         Assert::IsTrue   ((int) LinkWizardRoute::SaveToDevice == (int) wizard->GetRoute());
         Assert::AreEqual (L"Save the disk image", wizard->GetSteps()[CassoLinkWizard::kRouteStepCount].c_str());
-        Assert::AreEqual ((size_t) 1, page->GetOtherRoutes().size(), L"only the routes the checklist allows");
-        Assert::IsTrue   ((int) LinkWizardRoute::Bootstrap == (int) page->GetOtherRoutes()[0]);
+        Assert::AreEqual ((size_t) 2, page->GetAllowedRoutes().size(), L"every route the checklist allows");
+        Assert::AreEqual ((size_t) 2, radio->GetOptions().size());
+        Assert::IsTrue   ((int) LinkWizardRoute::SaveToDevice == (int) page->GetAllowedRoutes()[0]);
+        Assert::IsTrue   ((int) LinkWizardRoute::Bootstrap == (int) page->GetAllowedRoutes()[1]);
+        Assert::AreEqual (0, radio->GetSelected(), L"the current route is selected");
+        Assert::AreEqual (LinkWizardRoutePage::GetRouteText (LinkWizardRoute::Bootstrap).choice, radio->GetOptions()[1].label.c_str());
 
-        page->ShowOthers();
-        page->ChooseOther (0);
+        before = page->GetStepText()[0];
 
+        radio->SetFocused (true);
+        Assert::IsTrue (radio->OnKey ((WPARAM) VK_DOWN));
+
+        Assert::AreEqual (1, radio->GetSelected());
         Assert::IsTrue   ((int) LinkWizardRoute::Bootstrap == (int) wizard->GetRoute());
+        Assert::AreNotEqual (before.c_str(), page->GetStepText()[0].c_str(), L"the steps below the list change");
+        Assert::AreEqual (LinkWizardRoutePage::GetRouteText (LinkWizardRoute::Bootstrap).steps[0], page->GetStepText()[0].c_str());
         Assert::AreEqual (L"Start CassoLink", wizard->GetSteps()[CassoLinkWizard::kRouteStepCount].c_str());
 
         wizard->GoNext();

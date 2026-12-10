@@ -21,11 +21,10 @@ LinkWizardAdtProPage::LinkWizardAdtProPage (std::wstring title, CassoLinkWizard 
     AddHeading (kpszHeading);
     AddText    (kpszIntro);
     AddText    (kpszStep1, kIndentDip);
-    AddText    (kpszStep2, kIndentDip);
 
-    m_pick = AddText (std::wstring(), kIndentDip);
+    m_receive = AddText (std::wstring(), kIndentDip);
 
-    AddText (kpszStep4, kIndentDip);
+    AddText (kpszStep3, kIndentDip);
     AddStatusLine();
 
     m_tryAgain = AddButton (kpszTryAgain, [this]() { Offer(); });
@@ -48,7 +47,7 @@ void LinkWizardAdtProPage::OnEnter()
 
 
     m_fileName = (size == LinkDiskChoices::Size::Disk35) ? kpszFile800 : kpszFile140;
-    m_pick->SetText (std::vformat (kpszStep3, std::make_wformat_args (m_fileName)));
+    m_receive->SetText (std::vformat (kpszStep2, std::make_wformat_args (m_fileName)));
 
     Offer();
 }

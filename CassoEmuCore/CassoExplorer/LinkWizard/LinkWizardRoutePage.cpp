@@ -26,7 +26,7 @@ static constexpr LinkWizardRoutePage::RouteText  s_kRoutes[] =
     { L"Receive the disk in ADTPro",
       L"You'll use your ADTPro disk to receive the CassoLink disk and write it to a blank disk.",
       { L"1. Boot your ADTPro disk on your Apple.",
-        L"2. Choose Receive, and pick the CassoLink disk at the top of the list.",
+        L"2. Choose Receive, type the file name from the next page, and press Return.",
         L"3. Write it to a blank disk.",
         L"4. Boot the disk." } },
     { L"Type a command on your Apple (one-time setup)",
@@ -60,20 +60,26 @@ static constexpr const wchar_t *  s_kMissing[] =
 LinkWizardRoutePage::LinkWizardRoutePage (std::wstring title, CassoLinkWizard & wizard)
     : LinkWizardPageBase (std::move (title), wizard)
 {
+    Row  radioRow;
+
+
+
     AddHeading (kpszHeading);
+
+    m_choose = AddText (kpszChoose);
+    m_radio  = CreateChild<DxuiRadioGroup>();
+
+    m_radio->SetOnChange ([this] (int index) { ChooseRoute (index); });
+
+    radioRow.control = m_radio;
+    radioRow.measure = [this] (int widthPx, const DxuiDpiScaler & scaler) { return MeasureRadioPx (widthPx, scaler); };
+    AddRow (radioRow);
 
     m_sentence = AddText (std::wstring());
 
     for (size_t i = 0; i < kMaxSteps; i++)
     {
         m_steps.push_back (AddText (std::wstring(), kIndentDip));
-    }
-
-    m_different = AddLink (kpszDifferent, [this]() { ShowOthers(); });
-
-    for (size_t i = 0; i < kMaxOthers; i++)
-    {
-        m_choices.push_back (AddLink (L" ", [this, i]() { ChooseOther (i); }, kIndentDip, kChoiceWidthDip));
     }
 
     m_noRoute = AddText (kpszNoRoute);
@@ -125,14 +131,12 @@ const wchar_t * LinkWizardRoutePage::GetMissingLine (LinkWizardMissing missing)
 //
 //  LinkWizardRoutePage::OnEnter
 //
-//  The list of other routes is closed each time the page opens.
+//  The radio list is rebuilt from the checklist each time the page opens.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void LinkWizardRoutePage::OnEnter()
 {
-    m_showOthers = false;
-
     Refresh();
 }
 
@@ -157,15 +161,22 @@ int LinkWizardRoutePage::GetNextPage() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  LinkWizardRoutePage::ShowOthers
+//  LinkWizardRoutePage::ChooseRoute
+//
+//  The route chosen replaces the steps here and in the step list.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void LinkWizardRoutePage::ShowOthers()
+void LinkWizardRoutePage::ChooseRoute (int index)
 {
-    m_showOthers = true;
+    if (index < 0 || (size_t) index >= m_allowed.size())
+    {
+        return;
+    }
 
-    Refresh();
+    m_wizard.SetRoute (m_allowed[(size_t) index]);
+
+    ShowRoute();
 }
 
 
@@ -174,23 +185,90 @@ void LinkWizardRoutePage::ShowOthers()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  LinkWizardRoutePage::ChooseOther
+//  LinkWizardRoutePage::MeasureRadioPx
 //
-//  The route chosen replaces the steps here and in the step list.
+//  The options stacked, each as tall as its label's line, with a gap between.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void LinkWizardRoutePage::ChooseOther (size_t index)
+int LinkWizardRoutePage::MeasureRadioPx (int widthPx, const DxuiDpiScaler & scaler) const
 {
-    if (index >= m_others.size())
+    int  heightPx = 0;
+    int  gapPx    = scaler.ToPx (kOptionGapDip);
+
+
+
+    for (const DxuiRadioOption & option : m_radio->GetOptions())
     {
-        return;
+        heightPx += DxuiRadioGroup::MeasureOptionHeightPx (option, widthPx, scaler) + gapPx;
     }
 
-    m_wizard.SetRoute (m_others[index]);
-    m_showOthers = false;
+    return (heightPx > 0) ? heightPx - gapPx : 0;
+}
 
-    Refresh();
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardRoutePage::Layout
+//
+//  The radio list's options are placed in the rect the page laid out for the
+//  list.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LinkWizardRoutePage::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
+{
+    RECT                          radioPx = {};
+    std::vector<DxuiRadioOption>  options = m_radio->GetOptions();
+    int                           top     = 0;
+    int                           gapPx   = scaler.ToPx (kOptionGapDip);
+
+
+
+    LinkWizardPageBase::Layout (boundsPx, scaler);
+
+    radioPx = m_radio->GetBounds();
+    top     = radioPx.top;
+
+    for (DxuiRadioOption & option : options)
+    {
+        int  height = DxuiRadioGroup::MeasureOptionHeightPx (option, radioPx.right - radioPx.left, scaler);
+
+        option.rect = RECT { radioPx.left, top, radioPx.right, top + height };
+        top        += height + gapPx;
+    }
+
+    m_radio->SetOptions (std::move (options));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardRoutePage::GetStepText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> LinkWizardRoutePage::GetStepText() const
+{
+    std::vector<std::wstring>  lines;
+
+
+
+    for (const DxuiLabel * label : m_steps)
+    {
+        if (label->IsVisible())
+        {
+            lines.push_back (label->GetText());
+        }
+    }
+
+    return lines;
 }
 
 
@@ -228,29 +306,58 @@ std::vector<std::wstring> LinkWizardRoutePage::GetMissingText() const
 //
 //  LinkWizardRoutePage::Refresh
 //
-//  The route's sentence, steps and the other routes, or with no route, what
-//  is missing.
+//  The radio list has every route the checklist allows, with the current
+//  route selected.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void LinkWizardRoutePage::Refresh()
 {
+    std::vector<DxuiRadioOption>                  options;
+    std::vector<LinkWizardRoute>::const_iterator  current;
+
+
+
+    m_allowed = LinkWizardRoutes::GetRoutes (m_wizard.GetChecklist());
+
+    for (LinkWizardRoute route : m_allowed)
+    {
+        DxuiRadioOption  option;
+
+        option.label = GetRouteText (route).choice;
+        options.push_back (option);
+    }
+
+    current = std::find (m_allowed.begin(), m_allowed.end(), m_wizard.GetRoute());
+
+    m_radio->SetOptions  (std::move (options));
+    m_radio->SetSelected ((current != m_allowed.end()) ? (int) (current - m_allowed.begin()) : -1);
+
+    ShowRoute();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardRoutePage::ShowRoute
+//
+//  The route's sentence and steps, or with no route, what is missing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LinkWizardRoutePage::ShowRoute()
+{
     bool                            hasRoute = m_wizard.HasRoute();
-    std::vector<LinkWizardRoute>    routes   = LinkWizardRoutes::GetRoutes (m_wizard.GetChecklist());
     std::vector<LinkWizardMissing>  missing  = LinkWizardRoutes::GetMissing (m_wizard.GetChecklist());
     const RouteText               & text     = GetRouteText (m_wizard.GetRoute());
 
 
 
-    m_others.clear();
-
-    for (LinkWizardRoute route : routes)
-    {
-        if (route != m_wizard.GetRoute() && m_others.size() < kMaxOthers)
-        {
-            m_others.push_back (route);
-        }
-    }
+    m_choose->SetVisible (hasRoute);
+    m_radio->SetVisible  (hasRoute);
 
     m_sentence->SetVisible (hasRoute);
     m_sentence->SetText    (text.sentence);
@@ -259,14 +366,6 @@ void LinkWizardRoutePage::Refresh()
     {
         m_steps[i]->SetVisible (hasRoute && text.steps[i] != nullptr);
         m_steps[i]->SetText    ((text.steps[i] != nullptr) ? text.steps[i] : L"");
-    }
-
-    m_different->SetVisible (hasRoute && !m_others.empty() && !m_showOthers);
-
-    for (size_t i = 0; i < kMaxOthers; i++)
-    {
-        m_choices[i]->SetVisible (hasRoute && m_showOthers && i < m_others.size());
-        m_choices[i]->SetLabel   ((i < m_others.size()) ? GetRouteText (m_others[i]).choice : L" ");
     }
 
     m_noRoute->SetVisible    (!hasRoute);
