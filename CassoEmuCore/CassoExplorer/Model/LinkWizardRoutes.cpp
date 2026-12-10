@@ -672,23 +672,34 @@ CassoLinkSettings LinkWizardRoutes::MakeSettings (const LinkWizardChecklist & ch
 //
 //  Every CassoLink session serves ADTPro's client on its line, so a serial
 //  cable and an audio cable use the same settings as MakeSettings. An
-//  Uthernet II or an Uthernet uses a UDP connection. The settings have no connection when ADTPro has
-//  no connection to use. ADTPro's BAUD RATE offers 19200 and 115200 only,
-//  so a serial cable at any other speed is served at 115200; the link's
-//  speed after boot comes from MakeSettings.
+//  Uthernet II or an Uthernet uses a UDP connection. The settings have no
+//  connection when ADTPro has no connection to use. ADTPro's BAUD RATE offers
+//  19200 and 115200 only, so a serial cable at any other speed is served at
+//  115200; the link's speed after boot comes from MakeSettings.
+//
+//  ADTPro's client never sends the reply that CassoLink's port search
+//  recognizes, so a serial cable with COM port Any is never found. When the
+//  PC has exactly one COM port, the settings use it. With several, the port
+//  is empty and HasAdtProPort returns false.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 CassoLinkSettings LinkWizardRoutes::MakeAdtProSettings (const LinkWizardChecklist & checklist, const LinkWizardConnectionFields & fields)
 {
-    LinkWizardMedium   medium = GetAdtProMedium (checklist);
-    CassoLinkSettings  settings;
+    LinkWizardMedium            medium = GetAdtProMedium (checklist);
+    LinkWizardConnectionFields  adtPro = fields;
+    CassoLinkSettings           settings;
 
 
+
+    if (fields.comPortIndex == 0 && fields.comPorts.size() == 1)
+    {
+        adtPro.comPortIndex = 1;
+    }
 
     switch (medium)
     {
-        case LinkWizardMedium::SerialCable: settings = MakeSettingsFor (LinkTransport::Serial,       fields);  break;
+        case LinkWizardMedium::SerialCable: settings = MakeSettingsFor (LinkTransport::Serial,       adtPro);  break;
         case LinkWizardMedium::AudioCable:  settings = MakeSettingsFor (LinkTransport::Cassette,      fields);  break;
         case LinkWizardMedium::Uthernet2:
         case LinkWizardMedium::Uthernet:    settings = MakeSettingsFor (LinkTransport::Udp,           fields);  break;
@@ -701,6 +712,29 @@ CassoLinkSettings LinkWizardRoutes::MakeAdtProSettings (const LinkWizardChecklis
     }
 
     return settings;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardRoutes::HasAdtProPort
+//
+//  False only for a serial cable whose ADTPro settings have no COM port.
+//  Every other connection has nothing to choose.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool LinkWizardRoutes::HasAdtProPort (const LinkWizardChecklist & checklist, const LinkWizardConnectionFields & fields)
+{
+    bool               isSerial = GetAdtProMedium (checklist) == LinkWizardMedium::SerialCable;
+    CassoLinkSettings  settings = MakeAdtProSettings (checklist, fields);
+
+
+
+    return !isSerial || !settings.port.empty();
 }
 
 

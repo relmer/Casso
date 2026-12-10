@@ -273,7 +273,9 @@ void LinkWizardAdtProPage::OnEnter()
 //  LinkWizardAdtProPage::Offer
 //
 //  The disk is made for the connection the Apple boots into, and offered on
-//  the one ADTPro's client uses.
+//  the one ADTPro's client uses. A serial cable with no COM port chosen is
+//  not opened, because ADTPro's client is never found on Any; the status
+//  line lists the choice to make and there is no Try again button.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -288,12 +290,16 @@ void LinkWizardAdtProPage::Offer()
     std::vector<Byte>      bytes;
     std::wstring           error;
     bool                   isMade    = false;
+    bool                   hasPort   = true;
 
 
 
     m_isDone = false;
     m_tryAgain->SetVisible (false);
     SetNextEnabled (false);
+
+    hasPort = m_wizard.HasAdtProPort();
+    CBRF (hasPort, error = kpszChoosePort);
 
     std::transform (lower.begin(), lower.end(), lower.begin(), [] (wchar_t c) { return (wchar_t) towlower (c); });
 
@@ -312,8 +318,8 @@ void LinkWizardAdtProPage::Offer()
 Error:
     if (FAILED (hr))
     {
-        SetStatus (DxuiProgressBar::State::Failed, kpszFailed + error);
-        m_tryAgain->SetVisible (true);
+        SetStatus (DxuiProgressBar::State::Failed, hasPort ? kpszFailed + error : error);
+        m_tryAgain->SetVisible (hasPort);
     }
 
     Relayout();

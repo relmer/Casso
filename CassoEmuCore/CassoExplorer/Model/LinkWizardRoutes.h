@@ -175,6 +175,10 @@ public:
     static CassoLinkSettings  MakeSettings       (const LinkWizardChecklist & checklist, const LinkWizardConnectionFields & fields);
     static CassoLinkSettings  MakeAdtProSettings (const LinkWizardChecklist & checklist, const LinkWizardConnectionFields & fields);
 
+    //  False when ADTPro's serial cable has no COM port: Any with several on
+    //  the PC.
+    static bool  HasAdtProPort (const LinkWizardChecklist & checklist, const LinkWizardConnectionFields & fields);
+
     static LinkBootstrapChoices  MakeBootstrapChoices (const LinkWizardChecklist & checklist);
 
     //  Whether the serial port is a Super Serial Card in a slot, as on an

@@ -11,11 +11,11 @@
 static constexpr const wchar_t *  s_kModels[] =
 {
     L"Apple II or II Plus",
-    L"Apple //e",
+    L"Apple //e, enhanced //e, or Platinum //e",
     L"Apple //c",
     L"Apple //c Plus",
     L"Apple IIgs",
-    L"Apple ///",
+    L"Apple /// or /// Plus",
 };
 
 //  Its connections first, then its disks and tools.
@@ -149,7 +149,7 @@ void LinkWizardChecklistPage::AddItem (const ItemText & text)
 
         boxRow.widthDip   = kBoxWidthDip;
         slotRow.control   = added.slot;
-        slotRow.widthDip  = kSlotWidthDip;
+        slotRow.widthDip  = (item == LinkWizardItem::BuiltInSerial) ? kPortWidthDip : kSlotWidthDip;
         slotRow.isBeside  = true;
     }
 

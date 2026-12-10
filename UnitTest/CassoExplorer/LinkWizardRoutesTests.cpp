@@ -1218,6 +1218,57 @@ public:
 
 
 
+    TEST_METHOD (MakeAdtProSettings_SerialAnyWithOneComPort_UsesThatPort)
+    {
+        LinkWizardConnectionFields  fields = MakeFields();
+
+        fields.comPorts     = { L"COM7" };
+        fields.comPortIndex = 0;
+
+        Assert::AreEqual (std::string ("COM7"), LinkWizardRoutes::MakeAdtProSettings (MakeSerialIIe(), fields).port);
+        Assert::IsTrue   (LinkWizardRoutes::HasAdtProPort (MakeSerialIIe(), fields));
+    }
+
+
+
+    TEST_METHOD (MakeAdtProSettings_SerialAnyWithTwoComPorts_HasNoPort)
+    {
+        LinkWizardConnectionFields  fields = MakeFields();
+
+        fields.comPortIndex = 0;
+
+        Assert::IsTrue  (LinkWizardRoutes::MakeAdtProSettings (MakeSerialIIe(), fields).port.empty());
+        Assert::IsFalse (LinkWizardRoutes::HasAdtProPort (MakeSerialIIe(), fields));
+    }
+
+
+
+    TEST_METHOD (MakeAdtProSettings_SerialAnyWithNoComPorts_HasNoPort)
+    {
+        LinkWizardConnectionFields  fields = MakeFields();
+
+        fields.comPorts.clear();
+        fields.comPortIndex = 0;
+
+        Assert::IsFalse (LinkWizardRoutes::HasAdtProPort (MakeSerialIIe(), fields));
+    }
+
+
+
+    TEST_METHOD (HasAdtProPort_ChosenPortOrAnotherMedium_IsTrue)
+    {
+        LinkWizardConnectionFields  fields    = MakeFields();
+        LinkWizardChecklist         checklist = MakeChecklist (AppleModel::AppleIIe);
+
+        Assert::IsTrue (LinkWizardRoutes::HasAdtProPort (MakeSerialIIe(), fields), L"a chosen port");
+
+        fields.comPortIndex = 0;
+        checklist.hasAudioCable = true;
+        Assert::IsTrue (LinkWizardRoutes::HasAdtProPort (checklist, fields), L"an audio cable has no port");
+    }
+
+
+
     TEST_METHOD (MakeAdtProSettings_AudioCable_IsTheSameAsMakeSettings)
     {
         LinkWizardChecklist  checklist = MakeChecklist (AppleModel::AppleIIe);

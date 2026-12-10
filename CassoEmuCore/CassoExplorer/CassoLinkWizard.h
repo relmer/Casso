@@ -73,6 +73,7 @@ public:
     //  CassoLink, and of the one ADTPro's client uses.
     CassoLinkSettings  MakeSettings       () const;
     CassoLinkSettings  MakeAdtProSettings () const;
+    bool               HasAdtProPort      () const;
 
     //  The wizard's connection: replaced when the settings' name differs from
     //  the one in use, and cleared.

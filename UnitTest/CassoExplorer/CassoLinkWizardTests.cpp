@@ -115,7 +115,7 @@ public:
 
     bool  IsConnectionReplying (const std::string & link) const override { UNREFERENCED_PARAMETER (link); return replying; }
 
-    HRESULT  ListComPorts     (std::vector<std::wstring> & outPorts) override                     { outPorts = { L"COM3" }; return S_OK; }
+    HRESULT  ListComPorts     (std::vector<std::wstring> & outPorts) override                     { outPorts = comPorts; return S_OK; }
     HRESULT  ListAudioDevices (bool inputs, std::vector<AudioDeviceChoice> & outDevices) override { UNREFERENCED_PARAMETER (inputs); outDevices.clear(); return S_OK; }
 
     std::vector<std::wstring>  GetPcAddresses() override { return { L"192.168.1.20" }; }
@@ -136,6 +136,7 @@ public:
     std::vector<LinkBootstrapChoices>              bootstraps;
     BootstrapDone                                  bootstrapDone;
     std::vector<std::string>                       offered;
+    std::vector<std::wstring>                      comPorts    = { L"COM3" };
     int                                            withdrawals = 0;
     LinkOfferProgress                              offer;
     std::vector<int>                               writes;
@@ -190,6 +191,14 @@ public:
         checklist.hasSuperSerialCard = true;
         checklist.hasNullModemCable  = true;
         checklist.hasBlank525        = true;
+        return checklist;
+    }
+
+    static LinkWizardChecklist  MakeAdtProSerialChecklist()
+    {
+        LinkWizardChecklist  checklist = MakeSerialChecklist();
+
+        checklist.hasAdtProDisk = true;
         return checklist;
     }
 
@@ -441,6 +450,42 @@ public:
 
         fields.speedIndex = CassoExplorerLinkChoices::GetSpeedIndex (19200);
         Assert::AreEqual ((DWORD) 19200, LinkWizardRoutes::MakeAdtProSettings (MakeSerialChecklist(), fields).baud);
+    }
+
+
+    TEST_METHOD (AdtProPage_SerialWithTwoComPortsAndAny_AsksForAPortAndDoesNotOffer)
+    {
+        FakeLinkWizardHost      host;
+        TestWizard              wizard (host, MakeAdtProSerialChecklist());
+        LinkWizardAdtProPage  * page = nullptr;
+
+        host.comPorts = { L"COM3", L"COM4" };
+        wizard.Build();
+        GoToRoute (wizard);
+        wizard.SetRoute (LinkWizardRoute::AdtPro);
+        wizard.GoNext();
+        Assert::AreEqual ((int) Page::AdtPro, wizard.GetActiveIndex());
+
+        page = wizard.GetPageAs<LinkWizardAdtProPage> (Page::AdtPro);
+        Assert::IsTrue   (page->GetStatusState() == DxuiProgressBar::State::Failed);
+        Assert::AreEqual (LinkWizardAdtProPage::kpszChoosePort, page->GetStatusText().c_str());
+        Assert::AreEqual ((size_t) 0, host.offered.size(), L"the disk is not offered");
+        Assert::IsFalse  (wizard.IsNextEnabled());
+    }
+
+
+    TEST_METHOD (AdtProPage_SerialWithOneComPortAndAny_OffersOnThatPort)
+    {
+        FakeLinkWizardHost  host;
+        TestWizard          wizard (host, MakeAdtProSerialChecklist());
+
+        wizard.Build();
+        GoToRoute (wizard);
+        wizard.SetRoute (LinkWizardRoute::AdtPro);
+        wizard.GoNext();
+        Assert::AreEqual ((int) Page::AdtPro, wizard.GetActiveIndex());
+        Assert::AreEqual ((size_t) 1, host.offered.size());
+        Assert::AreEqual ("COM3", host.links.back()->port.c_str());
     }
 
 
@@ -757,11 +802,11 @@ public:
         checklist.uthernet2Slot = 5;
         checklist.uthernetSlot  = 4;
 
-        Assert::AreEqual (L"3. Choose Configure, and set ETHERNET SLOT to 5 and SERVER IP ADDR to 192.168.1.20.",
+        Assert::AreEqual (L"3. Choose Configure, set ETHERNET SLOT to 5 and SERVER IP ADDR to 192.168.1.20, and press Return.",
                           LinkWizardAdtProPage::GetConfigText (checklist, LinkWizardMedium::Uthernet2, 3, 9600, addresses).c_str());
-        Assert::AreEqual (L"2. Choose Configure, and set ETHERNET SLOT to 4 and SERVER IP ADDR to 192.168.1.20.",
+        Assert::AreEqual (L"2. Choose Configure, set ETHERNET SLOT to 4 and SERVER IP ADDR to 192.168.1.20, and press Return.",
                           LinkWizardAdtProPage::GetConfigText (checklist, LinkWizardMedium::Uthernet, 2, 9600, addresses).c_str());
-        Assert::AreEqual (L"2. Choose Configure, and set ETHERNET SLOT to 5 and SERVER IP ADDR to your PC's address.",
+        Assert::AreEqual (L"2. Choose Configure, set ETHERNET SLOT to 5 and SERVER IP ADDR to your PC's address, and press Return.",
                           LinkWizardAdtProPage::GetConfigText (checklist, LinkWizardMedium::Uthernet2, 2, 9600, none).c_str());
     }
 
@@ -773,11 +818,11 @@ public:
 
         checklist.model   = AppleModel::AppleIIe;
         checklist.sscSlot = 4;
-        Assert::AreEqual (L"3. Choose Configure, and set COMMS DEVICE to SSC SLOT 4 and BAUD RATE to 115200.",
+        Assert::AreEqual (L"3. Choose Configure, set COMMS DEVICE to SSC SLOT 4 and BAUD RATE to 115200, and press Return.",
                           LinkWizardAdtProPage::GetConfigText (checklist, LinkWizardMedium::SerialCable, 3, 115200, addresses).c_str());
 
         checklist.model = AppleModel::Apple3;
-        Assert::AreEqual (L"2. Choose Configure, and set COMMS DEVICE to /// SERIAL and BAUD RATE to 115200.",
+        Assert::AreEqual (L"2. Choose Configure, set COMMS DEVICE to /// SERIAL and BAUD RATE to 115200, and press Return.",
                           LinkWizardAdtProPage::GetConfigText (checklist, LinkWizardMedium::SerialCable, 2, 115200, addresses).c_str());
 
         Assert::IsTrue (LinkWizardAdtProPage::GetConfigText (checklist, LinkWizardMedium::AudioCable, 2, 115200, addresses).empty());

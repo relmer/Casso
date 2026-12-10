@@ -55,9 +55,10 @@ public:
     static constexpr const wchar_t *  kpszPort1       = L"Port 1 (printer)";
     static constexpr const wchar_t *  kpszPort2       = L"Port 2 (modem)";
 
-    static constexpr int  kModelWidthDip = 220;
+    static constexpr int  kModelWidthDip = 340;
     static constexpr int  kBoxWidthDip   = 300;
     static constexpr int  kSlotWidthDip  = 100;
+    static constexpr int  kPortWidthDip  = 170;
 
 
 private:

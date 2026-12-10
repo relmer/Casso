@@ -43,8 +43,8 @@ public:
     static constexpr const wchar_t *  kpszIntro           = L"Follow these steps on your Apple. The next page opens once ADTPro has the whole disk.";
     static constexpr const wchar_t *  kpszStep1           = L"1. Boot your ADTPro disk on your Apple.";
     static constexpr const wchar_t *  kpszStartup         = L"{}. At ADTPro's startup menu, press {}.";
-    static constexpr const wchar_t *  kpszConfig          = L"{}. Choose Configure, and set COMMS DEVICE to {} and BAUD RATE to {}.";
-    static constexpr const wchar_t *  kpszConfigEth       = L"{}. Choose Configure, and set ETHERNET SLOT to {} and SERVER IP ADDR to {}.";
+    static constexpr const wchar_t *  kpszConfig          = L"{}. Choose Configure, set COMMS DEVICE to {} and BAUD RATE to {}, and press Return.";
+    static constexpr const wchar_t *  kpszConfigEth       = L"{}. Choose Configure, set ETHERNET SLOT to {} and SERVER IP ADDR to {}, and press Return.";
     static constexpr const wchar_t *  kpszReceive         = L"{}. Choose Receive, type {}, and press Return.";
     static constexpr const wchar_t *  kpszWrite           = L"{}. Write it to a blank disk.";
     static constexpr const wchar_t *  kpszFile140         = L"CASSOLINK.DSK";
@@ -60,6 +60,7 @@ public:
     static constexpr const wchar_t *  kpszAddress         = L"your PC's address";
     static constexpr const wchar_t *  kpszTimeoutSerial   = L"If HOST TIMEOUT appears in ADTPro, check COMMS DEVICE on your Apple, then the COM port on your PC.";
     static constexpr const wchar_t *  kpszTimeoutEthernet = L"If HOST TIMEOUT appears in ADTPro, check SERVER IP ADDR on your Apple.";
+    static constexpr const wchar_t *  kpszChoosePort      = L"Go back and choose the COM port your serial cable is plugged into. ADTPro can't be found with Any.";
 
     //  ADTPro's COMMS DEVICE choice for the checklist's serial port.
     static std::wstring  GetCommsDevice (const LinkWizardChecklist & checklist);
