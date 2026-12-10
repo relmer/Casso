@@ -84,7 +84,9 @@ public:
     virtual HRESULT  ListComPorts     (std::vector<std::wstring> & outPorts)                      = 0;
     virtual HRESULT  ListAudioDevices (bool inputs, std::vector<AudioDeviceChoice> & outDevices) = 0;
 
-    //  The PC's IPv4 addresses, as dotted text, for a Wi-Fi modem to dial.
+    //  The PC's IPv4 addresses, as dotted text, for a Wi-Fi modem to dial
+    //  and ADTPro's SERVER IP ADDR, in CassoLinkShimBuilder::GetPcAddresses's
+    //  order.
     virtual std::vector<std::wstring>  GetPcAddresses() = 0;
 
     //  The saved connection with the settings' name, saved first when there

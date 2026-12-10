@@ -11,6 +11,7 @@
 #include "CassoExplorer/CassoLinkWizard.h"
 #include "CassoExplorer/IExplorerHelp.h"
 #include "CassoExplorer/Model/CassoExplorerPrefs.h"
+#include "CassoExplorer/Model/CassoLinkShimBuilder.h"
 #include "CassoExplorer/Model/ExplorerHelpTopics.h"
 #include "CassoExplorer/Model/ExplorerWalkthroughTopics.h"
 #include "Core/TextEncoding.h"
@@ -495,10 +496,7 @@ std::vector<std::wstring> CassoLinkWizardManager::GetPcAddresses()
     hr = Win32NetworkAdapters::List (adapters);
     CHR (hr);
 
-    for (const NetworkAdapter & adapter : adapters)
-    {
-        addresses.push_back (std::format (L"{}.{}.{}.{}", adapter.address[0], adapter.address[1], adapter.address[2], adapter.address[3]));
-    }
+    addresses = CassoLinkShimBuilder::GetPcAddresses (adapters);
 
 Error:
     return addresses;

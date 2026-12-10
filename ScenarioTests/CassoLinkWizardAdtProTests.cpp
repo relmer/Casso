@@ -143,6 +143,17 @@ public:
     }
 
 
+    //  The text screen, to a file in the temporary folder.
+    static void  DumpScreen (TestMachine & machine, const char * fileName)
+    {
+        std::string  text = GetScreen (machine);
+
+
+
+        EmulatorLink::WriteHostFile (std::filesystem::temp_directory_path() / fileName, std::vector<Byte> (text.begin(), text.end()));
+    }
+
+
     static std::string  GetScreen (TestMachine & machine)
     {
         std::string  text;
@@ -1178,8 +1189,10 @@ public:
 
         Type (machine, "G");
         Assert::IsTrue (IsShown (machine, "CONFIGURE ADTPRO PARAMETERS"), Widen ("the configuration screen:\n" + GetScreen (machine)).c_str());
+        DumpScreen (machine, "CassoAdtProEthernetConfig.txt");
         SetConfigValue (machine, kEthernetSlot, std::to_string (kUthernetSlot));
         SetIpAddress (machine, kConfigureDhcp, kServerIp, kServerAddress);
+        DumpScreen (machine, "CassoAdtProEthernetConfigSet.txt");
         PressKey (machine, kKeyReturn);
         Assert::IsTrue (IsShown (machine, kMainMenu), Widen ("the main menu after Configure:\n" + GetScreen (machine)).c_str());
 
