@@ -312,9 +312,10 @@ bool A2retroNetDrivesDialog::Edit (HWND                        owner,
                                    EditAsTextFn                editAsText,
                                    ActionsTypes::Outcome     & outOutcome)
 {
-    HRESULT                   hr = S_OK;
-    A2retroNetDrivesDialog    dialog (actions, root, icons, editor, std::move (editAsText));
-    DxuiWindow::CreateParams  params;
+    HRESULT                                  hr          = S_OK;
+    std::unique_ptr<A2retroNetDrivesDialog>  dialogOwner = std::make_unique<A2retroNetDrivesDialog> (actions, root, icons, editor, std::move (editAsText));   // heap: the controls overflow the frame (C6262)
+    A2retroNetDrivesDialog                 & dialog      = *dialogOwner;
+    DxuiWindow::CreateParams                 params;
 
 
 
