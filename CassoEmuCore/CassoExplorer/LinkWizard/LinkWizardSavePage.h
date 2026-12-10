@@ -33,7 +33,7 @@ public:
     static constexpr const wchar_t *  kpszHeading = L"Save the CassoLink disk image";
     static constexpr const wchar_t *  kpszSize140 = L"The disk image is 140K, for a 5.25\" disk.";
     static constexpr const wchar_t *  kpszSize800 = L"The disk image is 800K, for a 3.5\" disk.";
-    static constexpr const wchar_t *  kpszSizeSos = L"The disk image is 140K, for a 5.25\" disk. Its SOS boot files are copied from your SOS disk.";
+    static constexpr const wchar_t *  kpszSizeSos = L"The disk image is 140K, for a 5.25\" disk. It needs a few boot files from your SOS disk.";
     static constexpr const wchar_t *  kpszSaveAs  = L"Save as...";
     static constexpr const wchar_t *  kpszSaved   = L"Saved to \"{}\"";
     static constexpr const wchar_t *  kpszDevice  = L"Copy the disk image to your Floppy Emu, CFFA3000, BOOTI, or other device. Then choose Next.";
