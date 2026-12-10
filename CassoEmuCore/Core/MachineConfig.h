@@ -195,6 +195,9 @@ static constexpr const char *  kpszLanguageCardKey    = "languageCard";   // top
 static constexpr const char *  kpszFastFloppiesKey    = "fastFloppies";   // top-level: false loads every floppy at the user's speed
 static constexpr uint32_t      kLanguageCardRamK      = 16;
 
+// Top-level key: the no-slot clock under the //e family's internal ROM.
+static constexpr const char *  kpszNoSlotClockKey    = "noSlotClock";
+
 // The Super Serial Card, where its firmware lives under the asset roots, and
 // the firmware's size: Apple's 341-0065-A, 2 KB.
 static constexpr const char *  kpszSuperSerialCardDevice   = "super-serial-card";
@@ -396,6 +399,10 @@ struct MachineConfig
     // A ][ or ][+ with a Language Card in slot 0, from the document's
     // top-level "languageCard". A machine whose definition has one ignores it.
     bool                        languageCard = false;
+
+    // A machine with the //e family's MMU has a no-slot clock under its internal
+    // ROM, from the document's top-level "noSlotClock". Other machines ignore it.
+    bool                        noSlotClock  = true;
 
     // False when this machine loads every floppy at the user's speed, from
     // the document's top-level "fastFloppies". Absent means true.

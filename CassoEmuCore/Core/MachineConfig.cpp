@@ -1567,6 +1567,7 @@ HRESULT MachineConfigLoader::Load (
     const JsonValue    * pKeyboard      = nullptr;
     bool                 fDefined       = false;
     HRESULT              hrLanguageCard = S_OK;
+    HRESULT              hrNoSlotClock  = S_OK;
     HRESULT              hrFastFloppies = S_OK;
 
 
@@ -1695,6 +1696,10 @@ HRESULT MachineConfigLoader::Load (
     outConfig.languageCard = false;
     hrLanguageCard         = root.GetBool (kpszLanguageCardKey, outConfig.languageCard);
     IGNORE_RETURN_VALUE (hrLanguageCard, S_OK);
+
+    outConfig.noSlotClock = true;
+    hrNoSlotClock         = root.GetBool (kpszNoSlotClockKey, outConfig.noSlotClock);
+    IGNORE_RETURN_VALUE (hrNoSlotClock, S_OK);
 
     outConfig.fastFloppies = true;
     hrFastFloppies         = root.GetBool (kpszFastFloppiesKey, outConfig.fastFloppies);

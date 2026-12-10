@@ -9,6 +9,7 @@
 
 #include "DialogDefinition.h"
 #include "../Chrome/CassoTheme.h"
+#include "AssetBootstrap.h"
 #include "Core/UnicodeSymbols.h"
 
 
@@ -711,6 +712,7 @@ StartupDownloadResult StartupDownloadDialog::Show (HINSTANCE                hIns
     int            introLines       = 0;
     int            heightDip        = 0;
     HRESULT        hrCreate         = S_OK;
+    HRESULT        hrType           = S_OK;
 
 
 
@@ -724,6 +726,18 @@ StartupDownloadResult StartupDownloadDialog::Show (HINSTANCE                hIns
     std::wstring                           title;
     std::wstring                           intro;
     std::wstring                           prevGroup;
+
+
+
+    //  At startup this dialog opens before the main window applies the
+    //  theme's face, so apply it here. A prompt's theme is the main window's,
+    //  whose face is already applied.
+    if (prompt == nullptr || prompt->theme == nullptr)
+    {
+        hrType = AssetBootstrap::ApplyThemeTypography (hInstance, theme);
+        IGNORE_RETURN_VALUE (hrType, S_OK);
+    }
+
     introLines = 1;
 
 
@@ -856,7 +870,7 @@ StartupDownloadResult StartupDownloadDialog::Show (HINSTANCE                hIns
                 {
                     state.downloading = true;
                     state.showStatus  = true;
-                    dlg.GetDownloadButton()->SetLabel   (L"Downloading...");
+                    dlg.SetDialogButtonLabel (dlg.GetDownloadButton(), L"Downloading...");
                     dlg.GetDownloadButton()->SetEnabled (false);
 
                     if (dlg.GetSkipButton() != nullptr)

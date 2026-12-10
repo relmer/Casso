@@ -145,19 +145,23 @@ void Disk2Controller::Write (Word address, Byte value)
 //  Sets the data activity flag for an access that moves data: the Q6 and Q7
 //  switches, read or written, with a floppy enabled and its motor on. A
 //  motor left on with no such access, and the spindown after the last one,
-//  don't set it. Neither does a drive set to load at real speed.
+//  don't set it. Neither does an empty drive, which the boot ROM reads
+//  forever while it waits for a disk, nor a drive set to load at real speed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disk2Controller::NoteDataAccess (int offset)
 {
-    constexpr int  kFirstDataSwitch = 0xC;
-    bool           isData           = offset >= kFirstDataSwitch;
-    bool           isEnabled        = m_portHook == nullptr || m_portHook->AreFloppiesEnabled();
+    constexpr int        kFirstDataSwitch = 0xC;
+    bool                 isData           = offset >= kFirstDataSwitch;
+    bool                 isEnabled        = m_portHook == nullptr || m_portHook->AreFloppiesEnabled();
+    int                  drive            = m_lines.GetActiveDrive();
+    const DiskImage    * disk             = m_drives[(size_t) drive].GetDisk();
+    bool                 hasDisk          = disk != nullptr && disk->IsLoaded();
 
 
 
-    if (isEnabled && isData && m_lines.IsMotorOn() && !m_isRealSpeed[(size_t) m_lines.GetActiveDrive()])
+    if (isEnabled && isData && hasDisk && m_lines.IsMotorOn() && !m_isRealSpeed[(size_t) drive])
     {
         m_hasDataActivity = true;
     }

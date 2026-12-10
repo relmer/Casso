@@ -320,8 +320,9 @@ public:
     static constexpr int  kCaptionIconPx = 32;
     void                SetAppIcon         (HICON icon);
 
-    int                 GetCaptionHeightPx () const { return m_source != nullptr ? m_source->GetCaptionHeightPx() : 0; }
-    UINT                GetDpi             () const { return m_source != nullptr ? m_source->GetScaler().GetDpi() : USER_DEFAULT_SCREEN_DPI; }
+    int                    GetCaptionHeightPx () const { return m_source != nullptr ? m_source->GetCaptionHeightPx() : 0; }
+    UINT                   GetDpi             () const { return m_source != nullptr ? m_source->GetScaler().GetDpi() : USER_DEFAULT_SCREEN_DPI; }
+    const DxuiDpiScaler  * GetScaler          () const { return m_source != nullptr ? &m_source->GetScaler() : nullptr; }
 
     //
     //  Popup backend for DxuiPopupMenu / DxuiTooltip owned by content

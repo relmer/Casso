@@ -293,6 +293,10 @@ a file, or loop its output back to its input. The Uthernet II has access to
 your network, with port forwards for programs that listen. CassoLink runs over
 both, and over the //c's serial ports.
 
+**A no-slot clock.** The //e and //c family have a clock chip under the ROM, set
+to your PC's time. The ProDOS disks Casso supplies and creates include a clock
+driver, so ProDOS dates your files.
+
 **All of it sits on the desk.** The UniDisk 3.5, Apple 3.5 Drive, ProFile and
 Apple's SCSI hard disk are CAD models built from photographs, with working
 lights, slots and buttons. Drop a disk image on one to insert it.
