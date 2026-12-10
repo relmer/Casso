@@ -771,7 +771,7 @@ public:
     //  offer done, and the activity has no ADTPro request in it, so the
     //  ADTPro page does not move on. Stopping the connection afterward did
     //  not return within the run's time limit.
-    TEST_METHOD (OnDemand_TheApple3AdtProRoute_SendsTheSosDisk)
+    TEST_METHOD (TheApple3AdtProRoute_SendsTheSosDisk)
     {
         std::string                  source    = EmulatorLink::GetSetting ("CASSO_ADTPRO_SOS_DISK");
         std::filesystem::path        folder    = std::filesystem::temp_directory_path() / "CassoWizardApple3AdtPro";

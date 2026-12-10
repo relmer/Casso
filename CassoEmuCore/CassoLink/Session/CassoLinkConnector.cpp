@@ -853,7 +853,7 @@ HRESULT CassoLinkConnector::OpenStream (DWORD baud, std::stop_token stop)
         m_session.m_host->SetFaultProgram (LinkFaults::IsEnabled());
         m_session.m_host->SetFreeCardIgnored (LinkFaults::IsFreeCardIgnored());
         m_session.m_host->SetBlockCrc     (!m_session.m_settings.IsEthernet());
-        m_session.m_host->SetClients (m_session.m_settings.transport == LinkTransport::AdtProServer ? CassoLinkHost::Clients::AdtPro : CassoLinkHost::Clients::Casso);
+        m_session.m_host->SetClients (CassoLinkSession::GetServedClients (m_session.m_settings.transport));
         m_session.m_host->SetVirtualDrives (&m_session.m_virtualDrives);
         m_openBaud = baud;
         m_prompted = false;

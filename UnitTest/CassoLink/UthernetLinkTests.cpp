@@ -81,6 +81,19 @@ public:
 
 
 
+    TEST_METHOD (EachTransport_ServesTheClientsItsStreamCanCarry)
+    {
+        Assert::IsTrue (CassoLinkSession::GetServedClients (LinkTransport::AdtProServer) == CassoLinkHostTypes::Clients::AdtPro);
+        Assert::IsTrue (CassoLinkSession::GetServedClients (LinkTransport::Cassette)     == CassoLinkHostTypes::Clients::Both);
+
+        for (LinkTransport transport : { LinkTransport::Serial, LinkTransport::Tcp, LinkTransport::WifiModem, LinkTransport::Emulated, LinkTransport::Uthernet, LinkTransport::Udp })
+        {
+            Assert::IsTrue (CassoLinkSession::GetServedClients (transport) == CassoLinkHostTypes::Clients::Casso);
+        }
+    }
+
+
+
     TEST_METHOD (EachShimAndProgram_FitsWhereItLoads)
     {
         std::vector<Byte>  acia;

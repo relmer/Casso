@@ -1040,9 +1040,8 @@ public:
     //  An audio cable: ADTPro's audio client's Receive against the cassette
     //  connection MakeAdtProSettings returns, on the stream
     //  Win32ByteStreamFactory::OpenCassette opens. A cassette session serves
-    //  only Casso's client (CassoLinkConnector::OpenStream sets
-    //  CassoLinkHost::Clients::Casso), so ADTPro's request has no reply.
-    TEST_METHOD (OnDemand_TheAudioRoute_SendsTheDisk_ToAnApple2e)
+    //  both clients.
+    TEST_METHOD (TheAudioRoute_SendsTheDisk_ToAnApple2e)
     {
         LinkWizardChecklist         checklist;
         LinkWizardConnectionFields  fields;

@@ -621,7 +621,9 @@ Error:
 //  Each packet goes out in reply to the client's acknowledgement of the
 //  block to send next, and a NAK has the same block sent again. An
 //  acknowledgement of the block past the end completes the transfer. Each
-//  packet sent is reported to the send progress sink.
+//  packet sent is reported to the send progress sink. A damaged reply is
+//  skipped; any other failed read, a closed line among them, ends the
+//  transfer with that failure.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -638,6 +640,8 @@ HRESULT CassoLinkAdtProServer::ServeGet (const CassoLinkPacket & packet)
     size_t             lastBlock = SIZE_MAX;
     int                resends   = 0;
     bool               giveUp    = false;
+    bool               damaged   = false;
+    bool               retryable = false;
     HRESULT            hrRead    = S_OK;
 
 
@@ -659,13 +663,14 @@ HRESULT CassoLinkAdtProServer::ServeGet (const CassoLinkPacket & packet)
         size_t             block = 0;
         size_t             count = 0;
 
-        hr = m_host.ReadPacket (m_operationTimeoutMs, reply);
-        CBREx (hr != HRESULT_FROM_WIN32 (ERROR_TIMEOUT), hr);
-        CBREx (hr != HRESULT_FROM_WIN32 (ERROR_BROKEN_PIPE), hr);
+        hr        = m_host.ReadPacket (m_operationTimeoutMs, reply);
+        damaged   = hr == HRESULT_FROM_WIN32 (ERROR_INVALID_DATA) || hr == HRESULT_FROM_WIN32 (ERROR_CRC);
+        retryable = SUCCEEDED (hr) || damaged;
+        CBREx (retryable, hr);
 
-        if (FAILED (hr) || reply.command != CassoLinkCodec::kAcknowledge || reply.payload.size() < 3)
+        if (damaged || reply.command != CassoLinkCodec::kAcknowledge || reply.payload.size() < 3)
         {
-            BAIL_OUT_IF (SUCCEEDED (hr) && (reply.command == CassoLinkCodec::kSummary || reply.command == CassoLinkCodec::kHome), S_OK);
+            BAIL_OUT_IF (!damaged && (reply.command == CassoLinkCodec::kSummary || reply.command == CassoLinkCodec::kHome), S_OK);
             hr = S_OK;
             continue;
         }

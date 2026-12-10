@@ -23,7 +23,8 @@ struct CassoLinkHostTypes
 
     //  Which client the host serves. A request from the other is skipped as
     //  noise, so an ADTPro-compatible server connection serves only ADTPro's
-    //  client and every other connection only Casso's.
+    //  client, an audio cable serves both, and every other connection serves
+    //  only Casso's.
     enum class Clients
     {
         Both,

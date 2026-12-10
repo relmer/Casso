@@ -2,6 +2,7 @@
 
 #include "CassoLinkCaptures.h"
 #include "InMemoryCassoLinkFolder.h"
+#include "InvalidAfterCloseByteStream.h"
 #include "../EmuTests/FakeDiskFileIo.h"
 #include "../EmuTests/FixtureProvider.h"
 #include "../UiTests/InMemoryFileSystem.h"
@@ -1041,6 +1042,58 @@ public:
         Assert::IsTrue (session.Receive (5) == std::vector<Byte> ({ 0xC1, 0x00, 0x00, 0xD8, 0x19 }));
         Assert::IsTrue (session.IsQuiet());
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_RETRY), session.host->GetLastResult());
+    }
+
+
+    //  The line closes during a Get, and the read fails with something other
+    //  than a damaged packet: the transfer ends with that failure at once
+    //  rather than reading the closed line again.
+    TEST_METHOD (AGet_EndsWithTheReadsFailure_WhenTheLineCloses)
+    {
+        InMemoryCassoLinkFolder                       folder;
+        std::shared_ptr<InProcessByteStream>          hostEnd;
+        std::shared_ptr<InProcessByteStream>          clientEnd;
+        std::shared_ptr<InvalidAfterCloseByteStream>  stream;
+        std::unique_ptr<CassoLinkHost>                host;
+        std::vector<Byte>                             payload = Name ("GAME.DSK");
+        std::vector<Byte>                             wire;
+        std::vector<Byte>                             packet;
+        std::vector<Byte>                             received;
+        Byte                                          chunk[4096];
+        size_t                                        got     = 0;
+        std::future<HRESULT>                          served;
+
+
+
+        InProcessByteStream::CreatePair (hostEnd, clientEnd);
+        stream = std::make_shared<InvalidAfterCloseByteStream> (hostEnd);
+        host   = std::make_unique<CassoLinkHost> (stream, folder, [] () { return std::array<Byte, 4> {}; });
+
+        folder.files["GAME.DSK"] = TestImage (4);
+        AssertSucceeded (CassoLinkCodec::EncodeImageData (0, std::span<const Byte> (folder.files["GAME.DSK"]).first (1024), packet));
+
+        payload.push_back (2);
+        AssertSucceeded (CassoLinkCodec::Encode (CassoLinkCodec::kGet, payload, wire));
+        Assert::AreEqual (S_OK, clientEnd->Write (wire.data(), wire.size()));
+
+        served = std::async (std::launch::async, [&host] () { return host->ServeOne (1000); });
+
+        wire.clear();
+        AssertSucceeded (CassoLinkCodec::EncodeAcknowledge (CassoLinkCodec::kAck, 0, wire));
+        Assert::AreEqual (S_OK, clientEnd->Write (wire.data(), wire.size()));
+
+        while (received.size() < 1 + packet.size())
+        {
+            Assert::AreEqual (S_OK, clientEnd->Read (chunk, sizeof (chunk), 5000, got));
+            Assert::AreNotEqual ((size_t) 0, got, L"the host replies and sends block 0");
+            received.insert (received.end(), chunk, chunk + got);
+        }
+
+        stream->Close();
+
+        Assert::IsTrue (served.wait_for (std::chrono::seconds (10)) == std::future_status::ready, L"ServeOne returns after the close");
+        Assert::AreEqual (1, stream->GetFailedReads(), L"the closed line is read once");
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_HANDLE), host->GetLastResult());
     }
 
 

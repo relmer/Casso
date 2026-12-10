@@ -541,6 +541,29 @@ LinkChip CassoLinkSession::GetLinkChip (LinkTransport transport)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkSession::GetServedClients
+//
+//  An ADTPro-compatible server connection serves only ADTPro's client. An
+//  audio cable serves both: its stream decodes both encodings, and a
+//  cassette session sends no prompts and sets no speed, so nothing on it
+//  depends on which client is at the other end. Every other connection
+//  serves only Casso's client.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+CassoLinkHostTypes::Clients CassoLinkSession::GetServedClients (LinkTransport transport)
+{
+    return (transport == LinkTransport::AdtProServer) ? CassoLinkHostTypes::Clients::AdtPro
+         : (transport == LinkTransport::Cassette)     ? CassoLinkHostTypes::Clients::Both
+                                                      : CassoLinkHostTypes::Clients::Casso;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkSession::GetLogicalSector
 //
 ////////////////////////////////////////////////////////////////////////////////
