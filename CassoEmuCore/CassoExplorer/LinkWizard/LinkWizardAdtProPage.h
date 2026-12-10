@@ -35,17 +35,18 @@ public:
     //  The file name typed in ADTPro's Receive.
     const std::wstring  & GetFileName () const { return m_fileName; }
 
-    static constexpr const wchar_t *  kpszHeading = L"Send the CassoLink disk with ADTPro";
-    static constexpr const wchar_t *  kpszIntro   = L"Follow these steps on your Apple. The next page opens once ADTPro has the whole disk.";
-    static constexpr const wchar_t *  kpszStep1   = L"1. Boot your ADTPro disk on your Apple.";
-    static constexpr const wchar_t *  kpszConfig  = L"{}. Choose Configure, and set COMMS DEVICE to {} and BAUD RATE to {}.";
-    static constexpr const wchar_t *  kpszReceive = L"{}. Choose Receive, type {}, and press Return.";
-    static constexpr const wchar_t *  kpszWrite   = L"{}. Write it to a blank disk.";
-    static constexpr const wchar_t *  kpszFile140 = L"CASSOLINK.DSK";
-    static constexpr const wchar_t *  kpszFile800 = L"CASSOLINK.PO";
-    static constexpr const wchar_t *  kpszIIcPort = L"SSC SLOT 2 (port 2, the modem port)";
-    static constexpr const wchar_t *  kpszIIgs    = L"IIGS MODEM";
-    static constexpr const wchar_t *  kpszSsc     = L"SSC SLOT {}";
+    static constexpr const wchar_t *  kpszHeading  = L"Send the CassoLink disk with ADTPro";
+    static constexpr const wchar_t *  kpszIntro    = L"Follow these steps on your Apple. The next page opens once ADTPro has the whole disk.";
+    static constexpr const wchar_t *  kpszStep1    = L"1. Boot your ADTPro disk on your Apple.";
+    static constexpr const wchar_t *  kpszConfig   = L"{}. Choose Configure, and set COMMS DEVICE to {} and BAUD RATE to {}.";
+    static constexpr const wchar_t *  kpszReceive  = L"{}. Choose Receive, type {}, and press Return.";
+    static constexpr const wchar_t *  kpszWrite    = L"{}. Write it to a blank disk.";
+    static constexpr const wchar_t *  kpszFile140  = L"CASSOLINK.DSK";
+    static constexpr const wchar_t *  kpszFile800  = L"CASSOLINK.PO";
+    static constexpr const wchar_t *  kpszIIcPort1 = L"SSC SLOT 1 (port 1, the printer port)";
+    static constexpr const wchar_t *  kpszIIcPort2 = L"SSC SLOT 2 (port 2, the modem port)";
+    static constexpr const wchar_t *  kpszIIgs     = L"IIGS MODEM";
+    static constexpr const wchar_t *  kpszSsc      = L"SSC SLOT {}";
 
     //  ADTPro's COMMS DEVICE choice for the checklist's serial port.
     static std::wstring  GetCommsDevice (const LinkWizardChecklist & checklist);

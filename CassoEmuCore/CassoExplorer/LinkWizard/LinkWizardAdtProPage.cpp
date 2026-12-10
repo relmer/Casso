@@ -39,7 +39,8 @@ LinkWizardAdtProPage::LinkWizardAdtProPage (std::wstring title, CassoLinkWizard 
 //
 //  LinkWizardAdtProPage::GetCommsDevice
 //
-//  The //c and //c Plus connect on port 2, which ADTPro lists as slot 2.
+//  The //c and //c Plus connect on the port the checklist selects, which
+//  ADTPro lists as the slot with the same number.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -51,7 +52,7 @@ std::wstring LinkWizardAdtProPage::GetCommsDevice (const LinkWizardChecklist & c
 
     if (checklist.model == AppleModel::AppleIIc || checklist.model == AppleModel::AppleIIcPlus)
     {
-        device = kpszIIcPort;
+        device = (checklist.iicPort == LinkWizardChecklist::kMinIIcPort) ? kpszIIcPort1 : kpszIIcPort2;
     }
     else if (checklist.model == AppleModel::AppleIIgs)
     {

@@ -46,12 +46,16 @@ struct LinkWizardChecklist
     static constexpr int  kMaxSlot             = 7;
     static constexpr int  kDefaultSscSlot      = 2;
     static constexpr int  kDefaultUthernetSlot = 3;
+    static constexpr int  kMinIIcPort          = 1;
+    static constexpr int  kMaxIIcPort          = 2;
+    static constexpr int  kDefaultIIcPort      = 2;
 
     AppleModel    model              = AppleModel::AppleIIe;
 
     bool          hasSuperSerialCard = false;
     int           sscSlot            = kDefaultSscSlot;
     bool          hasBuiltInSerial   = false;
+    int           iicPort            = kDefaultIIcPort;
     bool          hasNullModemCable  = false;
     bool          hasWifiModem       = false;
     bool          hasAudioCable      = false;
@@ -71,8 +75,8 @@ struct LinkWizardChecklist
 
     JsonValue  ToJson   () const;
 
-    //  Reads each field present with the right type. A slot outside 1 to 7
-    //  and an unknown model read as the default. E_INVALIDARG when the value
+    //  Reads each field present with the right type. A slot outside 1 to 7,
+    //  a //c port other than 1 or 2, and an unknown model read as the default. E_INVALIDARG when the value
     //  is not an object.
     HRESULT    FromJson (const JsonValue & root);
 
@@ -86,4 +90,5 @@ struct LinkWizardChecklist
 private:
     static void  ReadBool (const JsonValue & root, const char * key, bool & inOut);
     static void  ReadSlot (const JsonValue & root, const char * key, int  & inOut, int defaultSlot);
+    static void  ReadPort (const JsonValue & root, const char * key, int  & inOut, int defaultPort);
 };

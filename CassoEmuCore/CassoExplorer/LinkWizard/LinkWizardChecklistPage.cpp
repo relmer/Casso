@@ -100,7 +100,8 @@ LinkWizardChecklistPage::LinkWizardChecklistPage (std::wstring title, CassoLinkW
 //
 //  LinkWizardChecklistPage::AddItem
 //
-//  A card's box leaves room for its slot drop-down beside it.
+//  A card's box leaves room for its slot drop-down beside it. The built-in
+//  serial port's box has its port drop-down beside it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -129,9 +130,16 @@ void LinkWizardChecklistPage::AddItem (const ItemText & text)
 
     if (GetSlot (probe, item) != nullptr)
     {
-        for (int slot = LinkWizardChecklist::kMinSlot; slot <= LinkWizardChecklist::kMaxSlot; slot++)
+        if (item == LinkWizardItem::BuiltInSerial)
         {
-            slots.push_back (std::vformat (kpszSlot, std::make_wformat_args (slot)));
+            slots = { kpszPort1, kpszPort2 };
+        }
+        else
+        {
+            for (int slot = LinkWizardChecklist::kMinSlot; slot <= LinkWizardChecklist::kMaxSlot; slot++)
+            {
+                slots.push_back (std::vformat (kpszSlot, std::make_wformat_args (slot)));
+            }
         }
 
         added.slot = CreateChild<DxuiComboBox>();
@@ -206,6 +214,7 @@ int * LinkWizardChecklistPage::GetSlot (LinkWizardChecklist & checklist, LinkWiz
 
     switch (item)
     {
+        case LinkWizardItem::BuiltInSerial:   slot = &checklist.iicPort;       break;
         case LinkWizardItem::SuperSerialCard: slot = &checklist.sscSlot;       break;
         case LinkWizardItem::Uthernet2:       slot = &checklist.uthernet2Slot; break;
         case LinkWizardItem::Uthernet:        slot = &checklist.uthernetSlot;  break;
@@ -348,7 +357,7 @@ void LinkWizardChecklistPage::OnSlotChosen (LinkWizardItem item, int index)
 
     if (slot != nullptr && index >= 0)
     {
-        *slot = LinkWizardChecklist::kMinSlot + index;
+        *slot = LinkWizardChecklist::kMinSlot + index;     // kMinIIcPort has the same value
     }
 }
 
@@ -392,7 +401,9 @@ void LinkWizardChecklistPage::BrowseSosDisk()
 //
 //  The controls from the checklist: a locked item checked and disabled, a
 //  hidden one gone, and a card's slot enabled while its box is checked. The
-//  SOS disk's path is listed under its box.
+//  built-in serial port's drop-down is visible on the //c and //c Plus only,
+//  and is enabled there because its box is locked checked. The SOS disk's
+//  path is listed under its box.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -411,6 +422,8 @@ void LinkWizardChecklistPage::Sync()
         bool    locked  = LinkWizardRoutes::IsLocked (checklist.model, entry.item);
         bool    checked = locked || GetFlag (checklist, entry.item);
         int   * slot    = GetSlot (checklist, entry.item);
+        bool    isIIc   = checklist.model == AppleModel::AppleIIc || checklist.model == AppleModel::AppleIIcPlus;
+        bool    showBox = entry.item != LinkWizardItem::BuiltInSerial || isIIc;
 
 
 
@@ -420,7 +433,7 @@ void LinkWizardChecklistPage::Sync()
 
         if (entry.slot != nullptr && slot != nullptr)
         {
-            entry.slot->SetVisible  (!hidden);
+            entry.slot->SetVisible  (!hidden && showBox);
             entry.slot->SetEnabled  (checked);
             entry.slot->SetSelected (*slot - LinkWizardChecklist::kMinSlot);
         }

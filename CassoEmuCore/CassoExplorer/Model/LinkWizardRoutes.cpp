@@ -679,8 +679,8 @@ CassoLinkSettings LinkWizardRoutes::MakeAdtProSettings (const LinkWizardChecklis
 //
 //  LinkWizardRoutes::MakeBootstrapChoices
 //
-//  The //c and //c Plus start over their serial port 2, and the IIgs over
-//  its modem port, which is a Super Serial Card in slot 2. Other
+//  The //c and //c Plus start over the serial port the checklist selects,
+//  and the IIgs over its modem port, which is a Super Serial Card in slot 2. Other
 //  models use the Super Serial Card in the checked slot. An audio cable
 //  uses the cassette port. An Uthernet has no bootstrap, so its choices are
 //  the defaults.
@@ -705,7 +705,7 @@ LinkBootstrapChoices LinkWizardRoutes::MakeBootstrapChoices (const LinkWizardChe
     else if (isSerial && isIIc)
     {
         choices.port    = LinkBootstrapChoices::Port::AppleIIcSerial;
-        choices.iicPort = LinkBootstrapChoices::kDefaultIIcPort;
+        choices.iicPort = checklist.iicPort;
     }
     else if (isSerial && isIIgs)
     {

@@ -15,7 +15,8 @@
 //
 //  What the user has: the Apple model, the connections, and the disks and
 //  tools. The model checks and disables its built-in hardware and hides the
-//  hardware it cannot have. A card's slot is beside its box.
+//  hardware it cannot have. A card's slot is beside its box, and so is the
+//  //c's serial port choice.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -32,7 +33,8 @@ public:
     DxuiCheckbox  * GetItemBox  (LinkWizardItem item) const;
     DxuiComboBox  * GetSlotBox  (LinkWizardItem item) const;
 
-    //  The checklist's flag for an item, and its slot for a card, or null.
+    //  The checklist's flag for an item, and its slot for a card or its port
+    //  for the built-in serial port, or null.
     static bool  & GetFlag (LinkWizardChecklist & checklist, LinkWizardItem item);
     static int   * GetSlot (LinkWizardChecklist & checklist, LinkWizardItem item);
 
@@ -50,6 +52,8 @@ public:
     static constexpr const wchar_t *  kpszDisks       = L"Disks and tools";
     static constexpr const wchar_t *  kpszBrowse      = L"Browse...";
     static constexpr const wchar_t *  kpszSlot        = L"Slot {}";
+    static constexpr const wchar_t *  kpszPort1       = L"Port 1 (printer)";
+    static constexpr const wchar_t *  kpszPort2       = L"Port 2 (modem)";
 
     static constexpr int  kModelWidthDip = 220;
     static constexpr int  kBoxWidthDip   = 300;

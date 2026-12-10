@@ -515,10 +515,19 @@ public:
         LinkWizardChecklist  checklist;
 
         checklist.model = AppleModel::AppleIIc;
-        Assert::AreEqual (LinkWizardAdtProPage::kpszIIcPort, LinkWizardAdtProPage::GetCommsDevice (checklist).c_str());
+        Assert::AreEqual (LinkWizardAdtProPage::kpszIIcPort2, LinkWizardAdtProPage::GetCommsDevice (checklist).c_str());
 
         checklist.model = AppleModel::AppleIIcPlus;
-        Assert::AreEqual (LinkWizardAdtProPage::kpszIIcPort, LinkWizardAdtProPage::GetCommsDevice (checklist).c_str());
+        Assert::AreEqual (LinkWizardAdtProPage::kpszIIcPort2, LinkWizardAdtProPage::GetCommsDevice (checklist).c_str());
+
+        checklist.iicPort = 1;
+        Assert::AreEqual (LinkWizardAdtProPage::kpszIIcPort1, LinkWizardAdtProPage::GetCommsDevice (checklist).c_str());
+
+        checklist.model = AppleModel::AppleIIc;
+        Assert::AreEqual (LinkWizardAdtProPage::kpszIIcPort1, LinkWizardAdtProPage::GetCommsDevice (checklist).c_str());
+
+        checklist.iicPort = 2;
+        Assert::AreEqual (LinkWizardAdtProPage::kpszIIcPort2, LinkWizardAdtProPage::GetCommsDevice (checklist).c_str());
 
         checklist.model = AppleModel::AppleIIgs;
         Assert::AreEqual (LinkWizardAdtProPage::kpszIIgs, LinkWizardAdtProPage::GetCommsDevice (checklist).c_str());

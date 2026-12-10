@@ -1316,6 +1316,24 @@ public:
 
 
 
+    TEST_METHOD (MakeBootstrapChoices_AppleIIcOnPort1_UsesPort1)
+    {
+        for (AppleModel model : { AppleModel::AppleIIc, AppleModel::AppleIIcPlus })
+        {
+            LinkWizardChecklist   checklist = MakeChecklist (model);
+            LinkBootstrapChoices  choices;
+
+            checklist.hasNullModemCable = true;
+            checklist.iicPort           = 1;
+            choices                     = LinkWizardRoutes::MakeBootstrapChoices (checklist);
+
+            Assert::IsTrue   (choices.port == LinkBootstrapChoices::Port::AppleIIcSerial);
+            Assert::AreEqual (1, choices.iicPort);
+        }
+    }
+
+
+
     TEST_METHOD (MakeBootstrapChoices_AppleIIgs_UsesSuperSerialCardSlot2)
     {
         LinkWizardChecklist   checklist = MakeChecklist (AppleModel::AppleIIgs);

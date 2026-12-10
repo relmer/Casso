@@ -34,6 +34,7 @@ public:
         Assert::IsFalse (checklist.hasSuperSerialCard);
         Assert::AreEqual (2, checklist.sscSlot);
         Assert::IsFalse (checklist.hasBuiltInSerial);
+        Assert::AreEqual (2, checklist.iicPort);
         Assert::IsFalse (checklist.hasNullModemCable);
         Assert::IsFalse (checklist.hasWifiModem);
         Assert::IsFalse (checklist.hasAudioCable);
@@ -161,6 +162,37 @@ public:
             Assert::AreEqual (LinkWizardChecklist::kDefaultSscSlot,      loaded.sscSlot);
             Assert::AreEqual (LinkWizardChecklist::kDefaultUthernetSlot, loaded.uthernet2Slot);
             Assert::AreEqual (LinkWizardChecklist::kDefaultUthernetSlot, loaded.uthernetSlot);
+        }
+    }
+
+
+
+    TEST_METHOD (Json_IIcPort1_RoundTrips)
+    {
+        LinkWizardChecklist  saved;
+        LinkWizardChecklist  loaded;
+
+        saved.iicPort = 1;
+
+        AssertSucceeded (loaded.FromJson (saved.ToJson()));
+
+        Assert::AreEqual (1, loaded.iicPort);
+    }
+
+
+
+    TEST_METHOD (Json_IIcPortOutsideOneAndTwo_ReadsAsTheDefault)
+    {
+        for (double badPort : { 0.0, 3.0, -1.0 })
+        {
+            LinkWizardChecklist  loaded;
+            JsonValue            json = MakeObject ({ { "iicPort", JsonValue (badPort) } });
+
+            loaded.iicPort = 1;
+
+            AssertSucceeded (loaded.FromJson (json));
+
+            Assert::AreEqual (LinkWizardChecklist::kDefaultIIcPort, loaded.iicPort);
         }
     }
 

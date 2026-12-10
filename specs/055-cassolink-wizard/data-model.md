@@ -11,6 +11,7 @@
 | `hasSuperSerialCard` | `bool` | false | hidden for //c, //c Plus, IIgs, Apple /// |
 | `sscSlot` | `int` | 2 | 1 to 7 |
 | `hasBuiltInSerial` | `bool` | false | checked and locked for //c, //c Plus, IIgs, Apple /// |
+| `iicPort` | `int` | 2 | 1 or 2; the //c and //c Plus serial port the cable is in (1 printer, 2 modem); JSON: `"iicPort"` |
 | `hasNullModemCable` | `bool` | false | |
 | `hasWifiModem` | `bool` | false | |
 | `hasAudioCable` | `bool` | false | hidden for the //c, //c Plus, and IIgs, which have no cassette port |

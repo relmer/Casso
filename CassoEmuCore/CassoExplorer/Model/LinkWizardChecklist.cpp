@@ -89,6 +89,7 @@ JsonValue LinkWizardChecklist::ToJson() const
     fields.emplace_back ("superSerial",    JsonValue (hasSuperSerialCard));
     fields.emplace_back ("sscSlot",        JsonValue ((double) sscSlot));
     fields.emplace_back ("builtInSerial",  JsonValue (hasBuiltInSerial));
+    fields.emplace_back ("iicPort",        JsonValue ((double) iicPort));
     fields.emplace_back ("nullModem",      JsonValue (hasNullModemCable));
     fields.emplace_back ("wifiModem",      JsonValue (hasWifiModem));
     fields.emplace_back ("audioCable",     JsonValue (hasAudioCable));
@@ -139,6 +140,7 @@ HRESULT LinkWizardChecklist::FromJson (const JsonValue & root)
     ReadBool (root, "superSerial",    hasSuperSerialCard);
     ReadSlot (root, "sscSlot",        sscSlot,       kDefaultSscSlot);
     ReadBool (root, "builtInSerial",  hasBuiltInSerial);
+    ReadPort (root, "iicPort",        iicPort,       kDefaultIIcPort);
     ReadBool (root, "nullModem",      hasNullModemCable);
     ReadBool (root, "wifiModem",      hasWifiModem);
     ReadBool (root, "audioCable",     hasAudioCable);
@@ -205,5 +207,31 @@ void LinkWizardChecklist::ReadSlot (const JsonValue & root, const char * key, in
     if (isRead)
     {
         inOut = isSlot ? value : defaultSlot;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardChecklist::ReadPort
+//
+//  A port present with a value other than 1 or 2 reads as the default.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LinkWizardChecklist::ReadPort (const JsonValue & root, const char * key, int & inOut, int defaultPort)
+{
+    int   value  = inOut;
+    bool  isRead = root.HasInt (key, value);
+    bool  isPort = value >= kMinIIcPort && value <= kMaxIIcPort;
+
+
+
+    if (isRead)
+    {
+        inOut = isPort ? value : defaultPort;
     }
 }
