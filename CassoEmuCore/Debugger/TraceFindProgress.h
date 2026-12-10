@@ -29,6 +29,10 @@ public:
     bool          TryRequestCancel   ();
     bool          IsCancelRequested  () const;
 
+    //  A test polled with the cancel request; true ends a search as a cancel
+    //  does, so the search stops when the window closes or the machine stops.
+    void          SetStopTest        (std::function<bool()> isStopRequested);
+
     bool          IsRunning          () const;
     uint64_t      GetSearched        () const;
     uint64_t      GetTotal           () const;
@@ -41,10 +45,11 @@ public:
     static int    GetPercent         (uint64_t searched, uint64_t total);
 
 private:
-    mutable std::mutex  m_mutex;
-    bool                m_isRunning         = false;
-    bool                m_isCancelRequested = false;
-    uint64_t            m_searched          = 0;
-    uint64_t            m_total             = 0;
-    size_t              m_found             = 0;
+    mutable std::mutex     m_mutex;
+    bool                   m_isRunning         = false;
+    bool                   m_isCancelRequested = false;
+    uint64_t               m_searched          = 0;
+    uint64_t               m_total             = 0;
+    size_t                 m_found             = 0;
+    std::function<bool()>  m_isStopRequested;
 };

@@ -113,10 +113,11 @@ public:
     //  latch a copy run on from the last access in one go has.
     TEST_METHOD (EachPeekHasTheLatchOfACopyRunOnFromTheLastAccess)
     {
-        DiskImage        disk;
-        Disk2Controller  ctrl (6);
-        uint64_t         now    = 1000;
-        Byte             peeked = 0;
+        DiskImage                           disk;
+        std::unique_ptr<Disk2Controller>    ctrlOwner = std::make_unique<Disk2Controller> (6);   // heap: the controller overflows the frame (C6262)
+        Disk2Controller                   & ctrl      = *ctrlOwner;
+        uint64_t                            now       = 1000;
+        Byte                                peeked    = 0;
 
 
 

@@ -1313,19 +1313,31 @@ DxuiMessageResult EmulatorShell::OnCommand (WORD commandId)
 //  window, a confirmation comes first, and Casso stays open when the user
 //  cancels (FR-108). For a command-line launch's machine, a prompt runs
 //  before the automatic state it did not resume is replaced; the window
-//  closes whatever the choice.
+//  closes whatever the choice. A debugger EXIT's saved-state choice applies
+//  to this close alone, and to the close that follows a Save in the
+//  confirmation.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 DxuiMessageResult EmulatorShell::OnClose()
 {
-    bool  isGoingOn = ConfirmInspectorDiscard ([hwnd = m_hwnd] () { PostMessageW (hwnd, WM_CLOSE, 0, 0); });
+    std::optional<SavedStateChoice>  exitChoice = m_exitChoice.Take();
+    bool                             isGoingOn  = ConfirmInspectorDiscard ([this, exitChoice] ()
+    {
+        m_exitChoice.Set (exitChoice);
+        PostMessageW (m_hwnd, WM_CLOSE, 0, 0);
+    });
 
 
 
     if (!isGoingOn)
     {
         return DxuiMessageResult::Handled;
+    }
+
+    if (exitChoice.has_value())
+    {
+        SetSavedStateChoice (*exitChoice);
     }
 
     SaveInspectorPrefs (nullptr);

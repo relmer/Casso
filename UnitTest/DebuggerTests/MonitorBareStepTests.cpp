@@ -110,8 +110,9 @@ public:
 
     TEST_METHOD (ABareSStepsOneInstructionFromTheCurrentPc)
     {
-        Rig    rig;
-        Reply  reply;
+        std::unique_ptr<Rig>    rigOwner = std::make_unique<Rig>();   // heap: the rig overflows the frame (C6262)
+        Rig                   & rig      = *rigOwner;
+        Reply                   reply;
 
 
 

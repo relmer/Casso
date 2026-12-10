@@ -4,11 +4,15 @@
 #include "Core/Prng.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Debugger/Reverse/InputJournal.h"
 #include "Devices/RamDevice.h"
 #include "Machines/Apple2/Apple2c/Apple2cRomBank.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
+#include "Machines/Apple2/Common/HostClock.h"
 #include "Machines/Apple2/Common/LanguageCard.h"
+#include "Machines/Apple2/Common/NoSlotClock.h"
+#include "Shell/HostInputGate.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -363,6 +367,69 @@ namespace MemoryState
             target->Load (bytes);
 
             AssertSameState (*source, *target);
+        }
+
+        TEST_METHOD (AnOldSectionDropsTheClocksJournaledTimes)
+        {
+            static constexpr size_t  kAuxRamBytes = 0x10000;
+            static constexpr Word    kClockPage   = 0xC300;
+            static constexpr Word    kReadAddress = 0xC304;
+            static constexpr Byte    kRomByte     = 0xA4;
+            static constexpr int     kBitCount    = 64;
+            static constexpr int     kYearShift   = 56;
+            static constexpr int     kSwitchCount = 7;
+            static constexpr Byte    kPattern[8]  = { 0xC5, 0x3A, 0xA3, 0x5C, 0xC5, 0x3A, 0xA3, 0x5C };
+
+            auto                     rig      = std::make_unique<MemoryRig> (kTargetSeed);
+            NoSlotClock            * clock    = nullptr;
+            HostInputGate            gate;
+            InputRecord              stale;
+            StateWriter              writer;
+            std::vector<Byte>        auxRam   (kAuxRamBytes, 0);
+            uint64_t                 bits     = 0;
+            HRESULT                  hr       = S_OK;
+
+
+
+            rig->mmu.EnableNoSlotClock();
+            clock = rig->mmu.GetNoSlotClock();
+            clock->SetTimeSource    ([] { HostTime t; t.year = 2026; t.month = 12; t.day = 9; return t; });
+            clock->SetHostInputGate (&gate);
+
+            stale.kind = InputKind::ClockRead;
+            stale.data = 0;
+            (void) clock->ApplyInput (stale);
+
+            //  A section from before the clock was saved.
+            writer.BeginSection (Apple2eMmu::kStateTag, 1);
+
+            for (int i = 0; i < kSwitchCount; i++)
+            {
+                writer.WriteBool (false);
+            }
+
+            writer.WriteBytes (auxRam.data(), auxRam.size());
+            hr = writer.EndSection();
+            Assert::AreEqual (S_OK, hr);
+
+            hr = LoadOne (rig->mmu, writer.GetBytes());
+            Assert::AreEqual (S_OK, hr);
+
+            gate.Hold();
+
+            for (int i = 0; i < kBitCount; i++)
+            {
+                clock->OnInternalRomAccess ((Word) (kClockPage | ((kPattern[i / 8] >> (i % 8)) & 1)), kRomByte);
+            }
+
+            for (int i = 0; i < kBitCount; i++)
+            {
+                bits |= (uint64_t) (clock->OnInternalRomAccess (kReadAddress, kRomByte) & 1) << i;
+            }
+
+            gate.Release();
+
+            Assert::AreEqual ((Byte) 0x26, (Byte) (bits >> kYearShift), L"the host's year, not the queued 2000");
         }
 
 

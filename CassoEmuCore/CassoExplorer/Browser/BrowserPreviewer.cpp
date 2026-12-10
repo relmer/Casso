@@ -6,6 +6,7 @@
 #include "CassoExplorer/Browser/BrowserSearchMatches.h"
 #include "CassoExplorer/Browser/BrowserSelection.h"
 #include "CassoExplorer/Model/SearchQuery.h"
+#include "Core/MemoryBus.h"
 
 
 
@@ -27,9 +28,22 @@ BrowserPreviewer::BrowserPreviewer (
       m_selection     (selection),
       m_host          (host),
       m_searchMatches (searchMatches),
-      m_archives      (archives)
+      m_archives      (archives),
+      m_bus           (std::make_unique<MemoryBus>())
 {
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BrowserPreviewer::~BrowserPreviewer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BrowserPreviewer::~BrowserPreviewer() = default;
 
 
 

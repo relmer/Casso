@@ -321,9 +321,10 @@ namespace DebuggerTests
 
         TEST_METHOD (SkipListsTheFilter)
         {
-            Rig      rig;
-            Program  program = Load (rig);
-            Reply    reply;
+            std::unique_ptr<Rig>    rigOwner = std::make_unique<Rig>();   // heap: the rig overflows the frame (C6262)
+            Rig                   & rig      = *rigOwner;
+            Program                 program  = Load (rig);
+            Reply                   reply;
 
 
 
@@ -382,9 +383,10 @@ namespace DebuggerTests
 
         TEST_METHOD (SkipThroughTheMonitorSlash)
         {
-            Rig      rig;
-            Program  program = Load (rig);
-            Reply    reply;
+            std::unique_ptr<Rig>    rigOwner = std::make_unique<Rig>();   // heap: the rig overflows the frame (C6262)
+            Rig                   & rig      = *rigOwner;
+            Program                 program  = Load (rig);
+            Reply                   reply;
 
 
 

@@ -172,6 +172,21 @@ public:
         Assert::IsTrue (controller->ConsumeDataActivity(), L"the //c's 5.25-inch drive");
     }
 
+    TEST_METHOD (IwmReadDuringTheMotorOffDelayDoesNotCount)
+    {
+        Rig     rig        = MakeRig();
+        auto &  controller = rig.controller;
+
+
+
+        controller->SetIwmMode (true);
+        controller->Write (kMotorOn, 0);
+        controller->Write (kMotorOff, 0);
+        (void) controller->Read (kQ6Low);
+
+        Assert::IsFalse (controller->ConsumeDataActivity(), L"the drive spins for a second after the motor switch goes off");
+    }
+
 
     TEST_METHOD (IwmTrafficToASmartPortDeviceDoesNotCount)
     {

@@ -61,6 +61,9 @@ public:
     HRESULT  SaveState (StateWriter & writer) const override;
     HRESULT  LoadState (StateReader & reader) override;
 
+    //  Drops any journaled time not yet read, for a load with no clock section.
+    void     ClearReplay () { m_replayed.clear(); }
+
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('N', 'S', 'C', ' ');
     static constexpr uint16_t  kStateVersion = 1;
 

@@ -17,6 +17,7 @@
 #include "Shell/CpuManager.h"
 #include "Shell/ShellInspectorHost.h"
 #include "Shell/MachineHost.h"
+#include "Shell/PendingExitChoice.h"
 #include "CommandLineOptions.h"
 #include "Ui/UiShell.h"
 #include "Ui/UiCommandTypes.h"
@@ -1005,6 +1006,7 @@ private:
     bool                           m_isCommandLineMediaSession  = false;
     std::atomic<bool>              m_isAutoStateReplaceApproved { false };
     std::atomic<SavedStateChoice>  m_savedStateChoice           { SavedStateChoice::Ask };
+    PendingExitChoice              m_exitChoice;
     bool                           m_isLoadingStateSwitch       = false;
     std::filesystem::path          m_stateFolder;
     ExitReport                     m_exitReport;
