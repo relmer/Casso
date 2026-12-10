@@ -238,6 +238,18 @@ HRESULT CassoExplorerWindow::Open (HINSTANCE instance, const std::wstring & titl
         IGNORE_RETURN_VALUE (hrDrop, S_OK);
     }
 
+    //  A picker whose saved place is on another monitor from the window that
+    //  opened it opens over that window instead.
+    if (m_context.picker != nullptr && saved.valid && m_context.request.owner != nullptr && !IsIconic (m_context.request.owner))
+    {
+        rect = RECT { saved.x, saved.y, saved.x + saved.w, saved.y + saved.h };
+
+        if (MonitorFromRect (&rect, MONITOR_DEFAULTTONEAREST) != MonitorFromWindow (m_context.request.owner, MONITOR_DEFAULTTONEAREST))
+        {
+            saved.valid = false;
+        }
+    }
+
     if (saved.valid && saved.w > 0 && saved.h > 0)
     {
         rect = RECT { saved.x, saved.y, saved.x + saved.w, saved.y + saved.h };
