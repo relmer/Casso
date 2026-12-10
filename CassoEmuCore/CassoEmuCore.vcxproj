@@ -1686,6 +1686,7 @@
     <ClCompile Include="Ui\Dialogs\AttributionsText.cpp" />
     <ClCompile Include="Ui\Dialogs\KeyboardMapText.cpp" />
     <ClCompile Include="Ui\Dialogs\DialogBodyContent.cpp" />
+    <ClCompile Include="Ui\Debugger\HistoryTimelineControl.cpp" />
     <ClCompile Include="Ui\Dialogs\MessageDialog.cpp" />
     <ClCompile Include="Ui\Dialogs\SalvageDialogContent.cpp" />
     <ClCompile Include="Ui\Dialogs\ReleaseNotesLayout.cpp" />
@@ -3332,6 +3333,8 @@
     <ClInclude Include="Ui\Dialogs\KeyboardMapText.h" />
     <ClInclude Include="Ui\Dialogs\DialogDefinition.h" />
     <ClInclude Include="Ui\Dialogs\DialogBodyContent.h" />
+    <ClInclude Include="Ui\Debugger\HistoryTimelineControl.h" />
+    <ClInclude Include="Ui\Debugger\ViewOnlyStripSource.h" />
     <ClInclude Include="Ui\Dialogs\MessageDialog.h" />
     <ClInclude Include="Ui\Dialogs\SalvageDialogContent.h" />
     <ClInclude Include="Ui\Dialogs\ReleaseNotesLayout.h" />

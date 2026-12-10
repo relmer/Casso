@@ -819,7 +819,7 @@ void DebuggerWindow::OnWindowClose()
 
     //  OnMouseLeave clears the hover with the preview; with the hover set,
     //  the next frame's Sync opens the preview again for that cell.
-    m_timelineStrip.OnMouseLeave();
+    m_timeline.OnMouseLeave();
 
     if (m_host != nullptr && m_host->GetHistoryThumbnails() != nullptr)
     {

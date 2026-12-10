@@ -5,7 +5,6 @@
 #include "Debugger/Reverse/HistoryTimelineClick.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 #include "Debugger/Source/SourcePathList.h"
-#include "Video/MachineFrameRenderer.h"
 #include "Ui/Debugger/DebuggerCommands.h"
 
 
@@ -47,16 +46,15 @@ void DebuggerWindow::ConfigureTimeline()
     m_timelineCommand->tip   = L"History timeline";
 
     entry.command       = m_timelineCommand;
-    entry.custom        = &m_timelineStrip;
+    entry.custom        = &m_timeline.GetStrip();
     entry.group         = kStripGroup;
     entry.pinned        = true;
     entry.fill          = true;
 
-    m_timelineStrip.SetSource        (thumbnails);
-    m_timelineStrip.SetAspect        ((float) MachineFrameRenderer::kWidth / (float) MachineFrameRenderer::kHeight);
-    m_timelineStrip.SetPopupHost     (GetPopupHost());
-    m_timelineStrip.SetLabelsOutside (true);
-    m_timelineStrip.SetTextRenderer  (GetTextRenderer());
+    m_timeline.SetSource        (thumbnails);
+    m_timeline.SetPopupHost     (GetPopupHost());
+    m_timeline.SetLabelsOutside (true);
+    m_timeline.SetTextRenderer  (GetTextRenderer());
 
     m_timelineBar->SetTextRenderer (GetTextRenderer());
     m_timelineBar->SetPopupHost    (GetPopupHost());
@@ -88,7 +86,7 @@ void DebuggerWindow::ConfigureTimeline()
 
     m_timelineHost.SetOnLayout     ([this] { LayoutWidgets(); });
     m_timelineHost.SetOnFloatMouse ([this] (const DxuiMouseEvent & ev) { return RouteTimelineMouse (ev); });
-    m_timelineHost.SetOnDragStart  ([this] { m_timelineStrip.HidePreview(); });
+    m_timelineHost.SetOnDragStart  ([this] { m_timeline.HidePreview(); });
 
     m_timelineHost.SetOnSave ([this] (const std::wstring & text)
     {
@@ -112,7 +110,7 @@ void DebuggerWindow::ConfigureTimeline()
 
 
 
-        m_timelineStrip.SetPopupHost (popups);
+        m_timeline.SetPopupHost (popups);
         m_timelineBar->SetPopupHost  (popups);
     });
 }
@@ -159,7 +157,7 @@ bool DebuggerWindow::RouteTimelineMouse (const DxuiMouseEvent & ev)
         return m_timelineBar->OnToolbarMouseMove (x, y);
 
     case DxuiMouseEventKind::Down:
-        m_timelineStrip.HidePreview();
+        m_timeline.HidePreview();
         return m_timelineBar->OnToolbarLButtonDown (x, y);
 
     case DxuiMouseEventKind::Up:
@@ -198,12 +196,12 @@ void DebuggerWindow::SyncTimeline()
         return;
     }
 
-    thumbnails->SetVisible (shown && m_timelineStrip.GetCellCount() > 0);
-    m_timelineStrip.Sync();
+    thumbnails->SetVisible (shown && m_timeline.GetCellCount() > 0);
+    m_timeline.Sync();
 
     //  History's start time appears once there is history, and the strip
     //  makes room beside its pictures for it.
-    if (m_timelineStrip.HasOutgrownLabelRoom())
+    if (m_timeline.HasOutgrownLabelRoom())
     {
         LayoutWidgets();
     }

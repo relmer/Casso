@@ -39,6 +39,7 @@
 #include "Ui/Debugger/OpenViewsKeeper.h"
 #include "Ui/Debugger/OperandResultTip.h"
 #include "Debugger/Reverse/HistoryThumbnails.h"
+#include "Ui/Debugger/HistoryTimelineControl.h"
 #include "Debugger/Reverse/HistoryTimelineScrub.h"
 #include "Ui/Debugger/DebuggerOptionsSheet.h"
 #include "Ui/Debugger/MemoryFileDialog.h"
@@ -973,7 +974,7 @@ private:
     //  of thumbnails, its own dock, a seek asked for while the machine ran,
     //  made once it stops, and the drag of its playhead line.
     DxuiToolbar                          * m_timelineBar           = nullptr;
-    DxuiImageStrip                         m_timelineStrip;
+    HistoryTimelineControl                 m_timeline;
     DxuiToolbarHost                        m_timelineHost;
     std::shared_ptr<DxuiCommand>           m_timelineCommand;
     std::optional<HistoryThumbnailCell>    m_pendingSeek;

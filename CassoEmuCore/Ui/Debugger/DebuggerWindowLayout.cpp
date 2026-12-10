@@ -1431,7 +1431,7 @@ void DebuggerWindow::OnWindowFocusChanged (bool focused)
         //  The pointer can move off the timeline while another window is
         //  active, and the strip then gets no OnMouseLeave, so it is called
         //  here.
-        m_timelineStrip.OnMouseLeave();
+        m_timeline.OnMouseLeave();
     }
 
     m_accentOwner.OnMainFocusChanged (focused);
