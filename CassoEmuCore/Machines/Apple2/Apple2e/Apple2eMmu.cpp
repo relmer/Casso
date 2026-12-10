@@ -939,7 +939,8 @@ Error:
 //
 //  The setters are bypassed: each re-resolves only what its own switch moves
 //  and skips an unchanged value, so the whole table is rebuilt once instead.
-//  A section from before the clock was saved leaves the clock as it is.
+//  Loading a section from before the clock was saved doesn't change the
+//  clock's registers. Every load clears the times journaled for a replay.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -963,6 +964,11 @@ HRESULT Apple2eMmu::LoadState (StateReader & reader)
     reader.ReadBytes (m_auxRam.data(), m_auxRam.size());
 
     m_auxPages.MarkAllWritten();
+
+    if (m_clock != nullptr)
+    {
+        m_clock->ClearReplay();
+    }
 
     if (version >= kClockStateVersion)
     {
