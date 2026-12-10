@@ -21,7 +21,8 @@
 | `hasAdtProDisk` | `bool` | false | |
 | `hasBlank525` | `bool` | false | shown for every model, since a //c Plus or IIgs can have an external 5.25" drive |
 | `hasBlank35` | `bool` | false | hidden for the Apple II, II Plus, and Apple /// |
-| `hasFloppyEmulator` | `bool` | false | floppy emulator or storage card |
+| `hasFloppyEmulator` | `bool` | false | floppy emulator, such as Floppy Emu |
+| `hasStorageCard` | `bool` | false | storage card, such as CFFA3000, BOOTI, or A2Pico; hidden for the //c, //c Plus, and Apple /// |
 | `hasDiskWriter` | `bool` | false | PC drive that writes Apple disks |
 | `hasSosDisk` | `bool` | false | Apple /// only |
 | `sosDiskPath` | `std::wstring` | empty | the user's SOS disk image, Apple /// only |
@@ -64,7 +65,7 @@ Route rules (FR-012), each also requiring a medium (`GetMedium != None`),
 since every route ends by booting CassoLink and connecting, and for the
 Apple /// `hasSosDisk`:
 
-1. `SaveToDevice`: `hasFloppyEmulator`.
+1. `SaveToDevice`: `hasFloppyEmulator` or `hasStorageCard`.
 2. `SaveForDiskWriter`: `hasDiskWriter`, and a blank disk the model reads.
 3. `AdtPro`: `hasAdtProDisk` and a serial cable, audio cable, Uthernet II, or
    Uthernet (not a Wi-Fi modem alone), and a blank disk the model reads.
@@ -73,7 +74,9 @@ Apple /// `hasSosDisk`:
 
 Disk size (FR-015): for routes 2 to 4, 800K when `hasBlank35` and the model
 reads 3.5" disks and `hasBlank525` is not checked, else 140K. For route 1,
-800K for the //c Plus and IIgs, which boot 3.5" disks, else 140K. The Apple /// is always 140K.
+800K for the //c Plus and IIgs, which boot 3.5" disks, else 140K. A storage
+card without a floppy emulator is always 800K, a block-device image. The
+Apple /// is always 140K.
 
 ## ConnectionFields
 

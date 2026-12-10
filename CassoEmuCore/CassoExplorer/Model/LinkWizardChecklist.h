@@ -64,6 +64,7 @@ struct LinkWizardChecklist
     bool          hasBlank525        = false;
     bool          hasBlank35         = false;
     bool          hasFloppyEmulator  = false;
+    bool          hasStorageCard     = false;
     bool          hasDiskWriter      = false;
     bool          hasSosDisk         = false;
     std::wstring  sosDiskPath;

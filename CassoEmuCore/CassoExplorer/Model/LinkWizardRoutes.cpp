@@ -15,20 +15,22 @@
 //              the SOS disk.
 //  Apple //e   locks nothing. Hides the built-in serial port and the SOS disk.
 //  Apple //c   locks the built-in serial port. Hides the Super Serial Card,
-//              Uthernet II and Uthernet (no slots), the audio cable (no
-//              cassette port) and the SOS disk.
+//              Uthernet II, Uthernet and the storage card (no slots), the
+//              audio cable (no cassette port) and the SOS disk.
 //  //c Plus    as the //c.
 //  Apple IIgs  locks the built-in serial port. Hides the Super Serial Card
 //              (its modem port is the serial port), the audio cable (no
 //              cassette port) and the SOS disk.
 //  Apple ///   locks the built-in serial port. Hides the Super Serial Card,
-//              the audio cable, Uthernet II and Uthernet (Apple II cards) and
+//              the audio cable, Uthernet II and Uthernet (Apple II cards),
+//              the storage card (it boots only from its built-in drive) and
 //              3.5" disks.
 //
 //  The disks a model reads: 5.25" disks on every model, and 3.5" disks on
 //  the //e, //c, //c Plus and IIgs (the //e and //c through a 3.5" drive).
 //  The //c Plus and IIgs boot from a 3.5" disk on the floppy emulator route,
-//  where the larger image is the one they boot.
+//  where the larger image is the one they boot. A storage card always takes
+//  the 800K block image.
 
 
 
@@ -83,6 +85,7 @@ bool LinkWizardRoutes::IsHidden (AppleModel model, LinkWizardItem item)
         case LinkWizardItem::Uthernet:         isHidden = isIIc || isApple3;            break;
         case LinkWizardItem::Blank35:          isHidden = hasNo35Drive;                 break;
         case LinkWizardItem::SosDisk:          isHidden = !isApple3;                    break;
+        case LinkWizardItem::StorageCard:      isHidden = isIIc || isApple3;            break;
         default:                                                                        break;
     }
 
@@ -138,6 +141,7 @@ bool LinkWizardRoutes::IsPresent (const LinkWizardChecklist & checklist, LinkWiz
         case LinkWizardItem::Blank525:         isChecked = checklist.hasBlank525;         break;
         case LinkWizardItem::Blank35:          isChecked = checklist.hasBlank35;          break;
         case LinkWizardItem::FloppyEmulator:   isChecked = checklist.hasFloppyEmulator;   break;
+        case LinkWizardItem::StorageCard:      isChecked = checklist.hasStorageCard;      break;
         case LinkWizardItem::DiskWriter:       isChecked = checklist.hasDiskWriter;       break;
         case LinkWizardItem::SosDisk:          isChecked = checklist.hasSosDisk;          break;
     }
@@ -337,10 +341,12 @@ std::vector<LinkWizardRoute> LinkWizardRoutes::GetRoutes (const LinkWizardCheckl
     bool                          isReady   = GetMedium (checklist) != LinkWizardMedium::None && HasRequiredDisk (checklist);
     bool                          canRead   = CanReadBlankDisk (checklist);
     bool                          hasAdtPro = IsPresent (checklist, LinkWizardItem::AdtProDisk) && GetAdtProMedium (checklist) != LinkWizardMedium::None;
+    bool                          hasImages = IsPresent (checklist, LinkWizardItem::FloppyEmulator)
+                                           || IsPresent (checklist, LinkWizardItem::StorageCard);
 
 
 
-    if (isReady && IsPresent (checklist, LinkWizardItem::FloppyEmulator))
+    if (isReady && hasImages)
     {
         routes.push_back (LinkWizardRoute::SaveToDevice);
     }
@@ -372,10 +378,10 @@ std::vector<LinkWizardRoute> LinkWizardRoutes::GetRoutes (const LinkWizardCheckl
 //  LinkWizardRoutes::GetMissing
 //
 //  Each entry would help a route become allowed: a connection, an ADTPro
-//  disk when a connection ADTPro uses is checked, a floppy emulator or disk
-//  writer when no other way to get the disk to the Apple exists, the Apple
-//  ///'s SOS disk, and a blank disk the model reads when no floppy emulator
-//  is checked.
+//  disk when a connection ADTPro uses is checked, a floppy emulator, storage
+//  card or disk writer when no other way to get the disk to the Apple
+//  exists, the Apple ///'s SOS disk, and a blank disk the model reads when no
+//  floppy emulator or storage card is checked.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -384,7 +390,9 @@ std::vector<LinkWizardMissing> LinkWizardRoutes::GetMissing (const LinkWizardChe
     std::vector<LinkWizardMissing>  missing;
     bool                            hasAdtProMedium = GetAdtProMedium (checklist) != LinkWizardMedium::None;
     bool                            hasAdtProDisk   = IsPresent (checklist, LinkWizardItem::AdtProDisk);
-    bool                            hasDevice       = IsPresent (checklist, LinkWizardItem::FloppyEmulator)
+    bool                            hasImageDevice  = IsPresent (checklist, LinkWizardItem::FloppyEmulator)
+                                                   || IsPresent (checklist, LinkWizardItem::StorageCard);
+    bool                            hasDevice       = hasImageDevice
                                                    || IsPresent (checklist, LinkWizardItem::DiskWriter);
     bool                            hasWay          = hasDevice
                                                    || (hasAdtProDisk && hasAdtProMedium)
@@ -416,7 +424,7 @@ std::vector<LinkWizardMissing> LinkWizardRoutes::GetMissing (const LinkWizardChe
             missing.push_back (LinkWizardMissing::SosDisk);
         }
 
-        if (!canRead && !IsPresent (checklist, LinkWizardItem::FloppyEmulator))
+        if (!canRead && !hasImageDevice)
         {
             missing.push_back (LinkWizardMissing::DiskForModel);
         }
@@ -431,11 +439,31 @@ std::vector<LinkWizardMissing> LinkWizardRoutes::GetMissing (const LinkWizardChe
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LinkWizardRoutes::UsesStorageCard
+//
+//  A storage card is present and a floppy emulator is not. The floppy
+//  emulator takes precedence when both are checked.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool LinkWizardRoutes::UsesStorageCard (const LinkWizardChecklist & checklist)
+{
+    return IsPresent (checklist, LinkWizardItem::StorageCard)
+        && !IsPresent (checklist, LinkWizardItem::FloppyEmulator);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LinkWizardRoutes::GetDiskSize
 //
 //  A floppy emulator route makes the larger disk the model boots: 3.5" on
-//  the //c Plus and IIgs, 5.25" on the others. The other routes write a disk
-//  the user has: 3.5" when only 3.5" disks are checked, else 5.25".
+//  the //c Plus and IIgs, 5.25" on the others. A storage card route makes
+//  the 3.5" block image on every model. The other routes write a disk the
+//  user has: 3.5" when only 3.5" disks are checked, else 5.25".
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -443,7 +471,7 @@ LinkDiskChoices::Size LinkWizardRoutes::GetDiskSize (const LinkWizardChecklist &
 {
     bool  isBigBooter = checklist.model == AppleModel::AppleIIcPlus || checklist.model == AppleModel::AppleIIgs;
     bool  has35Alone  = IsPresent (checklist, LinkWizardItem::Blank35) && !IsPresent (checklist, LinkWizardItem::Blank525);
-    bool  use35       = (route == LinkWizardRoute::SaveToDevice) ? isBigBooter : has35Alone;
+    bool  use35       = (route == LinkWizardRoute::SaveToDevice) ? (isBigBooter || UsesStorageCard (checklist)) : has35Alone;
 
 
 

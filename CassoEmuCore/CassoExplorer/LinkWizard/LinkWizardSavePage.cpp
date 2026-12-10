@@ -42,6 +42,8 @@ void LinkWizardSavePage::OnEnter()
     LinkWizardChecklist  & checklist = m_wizard.GetChecklist();
     LinkDiskChoices::Size  size      = LinkWizardRoutes::GetDiskSize (checklist, m_wizard.GetRoute());
     bool                   saved     = !m_wizard.GetProgress().imagePath.empty();
+    bool                   isDevice  = m_wizard.GetRoute() == LinkWizardRoute::SaveToDevice;
+    bool                   isCard    = isDevice && LinkWizardRoutes::UsesStorageCard (checklist);
 
 
 
@@ -49,12 +51,16 @@ void LinkWizardSavePage::OnEnter()
     {
         m_size->SetText (kpszSizeSos);
     }
+    else if (isCard)
+    {
+        m_size->SetText (kpszSizeCard);
+    }
     else
     {
         m_size->SetText ((size == LinkDiskChoices::Size::Disk35) ? kpszSize800 : kpszSize140);
     }
 
-    m_after->SetText    ((m_wizard.GetRoute() == LinkWizardRoute::SaveForDiskWriter) ? kpszWriter : kpszDevice);
+    m_after->SetText    ((m_wizard.GetRoute() == LinkWizardRoute::SaveForDiskWriter) ? kpszWriter : (isCard ? kpszCard : kpszEmulator));
     m_after->SetVisible (saved);
 
     SetNextEnabled (saved);

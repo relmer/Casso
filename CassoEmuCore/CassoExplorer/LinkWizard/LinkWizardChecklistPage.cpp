@@ -31,7 +31,8 @@ static constexpr LinkWizardChecklistPage::ItemText  s_kItems[] =
     { LinkWizardItem::AdtProDisk,      L"An ADTPro disk that boots on your Apple",                                                      false },
     { LinkWizardItem::Blank525,        L"Blank 5.25\" floppies",                                                                        false },
     { LinkWizardItem::Blank35,         L"Blank 3.5\" disks",                                                                            false },
-    { LinkWizardItem::FloppyEmulator,  L"A floppy emulator or storage card that reads image files, such as Floppy Emu, CFFA3000, or BOOTI", false },
+    { LinkWizardItem::FloppyEmulator,  L"A floppy emulator that reads image files, such as Floppy Emu",                                 false },
+    { LinkWizardItem::StorageCard,     L"A storage card that reads image files, such as CFFA3000, BOOTI, or A2Pico",                    false },
     { LinkWizardItem::DiskWriter,      L"A drive on your PC that writes Apple disks, such as Applesauce or Greaseweazle",               false },
     { LinkWizardItem::SosDisk,         L"Your Apple /// SOS disk image",                                                                false },
 };
@@ -179,6 +180,7 @@ bool & LinkWizardChecklistPage::GetFlag (LinkWizardChecklist & checklist, LinkWi
         case LinkWizardItem::Blank525:        return checklist.hasBlank525;
         case LinkWizardItem::Blank35:         return checklist.hasBlank35;
         case LinkWizardItem::FloppyEmulator:  return checklist.hasFloppyEmulator;
+        case LinkWizardItem::StorageCard:     return checklist.hasStorageCard;
         case LinkWizardItem::DiskWriter:      return checklist.hasDiskWriter;
         case LinkWizardItem::SosDisk:         break;
     }

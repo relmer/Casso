@@ -146,7 +146,7 @@ at the top, blank-line counts, column alignment, banners). Add every new
 - [x] T059 [P] Update the CassoLink walkthrough steps in `CassoEmuCore/CassoExplorer/Model/ExplorerWalkthroughTopics.cpp` and the CassoLink help in `ExplorerHelpTopics.cpp` to mention Get started
 - [ ] T060 [P] CHANGELOG entry, terse and categorized
 - [x] T061 Run `scripts/CheckStyle.ps1 -Mode Tree`, the analysis build, and the full unit tests
-- [ ] T062 Send the owner every page's text and captures for approval (FR-025)
+- [X] T062 Send the owner every page's text and captures for approval (FR-025). Approved 2026-12-09; the floppy emulator and storage card strings added that day are reviewed in the hands-on test.
 - [ ] T063 Update tasks.md checkboxes and commit
 
 ---

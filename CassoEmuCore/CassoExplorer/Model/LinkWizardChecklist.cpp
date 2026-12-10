@@ -100,6 +100,7 @@ JsonValue LinkWizardChecklist::ToJson() const
     fields.emplace_back ("blank525",       JsonValue (hasBlank525));
     fields.emplace_back ("blank35",        JsonValue (hasBlank35));
     fields.emplace_back ("floppyEmulator", JsonValue (hasFloppyEmulator));
+    fields.emplace_back ("storageCard",    JsonValue (hasStorageCard));
     fields.emplace_back ("diskWriter",     JsonValue (hasDiskWriter));
     fields.emplace_back ("sosDisk",        JsonValue (hasSosDisk));
     fields.emplace_back ("sosDiskPath",    JsonValue (TextEncoding::WideToUtf8 (sosDiskPath)));
@@ -149,6 +150,7 @@ HRESULT LinkWizardChecklist::FromJson (const JsonValue & root)
     ReadBool (root, "blank525",       hasBlank525);
     ReadBool (root, "blank35",        hasBlank35);
     ReadBool (root, "floppyEmulator", hasFloppyEmulator);
+    ReadBool (root, "storageCard",    hasStorageCard);
     ReadBool (root, "diskWriter",     hasDiskWriter);
     ReadBool (root, "sosDisk",        hasSosDisk);
 

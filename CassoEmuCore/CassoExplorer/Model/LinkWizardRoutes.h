@@ -54,6 +54,7 @@ enum class LinkWizardItem
     Blank525,
     Blank35,
     FloppyEmulator,
+    StorageCard,
     DiskWriter,
     SosDisk,
 };
@@ -151,6 +152,10 @@ public:
     //  What would allow a route, in LinkWizardMissing's order; empty when a
     //  route is allowed.
     static std::vector<LinkWizardMissing>  GetMissing (const LinkWizardChecklist & checklist);
+
+    //  Whether the disk goes to a storage card: one is present and a floppy
+    //  emulator is not.
+    static bool  UsesStorageCard (const LinkWizardChecklist & checklist);
 
     static LinkDiskChoices::Size  GetDiskSize (const LinkWizardChecklist & checklist, LinkWizardRoute route);
     static LinkDiskChoices::Kind  GetDiskKind (const LinkWizardChecklist & checklist);

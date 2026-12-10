@@ -45,6 +45,7 @@ public:
         Assert::IsFalse (checklist.hasBlank525);
         Assert::IsFalse (checklist.hasBlank35);
         Assert::IsFalse (checklist.hasFloppyEmulator);
+        Assert::IsFalse (checklist.hasStorageCard);
         Assert::IsFalse (checklist.hasDiskWriter);
         Assert::IsFalse (checklist.hasSosDisk);
         Assert::IsTrue  (checklist.sosDiskPath.empty());
@@ -72,6 +73,7 @@ public:
         saved.hasBlank525        = true;
         saved.hasBlank35         = true;
         saved.hasFloppyEmulator  = true;
+        saved.hasStorageCard     = true;
         saved.hasDiskWriter      = true;
         saved.hasSosDisk         = true;
         saved.sosDiskPath        = L"C:\\Disks\\SOS 1.3.dsk";
@@ -79,6 +81,21 @@ public:
         AssertSucceeded (loaded.FromJson (saved.ToJson()));
 
         Assert::IsTrue (loaded == saved);
+    }
+
+
+
+    TEST_METHOD (Json_StorageCardAlone_RoundTrips)
+    {
+        LinkWizardChecklist  saved;
+        LinkWizardChecklist  loaded;
+
+        saved.hasStorageCard = true;
+
+        AssertSucceeded (loaded.FromJson (saved.ToJson()));
+
+        Assert::IsTrue  (loaded.hasStorageCard);
+        Assert::IsFalse (loaded.hasFloppyEmulator);
     }
 
 

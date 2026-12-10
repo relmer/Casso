@@ -14,7 +14,7 @@ static constexpr LinkWizardRoutePage::RouteText  s_kRoutes[] =
     { L"Save the disk image for a floppy emulator or storage card",
       L"You'll save the CassoLink disk image on your PC and put it on your floppy emulator or storage card.",
       { L"1. Save the CassoLink disk image on your PC.",
-        L"2. Copy it to your Floppy Emu, CFFA3000, BOOTI, or other device.",
+        L"2. Copy it to your Floppy Emu, CFFA3000, BOOTI, A2Pico, or other device.",
         L"3. Boot it on your Apple.",
         nullptr } },
     { L"Save the disk image for a disk writer",

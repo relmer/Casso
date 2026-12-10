@@ -35,7 +35,7 @@ public:
         AppleModel::Apple3,
     };
 
-    static constexpr unsigned  kItemBits = 13;
+    static constexpr unsigned  kItemBits = 14;
 
 
 
@@ -80,8 +80,9 @@ public:
         checklist.hasBlank525        = (bits & (1u << 8))  != 0;
         checklist.hasBlank35         = (bits & (1u << 9))  != 0;
         checklist.hasFloppyEmulator  = (bits & (1u << 10)) != 0;
-        checklist.hasDiskWriter      = (bits & (1u << 11)) != 0;
-        checklist.hasSosDisk         = (bits & (1u << 12)) != 0;
+        checklist.hasStorageCard     = (bits & (1u << 11)) != 0;
+        checklist.hasDiskWriter      = (bits & (1u << 12)) != 0;
+        checklist.hasSosDisk         = (bits & (1u << 13)) != 0;
 
         return checklist;
     }
@@ -132,7 +133,7 @@ public:
         for (AppleModel model : kAllModels)
         {
             for (Item item : { Item::SuperSerialCard, Item::NullModemCable, Item::WifiModem, Item::AudioCable, Item::Uthernet2, Item::Uthernet,
-                               Item::AdtProDisk, Item::Blank525, Item::Blank35, Item::FloppyEmulator, Item::DiskWriter, Item::SosDisk })
+                               Item::AdtProDisk, Item::Blank525, Item::Blank35, Item::FloppyEmulator, Item::StorageCard, Item::DiskWriter, Item::SosDisk })
             {
                 Assert::IsFalse (LinkWizardRoutes::IsLocked (model, item));
             }
@@ -208,6 +209,18 @@ public:
         {
             Assert::AreEqual (model != AppleModel::Apple3, LinkWizardRoutes::IsHidden (model, Item::SosDisk));
         }
+    }
+
+
+
+    TEST_METHOD (IsHidden_StorageCard_IsHiddenOnTheModelsWithoutSlotsAndTheApple3)
+    {
+        Assert::IsFalse (LinkWizardRoutes::IsHidden (AppleModel::AppleII,      Item::StorageCard));
+        Assert::IsFalse (LinkWizardRoutes::IsHidden (AppleModel::AppleIIe,     Item::StorageCard));
+        Assert::IsTrue  (LinkWizardRoutes::IsHidden (AppleModel::AppleIIc,     Item::StorageCard));
+        Assert::IsTrue  (LinkWizardRoutes::IsHidden (AppleModel::AppleIIcPlus, Item::StorageCard));
+        Assert::IsFalse (LinkWizardRoutes::IsHidden (AppleModel::AppleIIgs,    Item::StorageCard));
+        Assert::IsTrue  (LinkWizardRoutes::IsHidden (AppleModel::Apple3,       Item::StorageCard));
     }
 
 
@@ -398,6 +411,17 @@ public:
         LinkWizardChecklist  checklist = MakeSerialIIe();
 
         checklist.hasFloppyEmulator = true;
+
+        Assert::IsTrue (LinkWizardRoutes::GetRoutes (checklist) == std::vector<Route> { Route::SaveToDevice });
+    }
+
+
+
+    TEST_METHOD (GetRoutes_StorageCardAndAConnection_IsSaveToDeviceWithoutABlankDisk)
+    {
+        LinkWizardChecklist  checklist = MakeSerialIIe();
+
+        checklist.hasStorageCard = true;
 
         Assert::IsTrue (LinkWizardRoutes::GetRoutes (checklist) == std::vector<Route> { Route::SaveToDevice });
     }
@@ -634,7 +658,8 @@ public:
                     switch (route)
                     {
                         case Route::SaveToDevice:
-                            Assert::IsTrue (LinkWizardRoutes::IsPresent (checklist, Item::FloppyEmulator));
+                            Assert::IsTrue (LinkWizardRoutes::IsPresent (checklist, Item::FloppyEmulator)
+                                         || LinkWizardRoutes::IsPresent (checklist, Item::StorageCard));
                             break;
 
                         case Route::SaveForDiskWriter:
@@ -915,6 +940,55 @@ public:
 
             Assert::IsTrue (LinkWizardRoutes::GetDiskSize (checklist, Route::SaveToDevice) == LinkDiskChoices::Size::Disk525);
         }
+    }
+
+
+
+    TEST_METHOD (GetDiskSize_StorageCardAloneOnAnAppleIIe_Is800K)
+    {
+        LinkWizardChecklist  checklist = MakeChecklist (AppleModel::AppleIIe);
+
+        checklist.hasStorageCard = true;
+
+        Assert::IsTrue (LinkWizardRoutes::GetDiskSize (checklist, Route::SaveToDevice) == LinkDiskChoices::Size::Disk35);
+    }
+
+
+
+    TEST_METHOD (GetDiskSize_FloppyEmulatorAndStorageCardOnAnAppleIIe_Is140K)
+    {
+        LinkWizardChecklist  checklist = MakeChecklist (AppleModel::AppleIIe);
+
+        checklist.hasFloppyEmulator = true;
+        checklist.hasStorageCard    = true;
+
+        Assert::IsTrue (LinkWizardRoutes::GetDiskSize (checklist, Route::SaveToDevice) == LinkDiskChoices::Size::Disk525);
+    }
+
+
+
+    TEST_METHOD (GetDiskSize_StorageCardOnAnAppleIIgs_Is800K)
+    {
+        LinkWizardChecklist  checklist = MakeChecklist (AppleModel::AppleIIgs);
+
+        checklist.hasStorageCard = true;
+
+        Assert::IsTrue (LinkWizardRoutes::GetDiskSize (checklist, Route::SaveToDevice) == LinkDiskChoices::Size::Disk35);
+    }
+
+
+
+    TEST_METHOD (UsesStorageCard_IsTrueOnlyWithoutAFloppyEmulator)
+    {
+        LinkWizardChecklist  checklist = MakeChecklist (AppleModel::AppleIIe);
+
+        Assert::IsFalse (LinkWizardRoutes::UsesStorageCard (checklist));
+
+        checklist.hasStorageCard = true;
+        Assert::IsTrue (LinkWizardRoutes::UsesStorageCard (checklist));
+
+        checklist.hasFloppyEmulator = true;
+        Assert::IsFalse (LinkWizardRoutes::UsesStorageCard (checklist));
     }
 
 

@@ -371,6 +371,31 @@ public:
     }
 
 
+    TEST_METHOD (SaveRoute_StorageCardOnAnAppleIIe_Saves800K)
+    {
+        FakeLinkWizardHost     host;
+        LinkWizardChecklist    checklist;
+        TestWizard           * wizard = nullptr;
+
+        checklist.model              = AppleModel::AppleIIe;
+        checklist.hasSuperSerialCard = true;
+        checklist.hasNullModemCable  = true;
+        checklist.hasStorageCard     = true;
+
+        wizard = new TestWizard (host, checklist);
+        wizard->Build();
+        GoToRoute (*wizard);
+
+        Assert::IsTrue ((int) LinkWizardRoute::SaveToDevice == (int) wizard->GetRoute());
+
+        wizard->GoNext();
+        wizard->GetPageAs<LinkWizardSavePage> (Page::Save)->Save();
+        Assert::IsTrue (host.savedSize == LinkDiskChoices::Size::Disk35);
+
+        delete wizard;
+    }
+
+
     TEST_METHOD (AdtProRoute_OffersTheDiskThenSwitchesToTheUthernet2)
     {
         FakeLinkWizardHost      host;
