@@ -303,9 +303,9 @@ both, and over the //c's serial ports.
 to your PC's time. The ProDOS disks Casso supplies and creates include a clock
 driver, so ProDOS dates your files.
 
-**All of it sits on the desk.** The UniDisk 3.5, Apple 3.5 Drive, ProFile,
-Sider, and Apple's SCSI hard disk are CAD models built from photographs, with
-working lights, slots and buttons. Drop a disk image on one to insert it.
+**Full 3D models.** The UniDisk 3.5, Apple 3.5 Drive, ProFile, Sider, and
+Apple's SCSI hard disk are CAD models built from photographs, with working
+lights, slots and buttons. Drop a disk image on one to insert it.
 
 <table align="center" width="100%">
 <tr>
