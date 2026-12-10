@@ -36,7 +36,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  slot 6, drive 1. The //e boots the Sider first, so a Lua script presses 6
 //  at the Sider's main menu, which boots slot 6. The link program lists the
 //  whole drive, and its blocks are read and written through the ROM's
-//  command block call.
+//  command block call. MAME runs unthrottled.
 //
 //  CASSO_SIDER_EMULATOR set to mame runs it; with it unset, nothing is run.
 //  The drive is a copy of ScenarioTests\Fixtures\Sider\default.raw, which
@@ -96,7 +96,7 @@ public:
             WriteScript();
 
             emulator.stopCommand = EmulatorLink::MakeTargetCommand (L"Mame.ps1", L"-Target IIeSider -Stop");
-            emulator.Start (EmulatorLink::MakeTargetCommand (L"Mame.ps1", std::format (L"-Target IIeSider -Disk1 \"{}\" -HardImage \"{}\" -Port {} -Script \"{}\" -Headless{}",
+            emulator.Start (EmulatorLink::MakeTargetCommand (L"Mame.ps1", std::format (L"-Target IIeSider -Disk1 \"{}\" -HardImage \"{}\" -Port {} -Script \"{}\" -Headless -Unthrottled{}",
                                                                                        (folder / "boot.dsk").wstring(), drive.wstring(), kPort,
                                                                                        (folder / "menu.lua").wstring(), extra)),
                             folder);
@@ -731,7 +731,7 @@ public:
         lua.close();
 
         emulator.stopCommand = EmulatorLink::MakeTargetCommand (L"Mame.ps1", L"-Target IIeSider -Stop");
-        emulator.Start (EmulatorLink::MakeTargetCommand (L"Mame.ps1", std::format (L"-Target IIeSider{} -HardImage \"{}\" -Port {} -Script \"{}\" -Headless",
+        emulator.Start (EmulatorLink::MakeTargetCommand (L"Mame.ps1", std::format (L"-Target IIeSider{} -HardImage \"{}\" -Port {} -Script \"{}\" -Headless -Unthrottled",
                                                                                    diskArg, drive.wstring(), kPort, (folder / "screens.lua").wstring())),
                         folder);
 

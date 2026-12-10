@@ -33,7 +33,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  install produced, boots in Casso. MAME runs through
 //  scripts\EmuTargets\Mame.ps1's IIeSider target, headless, with a Lua
 //  script that types keys at the screens listed for it and writes each
-//  stage's label to a file when its screen appears.
+//  stage's label to a file when its screen appears. MAME runs unthrottled.
 //
 //  CASSO_SIDER_EMULATOR set to mame runs it; with it unset, nothing is run.
 //  The SiderWare disks and the reference drive are in
@@ -281,7 +281,7 @@ public:
         WriteScript (folder, stages);
 
         emulator.stopCommand = EmulatorLink::MakeTargetCommand (L"Mame.ps1", L"-Target IIeSider -Stop");
-        emulator.Start (EmulatorLink::MakeTargetCommand (L"Mame.ps1", std::format (L"-Target IIeSider{} -HardImage \"{}\" -Port {} -Script \"{}\" -Headless",
+        emulator.Start (EmulatorLink::MakeTargetCommand (L"Mame.ps1", std::format (L"-Target IIeSider{} -HardImage \"{}\" -Port {} -Script \"{}\" -Headless -Unthrottled",
                                                                                    diskArg, drive.wstring(), kPort, (folder / "stages.lua").wstring())),
                         folder);
 
