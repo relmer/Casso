@@ -143,17 +143,6 @@ public:
     }
 
 
-    //  The text screen, to a file in the temporary folder.
-    static void  DumpScreen (TestMachine & machine, const char * fileName)
-    {
-        std::string  text = GetScreen (machine);
-
-
-
-        EmulatorLink::WriteHostFile (std::filesystem::temp_directory_path() / fileName, std::vector<Byte> (text.begin(), text.end()));
-    }
-
-
     static std::string  GetScreen (TestMachine & machine)
     {
         std::string  text;
@@ -264,7 +253,20 @@ public:
             PressKey (machine, kKeyDown);
         }
 
-        Assert::IsTrue (IsRowSelected (machine, row), Widen (std::format ("{} is selected:\n{}", label, GetScreen (machine))).c_str());
+        SetSelectedValue (machine, label, wanted);
+    }
+
+
+    //  The selected entry with `label` on ADTPro's configuration screen
+    //  changed with the right arrow until it has the value `wanted`.
+    static void  SetSelectedValue (TestMachine & machine, const std::string & label, const std::string & wanted)
+    {
+        int  row     = FindRow (machine, label);
+        int  presses = 0;
+
+
+
+        Assert::IsTrue (row >= 0 && IsRowSelected (machine, row), Widen (std::format ("{} is selected:\n{}", label, GetScreen (machine))).c_str());
 
         for (presses = 0; GetValue (machine, label) != wanted && presses < kMaxKeyPresses; presses++)
         {
@@ -1173,7 +1175,7 @@ public:
 
         fields.address = Widen (kCardAddress);
         settings       = LinkWizardRoutes::MakeAdtProSettings (checklist, fields);
-        Assert::IsTrue (settings.transport == LinkTransport::AdtProUdp, L"MakeAdtProSettings returns an ADTPro server on Ethernet for an Uthernet II");
+        Assert::IsTrue (settings.transport == LinkTransport::AdtProUdp, L"MakeAdtProSettings returns an ADTPro server over Ethernet for an Uthernet II");
 
         config = TextEncoding::WideToNarrow (LinkWizardAdtProPage::GetConfigText (checklist, LinkWizardMedium::Uthernet2, 3, 0, { Widen (kServerAddress) }));
         Logger::WriteMessage (("the wizard's step: " + config + "\n").c_str());
@@ -1189,10 +1191,15 @@ public:
 
         Type (machine, "G");
         Assert::IsTrue (IsShown (machine, "CONFIGURE ADTPRO PARAMETERS"), Widen ("the configuration screen:\n" + GetScreen (machine)).c_str());
-        DumpScreen (machine, "CassoAdtProEthernetConfig.txt");
-        SetConfigValue (machine, kEthernetSlot, std::to_string (kUthernetSlot));
+
+        //  The step as the page prints it: the right arrow on ETHERNET SLOT,
+        //  which Configure starts on, then the down arrow to the line after
+        //  CONFIGURE DHCP, the address typed for SERVER IP ADDR, the down
+        //  arrow, and Return.
+        Assert::IsTrue (config.find ("Use the right arrow to set ETHERNET SLOT to " + std::to_string (kUthernetSlot)) != std::string::npos, Widen (config).c_str());
+        Assert::IsTrue (config.find (std::format ("the line after CONFIGURE DHCP, type {} for SERVER IP ADDR, press the down arrow, and press Return.", kServerAddress)) != std::string::npos, Widen (config).c_str());
+        SetSelectedValue (machine, kEthernetSlot, std::to_string (kUthernetSlot));
         SetIpAddress (machine, kConfigureDhcp, kServerIp, kServerAddress);
-        DumpScreen (machine, "CassoAdtProEthernetConfigSet.txt");
         PressKey (machine, kKeyReturn);
         Assert::IsTrue (IsShown (machine, kMainMenu), Widen ("the main menu after Configure:\n" + GetScreen (machine)).c_str());
 

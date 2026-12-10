@@ -259,3 +259,22 @@ tests implement it with a fake.
 
 **Rationale**: Constitution VI; the routes are the part most worth asserting,
 and the interface lets the page flow run in a test without CassoLink.
+
+## R13. Serial speeds on the Apple /// and the IIgs
+
+**Apple ///**: the 6551 at $C0F0 has a 1.8432 MHz crystal, so control rate 0
+(16x the external clock) is 115,200 baud. MAME's apple3 matches it. The SOS
+.RS232 driver takes rates 1 to 15 only, and its interrupt receive drops bytes
+at 115,200. SOS.INTERP therefore writes the 6551 directly for rate 0 (command
+$0B, no interrupts; I/O enabled in $FFDF) and polls it, with a ring buffer
+filled while sending. ADTPro's SOS client does the same. 230,400 has no rate
+on the ///. The session runs at the speed the SOS disk was made at: no speed
+change follows Ready. Measured in MAME apple3 at real speed: 140K disk read in
+130 s at 19,200 and 71 s at 115,200; SOS.KERNEL (22,016 bytes) in 29.9 s and
+16.4 s.
+
+**IIgs**: the 8530's baud rate generator tops out at 19,200; 115,200 is the 3.6864
+MHz RTxC clock divided by 32, and 230,400 by 16. No 38,400 or 57,600. MAME's
+null modem has no 230,400 setting, so MAME can't run 230,400. ADTPro's IIgs
+client fails at 115,200 in MAME's apple2gs, and the cause is not yet
+isolated, so the wizard sets ADTPro on a IIgs to 19,200.

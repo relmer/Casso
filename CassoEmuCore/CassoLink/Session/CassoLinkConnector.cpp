@@ -748,7 +748,7 @@ void CassoLinkConnector::ServeAdtPro (std::stop_token stop)
 //  CassoLinkConnector::OpenStream
 //
 //  A serial port at the given speed; the TCP transports connect, or, for a
-//  Wi-Fi modem, wait for it to connect. An ADTPro server on Ethernet binds
+//  Wi-Fi modem, wait for it to connect. An ADTPro server over Ethernet binds
 //  UDP port kAdtProUdpPort once the firewall gate admits it. A host engine is made for each new
 //  stream.
 //

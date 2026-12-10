@@ -507,16 +507,144 @@ public:
     }
 
 
-    //  .RS232 has no rate for the 6551's external clock, the //c's 115,200.
-    TEST_METHOD (TheSosInterpreter_FailsForTheExternalClocksRate)
+    //  The 6551's external clock, 115,200 baud on the Apple ///, is built
+    //  into SOS.INTERP as rate 0.
+    TEST_METHOD (TheSosInterpreter_IsBuiltForTheExternalClocksRate)
     {
-        std::vector<Byte>  file;
-        std::string        errors;
-        Byte               control = 0;
+        static constexpr size_t  kHeader = 14;
+        std::vector<Byte>        program;
+        std::vector<Byte>        file;
+        std::string              errors;
+        Byte                     control = 0;
 
         Assert::IsTrue (LinkProgram::GetSpeedControl (115200, control));
-        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED), LinkProgram::BuildSosInterpreter (control, file, errors));
-        Assert::IsTrue (file.empty());
+        AssertSucceeded (LinkProgram::AssembleProgram (program, errors, LinkChip::Sos));
+        AssertSucceeded (LinkProgram::BuildSosInterpreter (control, file, errors));
+        Assert::AreEqual<int> (0x10, file[kHeader + program.size()], L"8 data bits, 1 stop bit, and rate 0");
+    }
+
+
+    //  What the SOS program's startup writes to the 6551 for a control byte:
+    //  it runs through its sixth SOS call, the last that sets up .RS232,
+    //  with each SOS call returning no error, and then kAfter steps more or
+    //  up to its next SOS call. The console isn't open, as OPEN returns no
+    //  reference. Returns the 6551's
+    //  command and control registers, the baud rate parameter the program
+    //  sets in .RS232, and the environment register after.
+    struct SosStartup
+    {
+        Byte  aciaCommand = 0;
+        Byte  aciaControl = 0;
+        Byte  driverBaud  = 0;
+        Byte  environment = 0;
+    };
+
+    static SosStartup  RunSosStartup (Byte control)
+    {
+        static constexpr int     kStepLimit   = 4000000;
+        static constexpr int     kCalls       = 6;
+        static constexpr int     kAfter       = 200;
+        static constexpr Word    kAciaCommand = 0xC0F2;
+        static constexpr Word    kAciaControl = 0xC0F3;
+        static constexpr Word    kEnvironment = 0xFFDF;
+        static constexpr Byte    kUnwritten   = 0xEE;
+        static constexpr Byte    kSosEnv      = 0x30;
+        static constexpr Byte    kDeviceCtl   = 0x83;
+        static constexpr Byte    kRsControl   = 1;
+        static constexpr size_t  kHeader      = 14;
+        std::vector<Byte>        file;
+        std::string              errors;
+        TestCpu                  cpu;
+        SosStartup               result;
+        int                      calls        = 0;
+        int                      steps        = 0;
+
+        AssertSucceeded (LinkProgram::BuildSosInterpreter (control, file, errors));
+
+        cpu.InitForTest (LinkProgram::kSosAddress);
+        cpu.Poke (kAciaCommand, kUnwritten);
+        cpu.Poke (kAciaControl, kUnwritten);
+        cpu.Poke (kEnvironment, kSosEnv);
+
+        for (size_t i = kHeader; i < file.size(); i++)
+        {
+            cpu.Poke ((Word) (LinkProgram::kSosAddress + i - kHeader), file[i]);
+        }
+
+        while (calls < kCalls && steps < kStepLimit)
+        {
+            Word  pc = cpu.RegPC();
+
+            if (cpu.Peek (pc) == 0x00)
+            {
+                Word  list = (Word) (cpu.Peek ((Word) (pc + 2)) | (cpu.Peek ((Word) (pc + 3)) << 8));
+
+                if (cpu.Peek ((Word) (pc + 1)) == kDeviceCtl && cpu.Peek ((Word) (list + 2)) == kRsControl)
+                {
+                    Word  dcb = (Word) (cpu.Peek ((Word) (list + 3)) | (cpu.Peek ((Word) (list + 4)) << 8));
+
+                    result.driverBaud = cpu.Peek ((Word) (dcb + 1));
+                }
+
+                cpu.RegPC()                 = (Word) (pc + 4);
+                cpu.RegA()                  = 0;
+                cpu.Status().flags.zero     = 1;
+                cpu.Status().flags.carry    = 0;
+                calls++;
+            }
+            else
+            {
+                cpu.Step();
+                steps++;
+            }
+        }
+
+        Assert::AreEqual (kCalls, calls, L"the program sets up .RS232");
+
+        for (int i = 0; i < kAfter && cpu.Peek (cpu.RegPC()) != 0x00; i++)
+        {
+            cpu.Step();
+        }
+
+        result.aciaCommand = cpu.Peek (kAciaCommand);
+        result.aciaControl = cpu.Peek (kAciaControl);
+        result.environment = cpu.Peek (kEnvironment);
+        return result;
+    }
+
+
+    //  Rate 0: .RS232 is set to its fastest rate, 19,200, then I/O space is
+    //  turned on, and the 6551 is set for no interrupts and to the control
+    //  byte, as the driver can't select the external clock.
+    TEST_METHOD (TheSosProgram_WritesTheAciaForTheExternalClock)
+    {
+        Byte        control = 0;
+        SosStartup  startup;
+
+        Assert::IsTrue (LinkProgram::GetSpeedControl (115200, control));
+        startup = RunSosStartup (control);
+
+        Assert::AreEqual<int> (0x0B, startup.aciaCommand, L"the 6551's command register: no interrupts");
+        Assert::AreEqual<int> (0x10, startup.aciaControl, L"the 6551's control register");
+        Assert::AreEqual<int> (0x0F, startup.driverBaud,  L".RS232's baud rate");
+        Assert::AreEqual<int> (0x70, startup.environment, L"I/O space on");
+    }
+
+
+    //  A rate .RS232 has: the driver's baud rate is the rate, and the 6551
+    //  is left to the driver.
+    TEST_METHOD (TheSosProgram_LeavesTheAciaToTheDriver_ForTheDriversRates)
+    {
+        Byte        control = 0;
+        SosStartup  startup;
+
+        Assert::IsTrue (LinkProgram::GetSpeedControl (9600, control));
+        startup = RunSosStartup (control);
+
+        Assert::AreEqual<int> (0xEE, startup.aciaCommand, L"the 6551's command register not written");
+        Assert::AreEqual<int> (0xEE, startup.aciaControl, L"the 6551's control register not written");
+        Assert::AreEqual<int> (0x0E, startup.driverBaud,  L".RS232's baud rate");
+        Assert::AreEqual<int> (0x30, startup.environment);
     }
 
 

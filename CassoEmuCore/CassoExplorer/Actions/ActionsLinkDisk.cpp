@@ -616,7 +616,7 @@ ActionsTypes::Outcome ActionsLinkDisk::MakeLinkSosDisk (const std::wstring & use
 
     if (hr == HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED))
     {
-        ActionsCopy::AppendMessage (outcome, hr, L"The CassoLink SOS disk could not be made. The Apple ///'s serial port runs at 19,200 baud or slower; choose a slower speed for this connection.");
+        ActionsCopy::AppendMessage (outcome, hr, L"The CassoLink SOS disk could not be made. The Apple ///'s serial port runs at 115,200 baud or slower; choose a slower speed for this connection.");
     }
     else if (FAILED (hr) && !reason.empty())
     {

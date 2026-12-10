@@ -193,9 +193,10 @@ public:
     static constexpr DWORD  kAdtProLowBaud  = 19200;
     static constexpr DWORD  kAdtProHighBaud = 115200;
 
-    //  The fastest serial speed the Apple ///'s 6551 runs at. Its CassoLink
-    //  SOS disk is made only at this speed or slower.
-    static constexpr DWORD  kApple3MaxBaud  = 19200;
+    //  The fastest serial speed the Apple ///'s 6551 runs at, from its 16x
+    //  external clock. Its CassoLink SOS disk is made only at this speed or
+    //  slower.
+    static constexpr DWORD  kApple3MaxBaud  = 115200;
 
 private:
     static bool  HasSerialPort    (const LinkWizardChecklist & checklist);

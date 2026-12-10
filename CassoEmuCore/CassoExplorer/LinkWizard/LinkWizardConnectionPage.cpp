@@ -127,7 +127,7 @@ void LinkWizardConnectionPage::OnEnter()
 //  The PC's COM ports and sound devices, read each time the page opens, so
 //  an adapter plugged in since is listed. A list that can't be read is
 //  left empty, with Any or the default device. On an Apple ///, a serial
-//  speed above 19,200 baud is changed to 19,200.
+//  speed above 115,200 baud is changed to 115,200.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

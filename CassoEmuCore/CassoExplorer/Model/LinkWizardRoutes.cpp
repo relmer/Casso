@@ -699,7 +699,7 @@ int LinkWizardRoutes::GetSpeedIndex (const LinkWizardChecklist & checklist, int 
 //  A serial cable uses an ADTPro-compatible server on the COM port, the only
 //  session that serves ADTPro's client on a serial line. An audio cable uses
 //  the same settings as MakeSettings. An Uthernet II or an Uthernet uses an
-//  ADTPro server on Ethernet, which listens for ADTPro's Ethernet client on
+//  ADTPro server over Ethernet, which listens for ADTPro's Ethernet client on
 //  UDP and needs no Apple address. The settings have no connection when ADTPro has no
 //  connection to use. ADTPro's BAUD RATE offers 19200 and 115200 only, so a
 //  serial cable at any other speed is served at 115200; the link's speed
@@ -738,7 +738,13 @@ CassoLinkSettings LinkWizardRoutes::MakeAdtProSettings (const LinkWizardChecklis
         default:                                                                                                 break;
     }
 
-    if (medium == LinkWizardMedium::SerialCable && settings.baud != kAdtProLowBaud)
+    //  ADTPro's IIgs client fails at 115,200 baud in MAME's apple2gs, so a
+    //  IIgs gets the lower speed.
+    if (medium == LinkWizardMedium::SerialCable && checklist.model == AppleModel::AppleIIgs)
+    {
+        settings.baud = kAdtProLowBaud;
+    }
+    else if (medium == LinkWizardMedium::SerialCable && settings.baud != kAdtProLowBaud)
     {
         settings.baud = kAdtProHighBaud;
     }

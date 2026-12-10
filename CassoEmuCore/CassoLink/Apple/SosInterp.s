@@ -15,8 +15,8 @@
 ;                   Disk II drives, five zero bytes for the ROM's
 ;                   identification, and the CRC of the program up to progend
 ;   Idle            Ready again after 100 ms
-;   Set speed       a 6551 control byte: ACK, then .RS232 at its rate; NAK
-;                   for the external clock's rate, which the driver can't set
+;   Set speed       a 6551 control byte: ACK, then .RS232 at its rate, or
+;                   for rate 0 the 6551 run directly
 ;   Label, Log      a line on the console, and Ready again
 ;   Load program    Ready again: the program is on the disk
 ;   Exit            .RS232 closed, and TERMINATE
@@ -36,6 +36,18 @@
 ; handshake, at the rate in the byte after progend, which the CassoLink SOS
 ; disk sets from the link's speed. Immediate read is on, so READ returns the
 ; bytes the driver has received, at most its buffer's 255, without waiting.
+;
+; The driver's baud rate parameter is the 6551's rate, 1 to 15, and can't be
+; 0, the 6551's 16x external clock. The Apple /// supplies that clock at
+; 1.8432 MHz, so rate 0 is 115,200 baud, as ADTPro's SOS client uses it.
+; The driver's interrupts can't take bytes that fast, so for rate 0 the
+; program runs the 6551 directly, as ADTPro's client does: the driver is set
+; to 19,200, then I/O space is turned on in the environment register, $FFDF,
+; and the 6551's command register is written for no interrupts and its
+; control register with the control byte. Bytes are then written and read
+; at its data register by polling its status register, and no READ or
+; WRITE is made to .RS232. The registers are written again after each
+; control call to the driver, which sets them.
 ;
 ; The interpreter's zero page is SOS's page $1A, whose X-bytes select another
 ; bank for an indirect address; this program doesn't use indirect
@@ -88,6 +100,19 @@ RSHANDSHK  = 12
 RSIMREAD   = 13
 RS8N1      = $00                ; 8 data bits, no parity
 RSON       = $80
+RSFASTEST  = $0F                ; the driver's fastest rate, 19,200 baud
+RATEMASK   = $0F                ; a control byte's rate
+
+; The Apple ///'s 6551 and environment register.
+ACIADATA   = $C0F0
+ACIASTAT   = $C0F1
+ACIACMD    = $C0F2
+ACIACTL    = $C0F3
+ACIANOIRQ  = $0B                ; no parity, no interrupts, DTR and RTS on
+ACIARDRF   = $08                ; status: a byte received
+ACIATDRE   = $10                ; status: the transmit register empty
+EREG       = $FFDF
+ENVIO      = $40                ; I/O space on
 
 ACK      = $06
 NAK      = $15
@@ -109,6 +134,7 @@ ENTRYLEN = 39                   ; slot, unit, SmartPort, blocks (3), kind, volum
 ATTEMPTS = 8
 RXMAX    = 255                  ; .RS232's input buffer
 TXMAX    = 240                  ; bytes put before they are written
+RXGAP    = 24                   ; polls with no byte that end a fill
 POLLS    = 1000                 ; polls in a second, a poll READ and half a millisecond
 
 ; Buffers, after the code, page-aligned so indexed loads never cross a page.
@@ -158,6 +184,12 @@ btry     = $2D                  ; attempts left for a block
 bdev     = $2E                  ; the device being listed
 linen    = $2F                  ; the console line's length
 linex    = $30                  ; lineput: X as it came
+speed    = $31                  ; the link's 6551 control byte
+direct   = $32                  ; bit 7 set when the 6551 is run directly
+flushx   = $33                  ; flush: X and Y as they came
+flushy   = $34
+rxmark   = $35                  ; fill: rxn at the last byte
+gfy      = $36                  ; getfast: Y as it came
 
         .org SOSORG
 
@@ -169,6 +201,7 @@ entry:  cld
         sta rxpos
         sta txn
         sta op
+        sta direct
         jsr mktables
         jsr selfcrc
         jsr opencons
@@ -260,18 +293,10 @@ opdone: jsr sendstatus
 ; ---------------------------------------------------------------------------
 
 ; Set speed: ACK at the old rate, the output written out, then .RS232 at the
-; new rate. The control byte's low four bits are the 6551's rate, which is
-; the driver's baud rate parameter; 0, the external clock, is NAKed.
+; new rate. The control byte's low four bits are the 6551's rate.
 dospeed: lda PKTBUF
-        and #$0F
-        bne spdok
-        lda #NAK
-        ldx #0
-        ldy #0
-        jsr sendack
-        jsr flush
-        jmp main
-spdok:  sta dcb+RSBAUD
+        sta speed
+        jsr setbaud
         lda #ACK
         ldx #0
         ldy #0
@@ -709,36 +734,36 @@ getblk: jsr getenvt
         jmp cancel
 gbcmd:  cmp #CMDBLKDATA
         bne gbfail
-        jsr getbtq
+        jsr getbq
         bcs gbfail
         cmp bblk
         bne gbfail
-        jsr getbtq
+        jsr getbq
         bcs gbfail
         cmp bblk+1
         bne gbfail
-        jsr getbtq
+        jsr getbq
         bcs gbfail
         cmp #0
         bne gbfail
         ldy #0
-gblo:   jsr getbtq
+gblo:   jsr getbq
         bcs gbfail
         sta BLKBUF,y
         iny
         bne gblo
-gbhi:   jsr getbtq
+gbhi:   jsr getbq
         bcs gbfail
         sta BLKBUF+256,y
         iny
         bne gbhi
-        jsr getbtq
+        jsr getbq
         bcs gbfail
         sta tmp
-        jsr getbtq
+        jsr getbq
         bcs gbfail
         sta tmp2
-        jsr getbtq              ; the payload's EOR; the CRC checks the block
+        jsr getbq                ; the payload's EOR; the CRC checks the block
         bcs gbfail
         lda #0
         sta crclo
@@ -767,7 +792,7 @@ gbfail: sec
 ; else then, so any byte is taken as Cancel.
 pollcancel: lda rxpos
         cmp rxn
-        bcc pcany
+        bne pcany
         jsr fill
         lda rxn
         beq pcdone
@@ -948,27 +973,121 @@ pbdone: pla
         rts
 
 ; flush: TXBUF written to .RS232, which waits for room in the driver's
-; buffer.
+; buffer, or to the 6551 run directly, with the bytes received meanwhile
+; kept in RXBUF.
 flush:  lda txn
         beq fldone
+        bit direct
+        bmi fldirect
         sta writelst+4
         .byte $00, SOSWRITE
         .word writelst
         lda #0
         sta txn
 fldone: rts
+fldirect: stx flushx
+        sty flushy
+        ldx #0
+flwait: jsr rxpoll              ; the 6551 has room for one byte
+flsend: lda ACIASTAT
+        and #ACIATDRE
+        beq flwait
+        lda TXBUF,x
+        sta ACIADATA
+        inx
+        cpx txn
+        bne flwait
+        lda #0
+        sta txn
+        ldx flushx
+        ldy flushy
+        rts
 
 ; fill: RXBUF refilled by READ, which with immediate read on returns what
-; .RS232 has received. rxn is the bytes read, and rxpos 0. X and Y are saved and restored.
+; .RS232 has received, or from the 6551 run directly. rxn is the bytes
+; read, and rxpos 0. RXBUF is a ring: rxpos is the next byte to take and
+; rxn the next to put, and it is empty when they are equal. From the 6551,
+; X and Y are changed.
 fill:   lda #0
         sta rxpos
         sta rxn
+        bit direct
+        bmi fidirect
         .byte $00, SOSREAD
         .word readlst
         bne fidone
         lda readlst+6
         sta rxn
 fidone: rts
+fidirect: lda rxn               ; the bytes arriving together, until
+        sta rxmark              ; RXGAP polls pass with none or RXBUF
+fdgap:  ldx #RXGAP              ; is full
+fdloop: jsr rxpoll
+        lda rxn
+        cmp rxmark
+        beq fdnone
+        sta rxmark
+        clc
+        adc #1
+        cmp rxpos
+        bne fdgap
+        rts
+fdnone: dex
+        bne fdloop
+        rts
+
+; getbq: getbtq, or getfast for the 6551 run directly.
+getbq:  bit direct
+        bmi getfast
+        jmp getbtq
+
+; getfast: the next byte, from RXBUF or polled from the 6551 for about a
+; second, in a loop short enough for 115,200 baud. C is set on a timeout.
+; Y is saved and restored.
+getfast: sty gfy
+        ldy rxpos
+        cpy rxn
+        beq gfpoll
+        lda RXBUF,y
+        iny
+        sty rxpos
+        sta tmp3
+        jsr rxpoll
+        lda tmp3
+        ldy gfy
+        clc
+        rts
+gfpoll: lda #0
+        sta pollo
+        sta polhi
+gfwait: lda ACIASTAT
+        and #ACIARDRF
+        bne gfread
+        inc pollo
+        bne gfwait
+        inc polhi
+        bne gfwait
+        ldy gfy
+        sec
+        rts
+gfread: lda ACIADATA
+        ldy gfy
+        clc
+        rts
+
+; rxpoll: a byte the 6551 run directly has received put in RXBUF at rxn,
+; unless RXBUF is full. A and Y are changed.
+rxpoll: lda ACIASTAT
+        and #ACIARDRF
+        beq rpdone
+        lda ACIADATA
+        ldy rxn
+        sta RXBUF,y
+        iny
+        cpy rxpos
+        beq rpdone
+        sty rxn
+rpdone: rts
 
 ; getbt: the next byte received, the bytes put written first, waiting
 ; tmolen seconds; getbtq waits a second. C is set on a timeout. X and Y
@@ -986,7 +1105,7 @@ getbt:  stx savex
         sty savey
         ldx rxpos
         cpx rxn
-        bcc gbtake
+        bne gbtake
         jsr flush
         lda tmolen
         sta tmp3
@@ -997,8 +1116,13 @@ gbsec:  lda #<POLLS
 gbpoll: jsr fill
         ldx rxn
         bne gbtake0
-        ldx #100                ; half a millisecond
-gbwait: dex
+        ldx #100                ; half a millisecond, or less when the
+gbwait: bit direct              ; 6551 run directly has a byte
+        bpl gbdelay
+        lda ACIASTAT
+        and #ACIARDRF
+        bne gbpoll
+gbdelay: dex
         bne gbwait
         lda pollo
         bne gbdec
@@ -1018,6 +1142,10 @@ gbtake: lda RXBUF,x
         sta tmp3
         inx
         stx rxpos
+        bit direct              ; a byte the 6551 has meanwhile
+        bpl gbret
+        jsr rxpoll
+gbret:  lda tmp3
         ldx savex
         ldy savey
         clc
@@ -1047,8 +1175,8 @@ openrs: .byte $00, SOSOPEN
         .word dstatlst
         bne orfail
         lda progend
-        and #$0F
-        sta dcb+RSBAUD
+        sta speed
+        jsr setbaud
         lda #RS8N1
         sta dcb+RSFORMAT
         lda #0
@@ -1061,18 +1189,51 @@ openrs: .byte $00, SOSOPEN
         .byte $00, SOSDCTL
         .word dnewlst
         bne orfail
+        jsr aciaset
         clc
         rts
 orfail: sec
         rts
 
-; rsconfig: the control parameters in dcb set, which resets the driver.
-; A is SOS's error, with Z set for none.
+; rsconfig: the control parameters in dcb set, which resets the driver, and
+; then the 6551 set for rate 0. A is SOS's error, with Z set for none.
 rsconfig: lda #RSPARMS
         sta dcb
         .byte $00, SOSDCTL
         .word dctllst
+        bne rcdone
+        jsr aciaset
+        lda #0
+rcdone: rts
+
+; setbaud: the driver's baud rate parameter from speed's rate, or the
+; driver's fastest for rate 0, which aciaset sets after it.
+setbaud: lda speed
+        and #RATEMASK
+        bne sbrate
+        lda #RSFASTEST
+sbrate: sta dcb+RSBAUD
         rts
+
+; aciaset: for rate 0 in speed, I/O space on, the 6551 set for no
+; interrupts and to speed, and direct set; for any other rate, direct
+; clear.
+aciaset: lda #0
+        sta direct
+        lda speed
+        and #RATEMASK
+        bne asdone
+        lda EREG
+        ora #ENVIO
+        sta EREG
+        lda #ACIANOIRQ
+        sta ACIACMD
+        lda speed
+        sta ACIACTL
+        lda #$80
+        sta direct
+        sei
+asdone: rts
 
 ; rsstatus3: the driver's buffer sizes and counts into rsbufs; C is set
 ; when SOS returns an error.

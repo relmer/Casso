@@ -205,7 +205,7 @@ public:
 
 
 
-    //  The Ethernet line makes an ADTPro server on Ethernet, with no address,
+    //  The Ethernet line makes an ADTPro server over Ethernet, with no address,
     //  port, speed, or handshake, and the folder.
     TEST_METHOD (AdtProServer_OnEthernet_HasOnlyItsFolder)
     {
@@ -218,7 +218,7 @@ public:
 
 
         Assert::IsTrue   (ethernet.transport == LinkTransport::AdtProUdp);
-        Assert::AreEqual (std::string ("ADTPro server on Ethernet"), ethernet.name);
+        Assert::AreEqual (std::string ("ADTPro server over Ethernet"), ethernet.name);
         Assert::IsTrue   (ethernet.address.empty(), L"no address");
         Assert::IsTrue   (ethernet.port.empty(),    L"no COM port");
         Assert::IsFalse  (ethernet.hardwareHandshake);

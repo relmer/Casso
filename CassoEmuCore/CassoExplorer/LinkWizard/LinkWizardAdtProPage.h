@@ -44,7 +44,7 @@ public:
     static constexpr const wchar_t *  kpszStep1           = L"1. Boot your ADTPro disk on your Apple.";
     static constexpr const wchar_t *  kpszStartup         = L"{}. At ADTPro's startup menu, press {}.";
     static constexpr const wchar_t *  kpszConfig          = L"{}. Choose Configure, set COMMS DEVICE to {} and BAUD RATE to {}, and press Return.";
-    static constexpr const wchar_t *  kpszConfigEth       = L"{}. Choose Configure, set ETHERNET SLOT to {} and SERVER IP ADDR to {}, and press Return.";
+    static constexpr const wchar_t *  kpszConfigEth       = L"{}. Choose Configure. Use the right arrow to set ETHERNET SLOT to {}. Press the down arrow until you get to the line after CONFIGURE DHCP, type {} for SERVER IP ADDR, press the down arrow, and press Return.";
     static constexpr const wchar_t *  kpszReceive         = L"{}. Choose Receive, type {}, and press Return.";
     static constexpr const wchar_t *  kpszWrite           = L"{}. Choose the drive with your blank disk, and press Return.";
     static constexpr const wchar_t *  kpszFile140         = L"CASSOLINK.DSK";

@@ -54,7 +54,7 @@ public:
     static LinkTransport  GetTransport (int transportIndex);
 
     //  The transport chosen in the drop-down for a connection's: an ADTPro
-    //  server on Ethernet is the ADTPro-compatible server with its Ethernet
+    //  server over Ethernet is the ADTPro-compatible server with its Ethernet
     //  line.
     static LinkTransport  GetChoiceTransport (LinkTransport transport) { return CassoLinkSettings::IsAdtProServer (transport) ? LinkTransport::AdtProServer : transport; }
 

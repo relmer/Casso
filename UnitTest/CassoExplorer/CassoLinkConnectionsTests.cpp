@@ -585,6 +585,20 @@ public:
         Assert::IsTrue (loser->status.find (TextEncoding::NarrowToWide (server.name)) != std::wstring::npos, loser->status.c_str());
     }
 
+    TEST_METHOD (TheEthernetServersText_WithNoAddress_IsThisPcsAddress)
+    {
+        CassoLinkSettings  server;
+
+        server.transport = LinkTransport::AdtProUdp;
+        server.folder    = L"C:\\Disks";
+        server.name      = CassoLinkSettings::MakeName (server);
+
+        Assert::AreEqual (std::wstring (L"Serving ADTPro's client from C:\\Disks.\nStart ADTPro's Ethernet client on the Apple, and set SERVER IP ADDR in its configuration to this PC's address."),
+                          CassoLinkConnectionText::DescribeState (LinkState::Opening, server, L"pc"));
+        Assert::AreEqual (std::wstring (L"Serving ADTPro's client from C:\\Disks.\nStart ADTPro's Ethernet client on the Apple, and set SERVER IP ADDR in its configuration to 10.0.0.5."),
+                          CassoLinkConnectionText::DescribeState (LinkState::Opening, server, L"pc", false, std::wstring(), L"10.0.0.5"));
+    }
+
     TEST_METHOD (Disconnect_IsHeldByTheUser)
     {
         Rig  rig;

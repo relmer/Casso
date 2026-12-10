@@ -19,7 +19,7 @@
 //  its shim listens on, or empty to list the Apples whose announcements
 //  arrive. A Wi-Fi modem listens on kModemPort. An ADTPro
 //  server is on its COM port, or with none on its address, and serves the
-//  folder; an ADTPro server on Ethernet listens on UDP port kAdtProUdpPort
+//  folder; an ADTPro server over Ethernet listens on UDP port kAdtProUdpPort
 //  and has no address. The Apple's port or slot is not set: the Apple side finds it.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -89,7 +89,7 @@ struct CassoLinkSettings
     //  port)" or the COM port, "TCP" and the address, "Wi-Fi modem on port
     //  6400", "Uthernet II at" and the address or "Uthernet II (any
     //  address)", "ADTPro server on" the COM
-    //  port or "at" the address, "ADTPro server on Ethernet", "Cassette
+    //  port or "at" the address, "ADTPro server over Ethernet", "Cassette
     //  ports (audio)", and for a running Casso,
     //  "Casso on port" and its TCP port. Two connections with the same settings have the same
     //  name.

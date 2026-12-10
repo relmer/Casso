@@ -1043,6 +1043,7 @@ CassoLinkSession * CassoLinkConnections::GetSession (const std::string & name)
 std::vector<LinkTreeEntry> CassoLinkConnections::BuildTreeEntries (bool includeWizard) const
 {
     std::vector<LinkTreeEntry>   entries;
+    std::wstring                 pcAddress;
     std::lock_guard<std::mutex>  lock (m_lock);
 
 
@@ -1051,6 +1052,17 @@ std::vector<LinkTreeEntry> CassoLinkConnections::BuildTreeEntries (bool includeW
     {
         LinkTreeEntry  entry;
         auto           found = std::find_if (m_started.begin(), m_started.end(), [&settings] (const std::unique_ptr<Link> & link) { return link->settings.name == settings.name; });
+
+
+
+        if (settings.transport == LinkTransport::AdtProUdp && pcAddress.empty() && m_pcAddresses)
+        {
+            std::vector<std::wstring>  addresses = m_pcAddresses();
+
+
+
+            pcAddress = addresses.empty() ? std::wstring() : addresses.front();
+        }
 
         //  The wizard's connection isn't in the tree until it is saved.
         if (!includeWizard && IsWizardLink (settings.name))
@@ -1082,7 +1094,7 @@ std::vector<LinkTreeEntry> CassoLinkConnections::BuildTreeEntries (bool includeW
             entry.fullSending  = (*found)->sink->IsFullSending();
             entry.model    = entry.replying ? (*found)->session->GetModelName() : std::wstring();
             entry.status   = failure.empty() ? CassoLinkConnectionText::DescribeState (state, settings, CassoLinkShimBuilder::GetPcName(),
-                                                                                                 (*found)->session->IsServingVirtualDrives(), (*found)->session->GetModelName())
+                                                                                                 (*found)->session->IsServingVirtualDrives(), (*found)->session->GetModelName(), pcAddress)
                                              : TextEncoding::NarrowToWide (failure);
         }
 

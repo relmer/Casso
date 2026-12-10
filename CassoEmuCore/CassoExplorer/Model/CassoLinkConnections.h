@@ -124,6 +124,12 @@ public:
     using FolderMaker = std::function<std::unique_ptr<ICassoLinkFolder> (const std::wstring & path)>;
     void  SetFolderMaker (FolderMaker maker) { m_makeFolder = std::move (maker); }
 
+    //  This PC's addresses, in CassoLinkShimBuilder::GetPcAddresses's
+    //  order, for the text of an ADTPro server over Ethernet. With none set,
+    //  the text has no address.
+    using PcAddressSource = std::function<std::vector<std::wstring> ()>;
+    void  SetPcAddressSource (PcAddressSource source) { m_pcAddresses = std::move (source); }
+
     //  The announcement listener, opened while a saved Uthernet II or the
     //  wizard's has no address and closed otherwise, so no announcement port is bound for a
     //  user who links to no Apple over the network.
@@ -426,6 +432,7 @@ private:
     IByteStreamFactory                 & m_factory;
     ICassoLinkFolder                   & m_folder;
     FolderMaker                          m_makeFolder;
+    PcAddressSource                      m_pcAddresses;
     IDiskFileIo                        & m_fileIo;
     ILinkAnnouncements                 * m_announcements = nullptr;
     FirewallMonitor                    * m_firewall      = nullptr;

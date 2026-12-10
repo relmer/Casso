@@ -138,7 +138,7 @@ std::wstring CassoLinkConnectionText::DescribeFailure (const LinkOperation & ope
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring CassoLinkConnectionText::DescribeState (LinkState state, const CassoLinkSettings & settings, const std::wstring & pcName, bool usingDrives, const std::wstring & model)
+std::wstring CassoLinkConnectionText::DescribeState (LinkState state, const CassoLinkSettings & settings, const std::wstring & pcName, bool usingDrives, const std::wstring & model, const std::wstring & pcAddress)
 {
     std::wstring  name    = TextEncoding::NarrowToWide (settings.name);
     std::wstring  address = TextEncoding::NarrowToWide (settings.address);
@@ -217,8 +217,8 @@ std::wstring CassoLinkConnectionText::DescribeState (LinkState state, const Cass
                 case LinkTransport::AdtProUdp:
                     text = (state == LinkState::Closed)
                          ? std::format (L"Click {} to serve ADTPro's client from {}.", name, settings.folder)
-                         : std::format (L"Serving ADTPro's client from {}.\nStart ADTPro's Ethernet client on the Apple, and set SERVER IP ADDR in its configuration to this PC's address.",
-                                        settings.folder);
+                         : std::format (L"Serving ADTPro's client from {}.\nStart ADTPro's Ethernet client on the Apple, and set SERVER IP ADDR in its configuration to {}.",
+                                        settings.folder, pcAddress.empty() ? std::wstring (L"this PC's address") : pcAddress);
                     break;
 
                 default:

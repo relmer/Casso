@@ -92,7 +92,7 @@ std::string CassoLinkSettings::MakeName (const CassoLinkSettings & settings)
         case LinkTransport::Cassette:     name = "Cassette ports (audio)";                                                               break;
         case LinkTransport::Udp:          name = settings.address.empty() ? std::string ("Uthernet or LANceGS (any address)")
                                                                           : std::format ("Uthernet or LANceGS at {}", settings.address); break;
-        case LinkTransport::AdtProUdp:    name = "ADTPro server on Ethernet";                                                            break;
+        case LinkTransport::AdtProUdp:    name = "ADTPro server over Ethernet";                                                          break;
         default:                          name = std::format ("TCP {}", settings.address);                                              break;
     }
 

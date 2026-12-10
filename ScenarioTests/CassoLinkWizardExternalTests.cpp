@@ -17,8 +17,11 @@
 #include "CassoLink/CassoLinkSosDisk.h"
 #include "CassoLink/InMemoryCassoLinkFolder.h"
 #include "CassoLink/LinkProgram.h"
+#include "CassoLink/Session/CassoLinkBlockDevices.h"
 #include "Core/TextEncoding.h"
+#include "Devices/Disk/FilePath.h"
 #include "Machines/Apple2/Common/BlockBootBuilder.h"
+#include "Machines/Apple2/Common/ProDosVolume.h"
 #include "Seams/IByteStream.h"
 #include "Seams/Win32ByteStreamFactory.h"
 
@@ -60,7 +63,7 @@ TEST_CLASS (CassoLinkWizardExternalTests)
 {
 public:
 
-    static constexpr uint16_t         kPort         = 19803;
+    static constexpr uint16_t         kPort         = 19857;
     static constexpr uint16_t         kNetPort      = 6502;
     static constexpr DWORD            kBaud         = 9600;
     static constexpr size_t           kDiskBytes    = 143'360;
@@ -667,8 +670,97 @@ public:
     }
 
 
+    //  A sink that logs the packets and the activity, for a failure.
+    struct TracingSink : EmulatorLink::Sink
+    {
+        void  OnActivity (const std::string & text) override              { Logger::WriteMessage (("activity: " + text + "\n").c_str()); }
+        void  OnTrace    (bool sent, const std::string & text) override   { Logger::WriteMessage (std::format ("{} {}\n", sent ? ">" : "<", text).c_str()); }
+    };
+
+
+    //  C2. An Apple /// at the connection page's first speed, 115,200 baud,
+    //  the 6551's external clock: the SOS disk made at it boots in MAME with
+    //  the null modem at 115,200, the link reaches Ready, a file is copied
+    //  from the Apple and one to it and read back, and the built-in drive is
+    //  read whole. The times are logged.
+    TEST_METHOD (TheApple3SosDisk_At115200_CopiesFiles)
+    {
+        static constexpr DWORD             kFileMs   = 180'000;
+        static constexpr DWORD             kDiskMs   = 600'000;
+        static constexpr const char *      kD1Image  = "C:\\a3\\d1.po";
+        std::filesystem::path              folder    = std::filesystem::temp_directory_path() / "CassoWizardApple3Fast";
+        LinkWizardChecklist                checklist = MakeApple3Checklist();
+        std::string                        speed     = EmulatorLink::GetSetting ("CASSO_APPLE3_BAUD");
+        DWORD                              baud      = speed.empty() ? 115200 : (DWORD) std::stoul (speed);
+        LinkWizardConnectionFields         fields;
+        CassoLinkSettings                  settings;
+        std::vector<Byte>                  disk;
+        std::string                        reason;
+        FilePayload                        kernel;
+        FilePayload                        copied    = EmulatorLink::MakeBinary (3000, 5);
+        EmulatorLink::Process              emulator;
+        SocketFactory                      factory;
+        InMemoryCassoLinkFolder            linkFolder;
+        FakeDiskFileIo                     fileIo;
+        TracingSink                        sink;
+        std::unique_ptr<CassoLinkSession>  session;
+        ULONGLONG                          start     = 0;
+        int                                d1        = CassoLinkBlockDevices::kFirstDrive;
+
+
+
+        if (EmulatorLink::GetSetting ("CASSO_MAME_APPLE3").empty())
+        {
+            Logger::WriteMessage ("NOT RUN: set CASSO_MAME_APPLE3 to run the Apple /// at 115,200 baud\n");
+            return;
+        }
+
+        if (speed.empty())
+        {
+            Assert::AreEqual (LinkWizardConnectionFields().speedIndex, CassoExplorerLinkChoices::GetSpeedIndex (baud), L"115,200 is the connection page's first speed");
+        }
+
+        fields.speedIndex = CassoExplorerLinkChoices::GetSpeedIndex (baud);
+        settings          = LinkWizardRoutes::MakeSettings (checklist, fields);
+        Assert::AreEqual (baud, settings.baud, L"the Apple ///'s speed from the connection page");
+        AssertSucceeded (MakeSosDisk (settings, disk, reason));
+        AssertSucceeded (ProDosVolume (disk).Read (FilePath::Parse ("SOS.KERNEL"), kernel));
+
+        PrepareFolder (folder);
+        EmulatorLink::WriteHostFile (folder / "casso-link-sos.dsk", disk);
+        WriteNullModemConfig (folder / "cfg", "apple3", ":rs232:null_modem", settings.baud);
+        WriteScript (folder / "driver.lua", folder / "screen.txt", folder / "typed.txt", {}, false);
+        StartMame (emulator, std::format (L"apple3 -cfg_directory \"{}\" -rs232 null_modem", (folder / "cfg").wstring()),
+                   std::format (L"-flop1 \"{}\"", (folder / "casso-link-sos.dsk").wstring()), folder, folder / "driver.lua");
+
+        session = std::make_unique<CassoLinkSession> (factory, linkFolder, fileIo, sink);
+        session->SetConnectTimeout (kConnectMs);
+        AssertSucceeded (session->Start (settings));
+        Assert::IsTrue (sink.WaitForState (LinkState::Ready, kConnectMs), Widen ("the Apple /// connects at 115,200 baud; snapshots in " + folder.string()).c_str());
+
+        EmulatorLink::Finish (sink, session->ListBlockDevices(), kFileMs);
+
+        start = GetTickCount64();
+        auto  read = EmulatorLink::Finish (sink, session->ReadFile (d1, FilePath::Parse ("SOS.KERNEL")), kFileMs);
+        Logger::WriteMessage (std::format ("SOS.KERNEL, {} bytes, read in {} ms\n", kernel.bytes.size(), GetTickCount64() - start).c_str());
+        Assert::IsTrue (read->file.bytes == kernel.bytes, L"SOS.KERNEL copied from the Apple is the disk's");
+
+        EmulatorLink::Finish (sink, session->WriteFile (d1, FilePath::Parse ("COPIED"), copied), kFileMs);
+
+        auto  back = EmulatorLink::Finish (sink, session->ReadFile (d1, FilePath::Parse ("COPIED")), kFileMs);
+        Assert::IsTrue (back->file.bytes == copied.bytes, L"the file copied to the Apple is read back");
+
+        start = GetTickCount64();
+        EmulatorLink::Finish (sink, session->ReadBlockDevice (d1, kD1Image, false), kDiskMs);
+        Logger::WriteMessage (std::format ("The built-in drive read whole in {} ms\n", GetTickCount64() - start).c_str());
+        Assert::AreEqual (kDiskBytes, fileIo.files[kD1Image].size(), L"the built-in drive's image");
+
+        session.reset();
+    }
+
+
     //  The connection page starts at 115,200 baud, and MakeSettings returns
-    //  19,200 for an Apple ///, the fastest its serial port runs at, so the
+    //  115,200 for an Apple ///, the fastest its serial port runs at, so the
     //  SOS disk is made at the page's first speed.
     TEST_METHOD (TheApple3SosDisk_IsMade_AtTheConnectionPagesSpeed)
     {

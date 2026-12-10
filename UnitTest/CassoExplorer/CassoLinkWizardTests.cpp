@@ -650,7 +650,7 @@ public:
 
         wizard->GoNext();
         Assert::AreEqual ((int) Page::AdtPro, wizard->GetActiveIndex());
-        Assert::IsTrue   (host.links.back()->transport == LinkTransport::AdtProUdp, L"ADTPro's Ethernet client uses an ADTPro server on Ethernet");
+        Assert::IsTrue   (host.links.back()->transport == LinkTransport::AdtProUdp, L"ADTPro's Ethernet client uses an ADTPro server over Ethernet");
         Assert::AreEqual ((size_t) 1, host.offered.size());
         Assert::AreEqual ("CASSOLINK.DSK", host.offered[0].c_str());
         Assert::IsFalse  (wizard->IsNextEnabled());
@@ -807,11 +807,11 @@ public:
         checklist.uthernet2Slot = 5;
         checklist.uthernetSlot  = 4;
 
-        Assert::AreEqual (L"3. Choose Configure, set ETHERNET SLOT to 5 and SERVER IP ADDR to 192.168.1.20, and press Return.",
+        Assert::AreEqual (L"3. Choose Configure. Use the right arrow to set ETHERNET SLOT to 5. Press the down arrow until you get to the line after CONFIGURE DHCP, type 192.168.1.20 for SERVER IP ADDR, press the down arrow, and press Return.",
                           LinkWizardAdtProPage::GetConfigText (checklist, LinkWizardMedium::Uthernet2, 3, 9600, addresses).c_str());
-        Assert::AreEqual (L"2. Choose Configure, set ETHERNET SLOT to 4 and SERVER IP ADDR to 192.168.1.20, and press Return.",
+        Assert::AreEqual (L"2. Choose Configure. Use the right arrow to set ETHERNET SLOT to 4. Press the down arrow until you get to the line after CONFIGURE DHCP, type 192.168.1.20 for SERVER IP ADDR, press the down arrow, and press Return.",
                           LinkWizardAdtProPage::GetConfigText (checklist, LinkWizardMedium::Uthernet, 2, 9600, addresses).c_str());
-        Assert::AreEqual (L"2. Choose Configure, set ETHERNET SLOT to 5 and SERVER IP ADDR to your PC's address, and press Return.",
+        Assert::AreEqual (L"2. Choose Configure. Use the right arrow to set ETHERNET SLOT to 5. Press the down arrow until you get to the line after CONFIGURE DHCP, type your PC's address for SERVER IP ADDR, press the down arrow, and press Return.",
                           LinkWizardAdtProPage::GetConfigText (checklist, LinkWizardMedium::Uthernet2, 2, 9600, none).c_str());
     }
 

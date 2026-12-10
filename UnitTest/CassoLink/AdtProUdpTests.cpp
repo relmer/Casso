@@ -344,6 +344,29 @@ public:
     }
 
 
+    //  The connection's text, once the server is open, gives the first of
+    //  this PC's addresses for SERVER IP ADDR, as the wizard lists them.
+    TEST_METHOD (TheServersText_GivesThePcsFirstAddress)
+    {
+        NetworkFactory              factory;
+        InMemoryCassoLinkFolder     folder;
+        FakeDiskFileIo              fileIo;
+        CassoLinkSettings           settings = MakeEthernetSettings();
+        std::vector<LinkTreeEntry>  entries;
+        CassoLinkConnections        connections (factory, folder, fileIo);
+
+
+
+        connections.SetLinks ({ settings });
+        connections.SetPcAddressSource ([] { return std::vector<std::wstring> { L"192.168.1.20", L"10.0.0.5" }; });
+        AssertSucceeded (connections.Start (settings.name));
+
+        Assert::IsTrue (WaitUntil ([&] () { entries = connections.BuildTreeEntries(); return entries.size() == 1 && entries[0].status.starts_with (L"Serving"); }), L"the server opens");
+        Assert::AreEqual (std::wstring (L"Serving ADTPro's client from C:\\Disks.\nStart ADTPro's Ethernet client on the Apple, and set SERVER IP ADDR in its configuration to 192.168.1.20."),
+                          entries[0].status);
+    }
+
+
     TEST_METHOD (DescribeOpenFailure_GivesTheProtocol)
     {
         Assert::AreEqual (std::string ("TCP port 6400 is in use by another program."),
@@ -365,7 +388,7 @@ public:
 
 
 
-        Assert::AreEqual (std::string ("ADTPro server on Ethernet"), settings.name);
+        Assert::AreEqual (std::string ("ADTPro server over Ethernet"), settings.name);
         Assert::AreEqual ("AdtProUdp", CassoLinkSettings::GetTransportName (LinkTransport::AdtProUdp));
         Assert::IsTrue   (CassoLinkSettings::TryParseTransport ("AdtProUdp", parsed) && parsed == LinkTransport::AdtProUdp);
 

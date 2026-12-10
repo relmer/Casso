@@ -1128,18 +1128,18 @@ public:
 
 
 
-    TEST_METHOD (MakeSettings_Apple3AboveItsFastestSpeed_Is19200)
+    TEST_METHOD (MakeSettings_Apple3AboveItsFastestSpeed_Is115200)
     {
         LinkWizardChecklist         checklist = MakeChecklist (AppleModel::Apple3);
         LinkWizardConnectionFields  fields    = MakeFields();
 
         checklist.hasNullModemCable = true;
 
-        for (DWORD baud : { (DWORD) 230400, (DWORD) 115200 })
-        {
-            fields.speedIndex = CassoExplorerLinkChoices::GetSpeedIndex (baud);
-            Assert::AreEqual ((DWORD) 19200, LinkWizardRoutes::MakeSettings (checklist, fields).baud);
-        }
+        fields.speedIndex = CassoExplorerLinkChoices::GetSpeedIndex (230400);
+        Assert::AreEqual ((DWORD) 115200, LinkWizardRoutes::MakeSettings (checklist, fields).baud);
+
+        fields.speedIndex = CassoExplorerLinkChoices::GetSpeedIndex (115200);
+        Assert::AreEqual ((DWORD) 115200, LinkWizardRoutes::MakeSettings (checklist, fields).baud);
 
         fields.speedIndex = CassoExplorerLinkChoices::GetSpeedIndex (9600);
         Assert::AreEqual ((DWORD) 9600, LinkWizardRoutes::MakeSettings (checklist, fields).baud);
@@ -1147,15 +1147,14 @@ public:
 
 
 
-    TEST_METHOD (GetSpeedIndex_Apple3AboveItsFastestSpeed_Is19200)
+    TEST_METHOD (GetSpeedIndex_Apple3AboveItsFastestSpeed_Is115200)
     {
         LinkWizardChecklist  checklist = MakeChecklist (AppleModel::Apple3);
-        int                  index19k  = CassoExplorerLinkChoices::GetSpeedIndex (19200);
         int                  index115k = CassoExplorerLinkChoices::GetSpeedIndex (115200);
         int                  index9600 = CassoExplorerLinkChoices::GetSpeedIndex (9600);
 
-        Assert::AreEqual (index19k,  LinkWizardRoutes::GetSpeedIndex (checklist, index115k));
-        Assert::AreEqual (index19k,  LinkWizardRoutes::GetSpeedIndex (checklist, CassoExplorerLinkChoices::GetSpeedIndex (230400)));
+        Assert::AreEqual (index115k, LinkWizardRoutes::GetSpeedIndex (checklist, index115k));
+        Assert::AreEqual (index115k, LinkWizardRoutes::GetSpeedIndex (checklist, CassoExplorerLinkChoices::GetSpeedIndex (230400)));
         Assert::AreEqual (index9600, LinkWizardRoutes::GetSpeedIndex (checklist, index9600));
         Assert::AreEqual (index115k, LinkWizardRoutes::GetSpeedIndex (MakeChecklist (AppleModel::AppleIIe), index115k));
     }
@@ -1250,6 +1249,21 @@ public:
         Assert::AreEqual ((DWORD) 115200, settings.baud);
         Assert::IsTrue   (settings.IsComPort());
         Assert::IsTrue   (settings.name != LinkWizardRoutes::MakeSettings (MakeSerialIIe(), MakeFields()).name, L"a separate connection from the link after boot");
+    }
+
+
+
+    TEST_METHOD (MakeAdtProSettings_SerialCableOnAIIgs_Is19200)
+    {
+        LinkWizardChecklist  checklist = MakeSerialIIe();
+        CassoLinkSettings    settings;
+
+        checklist.model = AppleModel::AppleIIgs;
+        LinkWizardRoutes::ApplyModel (checklist);
+        settings = LinkWizardRoutes::MakeAdtProSettings (checklist, MakeFields());
+
+        Assert::IsTrue   (settings.transport == LinkTransport::AdtProServer);
+        Assert::AreEqual (LinkWizardRoutes::kAdtProLowBaud, settings.baud);
     }
 
 

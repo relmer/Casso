@@ -69,7 +69,7 @@ std::wstring CassoLinkJobView::DescribeConnection (const std::wstring & model, L
         case LinkTransport::Uthernet:     return apple + L" over Ethernet on an Uthernet II";
         case LinkTransport::Udp:          return apple + L" over Ethernet";
         case LinkTransport::AdtProServer: return apple + L" over ADTPro";
-        case LinkTransport::AdtProUdp:    return apple + L" over ADTPro on Ethernet";
+        case LinkTransport::AdtProUdp:    return apple + L" using ADTPro over Ethernet";
         case LinkTransport::Cassette:     return apple + L" over cassette audio";
     }
 

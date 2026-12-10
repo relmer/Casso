@@ -845,19 +845,15 @@ std::string LinkProgram::GetSosInterpSource()
 
 HRESULT LinkProgram::BuildSosInterpreter (Byte speedControl, std::vector<Byte> & outFile, std::string & outErrors)
 {
-    static constexpr char  kLabel[]  = "SOS NTRP";
-    static constexpr Byte  kRateMask = 0x0F;
-    HRESULT                hr        = S_OK;
+    static constexpr char  kLabel[] = "SOS NTRP";
+    HRESULT                hr       = S_OK;
     std::vector<Byte>      program;
-    Word                   length    = kSosEnd - kSosAddress;
-    bool                   rated     = (speedControl & kRateMask) != 0;
+    Word                   length   = kSosEnd - kSosAddress;
 
 
 
     outFile.clear();
     outErrors.clear();
-
-    CBREx (rated, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
 
     hr = AssembleProgram (program, outErrors, LinkChip::Sos);
     CHR (hr);
