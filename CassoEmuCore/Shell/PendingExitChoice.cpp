@@ -1,0 +1,48 @@
+#include "Pch.h"
+
+#include "Shell/PendingExitChoice.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PendingExitChoice::Set
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PendingExitChoice::Set (std::optional<SavedStateChoice> choice)
+{
+    std::lock_guard<std::mutex>  lock (m_mutex);
+
+
+
+    m_choice = choice;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PendingExitChoice::Take
+//
+//  Returns the choice and clears it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<SavedStateChoice> PendingExitChoice::Take()
+{
+    std::lock_guard<std::mutex>  lock (m_mutex);
+
+
+
+    return std::exchange (m_choice, std::nullopt);
+}
+
+
+
+
+

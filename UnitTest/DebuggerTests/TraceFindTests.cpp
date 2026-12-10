@@ -302,6 +302,29 @@ namespace DebuggerTests
 
 
 
+        TEST_METHOD (HistoryFindFromTheConsoleEndsWhenTheStopTestFires)
+        {
+            Rig                         rig;
+            TraceFindProgress           progress;
+            std::vector<std::string>    lines;
+            bool                        isStopped = false;
+
+
+
+            Fill (rig, 20, { 3, 12, 16 });
+            rig.target.traceSearchHeld   = true;
+            rig.target.onTraceSearchPoll = [&] { isStopped = true; };
+            progress.SetStopTest ([&] { return isStopped; });
+            rig.session.SetFindProgress (&progress);
+
+            lines = rig.RunOk ("HISTORY FIND JSR").text;
+
+            Assert::IsTrue   (lines.back().find ("Search canceled at cycle") == 0, L"no limit, yet the search ends");
+            Assert::AreEqual (1, rig.target.traceSearchCancels);
+        }
+
+
+
         TEST_METHOD (HistoryFindCanceledKeepsTheMatchesFound)
         {
             Rig                         rig;

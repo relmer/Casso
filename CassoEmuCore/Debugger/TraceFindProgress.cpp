@@ -108,7 +108,31 @@ bool TraceFindProgress::IsCancelRequested() const
 
 
 
-    return m_isCancelRequested;
+    if (m_isCancelRequested)
+    {
+        return true;
+    }
+
+    return m_isStopRequested && m_isStopRequested();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceFindProgress::SetStopTest
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceFindProgress::SetStopTest (std::function<bool()> isStopRequested)
+{
+    std::lock_guard<std::mutex>  lock (m_mutex);
+
+
+
+    m_isStopRequested = std::move (isStopRequested);
 }
 
 

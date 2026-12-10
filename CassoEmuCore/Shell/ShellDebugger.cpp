@@ -1543,6 +1543,10 @@ void ShellDebugger::AttachDebugger (std::unique_ptr<DebuggerController> controll
     m_eventLogs.GetTraceHistory().SetWindowLength ((size_t) m_settings.traceWindowEntries);
     m_debugController->GetTarget().GetTrace().SetWindowLength ((size_t) m_settings.traceWindowEntries);
     m_eventLogs.GetProfileHistory().SetIsStopped ([this] { return m_cpuManager.IsPaused(); });
+
+    //  A HISTORY FIND from the console has no time limit and runs on the CPU
+    //  thread, so closing the window or stopping the CPU thread ends it.
+    m_viewModel.GetState().GetCommands().GetFindProgress().SetStopTest ([this] { return !m_view.IsWindowShown() || !m_cpuManager.IsRunning(); });
     m_debugController->GetHandlers().GetExecution().SetHistoryProfiler ([this] (uint64_t fromCycle, std::optional<uint64_t> toCycle, std::string & error)
     {
         return m_eventLogs.GetProfileHistory().Build (fromCycle, error, toCycle);

@@ -1584,8 +1584,7 @@ bool ConsolePane::Tick (int64_t nowMs)
 //  The command line's own keys: Ctrl+C with nothing selected in it copies
 //  what is selected in the text above, since a click in the text puts the
 //  focus in the command line; Ctrl+L, which clears the output; the
-//  completion keys; Up and Down, which walk the lines run before; and
-//  Escape while HISTORY FIND runs, which cancels it.
+//  completion keys; and Up and Down, which walk the lines run before.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1619,11 +1618,6 @@ bool ConsolePane::RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * focused)
         return false;
     }
 
-    if (ev.vk == VK_ESCAPE && !ev.shift && m_findProgress != nullptr && m_findProgress->TryRequestCancel())
-    {
-        return true;
-    }
-
     if (m_commandLine.RouteCompletionKey (ev))
     {
         return true;
@@ -1636,6 +1630,24 @@ bool ConsolePane::RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * focused)
     }
 
     return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConsolePane::TryCancelFind
+//
+//  A cancel for a HISTORY FIND typed in the console; false with none
+//  running.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ConsolePane::TryCancelFind()
+{
+    return m_findProgress != nullptr && m_findProgress->TryRequestCancel();
 }
 
 

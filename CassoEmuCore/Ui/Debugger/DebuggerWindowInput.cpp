@@ -1246,6 +1246,13 @@ bool DebuggerWindow::OnKey (const DxuiKeyEvent & ev)
         return true;
     }
 
+    //  While a HISTORY FIND typed in the console runs, Escape cancels it,
+    //  wherever the focus is.
+    if (ev.kind == DxuiKeyEventKind::Down && ev.vk == VK_ESCAPE && !ev.shift && !ev.ctrl && !ev.alt && m_consolePane->TryCancelFind())
+    {
+        return true;
+    }
+
     //  A pane's own box being edited, such as a breakpoint's name, a watch, a
     //  register or a heat map range, takes every key; and a pane's list with
     //  the focus takes its own keys, as F2 and Ctrl+Z in the registers, stack,
