@@ -42,9 +42,11 @@ void Disk2AddressMarkWatcher::ObserveNibble (uint8_t nibble, uint64_t cycle, Wor
 
     if (isGap)
     {
-        m_addrState         = AddrState::Idle;
-        m_read.state        = FieldState::Idle;
         m_isGapSinceAddress = true;
+        AcceptUncheckedAddress();
+
+        m_addrState  = AddrState::Idle;
+        m_read.state = FieldState::Idle;
     }
 
     //  The instruction that reads an address prologue's first nibble.
@@ -55,7 +57,7 @@ void Disk2AddressMarkWatcher::ObserveNibble (uint8_t nibble, uint64_t cycle, Wor
 
     CountForStall();
     StepAddrMarkState (nibble);
-    StepDataMarkState (nibble);
+    StepDataMarkState (nibble, instruction);
 
     //  The checksum nibble of a data field after an address field: read, or
     //  passed over by a search.
@@ -241,22 +243,65 @@ void Disk2AddressMarkWatcher::StepAddrMarkState (uint8_t nibble) noexcept
                 break;
             }
 
-            m_cachedSector       = (int) sec;
-            m_cachedTrack        = (int) trk;
-            m_cachedVolume       = (int) vol;
-            m_addressInstruction = m_prologueInstruction;
-            m_isAddress13        = m_isPrologue13;
-            m_isAddressPending   = true;
-            m_isGapSinceAddress = false;
-            m_stallNibbles      = 0;
-            m_isStallFired      = false;
-
-            if (m_eventSinks.IsAny())
-            {
-                m_eventSinks.ForEach ([&] (IDisk2EventSink & sink) { sink.OnAddressMark ((int) trk, (int) sec, (int) vol); });
-            }
-
+            AcceptAddressField (vol, trk, sec);
             break;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AcceptUncheckedAddress
+//
+//  A gap at the address field's checksum: the volume, track and sector were
+//  read and the checksum wasn't. The boot ROM reads a field this way. It
+//  compares the sector before it reads on, and doesn't check the checksum,
+//  so at some positions of the disk it misses a checksum nibble. The field
+//  counts as read, as it does for the ROM.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2AddressMarkWatcher::AcceptUncheckedAddress() noexcept
+{
+    if (m_addrState != AddrState::ChkHi && m_addrState != AddrState::ChkLo)
+    {
+        return;
+    }
+
+    AcceptAddressField (Decode4and4 (m_volHi, m_volLo), Decode4and4 (m_trkHi, m_trkLo), Decode4and4 (m_secHi, m_secLo));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AcceptAddressField
+//
+//  The address field the next data field follows, and the end of a read
+//  stall.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2AddressMarkWatcher::AcceptAddressField (uint8_t vol, uint8_t trk, uint8_t sec) noexcept
+{
+    m_cachedSector       = (int) sec;
+    m_cachedTrack        = (int) trk;
+    m_cachedVolume       = (int) vol;
+    m_addressInstruction = m_prologueInstruction;
+    m_isAddress13        = m_isPrologue13;
+    m_isAddressPending   = true;
+    m_isGapSinceAddress  = false;
+    m_stallNibbles       = 0;
+    m_isStallFired       = false;
+
+    if (m_eventSinks.IsAny())
+    {
+        m_eventSinks.ForEach ([&] (IDisk2EventSink & sink) { sink.OnAddressMark ((int) trk, (int) sec, (int) vol); });
     }
 }
 
@@ -354,7 +399,7 @@ Disk2AddressMarkWatcher::FieldEnd Disk2AddressMarkWatcher::StepField (DataField 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Disk2AddressMarkWatcher::StepDataMarkState (uint8_t nibble) noexcept
+void Disk2AddressMarkWatcher::StepDataMarkState (uint8_t nibble, Word instruction) noexcept
 {
     FieldState  before = m_read.state;
     FieldEnd    end    = StepField (m_read, nibble);
@@ -368,7 +413,7 @@ void Disk2AddressMarkWatcher::StepDataMarkState (uint8_t nibble) noexcept
 
     if (end == FieldEnd::Complete)
     {
-        FinishReadField();
+        FinishReadField (instruction);
     }
     else if (end == FieldEnd::CutOff)
     {
@@ -385,7 +430,9 @@ void Disk2AddressMarkWatcher::StepDataMarkState (uint8_t nibble) noexcept
 //  BeginReadField
 //
 //  A data field takes the address field read just before it. Without one,
-//  it is an orphan unless a gap came after the last address field.
+//  it is an orphan unless a gap came after the last address field, and the
+//  read test compares against the instruction that read the field's
+//  prologue.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -394,7 +441,7 @@ void Disk2AddressMarkWatcher::BeginReadField() noexcept
     m_readTrack              = m_isAddressPending ? m_cachedTrack  : -1;
     m_readSector             = m_isAddressPending ? m_cachedSector : -1;
     m_readVolume             = m_isAddressPending ? m_cachedVolume : -1;
-    m_readAddressInstruction = m_isAddressPending ? m_addressInstruction : 0;
+    m_readAddressInstruction = m_isAddressPending ? m_addressInstruction : m_prologueInstruction;
     m_isRead13               = m_isAddressPending && m_isAddress13;
     m_isReadOrphan           = !m_isAddressPending && !m_isGapSinceAddress;
     m_isReadReported         = false;
@@ -410,13 +457,20 @@ void Disk2AddressMarkWatcher::BeginReadField() noexcept
 //  FinishReadField
 //
 //  A complete field not reported at its checksum nibble: an orphan, or one
-//  whose length its address field did not set.
+//  whose length its address field did not set. An orphan is reported
+//  however it was read. Any other field is reported only when an
+//  instruction other than its prologue's reads its epilogue: a search that
+//  read the whole field passed over it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Disk2AddressMarkWatcher::FinishReadField() noexcept
+void Disk2AddressMarkWatcher::FinishReadField (Word instruction) noexcept
 {
-    if (!m_isReadReported)
+    bool  isRead = m_isReadOrphan || instruction == 0 || instruction != m_readAddressInstruction;
+
+
+
+    if (!m_isReadReported && isRead)
     {
         ReportReadField();
     }

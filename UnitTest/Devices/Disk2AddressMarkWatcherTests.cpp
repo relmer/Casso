@@ -874,5 +874,86 @@ namespace Disk2AddressMarkWatcherTests
             Assert::AreEqual ((size_t) 1, sink.dataLog.size());
             Assert::IsTrue   (sink.dataLog[0].bytes == MakeSector (9));
         }
+
+
+
+        //  Feeds each nibble a nibble time after the last, from `cycle`, as
+        //  read by the instruction at `instruction`.
+        static void FeedTimedBy (Disk2AddressMarkWatcher & w, const std::vector<uint8_t> & nibbles, uint64_t & cycle, Word instruction)
+        {
+            constexpr uint64_t  kNibbleCycles = 32;
+
+            for (auto & nibble : nibbles)
+            {
+                cycle += kNibbleCycles;
+                w.ObserveNibble (nibble, cycle, instruction);
+            }
+        }
+
+
+
+        //  The boot ROM reads an address field's volume, track and sector,
+        //  compares the sector, and doesn't check the checksum, so at some
+        //  positions of the disk it misses the checksum's first nibble. The
+        //  data field after it is a read of that sector.
+        TEST_METHOD (ABootRomReadWithTheAddressChecksumSkippedIsReported)
+        {
+            constexpr Word            kSearch       = 0xC65E;
+            constexpr Word            kAddress      = 0xC687;
+            constexpr Word            kRead         = 0xC6AA;
+            constexpr uint64_t        kMissedCycles = 32;
+            constexpr size_t          kChecksumAt   = 3 + 6;
+            Disk2AddressMarkWatcher   watcher;
+            RecordingSink             sink;
+            std::vector<uint8_t>      address;
+            std::vector<uint8_t>      data;
+            uint64_t                  cycle         = 1000;
+
+
+
+            watcher.SetEventSink (&sink);
+            AppendAddressMark (address, 254, 0, 12, 0, false);
+            AppendDataMark    (data, MakeSector (12));
+
+            FeedTimedBy (watcher, { address.begin(), address.begin() + 3 }, cycle, kSearch);
+            FeedTimedBy (watcher, { address.begin() + 3, address.begin() + kChecksumAt }, cycle, kAddress);
+            cycle += kMissedCycles;
+            FeedTimedBy (watcher, { address.begin() + kChecksumAt + 1, address.end() }, cycle, kSearch);
+            FeedTimedBy (watcher, { data.begin(), data.begin() + 3 }, cycle, kSearch);
+            FeedTimedBy (watcher, { data.begin() + 3, data.end() - 3 }, cycle, kRead);
+
+            Assert::AreEqual ((size_t) 1, sink.addrLog.size(),         L"the address field, its checksum unread");
+            Assert::IsTrue   (sink.addrErrorLog.empty(),               L"an unread checksum is not a failed one");
+            Assert::AreEqual ((size_t) 1, sink.dataLog.size(),         L"the sector read");
+            Assert::AreEqual (12,         sink.dataLog[0].sector);
+            Assert::IsTrue   (sink.dataLog[0].bytes == MakeSector (12));
+        }
+
+
+
+        //  After a gap, an address search can come to a data field before
+        //  any address field. It reads that field whole with one
+        //  instruction, so the field was passed over, not read.
+        TEST_METHOD (ADataFieldTheSearchPassesOverAfterAGapIsNotReported)
+        {
+            constexpr Word            kSearch = 0xB94F;
+            constexpr uint64_t        kGap    = 5000;
+            Disk2AddressMarkWatcher   watcher;
+            RecordingSink             sink;
+            std::vector<uint8_t>      stream;
+            uint64_t                  cycle   = 1000;
+
+
+
+            watcher.SetEventSink (&sink);
+            AppendDataMark (stream, MakeSector (3));
+
+            FeedTimedBy (watcher, { 0xFF }, cycle, kSearch);
+            cycle += kGap;
+            FeedTimedBy (watcher, stream, cycle, kSearch);
+
+            Assert::IsTrue (sink.dataLog.empty(),   L"no sector read");
+            Assert::IsTrue (sink.orphanLog.empty(), L"and no orphan after a gap");
+        }
     };
 }
