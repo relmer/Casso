@@ -257,7 +257,7 @@ run in the last phase.
 - [x] T062 Update `docs/file-formats/sider-layout.md` with everything found (FR-007) and the "Card and ROM" section with the entry points of `research.md` R1
 - [ ] T063 Write the `CHANGELOG.md` and `README.md` entries, last, and run Check-Prose on them. Take them to the owner before push
 - [x] T070 Run the MAME tests (`CASSO_SIDER_EMULATOR=mame`): `SiderMameTests` and `CassoLinkMameSiderTests`, and write the results into `validation.md`
-- [ ] T064 Merge master into the branch, then run `scripts/CheckStyle.ps1 -Mode Tree`, the full unit tests, the scenario tests with a time limit and the analysis build
+- [X] T064 Merge master into the branch, then run `scripts/CheckStyle.ps1 -Mode Tree`, the full unit tests, the scenario tests with a time limit and the analysis build
 
 ## Phase 11: Sider drives in .hdv and MAME CHD files
 
