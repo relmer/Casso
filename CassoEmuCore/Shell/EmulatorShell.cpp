@@ -128,10 +128,10 @@
 //  byte-identical DRAM at every PowerCycle, which is the first thing needed
 //  to chase a flaky illegal-opcode fault.
 //
-//  VideoTiming is owned at the SHELL level rather than per machine so all
-//  three machine kinds share one 17,030-cycle frame counter behind $C019
-//  (RDVBLBAR); a per-machine copy would restart the beam on every switch
-//  (FR-033 / T055).
+//  The machine host creates its VideoTiming, and the shell has one host
+//  for every machine switch, so all three machine kinds share one
+//  17,030-cycle frame counter behind $C019 (RDVBLBAR) and a switch doesn't
+//  restart the beam (FR-033 / T055).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -173,11 +173,6 @@ EmulatorShell::EmulatorShell() :
     m_debugger     = std::make_unique<ShellDebugger> (*m_debuggerHost, m_machine, m_cpuManager, m_settings->GetPrefs().debugger);
     m_inputHost    = std::make_unique<InputHost> (*this);
     m_input        = std::make_unique<ShellInput> (*m_inputHost, m_machine, *m_debugger);
-
-    // / FR-033 / T055. //e video timing model — owned at the
-    // shell level so all three machine kinds (][/][+/]e) share the same
-    // 17,030-cycle frame counter for $C019 (RDVBLBAR) reads.
-    m_machine.SetVideoTiming (make_unique<VideoTiming>());
 
     // A pause stops the machine on the instruction boundary after it is asked
     // for, rather than at the end of the frame the CPU thread is running.

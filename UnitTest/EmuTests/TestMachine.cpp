@@ -331,12 +331,23 @@ void TestMachine::Construct (
 
 void TestMachine::EnsureVideoTiming()
 {
-    if (GetVideoTiming() == nullptr)
+    bool  isUntimed = GetVideoTiming() == nullptr;
+
+
+
+    if (isUntimed)
     {
         SetVideoTiming (std::make_unique<VideoTiming>());
     }
 
     GetCpu()->SetVideoTiming (GetVideoTiming());
+
+    //  The build wired the floating bus with no timing, so it reads the last
+    //  byte on the bus; rewired, it reads what the video scanner reads.
+    if (isUntimed)
+    {
+        m_builder.WireFloatingBus();
+    }
 }
 
 
