@@ -1539,6 +1539,7 @@
     <ClCompile Include="EmuTests\HistoryThumbnailModelTests.cpp" />
     <ClCompile Include="EmuTests\ImageShrinkTests.cpp" />
     <ClCompile Include="EmuTests\AutoStatePolicyTests.cpp" />
+    <ClCompile Include="EmuTests\PendingExitChoiceTests.cpp" />
     <ClCompile Include="EmuTests\CardReconcilerTests.cpp" />
     <ClCompile Include="EmuTests\StateThumbnailTests.cpp" />
     <ClCompile Include="EmuTests\HistoryTimelineTests.cpp" />
