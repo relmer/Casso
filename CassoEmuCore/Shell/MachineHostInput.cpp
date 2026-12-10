@@ -10,6 +10,7 @@
 #include "Machines/Apple2/Common/AppleGamePort.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
 #include "Machines/Apple2/Common/AppleMouse.h"
+#include "Machines/Apple2/Common/NoSlotClock.h"
 #include "Machines/Apple2/Common/SiriusJoyport.h"
 #include "Machines/Apple2/Common/UthernetCard.h"
 #include "Shell/MachineParts.h"
@@ -98,7 +99,8 @@ void MachineHostInput::SetJournalOn (bool isOn)
 //  Points every device whose reads see host input at the journal, or at
 //  null when the journal is off. The serial chips and the network
 //  card also get the gate, checked before an attachment's bytes are taken,
-//  so that behind live they wait.
+//  so that behind live they wait. The no-slot clock gets it too, and behind
+//  live reads the journaled host time.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -150,6 +152,12 @@ void MachineHostInput::AttachJournal()
     {
         refs.uthernet->SetInputJournal  (journal);
         refs.uthernet->SetHostInputGate (&m_gate);
+    }
+
+    if (refs.noSlotClock != nullptr)
+    {
+        refs.noSlotClock->SetInputJournal  (journal);
+        refs.noSlotClock->SetHostInputGate (&m_gate);
     }
 }
 
@@ -209,6 +217,11 @@ bool MachineHostInput::ApplyDeviceInput (const InputRecord & record)
     if (!isApplied && refs.uthernet != nullptr)
     {
         isApplied = refs.uthernet->ApplyInput (record);
+    }
+
+    if (!isApplied && refs.noSlotClock != nullptr)
+    {
+        isApplied = refs.noSlotClock->ApplyInput (record);
     }
 
     return isApplied;

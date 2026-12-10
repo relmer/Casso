@@ -105,9 +105,10 @@ public:
 
     DiagnosticsMemoryMap  GetMemoryMap () const;
 
-    // IMachineState: the seven switches and the 64 KiB of aux RAM. The
-    // CxxxRomRouter it owns holds only ROM images and wiring, so it has no
-    // section of its own; its routing follows the switches saved here. A load
+    // IMachineState: the seven switches, the 64 KiB of aux RAM, and the no-slot
+    // clock's section when there is a clock. The CxxxRomRouter it owns holds
+    // only ROM images and wiring, so it has no section of its own; its
+    // routing follows the switches saved here. A load
     // re-derives the $0000-$BFFF page table and the language card's window.
     HRESULT  SaveState (StateWriter & writer) const override;
     HRESULT  LoadState (StateReader & reader) override;
@@ -116,8 +117,9 @@ public:
     //  settings, replacing whatever mapping the page table had.
     void     RebindPageTable ();
 
-    static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('M', 'M', 'U', ' ');
-    static constexpr uint16_t  kStateVersion = 1;
+    static constexpr uint32_t  kStateTag          = IMachineState::MakeTag ('M', 'M', 'U', ' ');
+    static constexpr uint16_t  kStateVersion      = 2;
+    static constexpr uint16_t  kClockStateVersion = 2;   // the first version with the no-slot clock
 
 private:
     void            ResolveZeroPage       ();
@@ -129,6 +131,7 @@ private:
     MemorySource    GetRamSource          (const Byte * page) const;
     MemorySource    GetCxxxSource         (int page) const;
     int             GetExpansionSlot      () const;
+    HRESULT         LoadClockState        (StateReader & reader);
 
     MemoryBus            *   m_bus         = nullptr;
     Byte                 *   m_mainRamPtr  = nullptr;

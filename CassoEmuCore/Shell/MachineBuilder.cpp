@@ -447,6 +447,7 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
         else if (config.noSlotClock)
         {
             m_host.GetMmu()->EnableNoSlotClock();
+            m_host.GetRefs().noSlotClock = m_host.GetMmu()->GetNoSlotClock();
         }
     }
 

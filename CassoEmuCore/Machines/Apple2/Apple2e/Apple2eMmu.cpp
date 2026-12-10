@@ -898,6 +898,10 @@ int Apple2eMmu::GetExpansionSlot() const
 
 HRESULT Apple2eMmu::SaveState (StateWriter & writer) const
 {
+    HRESULT  hr = S_OK;
+
+
+
     writer.BeginSection (kStateTag, kStateVersion);
 
     writer.WriteBool  (m_ramRd);
@@ -910,7 +914,19 @@ HRESULT Apple2eMmu::SaveState (StateWriter & writer) const
 
     m_auxPages.Save (writer, m_auxRam.data(), m_auxRam.size());
 
-    return writer.EndSection();
+    writer.WriteBool (m_clock != nullptr);
+
+    if (m_clock != nullptr)
+    {
+        hr = m_clock->SaveState (writer);
+        CHR (hr);
+    }
+
+    hr = writer.EndSection();
+    CHR (hr);
+
+Error:
+    return hr;
 }
 
 
@@ -923,6 +939,7 @@ HRESULT Apple2eMmu::SaveState (StateWriter & writer) const
 //
 //  The setters are bypassed: each re-resolves only what its own switch moves
 //  and skips an unchanged value, so the whole table is rebuilt once instead.
+//  A section from before the clock was saved leaves the clock as it is.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -947,6 +964,12 @@ HRESULT Apple2eMmu::LoadState (StateReader & reader)
 
     m_auxPages.MarkAllWritten();
 
+    if (version >= kClockStateVersion)
+    {
+        hr = LoadClockState (reader);
+        CHR (hr);
+    }
+
     hr = reader.EndSection();
     CHR (hr);
 
@@ -960,3 +983,50 @@ HRESULT Apple2eMmu::LoadState (StateReader & reader)
 Error:
     return hr;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadClockState
+//
+//  The no-slot clock's section, when the saved machine had one. A machine
+//  without the clock skips it, and a saved machine without one leaves this
+//  machine's clock as it is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Apple2eMmu::LoadClockState (StateReader & reader)
+{
+    HRESULT  hr       = S_OK;
+    bool     hasClock = false;
+
+
+
+    reader.ReadBool (hasClock);
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    BAIL_OUT_IF (!hasClock, S_OK);
+
+    if (m_clock != nullptr)
+    {
+        hr = m_clock->LoadState (reader);
+        CHR (hr);
+    }
+    else
+    {
+        hr = reader.SkipSection();
+        CHR (hr);
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
