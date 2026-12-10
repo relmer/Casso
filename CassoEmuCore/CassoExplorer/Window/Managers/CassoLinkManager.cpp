@@ -760,7 +760,7 @@ void CassoLinkManager::ReleaseIdleConnections()
                                      || state == LinkState::Bootstrapping || state == LinkState::LoadingProgram;
 
         //  ADTPro's client speaks first, so an ADTPro server stays open for it.
-        if (session != nullptr && !connected && settings.transport != LinkTransport::AdtProServer && !IsLaunchConnection (settings) && !m_context.app.links->IsViewed (settings.name))
+        if (session != nullptr && !connected && !settings.IsAdtProServer() && !IsLaunchConnection (settings) && !m_context.app.links->IsViewed (settings.name))
         {
             release.push_back (settings.name);
         }
@@ -1016,7 +1016,7 @@ void CassoLinkManager::AddAdtProHelpRow (std::vector<DxuiPopupMenuItem> & items,
 
 
 
-    if (m_context.linkDrives.TryFindLink (name, settings) && settings.transport == LinkTransport::AdtProServer)
+    if (m_context.linkDrives.TryFindLink (name, settings) && settings.IsAdtProServer())
     {
         m_context.menus.AddMenuCommand (items, L"&Learn more about ADTPro-compatible servers", [this]() { ShowHelp (ExplorerHelpTopic::AdtPro); });
     }
@@ -1127,7 +1127,7 @@ bool CassoLinkManager::IsLaunchConnection (const CassoLinkSettings & settings) c
 
 
 
-    return !settings.userDisconnected && settings.transport != LinkTransport::AdtProServer && !blocked
+    return !settings.userDisconnected && !settings.IsAdtProServer() && !blocked
         && !(settings.IsComPort() && settings.port.empty() && settings.lastPort.empty());
 }
 

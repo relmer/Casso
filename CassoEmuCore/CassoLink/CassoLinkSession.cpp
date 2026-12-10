@@ -543,8 +543,8 @@ LinkChip CassoLinkSession::GetLinkChip (LinkTransport transport)
 //
 //  CassoLinkSession::GetServedClients
 //
-//  An ADTPro-compatible server connection serves only ADTPro's client. An
-//  audio cable serves both: its stream decodes both encodings, and a
+//  An ADTPro-compatible server connection, on any line, serves only ADTPro's
+//  client. An audio cable serves both: its stream decodes both encodings, and a
 //  cassette session sends no prompts and sets no speed, so nothing on it
 //  depends on which client is at the other end. Every other connection
 //  serves only Casso's client.
@@ -553,9 +553,9 @@ LinkChip CassoLinkSession::GetLinkChip (LinkTransport transport)
 
 CassoLinkHostTypes::Clients CassoLinkSession::GetServedClients (LinkTransport transport)
 {
-    return (transport == LinkTransport::AdtProServer) ? CassoLinkHostTypes::Clients::AdtPro
-         : (transport == LinkTransport::Cassette)     ? CassoLinkHostTypes::Clients::Both
-                                                      : CassoLinkHostTypes::Clients::Casso;
+    return CassoLinkSettings::IsAdtProServer (transport) ? CassoLinkHostTypes::Clients::AdtPro
+         : (transport == LinkTransport::Cassette)        ? CassoLinkHostTypes::Clients::Both
+                                                         : CassoLinkHostTypes::Clients::Casso;
 }
 
 
@@ -838,7 +838,7 @@ void CassoLinkSession::Run (std::stop_token stop)
     bool                            summary = false;
     std::optional<std::string>      note;
     const char                    * status  = nullptr;
-    bool                            server  = m_settings.transport == LinkTransport::AdtProServer;
+    bool                            server  = m_settings.IsAdtProServer();
     std::shared_ptr<LinkOperation>  operation;
     BOOL                            raised  = FALSE;
 

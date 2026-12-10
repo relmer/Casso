@@ -308,6 +308,11 @@ public:
     //  Ethernet turns it off unless its settings ask for it.
     void     SetBlockCrc    (bool crc) { m_blockCrc = crc; }
 
+    //  Whether each reply goes out as one datagram, as ADTPro's Ethernet
+    //  client takes them: the bytes sent since the last read, behind a
+    //  packet number one more than the last.
+    void     SetDatagramReplies (bool datagrams) { m_datagramReplies = datagrams; }
+
     //  A fault for what follows: a PC byte's offset is counted from now, and
     //  the Apple's fault is sent ahead of the request it is for, counted from
     //  now. ERROR_NOT_SUPPORTED for the Apple's when the program has no Fault
@@ -584,6 +589,7 @@ private:
     HRESULT  AwaitRequest    ();
     HRESULT  Send            (std::span<const Byte> bytes);
     HRESULT  SendByte        (Byte value);
+    HRESULT  FlushReply      ();
 
     //  A request whose stream the Apple requests with an Acknowledge, and
     //  again with a NAK, then a Status.
@@ -703,6 +709,9 @@ private:
     int                             m_requests        = 0;   // requests sent since the Apple's fault was armed
     bool                            m_textForm        = false;   // each byte as two characters
     int                             m_textNibble      = -1;      // the high nibble received, or -1
+    bool                            m_datagramReplies = false;
+    std::vector<Byte>               m_pendingReply;              // the reply sent since the last read, when replies are datagrams
+    Byte                            m_packetNumber    = CassoLinkCodec::kFirstAdtProPacketNumber;
 
     //  The host's parts, each with the state it uses.
     friend class           CassoLinkAdtProServer;

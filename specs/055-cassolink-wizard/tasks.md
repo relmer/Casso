@@ -118,8 +118,9 @@ at the top, blank-line counts, column alignment, banners). Add every new
 ## Phase 8: User Story 3: use an ADTPro disk (P2)
 
 - [x] T048a [US3] Confirm from ADTPro's source that its Uthernet II client uses UDP and that a Udp connection serves it; if not, the ADTPro route over an Uthernet II is listed as missing instead, and research.md R7 and `LinkWizardRoutes` are updated
-- [x] T049 [US3] ADTPro page: the steps in ADTPro, `OfferDisk` on the wizard link (a Udp link for Ethernet, switched to Uthernet for an Uthernet II before the boot page), the bar from `GetOfferProgress`, Next on the last block, `WithdrawDisk` on leaving, an error when the COM port is in use (FR-017)
+- [x] T049 [US3] ADTPro page: the steps in ADTPro, `OfferDisk` on the wizard link (an ADTPro server on Ethernet, `AdtProUdp`, for Ethernet, switched to Uthernet for an Uthernet II before the boot page), the bar from `GetOfferProgress`, Next on the last block, `WithdrawDisk` on leaving, an error when the COM port is in use (FR-017)
 - [x] T050 [US3] Tests: ADTPro route order and the Ethernet switch in `CassoLinkWizardTests.cpp`
+- [x] T090 [US3] ADTPro server on Ethernet: `LinkTransport::AdtProUdp`, a UDP listener on port 6502 behind the listen gate, numbered reply datagrams, the dialog's Ethernet line, and tests from a capture of ADTPro 2.1.0's Ethernet client
 - [ ] T051 [US3] Run ADTPro's client in an emulated Apple on a serial connection and receive the offered disk; capture the page. Open for the same reason as T043
 - [x] T052 [US3] Commit: `feat(explorer): Offer the CassoLink disk to ADTPro`
 

@@ -1315,28 +1315,30 @@ public:
 
 
     //  A Get of the offered image reports each run of blocks sent, up to the
-    //  last block, and reads the image from memory: the folder gets no write.
+    //  last block, then reports completion once the client acknowledges the
+    //  block past the end. The image is read from memory: the folder gets no
+    //  write.
     TEST_METHOD (AGetOfTheOfferedImage_ReportsProgressToTheLastBlock)
     {
-        InMemoryCassoLinkFolder                folder;
-        CassoLinkOfferFolder                   offer    { folder };
-        std::vector<Byte>                      image    = TestImage (4);
-        std::vector<Byte>                      payload  = Name ("CASSOLINK.PO");
-        std::vector<Byte>                      wire;
-        std::vector<Byte>                      first;
-        std::vector<Byte>                      second;
-        std::mutex                             lock;
-        std::vector<std::pair<int, int>>       reports;
-        std::string                            reported;
-        Session                                session  (offer);
+        InMemoryCassoLinkFolder                  folder;
+        CassoLinkOfferFolder                     offer    { folder };
+        std::vector<Byte>                        image    = TestImage (4);
+        std::vector<Byte>                        payload  = Name ("CASSOLINK.PO");
+        std::vector<Byte>                        wire;
+        std::vector<Byte>                        first;
+        std::vector<Byte>                        second;
+        std::mutex                               lock;
+        std::vector<std::tuple<int, int, bool>>  reports;
+        std::string                              reported;
+        Session                                  session  (offer);
 
         offer.Offer ("CASSOLINK.PO", image);
-        session.host->SetSendProgressSink ([&] (const std::string & fileName, int blocksSent, int totalBlocks)
+        session.host->SetSendProgressSink ([&] (const std::string & fileName, int blocksSent, int totalBlocks, bool isComplete)
         {
             std::lock_guard<std::mutex>  guard (lock);
 
             reported = fileName;
-            reports.push_back ({ blocksSent, totalBlocks });
+            reports.push_back ({ blocksSent, totalBlocks, isComplete });
         });
 
         AssertSucceeded (CassoLinkCodec::EncodeImageData (0, std::span<const Byte> (image).first (1024), first));
@@ -1368,7 +1370,7 @@ public:
             std::lock_guard<std::mutex>  guard (lock);
 
             Assert::AreEqual (std::string ("CASSOLINK.PO"), reported);
-            Assert::IsTrue (reports == std::vector<std::pair<int, int>> ({ { 2, 4 }, { 4, 4 } }), L"each run sent, to the last block");
+            Assert::IsTrue (reports == std::vector<std::tuple<int, int, bool>> ({ { 2, 4, false }, { 4, 4, false }, { 4, 4, true } }), L"each run sent, to the last block, then the final acknowledgement");
         }
 
         Assert::AreEqual (0, folder.writes);

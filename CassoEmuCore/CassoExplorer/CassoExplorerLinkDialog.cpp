@@ -81,7 +81,7 @@ int CassoExplorerLinkChoices::GetTransportIndex (LinkTransport transport)
 
     for (int i = 0; i < (int) ARRAYSIZE (kTransports); i++)
     {
-        if (kTransports[i].transport == transport)
+        if (kTransports[i].transport == GetChoiceTransport (transport))
         {
             index = i;
         }
@@ -148,9 +148,15 @@ LinkTransport CassoExplorerLinkChoices::GetTransport (int transportIndex)
 
 std::vector<std::wstring> CassoExplorerLinkChoices::GetPortLabels (LinkTransport transport, const std::vector<std::wstring> & comPorts)
 {
-    std::vector<std::wstring>  labels = { (transport == LinkTransport::AdtProServer) ? L"TCP address" : L"Any" };
+    bool                       server = GetChoiceTransport (transport) == LinkTransport::AdtProServer;
+    std::vector<std::wstring>  labels = { server ? L"TCP address" : L"Any" };
 
 
+
+    if (server)
+    {
+        labels.push_back (kEthernetLabel);
+    }
 
     labels.insert (labels.end(), comPorts.begin(), comPorts.end());
 
@@ -174,7 +180,8 @@ std::vector<std::wstring> CassoExplorerLinkChoices::GetPortLabels (LinkTransport
 int CassoExplorerLinkChoices::GetPortIndex (const CassoLinkSettings & settings, const std::vector<std::wstring> & comPorts)
 {
     std::wstring  port  = TextEncoding::NarrowToWide (settings.port);
-    int           index = 0;
+    int           first = GetFirstComPortIndex (settings.transport);
+    int           index = (settings.transport == LinkTransport::AdtProUdp) ? kEthernetLine : 0;
 
 
 
@@ -182,11 +189,31 @@ int CassoExplorerLinkChoices::GetPortIndex (const CassoLinkSettings & settings, 
     {
         if (_wcsicmp (comPorts[(size_t) i].c_str(), port.c_str()) == 0)
         {
-            index = i + 1;
+            index = i + first;
         }
     }
 
     return index;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerLinkChoices::MovePortIndex
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int CassoExplorerLinkChoices::MovePortIndex (LinkTransport from, LinkTransport to, int portIndex)
+{
+    int  fromFirst = GetFirstComPortIndex (from);
+    int  toFirst   = GetFirstComPortIndex (to);
+
+
+
+    return (portIndex >= fromFirst) ? portIndex - fromFirst + toFirst : 0;
 }
 
 
@@ -204,7 +231,7 @@ bool CassoExplorerLinkChoices::UsesAddress (LinkTransport transport, int portInd
     return transport == LinkTransport::Tcp
         || transport == LinkTransport::Uthernet
         || transport == LinkTransport::Udp
-        || (transport == LinkTransport::AdtProServer && portIndex <= 0);
+        || (GetChoiceTransport (transport) == LinkTransport::AdtProServer && portIndex <= 0);
 }
 
 
@@ -221,7 +248,7 @@ bool CassoExplorerLinkChoices::UsesSpeed (LinkTransport transport, int portIndex
 {
     return transport == LinkTransport::Serial
         || transport == LinkTransport::WifiModem
-        || (transport == LinkTransport::AdtProServer && portIndex > 0);
+        || (GetChoiceTransport (transport) == LinkTransport::AdtProServer && portIndex >= GetFirstComPortIndex (transport));
 }
 
 
@@ -534,7 +561,7 @@ bool CassoExplorerLinkChoices::IsComplete (const CassoLinkSettings & settings)
 {
     bool  addressed = settings.transport == LinkTransport::Tcp
                    || (settings.transport == LinkTransport::AdtProServer && settings.port.empty());
-    bool  foldered  = settings.transport == LinkTransport::AdtProServer;
+    bool  foldered  = settings.IsAdtProServer();
     bool  ported    = settings.address.empty() || settings.address.find (':') != std::string::npos;
 
 
@@ -582,14 +609,17 @@ CassoLinkSettings CassoExplorerLinkChoices::MakeSettings (int transportIndex, co
                                                           int speedIndex, int bootstrapIndex, bool hardwareHandshake, const std::wstring & folder)
 {
     CassoLinkSettings  settings;
-    int                speeds = (int) ARRAYSIZE (kSpeeds);
-    bool               onPort = portIndex >= 1 && portIndex <= (int) comPorts.size();
+    int                speeds   = (int) ARRAYSIZE (kSpeeds);
+    LinkTransport      chosen   = GetTransport (transportIndex);
+    int                first    = GetFirstComPortIndex (chosen);
+    bool               onPort   = portIndex >= first && portIndex < first + (int) comPorts.size();
+    bool               ethernet = IsEthernetLine (chosen, portIndex);
 
 
 
-    settings.transport = GetTransport (transportIndex);
-    settings.port      = (UsesPort (settings.transport) && onPort) ? TextEncoding::WideToNarrow (comPorts[(size_t) portIndex - 1]) : std::string();
-    settings.address   = UsesAddress (settings.transport, onPort ? portIndex : 0) ? TextEncoding::WideToNarrow (address) : std::string();
+    settings.transport = ethernet ? LinkTransport::AdtProUdp : chosen;
+    settings.port      = (UsesPort (settings.transport) && onPort) ? TextEncoding::WideToNarrow (comPorts[(size_t) (portIndex - first)]) : std::string();
+    settings.address   = (!ethernet && UsesAddress (settings.transport, onPort ? portIndex : 0)) ? TextEncoding::WideToNarrow (address) : std::string();
     settings.folder    = UsesFolder (settings.transport) ? folder : std::wstring();
 
     //  A Wi-Fi modem connects from the network, to any of this PC's
@@ -1059,7 +1089,7 @@ void CassoExplorerLinkDialog::OnCreate()
     m_folder.SetText  (m_initial.folder);
     m_drive1.SetText  (m_initial.virtualDrives.drive1);
     m_drive2.SetText  (m_initial.virtualDrives.drive2);
-    m_shownTransport = m_initial.transport;
+    m_shownTransport = Choices::GetChoiceTransport (m_initial.transport);
 
     for (DxuiComboBox * combo : { &m_transport, &m_port, &m_speed, &m_bootstrap, &m_verify, &m_output, &m_input })
     {
@@ -1262,8 +1292,8 @@ CassoLinkSettings CassoExplorerLinkDialog::MakeChosen() const
 
 
 
-    settings.use40  = settings.transport != LinkTransport::AdtProServer && m_columns.IsChecked();
-    settings.verify = settings.transport != LinkTransport::AdtProServer ? m_verify.GetSelectedIndex() : CassoLinkSettings::kVerifyDefault;
+    settings.use40  = !settings.IsAdtProServer() && m_columns.IsChecked();
+    settings.verify = !settings.IsAdtProServer() ? m_verify.GetSelectedIndex() : CassoLinkSettings::kVerifyDefault;
 
     if (CassoExplorerLinkChoices::UsesDrives (settings.transport))
     {
@@ -1343,7 +1373,7 @@ void CassoExplorerLinkDialog::ShowTransportRows()
     if (transport != m_shownTransport)
     {
         m_port.SetItems    (Choices::GetPortLabels (transport, m_comPorts));
-        m_port.SetSelected (port);
+        m_port.SetSelected (Choices::MovePortIndex (m_shownTransport, transport, port));
     }
 
     m_shownTransport = transport;

@@ -272,6 +272,9 @@ public:
     static constexpr Byte  kCan          = 0x18;
     static constexpr Byte  kEnq          = 0x05;
 
+    //  ADTPro's server numbers its first UDP reply one past this.
+    static constexpr Byte  kFirstAdtProPacketNumber = 1;
+
     static constexpr size_t  kPageSize   = 256;
     static constexpr size_t  kSectorSize = 256;
 
@@ -355,6 +358,10 @@ public:
     static HRESULT   EncodeSectorData  (Byte track, Byte sector, std::span<const Byte> data, std::vector<Byte> & out);
     static HRESULT   EncodeSectorBlank (Byte track, Byte sector, Byte value, std::vector<Byte> & out);
     static HRESULT   EncodeAcknowledge (Byte kind, Word block, std::vector<Byte> & out);
+
+    //  A reply to ADTPro's Ethernet client: the packet number, then the reply's
+    //  bytes as they go over a serial line.
+    static void      EncodeAdtProDatagram (Byte packetNumber, std::span<const Byte> reply, std::vector<Byte> & out);
 
     // One packet from the front of `in`: with outComplete set, the packet and
     // the bytes it took; with it clear, nothing, as `in` ends inside the

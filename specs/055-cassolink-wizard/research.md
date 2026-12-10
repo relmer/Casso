@@ -138,12 +138,25 @@ disturbs ADTPro's client. So the ADTPro route uses:
 - over an audio cable, the wizard's Cassette connection. Its stream decodes
   both ADTPro's audio and Casso's, and the session sends no prompts and sets
   no speed, so it serves both clients;
-- over Ethernet, a Udp connection for the ADTPro step. ADTPro's Ethernet
-  client uses UDP for an Uthernet II as well as an Uthernet or LANceGS. For an
-  Uthernet II the wizard switches the wizard link to an Uthernet connection
-  for the boot page. Confirmed in ADTPro's source: the Ethernet client
-  listens on UDP port 6502 through ip65 (`src/client/prodos/ethernet/uther.asm`),
-  and its Uthernet II build uses `src/client/w5100/w5100_udp.s`.
+- over Ethernet, an ADTPro server on Ethernet (`LinkTransport::AdtProUdp`)
+  for the ADTPro step. ADTPro's Ethernet client uses UDP for an Uthernet II
+  as well as an Uthernet or LANceGS, and sends its requests to the server's
+  UDP port 6502. The session binds UDP port 6502 on every PC address, without
+  address reuse and only once the firewall admits it, and replies to the
+  last sender. For an Uthernet II the wizard switches the wizard link to an
+  Uthernet connection for the boot page. Confirmed in ADTPro's source
+  (`src/client/prodos/ethernet/ethproto.asm`, `src/org/adtpro/transport/UDPTransport.java`)
+  and measured with ADTPro 2.1.0's client on the emulated Uthernet II
+  (`UnitTest/Fixtures/CassoLink/adtpro-udp-receive.txt`):
+  - each request or acknowledgement from the client is one datagram, in the
+    serial form with nothing before it;
+  - each reply from the server is one datagram: a packet number, then the
+    reply in the serial form. The first reply's number is 2 and each next
+    one is one more. The client drops a datagram whose number repeats the
+    last one;
+  - a whole run of image blocks is one datagram, at most 1,472 bytes;
+  - the final acknowledgement, for the block after the last, has no reply
+    and ends the Get.
 
 `CassoLinkConnections::OfferDisk (name, fileName, bytes)` makes an image
 visible to ADTPro on that connection: `ICassoLinkFolder` gains a decorator,
@@ -206,8 +219,8 @@ and Try again (FR-023).
 | Serial cable, IIgs | Serial | `Port::AppleIIgsModem`: IN#2 and Ctrl+A 14B through the modem port's firmware, then a loader that reads the shim from the port's 8530, channel B, rather than a 6551 |
 | Wi-Fi modem | WifiModem | as for the serial port it is plugged into; port 2 on a //c or //c Plus |
 | Audio cable | Cassette, the audio devices from the connection page | `Port::Cassette` |
-| Uthernet II | Uthernet, an address or search | none (ADTPro route only) |
-| Uthernet or LANceGS | Udp | none (ADTPro route only) |
+| Uthernet II | AdtProUdp for the ADTPro step, then Uthernet, an address or search | none (ADTPro route only) |
+| Uthernet or LANceGS | AdtProUdp | none (ADTPro route only) |
 
 The Apple /// has no bootstrap steps, so its routes are the image routes and
 ADTPro.

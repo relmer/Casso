@@ -698,8 +698,9 @@ int LinkWizardRoutes::GetSpeedIndex (const LinkWizardChecklist & checklist, int 
 //
 //  A serial cable uses an ADTPro-compatible server on the COM port, the only
 //  session that serves ADTPro's client on a serial line. An audio cable uses
-//  the same settings as MakeSettings. An Uthernet II or an Uthernet uses a
-//  UDP connection. The settings have no connection when ADTPro has no
+//  the same settings as MakeSettings. An Uthernet II or an Uthernet uses an
+//  ADTPro server on Ethernet, which listens for ADTPro's Ethernet client on
+//  UDP and needs no Apple address. The settings have no connection when ADTPro has no
 //  connection to use. ADTPro's BAUD RATE offers 19200 and 115200 only, so a
 //  serial cable at any other speed is served at 115200; the link's speed
 //  after boot comes from MakeSettings.
@@ -713,8 +714,9 @@ int LinkWizardRoutes::GetSpeedIndex (const LinkWizardChecklist & checklist, int 
 
 CassoLinkSettings LinkWizardRoutes::MakeAdtProSettings (const LinkWizardChecklist & checklist, const LinkWizardConnectionFields & fields)
 {
-    LinkWizardMedium            medium = GetAdtProMedium (checklist);
-    LinkWizardConnectionFields  adtPro = fields;
+    LinkWizardMedium            medium   = GetAdtProMedium (checklist);
+    LinkWizardConnectionFields  adtPro   = fields;
+    LinkWizardConnectionFields  ethernet = fields;
     CassoLinkSettings           settings;
 
 
@@ -724,13 +726,16 @@ CassoLinkSettings LinkWizardRoutes::MakeAdtProSettings (const LinkWizardChecklis
         adtPro.comPortIndex = 1;
     }
 
+    adtPro.comPortIndex   = CassoExplorerLinkChoices::MovePortIndex (LinkTransport::Serial, LinkTransport::AdtProServer, adtPro.comPortIndex);
+    ethernet.comPortIndex = CassoExplorerLinkChoices::kEthernetLine;
+
     switch (medium)
     {
-        case LinkWizardMedium::SerialCable: settings = MakeSettingsFor (LinkTransport::AdtProServer, adtPro);  break;
-        case LinkWizardMedium::AudioCable:  settings = MakeSettingsFor (LinkTransport::Cassette,     fields);  break;
+        case LinkWizardMedium::SerialCable: settings = MakeSettingsFor (LinkTransport::AdtProServer, adtPro);    break;
+        case LinkWizardMedium::AudioCable:  settings = MakeSettingsFor (LinkTransport::Cassette,     fields);    break;
         case LinkWizardMedium::Uthernet2:
-        case LinkWizardMedium::Uthernet:    settings = MakeSettingsFor (LinkTransport::Udp,          fields);  break;
-        default:                                                                                               break;
+        case LinkWizardMedium::Uthernet:    settings = MakeSettingsFor (LinkTransport::AdtProServer, ethernet);  break;
+        default:                                                                                                 break;
     }
 
     if (medium == LinkWizardMedium::SerialCable && settings.baud != kAdtProLowBaud)

@@ -19,7 +19,8 @@
 //  its shim listens on, or empty to list the Apples whose announcements
 //  arrive. A Wi-Fi modem listens on kModemPort. An ADTPro
 //  server is on its COM port, or with none on its address, and serves the
-//  folder. The Apple's port or slot is not set: the Apple side finds it.
+//  folder; an ADTPro server on Ethernet listens on UDP port kAdtProUdpPort
+//  and has no address. The Apple's port or slot is not set: the Apple side finds it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -77,6 +78,7 @@ struct CassoLinkSettings
     static constexpr DWORD     kDefaultBaud          = 115200;
     static constexpr DWORD     kDefaultBootstrapBaud = 9600;
     static constexpr uint16_t  kModemPort            = 6400;
+    static constexpr uint16_t  kAdtProUdpPort        = 6502;
 
     //  The transport's name in the file, and back; false for a name that is
     //  none of them.
@@ -87,7 +89,8 @@ struct CassoLinkSettings
     //  port)" or the COM port, "TCP" and the address, "Wi-Fi modem on port
     //  6400", "Uthernet II at" and the address or "Uthernet II (any
     //  address)", "ADTPro server on" the COM
-    //  port or "at" the address, "Cassette ports (audio)", and for a running Casso,
+    //  port or "at" the address, "ADTPro server on Ethernet", "Cassette
+    //  ports (audio)", and for a running Casso,
     //  "Casso on port" and its TCP port. Two connections with the same settings have the same
     //  name.
     static std::string   MakeName          (const CassoLinkSettings & settings);
@@ -95,6 +98,11 @@ struct CassoLinkSettings
     //  Whether the connection is over a COM port: a Serial one, or an ADTPro
     //  server with a COM port.
     bool                 IsComPort         () const;
+
+    //  Whether the connection is an ADTPro-compatible server, on a COM port,
+    //  a TCP address, or Ethernet.
+    bool                 IsAdtProServer    () const;
+    static bool          IsAdtProServer    (LinkTransport transport);
 
     //  Whether the connection is over Ethernet: an Uthernet II, or an original
     //  Uthernet or LANceGS over UDP.
@@ -107,7 +115,7 @@ struct CassoLinkSettings
     //  Whether the Apple at the other end can be started from this PC, by
     //  typing the loader or by playing it into the cassette input: a link
     //  over a serial card. Not an Uthernet II, which has no serial line, or
-    //  an ADTPro server, whose Apple runs ADTPro's own client.
+    //  an ADTPro server of any kind, whose Apple runs ADTPro's own client.
     bool                 CanBootstrap      () const;
 
     //  Whether a user can save the connection: every transport but a running

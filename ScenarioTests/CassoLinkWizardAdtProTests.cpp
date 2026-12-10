@@ -30,6 +30,7 @@
 #include "NetworkTests/FakeHostNetwork.h"
 #include "Seams/IByteStreamFactory.h"
 #include "Seams/InProcessByteStream.h"
+#include "Seams/UdpServerByteStream.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -75,7 +76,6 @@ public:
     static constexpr DWORD         kEthernetMs     = 2 * 60 * 1000;
     static constexpr int           kUthernetSlot   = 3;
     static constexpr uint16_t      kAdtProUdpPort  = 6502;
-    static constexpr size_t        kDatagramMax    = 1024;
     static constexpr const char *  kCardAddress    = "192.168.1.60:6502";
     static constexpr const char *  kServerAddress  = "192.168.1.50";
     static constexpr const char *  kEthernetSlot   = "ETHERNET SLOT";
@@ -588,111 +588,153 @@ public:
     };
 
 
-    //  The PC's end of UDP with the emulated Uthernet II, through the fake
-    //  host network its NAT sends from. A read takes the datagrams the guest
-    //  sends to ADTPro's server port, running the machine a frame at a time
-    //  until one arrives or the timeout's cycles pass; a write is a datagram
-    //  back to the guest's socket from the address it sent to, in pieces of
-    //  at most Win32UdpStream::kDatagramMax. Every datagram the guest sends
-    //  is listed in `trace`.
-    struct GuestUdpStream : IByteStream
+    //  ADTPro's server on Ethernet, as the session opens it: a real
+    //  UdpServerByteStream bound to kAdtProUdpPort on the fake host network
+    //  the emulated Uthernet II's NAT sends from. Each read and write runs a
+    //  pump that moves the NAT's datagrams to that port into the listener,
+    //  with the NAT socket's endpoint as the sender, and the listener's
+    //  replies back into the NAT socket, from the address the guest sent to.
+    //  A read with nothing waiting runs the machine a frame at a time until a
+    //  datagram arrives or the timeout's cycles pass. Every datagram either
+    //  way is listed in `trace`, one line each, as the capture fixtures are.
+    struct PumpedUdpStream : IByteStream
     {
-        TestMachine                       * machine = nullptr;
-        FakeHostNetwork                   * network = nullptr;
-        std::string                       * trace   = nullptr;
-        std::shared_ptr<FakeSocketState>    apple;
-        HostEndpoint                        server;
-        std::deque<Byte>                    received;
+        TestMachine                           * machine  = nullptr;
+        FakeHostNetwork                       * network  = nullptr;
+        std::string                           * trace    = nullptr;
+        std::unique_ptr<UdpServerByteStream>    listener;
+        std::map<uint16_t, HostEndpoint>        servers;   // by NAT port, the address the guest sent to
+        size_t                                  index    = 0;
 
-        void  Collect()
+        void  Note (char mark, const std::vector<Byte> & bytes)
         {
+            *trace += std::format ("{} udp {}", index++, mark);
+
+            for (Byte b : bytes)
+            {
+                *trace += std::format (" {:02X}", b);
+            }
+
+            *trace += "\n";
+        }
+
+        void  Pump()
+        {
+            std::shared_ptr<FakeSocketState>  bound = network->FindBound (HostSocketKind::Udp, kAdtProUdpPort);
+
+
+
+            if (!bound)
+            {
+                return;
+            }
+
             for (const std::shared_ptr<FakeSocketState> & state : network->GetSockets())
             {
+                if (state == bound)
+                {
+                    continue;
+                }
+
                 for (const FakeSocketState::Datagram & datagram : state->sentDatagrams)
                 {
-                    *trace += std::format ("datagram from {:08X}:{} to {:08X}:{}, {} bytes\n", state->local.ipv4, state->local.port, datagram.peer.ipv4, datagram.peer.port, datagram.bytes.size());
-
                     if (datagram.peer.port == kAdtProUdpPort)
                     {
-                        apple  = state;
-                        server = datagram.peer;
-                        received.insert (received.end(), datagram.bytes.begin(), datagram.bytes.end());
+                        servers[state->local.port] = datagram.peer;
+                        Note ('>', datagram.bytes);
+                        bound->inboundDatagrams.push_back ({ state->local, datagram.bytes });
                     }
                 }
 
-                state->sentDatagrams.clear();
+                std::erase_if (state->sentDatagrams, [] (const FakeSocketState::Datagram & datagram) { return datagram.peer.port == kAdtProUdpPort; });
             }
+
+            for (const FakeSocketState::Datagram & datagram : bound->sentDatagrams)
+            {
+                for (const std::shared_ptr<FakeSocketState> & state : network->GetSockets())
+                {
+                    if (state != bound && !state->destroyed && state->local.port == datagram.peer.port && servers.contains (datagram.peer.port))
+                    {
+                        Note ('<', datagram.bytes);
+                        state->inboundDatagrams.push_back ({ servers[datagram.peer.port], datagram.bytes });
+                    }
+                }
+            }
+
+            bound->sentDatagrams.clear();
         }
 
         HRESULT  Read (Byte * buffer, size_t capacity, DWORD timeoutMs, size_t & outRead) override
         {
+            HRESULT   hr     = S_OK;
             uint64_t  budget = (uint64_t) ((double) timeoutMs * CassoLinkHost::kCpuCyclesPerMs);
             uint64_t  spent  = 0;
 
 
 
-            Collect();
+            Pump();
+            hr = listener->Read (buffer, capacity, 0, outRead);
 
-            while (received.empty() && spent < budget)
+            while (SUCCEEDED (hr) && outRead == 0 && spent < budget)
             {
                 machine->RunCycles (SteppedByteStream::kStepCycles);
                 spent += SteppedByteStream::kStepCycles;
-                Collect();
+                Pump();
+                hr = listener->Read (buffer, capacity, 0, outRead);
             }
 
-            if (budget == 0 && received.empty())
-            {
-                machine->RunCycles (SteppedByteStream::kStepCycles);
-                Collect();
-            }
-
-            outRead = std::min (capacity, received.size());
-            std::copy (received.begin(), received.begin() + (ptrdiff_t) outRead, buffer);
-            received.erase (received.begin(), received.begin() + (ptrdiff_t) outRead);
-            return S_OK;
+            return hr;
         }
 
         HRESULT  Write (const Byte * data, size_t count) override
         {
-            for (size_t at = 0; apple && at < count; at += kDatagramMax)
-            {
-                apple->inboundDatagrams.push_back ({ server, std::vector<Byte> (data + at, data + std::min (count, at + kDatagramMax)) });
-            }
+            HRESULT  hr = listener->Write (data, count);
 
-            return S_OK;
+
+
+            Pump();
+            return hr;
         }
 
-        size_t  GetReadableCount() override { return received.size(); }
-        bool    IsClosed() const override   { return false; }
-        void    Close() override            { }
+        size_t  GetReadableCount() override { Pump(); return listener->GetReadableCount(); }
+        bool    IsClosed() const override   { return listener->IsClosed(); }
+        void    Close() override            { listener->Close(); }
     };
 
 
     //  The PC's COM port, sound devices and UDP: the machine's serial line
     //  through a SteppedByteStream, its cassette ports through the stream
     //  Win32ByteStreamFactory::OpenCassette opens, and its Uthernet II
-    //  through a GuestUdpStream.
+    //  through a PumpedUdpStream.
     struct Factory : IByteStreamFactory
     {
         TestMachine                         * machine = nullptr;
         GuestScript                         * script  = nullptr;
         FakeHostNetwork                     * network = nullptr;
         std::shared_ptr<InProcessByteStream>  pcEnd;
-        std::string                           udpAddress;
+        uint16_t                              udpPort = 0;
         std::string                           udpTrace;
 
-        HRESULT  OpenUdp (const std::string & host, uint16_t port, std::unique_ptr<IByteStream> & outStream) override
+        HRESULT  OpenUdpServer (uint16_t port, std::unique_ptr<IByteStream> & outStream) override
         {
-            auto  stream = std::make_shared<GuestUdpStream>();
+            HRESULT  hr     = S_OK;
+            auto     stream = std::make_shared<PumpedUdpStream>();
 
 
 
-            udpAddress      = std::format ("{}:{}", host, port);
+            udpPort         = port;
             stream->machine = machine;
             stream->network = network;
             stream->trace   = &udpTrace;
-            outStream       = Wrap (stream);
-            return S_OK;
+
+            hr = UdpServerByteStream::Open (*network, nullptr, port, stream->listener);
+
+            if (SUCCEEDED (hr))
+            {
+                outStream = Wrap (stream);
+            }
+
+            return hr;
         }
 
         HRESULT  ListComPorts (std::vector<std::wstring> & outPorts) override                                { outPorts = { Widen (kComPort) }; return S_OK; }
@@ -1080,12 +1122,11 @@ public:
 
 
     //  An Uthernet II: ADTPro's Ethernet client's Receive, on the emulated
-    //  W5100 and the fake host network, against the UDP connection
-    //  MakeAdtProSettings returns. The client's datagrams to the server's
-    //  port reach the connection's stream whatever address it was opened
-    //  for, so a failure is the session's and not the addressing's. A UDP
-    //  session serves only Casso's client, so ADTPro's request has no reply.
-    TEST_METHOD (OnDemand_TheEthernetRoute_SendsTheDisk_ToAnApple2eWithAnUthernet2)
+    //  W5100 and the fake host network, against the ADTPro server on
+    //  Ethernet that MakeAdtProSettings returns. The session binds UDP port
+    //  6502 through the connections' listen gate, and the client's
+    //  datagrams reach it through the pump in PumpedUdpStream.
+    TEST_METHOD (TheEthernetRoute_SendsTheDisk_ToAnApple2eWithAnUthernet2)
     {
         FakeHostNetwork             network;
         LinkWizardChecklist         checklist;
@@ -1121,7 +1162,7 @@ public:
 
         fields.address = Widen (kCardAddress);
         settings       = LinkWizardRoutes::MakeAdtProSettings (checklist, fields);
-        Assert::IsTrue (settings.transport == LinkTransport::Udp, L"MakeAdtProSettings returns a UDP connection for an Uthernet II");
+        Assert::IsTrue (settings.transport == LinkTransport::AdtProUdp, L"MakeAdtProSettings returns an ADTPro server on Ethernet for an Uthernet II");
 
         config = TextEncoding::WideToNarrow (LinkWizardAdtProPage::GetConfigText (checklist, LinkWizardMedium::Uthernet2, 3, 0, { Widen (kServerAddress) }));
         Logger::WriteMessage (("the wizard's step: " + config + "\n").c_str());
@@ -1145,7 +1186,8 @@ public:
         factory.network = &network;
         run             = RunOffer (machine, factory, checklist, fields, settings, kEthernetMs);
 
-        Logger::WriteMessage (("UDP opened for: " + factory.udpAddress + "\n" + factory.udpTrace).c_str());
+        Logger::WriteMessage (std::format ("UDP server on port {}\n", factory.udpPort).c_str());
+        EmulatorLink::WriteHostFile (std::filesystem::temp_directory_path() / "CassoAdtProUdpCapture.txt", std::vector<Byte> (factory.udpTrace.begin(), factory.udpTrace.end()));
         Assert::IsTrue (run.failure.empty(), Widen (run.failure).c_str());
         Assert::IsTrue (run.isDone, Widen (std::format ("ADTPro receives the disk ({} of {} blocks):\n{}{}", run.progress.blocksSent, run.progress.totalBlocks, run.screen, run.line)).c_str());
         Assert::IsTrue (run.received == run.offered, L"drive 2 has the offered image");

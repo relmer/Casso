@@ -59,7 +59,7 @@ enum class LinkWizardMissing { Connection, AdtProDisk, ImageDevice, SosDisk, Dis
 | `GetSteps (LinkWizardRoute)` | the step list labels for that route |
 | `GetPageSequence (const LinkWizardChecklist &, LinkWizardRoute)` | the pages after the route page, in order |
 | `MakeSettings (const LinkWizardChecklist &, const ConnectionFields &)` | the `CassoLinkSettings` for the medium |
-| `MakeAdtProSettings (...)` | the Udp settings for an Ethernet ADTPro step |
+| `MakeAdtProSettings (...)` | an ADTPro server on Ethernet (`AdtProUdp`, UDP port 6502) for an Ethernet ADTPro step |
 | `MakeBootstrapChoices (const LinkWizardChecklist &)` | `LinkBootstrapChoices` per research R10 |
 
 Route rules (FR-012), each also requiring a medium (`GetMedium != None`),

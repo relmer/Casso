@@ -818,7 +818,7 @@ HRESULT CassoLinkConnections::StartLink (const std::string & name, bool search, 
     link->settings = *settings;
     link->sink     = std::make_unique<Sink> (*this, name);
 
-    if (settings->transport == LinkTransport::AdtProServer && m_makeFolder)
+    if (settings->IsAdtProServer() && m_makeFolder)
     {
         link->folder = m_makeFolder (settings->folder);
     }
@@ -1060,7 +1060,7 @@ std::vector<LinkTreeEntry> CassoLinkConnections::BuildTreeEntries (bool includeW
 
         entry.name   = TextEncoding::NarrowToWide (settings.name);
         entry.label  = CassoLinkConnectionText::DescribeName (settings, std::wstring());
-        entry.folder = (settings.transport == LinkTransport::AdtProServer) ? settings.folder : std::wstring();
+        entry.folder = settings.IsAdtProServer() ? settings.folder : std::wstring();
 
         if (found == m_started.end())
         {
@@ -2071,11 +2071,13 @@ void CassoLinkConnections::Sink::OnFinished (const LinkOperation & operation, co
 //  CassoLinkConnections::Sink::OnAdtProSend
 //
 //  Only a Get of the offered file is recorded; ADTPro's client may read any
-//  other file in the served folder too.
+//  other file in the served folder too. The offer is done once the client
+//  acknowledges the last block, not when the last block is sent: the client
+//  writes its buffered blocks first.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CassoLinkConnections::Sink::OnAdtProSend (const std::string & fileName, int blocksSent, int totalBlocks)
+void CassoLinkConnections::Sink::OnAdtProSend (const std::string & fileName, int blocksSent, int totalBlocks, bool isComplete)
 {
     {
         std::lock_guard<std::mutex>  lock (m_owner.m_lock);
@@ -2086,7 +2088,7 @@ void CassoLinkConnections::Sink::OnAdtProSend (const std::string & fileName, int
         {
             found->second.blocksSent  = blocksSent;
             found->second.totalBlocks = totalBlocks;
-            found->second.isDone      = blocksSent >= totalBlocks;
+            found->second.isDone      = isComplete;
         }
     }
 

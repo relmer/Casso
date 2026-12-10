@@ -3,6 +3,7 @@
 #include "EhmTestHelper.h"
 #include "EmulatorLink.h"
 #include "FakeDiskFileIo.h"
+#include "FixtureProvider.h"
 #include "GuestSession.h"
 #include "CassoExplorer/Actions/ActionsLinkDisk.h"
 #include "CassoExplorer/CassoExplorerLinkDialog.h"
@@ -76,9 +77,15 @@ public:
     static constexpr const char *     kSlirpApple   = "10.0.2.15";
     static constexpr const char *     kDownArrow    = "\xE2\x86\x93";
     static constexpr const char *     kRightArrow   = "\xE2\x86\x92";
-    static constexpr DWORD            kAdtProFirst  = 115200;
-    static constexpr DWORD            kTransferMs   = 4 * 60 * 1000;
-    static constexpr int              kAdtProFrame  = 25 * kFps;
+    static constexpr DWORD  kAdtProFirst    = 115200;
+    static constexpr DWORD  kTransferMs     = 4 * 60 * 1000;
+    static constexpr int    kAdtProFrame    = 25 * kFps;
+    static constexpr DWORD  kAdtProIIgsBaud = 19200;
+
+    //  On MAME's IIgs, ADTPro doesn't get the arrow keys tapped by field, so
+    //  the arrows' codes are typed as Ctrl+J and Ctrl+U.
+    static constexpr const char *     kCtrlDown     = "j  J";
+    static constexpr const char *     kCtrlRight    = "u  U";
 
 
 
@@ -147,7 +154,10 @@ public:
 
 
     //  One thing the Lua script does at a frame: Ctrl+Reset, keys typed, a
-    //  key with Control, or the file written that the steps are typed.
+    //  key with Control, the file written that the steps are typed, or, on a
+    //  IIgs, Ctrl+U (the right arrow's code) typed each half second until the text screen
+    //  contains the action's text. Each tap delays the later actions by as
+    //  long.
     struct Action
     {
         int          frame = 0;
@@ -225,7 +235,20 @@ public:
             << "  end\n"
             << "  out:close()\n"
             << "end\n"
-            << "local held, frames, nextAction, pending = {}, 0, 1, nil\n"
+            << "local function contains (text)\n"
+            << "  local space = manager.machine.devices[':maincpu'].spaces['program']\n"
+            << "  local chars = {}\n"
+            << "  for row = 0, 23 do\n"
+            << "    local base = 0xE00400 + (row % 8) * 0x80 + (row // 8) * 0x28\n"
+            << "    for col = 0, 39 do\n"
+            << "      local c = space:read_u8 (base + col) & 0x7F\n"
+            << "      if c < 0x20 then c = c + 0x40 end\n"
+            << "      chars[#chars + 1] = string.char (c)\n"
+            << "    end\n"
+            << "  end\n"
+            << "  return string.find (table.concat (chars), text, 1, true) ~= nil\n"
+            << "end\n"
+            << "local held, frames, nextAction, pending, seeks = {}, 0, 1, nil, 0\n"
             << "local function press (keys, frameCount)\n"
             << "  for i, key in ipairs (keys) do\n"
             << "    key:set_value (1)\n"
@@ -242,6 +265,11 @@ public:
             << "  if frames % 300 == 0 then manager.machine.video:snapshot() end\n"
             << "  local action = actions[nextAction]\n"
             << "  if action == nil or frames < action.frame then return end\n"
+            << "  if action.kind == 'seek' and not contains (action.text) and seeks < 16 then\n"
+            << "    seeks = seeks + 1; press ({ field ('Control'), field ('u  U') }, 6)\n"
+            << "    for i = nextAction, #actions do actions[i].frame = actions[i].frame + 30 end\n"
+            << "    return\n"
+            << "  end\n"
             << "  nextAction = nextAction + 1\n"
             << "  if action.kind == 'reset' then\n"
             << "    local control, reset = field ('Control'), field ('Reset / Power') or field ('RESET')\n"
@@ -760,17 +788,127 @@ public:
     }
 
 
+    //  F. ADTPro on a IIgs: ADTPro's disk boots from MAME's apple2gs's
+    //  5.25" drive 1, and the ADTPro page's serial steps for the checklist
+    //  are typed: the startup menu key, Configure with COMMS DEVICE and BAUD
+    //  RATE as the page prints them, Receive with the file name, and drive 2.
+    //  The CassoLink disk the wizard offers on MakeAdtProSettings's
+    //  connection is received whole.
+    TEST_METHOD (TheIIgsAdtProRoute_SendsTheDisk)
+    {
+        std::filesystem::path        folder    = std::filesystem::temp_directory_path() / "CassoWizardIIgsAdtPro";
+        LinkWizardChecklist          checklist = MakeCableChecklist (AppleModel::AppleIIgs);
+        LinkWizardConnectionFields   fields    = MakeFields();
+        LinkWizardMedium             medium    = LinkWizardMedium::SerialCable;
+        CassoLinkSettings            settings;
+        std::string                  config;
+        std::string                  key;
+        std::string                  device;
+        std::string                  fileName  = TextEncoding::WideToNarrow (LinkWizardAdtProPage::kpszFile140);
+        std::vector<Byte>            adtPro;
+        std::vector<Byte>            disk;
+        std::vector<Byte>            blank (kDiskBytes, 0);
+        std::vector<Action>          actions;
+        int                          frame     = kAdtProFrame;
+        FixtureProvider              fixtures;
+        EmulatorLink::Process        emulator;
+        SocketFactory                factory;
+        InMemoryCassoLinkFolder      linkFolder;
+        FakeDiskFileIo               fileIo;
+        LinkOfferProgress            progress;
+        ULONGLONG                    deadline  = 0;
+
+
+
+        if (EmulatorLink::GetSetting ("CASSO_IIGS_EMULATOR") != "mame")
+        {
+            Logger::WriteMessage ("NOT RUN: set CASSO_IIGS_EMULATOR to mame to run the wizard's ADTPro route on the IIgs\n");
+            return;
+        }
+
+        checklist.hasAdtProDisk = true;
+        fields.speedIndex       = CassoExplorerLinkChoices::GetSpeedIndex (kAdtProIIgsBaud);
+        AssertRoute (checklist, LinkWizardRoute::AdtPro);
+        Assert::IsTrue (LinkWizardRoutes::GetAdtProMedium (checklist) == medium, L"a serial cable");
+        Assert::IsTrue (LinkWizardAdtProPage::HasStartupMenu (checklist), L"ADTPro's startup menu on a IIgs");
+        Assert::IsTrue (LinkWizardRoutes::GetDiskSize (checklist, LinkWizardRoute::AdtPro) == LinkDiskChoices::Size::Disk525, L"a 5.25 inch disk");
+
+        settings = LinkWizardRoutes::MakeAdtProSettings (checklist, fields);
+        key      = TextEncoding::WideToNarrow (LinkWizardAdtProPage::GetStartupKey (medium));
+        device   = TextEncoding::WideToNarrow (LinkWizardAdtProPage::GetCommsDevice (checklist));
+        config   = TextEncoding::WideToNarrow (LinkWizardAdtProPage::GetConfigText (checklist, medium, 3, settings.baud, {}));
+        Logger::WriteMessage ((config + "\n").c_str());
+        Assert::IsTrue   (settings.transport == LinkTransport::AdtProServer, L"an ADTPro-compatible server");
+        Assert::IsTrue   (device.starts_with ("IIGS MODEM"), Widen (device).c_str());
+        Assert::IsTrue   (config.find (device) != std::string::npos, Widen (config).c_str());
+        AssertSucceeded  (LinkProgram::BuildUniversalBootDisk (CassoLinkShimBuilder::MakeShimOptions (CassoLinkShimBuilder::GetPcName(), LinkWizardRoutes::MakeSettings (checklist, fields)), disk));
+        AssertSucceeded  (fixtures.OpenFixture ("CassoLink/ADTPRO-2.1.0.DSK", adtPro));
+
+        actions.push_back ({ frame, "snap", "" });
+        actions.push_back ({ frame += kFps, "post", key });
+        actions.push_back ({ frame += kStepFrames, "post", "G" });
+        actions.push_back ({ frame += kStepFrames, "seek", "IIGS MODEM" });
+        actions.push_back ({ frame += kFps, "ctrl", kCtrlDown });
+
+        if (settings.baud != kAdtProFirst)
+        {
+            actions.push_back ({ frame += kFps, "ctrl", kCtrlRight });
+        }
+
+        actions.push_back ({ frame += kFps, "snap", "" });
+        actions.push_back ({ frame += kFps, "tap", "Return" });
+        actions.push_back ({ frame += kStepFrames, "post", "R" });
+        actions.push_back ({ frame += kStepFrames, "post", fileName + "\r" });
+        actions.push_back ({ frame += kStepFrames, "snap", "" });
+        actions.push_back ({ frame += kFps, "ctrl", kCtrlDown });
+        actions.push_back ({ frame += kFps, "snap", "" });
+        actions.push_back ({ frame += kFps, "tap", "Return" });
+        actions.push_back ({ frame += kStepFrames, "snap", "" });
+
+        PrepareFolder (folder);
+        EmulatorLink::WriteHostFile (folder / "adtpro.dsk", adtPro);
+        EmulatorLink::WriteHostFile (folder / "blank.dsk", blank);
+        WriteNullModemConfig (folder / "cfg", "apple2gs", ":modem:null_modem", settings.baud);
+        WriteScript (folder / "driver.lua", folder / "screen.txt", folder / "typed.txt", actions, true);
+        StartMame (emulator, std::format (L"apple2gs -cfg_directory \"{}\" -modem null_modem", (folder / "cfg").wstring()),
+                   std::format (L"-flop1 \"{}\" -flop2 \"{}\"", (folder / "adtpro.dsk").wstring(), (folder / "blank.dsk").wstring()), folder, folder / "driver.lua");
+
+        {
+            CassoLinkConnections  connections (factory, linkFolder, fileIo);
+
+            connections.SetLogFolder (folder / "log");
+            connections.SetWizardLink (&settings);
+            AssertSucceeded (connections.Start (settings.name));
+            AssertSucceeded (connections.OfferDisk (settings.name, fileName, disk));
+
+            deadline = GetTickCount64() + kTransferMs;
+
+            do
+            {
+                std::this_thread::sleep_for (std::chrono::milliseconds (kRetryMs));
+                progress = connections.GetOfferProgress (settings.name);
+            }
+            while (!progress.isDone && GetTickCount64() < deadline);
+
+            for (const CassoLinkConnections::Activity & activity : connections.GetActivity())
+            {
+                Logger::WriteMessage ((TextEncoding::WideToNarrow (activity.text) + "\n").c_str());
+            }
+
+            connections.SetWizardLink (nullptr);
+        }
+
+        Assert::IsTrue (progress.isDone && progress.blocksSent == progress.totalBlocks,
+                        Widen (std::format ("ADTPro receives the disk at {} baud ({} of {} blocks); {}", settings.baud, progress.blocksSent, progress.totalBlocks, DescribeScreen (folder))).c_str());
+    }
+
+
     //  E. ADTPro on an Apple ///: ADTPro's SOS disk, from
     //  CASSO_ADTPRO_SOS_DISK and copied to the test's folder, boots in
     //  MAME's apple3, the ADTPro page's steps are typed, and the CassoLink
     //  SOS disk the wizard offers on MakeAdtProSettings's connection is
-    //  received whole into drive 2.
-    //
-    //  Defect: ADTPro on the Apple /// writes all 280 blocks and shows
-    //  COMPLETE, but CassoLinkConnections::GetOfferProgress never reports the
-    //  offer done, and the activity has no ADTPro request in it, so the
-    //  ADTPro page does not move on. Stopping the connection afterward did
-    //  not return within the run's time limit.
+    //  received whole into drive 2. The offer is done once ADTPro
+    //  acknowledges the last block, after it writes the blocks it buffered.
     TEST_METHOD (TheApple3AdtProRoute_SendsTheSosDisk)
     {
         std::string                  source    = EmulatorLink::GetSetting ("CASSO_ADTPRO_SOS_DISK");

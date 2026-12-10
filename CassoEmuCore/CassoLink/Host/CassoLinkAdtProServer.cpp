@@ -642,6 +642,7 @@ HRESULT CassoLinkAdtProServer::ServeGet (const CassoLinkPacket & packet)
     bool               giveUp    = false;
     bool               damaged   = false;
     bool               retryable = false;
+    bool               complete  = false;
     HRESULT            hrRead    = S_OK;
 
 
@@ -675,8 +676,15 @@ HRESULT CassoLinkAdtProServer::ServeGet (const CassoLinkPacket & packet)
             continue;
         }
 
-        block = (size_t) reply.payload[1] | ((size_t) reply.payload[2] << 8);
-        BAIL_OUT_IF (block >= blocks, S_OK);
+        block    = (size_t) reply.payload[1] | ((size_t) reply.payload[2] << 8);
+        complete = block >= blocks;
+
+        if (complete && m_sendProgress)
+        {
+            m_sendProgress (name, (int) blocks, (int) blocks, true);
+        }
+
+        BAIL_OUT_IF (complete, S_OK);
 
         resends   = (block == lastBlock) ? resends + 1 : 0;
         lastBlock = block;
@@ -700,7 +708,7 @@ HRESULT CassoLinkAdtProServer::ServeGet (const CassoLinkPacket & packet)
 
         if (m_sendProgress)
         {
-            m_sendProgress (name, (int) (block + count), (int) blocks);
+            m_sendProgress (name, (int) (block + count), (int) blocks, false);
         }
     }
 

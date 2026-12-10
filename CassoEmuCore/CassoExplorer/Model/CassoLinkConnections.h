@@ -367,7 +367,7 @@ private:
         void                       OnActivity            (const std::string & text) override;
         void                       OnTrace               (bool sent, const std::string & text) override;
         void                       OnFinished            (const LinkOperation & operation, const std::string & text) override;
-        void                       OnAdtProSend          (const std::string & fileName, int blocksSent, int totalBlocks) override;
+        void                       OnAdtProSend          (const std::string & fileName, int blocksSent, int totalBlocks, bool isComplete) override;
 
         //  Whether a transfer reported progress lately. A Full Send waiting for
         //  disks doesn't report progress, so it isn't transferring.

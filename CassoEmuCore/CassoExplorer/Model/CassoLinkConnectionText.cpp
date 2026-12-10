@@ -146,7 +146,7 @@ std::wstring CassoLinkConnectionText::DescribeState (LinkState state, const Cass
     std::wstring  port    = TextEncoding::NarrowToWide (settings.port);
     std::wstring  baud    = FormatBaud (settings.baud);
     std::wstring  text;
-    bool          server  = settings.transport == LinkTransport::AdtProServer;
+    bool          server  = settings.IsAdtProServer();
 
 
 
@@ -212,6 +212,13 @@ std::wstring CassoLinkConnectionText::DescribeState (LinkState state, const Cass
                          ? std::format (L"Click {} to serve ADTPro's client from {}.", name, settings.folder)
                          : std::format (L"Serving ADTPro's client from {}.\nStart ADTPro's client on the Apple, and choose {} in its configuration.",
                                         settings.folder, settings.IsComPort() ? port : address);
+                    break;
+
+                case LinkTransport::AdtProUdp:
+                    text = (state == LinkState::Closed)
+                         ? std::format (L"Click {} to serve ADTPro's client from {}.", name, settings.folder)
+                         : std::format (L"Serving ADTPro's client from {}.\nStart ADTPro's Ethernet client on the Apple, and set SERVER IP ADDR in its configuration to this PC's address.",
+                                        settings.folder);
                     break;
 
                 default:

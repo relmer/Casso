@@ -748,7 +748,8 @@ void CassoLinkConnector::ServeAdtPro (std::stop_token stop)
 //  CassoLinkConnector::OpenStream
 //
 //  A serial port at the given speed; the TCP transports connect, or, for a
-//  Wi-Fi modem, wait for it to connect. A host engine is made for each new
+//  Wi-Fi modem, wait for it to connect. An ADTPro server on Ethernet binds
+//  UDP port kAdtProUdpPort once the firewall gate admits it. A host engine is made for each new
 //  stream.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -766,6 +767,7 @@ HRESULT CassoLinkConnector::OpenStream (DWORD baud, std::stop_token stop)
     bool                          addressed = false;
     bool                          reusable  = IsLineOpen() && (!m_session.m_settings.IsComPort() || m_openBaud == baud);
     bool                          admitted  = false;
+    HostSocketKind                kind      = HostSocketKind::Tcp;
 
 
 
@@ -788,6 +790,17 @@ HRESULT CassoLinkConnector::OpenStream (DWORD baud, std::stop_token stop)
     if (m_session.m_settings.transport == LinkTransport::Cassette)
     {
         hr = m_session.m_factory.OpenCassette (m_session.m_settings.cassetteAudio.output, m_session.m_settings.cassetteAudio.input, stream);
+        CHR (hr);
+    }
+    else if (m_session.m_settings.transport == LinkTransport::AdtProUdp)
+    {
+        kind = HostSocketKind::Udp;
+        port = CassoLinkSettings::kAdtProUdpPort;
+
+        admitted = m_session.m_gate == nullptr || m_session.m_gate->Admits (kind, port);
+        CBREx (admitted, kDeferredByFirewall);
+
+        hr = m_session.m_factory.OpenUdpServer (port, stream);
         CHR (hr);
     }
     else if (m_session.m_settings.IsComPort())
@@ -847,13 +860,14 @@ HRESULT CassoLinkConnector::OpenStream (DWORD baud, std::stop_token stop)
 
         m_session.m_host->SetActivitySink ([this] (const std::string & text) { m_session.m_sink.OnActivity (text); });
         m_session.m_host->SetTraceSink    ([this] (bool sent, const std::string & text) { m_session.m_sink.OnTrace (sent, text); });
-        m_session.m_host->SetSendProgressSink ([this] (const std::string & fileName, int blocksSent, int totalBlocks) { m_session.m_sink.OnAdtProSend (fileName, blocksSent, totalBlocks); });
+        m_session.m_host->SetSendProgressSink ([this] (const std::string & fileName, int blocksSent, int totalBlocks, bool isComplete) { m_session.m_sink.OnAdtProSend (fileName, blocksSent, totalBlocks, isComplete); });
         m_session.m_host->SetVirtualSink  ([this] (const std::wstring & model) { m_session.OnVirtualServed (model); });
         m_session.m_host->SetProgramChip (CassoLinkSession::GetLinkChip (m_session.m_settings.transport));
         m_session.m_host->SetFaultProgram (LinkFaults::IsEnabled());
         m_session.m_host->SetFreeCardIgnored (LinkFaults::IsFreeCardIgnored());
         m_session.m_host->SetBlockCrc     (!m_session.m_settings.IsEthernet());
         m_session.m_host->SetClients (CassoLinkSession::GetServedClients (m_session.m_settings.transport));
+        m_session.m_host->SetDatagramReplies (m_session.m_settings.transport == LinkTransport::AdtProUdp);
         m_session.m_host->SetVirtualDrives (&m_session.m_virtualDrives);
         m_openBaud = baud;
         m_prompted = false;
@@ -869,7 +883,7 @@ Error:
     {
         std::lock_guard<std::mutex>  lock (m_lock);
 
-        m_openFailure = FAILED (hr) ? DescribeOpenFailure (hr, port, m_session.m_settings.IsComPort() ? m_port : std::wstring()) : std::string();
+        m_openFailure = FAILED (hr) ? DescribeOpenFailure (hr, kind, port, m_session.m_settings.IsComPort() ? m_port : std::wstring()) : std::string();
     }
 
     return hr;
@@ -885,19 +899,20 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string CassoLinkConnector::DescribeOpenFailure (HRESULT hr, uint16_t port, const std::wstring & comPort)
+std::string CassoLinkConnector::DescribeOpenFailure (HRESULT hr, HostSocketKind kind, uint16_t port, const std::wstring & comPort)
 {
-    std::string  text;
+    const char  * protocol = (kind == HostSocketKind::Udp) ? "UDP" : "TCP";
+    std::string   text;
 
 
 
     if (hr == HRESULT_FROM_WIN32 (WSAEADDRINUSE))
     {
-        text = std::format ("TCP port {} is in use by another program.", port);
+        text = std::format ("{} port {} is in use by another program.", protocol, port);
     }
     else if (hr == kDeferredByFirewall)
     {
-        text = std::format ("TCP port {} isn't open yet, because Windows Firewall would block it. Allow it in Windows Firewall to open it.", port);
+        text = std::format ("{} port {} isn't open yet, because Windows Firewall would block it. Allow it in Windows Firewall to open it.", protocol, port);
     }
     else if (hr == HRESULT_FROM_WIN32 (ERROR_ACCESS_DENIED) && !comPort.empty())
     {

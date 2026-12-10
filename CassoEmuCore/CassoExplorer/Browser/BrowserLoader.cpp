@@ -1008,7 +1008,7 @@ bool BrowserLoader::IsAdtProServer (const std::string & name) const
 
     return std::any_of (links.begin(), links.end(), [&name] (const CassoLinkSettings & settings)
     {
-        return settings.name == name && settings.transport == LinkTransport::AdtProServer;
+        return settings.name == name && settings.IsAdtProServer();
     });
 }
 

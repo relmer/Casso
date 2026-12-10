@@ -1339,7 +1339,7 @@ public:
 
 
 
-    TEST_METHOD (MakeAdtProSettings_Ethernet_IsAUdpLinkAtTheAddress)
+    TEST_METHOD (MakeAdtProSettings_Ethernet_IsAnAdtProServerOnEthernet)
     {
         for (int card = 0; card < 2; card++)
         {
@@ -1350,8 +1350,8 @@ public:
             checklist.hasUthernet  = card == 1;
             settings               = LinkWizardRoutes::MakeAdtProSettings (checklist, MakeFields());
 
-            Assert::IsTrue   (settings.transport == LinkTransport::Udp);
-            Assert::AreEqual (std::string ("192.168.1.20:6502"), settings.address);
+            Assert::IsTrue   (settings.transport == LinkTransport::AdtProUdp);
+            Assert::IsTrue   (settings.address.empty(), L"no Apple address needed");
         }
     }
 

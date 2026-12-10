@@ -288,7 +288,9 @@ page lists what is missing and Next is disabled.
   and writing the disk. It MUST include a HOST TIMEOUT hint for a serial cable or
   an Ethernet card, serve the CassoLink disk image under the file name the
   user types in ADTPro's Receive, run a progress bar while ADTPro receives it,
-  and enable Next when the whole disk has been sent. BAUD RATE offers 19200
+  and enable Next when ADTPro acknowledges the last block. An Ethernet card is
+  served by an ADTPro server on Ethernet, which listens on UDP port 6502 once
+  Windows Firewall admits it. BAUD RATE offers 19200
   and 115200 only, so a serial cable is served at 19200 when that speed is
   chosen and at 115200 otherwise. A serial cable is served by an ADTPro
   server connection on the COM port, since a CassoLink Serial connection

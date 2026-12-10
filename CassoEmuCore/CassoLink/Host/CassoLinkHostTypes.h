@@ -42,5 +42,7 @@ struct CassoLinkHostTypes
 
     //  Where each block run of an ADTPro Get is reported once it is sent: the
     //  file's name, the blocks sent so far, and the file's blocks.
-    using SendProgressFn = std::function<void (const std::string & fileName, int blocksSent, int totalBlocks)>;
+    //  `isComplete` is set on the one report made when the client
+    //  acknowledges the last block, after it has written every block.
+    using SendProgressFn = std::function<void (const std::string & fileName, int blocksSent, int totalBlocks, bool isComplete)>;
 };

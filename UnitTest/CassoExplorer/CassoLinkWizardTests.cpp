@@ -650,7 +650,7 @@ public:
 
         wizard->GoNext();
         Assert::AreEqual ((int) Page::AdtPro, wizard->GetActiveIndex());
-        Assert::IsTrue   (host.links.back()->transport == LinkTransport::Udp, L"ADTPro's client uses UDP");
+        Assert::IsTrue   (host.links.back()->transport == LinkTransport::AdtProUdp, L"ADTPro's Ethernet client uses an ADTPro server on Ethernet");
         Assert::AreEqual ((size_t) 1, host.offered.size());
         Assert::AreEqual ("CASSOLINK.DSK", host.offered[0].c_str());
         Assert::IsFalse  (wizard->IsNextEnabled());
@@ -661,7 +661,10 @@ public:
         Assert::IsFalse (wizard->IsNextEnabled(), L"Next is disabled until the last block is sent");
 
         host.offer.blocksSent = 280;
-        host.offer.isDone     = true;
+        wizard->Poll (0);
+        Assert::IsFalse (wizard->IsNextEnabled(), L"Next is disabled until ADTPro acknowledges the last block");
+
+        host.offer.isDone = true;
         wizard->Poll (0);
         Assert::IsTrue (wizard->IsNextEnabled());
 

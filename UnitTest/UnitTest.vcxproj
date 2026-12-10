@@ -626,7 +626,8 @@
     <ClCompile Include="CassoLink\TrackMeasuresTests.cpp" />
     <ClCompile Include="CassoLink\TrackVerifierTests.cpp" />
     <ClCompile Include="CassoLink\LinkedDiskTests.cpp" />
-    <ClCompile Include="CassoLink\AdtProServerSessionTests.cpp" />
+    <ClCompile Include="CassoLink\AdtProServerSessionTests.cpp" />
+    <ClCompile Include="CassoLink\AdtProUdpTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkBlockBootDiskTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkBootDiskTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkFaultTests.cpp" />
@@ -1235,6 +1236,7 @@
     <ClInclude Include="CassoLink\ProgramRig.h" />
     <ClInclude Include="CassoLink\EmulatedCassetteAudio.h" />
     <ClInclude Include="CassoLink\MachineSocketStream.h" />
+    <ClInclude Include="CassoLink\DatagramRecordingStream.h" />
     <ClInclude Include="CassoLink\InvalidAfterCloseByteStream.h" />
     <ClInclude Include="CassoLink\SteppedByteStream.h" />
     <ClInclude Include="EmuTests\GoldenImage.h" />

@@ -27,6 +27,7 @@ const char * CassoLinkSettings::GetTransportName (LinkTransport transport)
         case LinkTransport::AdtProServer: name = "AdtProServer"; break;
         case LinkTransport::Cassette:     name = "Cassette";     break;
         case LinkTransport::Udp:          name = "Udp";          break;
+        case LinkTransport::AdtProUdp:    name = "AdtProUdp";    break;
         default:                          name = "Serial";       break;
     }
 
@@ -49,7 +50,7 @@ bool CassoLinkSettings::TryParseTransport (const std::string & name, LinkTranspo
 
 
 
-    for (LinkTransport transport : { LinkTransport::Serial, LinkTransport::Tcp, LinkTransport::WifiModem, LinkTransport::Emulated, LinkTransport::Uthernet, LinkTransport::AdtProServer, LinkTransport::Cassette, LinkTransport::Udp })
+    for (LinkTransport transport : { LinkTransport::Serial, LinkTransport::Tcp, LinkTransport::WifiModem, LinkTransport::Emulated, LinkTransport::Uthernet, LinkTransport::AdtProServer, LinkTransport::Cassette, LinkTransport::Udp, LinkTransport::AdtProUdp })
     {
         if (!found && name == GetTransportName (transport))
         {
@@ -91,6 +92,7 @@ std::string CassoLinkSettings::MakeName (const CassoLinkSettings & settings)
         case LinkTransport::Cassette:     name = "Cassette ports (audio)";                                                               break;
         case LinkTransport::Udp:          name = settings.address.empty() ? std::string ("Uthernet or LANceGS (any address)")
                                                                           : std::format ("Uthernet or LANceGS at {}", settings.address); break;
+        case LinkTransport::AdtProUdp:    name = "ADTPro server on Ethernet";                                                            break;
         default:                          name = std::format ("TCP {}", settings.address);                                              break;
     }
 
@@ -110,6 +112,36 @@ std::string CassoLinkSettings::MakeName (const CassoLinkSettings & settings)
 bool CassoLinkSettings::IsComPort() const
 {
     return transport == LinkTransport::Serial || (transport == LinkTransport::AdtProServer && !port.empty());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkSettings::IsAdtProServer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkSettings::IsAdtProServer() const
+{
+    return IsAdtProServer (transport);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkSettings::IsAdtProServer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkSettings::IsAdtProServer (LinkTransport transport)
+{
+    return transport == LinkTransport::AdtProServer || transport == LinkTransport::AdtProUdp;
 }
 
 
@@ -154,7 +186,7 @@ bool CassoLinkSettings::IsSearch() const
 
 bool CassoLinkSettings::CanBootstrap() const
 {
-    return transport != LinkTransport::Uthernet && transport != LinkTransport::Udp && transport != LinkTransport::AdtProServer;
+    return transport != LinkTransport::Uthernet && transport != LinkTransport::Udp && !IsAdtProServer();
 }
 
 

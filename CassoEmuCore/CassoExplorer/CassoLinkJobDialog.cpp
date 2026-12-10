@@ -69,6 +69,7 @@ std::wstring CassoLinkJobView::DescribeConnection (const std::wstring & model, L
         case LinkTransport::Uthernet:     return apple + L" over Ethernet on an Uthernet II";
         case LinkTransport::Udp:          return apple + L" over Ethernet";
         case LinkTransport::AdtProServer: return apple + L" over ADTPro";
+        case LinkTransport::AdtProUdp:    return apple + L" over ADTPro on Ethernet";
         case LinkTransport::Cassette:     return apple + L" over cassette audio";
     }
 
@@ -100,7 +101,8 @@ std::wstring CassoLinkJobView::DescribeTab (const std::wstring & model, const st
         case LinkTransport::Emulated:     how = L"Casso";                                       break;
         case LinkTransport::Uthernet:
         case LinkTransport::Udp:          how = L"Ethernet";                                    break;
-        case LinkTransport::AdtProServer: how = L"ADTPro";                                      break;
+        case LinkTransport::AdtProServer:
+        case LinkTransport::AdtProUdp:    how = L"ADTPro";                                      break;
         case LinkTransport::Cassette:     how = L"cassette";                                    break;
     }
 

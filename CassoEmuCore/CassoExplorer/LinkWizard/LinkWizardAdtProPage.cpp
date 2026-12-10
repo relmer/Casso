@@ -333,15 +333,15 @@ Error:
 //
 //  LinkWizardAdtProPage::Poll
 //
-//  The bar follows the blocks ADTPro has read; Next is enabled after the
-//  last.
+//  The bar follows the blocks ADTPro has read; Next is enabled once ADTPro
+//  acknowledges the last.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void LinkWizardAdtProPage::Poll (int64_t nowMs)
 {
     LinkOfferProgress  progress = m_wizard.GetHost().GetOfferProgress (m_wizard.GetLinkName());
-    bool               isDone   = progress.isDone || (progress.totalBlocks > 0 && progress.blocksSent >= progress.totalBlocks);
+    bool               isDone   = progress.isDone;
 
 
 
