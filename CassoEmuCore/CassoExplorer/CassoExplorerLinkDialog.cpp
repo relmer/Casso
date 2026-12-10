@@ -1207,9 +1207,10 @@ CassoExplorerLinkDialog::Outcome CassoExplorerLinkDialog::Ask (HWND owner, const
                                                                const std::vector<std::wstring> & otherNames, const std::vector<std::wstring> & comPorts,
                                                                bool adding, BrowseFn browse, BrowseImageFn browseImage)
 {
-    HRESULT                   hr     = S_OK;
-    CassoExplorerLinkDialog   dialog;
-    DxuiWindow::CreateParams  params;
+    HRESULT                                   hr          = S_OK;
+    std::unique_ptr<CassoExplorerLinkDialog>  dialogOwner = std::make_unique<CassoExplorerLinkDialog>();   // heap: the controls overflow the frame (C6262)
+    CassoExplorerLinkDialog                 & dialog      = *dialogOwner;
+    DxuiWindow::CreateParams                  params;
 
 
 

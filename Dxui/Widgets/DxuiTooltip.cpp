@@ -23,6 +23,25 @@ static constexpr int       s_kPointerBelowGapDip = 4;    // below the pointer's 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ~DxuiTooltip
+//
+//  Releases a balloon that is up. Its close callback refers to the
+//  tip, and the host would otherwise run it after the tip is freed, as when
+//  a tip is destroyed before the window that hosts its balloon.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiTooltip::~DxuiTooltip()
+{
+    ReleaseActivePopup();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ComputeVisibleMs
 //
 //  How long a tip stays up: the system's tip lifetime, or long enough to

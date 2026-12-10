@@ -481,6 +481,33 @@ public:
         t.HideImmediate();
     }
 
+
+    //  A tip destroyed with its balloon up closes the balloon. Left open, the
+    //  balloon's close callback read the freed tip when the window hosting it
+    //  was destroyed later.
+    TEST_METHOD (ATipDestroyedWithItsBalloonUpClosesIt)
+    {
+        DxuiHwndSource                 host;
+        std::unique_ptr<DxuiTooltip>   tip   = std::make_unique<DxuiTooltip>();
+        DxuiPopupHost                * popup = nullptr;
+
+
+
+        tip->SetPopupHost       (&host);
+        tip->SetPointerMeasurer (GetTallPointer);
+        tip->SetPointerLocator  (FindNoPointer);
+
+        tip->RequestShowNow (MakeRect (100, 200, 101, 201), L"$0400", 0);
+
+        popup = tip->GetActivePopup();
+        Assert::IsNotNull (popup);
+        Assert::IsTrue    (popup->IsOpen());
+
+        tip.reset();
+
+        Assert::IsFalse (popup->IsOpen(), L"the balloon closes with its tip");
+    }
+
     //  A tip's tab-separated parts start at the same columns on every line,
     //  each column as wide as its widest part and a gap after it; a line with
     //  no tab spans the columns and widens only the whole table.

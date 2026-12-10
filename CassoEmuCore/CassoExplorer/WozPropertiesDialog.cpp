@@ -35,9 +35,10 @@ static constexpr uint16_t  s_kMachineFamilies[][2] =
 
 void WozPropertiesDialog::Show (HWND owner, const IDxuiTheme * theme, const std::wstring & leafName, const WozLoader::Description & woz, int tab, ApplyFn apply)
 {
-    HRESULT                   hr     = S_OK;
-    WozPropertiesDialog       dialog;
-    DxuiWindow::CreateParams  params;
+    HRESULT                               hr          = S_OK;
+    std::unique_ptr<WozPropertiesDialog>  dialogOwner = std::make_unique<WozPropertiesDialog>();   // heap: the controls overflow the frame (C6262)
+    WozPropertiesDialog                 & dialog      = *dialogOwner;
+    DxuiWindow::CreateParams              params;
 
 
 

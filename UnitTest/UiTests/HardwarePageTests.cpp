@@ -398,8 +398,9 @@ public:
     //  the page has the infobar and a row for each port only.
     TEST_METHOD (RunningCards_ShowAnInfobarAndARowForEachPort)
     {
-        SettingsPanelState  st;
-        HardwarePage        page;
+        SettingsPanelState               st;
+        std::unique_ptr<HardwarePage>    pageOwner = std::make_unique<HardwarePage>();   // heap: the page overflows the frame (C6262)
+        HardwarePage                   & page      = *pageOwner;
         MachineCardChange   port { "Port serial1", "Empty", "ImageWriter II" };
 
 
@@ -422,8 +423,9 @@ public:
     //  With only slots changed, the page has the infobar and no rows.
     TEST_METHOD (RunningCards_SlotsListedOnTheSlotsTab)
     {
-        SettingsPanelState  st;
-        HardwarePage        page;
+        SettingsPanelState               st;
+        std::unique_ptr<HardwarePage>    pageOwner = std::make_unique<HardwarePage>();   // heap: the page overflows the frame (C6262)
+        HardwarePage                   & page      = *pageOwner;
 
 
 
@@ -437,8 +439,9 @@ public:
 
     TEST_METHOD (RunningCards_AreHiddenOnTheCardsInSettings)
     {
-        SettingsPanelState  st;
-        HardwarePage        page;
+        SettingsPanelState               st;
+        std::unique_ptr<HardwarePage>    pageOwner = std::make_unique<HardwarePage>();   // heap: the page overflows the frame (C6262)
+        HardwarePage                   & page      = *pageOwner;
 
 
 
@@ -455,8 +458,9 @@ public:
 
     TEST_METHOD (RunningCards_AreHiddenForAnotherMachine)
     {
-        SettingsPanelState  st;
-        HardwarePage        page;
+        SettingsPanelState               st;
+        std::unique_ptr<HardwarePage>    pageOwner = std::make_unique<HardwarePage>();   // heap: the page overflows the frame (C6262)
+        HardwarePage                   & page      = *pageOwner;
 
 
 

@@ -1527,12 +1527,13 @@ public:
 
     TEST_METHOD (MachineTab_List_Selection_Rebuilds_Downstream_State)
     {
-        SettingsPanelState  st;
-        HardwarePage        page;
-        JsonValue           machineA = ParseOrFail (kFixtureJson);
-        JsonValue           machineB = ParseOrFail (kFixtureJsonWithFlags);
-        RECT                rect     = { 0, 0, 640, 480 };
-        DxuiDpiScaler       scaler;
+        SettingsPanelState               st;
+        std::unique_ptr<HardwarePage>    pageOwner = std::make_unique<HardwarePage>();   // heap: the page overflows the frame (C6262)
+        HardwarePage                   & page      = *pageOwner;
+        JsonValue                        machineA  = ParseOrFail (kFixtureJson);
+        JsonValue                        machineB  = ParseOrFail (kFixtureJsonWithFlags);
+        RECT                             rect      = { 0, 0, 640, 480 };
+        DxuiDpiScaler                    scaler;
         std::vector<std::string> machines = { "machineA", "machineB" };
 
 

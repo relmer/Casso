@@ -33,7 +33,7 @@ class DxuiPopupHost;
 class DxuiTooltip : public IDxuiControl
 {
 public:
-    ~DxuiTooltip() override = default;
+    ~DxuiTooltip() override;
 
     // How long a tip with a lifetime stays up before dismissing itself.
     // Matches the OS default: long enough to read two lines.

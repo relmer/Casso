@@ -1441,9 +1441,10 @@ LPCWSTR CassoExplorerOptionsDialog::GetCursorForPoint (POINT clientPx) const
 
 bool CassoExplorerOptionsDialog::Ask (HWND owner, const IDxuiTheme * theme, const DisplayHost & display, Choices & inOutChoices)
 {
-    HRESULT                     hr     = S_OK;
-    CassoExplorerOptionsDialog  dialog;
-    DxuiWindow::CreateParams    params;
+    HRESULT                                      hr          = S_OK;
+    std::unique_ptr<CassoExplorerOptionsDialog>  dialogOwner = std::make_unique<CassoExplorerOptionsDialog>();   // heap: the pages overflow the frame (C6262)
+    CassoExplorerOptionsDialog                 & dialog      = *dialogOwner;
+    DxuiWindow::CreateParams                     params;
 
 
 

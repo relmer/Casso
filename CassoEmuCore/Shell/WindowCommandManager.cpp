@@ -58,7 +58,9 @@
 
 //  A command's case in a handler's switch. While IsHandled probes, the case
 //  returns before its body, so a command with a case is found without
-//  running it.
+//  running it. In a group of labels with one body, write the macro for the
+//  last label only and plain case labels for the others, so no statement
+//  falls through into the next label.
 #define COMMAND_CASE(id)  case id: if (m_isProbing) { return true; }
 
 
@@ -571,8 +573,8 @@ bool WindowCommandManager::OnMachineCommand (int id)
 {
     switch (id)
     {
-        COMMAND_CASE (IDM_MACHINE_RESET)
-        COMMAND_CASE (IDM_MACHINE_REBOOT)
+        case IDM_MACHINE_RESET:
+        case IDM_MACHINE_REBOOT:
         COMMAND_CASE (IDM_MACHINE_POWERCYCLE)
         {
             if (id == IDM_MACHINE_RESET)
@@ -842,7 +844,7 @@ bool WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
-        COMMAND_CASE (IDM_VIEW_FLOPPIES_ON_DESK)
+        case IDM_VIEW_FLOPPIES_ON_DESK:
         COMMAND_CASE (IDM_VIEW_HARD_DISKS_ON_DESK)
         {
             // A move changes what the scene has to fit, so the view and the
@@ -909,7 +911,7 @@ bool WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
-        COMMAND_CASE (IDM_VIEW_DISK2_LOG)
+        case IDM_VIEW_DISK2_LOG:
         COMMAND_CASE (IDM_VIEW_INPUT_LOG)
         {
             m_shell.m_debugger->OpenDebuggerLog ((id == IDM_VIEW_DISK2_LOG) ? DebugLogKind::Disk : DebugLogKind::Input);
@@ -1384,8 +1386,8 @@ bool WindowCommandManager::OnDiskCommand (int id)
 
     switch (id)
     {
-        COMMAND_CASE (IDM_DISK_INSERT1)
-        COMMAND_CASE (IDM_DISK_INSERT2)
+        case IDM_DISK_INSERT1:
+        case IDM_DISK_INSERT2:
         COMMAND_CASE (IDM_DISK_INSERT3)
         {
             if (target.isBuiltIn35 && m_shell.m_scene)
@@ -1400,8 +1402,8 @@ bool WindowCommandManager::OnDiskCommand (int id)
             break;
         }
 
-        COMMAND_CASE (IDM_DISK_EJECT1)
-        COMMAND_CASE (IDM_DISK_EJECT2)
+        case IDM_DISK_EJECT1:
+        case IDM_DISK_EJECT2:
         COMMAND_CASE (IDM_DISK_EJECT3)
         {
             if (target.isBuiltIn35)
@@ -1416,8 +1418,8 @@ bool WindowCommandManager::OnDiskCommand (int id)
             break;
         }
 
-        COMMAND_CASE (IDM_DISK_WP1)
-        COMMAND_CASE (IDM_DISK_WP2)
+        case IDM_DISK_WP1:
+        case IDM_DISK_WP2:
         COMMAND_CASE (IDM_DISK_WP3)
         {
             // The toggle runs on the CPU thread (like mount / eject) so its
@@ -1430,8 +1432,8 @@ bool WindowCommandManager::OnDiskCommand (int id)
             break;
         }
 
-        COMMAND_CASE (IDM_DISK_SALVAGE1)
-        COMMAND_CASE (IDM_DISK_SALVAGE2)
+        case IDM_DISK_SALVAGE1:
+        case IDM_DISK_SALVAGE2:
         COMMAND_CASE (IDM_DISK_SALVAGE3)
         {
             // Stays on the UI thread: the flow opens Dxui modals.
@@ -1458,8 +1460,8 @@ bool WindowCommandManager::OnDiskCommand (int id)
             break;
         }
 
-        COMMAND_CASE (IDM_DISK_INSPECT1)
-        COMMAND_CASE (IDM_DISK_INSPECT2)
+        case IDM_DISK_INSPECT1:
+        case IDM_DISK_INSPECT2:
         COMMAND_CASE (IDM_DISK_INSPECT3)
         {
             if (target.IsDiskIi())
@@ -1470,8 +1472,8 @@ bool WindowCommandManager::OnDiskCommand (int id)
             break;
         }
 
-        COMMAND_CASE (IDM_DISK_THUMBNAIL1)
-        COMMAND_CASE (IDM_DISK_THUMBNAIL2)
+        case IDM_DISK_THUMBNAIL1:
+        case IDM_DISK_THUMBNAIL2:
         COMMAND_CASE (IDM_DISK_THUMBNAIL3)
         {
             if (target.IsDiskIi())
