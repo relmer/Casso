@@ -128,8 +128,7 @@ public:
 
 
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.EnsureVideoTiming();
 
         GuestSession::StartFromPowerOn (machine);
         ran = MachineIdle::RunUntilIdle (machine, kBootCycles);
@@ -264,8 +263,7 @@ public:
         AssertSucceeded (CassoNscInstaller::Install (image));
 
         SetFixedTime (machine);
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.EnsureVideoTiming();
         machine.PowerCycle();
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (kSlot6, kDrive1, "users.dsk", DiskFormat::Dsk, image));
 
