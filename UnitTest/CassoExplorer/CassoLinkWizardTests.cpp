@@ -508,6 +508,25 @@ public:
 
         delete wizard;
     }
+
+
+    TEST_METHOD (AdtProCommsDevice_MatchesTheModelsSerialPort)
+    {
+        LinkWizardChecklist  checklist;
+
+        checklist.model = AppleModel::AppleIIc;
+        Assert::AreEqual (LinkWizardAdtProPage::kpszIIcPort, LinkWizardAdtProPage::GetCommsDevice (checklist).c_str());
+
+        checklist.model = AppleModel::AppleIIcPlus;
+        Assert::AreEqual (LinkWizardAdtProPage::kpszIIcPort, LinkWizardAdtProPage::GetCommsDevice (checklist).c_str());
+
+        checklist.model = AppleModel::AppleIIgs;
+        Assert::AreEqual (LinkWizardAdtProPage::kpszIIgs, LinkWizardAdtProPage::GetCommsDevice (checklist).c_str());
+
+        checklist.model   = AppleModel::AppleIIe;
+        checklist.sscSlot = 4;
+        Assert::AreEqual (L"SSC SLOT 4", LinkWizardAdtProPage::GetCommsDevice (checklist).c_str());
+    }
 };
 
 

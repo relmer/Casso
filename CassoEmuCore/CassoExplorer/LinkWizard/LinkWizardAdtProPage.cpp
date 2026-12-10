@@ -22,9 +22,10 @@ LinkWizardAdtProPage::LinkWizardAdtProPage (std::wstring title, CassoLinkWizard 
     AddText    (kpszIntro);
     AddText    (kpszStep1, kIndentDip);
 
+    m_config  = AddText (std::wstring(), kIndentDip);
     m_receive = AddText (std::wstring(), kIndentDip);
+    m_write   = AddText (std::wstring(), kIndentDip);
 
-    AddText (kpszStep3, kIndentDip);
     AddStatusLine();
 
     m_tryAgain = AddButton (kpszTryAgain, [this]() { Offer(); });
@@ -36,18 +37,72 @@ LinkWizardAdtProPage::LinkWizardAdtProPage (std::wstring title, CassoLinkWizard 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LinkWizardAdtProPage::GetCommsDevice
+//
+//  The //c and //c Plus connect on port 2, which ADTPro lists as slot 2.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring LinkWizardAdtProPage::GetCommsDevice (const LinkWizardChecklist & checklist)
+{
+    std::wstring  device;
+
+
+
+    if (checklist.model == AppleModel::AppleIIc || checklist.model == AppleModel::AppleIIcPlus)
+    {
+        device = kpszIIcPort;
+    }
+    else if (checklist.model == AppleModel::AppleIIgs)
+    {
+        device = kpszIIgs;
+    }
+    else
+    {
+        device = std::vformat (kpszSsc, std::make_wformat_args (checklist.sscSlot));
+    }
+
+    return device;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LinkWizardAdtProPage::OnEnter
+//
+//  A serial cable gets a step for ADTPro's serial settings. The other
+//  connections have none, so the steps after it are numbered one lower.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void LinkWizardAdtProPage::OnEnter()
 {
-    LinkDiskChoices::Size  size = LinkWizardRoutes::GetDiskSize (m_wizard.GetChecklist(), LinkWizardRoute::AdtPro);
+    LinkWizardChecklist  & checklist = m_wizard.GetChecklist();
+    LinkDiskChoices::Size  size      = LinkWizardRoutes::GetDiskSize (checklist, LinkWizardRoute::AdtPro);
+    bool                   isSerial  = LinkWizardRoutes::GetAdtProMedium (checklist) == LinkWizardMedium::SerialCable;
+    int                    step      = 2;
+    std::wstring           device    = GetCommsDevice (checklist);
+    DWORD                  baud      = m_wizard.MakeAdtProSettings().baud;
 
 
 
     m_fileName = (size == LinkDiskChoices::Size::Disk35) ? kpszFile800 : kpszFile140;
-    m_receive->SetText (std::vformat (kpszStep2, std::make_wformat_args (m_fileName)));
+
+    m_config->SetVisible (isSerial);
+
+    if (isSerial)
+    {
+        m_config->SetText (std::vformat (kpszConfig, std::make_wformat_args (step, device, baud)));
+        step++;
+    }
+
+    m_receive->SetText (std::vformat (kpszReceive, std::make_wformat_args (step, m_fileName)));
+    step++;
+
+    m_write->SetText (std::vformat (kpszWrite, std::make_wformat_args (step)));
 
     Offer();
 }
