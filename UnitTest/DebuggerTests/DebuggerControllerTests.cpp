@@ -85,8 +85,9 @@ namespace DebuggerControllerTests
 
         TEST_METHOD (OpeningStartsListening)
         {
-            Rig      rig;
-            HRESULT  hr = S_OK;
+            std::unique_ptr<Rig>    rigOwner = std::make_unique<Rig>();   // heap: the rig overflows the frame (C6262)
+            Rig                   & rig      = *rigOwner;
+            HRESULT                 hr       = S_OK;
 
 
 
@@ -106,7 +107,8 @@ namespace DebuggerControllerTests
         //  Closing stops the server and drops clients, after telling them so.
         TEST_METHOD (ClosingDisconnectsClientsAfterSayingSo)
         {
-            Rig                  rig;
+            std::unique_ptr<Rig>    rigOwner = std::make_unique<Rig>();   // heap: the rig overflows the frame (C6262)
+            Rig                   & rig      = *rigOwner;
             ChannelConnectionId  connection = rig.OpenAndSend (R"({"type":"command","id":1,"line":"R"})");
             size_t               before     = 0;
 
@@ -132,8 +134,9 @@ namespace DebuggerControllerTests
         //  paused.
         TEST_METHOD (ClosingLeavesBreakpointsAndPauseAlone)
         {
-            Rig                  rig (true);
-            ChannelConnectionId  connection = 0;
+            std::unique_ptr<Rig>    rigOwner   = std::make_unique<Rig> (true);   // heap: the rig overflows the frame (C6262)
+            Rig                   & rig        = *rigOwner;
+            ChannelConnectionId     connection = 0;
 
 
 
@@ -158,8 +161,9 @@ namespace DebuggerControllerTests
         //  running program must not stop it.
         TEST_METHOD (OpeningDoesNotPauseARunningMachine)
         {
-            Rig      rig (false);
-            HRESULT  hr = S_OK;
+            std::unique_ptr<Rig>    rigOwner = std::make_unique<Rig> (false);   // heap: the rig overflows the frame (C6262)
+            Rig                   & rig      = *rigOwner;
+            HRESULT                 hr       = S_OK;
 
 
 
@@ -176,8 +180,9 @@ namespace DebuggerControllerTests
 
         TEST_METHOD (TheHandshakeDescribesThisInstance)
         {
-            Rig           rig (true);
-            ChannelHello  hello = rig.controller.GetInstance();
+            std::unique_ptr<Rig>    rigOwner = std::make_unique<Rig> (true);   // heap: the rig overflows the frame (C6262)
+            Rig                   & rig      = *rigOwner;
+            ChannelHello            hello    = rig.controller.GetInstance();
 
 
 
@@ -200,8 +205,9 @@ namespace DebuggerControllerTests
         //  refreshed after a step a client runs through the channel.
         TEST_METHOD (EveryLineRunIsCounted)
         {
-            Rig       rig (true);
-            uint64_t  before = rig.controller.GetLinesRun();
+            std::unique_ptr<Rig>    rigOwner = std::make_unique<Rig> (true);   // heap: the rig overflows the frame (C6262)
+            Rig                   & rig      = *rigOwner;
+            uint64_t                before   = rig.controller.GetLinesRun();
 
 
 
@@ -295,7 +301,8 @@ namespace DebuggerControllerTests
         //  carried one for the line.
         TEST_METHOD (ABudgetLineKeepsItsBudget)
         {
-            Rig  rig (true);
+            std::unique_ptr<Rig>    rigOwner = std::make_unique<Rig> (true);   // heap: the rig overflows the frame (C6262)
+            Rig                   & rig      = *rigOwner;
 
 
 
@@ -332,7 +339,8 @@ namespace DebuggerControllerTests
         //  and the session is paused or running as the new machine is.
         TEST_METHOD (AMachineChangeEndsAnAssemblyBlockAndTakesTheMachinesState)
         {
-            Rig  rig (true);
+            std::unique_ptr<Rig>    rigOwner = std::make_unique<Rig> (true);   // heap: the rig overflows the frame (C6262)
+            Rig                   & rig      = *rigOwner;
 
 
 
@@ -351,7 +359,8 @@ namespace DebuggerControllerTests
 
         TEST_METHOD (APauseWithNoRunStopsTheMachineAndSaysSo)
         {
-            Rig  rig (false);
+            std::unique_ptr<Rig>    rigOwner = std::make_unique<Rig> (false);   // heap: the rig overflows the frame (C6262)
+            Rig                   & rig      = *rigOwner;
 
 
 
