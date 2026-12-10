@@ -49,24 +49,24 @@ struct ExplorerWindowPartsRig
 {
     InMemoryFileSystem                       fs;
     FakeDiskFileIo                           io;
-    CassoExplorerBrowser                     browser { fs, io };
-    CassoExplorerActions                     actions { browser, fs };
+    CassoExplorerBrowser                     browser   { fs, io };
+    CassoExplorerActions                     actions   { browser, fs };
     CassoExplorerPrefs                       prefs;
     CassoExplorerWindowContext               app;
     FakeFolderWatcher                        watcher;
     std::unique_ptr<FakeApple>               heapApple = std::make_unique<FakeApple>();   // on the heap: a test's stack frame stays under C6262's limit
     FakeApple                              & apple     = *heapApple;
-    FakeAppleFactory                         factory { apple };
+    FakeAppleFactory                         factory   { apple };
     InMemoryCassoLinkFolder                  folder;
     FakeDiskFileIo                           linkIo;
     std::unique_ptr<CassoLinkConnections>    links;
     DxuiDpiScaler                            scaler;
-    const DxuiTheme                        * theme   = nullptr;
+    const DxuiTheme                        * theme     = nullptr;
     FakeExplorerWindow                       window;
-    RecordingShellVerbs                    * verbs   = nullptr;
-    RecordingInfoTips                      * tips    = nullptr;
-    BlankShellIcons                        * icons   = nullptr;
-    FakeHostDialogs                        * dialogs = nullptr;
+    RecordingShellVerbs                    * verbs     = nullptr;
+    RecordingInfoTips                      * tips      = nullptr;
+    BlankShellIcons                        * icons     = nullptr;
+    FakeHostDialogs                        * dialogs   = nullptr;
     std::unique_ptr<ExplorerWindowParts>     parts;
 
     ExplorerWindowPartsRig()
