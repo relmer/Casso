@@ -79,6 +79,9 @@ public:
     //  the suggestion and the breakpoints' undo state into the snapshot.
     void  AddRequests (DebuggerViewSnapshot & snapshot) const;
 
+    //  The console's HISTORY FIND progress and cancel. Any thread.
+    TraceFindProgress & GetFindProgress () { return *m_findProgress; }
+
 private:
     void   MoveMemoryPane       (DebugSession & session, const std::string & name, const std::string & argument, Reply & reply);
     void   GoToMemory           (int window, Word address);
