@@ -1,0 +1,153 @@
+# Research: CassoLink drive test
+
+## R1. Where the Apple-side code goes
+
+**Decision**: A new link program module, `CassoEmuCore/CassoLink/Apple/Modules/DriveTest.s`,
+id 6, loaded at `MODBASE` like the capture, block, raw write, Sider, and
+13-sector modules. It runs the speed test, format and verify, and the
+quarter-track scan. Raw track capture uses the existing capture module.
+
+**Rationale**: The module mechanism already downloads code into memory over
+the link and checks it with a CRC (FR-001), and `LinkProgram::AssembleModule`
+assembles a module against the program's symbols, imported as `p_<name>`. The
+module calls the program's `stepto`, format, and sector read routines rather
+than copying them. The module area, `$5000-$8FFF`, is 16 KB, enough for the
+code and every result buffer (R5).
+
+**Alternatives considered**: Extending `Program.s` is ruled out. It
+must fit below `$3800` on a 48K machine, and every byte it gains is a byte
+that every link session loads. A module per test is ruled out for the drive
+tests, which share the stepping, timing, and result code. A later memory test
+is a separate module (R7).
+
+## R2. Spindle speed precision
+
+**Decision**: The Apple times each revolution itself, in CPU cycles, from one
+pass of sector 0's address field to the next, with interrupts off. A reading
+is the mean of the revolutions in about one second, sent as a cycle count.
+The PC converts with `TrackMeasures::kCyclesPerMs` (1,020.484 cycles a ms).
+
+**Rationale**: A revolution is about 204,100 cycles. A loop that polls the
+data latch every 32 cycles or less resolves a revolution to under 0.02%,
+about 0.05 RPM, well inside FR-003's ±0.5 RPM. The existing Time drive
+command sends `$A5` on each pass and the PC times the bytes, so USB serial
+jitter of a few ms limits it to about ±1 RPM a reading. It also can't work
+offline (FR-018).
+
+**Alternatives considered**: Time drive with averaging over many
+revolutions. It is within ±0.5 RPM only with readings several seconds apart,
+which is too slow for adjusting the trimpot (SC-002).
+
+## R3. Format and verify
+
+**Decision**: For each track, the module formats it with the program's
+Format track routine, writes all 16 sectors with a pattern computed on the
+Apple from the track, the sector, and the pass, and reads each sector back.
+Each sector's result is one byte: pass, no address field, bad address
+checksum, bad data checksum, or data mismatch. A sector whose address field
+never appears within two revolutions is missing. Write protection is checked
+before the first write, from the drive's write-protect switch.
+
+**Rationale**: A pattern computed on the Apple doesn't need data from the PC, so
+the run continues with no link (FR-012) and offline (FR-018). The pattern
+changes with the pass, so a second pass doesn't read back the first pass's
+data and report a pass.
+
+**Alternatives considered**: The existing Write sectors command with data sent
+from the PC. It stops when the link drops, and each sector crosses the link.
+
+## R4. Quarter-track scan
+
+**Decision**: At each quarter-track position from 0 to 139, the module reads
+one revolution of the data latch and counts, without storing the bytes:
+bytes with the top bit set that are valid 6-and-2 nibbles, address field
+prologues (`D5 AA 96`), and address fields with a good checksum. Four bytes
+a position. The arm moves between positions by the program's `stepto`, and
+odd positions use the capture module's method of two adjacent phases on.
+The PC computes the strength of each position and flags off-center tracks
+and slip (FR-008).
+
+**Rationale**: Counts are 560 bytes for the whole disk and need nothing from
+the PC. A raw capture of every position would be about 3.5 MB over the link
+and minutes at serial speeds.
+
+**Alternatives considered**: The capture module at each position. That is
+more data than the heat map needs, and takes about 140 times as long.
+
+## R5. Results kept for a dropped link
+
+**Decision**: Each run writes its results to a results area in the module's
+memory: a header (test id, run status, drive, slot, pass, complete or
+partial) followed by the test's data. A packet is sent after each track or
+position. If the PC is silent, the module goes on and the packet is lost. A
+new command, Send results, sends the stored run again. On connect, Ready
+reports the loaded module's id, so the PC requests results from a module with id 6 for its
+results before loading anything else.
+
+**Rationale**: This satisfies FR-012 and the clarification that the Apple finishes the
+test and sends the results on reconnect. Speed readings aren't stored: the
+speed test stops when the link is silent for two seconds.
+
+**Risk to check in tasks**: a send on the W5100 build with the socket closed
+must not wait. The serial builds write to the 6551 and go on.
+
+## R6. Raw track capture
+
+**Decision**: Reuse the capture module and `CassoLinkCaptureStream` to read a
+position. The result is saved as a version 2 WOZ file with the one track, through
+the existing WOZ writer, so Casso Explorer's disk tools open it (FR-009).
+
+**Rationale**: The capture module already reads any quarter-track position for
+two revolutions and the PC already decodes it for Full Send.
+
+## R7. Room for later diagnostics
+
+**Decision**: On the PC, an `IAppleDiagnostic` interface with a test id, a
+display name, the module it needs, whether it writes to a disk, and a decoder
+from the results area's bytes to a report. A `DiagnosticCatalog` lists the
+tests. The drive test page lists the catalog's tests. The results area's
+header is the same for every module, so a later memory test module reports
+through the same Send results command and save path (FR-017).
+
+**Rationale**: A later test is a module, a class implementing the interface,
+and one catalog entry, without changes to the drive test classes.
+
+## R8. Apple-side code usable offline
+
+**Decision**: In `DriveTest.s`, each test's measuring routine writes only to
+the results area and calls one routine, `dtsend`, after each track or
+position. `dtsend` is the only routine that touches the link. An offline
+disk later replaces `dtsend` with a routine that draws the result on the
+screen (FR-018).
+
+## R9. Testing without a real drive
+
+**Decision**: Scenario tests run the module in the emulator over the serial
+link, against WOZ images:
+
+- Speed: a WOZ track's bit count sets the emulated revolution time, at 4
+  cycles a bit. Tracks of 51,200 and 50,000 bits read as 293 and 300 RPM. No
+  emulator change is needed.
+- Format and verify: a WOZ disk with a sector's data checksum, address field,
+  or whole sector removed on chosen tracks, using the existing
+  `DiskFieldFormat` and WOZ writer (SC-005).
+- Quarter-track scan: a WOZ with data on known quarter tracks.
+
+The decoders, the catalog, and the page's models are unit tested with fake
+results bytes.
+
+## R10. Where the page is
+
+**Decision**: An item, "Drive test", that CassoLink adds under each connected
+Apple in Casso Explorer's CassoLink folder, next to its drives. Selecting it
+displays the drive test page in the preview area, through `CassoLinkPreviewer`.
+
+**Rationale**: `CassoLinkPreviewer::PreviewCassoLinkItem` already displays items
+CassoLink adds under a connection (FR-016).
+
+## R11. Charts
+
+**Decision**: Add `DxuiStripChart` and `DxuiHeatMap` to Dxui, and draw the
+gauge and the sector grid in a page-specific Dxui control. No Dxui chart
+control exists on master. The 035 debugger's heat map is on its branch only,
+so it isn't a dependency.
