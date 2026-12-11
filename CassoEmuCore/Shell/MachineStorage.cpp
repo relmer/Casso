@@ -601,6 +601,32 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineStorage::IsSameReplayMedia
+//
+//  The same content and path, and the same retained images.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineStorage::IsSameReplayMedia (const ReplayBlockMedia & a, const ReplayBlockMedia & b)
+{
+    bool  isSame = a.content == b.content && a.path == b.path && a.retained.size() == b.retained.size();
+
+
+
+    for (size_t i = 0; isSame && i < a.retained.size(); i++)
+    {
+        isSame = a.retained[i].content == b.retained[i].content && a.retained[i].path == b.retained[i].path;
+    }
+
+    return isSame;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineStorage::MountReplayMedia
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -627,7 +653,7 @@ HRESULT MachineStorage::MountReplayMedia (const std::vector<ReplayBlockMedia> & 
 
     for (i = 0; i < drives.size(); i++)
     {
-        isSame = copies[i].content == mounted[i].content && copies[i].path == mounted[i].path;
+        isSame = IsSameReplayMedia (copies[i], mounted[i]);
 
         if (!isSame)
         {

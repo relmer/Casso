@@ -124,6 +124,9 @@ private:
     //  13-sector disk, the 16-sector ROM for any other, when both are set.
     void  MatchDisk2Rom();
 
+    //  Whether a replay copy is the one a drive has mounted.
+    static bool  IsSameReplayMedia (const ReplayBlockMedia & a, const ReplayBlockMedia & b);
+
     MachineParts                  & m_parts;
     MachineConfig                 & m_config;
     DiskImageStore                & m_diskStore;

@@ -925,6 +925,21 @@ HRESULT BlockDeviceMedia::CopyForReplay (ReplayBlockMedia & outCopy)
     outCopy.path    = m_path;
     outCopy.protect = m_protect;
 
+    for (RetainedMedia & kept : m_retained)
+    {
+        ReplayBlockMedia  copy;
+
+
+
+        hr = kept.source->GetAttachedBlocks (copy.content);
+        CHR (hr);
+
+        copy.path    = kept.path;
+        copy.protect = kept.protect;
+
+        outCopy.retained.push_back (std::move (copy));
+    }
+
 Error:
     return hr;
 }
@@ -937,7 +952,8 @@ Error:
 //
 //  BlockDeviceMedia::MountReplayCopy
 //
-//  After a copy with no content, the drive is empty.
+//  After a copy with no content, the drive is empty. The copy's retained
+//  images are retained here, in memory, for a state from before a change.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -962,6 +978,27 @@ HRESULT BlockDeviceMedia::MountReplayCopy (const ReplayBlockMedia & copy)
     m_path       = copy.path;
     m_blockCount = (uint32_t) (size / kBlockBytes);
     m_protect    = copy.protect;
+
+    ReleaseRetained();
+
+    for (const ReplayBlockMedia & earlier : copy.retained)
+    {
+        RetainedMedia  kept;
+        size_t         bytes       = (earlier.content != nullptr) ? earlier.content->size() : 0;
+        bool           isWholeCopy = bytes > 0 && bytes % kBlockBytes == 0;
+
+
+
+        CBRAEx (isWholeCopy, E_INVALIDARG);
+
+        kept.source     = std::make_unique<MemoryBlockSource> (earlier.content);
+        kept.path       = earlier.path;
+        kept.blockCount = (uint32_t) (bytes / kBlockBytes);
+        kept.protect    = earlier.protect;
+        kept.isInMemory = true;
+
+        m_retained.push_back (std::move (kept));
+    }
 
 Error:
     return hr;

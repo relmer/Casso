@@ -7,6 +7,8 @@
 #include "Debugger/Reverse/ReverseController.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Shell/EmulatorShell.h"
 #include "Ui/Dialogs/DialogDefinition.h"
 #include "Ui/Settings/SettingsPanelState.h"
@@ -456,6 +458,57 @@ public:
         AssertSucceeded (Target (machine).GetMedia().WriteBlock (kAfterBlock, after), L"WriteBlock in memory");
         AssertSucceeded (Target (machine).GetMedia().ReadBlock (kAfterBlock, block));
         Assert::AreEqual (kAfterMark, block[0], L"and a write is read back");
+    }
+
+
+    //  A REPLAY MACHINE LOADS A STATE FROM BEFORE A CHANGE: the debugger's
+    //  background replays copy the running machine's disks, and the copy
+    //  includes the image the change replaced.
+    TEST_METHOD (History_AReplayMachineLoadsAStateFromBeforeAChange)
+    {
+        FakeDiskFileIo                 io;
+        std::wstring                   error;
+        ReverseSettings                settings;
+        StateWriter                    before;
+        HRESULT                        hr     = S_OK;
+        std::vector<ReplayBlockMedia>  copies;
+        std::vector<ReplayBlockMedia>  mounted;
+        std::vector<Byte>              block  (512, 0);
+
+
+
+        AddFile (io, kOldPath, kHardDiskBlocks);
+        AddFile (io, kNewPath, kHardDiskBlocks);
+        io.files[kOldPath][0] = kOldMark;
+        io.files[kNewPath][0] = kNewMark;
+
+        TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        TestMachine        replay     ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (std::string()) }, io);
+        ReverseController  controller (machine);
+
+        settings.keyframes.budgetBytes = kHistoryBudgetBytes;
+
+        hr = controller.Start (settings);
+        AssertSucceeded (hr, L"Start");
+
+        Target (machine).GetMedia().SaveState (before);
+
+        hr = machine.GetStorage().AttachHardDisk (kScsiSlot, 0, kNewPath, error);
+        AssertSucceeded (hr, L"AttachHardDisk");
+
+        hr = machine.GetStorage().CopyReplayMedia (copies);
+        AssertSucceeded (hr, L"CopyReplayMedia");
+
+        hr = replay.GetStorage().MountReplayMedia (copies, mounted);
+        AssertSucceeded (hr, L"MountReplayMedia");
+
+        StateReader  reader (before.GetBytes());
+
+        hr = Target (replay).GetMedia().LoadState (reader);
+        AssertSucceeded (hr, L"the replay machine loads the state from before the change");
+
+        AssertSucceeded (Target (replay).GetMedia().ReadBlock (0, block));
+        Assert::AreEqual (kOldMark, block[0], L"with the old image's blocks");
     }
 
 
