@@ -47,6 +47,11 @@ utilities."
   internal drive, and 5.25-inch drives on a IIgs. The Apple ///'s built-in
   drive, the Apple 3.5 Drive, and the UniDisk 3.5 each get a later module and
   spec. One drive is tested at a time.
+- Q: Does format and verify test with more than one pattern? → A: Yes. The user
+  picks a pattern: track identity (the default), dense, sparse, or random.
+  Dense and sparse are chosen by the bytes on the disk after
+  encoding, not by the data. An optional neighbor-track check rereads each
+  track after both of its neighbors are written.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -92,7 +97,9 @@ sector, and reads each one back. A grid of 35 tracks by 16 sectors fills in as
 the test runs. Each cell indicates a pass, or the kind of failure: an unreadable
 address field, a bad data checksum, data that read back different from what was
 written, or a missing sector. The user can run more passes to catch
-intermittent errors.
+intermittent errors, pick a pattern that stresses the drive differently, and
+turn on a neighbor-track check that finds a head that damages the tracks next
+to the one it writes.
 
 **Why this priority**: This is the direct answer to "does this drive read and write
 on all tracks". Its results are trustworthy only after the speed test.
@@ -198,6 +205,16 @@ the image's nibbles for that track.
   checksum, a data mismatch, or a missing sector.
 - **FR-006**: Format and verify MUST support repeated passes and MUST total failures
   across passes.
+- **FR-006a**: Format and verify MUST offer four patterns: track identity, which
+  mixes the track, sector, and pass into the data, and is the default; dense,
+  where most disk bytes written are `$FF`; sparse, where most disk bytes
+  written have the most zero bits that encoding allows; and random, seeded by
+  the track, sector, and pass. Dense and sparse MUST be chosen by the disk bytes
+  after 6-and-2 encoding.
+- **FR-006b**: Format and verify MUST offer a neighbor-track check, off by
+  default. With it on, each track is read again after the tracks on both sides
+  are written, and a sector that fails only then is reported as neighbor
+  damage.
 - **FR-007**: The quarter-track scan MUST NOT write to the disk.
 - **FR-008**: The quarter-track scan MUST measure every quarter-track position from 0
   to 34.75 and MUST flag positions where the strongest signal lies off a whole
@@ -237,8 +254,8 @@ the image's nibbles for that track.
   controller, and the drive type, so that a later 3.5-inch test fits the same
   report.
 - **Speed reading**: a time and an RPM value.
-- **Sector result**: a track, a sector, a pass number, and a pass or one kind of
-  failure.
+- **Sector result**: a track, a sector, a pass number, the pattern, and a pass or
+  one kind of failure, neighbor damage included.
 - **Quarter-track sample**: a quarter-track position and the readable-signal
   measures taken there.
 - **Track capture**: a quarter-track position, the raw nibble stream, and the time

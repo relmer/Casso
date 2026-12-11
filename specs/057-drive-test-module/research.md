@@ -56,6 +56,33 @@ data and report a pass.
 **Alternatives considered**: The existing Write sectors command with data sent
 from the PC. It stops when the link drops, and each sector crosses the link.
 
+## R3a. Patterns and the neighbor-track check
+
+**Decision**: The pattern is chosen by the 342 six-bit values written to the disk
+after 6-and-2 encoding, not by the data bytes. Dense uses value `$3F`, written
+as disk byte `$FF`. Sparse uses the values written as `$96`, `$9A`, `$B2`, and
+similar disk bytes with two pairs of zero bits. The module works backward
+from the target values: each value on the disk is the XOR of the data value and
+the one before it, so the data values are a running XOR of the targets,
+which are then packed into the sector's 256 bytes. Random is a 16-bit LFSR
+seeded by the track, sector, and pass. Track identity is the R3 pattern.
+
+The neighbor-track check runs after a track passes: write track N+1, then
+read track N again, after N-1 was written on the step before. A sector that
+read back on its first read and fails now is result 5, neighbor damage.
+
+**Rationale**: Memtest's RAM patterns don't apply directly, because data bytes
+are encoded before they are written to the disk. Dense stresses the head and read
+amplifier at the highest flux rate. Sparse stresses the read timing. The
+neighbor check finds a head that is too wide, off center, or erasing poorly,
+which a single-track verify misses.
+
+**Testing**: A scenario test writes each pattern in the emulator and checks
+the track written to the WOZ: dense is mostly `$FF`, sparse is mostly
+two-zero-pair bytes, and each reads back. The emulator writes only the track
+under the head, so the neighbor check passes there. Its decoding is unit
+tested with fake results bytes.
+
 ## R4. Quarter-track scan
 
 **Decision**: At each quarter-track position from 0 to 139, the module reads
