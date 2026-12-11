@@ -18,8 +18,8 @@
 
 DeskDriveClass DeskDrivePlan::GetClass (DeskDriveModel model)
 {
-    return (model == DeskDriveModel::HardDisk20SC || model == DeskDriveModel::ProFile) ? DeskDriveClass::HardDisk
-                                                                                         : DeskDriveClass::Floppy;
+    return (model == DeskDriveModel::HardDisk20SC || model == DeskDriveModel::ProFile || model == DeskDriveModel::Sider) ? DeskDriveClass::HardDisk
+                                                                                                                          : DeskDriveClass::Floppy;
 }
 
 
@@ -46,6 +46,7 @@ ReceivingDriveKind DeskDrivePlan::GetReceivingKind (DeskDriveModel model)
         case DeskDriveModel::Apple35Plus:   return ReceivingDriveKind::Apple35;
         case DeskDriveModel::HardDisk20SC:  return ReceivingDriveKind::HardDisk;
         case DeskDriveModel::ProFile:       return ReceivingDriveKind::HardDisk;
+        case DeskDriveModel::Sider:         return ReceivingDriveKind::HardDisk;
     }
 
     return ReceivingDriveKind::Floppy525;
@@ -78,6 +79,7 @@ float DeskDrivePlan::GetCaseWidthMm (DeskDriveModel model)
         case DeskDriveModel::Apple35Plus:  width = 121.0f; break;
         case DeskDriveModel::HardDisk20SC: width = 245.0f; break;
         case DeskDriveModel::ProFile:      width = 439.0f; break;
+        case DeskDriveModel::Sider:        width = 86.0f;  break;
     }
 
     return width;
@@ -222,13 +224,16 @@ bool DeskDrivePlan::IsDiskII (DeskDriveModel model)
 //  Stack
 //
 //  The widest case at level 0, the bottom; drives of one width are in the
-//  order given.
+//  order given. On the desk, the towers share the level above the rest and
+//  stand side by side.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DeskDrivePlan::Stack (std::vector<DeskDrivePlacement> & out, const std::vector<DeskDrive> & drives, DeskDriveSpot spot)
 {
     std::vector<DeskDrive>  sorted = drives;
+    bool                    onDesk = spot == DeskDriveSpot::LeftStack || spot == DeskDriveSpot::RightStack;
+    int                     level  = 0;
 
 
 
@@ -237,10 +242,36 @@ void DeskDrivePlan::Stack (std::vector<DeskDrivePlacement> & out, const std::vec
         return GetCaseWidthMm (a.model) > GetCaseWidthMm (b.model);
     });
 
-    for (size_t i = 0; i < sorted.size(); i++)
+    for (const DeskDrive & drive : sorted)
     {
-        out.push_back ({ sorted[i], spot, (int) i });
+        if (!onDesk || !IsTower (drive.model))
+        {
+            out.push_back ({ drive, spot, level++ });
+        }
     }
+
+    for (const DeskDrive & drive : sorted)
+    {
+        if (onDesk && IsTower (drive.model))
+        {
+            out.push_back ({ drive, spot, level });
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsTower
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DeskDrivePlan::IsTower (DeskDriveModel model)
+{
+    return model == DeskDriveModel::Sider;
 }
 
 
@@ -369,6 +400,10 @@ std::vector<DeskDrive> DeskDrivePlan::Collect (const MachineConfig & config, int
             else if (device == kpszProFile5Device || device == kpszProFile10Device)
             {
                 out.push_back ({ DeskDriveModel::ProFile, slot.slot, (int) i });
+            }
+            else if (device == kpszSider10Device || device == kpszSider20Device)
+            {
+                out.push_back ({ DeskDriveModel::Sider, slot.slot, (int) i });
             }
             else if (device == kpszUniDisk35Device)
             {

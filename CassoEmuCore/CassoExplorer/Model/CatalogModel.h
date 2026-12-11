@@ -288,6 +288,8 @@ public:
 
     //  The bytes in one allocation unit: a sector on DOS 3.3, a block elsewhere.
     static uint64_t  GetUnitBytes (VolumeKind kind);
+    static uint64_t  GetUnitBytes (const VolumeListing & listing, VolumeKind kind);
+    static uint64_t  GetUnitBytes (const FileEntry & entry, VolumeKind kind);
 
 private:
     static bool  IsBefore         (const CatalogRow & a, const CatalogRow & b, Column column, bool tiesReversed = false);

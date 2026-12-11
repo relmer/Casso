@@ -21,13 +21,33 @@ static constexpr size_t  s_kBlock = CassoLinkCodec::kBlockSize;
 //
 //  CassoLinkBlockTransfer::ReadDevice
 //
-//  A transfer cut short saves what it has before it fails, so a later one
-//  can continue from it.
+//  A read that stops at its first failed block.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT CassoLinkBlockTransfer::ReadDevice (ICassoLinkBlockIo & blocks, IDiskFileIo & io, const CassoLinkBlockDevice & device, const std::string & imagePath, bool verify, bool resume,
                                             const ProgressFn & progress, const CancelFn & cancel, Result & outResult)
+{
+    return ReadDevice (blocks, io, device, imagePath, verify, resume, progress, cancel, nullptr, outResult);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkBlockTransfer::ReadDevice
+//
+//  A transfer cut short saves what it has before it fails, so a later one
+//  can continue from it. With continuePastError returning true at the first
+//  failed block, each failed block is written as zeros and listed, and the
+//  read goes on after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkBlockTransfer::ReadDevice (ICassoLinkBlockIo & blocks, IDiskFileIo & io, const CassoLinkBlockDevice & device, const std::string & imagePath, bool verify, bool resume,
+                                            const ProgressFn & progress, const CancelFn & cancel, const ContinueFn & continuePastError, Result & outResult)
 {
     HRESULT                hr      = S_OK;
     HRESULT                stop    = S_OK;
@@ -35,9 +55,12 @@ HRESULT CassoLinkBlockTransfer::ReadDevice (ICassoLinkBlockIo & blocks, IDiskFil
     CassoLinkResumeRecord  record;
     CassoLinkStatus        status;
     std::vector<Byte>      data;
+    std::vector<Byte>      zeros (s_kBlock, 0);
     int64_t                last    = -1;
     uint32_t               next    = 0;
     uint32_t               saved   = 0;
+    bool                   offered = false;
+    bool                   skip    = false;
 
 
 
@@ -83,7 +106,20 @@ HRESULT CassoLinkBlockTransfer::ReadDevice (ICassoLinkBlockIo & blocks, IDiskFil
         if (SUCCEEDED (stop) && status.error != CassoLinkHost::kErrorNone)
         {
             NoteError (status.error, next, outResult);
-            stop = HRESULT_FROM_WIN32 (ERROR_READ_FAULT);
+
+            if (!offered)
+            {
+                offered = true;
+                skip  = continuePastError && continuePastError (outResult);
+            }
+
+            stop = skip ? io.WriteAt (partial, (uint64_t) next * s_kBlock, zeros) : HRESULT_FROM_WIN32 (ERROR_READ_FAULT);
+
+            if (SUCCEEDED (stop))
+            {
+                outResult.skippedBlocks.push_back (next);
+                next++;
+            }
         }
 
         if (SUCCEEDED (stop) && next - saved >= CassoLinkResume::kEveryBlocks)

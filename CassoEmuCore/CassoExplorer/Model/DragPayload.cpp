@@ -88,6 +88,7 @@ std::wstring DragPayload::GetHostName (
     bool  isInteger   = isApple && (isDos ? (entry.type == Dos33Volume::kTypeInteger)   : (entry.type == s_kProDosTypeInteger));
     bool  isText      = isApple ? (isDos ? (entry.type == Dos33Volume::kTypeText) : (entry.type == ProDosVolume::kTypeText))
                                 : (kind == VolumeKind::Pascal && entry.type == PascalVolume::kKindText);
+    bool  isCpmText   = kind == VolumeKind::Cpm && entry.name.size() > 4 && _stricmp (entry.name.c_str() + (entry.name.size() - 4), ".TXT") == 0;
 
 
 
@@ -96,6 +97,15 @@ std::wstring DragPayload::GetHostName (
         outConverted = true;
 
         return HostFileNaming::ForConverted (entry.name, format);
+    }
+
+    //  CP/M has no file types, so a .TXT file is text. It keeps its name, and
+    //  the $1A padding to the end of its last record is removed.
+    if (isCpmText && style != HostFileNaming::Style::AppleSingle && !raw)
+    {
+        outConverted = true;
+
+        return HostFileNaming::ForConverted (entry.name, ParsedHostName::ConvertedKind::None);
     }
 
     outConverted = (isApplesoft || isInteger || isText) && style != HostFileNaming::Style::AppleSingle && !raw;

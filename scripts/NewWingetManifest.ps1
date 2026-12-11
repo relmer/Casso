@@ -74,6 +74,28 @@ Write-Host "Release:  $Tag ($releaseDate)"
 Write-Host "Bundle:   $($asset.name)"
 
 #-----------------------------------------------------------------------------
+# Only for a package winget does not have yet
+#-----------------------------------------------------------------------------
+
+# A manifest from the templates has only the templates' fields. winget-pkgs
+# validation flags an update that lacks a field the published version has.
+# `wingetcreate update` starts from the published manifest instead.
+$probe = gh api 'repos/microsoft/winget-pkgs/contents/manifests/r/relmer/Casso' 2>&1 | Out-String
+$published = ($LASTEXITCODE -eq 0)
+$global:LASTEXITCODE = 0
+
+if ($published)
+{
+    throw ("relmer.Casso is already in winget-pkgs, so submit $version as an update:`n" +
+           "  wingetcreate update relmer.Casso --version $version --urls $($asset.url) --submit")
+}
+
+if ($probe -notmatch 'HTTP 404')
+{
+    throw "Could not check winget-pkgs for relmer.Casso: $($probe.Trim())"
+}
+
+#-----------------------------------------------------------------------------
 # The bundle
 #-----------------------------------------------------------------------------
 

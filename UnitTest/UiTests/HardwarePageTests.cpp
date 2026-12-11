@@ -72,6 +72,30 @@ public:
     }
 
 
+    //  A SIDER'S TWO DRIVES ARE ROWS UNDER ITS SLOT, each with its model and
+    //  image.
+    TEST_METHOD (BuildNodes_SiderListsBothDrives)
+    {
+        std::vector<HardwareEntry>  entries;
+        std::vector<DxuiTreeNode>   nodes;
+        HardwareEntry               sider = MakeEntry (HardwareEntryKind::Slot, "Slot 7: Sider host adapter", CapabilityFlag::Optional, true);
+
+
+
+        sider.slot       = 7;
+        sider.type       = "sider-card";
+        sider.ports      = { "sider-20mb", "sider-10mb" };
+        sider.portImages = { "C:\\disks\\Main.sider", "" };
+        entries.push_back (sider);
+
+        nodes = HardwarePage::BuildNodes (entries);
+
+        Assert::AreEqual<size_t> (2u, nodes[0].children[0].children.size(), L"one row per drive and no firmware switch");
+        Assert::AreEqual (std::wstring (L"Drive 1: Sider 20 MB (Main.sider)"), nodes[0].children[0].children[0].label);
+        Assert::AreEqual (std::wstring (L"Drive 2: Sider 10 MB (no image)"),   nodes[0].children[0].children[1].label);
+    }
+
+
     TEST_METHOD (BuildNodes_GroupsInternalAndSlotsSeparately)
     {
         std::vector<HardwareEntry>  entries;
@@ -217,6 +241,23 @@ public:
         Assert::IsFalse (nodes[0].checked, L"not-connected pref -> unchecked node");
     }
 
+
+    //  A machine with the //e family's MMU gets a checkable "No-slot clock"
+    //  leaf after the mouse. Any other machine's tree doesn't have the leaf.
+    TEST_METHOD (BuildNodes_NoSlotClockNodeOnlyWhenSupported)
+    {
+        std::vector<DxuiTreeNode>  with    = HardwarePage::BuildNodes ({}, false, true, /*supportsNoSlotClock*/ true, /*on*/ false);
+        std::vector<DxuiTreeNode>  without = HardwarePage::BuildNodes ({}, false, true);
+
+
+
+        Assert::AreEqual<size_t> (1u, with.size(), L"just the clock leaf");
+        Assert::AreEqual (std::wstring (L"No-slot clock"), with[0].label);
+        Assert::IsFalse (with[0].checked, L"the off preference -> unchecked node");
+        Assert::IsTrue  (with[0].capabilityFlag == DxuiTreeCapabilityFlag::Optional);
+        Assert::IsTrue  (with[0].children.empty());
+        Assert::IsTrue  (without.empty(), L"no clock row without an MMU device");
+    }
 
     // The second drive connects live from the Storage menu and its
     // right-click menu, so no machine's tree offers it -- under either of

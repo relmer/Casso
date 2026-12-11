@@ -241,6 +241,10 @@ public:
     //  drive's blocks and for a read the block and its CRC.
     static constexpr Byte    kVirtualBlock     = 0xF5;
 
+    //  The Sider module's Sider probe: the part, the slot and a page. The
+    //  reply is one packet with the same code, as sendpage builds it.
+    static constexpr Byte    kSiderProbe       = 0xFE;
+
     //  The block module's Eject, a Read blocks request with a count of 0, and
     //  its Wait for a disk or a key: a count of units, each unit's slot and
     //  unit, then the lines. Its reply is Key, the key pressed or the place
@@ -351,6 +355,7 @@ public:
         { kReadThirteenTrack, "CMDRD13" },
         { kThirteenData,  "CMDSEC13"    },
         { kVirtualBlock,  "CMDVBLOCK"   },
+        { kSiderProbe,    "CMDSIDER"    },
     };
 
     static HRESULT   Encode            (Byte command, std::span<const Byte> payload, std::vector<Byte> & out);

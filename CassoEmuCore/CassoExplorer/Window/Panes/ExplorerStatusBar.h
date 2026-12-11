@@ -50,17 +50,20 @@ public:
     static constexpr size_t  kActivityTipLines    = 10;
     static constexpr float   kActivityTipWidthDip = 720.0f;   // a log line, time and link and all, on one line
 
-    void  Create      ();
-    void  Configure   ();
-    void  Layout      (const RECT & band);
-    void  SetHidden   (bool hidden) { m_status->SetVisible (!hidden); m_zoom->SetVisible (!hidden); }
-    bool  Tick        (int64_t nowMs);
-    bool  IsZoomShown () const { return m_zoom != nullptr && m_zoom->IsPanelShown(); }
-    void  Fill        ();
-    void  SetDetail   (const std::wstring & text);
-    void  SetShimmer  (bool on);
-    void  SetActivity (const std::wstring & text) { m_status->SetText (kStatusFill, text); }
-    void  UpdateTip   (const DxuiMouseEvent & ev, POINT point);
+    void  Create        ();
+    void  Configure     ();
+    void  Layout        (const RECT & band);
+    void  SetHidden     (bool hidden) { m_status->SetVisible (!hidden); m_zoom->SetVisible (!hidden && m_hasZoom); }
+    bool  Tick          (int64_t nowMs);
+    bool  IsZoomShown   () const { return m_zoom != nullptr && m_zoom->IsVisible() && m_zoom->IsPanelShown(); }
+    bool  IsZoomVisible () const { return m_zoom != nullptr && m_zoom->IsVisible(); }
+    bool  IsOverZoom    (POINT p) const { return IsZoomVisible() && m_zoom->IsOverControls (p); }
+    RECT  GetZoomButton () const { return m_zoom->GetButtonRect(); }
+    void  Fill          ();
+    void  SetDetail     (const std::wstring & text);
+    void  SetShimmer    (bool on);
+    void  SetActivity   (const std::wstring & text) { m_status->SetText (kStatusFill, text); }
+    void  UpdateTip     (const DxuiMouseEvent & ev, POINT point);
 
     //  The thumbnails field: Capturing thumbnails and the count waiting, or
     //  empty with none.
@@ -74,6 +77,7 @@ public:
 private:
     bool  HandleSummaryClick  (const DxuiMouseEvent & ev);
     bool  HandleActivityClick (const DxuiMouseEvent & ev);
+    bool  WantsZoom           () const;
 
     ExplorerContext  & m_context;
     DxuiStatusBar    * m_status  = nullptr;
@@ -87,4 +91,5 @@ private:
     //  then for a CassoLink job's progress.
     RECT                   m_band    = {};
     bool                   m_widened = false;
+    bool                   m_hasZoom = false;   // whether the last layout had room for the zoom
 };

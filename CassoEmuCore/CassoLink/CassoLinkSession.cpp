@@ -343,6 +343,27 @@ std::shared_ptr<LinkOperation> CassoLinkSession::ListBlockDevices()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkSession::RunSiderReport
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<LinkOperation> CassoLinkSession::RunSiderReport (LinkOperation::HostWorkFn work)
+{
+    std::shared_ptr<LinkOperation>  operation = std::make_shared<LinkOperation>();
+
+
+
+    operation->hostWork = std::move (work);
+
+    return Queue (LinkOperationKind::SiderReport, 0, FilePath(), operation);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkSession::ReadBlockDevice
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1239,6 +1260,7 @@ std::string CassoLinkSession::DescribeOperation (const LinkOperation & operation
                                                        : operation.devicesFound == 0 ? std::string ("Found no block devices")
                                                        : operation.devicesFound == 1 ? std::string ("Found 1 block device")
                                                                                      : std::format ("Found {} block devices", operation.devicesFound); break;
+        case LinkOperationKind::SiderReport:     text = finished ? "Wrote a Sider report" : "Writing a Sider report";                     break;
         default:                                 text = "Working";                                                                          break;
     }
 
@@ -1400,9 +1422,20 @@ HRESULT CassoLinkSession::Execute (LinkOperation & operation)
     HRESULT       hr      = S_OK;
     size_t        index   = (size_t) operation.drive - 1;
     bool          present = false;
+    bool          hasWork = (bool) operation.hostWork;
     LinkedDisk  * disk    = nullptr;
 
 
+
+    //  A Sider report's requests are reads alone, made by the report.
+    if (operation.kind == LinkOperationKind::SiderReport)
+    {
+        CBRAEx (hasWork, E_INVALIDARG);
+
+        hr = operation.hostWork (*m_host, operation, [this, &operation] (int percent) { Report (operation, percent); }, [this] () { return m_canceled.load(); });
+        CHR (hr);
+        BAIL_OUT_IF (true, S_OK);
+    }
 
     //  A block device's operations, and the list of them, are the block
     //  module's.

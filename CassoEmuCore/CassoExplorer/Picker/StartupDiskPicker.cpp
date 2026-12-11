@@ -155,7 +155,7 @@ std::vector<StockDiskRow> StartupDiskPicker::GetDemoDisks (IDiskFileIo & fileIo,
 //
 //  StartupDiskPicker::GetEveryStockDisk
 //
-//  The 5.25-inch drive's disks, then the 3.5-inch drive's.
+//  The 5.25-inch drive's disks, then the 3.5-inch drive's, then SiderWare.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -168,6 +168,45 @@ std::vector<StockDiskRow> StartupDiskPicker::GetEveryStockDisk()
     for (StockDiskRow & row : GetStockDisks (ReceivingDrive { ReceivingDriveKind::Apple35, 0 }))
     {
         rows.push_back (std::move (row));
+    }
+
+    for (StockDiskRow & row : GetSiderWareDisks())
+    {
+        rows.push_back (std::move (row));
+    }
+
+    return rows;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StartupDiskPicker::GetSiderWareDisks
+//
+//  The Sider's installer and support disks, 140K 5.25-inch disks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<StockDiskRow> StartupDiskPicker::GetSiderWareDisks()
+{
+    std::vector<StockDiskRow>  rows;
+    ImageClass                 disk;
+
+
+
+    disk.status         = ImageStatus::Classified;
+    disk.formFactor     = ImageFormFactor::Floppy525;
+    disk.layout         = ImageLayout::Sector;
+    disk.formattedBytes = StockDisksListing::kDiskBytes;
+    disk.blockCount     = StockDisksListing::kDiskBlocks;
+
+    for (AssetBootstrap::StockBootDisk which : StockBootDisks::GetSiderWareDisks())
+    {
+        rows.push_back (StockDiskRow { StockBootDisks::GetDisplayName (which), AssetBootstrap::GetStockBootDiskPath (which).wstring(),
+                                       AssetBootstrap::IsStockBootDiskCached (which), StockBootDisks::GetCompatibility (which), disk });
     }
 
     return rows;
@@ -212,20 +251,22 @@ std::vector<StockDiskRow> StartupDiskPicker::GetEveryDemoDisk (IDiskFileIo & fil
 
 bool StartupDiskPicker::FetchStockDisk (const std::wstring & path, std::wstring & outError)
 {
-    HRESULT       hr      = E_INVALIDARG;
-    std::wstring  fetched;
-    std::string   error;
+    HRESULT                                     hr        = E_INVALIDARG;
+    std::wstring                                fetched;
+    std::string                                 error;
+    std::vector<AssetBootstrap::StockBootDisk>  fetchable = StockBootDisks::GetSiderWareDisks();
 
 
 
     outError.clear();
+    fetchable.insert (fetchable.begin(), { AssetBootstrap::StockBootDisk::Dos33Master, AssetBootstrap::StockBootDisk::ProDosUsersDisk, AssetBootstrap::StockBootDisk::ProDos243Disk });
 
     if (_wcsicmp (GetStockDisk800KPath().c_str(), path.c_str()) == 0)
     {
         return MakeStockDisk800K (outError);
     }
 
-    for (AssetBootstrap::StockBootDisk disk : { AssetBootstrap::StockBootDisk::Dos33Master, AssetBootstrap::StockBootDisk::ProDosUsersDisk, AssetBootstrap::StockBootDisk::ProDos243Disk })
+    for (AssetBootstrap::StockBootDisk disk : fetchable)
     {
         if (_wcsicmp (AssetBootstrap::GetStockBootDiskPath (disk).c_str(), path.c_str()) == 0)
         {

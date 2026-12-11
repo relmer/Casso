@@ -52,6 +52,7 @@
 #include "Machines/Apple2/Common/SuperSerialCard.h"
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/ProFileCard.h"
+#include "Devices/BlockDevice/SiderCard.h"
 #include "Devices/Floppy35/Apple35ControllerCard.h"
 #include "Audio/Floppy35AudioSource.h"
 #include "Audio/HardDiskAudioSource.h"
@@ -143,6 +144,8 @@ HRESULT MachineBuilder::Build (const MachineConfig & config)
     WirePageTable();
 
     MarkVideoWatchPages();
+
+    m_host.InsertStartupFloppies();
 
 Error:
     return hr;
@@ -434,6 +437,10 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
         {
             DEBUGMSG (L"Apple2eMmu::Initialize failed (hr=0x%08x)\n", hrMmu);
         }
+        else if (config.noSlotClock)
+        {
+            m_host.GetMmu()->EnableNoSlotClock();
+        }
     }
 
     // Slot devices and slot ROMs. The last machine's Disk II ROMs go with its
@@ -492,6 +499,10 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
                 else if (slot.device == kpszApple35CardDevice)
                 {
                     StorageCardWiring (*this, m_host, m_services).WireApple35Card (slot, *static_cast<Apple35ControllerCard *> (raw));
+                }
+                else if (slot.device == kpszSiderCardDevice)
+                {
+                    StorageCardWiring (*this, m_host, m_services).WireSiderCard (slot, *static_cast<SiderCard *> (raw));
                 }
                 else if (slot.device == kpszLironCardDevice)
                 {
@@ -718,6 +729,11 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
     for (auto & dev : m_host.GetOwnedDevices())
     {
         Disk2Controller *  dc = dynamic_cast<Disk2Controller *> (dev.get());
+
+        if (dc != nullptr)
+        {
+            m_host.GetRefs().diskControllers.push_back (dc);
+        }
 
         if (dc != nullptr && (m_host.GetRefs().diskController == nullptr || dc->GetSlot() == 6))
         {
@@ -1746,6 +1762,17 @@ HRESULT MachineBuilder::CreateCpu (const MachineConfig & config)
     {
         proFileCard->GetDrive().SetClock (m_host.GetCpu()->GetBusCyclePtr());
         proFileCard->GetCassoFirmware().SetClock (m_host.GetCpu()->GetBusCyclePtr());
+    }
+
+    for (SiderCard * siderCard : m_host.GetRefs().siderCards)
+    {
+        for (size_t port = 0; port < SiderCard::kPortCount; port++)
+        {
+            if (siderCard->HasDrive (port))
+            {
+                siderCard->GetDrive (port).SetClock (m_host.GetCpu()->GetBusCyclePtr());
+            }
+        }
     }
 
     for (Apple35ControllerCard * apple35Card : m_host.GetRefs().apple35Cards)

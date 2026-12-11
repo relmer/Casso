@@ -152,6 +152,13 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="CassoExplorer\DiskImageCatalogTests.cpp" />
+    <ClCompile Include="CassoLink\AdtProUdpTests.cpp" />
+    <ClCompile Include="CassoExplorer\ExplorerHelpTopicsTests.cpp" />
+    <ClCompile Include="CassoExplorer\LinkWizardChecklistTests.cpp" />
+    <ClCompile Include="CassoExplorer\LinkWizardRoutesTests.cpp" />
+    <ClCompile Include="CassoExplorer\CassoLinkWizardTests.cpp" />
+    <ClCompile Include="Dxui\DxuiProgressBarTests.cpp" />
+    <ClCompile Include="Dxui\DxuiWizardTests.cpp" />
     <ClCompile Include="CassoExplorer\DiskMessageTextTests.cpp" />
     <ClCompile Include="CassoExplorer\HostFolderReaderTests.cpp" />
     <ClCompile Include="EmuTests\IntRangeTests.cpp" />
@@ -167,6 +174,10 @@
     <ClCompile Include="UiTests\StoragePageTests.cpp" />
     <ClCompile Include="EmuTests\TapeRecorderTests.cpp" />
     <ClCompile Include="EmuTests\TapeTurboGovernorTests.cpp" />
+    <ClCompile Include="EmuTests\FloppyTurboGovernorTests.cpp" />
+    <ClCompile Include="EmuTests\FloppyDataActivityTests.cpp" />
+    <ClCompile Include="EmuTests\RealSpeedDiskListTests.cpp" />
+    <ClCompile Include="EmuTests\WozRealSpeedTagTests.cpp" />
     <ClCompile Include="UiTests\TapeDeckWidgetTests.cpp" />
     <ClCompile Include="UiTests\InkWriterTests.cpp" />
     <ClCompile Include="UiTests\TapeManagerTests.cpp" />
@@ -360,6 +371,9 @@
     <ClCompile Include="EmuTests\HybridVolumeTests.cpp" />
     <ClCompile Include="EmuTests\PartitionAccessTests.cpp" />
     <ClCompile Include="EmuTests\PartitionLayoutTests.cpp" />
+    <ClCompile Include="EmuTests\SiderImageBuilderTests.cpp" />
+    <ClCompile Include="EmuTests\SiderLayoutTests.cpp" />
+    <ClCompile Include="Devices\ChdImageTests.cpp" />
     <ClCompile Include="CassoExplorer\CardLayoutModelTests.cpp" />
     <ClCompile Include="EmuTests\PhysicalCardsTests.cpp" />
     <ClCompile Include="EmuTests\RawDeviceTests.cpp" />
@@ -626,8 +640,7 @@
     <ClCompile Include="CassoLink\TrackMeasuresTests.cpp" />
     <ClCompile Include="CassoLink\TrackVerifierTests.cpp" />
     <ClCompile Include="CassoLink\LinkedDiskTests.cpp" />
-    <ClCompile Include="CassoLink\AdtProServerSessionTests.cpp" />
-    <ClCompile Include="CassoLink\AdtProUdpTests.cpp" />
+    <ClCompile Include="CassoLink\AdtProServerSessionTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkBlockBootDiskTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkBootDiskTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkFaultTests.cpp" />
@@ -642,6 +655,7 @@
     <ClCompile Include="CassoLink\DiskDriverTimingTests.cpp" />
     <ClCompile Include="CassoLink\KrunchProgramTests.cpp" />
     <ClCompile Include="CassoLink\ModuleProgramTests.cpp" />
+    <ClCompile Include="CassoLink\SiderReportTests.cpp" />
     <ClCompile Include="CassoLink\ModuleFitTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkBlockTransferTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkVirtualDrivesTests.cpp" />
@@ -750,7 +764,6 @@
     <ClCompile Include="CassoExplorer\KnownFolderStoreTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerPrefsTests.cpp" />
     <ClCompile Include="CassoExplorer\ExplorerWalkthroughsTests.cpp" />
-    <ClCompile Include="CassoExplorer\ExplorerHelpTopicsTests.cpp" />
     <ClCompile Include="CassoExplorer\NewFileMarksTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerLinkDialogTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkConnectionsTests.cpp" />
@@ -758,12 +771,10 @@
     <ClCompile Include="CassoExplorer\AppleDriveActionsTests.cpp" />
     <ClCompile Include="CassoExplorer\LinkBootstrapChoicesTests.cpp" />
     <ClCompile Include="CassoExplorer\LinkDiskChoicesTests.cpp" />
-    <ClCompile Include="CassoExplorer\LinkWizardChecklistTests.cpp" />
-    <ClCompile Include="CassoExplorer\LinkWizardRoutesTests.cpp" />
-    <ClCompile Include="CassoExplorer\CassoLinkWizardTests.cpp" />
     <ClCompile Include="CassoExplorer\VolumeLabelActionsTests.cpp" />
     <ClCompile Include="CassoExplorer\LinkDiskActionsTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveImageActionsTests.cpp" />
+    <ClCompile Include="CassoExplorer\SiderReportActionsTests.cpp" />
     <ClCompile Include="CassoExplorer\LinkCompletionGuardTests.cpp" />
     <ClCompile Include="CassoExplorer\FileAssociationsTests.cpp" />
     <ClCompile Include="CassoExplorer\Win32ShellMenuHandlersTests.cpp" />
@@ -799,6 +810,8 @@
     <ClCompile Include="CassoExplorer\InspectorWindowSetTests.cpp" />
     <ClCompile Include="CassoExplorer\RefreshAnchorTests.cpp" />
     <ClInclude Include="CassoExplorer\FakeExplorerWindow.h" />
+    <ClInclude Include="CassoLink\DatagramRecordingStream.h" />
+    <ClInclude Include="CassoLink\InvalidAfterCloseByteStream.h" />
     <ClInclude Include="CassoExplorer\BrowserPartsFixture.h" />
     <ClInclude Include="CassoExplorer\CassoExplorerBrowserTestHost.h" />
     <ClInclude Include="CassoExplorer\FakeRecycleBin.h" />
@@ -864,6 +877,7 @@
     <ClCompile Include="EmuTests\EmuValidationSuiteTests.cpp" />
     <ClCompile Include="EmuTests\BackwardsCompatTests.cpp" />
     <ClCompile Include="EmuTests\AssetBootstrapTests.cpp" />
+    <ClCompile Include="EmuTests\AssetCatalogTests.cpp" />
     <ClCompile Include="EmuTests\DiskAudioFetchTests.cpp" />
     <ClCompile Include="EmuTests\InspectorPerformanceTests.cpp" />
     <ClCompile Include="EmuTests\PerformanceTests.cpp" />
@@ -1049,8 +1063,6 @@
     <ClCompile Include="Dxui\DxuiHwndSourceTests.cpp" />
     <ClCompile Include="Dxui\DxuiPropertyPageTests.cpp" />
     <ClCompile Include="Dxui\DxuiPropertySheetTests.cpp" />
-    <ClCompile Include="Dxui\DxuiProgressBarTests.cpp" />
-    <ClCompile Include="Dxui\DxuiWizardTests.cpp" />
     <ClCompile Include="Dxui\DxuiPointerPathTests.cpp" />
     <ClCompile Include="Dxui\DxuiDialogControllerTests.cpp" />
     <ClCompile Include="Dxui\DxuiWindowSizeMathTests.cpp" />
@@ -1185,6 +1197,9 @@
     <ClCompile Include="BlockDeviceTests\BlockDeviceAttachmentsTests.cpp" />
     <ClCompile Include="BlockDeviceTests\StockHardDiskImageTests.cpp" />
     <ClCompile Include="BlockDeviceTests\ProFileTests.cpp" />
+    <ClCompile Include="BlockDeviceTests\SiderCardTests.cpp" />
+    <ClCompile Include="BlockDeviceTests\DriveTimingTests.cpp" />
+    <ClCompile Include="BlockDeviceTests\XebecS1410Tests.cpp" />
     <ClCompile Include="BlockDeviceTests\HardDiskAttachTests.cpp" />
     <ClCompile Include="Floppy35Tests\Floppy35AttachTests.cpp" />
     <ClCompile Include="Floppy35Tests\Gcr35TrackTests.cpp" />
@@ -1196,6 +1211,9 @@
     <ClCompile Include="Floppy35Tests\DiskPortChainTests.cpp" />
     <ClCompile Include="BlockDeviceTests\DefaultCardsTests.cpp" />
     <ClCompile Include="EmuTests\Apple2cPlusDeviceTests.cpp" />
+    <ClCompile Include="EmuTests\NoSlotClockTests.cpp" />
+    <ClCompile Include="EmuTests\CxxxRomRouterClockTests.cpp" />
+    <ClCompile Include="EmuTests\CassoNscInstallerTests.cpp" />
     <ClCompile Include="Audio\DeviceAudioSourceTests.cpp" />
     <ClCompile Include="UiTests\SlotCardsTests.cpp" />
     <ClCompile Include="EmuTests\IdleDevicePerformanceTests.cpp" />
@@ -1217,6 +1235,8 @@
     <ClInclude Include="EhmTestHelper.h" />
     <ClInclude Include="FileTypes\WizardryScenarioBuilder.h" />
     <ClInclude Include="EmuTests\InfocomSaveBuilder.h" />
+    <ClInclude Include="EmuTests\SiderImageBuilder.h" />
+    <ClInclude Include="Devices\ChdTestData.h" />
     <ClInclude Include="HarteTestRunner.h" />
     <ClInclude Include="EmuTests\IFixtureProvider.h" />
     <ClInclude Include="EmuTests\EmbeddedMachineJson.h" />
@@ -1236,8 +1256,6 @@
     <ClInclude Include="CassoLink\ProgramRig.h" />
     <ClInclude Include="CassoLink\EmulatedCassetteAudio.h" />
     <ClInclude Include="CassoLink\MachineSocketStream.h" />
-    <ClInclude Include="CassoLink\DatagramRecordingStream.h" />
-    <ClInclude Include="CassoLink\InvalidAfterCloseByteStream.h" />
     <ClInclude Include="CassoLink\SteppedByteStream.h" />
     <ClInclude Include="EmuTests\GoldenImage.h" />
     <ClInclude Include="CaptureTests\FakeHostDialogs.h" />

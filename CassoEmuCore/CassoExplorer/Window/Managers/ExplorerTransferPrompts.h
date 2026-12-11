@@ -29,5 +29,8 @@ public:
     CassoExplorerActions::CollisionFn  MakeCollisionPrompt ();
 
 private:
+    bool                             AskAddress   (const std::wstring & hostName, Word suggested, Word & outAddress);
+    CassoExplorerActions::Collision  AskCollision (const std::wstring & hostPath, int index, int count);
+
     ExplorerContext  & m_context;
 };

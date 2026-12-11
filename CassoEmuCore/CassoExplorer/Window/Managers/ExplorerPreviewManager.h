@@ -129,6 +129,7 @@ public:
     void  SaveTabState           ();
     void  RestoreTabState        ();
     int   GetShownZoom           () const;
+    bool  CanZoom                () const;
 
     bool                            HandleMessageMouse    (const DxuiMouseEvent & ev);
     bool                            HandleShortcutKey     (const DxuiKeyEvent & ev);

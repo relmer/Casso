@@ -207,6 +207,7 @@
     <ClCompile Include="CassoLinkEthernetTests.cpp" />
     <ClCompile Include="CassoLinkBlockEmulatorTests.cpp" />
     <ClCompile Include="CassoLinkMame35Tests.cpp" />
+    <ClCompile Include="CassoLinkMameSiderTests.cpp" />
     <ClCompile Include="CassoLinkUthernetBlockTests.cpp" />
     <ClCompile Include="CassoLinkUthernetVirtualDriveTests.cpp" />
     <ClCompile Include="CassoLinkSosDiskTests.cpp" />
@@ -226,6 +227,7 @@
     <ClCompile Include="CassoLinkHardwareTests.cpp" />
     <ClCompile Include="VisiCalcTests.cpp" />
     <ClCompile Include="PartitionTests.cpp" />
+    <ClCompile Include="SiderChdTests.cpp" />
     <ClCompile Include="ResourceForkTests.cpp" />
     <ClCompile Include="FileTypeFixtureTests.cpp" />
     <ClCompile Include="DurableCommitFileTests.cpp" />
@@ -271,7 +273,11 @@
     <ClCompile Include="UthernetSoftwareTests.cpp" />
     <ClCompile Include="..\UnitTest\NetworkTests\W5100Driver.cpp" />
     <ClCompile Include="BlankProDosBootTests.cpp" />
+    <ClCompile Include="NoSlotClockBootTests.cpp" />
     <ClCompile Include="BlockDeviceBootTests.cpp" />
+    <ClCompile Include="SiderCommandLog.cpp" />
+    <ClCompile Include="SiderInstallTests.cpp" />
+    <ClCompile Include="SiderMameTests.cpp" />
     <ClCompile Include="Floppy35BootTests.cpp" />
     <ClCompile Include="LaunchBootTests.cpp" />
     <ClCompile Include="PickerTimingTests.cpp" />
@@ -281,6 +287,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="EmulatorLink.h" />
+    <ClInclude Include="SiderCommandLog.h" />
     <ClInclude Include="PacedRun.h" />
     <ClInclude Include="RealDiskFixtures.h" />
     <ClInclude Include="Pch.h" />

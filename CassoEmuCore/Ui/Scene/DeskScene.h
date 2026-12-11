@@ -162,9 +162,7 @@ public:
     // decal, so it is drawn over everything, and the recorder's own front
     // lip never cuts through it.
     static constexpr int  kTipLabel   = 4;
-    // The first extra drive's name. An extra drive's labels hang below it,
-    // over whatever is under it, such as a //c's open door under a stacked
-    // drive, so they are drawn over everything too.
+    // The first extra drive's name, followed by the other extra drives'.
     static constexpr int  kFirstExtraLabel = 11;
 
     // `alpha` fades the label: a drive's hover name fades as its face turns
@@ -586,6 +584,7 @@ private:
     // exactly when the plate is, so a still scene pays for them once. Anything
     // that moves geometry already invalidates the plate, and the bezel's tilt
     // will be no different.
+    HRESULT  RenderOcclusion  (const D3D11_VIEWPORT & viewport, int width, int height);
     HRESULT  RenderShadowMaps (const DeskSceneComposition & comp,
                                const D3D11_VIEWPORT       & viewport);
 
@@ -694,7 +693,7 @@ private:
         std::vector<Dxui3DRenderer::Vertex>  labelVerts;
     };
 
-    static constexpr int  kModelKinds = (int) DeskDriveModel::ProFile + 1;
+    static constexpr int  kModelKinds = (int) DeskDriveModel::Sider + 1;
 
     std::vector<ExtraDrive>                  m_extras;
     DeskDriveSpot                            m_driveSpot     = DeskDriveSpot::UnderMonitor;

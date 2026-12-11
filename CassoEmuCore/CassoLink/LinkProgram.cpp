@@ -16,6 +16,7 @@
 #include "Block.s.h"
 #include "RawWrite.s.h"
 #include "ThirteenSector.s.h"
+#include "Sider.s.h"
 #include "VirtualDrive.s.h"
 #include "SosInterp.s.h"
 #include "NetStack.s.h"
@@ -762,6 +763,49 @@ HRESULT LinkProgram::BuildRawWriteModule (std::vector<Byte> & outModule, LinkChi
 
 
     return AssembleModule (GetRawWriteModuleSource(), outModule, errors, chip, faults);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::GetSiderModuleSource
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string LinkProgram::GetSiderModuleSource()
+{
+    return std::string (reinterpret_cast<const char *> (s_kSiderModuleSource), sizeof (s_kSiderModuleSource) - 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::BuildSiderModule
+//
+//  The SOS build doesn't load modules, so it has no Sider module.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT LinkProgram::BuildSiderModule (std::vector<Byte> & outModule, LinkChip chip, bool faults)
+{
+    HRESULT      hr = S_OK;
+    std::string  errors;
+
+
+
+    CBREx (chip != LinkChip::Sos, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
+
+    hr = AssembleModule (GetSiderModuleSource(), outModule, errors, chip, faults);
+    CHR (hr);
+
+Error:
+    return hr;
 }
 
 

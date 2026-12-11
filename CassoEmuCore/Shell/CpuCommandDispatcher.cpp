@@ -32,6 +32,7 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
     switch (cmd.id)
     {
         case IDM_FILE_OPEN:
+            targets.machine.CancelInstall();
             hr = targets.machine.SwitchMachine (TextEncoding::NarrowToWide (cmd.payload));
             if (FAILED (hr))
             {
@@ -47,11 +48,13 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             // state moves around the click.
             targets.machine.HoldAppleKeysThroughReset (cmd.payload.find ("open")   != std::string::npos,
                                                        cmd.payload.find ("closed") != std::string::npos);
+            targets.machine.CancelInstall();
             targets.disks.RemountDisks();
             targets.machine.SoftReset();
             break;
 
         case IDM_MACHINE_POWERCYCLE:
+            targets.machine.CancelInstall();
             targets.machine.PowerCycle();
             targets.disks.RemountDisks();
             break;
@@ -83,6 +86,10 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             DispatchHardDiskAttach (cmd, targets);
             break;
 
+        case IDM_START_FROM_SLOT_ONCE:
+            DispatchStartFromSlotOnce (cmd.payload, targets.machine);
+            break;
+
         case IDM_DISK_EJECT1:
         case IDM_DISK_EJECT2:
             targets.disks.EjectDisk ((cmd.id == IDM_DISK_EJECT1) ? 0 : 1);
@@ -102,6 +109,10 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
         case IDM_DISK_WP2:
             hr = targets.disks.ToggleImageWriteProtect ((cmd.id == IDM_DISK_WP1) ? 0 : 1);
             IGNORE_RETURN_VALUE (hr, S_OK);
+            break;
+
+        case IDM_FLOPPY_REALSPEED:
+            DispatchRealSpeed (cmd.payload, targets.disks);
             break;
 
         case IDM_DISK_RESOLVE_CHANGE:
@@ -429,6 +440,36 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DispatchRealSpeed
+//
+//  The payload is "medium slot drive 0|1".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuCommandDispatcher::DispatchRealSpeed (const std::string & payload, ICpuDiskCommands & disks)
+{
+    int  medium = 0;
+    int  slot   = 0;
+    int  drive  = 0;
+    int  isOn   = 0;
+    int  fields = sscanf_s (payload.c_str(), "%d %d %d %d", &medium, &slot, &drive, &isOn);
+
+
+
+    if (fields != 4)
+    {
+        return;
+    }
+
+    disks.SetDiskRealSpeed (static_cast<FloppyMedium> (medium), slot, drive, isOn != 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DispatchFloppy35
 //
 //  The payload is "slot drive" for an eject and "slot drive path" for an
@@ -457,6 +498,30 @@ void CpuCommandDispatcher::DispatchFloppy35 (const EmulatorCommand & cmd, ICpuDi
     else
     {
         disks.EjectFloppy35 (slot, drive);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DispatchStartFromSlotOnce
+//
+//  The payload is the slot, 1 to 7.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuCommandDispatcher::DispatchStartFromSlotOnce (const std::string & payload, ICpuMachineCommands & machine)
+{
+    int  slot = 0;
+
+
+
+    if (sscanf_s (payload.c_str(), "%d", &slot) == 1 && slot >= 1 && slot <= 7)
+    {
+        machine.StartFromSlotOnce (slot);
     }
 }
 

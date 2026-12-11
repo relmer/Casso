@@ -2,6 +2,7 @@
 
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
+#include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Ui/Settings/SlotsPage.h"
 #include "Ui/Settings/SettingsJson.h"
@@ -122,6 +123,79 @@ public:
 
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED), SlotCards::SetCard (entries, "Apple2Plus", 4, kpszApple35CardDevice, {}, error));
         Assert::IsTrue (error.find (L"works in") != std::wstring::npos);
+    }
+
+
+    TEST_METHOD (SetCard_SiderHasTwoPortsAndSuggestsSlot7)
+    {
+        std::vector<HardwareEntry>  entries;
+        std::wstring                error;
+        const BlockCardSpec       * spec = BlockDeviceCatalog::FindCard (kpszSiderCardDevice);
+
+
+
+        Assert::IsNotNull (spec);
+        Assert::AreEqual (2, spec->portCount, L"one card runs two drives");
+        Assert::AreEqual (std::string (kpszSider20Device), std::string (spec->drives[0]), L"the 20 MB drive is the default");
+        Assert::AreEqual (std::string (kpszSider10Device), std::string (spec->drives[1]));
+
+        AssertSucceeded (SlotCards::SetCard (entries, "Apple2eEnhanced", 7, kpszSiderCardDevice, {}, error));
+        Assert::AreEqual (std::string ("Slot 7: Sider host adapter"), entries[0].displayName);
+        Assert::AreEqual (std::string (kpszSider20Device), entries[0].ports[0]);
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED), SlotCards::SetCard (entries, "Apple2c", 7, kpszSiderCardDevice, {}, error), L"the //c has no slots");
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED), SlotCards::SetCard (entries, "Apple2cPlus", 7, kpszSiderCardDevice, {}, error), L"the //c Plus has no slots");
+    }
+
+
+    //  THE SIDER IS OFFERED ON THE MACHINES WITH SLOTS, with a 10 MB and a
+    //  20 MB drive.
+    TEST_METHOD (Choices_SiderOnMachinesWithSlots)
+    {
+        const BlockDriveSpec  * tenMb    = BlockDeviceCatalog::FindDrive (kpszSider10Device);
+        const BlockDriveSpec  * twentyMb = BlockDeviceCatalog::FindDrive (kpszSider20Device);
+
+
+
+        for (const char * machine : { "Apple2", "Apple2Plus", "Apple2e", "Apple2eEnhanced" })
+        {
+            for (const SlotCardChoice & choice : SlotCards::GetChoices (machine, {}))
+            {
+                if (choice.device == kpszSiderCardDevice)
+                {
+                    Assert::IsTrue (choice.allowed, TextEncoding::NarrowToWide (machine).c_str());
+                }
+            }
+        }
+
+        Assert::IsNotNull (tenMb);
+        Assert::IsNotNull (twentyMb);
+        Assert::AreEqual (std::string ("Sider 10 MB"), std::string (tenMb->label));
+        Assert::AreEqual (std::string ("Sider 20 MB"), std::string (twentyMb->label));
+        Assert::AreEqual ((uint32_t) (10'027'008 / 512), tenMb->maxBlocks);
+        Assert::AreEqual ((uint32_t) (20'054'016 / 512), twentyMb->maxBlocks);
+    }
+
+
+    //  "CREATE BLANK IMAGE" MAKES ZEROS OF THE MODEL'S SIZE, saved as .sider.
+    TEST_METHOD (BlankImage_ZerosOfTheModelsSize)
+    {
+        std::vector<Byte>  image;
+
+
+
+        AssertSucceeded (SlotCards::MakeBlankImage (kpszSider10Device, image));
+        Assert::AreEqual ((size_t) 10'027'008, image.size());
+        Assert::IsTrue   (std::all_of (image.begin(), image.end(), [] (Byte b) { return b == 0; }));
+
+        AssertSucceeded (SlotCards::MakeBlankImage (kpszSider20Device, image));
+        Assert::AreEqual ((size_t) 20'054'016, image.size());
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_FOUND), SlotCards::MakeBlankImage ("disk-ii-drive", image));
+        Assert::IsTrue   (image.empty());
+
+        Assert::AreEqual (std::string (".sider"), std::string (SlotCards::GetBlankImageExtension (kpszSider20Device)));
+        Assert::AreEqual (std::string (".hdv"),   std::string (SlotCards::GetBlankImageExtension (kpszHd20scDevice)));
     }
 
 

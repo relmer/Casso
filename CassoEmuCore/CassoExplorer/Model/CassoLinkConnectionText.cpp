@@ -62,6 +62,14 @@ std::wstring CassoLinkConnectionText::DescribeJobs (const std::vector<std::share
     {
         text = std::format (L"Full Send: sending the disk in drive {}: {}%", jobs[0]->drive, jobs[0]->progress.load());
     }
+    else if (jobs[0]->kind == LinkOperationKind::SiderReport && !jobs[0]->GetDetail().empty())
+    {
+        text = std::format (L"Sider report: {}: {}%", TextEncoding::NarrowToWide (jobs[0]->GetDetail()), jobs[0]->progress.load());
+    }
+    else if (jobs[0]->kind == LinkOperationKind::SiderReport)
+    {
+        text = std::format (L"Sider report: {}%", jobs[0]->progress.load());
+    }
     else if (jobs[0]->kind == LinkOperationKind::CaptureDisk && !jobs[0]->GetDetail().empty())
     {
         text = std::format (L"Capturing drive {}: {}%, {}", jobs[0]->drive, jobs[0]->progress.load(), TextEncoding::NarrowToWide (jobs[0]->GetDetail()));

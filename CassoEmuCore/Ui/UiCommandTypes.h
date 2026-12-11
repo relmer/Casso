@@ -52,6 +52,61 @@ enum class SpeedMode
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TurboReason
+//
+//  Why a load runs at Maximum speed over the user's choice: a tape load, a
+//  floppy load, a SiderWare install, or none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class TurboReason
+{
+    None,
+    Tape,
+    Floppy,
+    Install
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ChooseTurboReason
+//
+//  A load is a reason only when the machine isn't already at Maximum speed,
+//  so the status bar has Max with no icon for a floppy read at the user's
+//  Maximum or during an install. An install outranks a load.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+constexpr TurboReason ChooseTurboReason (bool isUserMaximum, bool isInstall, bool isFloppy, bool isTape) noexcept
+{
+    if (isUserMaximum)
+    {
+        return TurboReason::None;
+    }
+
+    if (isInstall)
+    {
+        return TurboReason::Install;
+    }
+
+    if (isFloppy)
+    {
+        return TurboReason::Floppy;
+    }
+
+    return isTape ? TurboReason::Tape : TurboReason::None;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  InputMappingMode
 //
 //  How host pointer / arrow input is mapped onto the emulated game port.

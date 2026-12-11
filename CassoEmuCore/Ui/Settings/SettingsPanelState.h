@@ -85,6 +85,7 @@ struct SettingsUiPrefs
     bool               floppySoundEnabled    = true;
     std::string        floppyMechanism       = "shugart";   // "shugart" | "alps"
     bool               fastTapeLoading       = true;        // tape loads run at Maximum speed
+    bool               fastFloppyLoading     = true;        // floppy loads run at Maximum speed
     float              tapeVolume            = kDefaultTapeVolume;   // the tape heard when loading at real speed
     bool               tapeAutoStop          = true;        // the deck stops at the end of the tape
     bool               tapeIdleStop          = true;        // playback stops once the computer stops reading
@@ -104,6 +105,9 @@ struct SettingsUiPrefs
     // machine from 48K to 64K. Saved as the machine document's top-level
     // "languageCard", which the machine config reads.
     bool               languageCard           = false;
+    // //e family only: whether the no-slot clock is under the internal ROM.
+    // Saved as the machine document's top-level "noSlotClock".
+    bool               noSlotClock            = true;
     // Drive-audio component gains (0..1). Defaults mirror the
     // DriveAudioMixer / Disk2AudioSource sound-mix defaults.
     static constexpr float kDefaultDriveMotorVolume = 0.90f;
@@ -264,6 +268,7 @@ public:
     virtual void  ApplyFloppySound            (bool enabled)                  = 0;
     virtual void  ApplyMechanism              (const std::string & mechanism) = 0;
     virtual void  ApplyFastTapeLoading        (bool enabled)                 = 0;
+    virtual void  ApplyFastFloppyLoading      (bool enabled)                 = 0;
     virtual void  ApplyTapeVolume             (float gain)                    = 0;
     virtual void  ApplyTapeAutoStop           (bool enabled)                  = 0;
     virtual void  ApplyTapeIdleStop           (bool enabled)                  = 0;
@@ -345,6 +350,11 @@ public:
     // Slot 0's Language Card, on a machine that can be without one.
     void       SetLanguageCard          (bool present) { m_current.prefs.languageCard = present; }
     bool       IsLanguageCardRemovable  () const;
+
+    // The no-slot clock, on a machine that has the //e family's MMU. A change
+    // takes effect after a restart.
+    void       SetNoSlotClock           (bool present) { m_current.prefs.noSlotClock = present; }
+    bool       IsNoSlotClockAvailable   () const;
     JsonValue  BuildCurrentJson         () const;
 
     bool IsDirty       () const;
@@ -386,6 +396,7 @@ public:
     void  SetFloppySound            (bool enabled);
     void  SetMechanism              (const std::string & mechanism);
     void  SetFastTapeLoading        (bool enabled);
+    void  SetFastFloppyLoading      (bool enabled);
     void  SetTapeVolume             (float gain);
     void  SetTapeAutoStop           (bool enabled);
     void  SetTapeIdleStop           (bool enabled);

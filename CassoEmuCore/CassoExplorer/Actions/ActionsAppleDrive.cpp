@@ -278,6 +278,7 @@ ActionsTypes::Outcome ActionsAppleDrive::CopyEntriesToAppleDrive (const std::str
         std::string             path = directory.empty() ? name : directory + "/" + name;
         FilePayload             payload;
         std::wstring            note;
+        std::optional<Word>     lostAddress;
         DiskOperations::Result  result = m_actions.m_browser.GetOperations().Read (sourceImage, catalogPath, payload);
 
         if (!result.Succeeded())
@@ -292,12 +293,8 @@ ActionsTypes::Outcome ActionsAppleDrive::CopyEntriesToAppleDrive (const std::str
             path = directory.empty() ? name : directory + "/" + name;
         }
 
-        CrossVolumeCopy::Convert (sourceKind, targetKind, leaf, payload, note);
-
-        if (!note.empty())
-        {
-            ActionsCopy::AppendWarning (outcome, note);
-        }
+        CrossVolumeCopy::Convert (sourceKind, targetKind, leaf, payload, note, lostAddress);
+        ActionsCopy::AppendConversion (outcome, leaf, targetKind, note, lostAddress);
 
         taken.push_back (name);
         SubmitWrite (*m_actions.m_browser.GetLinks(), link, drive, [drive, path, payload] (CassoLinkSession & session) { return session.WriteFile (drive, FilePath::Parse (path), payload); }, outcome);

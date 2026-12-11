@@ -352,6 +352,19 @@ public:
         Assert::AreEqual (std::wstring (L"Full Send: waiting for a disk on the Apple"), CassoLinkConnectionText::DescribeJobs ({ job }));
     }
 
+    TEST_METHOD (DescribeJobs_ForASiderReport_HasTheStep)
+    {
+        auto  job = std::make_shared<LinkOperation>();
+
+        job->kind     = LinkOperationKind::SiderReport;
+        job->progress = 50;
+
+        Assert::AreEqual (std::wstring (L"Sider report: 50%"), CassoLinkConnectionText::DescribeJobs ({ job }));
+
+        job->SetDetail ("Checking the partitions");
+        Assert::AreEqual (std::wstring (L"Sider report: Checking the partitions: 50%"), CassoLinkConnectionText::DescribeJobs ({ job }));
+    }
+
 
 
     TEST_METHOD (AWifiModemLinksDisk_DialsThisPc)

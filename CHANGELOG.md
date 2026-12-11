@@ -6,6 +6,74 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 Versioned entries use `MAJOR.MINOR.PATCH` from [Version.h](CassoCore/Version.h).
 Entries before versioning was introduced use dates only.
 
+## [Unreleased]
+
+### Added
+
+#### Casso
+
+- Fast floppies: floppy reads and writes run at Maximum speed, on by
+  default. The status bar reads Max with a floppy or cassette icon during a
+  fast load.
+- A switch for fast floppy loading on the Disk page in Settings, and a
+  `fastFloppies` key in machine configs.
+- Load at real speed, in a floppy drive's right-click menu, for
+  copy-protected disks that check drive timing. A writable WOZ disk also
+  stores the choice in its metadata.
+- Add the First Class Peripherals Sider hard drive, in 10 MB and 20 MB. It
+  uses the Sider's Multi-OS ROM and has a full 3D model.
+- Create a new Sider disk image instantly using SiderWare's defaults, or
+  customize it.
+- List the SiderWare disks with the Disk ][ picker's stock disks when the
+  machine has a Sider.
+- Support for MAME's CHD hard drive image containers.
+- Show hard drive sizes in the right-click menu.
+- Choose a partition of a hard disk image with `--partition` on the command
+  line, or list the image's partitions.
+- A no-slot clock in the //e, Enhanced //e, //c, and //c Plus, set to your
+  PC's time and on by default. Turn it off on the Hardware page in Settings.
+- CASSONSC.SYSTEM, a ProDOS clock driver, on the ProDOS 2.4.3 and ProDOS
+  1.0.1 disks Casso downloads and on new bootable ProDOS disks. ProDOS dates
+  the files it saves with the clock's date and time.
+
+#### Casso Explorer
+
+- Support for browsing Sider's unique partition and volume structure, in an
+  image file or on a real Sider linked by CassoLink.
+- Copy a Sider partition to a disk image, or replace a partition with an
+  image of the same size.
+- Back up a whole Sider from a linked Apple to an image file, and restore it
+  from one.
+- Show CP/M blocks in the Block Inspector.
+
+### Changed
+
+#### Casso
+
+- Casso downloads ROMs and disks from a backup site when the first site is
+  down or has the wrong file. The site in use appears in the download dialog.
+- More realistic 5.25-inch drive speed. No real drive turns at exactly 300
+  rpm, so the emulated drives read about 0.2% slow, well within Apple's
+  tolerance. Disk capture and copy software that relies on that drift
+  works as it does on real hardware.
+
+### Fixed
+
+#### Casso
+
+- Fix buzzing Disk II seek sounds at Maximum speed.
+- Fix the Settings OK button wrapping its longer label onto two lines.
+
+#### Casso Explorer
+
+- Fix a raw capture from an emulated Apple taking many extra reads of some
+  tracks.
+- The Phosphor theme draws text in its font and with its glow.
+- Hide the status bar's zoom unless a text, hex or picture preview is up.
+- Use the arrow pointer over the zoom panel.
+- A CP/M `.TXT` file copied to the PC no longer includes CP/M's `$1A` sector
+  fill bytes.
+
 ## [1.33.2] - 2026-12-08: The one with a guided tour
 
 ### Added

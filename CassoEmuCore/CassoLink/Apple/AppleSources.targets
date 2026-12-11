@@ -33,6 +33,9 @@
     <CassoAppleSource Include="$(MSBuildThisFileDirectory)Modules\ThirteenSector.s">
       <Symbol>s_kThirteenSectorModuleSource</Symbol>
     </CassoAppleSource>
+    <CassoAppleSource Include="$(MSBuildThisFileDirectory)Modules\Sider.s">
+      <Symbol>s_kSiderModuleSource</Symbol>
+    </CassoAppleSource>
     <CassoAppleSource Include="$(MSBuildThisFileDirectory)Modules\RawWrite.s">
       <Symbol>s_kRawWriteModuleSource</Symbol>
     </CassoAppleSource>
@@ -47,6 +50,9 @@
     </CassoAppleSource>
     <CassoAppleSource Include="$(MSBuildThisFileDirectory)NetStack.s">
       <Symbol>s_kNetStackSource</Symbol>
+    </CassoAppleSource>
+    <CassoAppleSource Include="$(MSBuildThisFileDirectory)..\..\Machines\Apple2\Common\CassoNsc.s">
+      <Symbol>s_kCassoNscSource</Symbol>
     </CassoAppleSource>
   </ItemGroup>
 

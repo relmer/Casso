@@ -15,6 +15,7 @@
 #include "Devices/Tape/TapeDeck.h"
 #include "Machines/Apple2/Common/CharacterRomData.h"
 #include "Machines/Apple2/Common/VideoTiming.h"
+#include "Shell/FloppyMedium.h"
 #include "Shell/MachineRefs.h"
 #include "Video/VideoOutput.h"
 
@@ -339,8 +340,15 @@ public:
     //  internal drive as drive 0, then the drives on the chain. Null for a
     //  slot or drive without one. Inserting or ejecting runs on the CPU thread.
     class Sony35Drive *  FindFloppy35   (int slot, int drive);
-    HRESULT              InsertFloppy35 (int slot, int drive, const std::string & path, std::wstring & outError);
     HRESULT              EjectFloppy35  (int slot, int drive);
+
+    //  Every floppy insert goes through this, for either medium. A 5.25-inch
+    //  failure sets outDiagnosis, a 3.5-inch one sets outError.
+    HRESULT  InsertFloppy (FloppyMedium medium, int slot, int drive, const std::string & path,
+                           MountDiagnosis & outDiagnosis, std::wstring & outError);
+
+    //  The machine config's 3.5-inch disks, inserted at the end of the build.
+    void  InsertStartupFloppies ();
 
     //  A hard disk's image, by its card's slot and the drive's SCSI ID (0 for
     //  a ProFile), with the machine build's checks. When an image fails them,
@@ -355,6 +363,10 @@ public:
 
     void  SetCurrentMachineName (const std::wstring & name) { m_currentMachineName = name; }
     void  SetAssetBaseDir       (const std::wstring & dir)  { m_assetBaseDir = dir; }
+
+    //  Starts from `slot` the next time the machine is at boot, once, as the
+    //  config's boot slot does. A power cycle cancels it.
+    void  StartFromSlotOnce (int slot) { m_onceBootSlot = slot; m_isBootPending = slot != 0; }
 
 private:
 
@@ -458,6 +470,7 @@ private:
     class RomDevice                 * m_disk2RomDevice = nullptr;
     bool                              m_isDisk2Rom13   = false;
     bool                              m_isBootPending  = false;
+    int                               m_onceBootSlot   = 0;
     std::string                       m_stockImageFolder;
 
     std::wstring  m_currentMachineName;

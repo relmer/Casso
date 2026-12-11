@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "Shell/FloppyMedium.h"
+
 
 class NetworkCardSettings;
 
@@ -61,6 +63,10 @@ public:
     virtual HRESULT  ConnectSerialPort         (int port, const std::string & device, const std::string & path) = 0;
     virtual HRESULT  ConnectParallelPrinter    (int slot, bool attached)          = 0;
     virtual void     ServiceInspectorRequests  ()                                  = 0;
+    virtual void     StartFromSlotOnce         (int slot)                          = 0;
+
+    // Stop a SiderWare install's typing and its maximum speed.
+    virtual void     CancelInstall             ()                                  = 0;
 
     // The Super Serial Card's DIP switches, as "on off ..." text per bank.
     virtual void     SetSerialCardSwitches     (const std::string & sw1,
@@ -93,6 +99,8 @@ public:
     virtual void     EjectDisk                (int drive)                            = 0;
     virtual void     SetDriveUserWriteProtect (int drive, bool wp)                   = 0;
     virtual HRESULT  ToggleImageWriteProtect  (int drive)                            = 0;
+    virtual void     SetDiskRealSpeed         (FloppyMedium medium, int slot, int drive,
+                                               bool isRealSpeed)                     = 0;
     virtual void     ResolvePendingChange     (int slot, int drive, int action,
                                                const std::string & savePath)        = 0;
 

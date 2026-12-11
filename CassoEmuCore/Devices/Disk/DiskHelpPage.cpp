@@ -46,7 +46,9 @@ static constexpr DiskHelpPage::DiskCommandHelp  s_kDiskCommandHelp[] =
         "Show what is on the disk",
         "CassoCli disk list <image> [<dir>] [%Lrecurse]",
         "  %Lrecurse               Also list everything below <dir>, one full path per row\n"
-        "  %Lfilesystem cpm        Read an image as CP/M when its file system is not recognized. It also applies to get, put, and delete\n",
+        "  %Lfilesystem cpm        Read an image as CP/M when its file system is not recognized. It also applies to get, put, and delete\n"
+        "  %Lpartition <n|name>    Open one partition of a hard disk image, by its number or volume name. It also applies to every"
+                                   " command that reads or writes files. List the image to see its partitions\n",
         //  The columns still speak for themselves, and the paragraph says only
         //  what the rows cannot: where a directory goes, and the short forms.
         "A directory after the image lists that directory instead of the volume directory, on a ProDOS disk. -r and -s do what --recurse does."

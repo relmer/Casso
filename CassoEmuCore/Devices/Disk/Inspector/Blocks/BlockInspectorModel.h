@@ -200,6 +200,7 @@ public:
         int              used       = 0;
         int              crossed    = 0;
         int              files      = 0;
+        bool             isSectors  = false;
     };
 
     bool  CountVolume (uint32_t block, VolumeCounts & outCounts) const;
@@ -359,6 +360,7 @@ private:
     void     AddVolume           (uint32_t first, uint32_t count, const std::wstring & label);
     void     ReportMapProgress   (uint32_t first, int volume, const BlockMap & map);
     void     AddSectorVolume     (const Partition & partition);
+    void     AddCpmVolume        (uint32_t first, uint32_t count, const CpmDiskParameters & dpb);
     void     AddPartitionMap     ();
     void     AddPartitions       ();
     void     AddContainingVolume ();

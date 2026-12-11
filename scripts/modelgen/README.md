@@ -20,11 +20,14 @@ without touching the loader.
 | `cad_rq309ds.py` | `Resources/Models/CassetteRecorder/` | Panasonic RQ-309DS cassette recorder (140×260×70) |
 | `gen_duodisk.py` | `Resources/Models/DuoDisk/` | Apple DuoDisk A9M0106 (386×89×222) — meshkit, not yet migrated |
 | `cad_profile.py` | `Resources/Models/ProFile/` | Apple ProFile 5 MB and 10 MB (439×112×224) |
+| `cad_sider.py` | `Resources/Models/Sider/` | First Class Peripherals Sider (86×191×406) |
 | `cad_unidisk35.py` | `Resources/Models/UniDisk35/` | Apple UniDisk 3.5, the Apple 3.5 Drive's case in Snow White, on `cad_floppy35.py` |
 | `cad_apple35.py` | `Resources/Models/Apple35Drive/` | Apple 3.5 Drive (121×210×57), on `cad_floppy35.py`; also drawn for the //c Plus's built-in drive |
 | `cad_badge.py` | (module) | The rainbow Apple badge from `CassoBranding.cpp`, shared by the models |
 | `cad_champ.py` | (module) | The 50-contact Centronics SCSI receptacle with bail locks, from SCSI-2 figure 7 |
 | `cad_iec.py` | (module) | The IEC C14 mains inlet from its standard sheet, shared by the models with a power inlet |
+| `cad_header.py` | (module) | The 2.54 mm shrouded IDC box header, any even position count |
+| `cad_dsub.py` | (module) | The standard-density D-sub socket in shells E, A, B, C and D, from the MIL-DTL-24308 outline |
 
 **The part name is identity.** The desk scene splits a model into
 sub-meshes by material name (`glass`, `lamp`, `door`, `slot_back` and the
@@ -90,3 +93,40 @@ one-second preview and reached the user instead.
 Proportions are worth measuring off a reference photograph as fractions of the
 overall case, rather than picked to feel right; `cad_monitor2.py` records the
 ones it was built from.
+
+## Sider
+
+The First Class Peripherals Sider. The Sider User's Guide (First Class
+Peripherals, 1985, P/N 106109-01) covers the 10 MB Sider and the 20 MB
+Sider //, which share one case.
+
+Dimensions in `cad_sider.py` are from the guide's specifications, page
+109: 7.5 inches high, 3.4 inches wide and 16.0 inches deep (190.5 x 86.4
+x 406.4 mm). The model takes them as the overall size, plinth included.
+
+The look is from photographs of a 10 MB Sider, model 9710H, in an eBay
+listing viewed 2026-12-06: the front, back, top, bottom, both sides and
+close-ups of the badge and corners. Positions of the details are measured
+on those photographs.
+
+- Colors start from the photographs: the front cap #D9D6CC, the body
+  #D0CFC9, the back plate #DEDEDA, the badge #2F5BB0 with silver
+  lettering. The case colors move about halfway toward the Apple //e's
+  beige, so the drive sits with the computer on the desk. Every part is
+  smooth, as the other cases are.
+- The badge lettering is Garamond Bold ("Sider") and Garamond Italic
+  ("The"), stretched to the photograph's proportions, for the badge's
+  ITC Garamond Bold Condensed. The logo is Arial Bold ("FIRST", "CLASS")
+  and Arial Bold Italic ("PERIPHERALS"); the logo's outlined capitals are
+  solid in the model.
+- The back's sockets are two DC-37s (shell C) from `cad_dsub.py`, and the
+  inlet is `cad_iec.py`'s C14. The window at the top of the back has a
+  20-position box header from `cad_header.py`. Each socket has a hex post
+  at each mounting hole, as on the other D sockets on the desk. The
+  inlet's molding has an ear on each side, with a rivet through each. The
+  sockets' plated shells, the screws and the rivets are a flat metal gray,
+  not `chrome`: the desk scene draws chrome only on the cassette recorder.
+- Estimated: the rocker switch (a KCD11-style mini rocker, 15 x 10 mm
+  bezel, matched to the photograph), the header's wall thickness and pin
+  height, the screw heads, the rivets, the plinth's height and the depth
+  of the front cap.

@@ -1,6 +1,7 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
 #include "FixtureProvider.h"
+#include "Machines/Apple2/Common/Dos33Geometry.h"
 #include "Machines/Apple2/Common/Dos33IntegrityScanner.h"
 #include "Machines/Apple2/Common/Dos33Skeleton.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
@@ -1969,5 +1970,139 @@ public:
             L"a volume with no DOS on it has nothing to patch");
 
         Assert::AreEqual (size_t (0), after.size());
+    }
+
+    //  A large Sider DOS volume and a UniDOS volume: 50 tracks of 32 sectors in
+    //  sector order, 400K.
+    static constexpr int       kLargeTracks       = 50;
+    static constexpr int       kLargeSectors      = 32;
+    static constexpr uint32_t  kLargeUnits        = kLargeTracks * kLargeSectors;
+    static constexpr uint32_t  kLargeFreeOnBlank  = (kLargeTracks - kDosImageTracks - 1) * kLargeSectors;
+    static constexpr size_t    kLargeFileBytes    = 60'000;
+    static constexpr uint32_t  kLargeFileSectors  = 237;   // 235 data sectors and two lists
+    static constexpr int       kLargeFileCount    = 6;
+    static constexpr int       kFloppyTracks      = 35;
+    static constexpr int       kFloppySectors     = 16;
+
+    static vector<Byte> MakeLargeVolume()
+    {
+        Dos33Geometry  geometry = Dos33Geometry::Make (kLargeTracks, kLargeSectors);
+        vector<Byte>   buffer (geometry.GetImageByteSize(), 0);
+
+        AssertSucceeded (Dos33Skeleton::Write (buffer, kVolumeNumber, geometry));
+
+        return buffer;
+    }
+
+    //  The binary payload, with every byte offset by the file's number so two
+    //  files that trade sectors read back wrong.
+    static FilePayload MakeNumberedPayload (int number)
+    {
+        FilePayload  payload = MakeBinaryPayload (kLargeFileBytes, 0x0800);
+
+        for (Byte & b : payload.bytes)
+        {
+            b = (Byte) (b + number);
+        }
+
+        return payload;
+    }
+
+    TEST_METHOD (Enumerate_LargeVolume_TakesTracksAndSectorsFromTheVtoc)
+    {
+        vector<Byte>   buffer = MakeLargeVolume();
+        size_t         vtoc   = (size_t) Dos33Skeleton::kVtocTrack * kLargeSectors * NibbleFormat::kSectorByteSize;
+        Dos33Volume    volume (buffer);
+        VolumeListing  listing;
+
+        Assert::AreEqual (Byte (kLargeTracks),  buffer[vtoc + Dos33Geometry::kVtocOffTrackCount], L"the VTOC's track count");
+        Assert::AreEqual (Byte (kLargeSectors), buffer[vtoc + Dos33Geometry::kVtocOffSectorCount], L"the VTOC's sectors a track");
+
+        AssertSucceeded (volume.Enumerate (listing));
+
+        Assert::AreEqual (size_t (0), listing.entries.size());
+        Assert::AreEqual (kVolumeNumber, listing.volumeNumber);
+        Assert::AreEqual (kLargeUnits, listing.totalUnits);
+        Assert::AreEqual (kLargeFreeOnBlank, listing.freeUnits,
+            L"every track but DOS's and the catalog's is free, all 32 sectors of each");
+        Assert::AreEqual (size_t (0), listing.damage.size());
+    }
+
+    TEST_METHOD (Write_FillsALargeVolume_AndEveryFileReadsBack)
+    {
+        vector<Byte>           buffer            = MakeLargeVolume();
+        VolumeListing          listing;
+        VolumeIntegrityReport  report;
+        bool                   pastFloppyTracks  = false;
+        bool                   pastFloppySectors = false;
+        int                    i                 = 0;
+
+        for (i = 0; i < kLargeFileCount; i++)
+        {
+            Dos33Volume   volume (buffer);
+            vector<Byte>  result;
+
+            AssertSucceeded (volume.Write (FilePath::Parse (std::format ("FILE{}", i)), MakeNumberedPayload (i), result));
+            AssertEditLeftTheVolumeConsistent (buffer, result);
+
+            buffer = result;
+        }
+
+        {
+            Dos33Volume  volume (buffer);
+
+            AssertSucceeded (volume.Enumerate (listing));
+            AssertSucceeded (volume.BuildIntegrityReport (report));
+
+            Assert::AreEqual (size_t (kLargeFileCount), listing.entries.size(), L"the catalog lists every file");
+            Assert::AreEqual (kLargeFreeOnBlank - kLargeFileCount * kLargeFileSectors, listing.freeUnits);
+
+            for (i = 0; i < kLargeFileCount; i++)
+            {
+                FilePayload  back;
+
+                Assert::AreEqual (std::format ("FILE{}", i), listing.entries[(size_t) i].name);
+                Assert::AreEqual (kLargeFileSectors, listing.entries[(size_t) i].sizeUnits);
+
+                AssertSucceeded (volume.Read (FilePath::Parse (listing.entries[(size_t) i].name), back));
+
+                Assert::IsTrue (back.bytes == MakeNumberedPayload (i).bytes, L"the bytes read back are the bytes written");
+            }
+        }
+
+        for (uint32_t unit = 0; unit < kLargeUnits; unit++)
+        {
+            if (report.IsClaimed (unit))
+            {
+                pastFloppyTracks  = pastFloppyTracks  || (int) (unit / kLargeSectors) >= kFloppyTracks;
+                pastFloppySectors = pastFloppySectors || (int) (unit % kLargeSectors) >= kFloppySectors;
+            }
+        }
+
+        Assert::IsTrue (pastFloppyTracks,  L"a file has a sector on a track past a floppy's last");
+        Assert::IsTrue (pastFloppySectors, L"a file has a sector numbered past a floppy's last");
+    }
+
+    TEST_METHOD (Delete_OnALargeVolume_ReturnsExactlyTheFileSectors)
+    {
+        vector<Byte>   buffer = MakeLargeVolume();
+        vector<Byte>   written;
+        vector<Byte>   result;
+        DeleteOutcome  outcome;
+        VolumeListing  listing;
+
+        AssertSucceeded (Dos33Volume (buffer).Write (FilePath::Parse ("FILE"), MakeNumberedPayload (0), written));
+
+        Assert::AreEqual (kLargeFreeOnBlank - kLargeFileSectors, FreeSectors (written));
+
+        AssertSucceeded (Dos33Volume (written).Delete (FilePath::Parse ("FILE"), result, outcome));
+        AssertSucceeded (Dos33Volume (result).Enumerate (listing));
+
+        Assert::AreEqual (size_t (0), listing.entries.size(), L"the entry is gone");
+        Assert::AreEqual (kLargeFreeOnBlank, listing.freeUnits, L"every sector of the file is free again");
+        Assert::AreEqual (size_t (kLargeFileSectors), outcome.freedUnits.size());
+        Assert::AreEqual (size_t (0), outcome.leakedUnits.size());
+
+        AssertEditLeftTheVolumeConsistent (written, result);
     }
 };

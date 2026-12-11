@@ -172,7 +172,7 @@ void BrowserCells::UpdateStatus()
 
 void BrowserCells::DescribeVolumeSpace (const std::wstring & imagePath, const VolumeListing & listing, VolumeKind kind, BrowserStatus & outStatus)
 {
-    uint64_t  unit = CatalogModel::GetUnitBytes (kind);
+    uint64_t  unit = CatalogModel::GetUnitBytes (listing, kind);
 
 
 

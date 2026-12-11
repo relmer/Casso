@@ -152,6 +152,192 @@ public:
     }
 
 
+    TEST_METHOD (NestedFile_IsReadFromTheHostOnceWhileItIsUnchanged)
+    {
+        FakeDiskFileIo       fake;
+        ContainerDiskFileIo  io (fake);
+        std::vector<Byte>    bytes;
+
+
+
+        SeedZip (fake);
+
+        AssertSucceeded (io.ReadAllBytes (kNested, bytes));
+        AssertSucceeded (io.ReadAllBytes (kNested, bytes));
+        Assert::IsTrue  (io.Exists (kNested));
+
+        Assert::AreEqual (1, fake.wholeReads, L"the ZIP is read once");
+        Assert::AreEqual ((size_t) NibbleFormat::kImageByteSize, bytes.size());
+    }
+
+
+    TEST_METHOD (NestedFile_IsReadAgainAfterTheHostChanges)
+    {
+        FakeDiskFileIo       fake;
+        ContainerDiskFileIo  io (fake);
+        std::vector<Byte>    bytes;
+
+
+
+        SeedZip (fake);
+
+        AssertSucceeded (io.ReadAllBytes (kNested, bytes));
+
+        fake.stamps[kZip].modifiedUnix = 200;
+
+        AssertSucceeded (io.ReadAllBytes (kNested, bytes));
+        Assert::AreEqual (2, fake.wholeReads, L"a changed ZIP is read again");
+    }
+
+
+    TEST_METHOD (NestedFile_IsReadAgainAfterAWrite)
+    {
+        FakeDiskFileIo       fake;
+        ContainerDiskFileIo  io (fake);
+        std::vector<Byte>    bytes;
+
+
+
+        SeedZip (fake);
+
+        AssertSucceeded (io.ReadAllBytes (kNested, bytes));
+        AssertSucceeded (io.WriteAllBytes ("C:\\Disks\\other.dsk", bytes));
+        AssertSucceeded (io.ReadAllBytes (kNested, bytes));
+
+        Assert::AreEqual (2, fake.wholeReads, L"a write clears the saved ZIP");
+    }
+
+
+    TEST_METHOD (NestedFile_IsReadAgainAfterTheHostGoesUnread)
+    {
+        FakeDiskFileIo       fake;
+        ContainerDiskFileIo  io (fake, std::chrono::milliseconds (20));
+        std::vector<Byte>    bytes;
+
+
+
+        SeedZip (fake);
+
+        AssertSucceeded (io.ReadAllBytes (kNested, bytes));
+        std::this_thread::sleep_for (std::chrono::milliseconds (200));
+        AssertSucceeded (io.ReadAllBytes (kNested, bytes));
+
+        Assert::AreEqual (2, fake.wholeReads, L"an unread ZIP is freed after the idle time");
+    }
+
+
+    static CommandLineOptions MakePut (const char * name)
+    {
+        CommandLineOptions  put = MakeOptions (CommandLineOptions::DiskOptions::Command::Put);
+
+
+
+        put.disk.hostFile       = name;
+        put.disk.path           = name;
+        put.disk.typeName       = "B";
+        put.disk.loadAddress    = 0x2000;
+        put.disk.hasLoadAddress = true;
+
+        return put;
+    }
+
+
+    TEST_METHOD (Batch_SavesTheHostOnceAtTheEnd)
+    {
+        FakeDiskFileIo       fake;
+        ContainerDiskFileIo  io (fake);
+        DiskCommandRunner    runner (io);
+        DiskCommandRunner    reader (io);
+        std::string          listing;
+
+
+
+        SeedZip (fake);
+        fake.files["ONE"] = std::vector<Byte> (300, 0x41);
+        fake.files["TWO"] = std::vector<Byte> (300, 0x42);
+
+        io.BeginBatch();
+
+        Assert::AreEqual (DiskCommandResult::kClean, runner.Run (MakePut ("ONE")).exitStatus);
+        Assert::AreEqual (DiskCommandResult::kClean, runner.Run (MakePut ("TWO")).exitStatus);
+        Assert::AreEqual (0, fake.replaceCount, L"nothing is written before the batch ends");
+
+        AssertSucceeded (io.EndBatch());
+        Assert::AreEqual (1, fake.replaceCount, L"the ZIP is written once");
+
+        listing = reader.Run (MakeOptions (CommandLineOptions::DiskOptions::Command::List)).output;
+        Assert::IsTrue (listing.find ("ONE") != std::string::npos);
+        Assert::IsTrue (listing.find ("TWO") != std::string::npos);
+        Assert::IsTrue (fake.HasNoTemporaryFiles());
+    }
+
+
+    TEST_METHOD (Batch_SavesAPlainImageOnceAtTheEnd)
+    {
+        static constexpr const char *  kPlain = "C:\\Disks\\plain.dsk";
+
+        FakeDiskFileIo       fake;
+        ContainerDiskFileIo  io (fake);
+        DiskCommandRunner    runner (io);
+        DiskCommandRunner    reader (io);
+        CommandLineOptions   one    = MakePut ("ONE");
+        CommandLineOptions   two    = MakePut ("TWO");
+        CommandLineOptions   list   = MakeOptions (CommandLineOptions::DiskOptions::Command::List);
+        std::vector<Byte>    image (NibbleFormat::kImageByteSize, 0);
+        std::string          listing;
+
+
+
+        AssertSucceeded (Dos33Skeleton::Write (image, 254));
+        fake.files[kPlain]  = image;
+        fake.stamps[kPlain] = FileStamp { image.size(), 100 };
+        fake.files["ONE"]   = std::vector<Byte> (300, 0x41);
+        fake.files["TWO"]   = std::vector<Byte> (300, 0x42);
+
+        one.disk.imagePath  = kPlain;
+        two.disk.imagePath  = kPlain;
+        list.disk.imagePath = kPlain;
+
+        io.BeginBatch();
+
+        Assert::AreEqual (DiskCommandResult::kClean, runner.Run (one).exitStatus);
+        Assert::AreEqual (DiskCommandResult::kClean, runner.Run (two).exitStatus);
+        Assert::AreEqual (0, fake.replaceCount, L"nothing is written before the batch ends");
+        Assert::IsTrue (fake.files[kPlain] == image);
+
+        AssertSucceeded (io.EndBatch());
+        Assert::AreEqual (1, fake.replaceCount, L"the image is written once");
+
+        listing = reader.Run (list).output;
+        Assert::IsTrue (listing.find ("ONE") != std::string::npos);
+        Assert::IsTrue (listing.find ("TWO") != std::string::npos);
+        Assert::IsTrue (fake.HasNoTemporaryFiles());
+    }
+
+
+    TEST_METHOD (Batch_IsNotSavedOverAHostChangedMeanwhile)
+    {
+        FakeDiskFileIo       fake;
+        ContainerDiskFileIo  io (fake);
+        DiskCommandRunner    runner (io);
+        std::vector<Byte>    before;
+
+
+
+        SeedZip (fake);
+        fake.files["ONE"] = std::vector<Byte> (300, 0x41);
+
+        io.BeginBatch();
+        Assert::AreEqual (DiskCommandResult::kClean, runner.Run (MakePut ("ONE")).exitStatus);
+
+        fake.stamps[kZip].modifiedUnix = 200;
+        before                         = fake.files[kZip];
+
+        Assert::AreEqual (STG_E_NOTCURRENT, io.EndBatch());
+        Assert::IsTrue (fake.files[kZip] == before);
+    }
+
+
     TEST_METHOD (Parse_InfersEachStepsKind)
     {
         ContainerPath  path = ContainerPath::Parse ("C:\\a.zip|b/c.shk.gz|DOCS/README");

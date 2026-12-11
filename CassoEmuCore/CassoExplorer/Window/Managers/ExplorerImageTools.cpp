@@ -312,19 +312,19 @@ void ExplorerImageTools::ReplacePartition (const std::wstring & partition)
 
     if (!outcome.Succeeded())
     {
-        m_context.verbs.ReportOutcome (outcome, L"Replace partition");
+        m_context.verbs.ReportOutcome (outcome, L"Write image to partition");
         return;
     }
 
-    if (DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, question.c_str(), L"Replace partition",
-                        MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2, { L"Replace", L"Cancel" }) != IDOK)
+    if (DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, question.c_str(), L"Write image to partition",
+                        MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2, { L"Write", L"Cancel" }) != IDOK)
     {
         return;
     }
 
     outcome = m_context.actions.ReplacePartition (partition, picked.wstring());
 
-    m_context.verbs.ReportOutcome (outcome, L"Replace partition");
+    m_context.verbs.ReportOutcome (outcome, L"Write image to partition");
     m_context.listPane.FillList();
 
     //  The partition's tree node is labeled with its volume's name, which the

@@ -242,6 +242,8 @@ public:
                                             wstring     & outDiskPath,
                                             string      & outError);
 
+    static const struct AssetSpec * FindStockBootDiskAsset (StockBootDisk disk);
+
     // The IIgs System 6 disks whose System/Fonts folders have the fonts a
     // QuickDraw II picture's text is drawn in, and the IIgs ROM, which has
     // Shaston 8, in the disk cache.
@@ -315,6 +317,17 @@ public:
                                              const string           & themeName,
                                              bool                   & outUserExited,
                                              string                 & outError);
+
+    // A download dialog row's source labels, size, destination, and fetch,
+    // for a catalog asset.
+    static void            SetCatalogDownload (const struct AssetSpec    & asset,
+                                               const fs::path            & destPath,
+                                               struct StartupAssetEntry  & entry);
+
+    // Downloads a catalog asset to `destPath`, with no UI.
+    static HRESULT         FetchCatalogAsset  (const struct AssetSpec  & asset,
+                                               const fs::path          & destPath,
+                                               string                  & outError);
 
 private:
     static HRESULT  LoadMergedConfig      (HINSTANCE                hInstance,

@@ -263,6 +263,11 @@ appear on the Apple as ProDOS drives. CFFA and A2Pico storage cards in a PC
 card reader open in Casso Explorer too: initialize a card for its adapter, copy
 files and disk images onto it, and assign images to expose as drives.
 
+**Hard drives too.** Link an Apple that has a Sider, and Casso Explorer shows
+everything on it: the DOS 3.3, CP/M, ProDOS, and Pascal partitions, side by
+side. Copy files in and out of any of them, or back up the whole drive to one
+image file and restore it later. A Sider image file opens the same way.
+
 #### The hardware it took
 
 Every piece of hardware that Casso Explorer and CassoLink work with now runs
@@ -283,7 +288,10 @@ mechanism.
 
 **Hard disks.** The ProFile on its interface card, SCSI and SmartPort hard disk
 cards, and a fast hard disk firmware written for Casso. Whole collections such
-as Total Replay boot from one hard disk image.
+as Total Replay boot from one hard disk image. The Sider from First Class
+Peripherals is here too, in 10 MB and 20 MB, and it runs SiderWare just as the
+real drive did. Start with a drive that's already partitioned, or with an empty
+one and run the SiderWare installer yourself.
 
 **The Super Serial Card and the Uthernet II.** Apple's serial card and an
 Ethernet card, for the ][ through the Enhanced //e. Connect the serial card to
@@ -291,7 +299,11 @@ a file, or loop its output back to its input. The Uthernet II has access to
 your network, with port forwards for programs that listen. CassoLink runs over
 both, and over the //c's serial ports.
 
-**All of it sits on the desk.** The UniDisk 3.5, Apple 3.5 Drive, ProFile and
+**A no-slot clock.** The //e and //c family have a clock chip under the ROM, set
+to your PC's time. The ProDOS disks Casso supplies and creates include a clock
+driver, so ProDOS dates your files.
+
+**Full 3D models.** The UniDisk 3.5, Apple 3.5 Drive, ProFile, Sider, and
 Apple's SCSI hard disk are CAD models built from photographs, with working
 lights, slots and buttons. Drop a disk image on one to insert it.
 
@@ -361,7 +373,7 @@ records onto a blank tape, as a 16-bit or an 8-bit WAV. Loading was tested
 against the 25 most-downloaded Apple II cassette titles on the Internet Archive.
 
 The tapes play on a Panasonic RQ-309DS, the recorder Apple II owners actually
-used, modeled in CAD and sitting on the desk beside the drives. All of it works:
+used. It has a full 3D model, shown beside the drives. All of it works:
 
 - The six keys go down when pressed and latch the way the real mechanism does:
   Record and Play go down together, pressing any key releases the others, and
@@ -541,8 +553,8 @@ parameter change against live output.
 The **CRT monitor** that frames the display is one of the CAD models pictured
 in [the 1.21 write-up](docs/WhatsNew.md#v1-21), lit and shadowed with the rest
 of the desk scene. It can be turned off with **3D CRT monitor**
-on **Settings → Theme**, which leaves the drives standing on the desk under a
-flat picture. Alt+Enter goes full screen: every chrome band hides and the glass
+on **Settings → Theme**. The picture is then flat, with the drives below it.
+Alt+Enter goes full screen: every chrome band hides and the glass
 fills the screen edge to edge, with the drives available as an overlay strip
 from the View menu.
 
@@ -580,7 +592,7 @@ Here is what that does, on one letter of the demo's title:
 
 <p align="center"><sub>The same pixels, one capture apart, doubled with nearest-neighbor so every screen pixel is a whole block. Nothing else changes: same picture, same phosphor, same brightness. Watch the scanline gaps immediately beside a lit pixel -- that is the bloom, and it is why the strokes look like they are glowing rather than merely striped.</sub></p>
 
-**The drives are Disk II models on the desk**, the same CAD objects as the
+**The drives are full 3D Disk II models**, the same CAD objects as the
 monitor, with the DRIVE 1 and IN USE marks, the `disk ][` logotype and the
 cassowary badge molded into the faceplate. An empty drive rests with its door
 open, as the real one does; mounting a disk swings the door shut on its
@@ -594,6 +606,13 @@ that drive can use, most recently used first.
 <p align="center"><img src="Assets/feat-disk-picker.png" alt="The picker for drive 1: the Casso node's list of 5.25-inch images with Form factor, Formatted size, File system and Volume name columns, the Stock disks and Demo disks nodes in the tree, and Create new disk, Insert and Cancel at the bottom" width="700" /></p>
 
 <p align="center"><img src="Assets/feat-drive-widgets.png" alt="Two Disk II drives on the desk: Drive 1 loaded with Karateka.woz, its red IN USE lamp lit and a padlock beside the name, Drive 2 empty with its door open" width="700" /></p>
+
+**Floppies load fast.** While a 5.25-inch or 3.5-inch disk is being read or
+written, the machine runs at Maximum speed, and the status bar reads Max with
+a floppy icon. Turn it off on the Disk page in Settings, or with
+`fastFloppies` in a machine's config. For a copy-protected disk that checks
+drive timing, right-click its drive and pick Load at real speed. Casso stores
+that choice for the disk.
 
 **A cassette recorder sits beside the drives** on the ][, ][+ and //e: a
 Panasonic RQ-309DS, the deck Apple II owners actually loaded tapes from.

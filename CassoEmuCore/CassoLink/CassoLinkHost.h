@@ -78,19 +78,30 @@ struct CassoLinkStatus
 //  its name, as .D1. A SmartPort unit's device is the name its device
 //  information block has, such as UNIDISK 3.5, and subtype is the block's. runBlocks is the blocks the module reads before it
 //  sends them, 0 for a module that sends each block as it is read.
+//  isWholeDrive is true for a Sider's whole drive, unit 0 of kind
+//  kWholeDriveKind, whose block b is the drive's sectors 2b and 2b + 1.
 struct CassoLinkBlockDevice
 {
-    static constexpr Byte  kNoKind = 0xFF;
+    static constexpr Byte  kNoKind         = 0xFF;
+    static constexpr Byte  kWholeDriveKind = 0xFE;
 
-    Byte          slot        = 0;
-    Byte          unit        = 0;
-    bool          isSmartPort = false;
-    uint32_t      blocks      = 0;
-    Byte          kind        = kNoKind;
-    Byte          subtype     = 0;
-    Byte          runBlocks   = 0;
+    Byte          slot         = 0;
+    Byte          unit         = 0;
+    bool          isSmartPort  = false;
+    bool          isWholeDrive = false;
+    uint32_t      blocks       = 0;
+    Byte          kind         = kNoKind;
+    Byte          subtype      = 0;
+    Byte          runBlocks    = 0;
     std::string   volume;
     std::string   device;
+
+    //  A Sider's partition, listed after its whole drive: its number from 1,
+    //  0 for any other device, its first block on the whole drive, and
+    //  whether its bytes are a DOS volume's sectors in track and sector order.
+    Byte          partition    = 0;
+    uint32_t      firstBlock   = 0;
+    bool          dosSectors   = false;
 
     //  The blocks of a request from first, at most `most`. On a 400K or 800K
     //  disk the request ends on a track or a side (Disk35Zones), so the
@@ -519,6 +530,15 @@ public:
     HRESULT  ReadThirteenTrack         (Byte drive, Byte track, Word requested, std::vector<std::vector<Byte>> & outFields, Word & outUnwritten, CassoLinkStatus & outStatus);
     HRESULT  BuildThirteenSectorModule (std::vector<Byte> & outModule) const;
     HRESULT  BuildRawWriteModule       (std::vector<Byte> & outModule) const;
+
+    //  A part of the Sider module's Sider probe, which must be loaded
+    //  (CassoLinkCodec::kSiderProbe): the part, the card's slot and a page.
+    //  outPage has the reply's 256 bytes. A reply that isn't the probe's, is
+    //  the wrong size, has another part or fails its CRC is ERROR_INVALID_DATA.
+    static constexpr size_t  kSiderPageBytes = 256;
+
+    HRESULT  SiderProbe                (Byte part, Byte slot, Byte page, std::array<Byte, kSiderPageBytes> & outPage);
+    HRESULT  BuildSiderModule          (std::vector<Byte> & outModule) const;
 
     //  The block module's requests (Block.s), which must be loaded: each
     //  block device and SmartPort unit the Apple has; `count` blocks read

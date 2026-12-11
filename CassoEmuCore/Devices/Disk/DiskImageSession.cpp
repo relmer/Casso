@@ -6,6 +6,8 @@
 #include "Machines/Apple2/Common/VolumeImage.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Core/TextEncoding.h"
+#include "Devices/Disk/Archives/ContainerPath.h"
+#include "Devices/Disk/Partitions/PartitionAccess.h"
 #include "Devices/Disk/DurableCommit.h"
 #include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/Containers/DiskCopy42Container.h"
@@ -819,6 +821,143 @@ std::string DiskImageSession::DescribeUnrecognizedImage (const OpenedImage & ope
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskImageSession::DescribePartitions
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DiskImageSession::DescribePartitions (const std::vector<Byte> & fileBytes, const std::string & imagePath)
+{
+    HRESULT                      hr          = S_OK;
+    PartitionLayoutKind          kind        = PartitionLayoutKind::None;
+    std::vector<PartitionEntry>  entries;
+    std::string                  text;
+    std::string                  system;
+    size_t                       systemWidth = 0;
+
+
+
+    hr = PartitionAccess::List (fileBytes, imagePath, kind, entries);
+    CHR (hr);
+    BAIL_OUT_IF (entries.empty(), S_OK);
+
+    for (const PartitionEntry & entry : entries)
+    {
+        systemWidth = (std::max) (systemWidth, strlen (GetPartitionSystem (entry)));
+    }
+
+    text = std::format ("{} partitions. Choose one with --partition and its number or volume name:\n\n",
+                        PartitionLayout::GetLayoutName (kind));
+
+    for (const PartitionEntry & entry : entries)
+    {
+        text += std::format ("  {:>3}  {:<{}}  {} ({})\n",
+                             entry.partition.index,
+                             GetPartitionSystem (entry),
+                             systemWidth,
+                             PartitionAccess::GetVolumeLabel (entry),
+                             PartitionAccess::FormatSize (entry.byteCount));
+    }
+
+Error:
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageSession::GetPartitionSystem
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const char * DiskImageSession::GetPartitionSystem (const PartitionEntry & entry)
+{
+    return entry.partition.volumeKind == VolumeKind::Unknown ? "-" : VolumeImage::GetSystemName (entry.partition.volumeKind);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageSession::ResolvePartition
+//
+//  A number selects that partition. Anything else is a volume name, matched
+//  without regard to case, with or without a leading slash.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskImageSession::ResolvePartition (
+    const std::vector<Byte>  & fileBytes,
+    const std::string        & imagePath,
+    const std::string        & partition,
+    std::string              & outPath,
+    std::string              & outError)
+{
+    HRESULT                              hr        = S_OK;
+    PartitionLayoutKind                  kind      = PartitionLayoutKind::None;
+    std::vector<PartitionEntry>          entries;
+    std::vector<const PartitionEntry *>  matches;
+    std::string                          wanted    = partition;
+    bool                                 isNumber  = !partition.empty() && std::all_of (partition.begin(), partition.end(), [] (char c) { return c >= '0' && c <= '9'; });
+    int                                  number    = isNumber ? atoi (partition.c_str()) : 0;
+    bool                                 found     = false;
+    bool                                 hasLayout = false;
+
+
+
+    hr = PartitionAccess::List (fileBytes, imagePath, kind, entries);
+    CHR (hr);
+
+    hasLayout = !entries.empty();
+    CBRF (hasLayout, outError = "has no partitions");
+
+    if (!wanted.empty() && wanted[0] == '/')
+    {
+        wanted.erase (0, 1);
+    }
+
+    for (const PartitionEntry & entry : entries)
+    {
+        bool  isMatch = isNumber ? entry.partition.index == number
+                                 : _stricmp (PartitionAccess::GetVolumeLabel (entry).c_str(), wanted.c_str()) == 0;
+
+        if (isMatch)
+        {
+            matches.push_back (&entry);
+        }
+    }
+
+    found = !matches.empty();
+    CBRF (found, outError = std::format ("has no partition {}", partition));
+
+    if (matches.size() > 1)
+    {
+        outError = std::format ("has more than one partition called {}. Choose one by its number:\n", partition);
+
+        for (const PartitionEntry * match : matches)
+        {
+            outError += std::format ("  {:>3}  {}\n", match->partition.index, GetPartitionSystem (*match));
+        }
+
+        CBRF (false, S_OK);
+    }
+
+    outPath = imagePath + "|" + matches[0]->step;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskImageSession::DescribeInfocomSaves
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -910,6 +1049,14 @@ HRESULT DiskImageSession::OpenImage (
 
     outOpened.kind = VolumeImage::DetectFilesystem (outOpened.sectors);
 
+    //  A CP/M partition's geometry is in its map, not in its sectors.
+    PartitionAccess::DetectCpmPartition (m_fileIo, imagePath, outOpened.cpm);
+
+    if (outOpened.cpm.has_value())
+    {
+        outOpened.kind = VolumeKind::Cpm;
+    }
+
     if (outOpened.kind == VolumeKind::Unknown)
     {
         outOpened.kind = m_chosenKind;
@@ -920,9 +1067,17 @@ HRESULT DiskImageSession::OpenImage (
     // stream -- a script that pipes a listing must not suddenly find a
     // survey in the pipe. What changed is only how much the message says.
     identified = outOpened.kind != VolumeKind::Unknown || !requireFilesystem;
-    CBRF (identified,
-          (result.Fail (imagePath, "", kNoFilesystemText),
-             result.diagnostics += DescribeUnrecognizedImage (outOpened)));
+
+    if (!identified)
+    {
+        std::string  partitions = DescribePartitions (outOpened.fileBytes, imagePath);
+
+
+
+        result.Fail (imagePath, "", kNoFilesystemText);
+        result.diagnostics += partitions.empty() ? DescribeUnrecognizedImage (outOpened) : partitions;
+        CBRF (identified, S_OK);
+    }
 
 Error:
     return hr;

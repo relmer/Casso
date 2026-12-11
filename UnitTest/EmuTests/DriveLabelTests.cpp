@@ -69,6 +69,17 @@ public:
     }
 
 
+    //  A SIDER DRIVE IS NAMED BY ITS SLOT AND DRIVE when the card has two,
+    //  and its size is the model's.
+    TEST_METHOD (Sider_TitleDetailAndCaption)
+    {
+        Assert::AreEqual (std::wstring (L"Sider"),                   DriveLabel::GetTitle   ({ DeskDriveModel::Sider, 7, 0 }, false));
+        Assert::AreEqual (std::wstring (L"Sider - S7,D2"),           DriveLabel::GetTitle   ({ DeskDriveModel::Sider, 7, 1 }, true));
+        Assert::AreEqual (std::wstring (L"Hard disk (20 MB)"),       DriveLabel::GetDetail  (DeskDriveModel::Sider, 0, 39168));
+        Assert::AreEqual (std::wstring (L"S7,D1: Sider hard disk (10MB)"), DriveLabel::GetCaption ({ DeskDriveModel::Sider, 7, 0 }, true, 19584, 19584));
+    }
+
+
     //  A DESK DRIVE'S TIP IS ITS TWO LINES, THEN ITS IMAGE: the image's name
     //  and whether it is write-protected, or "No disk" when the drive is empty.
     TEST_METHOD (Tip_LinesThenImage)

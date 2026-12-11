@@ -131,6 +131,14 @@ public:
     //  also enables the drives (IDiskPortHook). Caller-owned.
     void   SetPortHook (IDiskPortHook * hook) { m_portHook = hook; }
 
+    // Whether the guest moved data through the latch since the last call: an
+    // access to the Q6 or Q7 switches with a floppy enabled, its motor on,
+    // and the drive not set to load at real speed. Clears the flag. It is
+    // polled once per slice, and a load runs at Maximum while it is set.
+    bool   ConsumeDataActivity ()                       { bool was = m_hasDataActivity; m_hasDataActivity = false; return was; }
+    void   SetRealSpeed        (int drive, bool isOn)   { m_isRealSpeed[(size_t) drive] = isOn; }
+    bool   IsRealSpeed         (int drive) const        { return m_isRealSpeed[(size_t) drive]; }
+
     // Motor-idle auto-flush hook. Invoked on the CPU thread at the exact
     // moment the motor spins down (the true->false transition in Tick) --
     // i.e. right after a disk operation completes and ~1 second after the
@@ -192,10 +200,18 @@ public:
     Disk2NibbleEngine        & GetEngine       (int drive)  { return m_engine[drive]; }
     const Disk2NibbleEngine  & GetEngine       (int drive) const { return m_engine[drive]; }
 
+    // Drive lag: both drives read about 0.2% slower than nominal, so the
+    // disk drifts against the CPU as a real drive does. On by default; off
+    // for tests that count exact cycles at the nominal cell.
+    void      SetDriveLag   (bool isOn);
+    bool      IsDriveLagOn  () const { return m_isDriveLagOn; }
+    uint32_t  GetIwmCellNs  () const;
+
     static unique_ptr<MemoryDevice> Create (const DeviceConfig & config, MemoryBus & bus);
 
 private:
     bool  PollFloppyEnable      ();
+    void  NoteDataAccess        (int offset, bool isEnabled);
     void  HandleSwitch          (int offset);
     void  HandlePhase           (int phase, bool on);
     void  OnLatchLoad           ();
@@ -235,6 +251,10 @@ private:
     std::array<std::array<uint32_t, kMaxQuarterTrack + 1>, kDriveCount>  m_visits         = {};
     std::array<DiskAccessLog, kDriveCount>                                m_access;
     std::array<bool, kDriveCount>                                         m_isWriteBlocked = {};
+    std::array<bool, kDriveCount>                                         m_isRealSpeed    = {};
+
+    // Set by an access that moves data; cleared by ConsumeDataActivity.
+    bool                 m_hasDataActivity = false;
 
     // Issue #67 deliverable 1: motor spin-up window remainder.
     // Constant kMotorSpinupCycles lives in the public section
@@ -258,7 +278,7 @@ private:
         Byte      ReadCell   (uint64_t cellEndNs) override;
         void      WriteCell  (Byte bit, uint64_t cellEndNs) override;
         void      Advance    (uint64_t elapsedNs) override { (void) elapsedNs; }
-        uint32_t  GetCellNs  () const override { return kIwmCellNs; }
+        uint32_t  GetCellNs  () const override { return m_controller.GetIwmCellNs(); }
         void      SetEnabled (bool isEnabled) override;
 
     private:
@@ -271,6 +291,13 @@ private:
     // motor timer. A cell is four cycles, as a Disk II card's is.
     static constexpr uint64_t  kIwmNsPerCycle = 1000;
     static constexpr uint32_t  kIwmCellNs     = Disk2NibbleEngine::kCyclesPerBit * kIwmNsPerCycle;
+
+    // The drive lag: a Disk II engine adds one sequencer clock every 62
+    // cells read, and an IWM read cell is 8 ns longer. Both are about 0.2%.
+    static constexpr int       kDriveLagCells = 62;
+    static constexpr uint32_t  kIwmLagNs      = 8;
+
+    bool                       m_isDriveLagOn = true;
 
     Byte      AccessIwm    (int offset, bool isWrite, Byte value);
     uint64_t  GetIwmNow    ();

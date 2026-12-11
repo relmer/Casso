@@ -25,6 +25,7 @@ static constexpr PreferredSlots  s_kPreferredSlots[] =
     { "mockingboard-c",    { 4, 5 } },
     { "parallel-printer",  { 1, 0 } },
     { "super-serial-card", { 2, 0 } },
+    { "sider-card",        { 7, 0 } },
 };
 
 
@@ -588,6 +589,52 @@ HRESULT SlotCards::SetChainCount (std::vector<HardwareEntry> & entries, size_t i
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MakeBlankImage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SlotCards::MakeBlankImage (const std::string & device, std::vector<Byte> & outImage)
+{
+    constexpr size_t         kBlockBytes = 512;
+    HRESULT                  hr          = S_OK;
+    const BlockDriveSpec   * drive       = BlockDeviceCatalog::FindDrive (device);
+
+
+
+    outImage.clear();
+    CBREx (drive != nullptr && drive->maxBlocks != 0, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+
+    outImage.assign ((size_t) drive->maxBlocks * kBlockBytes, 0);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetBlankImageExtension
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const char * SlotCards::GetBlankImageExtension (const std::string & device)
+{
+    bool  isSider = device == kpszSider10Device || device == kpszSider20Device;
+
+
+
+    return isSider ? ".sider" : ".hdv";
 }
 
 

@@ -106,12 +106,13 @@ HRESULT CassoLinkHost::ListBlockDevices (std::vector<CassoLinkBlockDevice> & out
         CassoLinkBlockDevice    device;
         size_t                  length = entry[7] & s_kNameLength;
 
-        device.slot        = entry[0];
-        device.unit        = entry[1];
-        device.isSmartPort = entry[2] != 0;
-        device.blocks      = (uint32_t) entry[3] | ((uint32_t) entry[4] << 8) | ((uint32_t) entry[5] << 16);
-        device.kind        = entry[6];
-        device.runBlocks   = runBlocks;
+        device.slot         = entry[0];
+        device.unit         = entry[1];
+        device.isSmartPort  = entry[2] != 0;
+        device.blocks       = (uint32_t) entry[3] | ((uint32_t) entry[4] << 8) | ((uint32_t) entry[5] << 16);
+        device.kind         = entry[6];
+        device.isWholeDrive = device.kind == CassoLinkBlockDevice::kWholeDriveKind;
+        device.runBlocks    = runBlocks;
         device.volume.assign ((const char *) entry + 8, std::min (length, s_kNameBytes - 1));
 
         length = entry[s_kEntryBytes] & s_kNameLength;

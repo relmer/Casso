@@ -36,6 +36,41 @@ DiskCommandRunner::DiskCommandRunner (IDiskFileIo & fileIo)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskCommandRunner::RunOnPartition
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskCommandResult DiskCommandRunner::RunOnPartition (const CommandLineOptions & options)
+{
+    HRESULT             hr          = S_OK;
+    DiskCommandResult   result;
+    CommandLineOptions  onPartition = options;
+    std::vector<Byte>   fileBytes;
+    std::string         error;
+
+
+
+    hr = m_fileIo.ReadAllBytes (options.disk.imagePath, fileBytes);
+    CHRF (hr, (result.Fail (options.disk.imagePath, "", "cannot be read"),
+               result.exitStatus = DiskCommandResult::kNoOutput));
+
+    hr = DiskImageSession::ResolvePartition (fileBytes, options.disk.imagePath, options.disk.partition, onPartition.disk.imagePath, error);
+    CHRF (hr, (result.Fail (options.disk.imagePath, "", error),
+               result.exitStatus = DiskCommandResult::kNoOutput));
+
+    onPartition.disk.partition.clear();
+    result = Run (onPartition);
+
+Error:
+    return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskCommandRunner::GetLocalDate
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -282,7 +317,7 @@ void DiskCommandRunner::RunBoot (const CommandLineOptions & options, DiskCommand
     CHR (hr);
 
     {
-        std::unique_ptr<IVolume>  volume = VolumeImage::CreateVolume (opened.kind, opened.sectors);
+        std::unique_ptr<IVolume>  volume = VolumeImage::CreatePartitionVolume (opened.kind, opened.sectors, opened.cpm);
 
 
 
@@ -411,6 +446,13 @@ DiskCommandResult DiskCommandRunner::Run (const CommandLineOptions & options)
     m_flagPrefix = options.flagPrefix;
 
     CBRF (!refused, result.exitStatus = DiskCommandResult::kNoOutput);
+
+    //  --partition becomes the partition's path, and the command runs on that.
+    if (!options.disk.partition.empty() && !options.disk.imagePath.empty())
+    {
+        result = RunOnPartition (options);
+        BAIL_OUT_IF (true, S_OK);
+    }
 
     //  ASKED ONCE, BEFORE ANY COMMAND RUNS. Each command used to check its own
     //  operands wherever it first needed them, which reported whichever one

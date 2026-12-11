@@ -7,6 +7,7 @@
 #include "CassoLink/LinkedDisk.h"
 #include "Machines/Apple2/Common/PascalVolume.h"
 
+class CassoLinkHost;
 class CassoLinkSession;
 class ILinkImageSource;
 
@@ -76,6 +77,7 @@ enum class LinkOperationKind
     Krunch,
     CaptureDisk,
     ListBlockDevices,
+    SiderReport,
 };
 
 enum class LinkOperationState
@@ -149,6 +151,13 @@ struct LinkOperation
 
     //  The devices a List block devices found, for the Apple's history.
     size_t                           devicesFound     = 0;
+
+    //  Sider report: its work, run on the session's thread with the host.
+    //  report sets the progress in percent, and isCanceled is true once
+    //  Cancel is pressed.
+    using HostWorkFn = std::function<HRESULT (CassoLinkHost & host, LinkOperation & operation, const std::function<void (int percent)> & report, const std::function<bool ()> & isCanceled)>;
+
+    HostWorkFn                       hostWork;
 
     //  Set for an operation queued while a Full Send runs, which isn't run:
     //  the Full Send has the drives until it ends.

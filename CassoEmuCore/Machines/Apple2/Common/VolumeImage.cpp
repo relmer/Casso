@@ -31,6 +31,7 @@
 #include "Devices/Tape/TapeRecordingVolume.h"
 #include "Machines/Apple2/Common/InfocomVolume.h"
 #include "Devices/Disk/Archives/GzipFile.h"
+#include "Devices/Disk/Chd/ChdDiskFile.h"
 #include "Devices/Disk/Partitions/HybridVolume.h"
 
 
@@ -1189,6 +1190,37 @@ std::unique_ptr<IVolume> VolumeImage::CreateVolume (VolumeKind kind, const vecto
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  VolumeImage::CreatePartitionVolume
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::unique_ptr<IVolume> VolumeImage::CreatePartitionVolume (
+    VolumeKind                                kind,
+    const vector<Byte>                      & sectors,
+    const std::optional<CpmDiskParameters>  & cpm,
+    ISectorReadObserver                     * observer)
+{
+    std::unique_ptr<CpmVolume>  volume;
+
+
+
+    if (kind != VolumeKind::Cpm || !cpm.has_value())
+    {
+        return CreateVolume (kind, sectors, observer);
+    }
+
+    volume = std::make_unique<CpmVolume> (sectors, *cpm);
+    volume->SetReadObserver (observer);
+
+    return volume;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  VolumeImage::DetectFilesystems
 //
 //  A 140K DOS 3.3 disk may also have a ProDOS or Pascal volume, each with the
@@ -1233,7 +1265,8 @@ void VolumeImage::DetectFilesystems (const vector<Byte> & sectors, vector<Volume
 //  A raw block image is its own payload. A 2IMG payload is read by its
 //  header's format, nibbles through the nibble layer as a `.nib` is. A Disk
 //  Copy 4.2 image's data is blocks, read whatever its checksum; Save is where
-//  a bad checksum stops a write.
+//  a bad checksum stops a write. A MAME CHD file's payload is the Sider drive
+//  in it, unpacked whole.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1313,6 +1346,17 @@ HRESULT VolumeImage::LoadContainer (
         BAIL_OUT_IF (true, S_OK);
     }
 
+    if (kind == ImageContainerKind::Chd)
+    {
+        hr = ChdDiskFile::Unpack (fileBytes, payload, error);
+        CHRF (hr, outDiagnosis.failure = MountFailure::Unrecognized);
+
+        hr = LoadBlockPayload (payload, outSectors);
+        CHRF (hr, outDiagnosis.failure = MountFailure::WrongSizeForFormat);
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
     if (kind == ImageContainerKind::DiskCopy42)
     {
         hr = DiskCopy42Container::Parse (fileBytes, diskCopy, payload, error);
@@ -1369,7 +1413,7 @@ Error:
 //  The inverse of LoadContainer, with each container's header written back as
 //  it was read. A Disk Copy 4.2 image whose data checksum didn't match isn't
 //  written, since a rewrite would compute a checksum over the damage and hide
-//  it.
+//  it. A CHD file is written again whole, with its hunk size and metadata.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1424,6 +1468,16 @@ HRESULT VolumeImage::SaveContainer (
         CHR (hr);
 
         GzipFile::Build (newPayload, innerName, outFileBytes, GzipFile::GetLevel (originalFileBytes));
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    if (kind == ImageContainerKind::Chd)
+    {
+        SaveBlockPayload (editedSectors, newPayload);
+
+        hr = ChdDiskFile::Pack (originalFileBytes, newPayload, outFileBytes, error);
+        CHRF (hr, outRefusalReason = error);
 
         BAIL_OUT_IF (true, S_OK);
     }

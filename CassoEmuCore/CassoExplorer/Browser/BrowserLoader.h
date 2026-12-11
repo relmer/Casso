@@ -65,9 +65,9 @@ public:
     HRESULT  LoadRecycleBin        ();
     HRESULT  LoadShellFolder       (const std::wstring & id);
     void     AddStockDiskMatches   (const std::wstring & id);
-    HRESULT  LoadImage             (const std::wstring & path, const std::string & directory);
+    HRESULT  LoadImage             (const std::wstring & path, const std::string & directory, int system = 0);
     HRESULT  LoadPartition         (const std::wstring & path);
-    bool     AddPartitionRows      (const std::wstring & path, PartitionLayoutKind layout, const std::vector<PartitionEntry> & entries);
+    bool     AddPartitionRows      (const std::wstring & path, PartitionLayoutKind layout, const std::vector<PartitionEntry> & entries, int system = 0);
     HRESULT  LoadCard              (const std::wstring & path);
     HRESULT  LoadAppleDrive        (const Location & location);
     void     AddCassoLinkItems     ();

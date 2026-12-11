@@ -40,6 +40,13 @@ public:
 
 
 
+    TEST_METHOD (MakeFileSentences_DropsTheImageAndQuotesANameWithASpace)
+    {
+        Assert::AreEqual (std::wstring (L"Couldn't delete \"HELLO M223\": it is locked.\nCouldn't delete HELLO: it is locked.\nC:\\Disks\\b.po is empty."),
+                          DiskMessageText::MakeFileSentences (L"C:\\Disks\\a.sider|#24.po: Unable to delete HELLO M223: it is locked.\nC:\\Disks\\a.po: Unable to delete HELLO: it is locked.\nC:\\Disks\\b.po is empty."));
+    }
+
+
     TEST_METHOD (LinkError_DiffersForAnUnrecognizedDiskAndAnUnreadableOne)
     {
         Assert::AreEqual (std::wstring (L"The disk in this drive can't be previewed because it doesn't have a recognized file system."),

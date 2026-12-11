@@ -8,6 +8,27 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  StartupFloppy
+//
+//  A 3.5-inch disk from the machine config, by its drive's address, and the
+//  drive's description for a startup problem.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct StartupFloppy
+{
+    int           slot  = 0;
+    int           drive = 0;
+    std::string   path;
+    std::wstring  where;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineRefs
 //
 //  Per-machine observer pointers. Every entry is a raw pointer into one of
@@ -56,11 +77,22 @@ struct MachineRefs
     std::vector<class IBlockDeviceEventSource *>  blockDeviceSources;
     std::vector<class IFloppy35EventSource *>     floppy35Sources;
 
+    // Every Disk II controller and every 3.5-inch mechanism, polled once per
+    // slice for the guest moving data through a floppy, which runs the load
+    // at Maximum speed.
+    std::vector<class Disk2Controller *>          diskControllers;
+    std::vector<class Sony35Drive *>              floppy35Drives;
+
+    //  The machine config's 3.5-inch disks. Added while the drives are wired,
+    //  and inserted once every drive is registered.
+    std::vector<StartupFloppy>                    startupFloppies;
+
     // The SCSI cards, given the CPU's cycle count once the CPU exists.
     std::vector<class AppleScsiCard *>            scsiCards;
     std::vector<class ProFileCard *>              proFileCards;
     std::vector<class Apple35ControllerCard *>    apple35Cards;
     std::vector<class LironCard *>                lironCards;
+    std::vector<class SiderCard *>                siderCards;
     class Apple2cSmartPort                      * apple2cSmartPort    = nullptr;
     class Apple2cPlusDiskPort                   * apple2cPlusDiskPort = nullptr;
     class MigChip                               * migChip             = nullptr;

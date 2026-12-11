@@ -157,16 +157,32 @@ void DiskListCommand::RunList (const CommandLineOptions & options, DiskCommandRe
     bool                           isFlat       = false;
     size_t                         nameWidth    = kNameWidth;
     std::string                    note;
+    std::string                    partitions;
 
 
 
-    hr = m_context.GetSession().OpenImage (options.disk.imagePath, opened, result);
+    //  An image of partitions lists them, each with the path that opens it.
+    hr = m_context.GetSession().OpenImage (options.disk.imagePath, opened, result, false);
     CHR (hr);
+
+    if (opened.kind == VolumeKind::Unknown)
+    {
+        partitions = DiskImageSession::DescribePartitions (opened.fileBytes, options.disk.imagePath);
+
+        if (!partitions.empty())
+        {
+            result.output += partitions;
+            BAIL_OUT_IF (true, S_OK);
+        }
+
+        hr = m_context.GetSession().OpenImage (options.disk.imagePath, opened, result);
+        CHR (hr);
+    }
 
     isFlat = opened.kind == VolumeKind::Pascal || opened.kind == VolumeKind::Cpm;
 
     {
-        std::unique_ptr<IVolume>  volume = VolumeImage::CreateVolume (opened.kind, opened.sectors);
+        std::unique_ptr<IVolume>  volume = VolumeImage::CreatePartitionVolume (opened.kind, opened.sectors, opened.cpm);
 
 
 

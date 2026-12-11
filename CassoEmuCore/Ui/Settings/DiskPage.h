@@ -71,6 +71,9 @@ public:
     const DxuiComboBox    & WriteModeDropdown    () const { return m_writeMode; }
     const DxuiComboBox    & GetMechanismDropdown () const { return m_mechanism; }
 
+    DxuiToggle            & GetFastFloppyToggle  ()       { return m_fastFloppy; }
+    const DxuiToggle      & GetFastFloppyToggle  () const { return m_fastFloppy; }
+
 private:
     static RECT  MakeRect (int l, int t, int w, int h);
 
@@ -88,6 +91,7 @@ private:
     DxuiHwndSource             * m_popupHost    = nullptr;
 
     DxuiLabel                        m_writeModeLabel;
+    DxuiLabel                        m_floppyLabel;
     DxuiLabel                        m_audioLabel;
     DxuiLabel                        m_mechLabel;
     DxuiLabel                        m_motorLabel;
@@ -103,6 +107,7 @@ private:
     DxuiComboBox                     m_writeMode;
     DxuiComboBox                     m_mechanism;
     DxuiToggle                       m_driveAudio;
+    DxuiToggle                       m_fastFloppy;
     DxuiToggle                       m_fastTape;
     DxuiToggle                       m_tapeAutoStop;
     DxuiToggle                       m_tapeIdleStop;
