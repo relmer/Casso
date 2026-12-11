@@ -768,3 +768,50 @@ with Casso Explorer closed. Diagnostic program builds take over
 `doformat`'s volume byte: 2 captures 512 nibbles after a sector's address
 field, 4 formats and captures 32 pages, 5 sends the built stream, 6 formats
 with a longer first gap, 7 captures without writing.
+
+## ADTPro sends nothing on port 1, 2026-12-10
+
+**Symptom.** ADTPro 2.1.0 on the //c, COMMS DEVICE SSC SLOT 1 at 115200, stops
+at its wait for the host after Receive and a file name. No bytes reach
+the PC.
+
+**Evidence.** A bare listener on COM3 received nothing from ADTPro. From the
+same port and cable it received `PRINT` output through `PR#1` at 9600, and
+bytes written to `$C098` from the monitor at 9600 (`C09B:1E`) and at 115200
+(`C09B:10`). The status register `$C099` read `$D0`: DSR, bit 6, is set.
+
+**Cause.** ADTPro's send routine (`SSCPUT` in `ssc.asm`) loops until the
+status register ANDed with `$50` equals `$10`, so it sends only with DSR
+clear. CassoLink's program does not test DSR and runs on this port.
+
+**Open.** Why DSR reads set on port 1 is not established. The cable is
+ADTPro's, and it moved files between ADTPro and its Java server on port 2
+before that port failed, so its wiring is right for ADTPro. To check: whether
+bit 6 of `$C099` follows the PC's DTR on port 1.
+
+**Fix.** None yet.
+
+**Why the emulator missed it.** The emulated 6551's DSR input is true unless a
+test sets it (`Acia6551::SetModemInputs`), and the wizard's ADTPro scenario
+tests do not.
+
+## The one-time setup on port 1 needs a power cycle, 2026-12-10
+
+**Symptom.** The wizard's one-time setup on port 1 typed the whole loader and
+`3950G`, then failed with no reply. The Apple's screen had the monitor's lines
+and no cursor, so the loader was running. A second try after Ctrl+Reset failed
+too. After the //c was turned off and on, the same steps connected and the
+route finished.
+
+**Evidence.** The owner's report. Before the first try the //c had run ADTPro
+and had direct writes to the 6551 at `C09A` and `C09B` from the diagnosis
+above. The stage that failed was not recorded: the message had no stage then.
+
+**Cause.** Not established. Something a Ctrl+Reset does not clear stops the
+loader's exchange with the PC.
+
+**Fix.** The setup's first step is now "Turn your Apple off, remove the disk
+(this is important!), then turn it back on and press Ctrl+Reset to get to the
+] prompt." A failed bootstrap reports its stage, and on this route ends with
+"Turn your Apple off, confirm that there is NO DISK in the drive, then turn it
+back on and press Ctrl+Reset."

@@ -66,6 +66,10 @@ public:
     virtual HRESULT  ConnectSerialPort         (int port, const std::string & device, const std::string & path) = 0;
     virtual HRESULT  ConnectParallelPrinter    (int slot, bool attached)          = 0;
     virtual void     ServiceInspectorRequests  ()                                  = 0;
+    virtual void     StartFromSlotOnce         (int slot)                          = 0;
+
+    // Stop a SiderWare install's typing and its maximum speed.
+    virtual void     CancelInstall             ()                                  = 0;
 
     //  Saves the whole machine to a state file, or loads one.
     virtual void     SaveMachineState          (const std::filesystem::path & path) = 0;
@@ -119,6 +123,10 @@ public:
     //  A hard disk's image, by its card's slot and the drive's SCSI ID (0 for
     //  a ProFile) (MachineHost::AttachHardDisk).
     virtual HRESULT  AttachHardDisk           (int slot, int drive, const std::string & path) = 0;
+
+    //  A hard disk whose image is in memory, saved to a new file
+    //  (MachineStorage::SaveHardDiskAs).
+    virtual HRESULT  SaveHardDiskAs           (int slot, int drive, const std::string & path) = 0;
 };
 
 

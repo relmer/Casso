@@ -37,6 +37,7 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
     switch (cmd.id)
     {
         case IDM_FILE_OPEN:
+            targets.machine.CancelInstall();
             hr = targets.machine.SwitchMachine (TextEncoding::NarrowToWide (cmd.payload));
             if (FAILED (hr))
             {
@@ -52,6 +53,7 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             // state moves around the click.
             targets.machine.HoldAppleKeysThroughReset (cmd.payload.find ("open")   != std::string::npos,
                                                        cmd.payload.find ("closed") != std::string::npos);
+            targets.machine.CancelInstall();
             targets.disks.RemountDisks();
             targets.machine.SoftReset();
             break;
@@ -62,6 +64,7 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             break;
 
         case IDM_MACHINE_POWERCYCLE:
+            targets.machine.CancelInstall();
             targets.machine.PowerCycle();
             targets.disks.RemountDisks();
             break;
@@ -91,6 +94,14 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
 
         case IDM_HARDDISK_ATTACH:
             DispatchHardDiskAttach (cmd, targets);
+            break;
+
+        case IDM_HARDDISK_SAVE_AS:
+            DispatchHardDiskSaveAs (cmd.payload, targets.disks);
+            break;
+
+        case IDM_START_FROM_SLOT_ONCE:
+            DispatchStartFromSlotOnce (cmd.payload, targets.machine);
             break;
 
         case IDM_DISK_EJECT1:
@@ -717,6 +728,30 @@ void CpuCommandDispatcher::DispatchFloppy35 (const EmulatorCommand & cmd, ICpuDi
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DispatchStartFromSlotOnce
+//
+//  The payload is the slot, 1 to 7.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuCommandDispatcher::DispatchStartFromSlotOnce (const std::string & payload, ICpuMachineCommands & machine)
+{
+    int  slot = 0;
+
+
+
+    if (sscanf_s (payload.c_str(), "%d", &slot) == 1 && slot >= 1 && slot <= 7)
+    {
+        machine.StartFromSlotOnce (slot);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DispatchHardDiskAttach
 //
 //  The payload is "slot drive path". The guest registered the drive and read
@@ -743,6 +778,38 @@ void CpuCommandDispatcher::DispatchHardDiskAttach (const EmulatorCommand & cmd, 
 
     targets.disks.RemountDisks();
     targets.machine.Reboot();
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DispatchHardDiskSaveAs
+//
+//  The payload is "slot drive path". The machine runs on: the guest reads
+//  the same blocks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuCommandDispatcher::DispatchHardDiskSaveAs (const std::string & payload, ICpuDiskCommands & disks)
+{
+    HRESULT  hr       = S_OK;
+    int      slot     = 0;
+    int      drive    = 0;
+    int      consumed = 0;
+    int      fields   = sscanf_s (payload.c_str(), "%d %d %n", &slot, &drive, &consumed);
+
+
+
+    BAIL_OUT_IF (fields != 2, S_OK);
+
+    hr = disks.SaveHardDiskAs (slot, drive, payload.substr ((size_t) consumed));
+    IGNORE_RETURN_VALUE (hr, S_OK);
 
 Error:
     return;

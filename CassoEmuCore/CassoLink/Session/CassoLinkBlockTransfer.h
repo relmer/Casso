@@ -26,7 +26,10 @@ class ILinkImageSource;
 //  no record. A transfer the link, a device error or
 //  a cancel cuts short has its record saved, and one started with resume set,
 //  for the same device in the same direction with the same volume directory,
-//  continues after the record's last block.
+//  continues after the record's last block. A read given a continue choice
+//  calls it at its first failed block; when it returns true, that block and
+//  every later one that fails are zeros in the image and listed in the
+//  result, and the read goes on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -40,16 +43,22 @@ public:
 
     struct Result
     {
-        Byte         error       = 0;   // the device's, from a Status
-        uint32_t     failedBlock = 0;
-        uint32_t     firstBlock  = 0;   // the first block this transfer did; past 0 when it continued another
-        std::string  message;           // the device's error in words
+        Byte                   error       = 0;   // the device's, from a Status
+        uint32_t               failedBlock = 0;
+        uint32_t               firstBlock  = 0;   // the first block this transfer did; past 0 when it continued another
+        std::string            message;          // the device's error in words
+        std::vector<uint32_t>  skippedBlocks;    // a read's failed blocks, zeros in the image
     };
+
+    //  Called once, at a read's first failed block: true to go on past it.
+    using ContinueFn = std::function<bool (const Result & failure)>;
 
     //  The device's blocks into imagePath. ERROR_READ_FAULT for a device
     //  error, ERROR_CANCELLED for a cancel, or the link's failure.
     static HRESULT  ReadDevice  (ICassoLinkBlockIo & blocks, IDiskFileIo & io, const CassoLinkBlockDevice & device, const std::string & imagePath, bool verify, bool resume,
                                  const ProgressFn & progress, const CancelFn & cancel, Result & outResult);
+    static HRESULT  ReadDevice  (ICassoLinkBlockIo & blocks, IDiskFileIo & io, const CassoLinkBlockDevice & device, const std::string & imagePath, bool verify, bool resume,
+                                 const ProgressFn & progress, const CancelFn & cancel, const ContinueFn & continuePastError, Result & outResult);
 
     //  The image's blocks written to the device, which must have as many or
     //  more. ERROR_WRITE_FAULT for a device error, as ReadDevice otherwise.

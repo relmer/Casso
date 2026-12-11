@@ -122,6 +122,36 @@ bool BootQueue::Contains (const std::wstring & path) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BootQueue::MoveToFront
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootQueue::MoveToFront (const std::wstring & path)
+{
+    std::deque<Item>::iterator  waiting = Find (path);
+    Item                        item;
+
+
+
+    if (waiting == m_items.end() || waiting->urgency == Urgency::Connection)
+    {
+        return false;
+    }
+
+    item         = std::move (*waiting);
+    item.urgency = Urgency::InView;
+    m_items.erase (waiting);
+    m_items.insert (FindFirstFrom (Urgency::InView), std::move (item));
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BootQueue::RemoveFolderImages
 //
 ////////////////////////////////////////////////////////////////////////////////

@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Devices/Disk/IBlockStore.h"
+#include "Machines/Apple2/Common/CpmDiskParameters.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
 
 
@@ -27,6 +28,7 @@ enum class PartitionLayoutKind
     UniDos,
     OzDos,
     Ppm,
+    Sider,
 };
 
 
@@ -91,6 +93,9 @@ struct Partition
 
     //  True for an HFS volume, which has no volume kind yet.
     bool                 isHfs      = false;
+
+    //  The disk parameter block of a CP/M volume, when the map has one.
+    std::optional<CpmDiskParameters>  cpm;
 };
 
 

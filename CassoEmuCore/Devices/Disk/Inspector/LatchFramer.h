@@ -72,9 +72,11 @@ class LatchFramer
 public:
     static constexpr int   kNibbleCells = 8;
 
-    static void  Frame          (const TrackCopy & copy, FramedTrack & outTrack);
-    static void  FrameCells     (FramedTrack & inOutTrack);
-    static bool  IsNoiseNibble  (Byte value);
+    static void      Frame          (const TrackCopy & copy, FramedTrack & outTrack);
+    static void      FrameCells     (FramedTrack & inOutTrack);
+    static bool      IsNoiseNibble  (Byte value);
+    static uint32_t  GetSpanCells   (const FramedTrack & track, size_t nibble);
+    static uint32_t  CountRandom    (const FramedTrack & track, size_t nibble);
 
 private:
     static void  UnpackBitCells  (const TrackCopy & copy, FramedTrack & outTrack);

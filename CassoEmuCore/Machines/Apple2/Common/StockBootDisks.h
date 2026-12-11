@@ -44,6 +44,14 @@ public:
         CpamBootDisk,
         SoftCardBootDisk,
         SosSystemDisk,
+
+        //  The Sider's SiderWare disks. Not systems to copy: they are offered as
+        //  downloads beside the masters.
+        SiderWareInstaller,
+        SiderWareDos33,
+        SiderWareProDos,
+        SiderWareCpm,
+        SiderWarePascal,
     };
 
     //  The names the two masters are cached under, and the ONE place either
@@ -65,6 +73,11 @@ public:
     static constexpr const wchar_t *  kpszCpamBootDiskFile    = L"CPAM 5.1 Boot Disk.dsk";
     static constexpr const wchar_t *  kpszSoftCardBootDiskFile = L"CPM 2.23 SoftCard Boot Disk.dsk";
     static constexpr const wchar_t *  kpszSosSystemDiskFile    = L"Apple III System Utilities.dsk";
+    static constexpr const wchar_t *  kpszSiderWareInstallerFile = L"SIDERWARE_INSTALLATION_UTILS.dsk";
+    static constexpr const wchar_t *  kpszSiderWareDos33File     = L"SIDERWARE_SUPPORT_UTILS_FOR_DOS3.3.dsk";
+    static constexpr const wchar_t *  kpszSiderWareProDosFile    = L"SIDERWARE_SUPPORT_UTILS_FOR_PRODOS.dsk";
+    static constexpr const wchar_t *  kpszSiderWareCpmFile       = L"SIDERWARE_SUPPORT_UTILS_FOR_CPM.dsk";
+    static constexpr const wchar_t *  kpszSiderWarePascalFile    = L"SIDERWARE_SUPPORT_UTILS_FOR_PASCAL.dsk";
 
     //  The word that selects CP/M for a Microsoft SoftCard over the default,
     //  CP/AM for Applied Engineering's card, in place of an image's path.
@@ -77,6 +90,9 @@ public:
     //  Every stock disk for a format and source: two for "prodos+sos",
     //  which starts an Apple II and an Apple ///, and none for an image's path.
     static bool  TryGetStockDisks (const std::string & format, const std::string & source, std::vector<Which> & outDisks);
+
+    //  The SiderWare disks, the installer first.
+    static std::vector<Which>  GetSiderWareDisks ();
 
     //  What a message or prompt calls it.
     static const wchar_t *  GetLabel (Which disk);

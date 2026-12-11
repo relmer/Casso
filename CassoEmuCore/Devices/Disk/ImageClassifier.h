@@ -130,6 +130,7 @@ private:
     static ImageClass  ClassifyWoz       (std::span<const Byte> head);
     static ImageClass  ClassifyTwoImg    (uint64_t fileBytes, std::span<const Byte> head);
     static ImageClass  ClassifyDiskCopy  (std::span<const Byte> head);
+    static ImageClass  ClassifyChd       (std::span<const Byte> head);
     static ImageClass  ClassifyNibble    (uint64_t fileBytes);
     static ImageClass  ClassifyTrackstar (uint64_t fileBytes, std::span<const Byte> head);
     static ImageClass  ClassifyRaw       (std::wstring_view extension, uint64_t fileBytes);

@@ -190,7 +190,7 @@ void CollectionWalk::WalkBytes (const std::string & path, const std::string & na
     }
 
     isFilled = layout == PartitionLayoutKind::Apm || layout == PartitionLayoutKind::Cffa || layout == PartitionLayoutKind::FocusDrive
-            || layout == PartitionLayoutKind::MicroDrive || layout == PartitionLayoutKind::Ppm;
+            || layout == PartitionLayoutKind::MicroDrive || layout == PartitionLayoutKind::Ppm || layout == PartitionLayoutKind::Sider;
 
     if (isLoaded && !isFilled && (kind != VolumeKind::Unknown || parts.empty()))
     {
@@ -367,7 +367,7 @@ void CollectionWalk::WalkDisk (const std::string & path, const std::string & nam
     {
         disk.fileSystem = VolumeImage::GetSystemName (kind, listing);
         disk.volumeName = GetVolumeName (listing);
-        disk.freeBytes  = (uint64_t) listing.freeUnits * CatalogModel::GetUnitBytes (kind);
+        disk.freeBytes  = (uint64_t) listing.freeUnits * CatalogModel::GetUnitBytes (listing, kind);
 
         WalkDirectory (*volume, kind, std::string(), disk, inner, visitor);
     }

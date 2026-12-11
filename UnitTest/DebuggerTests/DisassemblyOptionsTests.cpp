@@ -1209,7 +1209,8 @@ namespace DisassemblyOptionsTests
             OptionsHost                     host;
             DxuiDpiScaler                   scaler;
             OptionsWindow                   window (theme, host);
-            ControllerRig                          rig;
+            std::unique_ptr<ControllerRig>         rigOwner = std::make_unique<ControllerRig>();   // heap: more than a function's stack allows (C6262)
+            ControllerRig                        & rig      = *rigOwner;
             Cpu6502Registers                       r        = rig.controller.GetSession().GetTarget().GetRegisters();
             MockDxuiPainter                        painter;
             MockDxuiTextRenderer                   text;

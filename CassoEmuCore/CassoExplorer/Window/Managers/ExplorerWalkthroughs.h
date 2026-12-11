@@ -122,6 +122,8 @@ private:
     POINT                           m_pointer           = {};
     bool                            m_isPointerShown    = false;
     bool                            m_hasDemoed         = false;
+    bool                            m_hasIntro          = false;
+    bool                            m_isOnIntro         = false;
     std::wstring                    m_demoLeftAt;
     const IDxuiTheme              * m_theme             = nullptr;
 };

@@ -19,6 +19,7 @@ enum class DeskDriveModel
     Apple35Plus,     // the //c Plus's built-in drive, drawn as an Apple 3.5 Drive
     HardDisk20SC,
     ProFile,
+    Sider,
 
     //  Not a model. It bounds a sweep over the models, so the test of each
     //  model's images fails to compile when a model is added. Keep it last.
@@ -87,8 +88,9 @@ struct DeskDrivePlacement
     DeskDrive      drive;
     DeskDriveSpot  spot  = DeskDriveSpot::DriveBar;
 
-    //  In a stack and on the drive bar, 0 is the bottom. Under the monitor,
-    //  0 is the left drive and 1 the right.
+    //  In a stack and on the drive bar, 0 is the bottom; drives at one level
+    //  of a stack stand side by side. Under the monitor, 0 is the left drive
+    //  and 1 the right.
     int            level = 0;
 };
 
@@ -106,7 +108,8 @@ struct DeskDrivePlacement
 //      set to the desk; a class set to the drive bar goes there whatever
 //      its size.
 //    - On the desk, each class is one stack, the widest case at the bottom
-//      and the narrowest on top.
+//      and the narrowest on top. Towers share the stack's top level, side
+//      by side.
 //    - A single hard disk at least as wide as the monitor, less a few
 //      millimeters, goes under it, and the floppies stack on the right.
 //    - Otherwise two floppies sit side by side under the monitor, or stack
@@ -126,6 +129,10 @@ public:
     static float               GetCaseWidthMm   (DeskDriveModel model);
     static bool                IsOnDesk         (DeskClassPlace place, size_t count);
     static bool                IsDiskII         (DeskDriveModel model);
+
+    //  A drive that stands upright, so a second one goes beside it rather
+    //  than on top.
+    static bool                IsTower          (DeskDriveModel model);
 
     //  The images the model mounts, as the picker and a drop check them.
     static ReceivingDriveKind  GetReceivingKind (DeskDriveModel model);

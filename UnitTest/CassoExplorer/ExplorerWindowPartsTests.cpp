@@ -27,6 +27,64 @@ public:
 
 
 
+    TEST_METHOD (StatusZoom_IsHiddenWithNoPreview)
+    {
+        Rig  rig;
+
+
+
+        rig.Open();
+
+        Assert::IsFalse (rig.parts->statusBar.IsZoomVisible());
+    }
+
+
+
+    TEST_METHOD (StatusZoom_IsShownOnlyForAPreviewThatZooms)
+    {
+        Rig                rig;
+        std::vector<Byte>  variables = BuildVariablesFile();
+        std::string        note      = "HELLO\r";
+        RECT               box       = {};
+        POINT              point     = {};
+
+
+
+        rig.Seed ("CassoExplorer/prodos.po", L"C:\\Disks\\prodos.po");
+        AssertSucceeded (rig.fs.WriteAllText (L"C:\\Drop\\NOTE#040000", note));
+        AssertSucceeded (rig.fs.WriteAllText (L"C:\\Drop\\SAVED#FD95AE", std::string (variables.begin(), variables.end())));
+        rig.io.files["C:\\Drop\\NOTE#040000"]   = std::vector<Byte> (note.begin(), note.end());
+        rig.io.stamps["C:\\Drop\\NOTE#040000"]  = FileStamp { note.size(), 100 };
+        rig.io.files["C:\\Drop\\SAVED#FD95AE"]  = variables;
+        rig.io.stamps["C:\\Drop\\SAVED#FD95AE"] = FileStamp { variables.size(), 100 };
+        rig.Open();
+
+        for (const char * source : { "C:\\Drop\\NOTE#040000", "C:\\Drop\\SAVED#FD95AE" })
+        {
+            Assert::IsTrue (rig.browser.GetOperations().Put ("C:\\Disks\\prodos.po", source, std::string(), std::string(), false, 0,
+                                                             DiskOperations::Encoding::Verbatim).Succeeded());
+        }
+
+        rig.prefs.previewVisible = true;
+        Assert::IsTrue (rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks\\prodos.po"));
+        rig.parts->listPane.FillList();
+
+        Assert::IsTrue (rig.parts->listPane.SelectRowNamed (L"NOTE"));
+        rig.parts->preview.FillPreview();
+        rig.parts->layout.RecomputeLayout();
+        Assert::IsTrue (rig.parts->statusBar.IsZoomVisible(), L"A text preview zooms");
+
+        box   = rig.parts->statusBar.GetZoomButton();
+        point = { (box.left + box.right) / 2, (box.top + box.bottom) / 2 };
+        Assert::IsTrue (rig.parts->input.GetCursorForPoint (point) == IDC_ARROW, L"The zoom has the arrow");
+
+        Assert::IsTrue (rig.parts->listPane.SelectRowNamed (L"SAVED"));
+        rig.parts->preview.FillPreview();
+        Assert::IsFalse (rig.parts->statusBar.IsZoomVisible(), L"A list of variables does not zoom");
+    }
+
+
+
     TEST_METHOD (Open_ListsTheSavedConnectionsAsRoots)
     {
         Rig  rig;

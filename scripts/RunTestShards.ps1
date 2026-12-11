@@ -34,6 +34,11 @@
     OnDemand_ tests run when the expression matches them, so the caller adds
     their exclusion. Without a filter, OnDemand_ tests are left out.
 
+.PARAMETER ResultsDirectory
+    Where each shard's TRX file and the merged CSV go. Default:
+    CASSO_TEST_RESULTS_DIR, which RunMergeGate.ps1 sets to its log directory,
+    else %TEMP%\CassoTestResults.
+
 .EXAMPLE
     .\RunTestShards.ps1 -TestDll x64\Debug\UnitTest.dll
 #>
@@ -45,7 +50,9 @@ param(
 
     [string]$VSTestPath = 'vstest.console.exe',
 
-    [string]$Filter = ''
+    [string]$Filter = '',
+
+    [string]$ResultsDirectory = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -55,6 +62,15 @@ $workDir  = Join-Path ([System.IO.Path]::GetTempPath()) "CassoTestShards-$PID"
 $listPath = Join-Path $workDir 'tests.txt'
 
 New-Item -ItemType Directory -Force $workDir | Out-Null
+
+if (-not $ResultsDirectory) {
+    $ResultsDirectory = $env:CASSO_TEST_RESULTS_DIR ? $env:CASSO_TEST_RESULTS_DIR : (Join-Path ([System.IO.Path]::GetTempPath()) 'CassoTestResults')
+}
+
+New-Item -ItemType Directory -Force $ResultsDirectory | Out-Null
+
+$runName = '{0}-{1}-{2}' -f [System.IO.Path]::GetFileNameWithoutExtension($TestDll), (Split-Path (Split-Path $TestDll -Parent) -Leaf), (Get-Date -Format 'HHmmss')
+$trxDir  = Join-Path $ResultsDirectory $runName
 
 #  The listing applies a filter the same way a run does, so the shards' totals
 #  can be checked against it.
@@ -154,7 +170,7 @@ for ($i = 0; $i -lt $shardCount; $i++) {
     $byName  = ($shardNames[$i] | ForEach-Object { "FullyQualifiedName~$($_)::" }) -join '|'
     $shard   = $Filter ? "($byName)&($Filter)" : "($byName)&FullyQualifiedName!~OnDemand_"
     $logPath = Join-Path $workDir "shard$i.log"
-    $vstestArgs = @("`"$TestDll`"", "`"/TestCaseFilter:$shard`"")
+    $vstestArgs = @("`"$TestDll`"", "`"/TestCaseFilter:$shard`"", "`"/ResultsDirectory:$trxDir`"", "/Logger:trx;LogFileName=shard$i.trx")
 
     $processes += [pscustomobject]@{
         Index    = $i
@@ -215,6 +231,16 @@ foreach ($p in $processes) {
 }
 
 Write-Host ("Total: {0} of {1} tests run, {2} passed, {3} skipped" -f $totalRun, $allTests.Count, $totalPass, $totalSkip)
+
+#  The shards' TRX files hold every test's outcome and duration. A shard
+#  whose test host crashed wrote none, and that fails the run.
+$trxPaths = @(0..($shardCount - 1) | ForEach-Object { Join-Path $trxDir "shard$_.trx" })
+
+& (Join-Path $PSScriptRoot 'SummarizeTestResults.ps1') -TrxPath $trxPaths -OutputCsv (Join-Path $ResultsDirectory "$runName.csv")
+
+if ($LASTEXITCODE -ne 0) {
+    $failed = $true
+}
 
 if ($totalRun -ne $allTests.Count) {
     Write-Host 'The shards did not run every listed test.' -ForegroundColor Red

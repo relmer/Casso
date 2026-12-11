@@ -26,6 +26,18 @@ See the Constitution's Principle VI (Thin Executable, Testable Core) and Princip
 
 A `.cpp` file stays under about 2,000 lines. Split a class that outgrows it into component classes that call each other through small scoped interfaces, not friends, and delete the old methods rather than forwarding them. The principles, examples and steps for a split are in `docs/class-design.md`; read it before designing a new class or splitting one.
 
+### Keyboard Access (NON-NEGOTIABLE)
+
+All UI **MUST** be usable from the keyboard alone. This applies to every window, dialog, pane, page, and empty state, and to every control in them:
+
+- Tab and Shift+Tab move focus to every visible, enabled control, in reading order: left to right, then top to bottom.
+- A control that appears or becomes enabled while the UI is open is added to the tab order at its place. A control that is hidden or disabled is removed from it.
+- The focused control draws a focus rectangle once a key has moved focus.
+- Enter or Space activates a focused button, link, or checkbox. The arrow keys move within a group, such as radio buttons or a row of buttons.
+- Escape closes a dialog, or the open drop-down or popup first.
+
+A Dxui dialog gets the tab order from `DxuiFocusManager`. A Casso Explorer pane that contains controls adds them to `ExplorerInput`'s focus ring, as `CassoLinkEmptyState` and the preview's hex view do. Before UI work goes to the owner, Tab through it with every combination of options that changes which controls are visible.
+
 ## C++ Specific Guidelines
 
 ### Precompiled Headers

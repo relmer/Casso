@@ -24,7 +24,6 @@ static constexpr int     s_kExtentMax       = 31;
 static constexpr int     s_kRecordsMax      = 128;
 static constexpr int     s_kBlocksPerEntry  = 16;
 static constexpr Byte    s_kHighBit         = 0x80;
-static constexpr size_t  s_kDirectoryBytes  = (size_t) CpmVolume::kEntries * CpmVolume::kEntryBytes;
 static constexpr int     s_kMinConsistent   = 3;
 static constexpr int     s_kDirectorySectors = CpmVolume::kDirectoryBlocks * CpmVolume::kSectorsPerBlock;
 static constexpr int     s_kUserVisibleMax  = 15;
@@ -40,8 +39,201 @@ static constexpr int     s_kUserVisibleMax  = 15;
 ////////////////////////////////////////////////////////////////////////////////
 
 CpmVolume::CpmVolume (const vector<Byte> & sectors)
-    : m_sectors (sectors)
+    : CpmVolume (sectors, CpmDiskParameters::kFloppy140K)
 {
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CpmVolume::CpmVolume
+//
+////////////////////////////////////////////////////////////////////////////////
+
+CpmVolume::CpmVolume (const vector<Byte> & sectors, const CpmDiskParameters & parameters)
+    : m_sectors    (sectors),
+      m_parameters (parameters)
+{
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CpmVolume::GetVolumeBlocks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t CpmVolume::GetVolumeBlocks() const
+{
+    return m_parameters.GetBlockCount();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CpmVolume::GetUnitCount
+//
+//  On a 140K disk, the whole disk in blocks, so that a block number that wraps
+//  to the boot tracks is a separate unit.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t CpmVolume::GetUnitCount() const
+{
+    return m_parameters.hasSkew ? (uint32_t) NibbleFormat::kImageByteSize / m_parameters.GetBlockBytes() : GetVolumeBlocks();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CpmVolume::GetBlocksPerEntry
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int CpmVolume::GetBlocksPerEntry() const
+{
+    constexpr int  kWideBlocksPerEntry = s_kBlocksPerEntry / 2;
+
+
+
+    return m_parameters.HasWideBlockNumbers() ? kWideBlocksPerEntry : s_kBlocksPerEntry;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CpmVolume::GetRecordsPerEntry
+//
+//  EXM + 1 extents of s_kRecordsMax records each.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t CpmVolume::GetRecordsPerEntry() const
+{
+    return ((size_t) m_parameters.exm + 1) * s_kRecordsMax;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CpmVolume::GetDirectoryBytes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t CpmVolume::GetDirectoryBytes() const
+{
+    return (size_t) m_parameters.GetEntryCount() * kEntryBytes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CpmVolume::GetEntryBlock
+//
+//  A 16-bit block number is little-endian.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Word CpmVolume::GetEntryBlock (std::span<const Byte> entry, size_t i) const
+{
+    constexpr int  kByteBits = 8;
+    size_t         at        = s_kOffBlocks + i * (m_parameters.HasWideBlockNumbers() ? sizeof (Word) : 1);
+
+
+
+    return m_parameters.HasWideBlockNumbers() ? (Word) (entry[at] | (entry[at + 1] << kByteBits)) : (Word) entry[at];
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CpmVolume::SetEntryBlock
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpmVolume::SetEntryBlock (std::span<Byte> entry, size_t i, Word block) const
+{
+    constexpr int   kByteBits = 8;
+    constexpr Word  kLowByte  = 0xFF;
+    size_t          at        = s_kOffBlocks + i * (m_parameters.HasWideBlockNumbers() ? sizeof (Word) : 1);
+
+
+
+    entry[at] = (Byte) (block & kLowByte);
+
+    if (m_parameters.HasWideBlockNumbers())
+    {
+        entry[at + 1] = (Byte) (block >> kByteBits);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CpmVolume::GetBlockSectorOffset
+//
+//  A 140K disk's sectors are skewed. Any other volume's blocks are in order
+//  from the start of the buffer.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t CpmVolume::GetBlockSectorOffset (int block, int sector) const
+{
+    if (m_parameters.hasSkew)
+    {
+        return GetSectorOffset (block, sector);
+    }
+
+    return (size_t) block * m_parameters.GetBlockBytes() + (size_t) sector * NibbleFormat::kSectorByteSize;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CpmVolume::IsWhole
+//
+//  A 140K disk is exactly that size. Any other volume's buffer has at least
+//  its DSM + 1 blocks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CpmVolume::IsWhole() const
+{
+    size_t  bytes = (size_t) GetVolumeBlocks() * m_parameters.GetBlockBytes();
+
+
+
+    return m_parameters.hasSkew ? m_sectors.size() == (size_t) NibbleFormat::kImageByteSize : m_sectors.size() >= bytes;
 }
 
 
@@ -111,10 +303,12 @@ vector<size_t> CpmVolume::GetDirectorySectors()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CpmVolume::IsPlausibleEntry (std::span<const Byte> entry)
+bool CpmVolume::IsPlausibleEntry (std::span<const Byte> entry) const
 {
-    int   user    = entry[0];
-    bool  isValid = user <= s_kUserMax && entry[s_kOffExtent] <= s_kExtentMax && entry[s_kOffS2] == 0 && entry[s_kOffRecords] <= s_kRecordsMax;
+    int       user    = entry[0];
+    bool      isValid = user <= s_kUserMax && entry[s_kOffExtent] <= s_kExtentMax && entry[s_kOffS2] == 0 && entry[s_kOffRecords] <= s_kRecordsMax;
+    uint32_t  limit   = (user == s_kUserSystem) ? GetUnitCount() : GetVolumeBlocks();
+    int       first   = m_parameters.GetDirectoryBlocks();
 
 
 
@@ -127,11 +321,11 @@ bool CpmVolume::IsPlausibleEntry (std::span<const Byte> entry)
 
     isValid = isValid && entry[s_kOffName] != ' ';
 
-    for (size_t i = 0; isValid && i < (size_t) s_kBlocksPerEntry; i++)
+    for (size_t i = 0; isValid && i < (size_t) GetBlocksPerEntry(); i++)
     {
-        Byte  block = entry[s_kOffBlocks + i];
+        Word  block = GetEntryBlock (entry, i);
 
-        isValid = block != 1 && block < ((user == s_kUserSystem) ? kUnitCount : kVolumeBlocks);
+        isValid = block == 0 || (block >= first && block < limit);
     }
 
     return isValid;
@@ -149,6 +343,21 @@ bool CpmVolume::IsPlausibleEntry (std::span<const Byte> entry)
 
 bool CpmVolume::IsFound (const vector<Byte> & sectors)
 {
+    return CpmVolume (sectors).IsFound();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CpmVolume::IsFound
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CpmVolume::IsFound() const
+{
     vector<Byte>  directory;
     int           valid     = 0;
     int           invalid   = 0;
@@ -157,16 +366,16 @@ bool CpmVolume::IsFound (const vector<Byte> & sectors)
 
 
 
-    if (sectors.size() != (size_t) NibbleFormat::kImageByteSize)
+    if (!IsWhole())
     {
         return false;
     }
 
-    CopyDirectory (sectors, directory);
+    CopyDirectory (directory);
 
     limit = GetSlotLimit (directory);
 
-    for (int slot = 0; slot < kEntries; slot++)
+    for (int slot = 0; slot < m_parameters.GetEntryCount(); slot++)
     {
         std::span<const Byte>  entry = std::span<const Byte> (directory).subspan ((size_t) slot * kEntryBytes, kEntryBytes);
 
@@ -199,6 +408,21 @@ bool CpmVolume::IsFound (const vector<Byte> & sectors)
 
 bool CpmVolume::IsFoundLenient (const vector<Byte> & sectors)
 {
+    return CpmVolume (sectors).IsFoundLenient();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CpmVolume::IsFoundLenient
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CpmVolume::IsFoundLenient() const
+{
     vector<Byte>   directory;
     std::set<int>  skipped;
     int            inUse        = 0;
@@ -208,12 +432,12 @@ bool CpmVolume::IsFoundLenient (const vector<Byte> & sectors)
 
 
 
-    if (sectors.size() != (size_t) NibbleFormat::kImageByteSize)
+    if (!IsWhole())
     {
         return false;
     }
 
-    CopyDirectory (sectors, directory);
+    CopyDirectory (directory);
 
     skipped = CollectSkippedSlots (directory, inUse);
     limit   = GetSlotLimit (directory);
@@ -252,7 +476,7 @@ bool CpmVolume::IsFoundLenient (const vector<Byte> & sectors)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CpmVolume::IsVisibleEntry (std::span<const Byte> entry)
+bool CpmVolume::IsVisibleEntry (std::span<const Byte> entry) const
 {
     int  user = entry[0];
 
@@ -277,7 +501,7 @@ bool CpmVolume::IsVisibleEntry (std::span<const Byte> entry)
 
 bool CpmVolume::IsReadOnly() const
 {
-    return IsReadOnly (m_sectors);
+    return !IsFound() && (IsFoundLenient() || HasInvalidEntry());
 }
 
 
@@ -294,7 +518,7 @@ bool CpmVolume::IsReadOnly() const
 
 bool CpmVolume::IsReadOnly (const vector<Byte> & sectors)
 {
-    return !IsFound (sectors) && (IsFoundLenient (sectors) || HasInvalidEntry (sectors));
+    return CpmVolume (sectors).IsReadOnly();
 }
 
 
@@ -309,7 +533,7 @@ bool CpmVolume::IsReadOnly (const vector<Byte> & sectors)
 
 bool CpmVolume::IsLenientRead() const
 {
-    return !IsFound (m_sectors) && IsFoundLenient (m_sectors);
+    return !IsFound() && IsFoundLenient();
 }
 
 
@@ -324,7 +548,7 @@ bool CpmVolume::IsLenientRead() const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CpmVolume::HasInvalidEntry (const vector<Byte> & sectors)
+bool CpmVolume::HasInvalidEntry() const
 {
     vector<Byte>     directory;
     vector<RawFile>  files;
@@ -332,12 +556,12 @@ bool CpmVolume::HasInvalidEntry (const vector<Byte> & sectors)
 
 
 
-    if (sectors.size() != (size_t) NibbleFormat::kImageByteSize)
+    if (!IsWhole())
     {
         return false;
     }
 
-    CopyDirectory (sectors, directory);
+    CopyDirectory (directory);
     CollectFiles  (directory, files, invalid);
 
     return invalid != 0;
@@ -353,19 +577,22 @@ bool CpmVolume::HasInvalidEntry (const vector<Byte> & sectors)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CpmVolume::CopyDirectory (const vector<Byte> & sectors, vector<Byte> & outDirectory)
+void CpmVolume::CopyDirectory (vector<Byte> & outDirectory) const
 {
-    int  sector = 0;
+    constexpr size_t  kSectorBytes = (size_t) NibbleFormat::kSectorByteSize;
+    size_t            sectors      = 0;
 
 
 
-    outDirectory.assign (s_kDirectoryBytes, 0);
+    outDirectory.assign (GetDirectoryBytes(), 0);
 
-    for (size_t at : GetDirectorySectors())
+    sectors = outDirectory.size() / kSectorBytes;
+
+    for (size_t sector = 0; sector < sectors; sector++)
     {
-        std::copy_n (sectors.begin() + (ptrdiff_t) (at * NibbleFormat::kSectorByteSize), NibbleFormat::kSectorByteSize,
-                     outDirectory.begin() + (ptrdiff_t) ((size_t) sector * NibbleFormat::kSectorByteSize));
-        sector++;
+        size_t  at = GetBlockSectorOffset ((int) (sector * kSectorBytes / m_parameters.GetBlockBytes()), (int) (sector % (m_parameters.GetBlockBytes() / kSectorBytes)));
+
+        std::copy_n (m_sectors.begin() + (ptrdiff_t) at, kSectorBytes, outDirectory.begin() + (ptrdiff_t) (sector * kSectorBytes));
     }
 }
 
@@ -383,11 +610,11 @@ void CpmVolume::CopyDirectory (const vector<Byte> & sectors, vector<Byte> & outD
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::set<int> CpmVolume::CollectSkippedSlots (const vector<Byte> & directory, int & outInUse)
+std::set<int> CpmVolume::CollectSkippedSlots (const vector<Byte> & directory, int & outInUse) const
 {
     int                         limit = GetSlotLimit (directory);
     std::set<int>               skipped;
-    std::map<Byte, int>         listed;
+    std::map<Word, int>         listed;
     std::map<std::string, int>  extents;
 
 
@@ -412,9 +639,9 @@ std::set<int> CpmVolume::CollectSkippedSlots (const vector<Byte> & directory, in
             continue;
         }
 
-        for (size_t i = 0; i < (size_t) s_kBlocksPerEntry; i++)
+        for (size_t i = 0; i < (size_t) GetBlocksPerEntry(); i++)
         {
-            listed[bytes[s_kOffBlocks + i]] += (bytes[s_kOffBlocks + i] != 0) ? 1 : 0;
+            listed[GetEntryBlock (bytes, i)] += (GetEntryBlock (bytes, i) != 0) ? 1 : 0;
         }
 
         extents[GetExtentKey (bytes)]++;
@@ -434,9 +661,9 @@ std::set<int> CpmVolume::CollectSkippedSlots (const vector<Byte> & directory, in
             skipped.insert (slot);
         }
 
-        for (size_t i = 0; i < (size_t) s_kBlocksPerEntry; i++)
+        for (size_t i = 0; i < (size_t) GetBlocksPerEntry(); i++)
         {
-            if (listed[bytes[s_kOffBlocks + i]] > 1)
+            if (listed[GetEntryBlock (bytes, i)] > 1)
             {
                 skipped.insert (slot);
             }
@@ -489,7 +716,7 @@ std::string CpmVolume::GetExtentKey (std::span<const Byte> entry)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CpmVolume::IsFreeSlot (std::span<const Byte> entry)
+bool CpmVolume::IsFreeSlot (std::span<const Byte> entry) const
 {
     std::array<Byte, kEntryBytes>  erased = {};
 
@@ -560,6 +787,8 @@ HRESULT CpmVolume::InstallSystem (const vector<Byte> & source, vector<Byte> & io
     size_t        bytes  = (size_t) kDirectoryTrack * NibbleFormat::kSectorsPerTrack * NibbleFormat::kSectorByteSize;
     bool          sized  = source.size() == (size_t) NibbleFormat::kImageByteSize && ioSectors.size() == source.size();
     int           target = 0;
+    CpmVolume     from   (source);
+    CpmVolume     to     (ioSectors);
     vector<Byte>  fromDirectory;
     vector<Byte>  directory;
 
@@ -569,13 +798,13 @@ HRESULT CpmVolume::InstallSystem (const vector<Byte> & source, vector<Byte> & io
 
     std::copy_n (source.begin(), bytes, ioSectors.begin());
 
-    CpmVolume (source).ReadDirectory (fromDirectory);
-    CpmVolume (ioSectors).ReadDirectory (directory);
+    from.ReadDirectory (fromDirectory);
+    to.ReadDirectory   (directory);
 
     for (int slot = 0; slot < kEntries; slot++)
     {
         std::span<const Byte>  entry    = std::span<const Byte> (fromDirectory).subspan ((size_t) slot * kEntryBytes, kEntryBytes);
-        bool                   isSystem = entry[0] == s_kUserSystem && IsPlausibleEntry (entry) && entry[s_kOffBlocks] >= kVolumeBlocks;
+        bool                   isSystem = entry[0] == s_kUserSystem && from.IsPlausibleEntry (entry) && entry[s_kOffBlocks] >= kVolumeBlocks;
 
         if (isSystem)
         {
@@ -584,7 +813,7 @@ HRESULT CpmVolume::InstallSystem (const vector<Byte> & source, vector<Byte> & io
         }
     }
 
-    WriteDirectory (ioSectors, directory);
+    to.WriteDirectory (ioSectors, directory);
 
 Error:
     return hr;
@@ -703,12 +932,13 @@ bool CpmVolume::IsValidName (const std::string & name)
 void CpmVolume::ReadBlock (int block, std::span<Byte> outBytes) const
 {
     constexpr size_t  kSectorBytes = (size_t) NibbleFormat::kSectorByteSize;
+    int               sectors      = (int) (m_parameters.GetBlockBytes() / kSectorBytes);
 
 
 
-    for (int sector = 0; sector < kSectorsPerBlock; sector++)
+    for (int sector = 0; sector < sectors; sector++)
     {
-        size_t  at = GetSectorOffset (block, sector);
+        size_t  at = GetBlockSectorOffset (block, sector);
 
         if (m_readObserver != nullptr)
         {
@@ -731,11 +961,17 @@ void CpmVolume::ReadBlock (int block, std::span<Byte> outBytes) const
 
 void CpmVolume::ReadDirectory (vector<Byte> & outDirectory) const
 {
-    outDirectory.assign (s_kDirectoryBytes, 0);
+    size_t        blockBytes = m_parameters.GetBlockBytes();
+    vector<Byte>  block (blockBytes);
 
-    for (int block = 0; block < kDirectoryBlocks; block++)
+
+
+    outDirectory.assign (GetDirectoryBytes(), 0);
+
+    for (size_t at = 0; at < outDirectory.size(); at += blockBytes)
     {
-        ReadBlock (block, std::span<Byte> (outDirectory).subspan ((size_t) block * kBlockBytes, kBlockBytes));
+        ReadBlock ((int) (at / blockBytes), block);
+        std::copy_n (block.begin(), (std::min) (blockBytes, outDirectory.size() - at), outDirectory.begin() + (ptrdiff_t) at);
     }
 }
 
@@ -756,7 +992,7 @@ void CpmVolume::CollectFiles (
     const vector<Byte>     & directory,
     vector<RawFile>        & outFiles,
     int                    & outInvalid,
-    const std::set<int>    * skipped)
+    const std::set<int>    * skipped) const
 {
     int  limit = GetSlotLimit (directory);
 
@@ -765,7 +1001,7 @@ void CpmVolume::CollectFiles (
     outFiles.clear();
     outInvalid = 0;
 
-    for (int slot = 0; slot < kEntries; slot++)
+    for (int slot = 0; slot < m_parameters.GetEntryCount(); slot++)
     {
         std::span<const Byte>  bytes = std::span<const Byte> (directory).subspan ((size_t) slot * kEntryBytes, kEntryBytes);
         RawEntry               entry;
@@ -810,7 +1046,10 @@ void CpmVolume::CollectFiles (
         entry.isSystem   = (bytes[s_kOffSystem] & s_kHighBit) != 0;
         entry.name       = name;
 
-        std::copy_n (bytes.begin() + (ptrdiff_t) s_kOffBlocks, entry.blocks.size(), entry.blocks.begin());
+        for (size_t i = 0; i < (size_t) GetBlocksPerEntry(); i++)
+        {
+            entry.blocks[i] = GetEntryBlock (bytes, i);
+        }
 
         if (!TryFindFile (outFiles, name, file))
         {
@@ -866,8 +1105,13 @@ void CpmVolume::CollectVolumeFiles (const vector<Byte> & directory, vector<RawFi
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int CpmVolume::GetSlotLimit (const vector<Byte> & directory)
+int CpmVolume::GetSlotLimit (const vector<Byte> & directory) const
 {
+    if (!m_parameters.hasSkew)
+    {
+        return m_parameters.GetEntryCount();
+    }
+
     for (int slot = kCompatibleEntries; slot < kEntries; slot++)
     {
         std::span<const Byte>  bytes = std::span<const Byte> (directory).subspan ((size_t) slot * kEntryBytes, kEntryBytes);
@@ -891,10 +1135,11 @@ int CpmVolume::GetSlotLimit (const vector<Byte> & directory)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::set<Byte> CpmVolume::CollectStrayBlocks (const vector<Byte> & directory)
+std::set<Word> CpmVolume::CollectStrayBlocks (const vector<Byte> & directory) const
 {
     int             limit = GetSlotLimit (directory);
-    std::set<Byte>  blocks;
+    int             first = m_parameters.GetDirectoryBlocks();
+    std::set<Word>  blocks;
 
 
 
@@ -907,11 +1152,11 @@ std::set<Byte> CpmVolume::CollectStrayBlocks (const vector<Byte> & directory)
             continue;
         }
 
-        for (size_t i = 0; i < (size_t) s_kBlocksPerEntry; i++)
+        for (size_t i = 0; i < (size_t) GetBlocksPerEntry(); i++)
         {
-            Byte  block = bytes[s_kOffBlocks + i];
+            Word  block = GetEntryBlock (bytes, i);
 
-            if (block >= kDirectoryBlocks && block < kVolumeBlocks)
+            if (block >= first && block < GetVolumeBlocks())
             {
                 blocks.insert (block);
             }
@@ -953,8 +1198,9 @@ bool CpmVolume::TryFindFile (const vector<RawFile> & files, const std::string & 
 //
 //  CpmVolume::CountRecords
 //
-//  With 1 KB blocks on a disk this size, each extent is 16 KB of 128 records,
-//  so the length comes from the last entry, whatever the extents before it list.
+//  Each extent is 16 KB of 128 records, and an entry's extent number is the
+//  last extent it covers, so the length comes from the last entry, whatever
+//  the extents before it list.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -977,15 +1223,15 @@ int CpmVolume::CountRecords (const RawFile & file)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CpmVolume::FillEntry (const RawFile & file, size_t index, FileEntry & outEntry)
+void CpmVolume::FillEntry (const RawFile & file, size_t index, FileEntry & outEntry) const
 {
-    std::set<Byte>  blocks;
+    std::set<Word>  blocks;
 
 
 
     for (const RawEntry & extent : file.extents)
     {
-        for (Byte block : extent.blocks)
+        for (Word block : extent.blocks)
         {
             if (block != 0)
             {
@@ -1006,6 +1252,7 @@ void CpmVolume::FillEntry (const RawFile & file, size_t index, FileEntry & outEn
     outEntry.user         = file.extents.front().user;
     outEntry.isReadOnly   = file.isReadOnly;
     outEntry.isSystem     = file.isSystem;
+    outEntry.unitBytes    = m_parameters.GetBlockBytes();
 }
 
 
@@ -1021,10 +1268,12 @@ void CpmVolume::FillEntry (const RawFile & file, size_t index, FileEntry & outEn
 HRESULT CpmVolume::Enumerate (VolumeListing & outListing) const
 {
     HRESULT                hr      = S_OK;
-    bool                   whole   = m_sectors.size() == (size_t) NibbleFormat::kImageByteSize;
+    bool                   whole   = IsWhole();
     int                    invalid = 0;
     uint32_t               used    = 0;
     uint32_t               wrapped = 0;
+    uint32_t               blocks  = GetVolumeBlocks();
+    int                    extents = m_parameters.exm + 1;
     vector<Byte>           directory;
     vector<RawFile>        files;
     VolumeIntegrityReport  report;
@@ -1055,12 +1304,13 @@ HRESULT CpmVolume::Enumerate (VolumeListing & outListing) const
         outListing.damage.back() += IsReadOnly() ? ", so Casso Explorer will open this disk in read-only mode to prevent further damage. You can still make low-level changes in the disk inspector" : "";
     }
 
-    //  A file's extents are numbered from 0; a gap is part of the file lost.
+    //  A file's extents are numbered from 0, EXM + 1 to an entry; a gap is
+    //  part of the file lost.
     for (const RawFile & file : files)
     {
         for (size_t i = 0; i < file.extents.size(); i++)
         {
-            if (file.extents[i].extent != (int) i)
+            if (file.extents[i].extent / extents != (int) i)
             {
                 outListing.damage.push_back (std::format ("{} is incomplete: part of its data is missing from the directory", file.name));
                 break;
@@ -1071,18 +1321,19 @@ HRESULT CpmVolume::Enumerate (VolumeListing & outListing) const
     hr = BuildIntegrityReport (report);
     CHR (hr);
 
-    for (uint32_t unit = 0; unit < kVolumeBlocks; unit++)
+    for (uint32_t unit = 0; unit < blocks; unit++)
     {
         used += report.IsClaimed (unit) ? 1u : 0u;
     }
 
-    for (uint32_t unit = kVolumeBlocks; unit < kUnitCount; unit++)
+    for (uint32_t unit = blocks; unit < GetUnitCount(); unit++)
     {
         wrapped += report.IsClaimed (unit) ? 1u : 0u;
     }
 
-    outListing.totalUnits = kVolumeBlocks + wrapped;
-    outListing.freeUnits  = kVolumeBlocks - used;
+    outListing.totalUnits = blocks + wrapped;
+    outListing.freeUnits  = blocks - used;
+    outListing.unitBytes  = m_parameters.GetBlockBytes();
 
 Error:
     return hr;
@@ -1102,14 +1353,17 @@ Error:
 
 HRESULT CpmVolume::Read (const FilePath & path, FilePayload & outPayload) const
 {
-    HRESULT          hr      = S_OK;
-    bool             whole   = m_sectors.size() == (size_t) NibbleFormat::kImageByteSize;
-    bool             found   = false;
-    size_t           index   = 0;
-    size_t           size    = 0;
-    int              invalid = 0;
+    HRESULT          hr         = S_OK;
+    bool             whole      = IsWhole();
+    bool             found      = false;
+    size_t           index      = 0;
+    size_t           size       = 0;
+    int              invalid    = 0;
+    size_t           blockBytes = m_parameters.GetBlockBytes();
+    size_t           entryBytes = GetRecordsPerEntry() * kRecordBytes;
     vector<Byte>     directory;
     vector<RawFile>  files;
+    vector<Byte>     block (blockBytes);
 
 
 
@@ -1131,12 +1385,14 @@ HRESULT CpmVolume::Read (const FilePath & path, FilePayload & outPayload) const
     outPayload.hasAccess = true;
     outPayload.isSystem  = files[index].isSystem;
 
+    //  An entry starts at the first of the EXM + 1 extents it covers.
     for (const RawEntry & extent : files[index].extents)
     {
-        for (int i = 0; i < s_kBlocksPerEntry; i++)
+        size_t  first = (size_t) (extent.extent / (m_parameters.exm + 1)) * entryBytes;
+
+        for (int i = 0; i < GetBlocksPerEntry(); i++)
         {
-            std::array<Byte, kBlockBytes>  block = {};
-            size_t                         at    = ((size_t) extent.extent * s_kBlocksPerEntry + (size_t) i) * kBlockBytes;
+            size_t  at = first + (size_t) i * blockBytes;
 
             if (extent.blocks[(size_t) i] == 0 || at >= size)
             {
@@ -1144,7 +1400,7 @@ HRESULT CpmVolume::Read (const FilePath & path, FilePayload & outPayload) const
             }
 
             ReadBlock (extent.blocks[(size_t) i], block);
-            std::copy_n (block.begin(), (std::min) (kBlockBytes, size - at), outPayload.bytes.begin() + (ptrdiff_t) at);
+            std::copy_n (block.begin(), (std::min) (blockBytes, size - at), outPayload.bytes.begin() + (ptrdiff_t) at);
         }
     }
 
@@ -1168,8 +1424,9 @@ Error:
 HRESULT CpmVolume::BuildIntegrityReport (VolumeIntegrityReport & outReport) const
 {
     HRESULT          hr      = S_OK;
-    bool             whole   = m_sectors.size() == (size_t) NibbleFormat::kImageByteSize;
+    bool             whole   = IsWhole();
     int              invalid = 0;
+    uint32_t         units   = GetUnitCount();
     vector<Byte>     directory;
     vector<RawFile>  files;
 
@@ -1180,15 +1437,15 @@ HRESULT CpmVolume::BuildIntegrityReport (VolumeIntegrityReport & outReport) cons
     ReadDirectory      (directory);
     CollectVolumeFiles (directory, files, invalid);
 
-    outReport.Reset (kUnitCount);
+    outReport.Reset (units);
     outReport.SetCatalogFullyParsed (invalid == 0);
 
-    for (uint32_t unit = 0; unit < (uint32_t) kDirectoryBlocks; unit++)
+    for (uint32_t unit = 0; unit < (uint32_t) m_parameters.GetDirectoryBlocks(); unit++)
     {
         outReport.AddClaim (unit, VolumeIntegrityReport::kVolumeOwner);
     }
 
-    for (Byte block : CollectStrayBlocks (directory))
+    for (Word block : CollectStrayBlocks (directory))
     {
         outReport.AddClaim (block, VolumeIntegrityReport::kVolumeOwner);
     }
@@ -1197,7 +1454,7 @@ HRESULT CpmVolume::BuildIntegrityReport (VolumeIntegrityReport & outReport) cons
     {
         for (const RawEntry & extent : files[i].extents)
         {
-            for (Byte block : extent.blocks)
+            for (Word block : extent.blocks)
             {
                 if (block != 0)
                 {
@@ -1207,7 +1464,7 @@ HRESULT CpmVolume::BuildIntegrityReport (VolumeIntegrityReport & outReport) cons
         }
     }
 
-    for (uint32_t unit = 0; unit < kUnitCount; unit++)
+    for (uint32_t unit = 0; unit < units; unit++)
     {
         outReport.SetAllocatedInFreeMap (unit, outReport.IsClaimed (unit));
     }
@@ -1231,10 +1488,10 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT CpmVolume::HandBackResult (const VolumeIntegrityReport & before, const vector<Byte> & result, vector<Byte> & outBuffer)
+HRESULT CpmVolume::HandBackResult (const VolumeIntegrityReport & before, const vector<Byte> & result, vector<Byte> & outBuffer) const
 {
     HRESULT                hr     = S_OK;
-    CpmVolume              volume (result);
+    CpmVolume              volume (result, m_parameters);
     bool                   safe   = false;
     VolumeIntegrityReport  after;
 
@@ -1262,15 +1519,16 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CpmVolume::WriteBlockBytes (vector<Byte> & buffer, int block, std::span<const Byte> bytes)
+void CpmVolume::WriteBlockBytes (vector<Byte> & buffer, int block, std::span<const Byte> bytes) const
 {
     constexpr size_t  kSectorBytes = (size_t) NibbleFormat::kSectorByteSize;
+    int               sectors      = (int) (bytes.size() / kSectorBytes);
 
 
 
-    for (int sector = 0; sector < kSectorsPerBlock; sector++)
+    for (int sector = 0; sector < sectors; sector++)
     {
-        std::copy_n (bytes.begin() + (ptrdiff_t) ((size_t) sector * kSectorBytes), kSectorBytes, buffer.begin() + (ptrdiff_t) GetSectorOffset (block, sector));
+        std::copy_n (bytes.begin() + (ptrdiff_t) ((size_t) sector * kSectorBytes), kSectorBytes, buffer.begin() + (ptrdiff_t) GetBlockSectorOffset (block, sector));
     }
 }
 
@@ -1284,12 +1542,52 @@ void CpmVolume::WriteBlockBytes (vector<Byte> & buffer, int block, std::span<con
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CpmVolume::WriteDirectory (vector<Byte> & buffer, const vector<Byte> & directory)
+void CpmVolume::WriteDirectory (vector<Byte> & buffer, const vector<Byte> & directory) const
 {
-    for (int block = 0; block < kDirectoryBlocks; block++)
+    size_t  blockBytes = m_parameters.GetBlockBytes();
+
+
+
+    for (size_t at = 0; at < directory.size(); at += blockBytes)
     {
-        WriteBlockBytes (buffer, block, std::span<const Byte> (directory).subspan ((size_t) block * kBlockBytes, kBlockBytes));
+        WriteBlockBytes (buffer, (int) (at / blockBytes), std::span<const Byte> (directory).subspan (at, (std::min) (blockBytes, directory.size() - at)));
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CpmVolume::PutEntry
+//
+//  Entry number `entry` of a file of `records` records, with no block
+//  numbers. Each entry covers EXM + 1 extents of s_kRecordsMax records, and
+//  its extent number is the last extent with records in it. Its record count
+//  is the records in that extent.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpmVolume::PutEntry (const ParsedName & parsed, const FilePayload & payload, size_t entry, size_t records, std::span<Byte> outEntry) const
+{
+    size_t  extents = (size_t) m_parameters.exm + 1;
+    size_t  start   = entry * GetRecordsPerEntry();
+    size_t  left    = (std::min) (records - (std::min) (records, start), GetRecordsPerEntry());
+    size_t  last    = (left == 0) ? 0 : (left - 1) / s_kRecordsMax;
+
+
+
+    std::fill (outEntry.begin(), outEntry.end(), (Byte) 0);
+
+    outEntry[0] = (Byte) parsed.user;
+
+    std::copy_n ((const Byte *) parsed.name.data(), s_kNameBytes, outEntry.begin() + (ptrdiff_t) s_kOffName);
+
+    outEntry[s_kOffType]    = (Byte) (outEntry[s_kOffType] | (payload.IsLocked() ? s_kHighBit : 0));
+    outEntry[s_kOffSystem]  = (Byte) (outEntry[s_kOffSystem] | (payload.isSystem ? s_kHighBit : 0));
+    outEntry[s_kOffExtent]  = (Byte) (entry * extents + last);
+    outEntry[s_kOffRecords] = (Byte) (left - last * s_kRecordsMax);
 }
 
 
@@ -1316,16 +1614,18 @@ HRESULT CpmVolume::Write (const FilePath & path, const FilePayload & payload, ve
 {
     HRESULT                hr         = S_OK;
     std::string            name       = path.ToString();
-    bool                   whole      = m_sectors.size() == (size_t) NibbleFormat::kImageByteSize;
+    bool                   whole      = IsWhole();
     bool                   isWritable = !IsReadOnly();
     bool                   nameOk     = false;
     bool                   locked     = false;
     bool                   hasRoom    = false;
     size_t                 index      = 0;
     size_t                 size       = payload.bytes.size();
-    size_t                 blocks     = (size + kBlockBytes - 1) / kBlockBytes;
+    size_t                 blockBytes = m_parameters.GetBlockBytes();
+    size_t                 perEntry   = (size_t) GetBlocksPerEntry();
+    size_t                 blocks     = (size + blockBytes - 1) / blockBytes;
     size_t                 records    = (size + kRecordBytes - 1) / kRecordBytes;
-    size_t                 entries    = (std::max) ((size_t) 1, (blocks + s_kBlocksPerEntry - 1) / s_kBlocksPerEntry);
+    size_t                 entries    = (std::max) ((size_t) 1, (blocks + perEntry - 1) / perEntry);
     size_t                 nextBlock  = 0;
     int                    invalid    = 0;
     ParsedName             parsed;
@@ -1335,7 +1635,8 @@ HRESULT CpmVolume::Write (const FilePath & path, const FilePayload & payload, ve
     vector<int>            freeSlots;
     vector<int>            freeBlocks;
     VolumeIntegrityReport  report;
-    vector<bool>           used (kVolumeBlocks, false);
+    vector<bool>           used (GetVolumeBlocks(), false);
+    vector<Byte>           block (blockBytes);
     int                    slotLimit  = 0;
 
 
@@ -1354,9 +1655,9 @@ HRESULT CpmVolume::Write (const FilePath & path, const FilePayload & payload, ve
 
     slotLimit = GetSlotLimit (directory);
 
-    for (Byte block : CollectStrayBlocks (directory))
+    for (Word stray : CollectStrayBlocks (directory))
     {
-        used[block] = true;
+        used[stray] = true;
     }
 
     if (TryFindFile (files, MakeName (parsed), index))
@@ -1376,21 +1677,21 @@ HRESULT CpmVolume::Write (const FilePath & path, const FilePayload & payload, ve
     {
         for (const RawEntry & extent : file.extents)
         {
-            for (Byte block : extent.blocks)
+            for (Word listed : extent.blocks)
             {
-                if (block < kVolumeBlocks)
+                if (listed < GetVolumeBlocks())
                 {
-                    used[block] = true;
+                    used[listed] = true;
                 }
             }
         }
     }
 
-    for (int block = kDirectoryBlocks; block < (int) kVolumeBlocks; block++)
+    for (int candidate = m_parameters.GetDirectoryBlocks(); candidate < (int) GetVolumeBlocks(); candidate++)
     {
-        if (!used[(size_t) block])
+        if (!used[(size_t) candidate])
         {
-            freeBlocks.push_back (block);
+            freeBlocks.push_back (candidate);
         }
     }
 
@@ -1409,11 +1710,10 @@ HRESULT CpmVolume::Write (const FilePath & path, const FilePayload & payload, ve
 
     for (size_t i = 0; i < blocks; i++)
     {
-        std::array<Byte, kBlockBytes>  block = {};
-        size_t                         from  = i * kBlockBytes;
-        size_t                         count = (std::min) (kBlockBytes, size - from);
+        size_t  from  = i * blockBytes;
+        size_t  count = (std::min) (blockBytes, size - from);
 
-        block.fill (kTextEnd);
+        std::fill (block.begin(), block.end(), kTextEnd);
         std::copy_n (payload.bytes.begin() + (ptrdiff_t) from, count, block.begin());
 
         WriteBlockBytes (result, freeBlocks[i], block);
@@ -1421,23 +1721,13 @@ HRESULT CpmVolume::Write (const FilePath & path, const FilePayload & payload, ve
 
     for (size_t e = 0; e < entries; e++)
     {
-        size_t  at   = (size_t) freeSlots[e] * kEntryBytes;
-        size_t  left = records - (std::min) (records, e * s_kRecordsMax);
+        std::span<Byte>  entry = std::span<Byte> (directory).subspan ((size_t) freeSlots[e] * kEntryBytes, kEntryBytes);
 
-        std::fill_n (directory.begin() + (ptrdiff_t) at, kEntryBytes, (Byte) 0);
+        PutEntry (parsed, payload, e, records, entry);
 
-        directory[at] = (Byte) parsed.user;
-
-        std::copy_n ((const Byte *) parsed.name.data(), s_kNameBytes, directory.begin() + (ptrdiff_t) (at + s_kOffName));
-
-        directory[at + s_kOffType]    = (Byte) (directory[at + s_kOffType] | (payload.IsLocked() ? s_kHighBit : 0));
-        directory[at + s_kOffSystem]  = (Byte) (directory[at + s_kOffSystem] | (payload.isSystem ? s_kHighBit : 0));
-        directory[at + s_kOffExtent]  = (Byte) e;
-        directory[at + s_kOffRecords] = (Byte) (std::min) (left, (size_t) s_kRecordsMax);
-
-        for (size_t i = 0; i < (size_t) s_kBlocksPerEntry && nextBlock < blocks; i++)
+        for (size_t i = 0; i < perEntry && nextBlock < blocks; i++)
         {
-            directory[at + s_kOffBlocks + i] = (Byte) freeBlocks[nextBlock++];
+            SetEntryBlock (entry, i, (Word) freeBlocks[nextBlock++]);
         }
     }
 
@@ -1486,7 +1776,7 @@ HRESULT CpmVolume::Delete (const FilePath & path, vector<Byte> & outBuffer) cons
 HRESULT CpmVolume::Delete (const FilePath & path, vector<Byte> & outBuffer, DeleteOutcome & outOutcome) const
 {
     HRESULT                hr         = S_OK;
-    bool                   whole      = m_sectors.size() == (size_t) NibbleFormat::kImageByteSize;
+    bool                   whole      = IsWhole();
     bool                   isWritable = !IsReadOnly();
     bool                   found      = false;
     bool                   locked     = false;
@@ -1578,7 +1868,7 @@ HRESULT CpmVolume::SetStartupProgram (const FilePath & path, vector<Byte> & outB
 HRESULT CpmVolume::Rename (const FilePath & from, const std::string & to, vector<Byte> & outBuffer) const
 {
     HRESULT                hr         = S_OK;
-    bool                   whole      = m_sectors.size() == (size_t) NibbleFormat::kImageByteSize;
+    bool                   whole      = IsWhole();
     bool                   isWritable = !IsReadOnly();
     bool                   nameOk     = false;
     bool                   found      = false;
@@ -1654,7 +1944,7 @@ Error:
 HRESULT CpmVolume::SetAttributes (const FilePath & path, const FileAttributes & attributes, vector<Byte> & outBuffer) const
 {
     HRESULT                hr         = S_OK;
-    bool                   whole      = m_sectors.size() == (size_t) NibbleFormat::kImageByteSize;
+    bool                   whole      = IsWhole();
     bool                   isWritable = !IsReadOnly();
     bool                   stored     = !attributes.hasType && !attributes.hasAuxType && !attributes.hasCreated && !attributes.hasModified;
     bool                   found      = false;

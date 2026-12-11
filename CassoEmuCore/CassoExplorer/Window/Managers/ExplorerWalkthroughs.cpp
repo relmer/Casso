@@ -275,7 +275,9 @@ void ExplorerWalkthroughs::Start (ExplorerTopic topic, bool withIntro)
         MarkSeen();
     }
 
-    m_topic = topic;
+    m_topic     = topic;
+    m_hasIntro  = withIntro;
+    m_isOnIntro = withIntro;
     m_walkthrough.Open (std::move (steps));
     m_context.tips.HideImmediate();
     m_context.window.Invalidate();
@@ -584,7 +586,21 @@ bool ExplorerWalkthroughs::HandleMouse (const DxuiMouseEvent & ev)
 
 bool ExplorerWalkthroughs::HandleKey (const DxuiKeyEvent & ev)
 {
-    bool  isHandled = (m_walkthrough.IsOpen() && !m_demo.empty()) || m_walkthrough.OnKey (ev);
+    bool  isDemo    = m_walkthrough.IsOpen() && !m_demo.empty();
+    bool  isHandled = false;
+
+
+
+    //  ESC during a demonstration stops it and closes the walkthrough.
+    if (isDemo && ev.kind == DxuiKeyEventKind::Down && ev.vk == VK_ESCAPE)
+    {
+        m_walkthrough.Close();
+        isHandled = true;
+    }
+    else
+    {
+        isHandled = isDemo || m_walkthrough.OnKey (ev);
+    }
 
 
 
@@ -615,6 +631,16 @@ void ExplorerWalkthroughs::OnClosed()
     EndDemo (true);
     ShowSampleLink (false);
     MarkSeen();
+
+    //  No thanks on the welcome card turns off every walkthrough that would
+    //  open by itself.
+    if (m_isOnIntro)
+    {
+        m_isOnIntro                      = false;
+        m_context.prefs.autoWalkthroughs = false;
+        m_context.prefs.walkthroughsSeen.insert (ExplorerWalkthroughTopics::GetTopic (ExplorerTopic::General).key);
+        m_queue.clear();
+    }
 
     //  The general tour moves around the window; afterward it's left on
     //  the Casso folder, with nothing selected and the preview pane closed.
@@ -701,6 +727,11 @@ void ExplorerWalkthroughs::OnStep (int area)
     const std::wstring  & samples = m_context.browser.GetTreeModel().GetSampleDisksFolder();
 
 
+
+    if (m_walkthrough.IsOpen())
+    {
+        m_isOnIntro = m_hasIntro && m_walkthrough.GetStep() == 0;
+    }
 
     m_stepMenu.Hide();
     m_isMenuBuilt  = false;

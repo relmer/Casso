@@ -17,6 +17,7 @@ enum class BlockDeviceKind : uint8_t
     Scsi,
     ProFile,
     SmartPort,
+    Sider,
 };
 
 

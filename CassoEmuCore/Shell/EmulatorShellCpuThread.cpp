@@ -301,6 +301,41 @@ void EmulatorShell::StepInstruction()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  StartFromSlotOnce
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::StartFromSlotOnce (int slot)
+{
+    m_machine.StartFromSlotOnce (slot);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CancelInstall
+//
+//  A reset, a power cycle or another machine ends the SiderWare installer,
+//  so its closing text never appears. The install's speed and remaining
+//  typing steps are cleared here instead.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::CancelInstall()
+{
+    m_isInstallTurbo.store (false, std::memory_order_release);
+    m_clipboardManager->CancelTypingSteps();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ConfigureNetworkCard
 //
 //  LAN access and port forwards apply to the running card; a forward whose
@@ -558,8 +593,8 @@ void EmulatorShell::RequestReset()
 //  ApplyLoadTurbo
 //
 //  Runs a floppy or tape load at Maximum speed while its governor returns
-//  true, and restores the user's speed as soon as neither does. A floppy load
-//  takes precedence, for the status bar's icon. Only a change is written.
+//  true, or a SiderWare install while m_isInstallTurbo is set, and
+//  restores the user's speed when all of them end. Only a change is written.
 //  The clock is the CPU's cycle count, not the bus cycle, which advances only
 //  on an I/O access and stops in a loop that doesn't touch I/O.
 //
@@ -583,15 +618,7 @@ void EmulatorShell::ApplyLoadTurbo()
 
     isFloppy = floppyTurbo.ShouldRunAtMaximum (isEnabled, now, clockHz);
     isTape   = TapeTurboGovernor::ShouldRunAtMaximum (m_tapeDeck->IsFastTapeLoading(), m_machine.GetTape().GetDeck(), now, clockHz);
-
-    if (isFloppy)
-    {
-        reason = TurboReason::Floppy;
-    }
-    else if (isTape)
-    {
-        reason = TurboReason::Tape;
-    }
+    reason   = ChooseTurboReason (m_cpuManager.GetSpeedMode() == SpeedMode::Maximum, m_isInstallTurbo.load (std::memory_order_acquire), isFloppy, isTape);
 
     // Not silenced. At Maximum speed the audio path keeps only what fits in
     // real time and drops the rest, faded at each cut, so the sound of a load
@@ -835,6 +862,11 @@ void EmulatorShell::ExecuteCpuSlices()
 
         // Feed the next paste character if available; the slice budget is
         // the guest-time currency the settle pacing is measured in.
+        if (!isBehindLive && m_clipboardManager->AdvanceTypingSteps (GetMainRamBuffer(), GetAuxRamBuffer(), sliceTarget) == ClipboardManager::TypingStepAction::ClearInstallTurbo)
+        {
+            m_isInstallTurbo.store (false, std::memory_order_release);
+        }
+
         pasted = isBehindLive ? 0 : m_clipboardManager->DrainPasteBuffer (sliceTarget);
 
         if (pasted != 0)

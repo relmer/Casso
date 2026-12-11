@@ -4,6 +4,7 @@
 
 class StateReader;
 class StateWriter;
+#include "Devices/BlockDevice/DriveTiming.h"
 
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
 #include "Devices/BlockDevice/ICassoBlockUnit.h"
@@ -95,7 +96,7 @@ private:
     void      SetSense        (Byte key, Byte asc);
     void      Fail            (ScsiCommandResult & outResult, Byte key, Byte asc);
     bool      IsSpunUp        (uint64_t now) const;
-    uint64_t  GetAccessDelay  () const;
+    uint64_t  GetAccessDelay  (uint32_t lba, uint32_t count, uint64_t now);
     void      Emit            (BlockDeviceOp op, uint32_t first, uint32_t count, Byte result, uint64_t now);
     void      Read            (uint32_t lba, uint32_t count, uint64_t now, ScsiCommandResult & outResult);
     void      BeginWrite      (uint32_t lba, uint32_t count, ScsiCommandResult & outResult);
@@ -111,6 +112,7 @@ private:
     IBlockDeviceEventSink   * m_sink          = nullptr;
     bool                      m_realTiming    = false;
     uint32_t                  m_clockHz       = 0;
+    DriveTiming               m_timing;
     uint64_t                  m_powerOnCycle  = 0;
     Byte                      m_senseKey      = 0;
     Byte                      m_senseAsc      = 0;

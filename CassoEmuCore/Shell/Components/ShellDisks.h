@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Core/AppMessages.h"
 #include "Devices/Disk/ChangePrompt.h"
 #include "Devices/Disk/MountDiagnosis.h"
 #include "Seams/IntentReplyTracker.h"
@@ -96,10 +97,12 @@ public:
     void     InsertFloppy35          (int slot, int drive, const std::string & path) override;
     void     EjectFloppy35           (int slot, int drive) override;
     HRESULT  AttachHardDisk          (int slot, int drive, const std::string & path) override;
+    HRESULT  SaveHardDiskAs          (int slot, int drive, const std::string & path) override;
 
     // A hard disk's image back on its file after the machine went on from
-    // before an image change: saved with the machine, or a notice when the
-    // file didn't reopen. CPU thread.
+    // before an image change: saved with the machine, or an infobar that
+    // offers to save the image to a new file when the file didn't reopen.
+    // CPU thread.
     void     OnHardDiskReturned      (int slot, int drive, const std::string & path, HRESULT hr);
 
     // A hard disk's new image, posted from the CPU thread to the UI thread
@@ -234,6 +237,10 @@ public:
     void  ShowChangeBanner (const ChangeNotice & notice);
     void  AskAboutChange   (const ChangeNotice & notice);
 
+    // The banner for a hard disk image whose file didn't reopen, with a
+    // Save as button. UI thread.
+    void  ShowHardDiskLostBanner (const HardDiskImageChange & lost);
+
     // Non-modal notice over the running machine: a disk changed outside Casso.
     //
     // IT DOES NOT CLEAR ITSELF, and that is the design rather than an
@@ -284,7 +291,12 @@ private:
 
     // Posts a hard disk's image to the UI thread, which saves it with the
     // machine, as AppMessage::ShellHardDiskImage. CPU thread.
-    void  PostHardDiskImage (int slot, int drive, const std::string & path);
+    void  PostHardDiskImage  (int slot, int drive, const std::string & path);
+    void  PostHardDiskChange (AppMessage message, int slot, int drive, const std::string & path);
+
+    // Opens the save dialog for a hard disk image whose file didn't reopen,
+    // and posts IDM_HARDDISK_SAVE_AS with the file picked. UI thread.
+    void  SaveLostHardDisk (int slot, int drive, const std::string & path);
 
     // Shows a dialog whose body is a caller-built panel rather than text runs,
     // for content a string cannot carry (here: an aligned figures table and a
@@ -300,7 +312,7 @@ private:
     //
     // Returns false where the user cancelled, which is the same outcome as
     // declining: the drive is emptied either way and nothing is written.
-    bool  AskWhereToSaveLostDisk (const std::string & imagePath, std::wstring & outPath);
+    bool  AskWhereToSaveLostDisk (const std::string & imagePath, std::wstring & outPath, bool isHardDisk = false);
 
     //  Closes the change band and gives its height back to the picture.
     void  HideChangeBanner ();
@@ -351,6 +363,10 @@ private:
     bool                               m_externalDriveConnected = false;
 
     DxuiInfoBar                        m_changeBanner;
+
+    //  What the change band's button does: nothing more than close the band
+    //  when this is empty.
+    std::function<void()>              m_changeBannerAction;
 
     //  When the change band closes itself, and the frame that last looked.
     //  Zero means it stands until dismissed. Hovering does not extend the

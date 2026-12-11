@@ -157,7 +157,9 @@ public:
     static constexpr size_t           kProDosNameMax           = 15;
     static constexpr size_t           kDos33NameMax            = 30;
     static constexpr size_t           kCpmBaseMax              = 8;
-    Outcome  DeleteSelected ();
+    //  Deletes the selection. With `isUnlocking`, a locked file is
+    //  unlocked first, after the user has agreed to delete it.
+    Outcome  DeleteSelected (bool isUnlocking = false);
 
     //  Entries by catalog path, for the second half of a move. A path that
     //  lists is a directory, and goes with everything under it.

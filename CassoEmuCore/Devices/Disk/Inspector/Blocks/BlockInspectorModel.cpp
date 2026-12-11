@@ -5,6 +5,8 @@
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
 #include "Devices/Disk/BlockVolumeOpener.h"
 #include "Devices/Disk/Inspector/Blocks/BlockMapBuilder.h"
+#include "Devices/Disk/Inspector/Blocks/BlockRepair.h"
+#include "Devices/Disk/Inspector/Blocks/CpmBlockLayout.h"
 #include "Devices/Disk/Inspector/Blocks/Dos33SectorLayout.h"
 #include "Devices/Disk/Partitions/PartitionAccess.h"
 
@@ -326,6 +328,56 @@ HRESULT BlockInspectorModel::BuildVolumes()
         }
     }
 
+    //  A CP/M partition opened from its drive's image is mapped by the
+    //  partition table's disk parameter block.
+    if (m_bands.empty() && m_volumes.size() == 1 && m_volumes[0]->map.fileSystem == BlockFileSystem::None && m_file->GetCpm().has_value())
+    {
+        AddCpmVolume (0, GetBlockCount(), *m_file->GetCpm());
+
+        if (m_volumes.size() == 2)
+        {
+            m_volumes.erase (m_volumes.begin());
+        }
+    }
+
+    //  An image that is one DOS 3.3 volume of 256-byte sectors in track
+    //  and sector order, such as a partition of a Sider drive, is mapped by
+    //  its VTOC when no block file system is found.
+    if (m_bands.empty() && m_volumes.size() == 1 && m_volumes[0]->map.fileSystem == BlockFileSystem::None)
+    {
+        Partition  whole;
+
+        //  A 140K image of blocks may have its sectors in ProDOS order, as a
+        //  .po disk does, or in track and sector order, as a Sider volume
+        //  does. The order in which the walk finds a sound volume is used.
+        whole.blockCount = GetBlockCount();
+        whole.dosSectors = true;
+        AddSectorVolume (whole);
+
+        if (m_volumes.size() == 2 && BlockRepair::GetVerdict (m_volumes[1]->map) != FileSystemVerdict::Ok)
+        {
+            std::unique_ptr<Volume>  linear = std::move (m_volumes[1]);
+
+            m_volumes.pop_back();
+            whole.dosSectors = false;
+            AddSectorVolume (whole);
+
+            if (m_volumes.size() == 1)
+            {
+                m_volumes.push_back (std::move (linear));
+            }
+            else if (BlockRepair::GetVerdict (m_volumes[1]->map) != FileSystemVerdict::Ok)
+            {
+                m_volumes[1] = std::move (linear);
+            }
+        }
+
+        if (m_volumes.size() == 2)
+        {
+            m_volumes.erase (m_volumes.begin());
+        }
+    }
+
     return hr;
 }
 
@@ -506,7 +558,50 @@ void BlockInspectorModel::AddSectorVolume (const Partition & partition)
 
     Dos33SectorLayout::Walk (sectors, tracks, spt, volume->map);
 
-    m_bands.back().volume = (int) m_volumes.size();
+    if (!m_bands.empty())
+    {
+        m_bands.back().volume = (int) m_volumes.size();
+    }
+
+    m_volumes.push_back (std::move (volume));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorModel::AddCpmVolume
+//
+//  A CP/M volume over a run of blocks, by its disk parameter block. A volume
+//  whose blocks don't fit the parameter block isn't added.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorModel::AddCpmVolume (uint32_t first, uint32_t count, const CpmDiskParameters & dpb)
+{
+    std::unique_ptr<Volume>  volume = std::make_unique<Volume>();
+
+
+
+    if (!CpmBlockLayout::IsWalkable (dpb, (uint64_t) count * CpmBlockLayout::kBlockBytes))
+    {
+        return;
+    }
+
+    volume->first = first;
+    volume->count = count;
+    volume->store = std::make_unique<OffsetBlockStore> (m_file->GetStore(), first, count);
+    volume->image = std::make_unique<BlockImage> (*volume->store);
+
+    CpmBlockLayout::Walk (*volume->image, dpb, volume->map);
+
+    if (!m_bands.empty())
+    {
+        m_bands.back().volume = (int) m_volumes.size();
+    }
+
     m_volumes.push_back (std::move (volume));
 }
 
@@ -599,7 +694,11 @@ void BlockInspectorModel::AddPartitions()
 
         m_bands.push_back (band);
 
-        if (entry.partition.dosSectors)
+        if (entry.partition.cpm.has_value())
+        {
+            AddCpmVolume (band.first, band.count, *entry.partition.cpm);
+        }
+        else if (entry.partition.dosSectors)
         {
             AddSectorVolume (entry.partition);
         }
@@ -720,7 +819,11 @@ void BlockInspectorModel::AddNestedPartitions (size_t container)
         m_bands.push_back (band);
         ClaimPartition (m_volumes[container]->map, first, band);
 
-        if (partition.dosSectors)
+        if (partition.cpm.has_value())
+        {
+            AddCpmVolume (band.first, band.count, *partition.cpm);
+        }
+        else if (partition.dosSectors)
         {
             AddSectorVolume (partition);
         }
@@ -880,6 +983,16 @@ bool BlockInspectorModel::CountVolume (uint32_t block, VolumeCounts & outCounts)
 
     outCounts = VolumeCounts();
 
+    //  A DOS 3.3 volume of sectors is counted when no volume of blocks is
+    //  there, as for an image that is one such volume.
+    for (int i = 0; volume < 0 && i < (int) m_volumes.size(); i++)
+    {
+        if (m_volumes[i]->isSectors && block >= m_volumes[i]->first && block - m_volumes[i]->first < m_volumes[i]->count)
+        {
+            volume = i;
+        }
+    }
+
     if (volume < 0)
     {
         return false;
@@ -890,6 +1003,7 @@ bool BlockInspectorModel::CountVolume (uint32_t block, VolumeCounts & outCounts)
     outCounts.fileSystem = found.map.fileSystem;
     outCounts.volumeName = found.map.volumeName;
     outCounts.blocks     = GetUnitCount (found);
+    outCounts.isSectors  = found.isSectors;
 
     if (found.summary)
     {

@@ -47,6 +47,10 @@ if (-not $OutputDirectory) {
 
 New-Item -ItemType Directory -Force $OutputDirectory | Out-Null
 
+#  Every test run in the gate writes its TRX files and results CSV here, next
+#  to the step logs.
+$env:CASSO_TEST_RESULTS_DIR = $OutputDirectory
+
 $shardArg = $Serial ? @('-Serial') : @()
 
 #

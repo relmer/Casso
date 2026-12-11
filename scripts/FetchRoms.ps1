@@ -26,6 +26,9 @@
 
       UnitTest/Fixtures/<rom>
 
+    It also fetches each disk row with a scenarioFixture folder, such as the
+    SiderWare disks the Sider scenario tests read, into that folder.
+
     A file already present at the right size is left alone unless -Force is
     given.
 
@@ -79,6 +82,12 @@ if ($Fixtures) {
         $seen[$_.file] = $true
         $keep
     })
+
+    #  The disks the scenario tests read, each into its own fixture folder.
+    #  -Verify checks only the unit suite's ROMs.
+    if (-not $Verify) {
+        $romFiles += @(Get-AssetCatalog | Where-Object { (Get-AssetProperty $_ 'scenarioFixture') -ne '' })
+    }
 }
 
 $downloaded = 0
@@ -86,9 +95,10 @@ $present    = 0
 $failed     = 0
 
 foreach ($rom in $romFiles) {
-    $destDir  = if ($Fixtures) { Join-Path $repoRoot 'UnitTest/Fixtures' } else { Join-Path $dataRoot $rom.dir }
-    $destPath = Join-Path $destDir $rom.file
-    $label    = if ($Fixtures) { "UnitTest/Fixtures/$($rom.file)" } else { "CassoData/$($rom.dir)/$($rom.file)" }
+    $fixtureDir = if ($Fixtures) { Get-AssetProperty $rom 'scenarioFixture' 'UnitTest/Fixtures' } else { '' }
+    $destDir    = if ($Fixtures) { Join-Path $repoRoot $fixtureDir } else { Join-Path $dataRoot $rom.dir }
+    $destPath   = Join-Path $destDir $rom.file
+    $label      = if ($Fixtures) { "$fixtureDir/$($rom.file)" } else { "CassoData/$($rom.dir)/$($rom.file)" }
 
     if (-not $Verify -and -not (Test-Path $destDir)) {
         New-Item -ItemType Directory -Path $destDir -Force | Out-Null

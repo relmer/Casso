@@ -243,6 +243,10 @@ public:
     //  after a ROM image is patched or replaced.
     uint64_t  GetRomIdentity() const override;
 
+    //  Starts from `slot` the next time the machine is at boot, once, as the
+    //  config's boot slot does. A power cycle cancels it.
+    void  StartFromSlotOnce (int slot) { m_runner.SetBootSlot (slot); }
+
 private:
     //  IMachineStateParts: what the state stream reads from the machine.
     void    GetStateParts  (std::vector<IMachineState *> & outParts) override;

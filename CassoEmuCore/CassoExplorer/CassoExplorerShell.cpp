@@ -14,6 +14,8 @@
 #include "CassoExplorer/InspectorWindowSet.h"
 #include "CassoExplorer/Model/KnownFolderStore.h"
 #include "CassoExplorer/Model/LaunchCommand.h"
+#include "CassoExplorer/Model/CassoLinkShimBuilder.h"
+#include "Seams/Win32NetworkAdapters.h"
 #include "CassoExplorer/Model/CassoImagesListing.h"
 #include "CassoExplorer/Model/DiskImageCatalog.h"
 #include "CassoExplorer/Picker/ExplorerPickerHost.h"
@@ -79,6 +81,15 @@ CassoExplorerShell::CassoExplorerShell()
     m_links.SetAnnouncements (&m_announcements);
     m_links.SetFirewall (&m_firewall);
     m_links.SetLogFolder (PathResolver::GetDataFolder() / L"Logs");
+    m_links.SetPcAddressSource ([]
+    {
+        std::vector<NetworkAdapter>  adapters;
+        HRESULT                      hr       = Win32NetworkAdapters::List (adapters);
+
+
+
+        return SUCCEEDED (hr) ? CassoLinkShimBuilder::GetPcAddresses (adapters) : std::vector<std::wstring>();
+    });
     m_links.SetFolderMaker ([this] (const std::wstring & path) -> std::unique_ptr<ICassoLinkFolder>
     {
         auto  folder = std::make_unique<CassoLinkFolder> (m_fs, m_fileIo);
@@ -166,6 +177,7 @@ void CassoExplorerShell::StartBootWorker()
     m_bootWorker->SetOnCount ([this]() { m_pictures.NotifyReady (IDiskPictures::kQueueChanged); });
     m_pictures.SetQueuedCount ([this]() { return m_bootWorker != nullptr ? m_bootWorker->GetPending() : 0; });
     m_pictures.SetPendingCheck ([this] (const std::wstring & path) { return m_bootWorker != nullptr && m_bootWorker->IsPending (path); });
+    m_pictures.SetBootFirst ([this] (const std::wstring & path) { if (m_bootWorker != nullptr) { m_bootWorker->BootFirst (path); } });
     m_bootWorker->SetGivenNames (&m_givenNames);
 
     m_folderThumbnails = std::make_unique<FolderThumbnails> (FolderThumbnails::Seams
@@ -1135,6 +1147,7 @@ CassoExplorerWindow * CassoExplorerShell::OpenWindow (CassoExplorerWindowRequest
     context.records     = ImageRecordStore::GetDefaultFolder().empty() ? nullptr : &m_records;
     context.givenNames  = &m_givenNames;
     context.blockMaps   = BlockMapStore::GetDefaultFolder().empty() ? nullptr : &m_blockMaps;
+    context.help        = &m_help;
 
     context.folderThumbnails = m_folderThumbnails.get();
 

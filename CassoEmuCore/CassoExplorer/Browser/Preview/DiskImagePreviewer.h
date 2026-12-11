@@ -64,7 +64,7 @@ private:
     bool                      TryDecodeDiskSave (const std::wstring & imagePath, DecodedFile & outFile);
     bool                      PreviewSavedGame  (const std::wstring & imagePath, const VolumeListing & listing, VolumeKind kind);
     static const FileEntry  * FindSavedGame     (const VolumeListing & listing, VolumeKind kind);
-    bool                      PreviewPartitions (const std::wstring & imagePath, PartitionLayoutKind layout, const std::vector<PartitionEntry> & entries);
+    bool                      PreviewPartitions (const std::wstring & imagePath, PartitionLayoutKind layout, const std::vector<PartitionEntry> & entries, const std::wstring & error);
     void                      AddWozDetails     (const std::wstring & imagePath);
 
     BrowserParts                      m_parts;

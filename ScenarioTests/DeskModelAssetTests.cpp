@@ -40,6 +40,7 @@ public:
             { "Apple35Drive", true  },
             { "HardDisk20SC", false },
             { "ProFile",      false },
+            { "Sider",        false },
         };
 
 
@@ -69,7 +70,7 @@ public:
     //  kKdEpsilon on a channel, so no part takes a finish by drifting near it.
     TEST_METHOD (EveryModelColor_IsAFinishOrClearOfOne)
     {
-        constexpr const char *  kModels[]   = { "UniDisk35", "Apple35Drive", "HardDisk20SC", "ProFile" };
+        constexpr const char *  kModels[]   = { "UniDisk35", "Apple35Drive", "HardDisk20SC", "ProFile", "Sider" };
         constexpr float         kExactly    = 0.001f;
         const float           * kFinishes[] = { DeskSceneModel::kPlatePebbledKd, DeskSceneModel::kPlateRecessKd };
         std::wstring            drifted;
@@ -115,6 +116,39 @@ public:
         }
 
         Assert::IsTrue (drifted.empty(), (L"within kKdEpsilon of a finish:\n" + drifted).c_str());
+    }
+
+    //  ONLY THE CASSETTE RECORDER HAS CHROME: the desk scene draws a
+    //  `chrome` part only on the recorder, so on any other model the part
+    //  is loaded and never drawn. Plated parts elsewhere use a metal color.
+    TEST_METHOD (OnlyTheRecorder_HasChromeParts)
+    {
+        constexpr const char *  kModels[] = { "UniDisk35", "Apple35Drive", "HardDisk20SC", "ProFile", "Sider" };
+        std::wstring            chrome;
+
+
+
+        for (const char * model : kModels)
+        {
+            std::istringstream  mtl (ReadText (ModelPath (model) + ".mtl"));
+            std::string         line;
+
+            while (std::getline (mtl, line))
+            {
+                std::istringstream  fields (line);
+                std::string         key;
+                std::string         part;
+
+                fields >> key >> part;
+
+                if (key == "newmtl" && part.rfind (DeskSceneModel::s_kpszChromePrefix, 0) == 0)
+                {
+                    chrome += std::format (L"{} {}\n", TextEncoding::NarrowToWide (model), TextEncoding::NarrowToWide (part));
+                }
+            }
+        }
+
+        Assert::IsTrue (chrome.empty(), (L"chrome parts the desk never draws:\n" + chrome).c_str());
     }
 
 

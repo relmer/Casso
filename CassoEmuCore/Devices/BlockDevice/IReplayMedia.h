@@ -25,6 +25,7 @@
 struct ReplayBlockMedia
 {
     std::string                                path;
+    std::vector<std::string>                   formerPaths;
     WriteProtectInfo                           protect;
     bool                                       isWoz    = false;
     std::shared_ptr<const std::vector<Byte>>   content;

@@ -32,6 +32,9 @@ enum class ImageContainerKind
 
     //  A tape recording, read as the files on it.
     TapeRecording,
+
+    //  A MAME CHD file of a Sider drive, read as the drive's blocks.
+    Chd,
 };
 
 

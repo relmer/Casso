@@ -1856,6 +1856,21 @@ DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM l
         return DxuiMessageResult::Handled;
     }
 
+    // A hard disk image whose file didn't reopen when the machine went on
+    // from before an image change.
+    if (msg == (UINT) AppMessage::ShellHardDiskLost)
+    {
+        ShellDisks::HardDiskImageChange *  lost = reinterpret_cast<ShellDisks::HardDiskImageChange *> (lParam);
+
+        if (lost != nullptr)
+        {
+            m_disks->ShowHardDiskLostBanner (*lost);
+            delete lost;
+        }
+
+        return DxuiMessageResult::Handled;
+    }
+
     // Game-port input submitted off the UI thread (the controller thread, or a
     // machine rebuild) waits here to be written: the device setters report
     // host input to their input event sink, which is UI-thread only. Going

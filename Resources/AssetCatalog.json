@@ -289,6 +289,59 @@
                 { "label": "Asimov archive", "url": "https://www.apple.asimov.net/emulators/rom_images/xgs.rom" },
                 { "label": "RetroBIOS (GitHub)", "url": "https://raw.githubusercontent.com/Abdess/retrobios/main/bios/Apple/Apple%20IIGS/ROM" }
             ]
+        },
+        {
+            "id": "xebec-103684c.rom", "kind": "rom", "machine": "", "file": "xebec-103684c.rom", "dir": "Devices/SiderCard",
+            "size": 2048, "description": "Sider Multi-OS ROM (Xebec 103684C)", "fixture": true,
+            "sha256": "9033dd57e1754b8d64978dd3421db3f5f8135f223297dd12463bc2d7515f52d6",
+            "sources": [
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Interface%20Cards/Hard%20Disk%20Drive%20Controllers/XEBEC%20SASI%20Interface/ROM%20Images/XEBEC%20SASI%20Interface%20ROM%20-%20Unconfirmed.bin" }
+            ]
+        },
+        {
+            "id": "SiderWareInstaller", "kind": "disk", "file": "SIDERWARE_INSTALLATION_UTILS.dsk",
+            "size": 143360, "label": "SiderWare installer", "description": "SiderWare installation utilities, for a Sider hard drive", "scenarioFixture": "ScenarioTests/Fixtures/Sider",
+            "sha256": "916846ef5aaef70265cd701fe150bb21136aaa2981a255be0435fc604e47e9f7",
+            "sources": [
+                { "label": "Asimov archive", "url": "https://www.apple.asimov.net/images/hardware/storage/disk/sider/SIDERWARE_INSTALLATION_UTILS.dsk" },
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/images/hardware/storage/disk/sider/SIDERWARE_INSTALLATION_UTILS.dsk" }
+            ]
+        },
+        {
+            "id": "SiderWareDos33", "kind": "disk", "file": "SIDERWARE_SUPPORT_UTILS_FOR_DOS3.3.dsk",
+            "size": 143360, "label": "SiderWare for DOS 3.3", "description": "SiderWare support utilities for DOS 3.3", "scenarioFixture": "ScenarioTests/Fixtures/Sider",
+            "sha256": "3df69ab53ca3e48187fcb485e4b2a72e6a112fe5741abd16610b30bfc4538871",
+            "sources": [
+                { "label": "Asimov archive", "url": "https://www.apple.asimov.net/images/hardware/storage/disk/sider/SIDERWARE_SUPPORT_UTILS_FOR_DOS3.3.dsk" },
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/images/hardware/storage/disk/sider/SIDERWARE_SUPPORT_UTILS_FOR_DOS3.3.dsk" }
+            ]
+        },
+        {
+            "id": "SiderWareProDos", "kind": "disk", "file": "SIDERWARE_SUPPORT_UTILS_FOR_PRODOS.dsk",
+            "size": 143360, "label": "SiderWare for ProDOS", "description": "SiderWare support utilities for ProDOS", "scenarioFixture": "ScenarioTests/Fixtures/Sider",
+            "sha256": "55d199b7c6e6518a4a5ab911ed8f771076635054b35366ec714a64135984c9dd",
+            "sources": [
+                { "label": "Asimov archive", "url": "https://www.apple.asimov.net/images/hardware/storage/disk/sider/SIDERWARE_SUPPORT_UTILS_FOR_PRODOS.dsk" },
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/images/hardware/storage/disk/sider/SIDERWARE_SUPPORT_UTILS_FOR_PRODOS.dsk" }
+            ]
+        },
+        {
+            "id": "SiderWareCpm", "kind": "disk", "file": "SIDERWARE_SUPPORT_UTILS_FOR_CPM.dsk",
+            "size": 143360, "label": "SiderWare for CP/M", "description": "SiderWare support utilities for CP/M", "scenarioFixture": "ScenarioTests/Fixtures/Sider",
+            "sha256": "5f85d84630d7ad22da659f4577d0d4a2ac64d925cf908c332e399ea1f892953c",
+            "sources": [
+                { "label": "Asimov archive", "url": "https://www.apple.asimov.net/images/hardware/storage/disk/sider/SIDERWARE_SUPPORT_UTILS_FOR_CPM.dsk" },
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/images/hardware/storage/disk/sider/SIDERWARE_SUPPORT_UTILS_FOR_CPM.dsk" }
+            ]
+        },
+        {
+            "id": "SiderWarePascal", "kind": "disk", "file": "SIDERWARE_SUPPORT_UTILS_FOR_PASCAL.dsk",
+            "size": 143360, "label": "SiderWare for Pascal", "description": "SiderWare support utilities for Pascal", "scenarioFixture": "ScenarioTests/Fixtures/Sider",
+            "sha256": "9c8a4b5e2b06764606c10c509aa982c8719a3cfd3289ecfaa54ada176f2bd3de",
+            "sources": [
+                { "label": "Asimov archive", "url": "https://www.apple.asimov.net/images/hardware/storage/disk/sider/SIDERWARE_SUPPORT_UTILS_FOR_PASCAL.dsk" },
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/images/hardware/storage/disk/sider/SIDERWARE_SUPPORT_UTILS_FOR_PASCAL.dsk" }
+            ]
         }
     ]
 }

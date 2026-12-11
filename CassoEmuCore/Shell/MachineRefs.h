@@ -96,6 +96,7 @@ struct MachineRefs
     std::vector<class ProFileCard *>              proFileCards;
     std::vector<class Apple35ControllerCard *>    apple35Cards;
     std::vector<class LironCard *>                lironCards;
+    std::vector<class SiderCard *>                siderCards;
     // The cards and ports with separate processors, caught up together
     // (MachineRunner::CatchUpCards), and the ones whose drives a replay
     // copies (MachineStorage::GetReplayMedia), in the order they were built.

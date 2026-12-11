@@ -98,6 +98,9 @@ private:
     void  RunBoot      (const CommandLineOptions & options, DiskCommandResult & result);
     void  RunThumbnail (const CommandLineOptions & options, DiskCommandResult & result);
 
+    //  The command, run on the partition --partition selects.
+    DiskCommandResult  RunOnPartition (const CommandLineOptions & options);
+
     //  Whether a booting DOS 3.3 would actually run this file. Its boot command
     //  is RUN, so a greeting RUN does not understand is one in name only --
     //  measured on the stock master, where a binary named as the greeting

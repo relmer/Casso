@@ -260,6 +260,7 @@
     <ClCompile Include="Widgets\DxuiTabDragVisual.cpp" />
     <ClCompile Include="Widgets\DxuiZoomControl.cpp" />
     <ClCompile Include="Widgets\DxuiZoomPopup.cpp" />
+    <ClCompile Include="Widgets\DxuiProgressBar.cpp" />
     <ClCompile Include="Widgets\DxuiTabSlides.cpp" />
     <ClCompile Include="Widgets\DxuiTabStrip.cpp" />
     <ClCompile Include="Widgets\DxuiTabStripPainter.cpp" />
@@ -326,7 +327,10 @@
     <ClCompile Include="Window\DxuiDialogWindow.cpp" />
     <ClCompile Include="Window\DxuiMessageBox.cpp" />
     <ClCompile Include="Window\DxuiPropertyPage.cpp" />
+    <ClCompile Include="Window\DxuiPagedWindow.cpp" />
     <ClCompile Include="Window\DxuiPropertySheet.cpp" />
+    <ClCompile Include="Window\DxuiWizard.cpp" />
+    <ClCompile Include="Window\DxuiWizardPage.cpp" />
     <ClCompile Include="Window\DxuiDialogController.cpp" />
     <ClCompile Include="Window\DxuiDialogRunner.cpp" />
     <ClCompile Include="Window\DxuiWindowSizer.cpp" />
@@ -483,6 +487,7 @@
     <ClInclude Include="Widgets\DxuiTabDragModel.h" />
     <ClInclude Include="Widgets\DxuiReorderStack.h" />
     <ClInclude Include="Widgets\DxuiTabDragVisual.h" />
+    <ClInclude Include="Widgets\DxuiProgressBar.h" />
     <ClInclude Include="Widgets\DxuiTabSlides.h" />
     <ClInclude Include="Widgets\DxuiTabStrip.h" />
     <ClInclude Include="Widgets\DxuiTabStripPainter.h" />
@@ -557,7 +562,10 @@
     <ClInclude Include="Window\DxuiMessageBox.h" />
     <ClInclude Include="Window\DxuiPropertyPage.h" />
     <ClInclude Include="Window\DxuiButtonRow.h" />
+    <ClInclude Include="Window\DxuiPagedWindow.h" />
     <ClInclude Include="Window\DxuiPropertySheet.h" />
+    <ClInclude Include="Window\DxuiWizard.h" />
+    <ClInclude Include="Window\DxuiWizardPage.h" />
     <ClInclude Include="Window\DxuiDialogController.h" />
     <ClInclude Include="Window\DxuiDialogRunner.h" />
     <ClInclude Include="Window\DxuiWindowSizer.h" />
@@ -643,6 +651,39 @@
       <EntryPointName>main</EntryPointName>
       <VariableName>g_ScenePs</VariableName>
       <HeaderFileOutput>$(IntDir)Shaders\Scene.ps.h</HeaderFileOutput>
+      <ObjectFileOutput>
+      </ObjectFileOutput>
+      <DisableOptimizations>$(CassoShaderDebug)</DisableOptimizations>
+      <EnableDebuggingInformation>$(CassoShaderDebug)</EnableDebuggingInformation>
+    </FxCompile>
+    <FxCompile Include="Render\Shaders\Occlusion.vs.hlsl">
+      <ShaderType>Vertex</ShaderType>
+      <ShaderModel>4.0</ShaderModel>
+      <EntryPointName>main</EntryPointName>
+      <VariableName>g_OcclusionVs</VariableName>
+      <HeaderFileOutput>$(IntDir)Shaders\Occlusion.vs.h</HeaderFileOutput>
+      <ObjectFileOutput>
+      </ObjectFileOutput>
+      <DisableOptimizations>$(CassoShaderDebug)</DisableOptimizations>
+      <EnableDebuggingInformation>$(CassoShaderDebug)</EnableDebuggingInformation>
+    </FxCompile>
+    <FxCompile Include="Render\Shaders\Occlusion.ps.hlsl">
+      <ShaderType>Pixel</ShaderType>
+      <ShaderModel>4.0</ShaderModel>
+      <EntryPointName>main</EntryPointName>
+      <VariableName>g_OcclusionPs</VariableName>
+      <HeaderFileOutput>$(IntDir)Shaders\Occlusion.ps.h</HeaderFileOutput>
+      <ObjectFileOutput>
+      </ObjectFileOutput>
+      <DisableOptimizations>$(CassoShaderDebug)</DisableOptimizations>
+      <EnableDebuggingInformation>$(CassoShaderDebug)</EnableDebuggingInformation>
+    </FxCompile>
+    <FxCompile Include="Render\Shaders\OcclusionBlur.ps.hlsl">
+      <ShaderType>Pixel</ShaderType>
+      <ShaderModel>4.0</ShaderModel>
+      <EntryPointName>main</EntryPointName>
+      <VariableName>g_OcclusionBlurPs</VariableName>
+      <HeaderFileOutput>$(IntDir)Shaders\OcclusionBlur.ps.h</HeaderFileOutput>
       <ObjectFileOutput>
       </ObjectFileOutput>
       <DisableOptimizations>$(CassoShaderDebug)</DisableOptimizations>

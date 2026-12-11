@@ -6,6 +6,7 @@
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
 #include "Devices/BlockDevice/ProFileCard.h"
+#include "Devices/BlockDevice/SiderCard.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Disk/MountDiagnosis.h"
@@ -318,6 +319,11 @@ HRESULT MachineStorage::AttachHardDisk (int slot, int drive, const std::string &
     const BlockDriveSpec   * spec       = nullptr;
     uint32_t                 maxBlocks  = 0;
     bool                     isRetained = false;
+    SiderCard              * sider      = nullptr;
+    uint64_t                 imageBytes = 0;
+    std::string              device;
+    std::string              label      = "hard disk";
+    std::wstring             notice;
     std::string              previous;
     std::wstring             ignored;
 
@@ -328,6 +334,15 @@ HRESULT MachineStorage::AttachHardDisk (int slot, int drive, const std::string &
         if (card->GetSlot() == slot && drive >= 0 && drive < AppleScsiCard::kTargets)
         {
             media = &card->GetTarget (drive).GetMedia();
+        }
+    }
+
+    for (SiderCard * card : m_parts.refs.siderCards)
+    {
+        if (card->GetDrive().GetSlot() == slot && drive >= 0 && card->HasDrive ((size_t) drive))
+        {
+            media = &card->GetDrive ((size_t) drive).GetMedia();
+            sider = card;
         }
     }
 
@@ -349,6 +364,29 @@ HRESULT MachineStorage::AttachHardDisk (int slot, int drive, const std::string &
     }
 
     CBREx (media != nullptr && port != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+
+    spec = BlockDeviceCatalog::FindDrive (port->device);
+
+    if (spec != nullptr)
+    {
+        label = spec->label;
+    }
+
+    hr = StorageCardWiring::CheckChdImage (GetBlockMediaFileIo(), path, sider != nullptr, label, outError);
+    CHR (hr);
+
+    if (sider != nullptr)
+    {
+        hr = StorageCardWiring::GetSiderImageBytes (GetBlockMediaFileIo(), path, imageBytes);
+        CHRF (hr, outError = L"The image can't be read.");
+
+        device = port->device;
+        hr     = StorageCardWiring::ChooseSiderModel (imageBytes, device, notice, outError);
+        CHR (hr);
+
+        spec      = BlockDeviceCatalog::FindDrive (device);
+        maxBlocks = spec->maxBlocks;
+    }
 
     if (maxBlocks == 0)
     {
@@ -393,6 +431,13 @@ HRESULT MachineStorage::AttachHardDisk (int slot, int drive, const std::string &
     CHR (hr);
 
     port->image = path;
+
+    if (sider != nullptr && !notice.empty())
+    {
+        port->device = device;
+        sider->SetDriveModel (device, (size_t) drive);
+        outError     = notice;
+    }
 
     //  History takes a boundary keyframe after the change, as it does after
     //  a floppy insert.
@@ -547,6 +592,50 @@ void MachineStorage::ReturnHardDisksToFiles()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineStorage::SaveHardDiskAs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStorage::SaveHardDiskAs (int slot, int drive, const std::string & path, std::wstring & outError)
+{
+    HRESULT             hr    = S_OK;
+    BlockDeviceMedia  * media = nullptr;
+
+
+
+    for (AppleScsiCard * card : m_parts.refs.scsiCards)
+    {
+        if (card->GetSlot() == slot && drive >= 0 && drive < AppleScsiCard::kTargets)
+        {
+            media = &card->GetTarget (drive).GetMedia();
+        }
+    }
+
+    for (ProFileCard * card : m_parts.refs.proFileCards)
+    {
+        if (card->GetDrive().GetSlot() == slot && drive == 0)
+        {
+            media = &card->GetDrive().GetMedia();
+        }
+    }
+
+    CBREx (media != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+
+    hr = media->SaveToFile (GetBlockMediaFileIo(), path, outError);
+    CHR (hr);
+
+    MatchHardDiskImages();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineStorage::PruneRetainedHardDisks
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -635,13 +724,13 @@ Error:
 
 bool MachineStorage::IsSameReplayMedia (const ReplayBlockMedia & a, const ReplayBlockMedia & b)
 {
-    bool  isSame = a.content == b.content && a.path == b.path && a.retained.size() == b.retained.size();
+    bool  isSame = a.content == b.content && a.path == b.path && a.formerPaths == b.formerPaths && a.retained.size() == b.retained.size();
 
 
 
     for (size_t i = 0; isSame && i < a.retained.size(); i++)
     {
-        isSame = a.retained[i].content == b.retained[i].content && a.retained[i].path == b.retained[i].path;
+        isSame = a.retained[i].content == b.retained[i].content && a.retained[i].path == b.retained[i].path && a.retained[i].formerPaths == b.retained[i].formerPaths;
     }
 
     return isSame;

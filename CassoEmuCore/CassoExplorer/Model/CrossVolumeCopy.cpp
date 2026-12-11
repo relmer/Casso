@@ -208,6 +208,34 @@ void CrossVolumeCopy::ConvertBinaryType (VolumeKind source, VolumeKind target, F
 
 void CrossVolumeCopy::Convert (VolumeKind source, VolumeKind target, const std::string & name, FilePayload & inOutPayload, std::wstring & outNote)
 {
+    std::optional<Word>  lost;
+
+
+
+    Convert (source, target, name, inOutPayload, outNote, lost);
+
+    if (lost.has_value())
+    {
+        outNote += std::format (L"{}{} was copied without its load address, ${:04X}. {} files don't have one.",
+                                outNote.empty() ? L"" : L" ",
+                                FormatName (name),
+                                *lost,
+                                TextEncoding::NarrowToWide (VolumeImage::GetSystemName (target)));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CrossVolumeCopy::Convert
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CrossVolumeCopy::Convert (VolumeKind source, VolumeKind target, const std::string & name, FilePayload & inOutPayload, std::wstring & outNote, std::optional<Word> & outLostAddress)
+{
     bool         storesNoAddress = target == VolumeKind::Pascal || target == VolumeKind::Cpm;
     bool         lostAddress     = storesNoAddress && inOutPayload.hasLoadAddress;
     bool         storesForks     = target == VolumeKind::ProDos;
@@ -218,6 +246,7 @@ void CrossVolumeCopy::Convert (VolumeKind source, VolumeKind target, const std::
 
 
     outNote.clear();
+    outLostAddress.reset();
 
     //  Only ProDOS has a resource fork. Elsewhere the data fork is written
     //  alone, and the note says so.
@@ -227,8 +256,8 @@ void CrossVolumeCopy::Convert (VolumeKind source, VolumeKind target, const std::
         inOutPayload.finderInfo.clear();
         inOutPayload.hasResourceFork = false;
 
-        outNote = std::format (L"{}: {} has no resource fork, so only the data fork was copied.",
-                               TextEncoding::NarrowToWide (name),
+        outNote = std::format (L"{} was copied without its resource fork. {} files don't have one.",
+                               FormatName (name),
                                TextEncoding::NarrowToWide (VolumeImage::GetSystemName (target)));
     }
 
@@ -251,11 +280,27 @@ void CrossVolumeCopy::Convert (VolumeKind source, VolumeKind target, const std::
 
     if (lostAddress)
     {
-        outNote += std::format (L"{}: {} has no load address, so ${:04X} is not on the copy.",
-                               TextEncoding::NarrowToWide (name),
-                               TextEncoding::NarrowToWide (VolumeImage::GetSystemName (target)),
-                               address);
+        outLostAddress = address;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CrossVolumeCopy::FormatName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring CrossVolumeCopy::FormatName (const std::string & name)
+{
+    std::wstring  text = TextEncoding::NarrowToWide (name);
+
+
+
+    return text.find (L' ') != std::wstring::npos ? L"\"" + text + L"\"" : text;
 }
 
 

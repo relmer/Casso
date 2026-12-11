@@ -28,6 +28,7 @@ enum class LinkTransport
     AdtProServer,
     Cassette,
     Udp,
+    AdtProUdp,
 };
 
 
