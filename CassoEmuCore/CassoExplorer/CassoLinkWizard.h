@@ -84,6 +84,9 @@ public:
     //  The connection saved, once, and the wizard's connection cleared; and
     //  the same followed by the CassoLink tour, closing the wizard.
     void  SaveConnection ();
+
+    //  The saved connection's name, empty before SaveConnection.
+    const std::string  & GetSavedName () const { return m_savedName; }
     void  TakeTour       ();
 
     //  The current page's poll.
@@ -111,4 +114,5 @@ private:
     bool                          m_hasRoute = false;
     std::string                   m_linkName;
     bool                          m_isSaved  = false;
+    std::string                   m_savedName;
 };

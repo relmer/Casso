@@ -371,7 +371,8 @@ void CassoLinkWizard::ClearLink()
 //  CassoLinkWizard::SaveConnection
 //
 //  The connection the Apple boots into, saved or the saved one with its
-//  settings reused.
+//  settings reused. The last page saves it when it opens, so the Apple's
+//  drives are under CassoLink while the page is read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -385,7 +386,7 @@ void CassoLinkWizard::SaveConnection()
     m_isSaved = true;
 
     ClearLink();
-    m_host.FindOrAddConnection (MakeSettings());
+    m_savedName = m_host.FindOrAddConnection (MakeSettings());
 }
 
 

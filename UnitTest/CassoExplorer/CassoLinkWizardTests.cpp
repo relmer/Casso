@@ -776,7 +776,7 @@ public:
         host.replying = true;
         wizard.Poll (2);
         wizard.GoNext();
-        Assert::IsTrue (host.added.empty(), L"nothing is saved before Finish");
+        Assert::AreEqual ((size_t) 1, host.added.size(), L"saved when the last page opens");
 
         wizard.GoNext();
 

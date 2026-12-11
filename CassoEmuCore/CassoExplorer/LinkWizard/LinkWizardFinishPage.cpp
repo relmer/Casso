@@ -28,8 +28,6 @@ LinkWizardFinishPage::LinkWizardFinishPage (std::wstring title, CassoLinkWizard 
 
     m_reading = AddText (kpszReading, kIndentDip);
 
-    AddText (kpszFinish);
-
     AddLink (kpszTour, [this]() { m_wizard.TakeTour(); });
 }
 
@@ -45,6 +43,7 @@ LinkWizardFinishPage::LinkWizardFinishPage (std::wstring title, CassoLinkWizard 
 
 void LinkWizardFinishPage::OnEnterPage()
 {
+    m_wizard.SaveConnection();
     FillDrives();
 }
 
@@ -82,7 +81,7 @@ void LinkWizardFinishPage::Poll (int64_t nowMs)
 
 void LinkWizardFinishPage::FillDrives()
 {
-    std::vector<LinkTreeEntry::Drive>  drives = m_wizard.GetHost().GetDrives (m_wizard.GetLinkName());
+    std::vector<LinkTreeEntry::Drive>  drives = m_wizard.GetHost().GetDrives (m_wizard.GetSavedName());
 
 
 
