@@ -51,6 +51,10 @@ public:
     // link under centered text.
     void  SetLinkCentered     (bool isCentered) { m_isLinkCentered = isCentered; }
 
+    // Lightens a Primary or Danger fill toward white by a fraction from 0 to
+    // 1, for a fill that pulses. 0 by default.
+    void  SetFillLighten      (float amount)    { m_fillLighten = amount; }
+
     // How the label is trimmed when it does not fit the button's box. Off by
     // default: most buttons are sized to their label, and a caller that has
     // to show something longer than its box -- a path, a filename -- says so.
@@ -100,5 +104,6 @@ private:
     bool           m_isLinkCentered      = false;
     DxuiElide      m_elide               = DxuiElide::None;
     bool           m_emphasis            = false;
+    float          m_fillLighten         = 0.0f;
     int            m_commandId           = 0;
 };

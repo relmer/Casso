@@ -1728,7 +1728,62 @@ std::shared_ptr<const DxuiIconImage> Win32ShellIcons::GetForKind (Kind kind)
         return Remember (key, LoadLargerByAttributes (kind == Kind::Folder, m_sizePx));
     }
 
+    //  This PC and the Recycle Bin, past the large icon, also come from the
+    //  bigger image lists, so a large picture of them is drawn from art of
+    //  its size.
+    if ((kind == Kind::ThisPc || kind == Kind::RecycleBin) && m_sizePx > s_kLargeIconPx)
+    {
+        return Remember (key, LoadLargerForFolderId ((kind == Kind::ThisPc) ? FOLDERID_ComputerFolder : FOLDERID_RecycleBinFolder, m_sizePx));
+    }
+
     return Remember (key, LoadForKind (kind, flag));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32ShellIcons::LoadLargerForFolderId
+//
+//  A known folder's image at an extra large or jumbo size, cut to the art
+//  when the image list pads it; the large icon when neither loads.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HICON Win32ShellIcons::LoadLargerForFolderId (REFKNOWNFOLDERID folderId, int sizePx)
+{
+    SHFILEINFOW         info    = {};
+    PIDLIST_ABSOLUTE    pidl    = nullptr;
+    ComPtr<IImageList>  list;
+    HICON               icon    = nullptr;
+    DWORD_PTR           result  = 0;
+    bool                cropped = false;
+    int                 which   = (sizePx > s_kExtraLargeIconPx) ? SHIL_JUMBO : SHIL_EXTRALARGE;
+    HRESULT             hr      = SHGetKnownFolderIDList (folderId, 0, nullptr, &pidl);
+
+
+
+    if (SUCCEEDED (hr))
+    {
+        result = SHGetFileInfoW ((LPCWSTR) pidl, 0, &info, sizeof (info), SHGFI_PIDL | SHGFI_SYSICONINDEX);
+        CoTaskMemFree (pidl);
+    }
+
+    if (result != 0)
+    {
+        hr = SHGetImageList (which, IID_PPV_ARGS (&list));
+    }
+
+    if (result != 0 && SUCCEEDED (hr))
+    {
+        hr = list->GetIcon (info.iIcon & 0x00FFFFFF, ILD_TRANSPARENT, &icon);
+    }
+
+    icon = CropToCorner (icon, cropped);
+
+    return (icon != nullptr) ? icon : LoadForKind ((folderId == FOLDERID_ComputerFolder) ? Kind::ThisPc : Kind::RecycleBin, SHGFI_LARGEICON);
 }
 
 

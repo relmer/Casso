@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/Panes/CassoLinkEmptyState.h"
+#include "CassoExplorer/Window/Panes/CassoLinkConnectPicture.h"
 #include "CassoExplorer/Window/ExplorerContext.h"
 #include "CassoExplorer/Window/IExplorerWindow.h"
 #include "CassoExplorer/Window/Managers/CassoLinkDriveManager.h"
@@ -64,6 +65,28 @@ bool CassoLinkEmptyState::IsEmptyCassoLink (const Location & location, const std
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkEmptyState::GetStartLighten
+//
+//  A sine wave over kPulsePeriodMs, starting at the normal fill.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float CassoLinkEmptyState::GetStartLighten (int64_t elapsedMs)
+{
+    int64_t  inPeriod = (elapsedMs > 0) ? elapsedMs % kPulsePeriodMs : 0;
+    double   angle    = 2.0 * std::numbers::pi * (double) inPeriod / (double) kPulsePeriodMs;
+
+
+
+    return kPulseLighten * (float) ((1.0 - std::cos (angle)) / 2.0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkEmptyState::Create
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -73,6 +96,8 @@ void CassoLinkEmptyState::Create()
     m_page = m_context.window.CreateChild<MarkdownPane>();
     m_page->SetMarkdown   (kAbout);
     m_page->SetOnOpenLink ([this] (const std::string & url) { OpenLink (url); });
+
+    m_picture = m_context.window.CreateChild<CassoLinkConnectPicture>();
 
     m_start = m_context.window.CreateChild<DxuiButton> (kStartLabel);
     m_start->SetVariant (DxuiButton::Variant::Primary);
@@ -95,42 +120,71 @@ void CassoLinkEmptyState::Create()
 //
 //  CassoLinkEmptyState::Layout
 //
-//  The buttons in a row at the top, left to right while they fit and one
-//  under another when they don't, and the page under them.
+//  Top to bottom in one column: the page as tall as its text, the picture,
+//  Get started, and the tour and save buttons side by side while they fit
+//  and one under another when they don't. Everything below the page is
+//  centered on the column.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void CassoLinkEmptyState::Layout (const RECT & rect)
 {
-    int                          pad     = m_context.scaler.ToPx (kPaddingDip);
-    int                          gap     = m_context.scaler.ToPx (kButtonGapDip);
-    int                          height  = m_context.scaler.ToPx (kButtonHeightDip);
-    int                          left    = rect.left + pad;
-    int                          right   = (std::max) (left, (std::min) ((int) rect.right - pad, left + m_context.scaler.ToPx (kPageWidthDip)));
-    int                          x       = left;
-    int                          y       = rect.top + pad;
-    std::array<DxuiButton *, 3>  buttons = { m_start, m_tour, m_save };
-    std::array<int, 3>           widths  = { kStartWidthDip, kTourWidthDip, kSaveWidthDip };
+    int  pad      = m_context.scaler.ToPx (kPaddingDip);
+    int  section  = m_context.scaler.ToPx (kSectionGapDip);
+    int  gap      = m_context.scaler.ToPx (kButtonGapDip);
+    int  height   = m_context.scaler.ToPx (kButtonHeightDip);
+    int  tourW    = m_context.scaler.ToPx (kButtonWidthDip);
+    int  saveW    = tourW;
+    int  pictureW = m_context.scaler.ToPx (CassoLinkConnectPicture::GetWidthDip());
+    int  pictureH = m_context.scaler.ToPx (CassoLinkConnectPicture::kIconDip);
+    int  left     = rect.left + pad;
+    int  right    = (std::max) (left, (std::min) ((int) rect.right - pad, left + m_context.scaler.ToPx (kPageWidthDip)));
+    int  centerX  = (left + right) / 2;
+    int  y        = rect.top + pad;
+    int  pageH    = 0;
 
 
 
-    for (size_t i = 0; i < buttons.size(); i++)
+    m_rect = rect;
+
+    //  The page is laid out at the column's width first, so its height is
+    //  measured at that width.
+    m_page->Layout (RECT { left, y, right, (std::max) (y, (int) rect.bottom) }, m_context.scaler);
+    pageH = (std::min) (m_page->GetContentHeightPx(), (std::max) (0, (int) rect.bottom - y));
+    m_page->Layout (RECT { left, y, right, y + pageH }, m_context.scaler);
+    y += pageH + m_context.scaler.ToPx (kPictureGapDip);
+
+    m_picture->Layout (RECT { centerX - pictureW / 2, y, centerX + pictureW / 2, y + pictureH }, m_context.scaler);
+    y += pictureH + section;
+
+    LayoutCentered (m_start, centerX, y, tourW, m_context.scaler.ToPx (kStartHeightDip));
+    y += m_context.scaler.ToPx (kStartHeightDip + kStartGapDip);
+
+    if (tourW + gap + saveW <= right - left)
     {
-        int  width = m_context.scaler.ToPx (widths[i]);
-
-        if (x > left && x + width > right)
-        {
-            x  = left;
-            y += height + gap;
-        }
-
-        buttons[i]->Layout (RECT { x, y, x + width, y + height }, m_context.scaler);
-        x += width + gap;
+        LayoutCentered (m_tour, centerX - (gap + saveW) / 2, y, tourW, height);
+        LayoutCentered (m_save, centerX + (tourW + gap) / 2, y, saveW, height);
     }
+    else
+    {
+        LayoutCentered (m_tour, centerX, y,                tourW, height);
+        LayoutCentered (m_save, centerX, y + height + gap, saveW, height);
+    }
+}
 
-    y += height + pad / 2;
 
-    m_page->Layout (RECT { left, (std::min) (y, (int) rect.bottom), right, (std::max) (y, (int) rect.bottom) }, m_context.scaler);
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkEmptyState::LayoutCentered
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkEmptyState::LayoutCentered (DxuiButton * button, int centerX, int top, int widthPx, int heightPx)
+{
+    button->Layout (RECT { centerX - widthPx / 2, top, centerX - widthPx / 2 + widthPx, top + heightPx }, m_context.scaler);
 }
 
 
@@ -145,12 +199,25 @@ void CassoLinkEmptyState::Layout (const RECT & rect)
 
 void CassoLinkEmptyState::SetVisible (bool visible)
 {
+    bool  isShown = visible && !m_isVisible;
+
+
+
     m_isVisible = visible;
 
-    m_page->SetVisible  (visible);
-    m_start->SetVisible (visible);
-    m_tour->SetVisible  (visible);
-    m_save->SetVisible  (visible);
+    m_page->SetVisible    (visible);
+    m_picture->SetVisible (visible);
+    m_start->SetVisible   (visible);
+    m_tour->SetVisible    (visible);
+    m_save->SetVisible    (visible);
+
+    //  The animation runs on the window's tick, which stops once the empty
+    //  state is hidden and Tick returns false.
+    if (isShown)
+    {
+        m_shownMs = -1;
+        m_context.window.ArmTick();
+    }
 }
 
 
@@ -161,11 +228,38 @@ void CassoLinkEmptyState::SetVisible (bool visible)
 //
 //  CassoLinkEmptyState::Tick
 //
+//  Time is counted from the first tick after the empty state appears. Once
+//  a paint measures the page at a new height, everything under it moves.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CassoLinkEmptyState::Tick()
+bool CassoLinkEmptyState::Tick (int64_t nowMs)
 {
-    return m_isVisible && m_page->SyncHeight();
+    int64_t  elapsedMs = 0;
+
+
+
+    if (!m_isVisible)
+    {
+        return false;
+    }
+
+    if (m_shownMs < 0)
+    {
+        m_shownMs = nowMs;
+    }
+
+    elapsedMs = nowMs - m_shownMs;
+
+    if (m_page->SyncHeight())
+    {
+        Layout (m_rect);
+    }
+
+    m_picture->SetElapsedMs (elapsedMs);
+    m_start->SetFillLighten (GetStartLighten (elapsedMs));
+
+    return true;
 }
 
 

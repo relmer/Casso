@@ -1,9 +1,12 @@
 #include "Pch.h"
 
 #include "ExplorerWindowPartsRig.h"
+#include "../Dxui/MockDxuiPainter.h"
+#include "../Dxui/MockDxuiTheme.h"
 #include "CassoExplorer/IExplorerHelp.h"
 #include "CassoExplorer/Model/ExplorerHelpTopics.h"
 #include "CassoExplorer/Model/TreeModel.h"
+#include "CassoExplorer/Window/Panes/CassoLinkConnectPicture.h"
 #include "CassoExplorer/Window/Panes/CassoLinkEmptyState.h"
 #include "Core/TextEncoding.h"
 #include "Update/ReleaseNotesFormatter.h"
@@ -252,5 +255,118 @@ public:
 
         Assert::IsFalse (rig.parts->listPane.GetLinkEmptyState().IsVisible());
         Assert::IsTrue  (rig.parts->listPane.IsVisible());
+    }
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkConnectPictureTests
+//
+//  The dots light and clear left to right, then light and clear right to
+//  left, one dot per step. Get started pulses between its normal fill and a
+//  lighter one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (CassoLinkConnectPictureTests)
+{
+public:
+
+    static bool IsExpectedLit (int dot, int step)
+    {
+        int  phase   = step / CassoLinkConnectPicture::kDotCount;
+        int  changed = step % CassoLinkConnectPicture::kDotCount + 1;
+        int  count   = CassoLinkConnectPicture::kDotCount;
+
+
+
+        return (phase == 0) ? dot <  changed
+             : (phase == 1) ? dot >= changed
+             : (phase == 2) ? dot >= count - changed
+                            : dot <  count - changed;
+    }
+
+
+    TEST_METHOD (IsDotLit_FollowsEachPhaseAndRepeats)
+    {
+        int  steps = CassoLinkConnectPicture::kDotCount * CassoLinkConnectPicture::kPhaseCount;
+
+
+
+        for (int step = 0; step < steps; step++)
+        {
+            for (int dot = 0; dot < CassoLinkConnectPicture::kDotCount; dot++)
+            {
+                int64_t  midStep = step * CassoLinkConnectPicture::kDotStepMs + CassoLinkConnectPicture::kDotStepMs / 2;
+
+                Assert::AreEqual (IsExpectedLit (dot, step), CassoLinkConnectPicture::IsDotLit (dot, midStep));
+                Assert::AreEqual (IsExpectedLit (dot, step), CassoLinkConnectPicture::IsDotLit (dot, midStep + CassoLinkConnectPicture::kCycleMs));
+            }
+        }
+    }
+
+
+    TEST_METHOD (IsDotLit_SamplePoints)
+    {
+        int64_t  step = CassoLinkConnectPicture::kDotStepMs;
+
+
+
+        Assert::IsTrue  (CassoLinkConnectPicture::IsDotLit (0, 0));
+        Assert::IsFalse (CassoLinkConnectPicture::IsDotLit (1, 0));
+        Assert::IsTrue  (CassoLinkConnectPicture::IsDotLit (5, step * 5));
+        Assert::IsFalse (CassoLinkConnectPicture::IsDotLit (0, step * 6));
+        Assert::IsTrue  (CassoLinkConnectPicture::IsDotLit (1, step * 6));
+        Assert::IsTrue  (CassoLinkConnectPicture::IsDotLit (5, step * 12));
+        Assert::IsFalse (CassoLinkConnectPicture::IsDotLit (4, step * 12));
+        Assert::IsFalse (CassoLinkConnectPicture::IsDotLit (5, step * 18));
+        Assert::IsTrue  (CassoLinkConnectPicture::IsDotLit (4, step * 18));
+        Assert::IsFalse (CassoLinkConnectPicture::IsDotLit (0, step * 23));
+    }
+
+
+    TEST_METHOD (GetStartLighten_StaysInRangeAndRepeats)
+    {
+        int64_t  period = CassoLinkEmptyState::kPulsePeriodMs;
+
+
+
+        Assert::AreEqual (0.0f, CassoLinkEmptyState::GetStartLighten (0), 0.0001f);
+        Assert::AreEqual (CassoLinkEmptyState::kPulseLighten, CassoLinkEmptyState::GetStartLighten (period / 2), 0.0001f);
+
+        for (int64_t ms = 0; ms < period; ms += period / 36)
+        {
+            float  lighten = CassoLinkEmptyState::GetStartLighten (ms);
+
+            Assert::IsTrue   (lighten >= 0.0f && lighten <= CassoLinkEmptyState::kPulseLighten);
+            Assert::AreEqual (lighten, CassoLinkEmptyState::GetStartLighten (ms + period * 3), 0.0001f);
+        }
+    }
+
+
+    TEST_METHOD (DxuiButton_FillLighten_LightensThePrimaryFill)
+    {
+        DxuiButton            button (L"Go");
+        MockDxuiPainter       normal;
+        MockDxuiPainter       lighter;
+        MockDxuiTextRenderer  text;
+        MockDxuiTheme         theme;
+
+
+
+        button.SetVariant (DxuiButton::Variant::Primary);
+        button.Layout     (RECT { 0, 0, 100, 30 }, DxuiDpiScaler());
+        button.Paint      (normal, text, theme);
+
+        button.SetFillLighten (CassoLinkEmptyState::kPulseLighten);
+        button.Paint          (lighter, text, theme);
+
+        Assert::IsFalse  (normal.Calls().empty());
+        Assert::AreEqual ((int) RecordedPaintKind::FillRoundedRect, (int) normal.Calls()[0].kind);
+        Assert::AreEqual (DxuiColor::Lighten (normal.Calls()[0].argb, CassoLinkEmptyState::kPulseLighten), lighter.Calls()[0].argb);
     }
 };

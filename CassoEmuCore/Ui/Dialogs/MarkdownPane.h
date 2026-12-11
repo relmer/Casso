@@ -33,6 +33,9 @@ public:
     void  SetOnOpenLink (OpenLinkFn fn) { m_view.SetOnOpenLink (std::move (fn)); }
     bool  SyncHeight    ();
 
+    //  The page's height: an estimate until a paint measures it.
+    int   GetContentHeightPx () const { return m_scroll.GetContentHeightPx(); }
+
     void  Layout        (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
 
 private:

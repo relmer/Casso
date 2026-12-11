@@ -2120,7 +2120,8 @@ LPCWSTR ExplorerListPane::GetCursorForPoint (POINT clientPx) const
 //
 //  ExplorerListPane::Tick
 //
-//  Returns whether a scrollbar, the header or a group is moving.
+//  Returns whether a scrollbar, the header or a group is moving, or the
+//  CassoLink empty state is animating.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2129,7 +2130,7 @@ bool ExplorerListPane::Tick (int64_t nowMs)
     int  moved = (int) m_list->TickScrollbars (nowMs)
                | (int) m_list->IsHeaderSliding (nowMs)
                | (int) m_list->IsGroupSliding()
-               | (int) m_linkEmpty.Tick();
+               | (int) m_linkEmpty.Tick (nowMs);
 
 
 
