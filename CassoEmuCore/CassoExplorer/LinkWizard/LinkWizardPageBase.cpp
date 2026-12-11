@@ -463,17 +463,17 @@ void LinkWizardPageBase::Layout (const RECT & boundsPx, const DxuiDpiScaler & sc
 
 
 
-        // Drop-downs in neighboring rows are kept from touching
-        if (inset == 0 && dynamic_cast<DxuiComboBox *> (row.control) != nullptr)
+        if (!row.control->IsVisible())
         {
-            inset = scaler.ToPx (kComboInsetDip);
+            continue;
         }
 
 
 
-        if (!row.control->IsVisible())
+        // Drop-downs in neighboring rows are kept from touching
+        if (inset == 0 && dynamic_cast<DxuiComboBox *> (row.control) != nullptr)
         {
-            continue;
+            inset = scaler.ToPx (kComboInsetDip);
         }
 
         if (row.isBeside && hasPrev)

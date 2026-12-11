@@ -369,6 +369,7 @@ bool CassoLinkEmptyState::HandleKey (const DxuiKeyEvent & ev)
                 buttons[m_focusedButton]->Click();
                 isHandled = true;
             }
+
             break;
 
         case VK_LEFT:

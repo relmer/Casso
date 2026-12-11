@@ -86,13 +86,13 @@ private:
     void  LayoutCentered (DxuiButton * button, int centerX, int top, int widthPx, int heightPx);
 
     ExplorerContext          & m_context;
-    MarkdownPane             * m_page      = nullptr;
-    CassoLinkConnectPicture  * m_picture   = nullptr;
-    DxuiButton               * m_start     = nullptr;
-    DxuiButton               * m_tour      = nullptr;
-    DxuiButton               * m_save      = nullptr;
-    RECT                       m_rect      = {};
-    int64_t                    m_shownMs       = -1;    // when the empty state appeared; -1 until the next tick
-    int                        m_focusedButton = -1;    // 0 Get started, 1 the tour, 2 Save; -1 for none
+    MarkdownPane             * m_page          = nullptr;
+    CassoLinkConnectPicture  * m_picture       = nullptr;
+    DxuiButton               * m_start         = nullptr;
+    DxuiButton               * m_tour          = nullptr;
+    DxuiButton               * m_save          = nullptr;
+    RECT                       m_rect          = {};
+    int64_t                    m_shownMs       = -1;   // when the empty state appeared; -1 until the next tick
+    int                        m_focusedButton = -1;   // 0 Get started, 1 the tour, 2 Save; -1 for none
     bool                       m_isVisible     = false;
 };
