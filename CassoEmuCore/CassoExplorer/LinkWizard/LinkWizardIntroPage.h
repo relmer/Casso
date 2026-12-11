@@ -20,6 +20,9 @@
 class LinkWizardIntroPage : public LinkWizardPageBase
 {
 public:
+    //  The model is chosen on a later page, or on this one.
+    bool  HasModelName () const override { return false; }
+
     LinkWizardIntroPage (std::wstring title, CassoLinkWizard & wizard);
 
     static constexpr const wchar_t *  kpszHeading = L"Connect your Apple to your PC";

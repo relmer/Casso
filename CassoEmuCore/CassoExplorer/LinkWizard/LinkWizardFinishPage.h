@@ -23,7 +23,7 @@ class LinkWizardFinishPage : public LinkWizardPageBase
 public:
     LinkWizardFinishPage (std::wstring title, CassoLinkWizard & wizard);
 
-    void  OnEnter     () override;
+    void  OnEnterPage () override;
     int   GetNextPage () const override { return kFinishPage; }
     void  Poll        (int64_t nowMs) override;
 

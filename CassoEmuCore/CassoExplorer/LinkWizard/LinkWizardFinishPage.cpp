@@ -37,11 +37,11 @@ LinkWizardFinishPage::LinkWizardFinishPage (std::wstring title, CassoLinkWizard 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  LinkWizardFinishPage::OnEnter
+//  LinkWizardFinishPage::OnEnterPage
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void LinkWizardFinishPage::OnEnter()
+void LinkWizardFinishPage::OnEnterPage()
 {
     FillDrives();
 }

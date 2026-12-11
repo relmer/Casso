@@ -13,6 +13,7 @@
 #include "Seams/IShellIcons.h"
 #include "CassoExplorer/Window/Managers/ExplorerTabManager.h"
 #include "CassoExplorer/Window/Managers/ExplorerPreviewManager.h"
+#include "CassoExplorer/Window/Managers/CassoLinkWizardManager.h"
 
 //  The Theme menu's rows, in order, by the theme each one selects: Casso's
 //  themes in Casso's order, then Windows' dark and light and Follow system.
@@ -161,6 +162,7 @@ void ExplorerThemes::Apply()
     }
 
     m_context.tabManager.ApplyTheme (*m_context.theme);
+    m_context.linkWizard.ApplyTheme (m_context.theme);
 
     //  An icon with a version for each surface, as a partition's, is drawn
     //  for the theme's.

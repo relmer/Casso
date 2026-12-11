@@ -33,11 +33,11 @@ LinkWizardSavePage::LinkWizardSavePage (std::wstring title, CassoLinkWizard & wi
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  LinkWizardSavePage::OnEnter
+//  LinkWizardSavePage::OnEnterPage
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void LinkWizardSavePage::OnEnter()
+void LinkWizardSavePage::OnEnterPage()
 {
     LinkWizardChecklist  & checklist = m_wizard.GetChecklist();
     LinkDiskChoices::Size  size      = LinkWizardRoutes::GetDiskSize (checklist, m_wizard.GetRoute());
@@ -60,7 +60,7 @@ void LinkWizardSavePage::OnEnter()
         m_size->SetText ((size == LinkDiskChoices::Size::Disk35) ? kpszSize800 : kpszSize140);
     }
 
-    m_after->SetText    ((m_wizard.GetRoute() == LinkWizardRoute::SaveForDiskWriter) ? kpszWriter : (isCard ? kpszCard : kpszEmulator));
+    m_after->SetText    (Named ((m_wizard.GetRoute() == LinkWizardRoute::SaveForDiskWriter) ? kpszWriter : (isCard ? kpszCard : kpszEmulator)));
     m_after->SetVisible (saved);
 
     SetNextEnabled (saved);

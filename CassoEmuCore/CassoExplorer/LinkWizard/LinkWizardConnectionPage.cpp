@@ -106,11 +106,11 @@ DxuiComboBox * LinkWizardConnectionPage::AddCombo (const wchar_t * label, DxuiLa
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  LinkWizardConnectionPage::OnEnter
+//  LinkWizardConnectionPage::OnEnterPage
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void LinkWizardConnectionPage::OnEnter()
+void LinkWizardConnectionPage::OnEnterPage()
 {
     FillLists();
     ShowMedium();

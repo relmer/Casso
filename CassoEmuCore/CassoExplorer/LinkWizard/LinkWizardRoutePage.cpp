@@ -131,13 +131,13 @@ const wchar_t * LinkWizardRoutePage::GetMissingLine (LinkWizardMissing missing)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  LinkWizardRoutePage::OnEnter
+//  LinkWizardRoutePage::OnEnterPage
 //
 //  The radio list is rebuilt from the checklist each time the page opens.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void LinkWizardRoutePage::OnEnter()
+void LinkWizardRoutePage::OnEnterPage()
 {
     Refresh();
 }
@@ -341,7 +341,7 @@ void LinkWizardRoutePage::Refresh()
     {
         DxuiRadioOption  option;
 
-        option.label = GetRouteText (route).choice;
+        option.label = Named (GetRouteText (route).choice);
         options.push_back (option);
     }
 
@@ -379,12 +379,12 @@ void LinkWizardRoutePage::ShowRoute()
     m_radio->SetVisible  (hasRoute);
 
     m_sentence->SetVisible (hasRoute);
-    m_sentence->SetText    (text.sentence);
+    m_sentence->SetText    (Named (text.sentence));
 
     for (size_t i = 0; i < kMaxSteps; i++)
     {
         m_steps[i]->SetVisible (hasRoute && text.steps[i] != nullptr);
-        m_steps[i]->SetText    ((text.steps[i] != nullptr) ? text.steps[i] : L"");
+        m_steps[i]->SetText    (Named ((text.steps[i] != nullptr) ? text.steps[i] : L""));
     }
 
     m_adtProPort->SetVisible (hasRoute && hasAdtPro && LinkWizardRoutes::PrefersSetupOverAdtPro (checklist));
@@ -396,7 +396,7 @@ void LinkWizardRoutePage::ShowRoute()
     for (size_t i = 0; i < kMaxMissing; i++)
     {
         m_missing[i]->SetVisible (!hasRoute && i < missing.size());
-        m_missing[i]->SetText    ((i < missing.size()) ? std::wstring (s_kpszBullet) + L" " + GetMissingLine (missing[i]) : std::wstring());
+        m_missing[i]->SetText    ((i < missing.size()) ? std::wstring (s_kpszBullet) + L" " + Named (GetMissingLine (missing[i])) : std::wstring());
     }
 
     SetNextEnabled (hasRoute);

@@ -268,11 +268,11 @@ DxuiComboBox * LinkWizardChecklistPage::GetSlotBox (LinkWizardItem item) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  LinkWizardChecklistPage::OnEnter
+//  LinkWizardChecklistPage::OnEnterPage
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void LinkWizardChecklistPage::OnEnter()
+void LinkWizardChecklistPage::OnEnterPage()
 {
     Sync();
 }

@@ -35,17 +35,17 @@ LinkWizardBootPage::LinkWizardBootPage (std::wstring title, CassoLinkWizard & wi
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  LinkWizardBootPage::OnEnter
+//  LinkWizardBootPage::OnEnterPage
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void LinkWizardBootPage::OnEnter()
+void LinkWizardBootPage::OnEnterPage()
 {
     bool  answered = m_wizard.GetProgress().isAnswered;
 
 
 
-    m_first->SetText ((m_wizard.GetRoute() == LinkWizardRoute::SaveToDevice) ? kpszDevice : kpszDisk);
+    m_first->SetText (Named ((m_wizard.GetRoute() == LinkWizardRoute::SaveToDevice) ? kpszDevice : kpszDisk));
     SetNextEnabled (answered);
 
     if (answered)
@@ -93,6 +93,11 @@ void LinkWizardBootPage::Wait()
     HRESULT  hr = m_wizard.UseLink (m_wizard.MakeSettings());
 
 
+
+    //  After the one-time setup the Apple is replying already, from the
+    //  program that was typed in. Its reply counts once it has stopped and
+    //  started again, which is the restart from the disk.
+    m_isOldReply = SUCCEEDED (hr) && m_wizard.GetHost().IsConnectionReplying (m_wizard.GetLinkName());
 
     m_isOpen  = SUCCEEDED (hr);
     m_waiting = m_isOpen;
@@ -178,6 +183,14 @@ void LinkWizardBootPage::Poll (int64_t nowMs)
     {
         m_isBusyShown = false;
         SetStatus (DxuiProgressBar::State::Indeterminate, kpszWaiting);
+    }
+
+    //  The wait for the Apple is counted from its restart.
+    if (m_isOldReply)
+    {
+        m_isOldReply = replying;
+        m_startMs    = nowMs;
+        return;
     }
 
     if (replying)

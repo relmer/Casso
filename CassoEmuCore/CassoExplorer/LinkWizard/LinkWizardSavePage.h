@@ -24,7 +24,7 @@ class LinkWizardSavePage : public LinkWizardPageBase
 public:
     LinkWizardSavePage (std::wstring title, CassoLinkWizard & wizard);
 
-    void  OnEnter     () override;
+    void  OnEnterPage () override;
     int   GetNextPage () const override;
 
     //  What the Save as button does.

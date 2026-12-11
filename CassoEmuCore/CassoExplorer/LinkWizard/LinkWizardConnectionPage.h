@@ -27,7 +27,7 @@ class LinkWizardConnectionPage : public LinkWizardPageBase
 public:
     LinkWizardConnectionPage (std::wstring title, CassoLinkWizard & wizard);
 
-    void  OnEnter () override;
+    void  OnEnterPage () override;
 
     bool  IsSpeedShown  () const { return m_speed->IsVisible() || m_modemSpeed->IsVisible(); }
     bool  IsPort2Shown  () const { return m_modemPort->IsVisible(); }

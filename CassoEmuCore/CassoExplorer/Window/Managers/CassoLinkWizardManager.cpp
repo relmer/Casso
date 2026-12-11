@@ -123,6 +123,25 @@ void CassoLinkWizardManager::Open()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkWizardManager::ApplyTheme
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkWizardManager::ApplyTheme (const IDxuiTheme * theme)
+{
+    if (m_window != nullptr && IsOpen())
+    {
+        m_window->SetTheme (theme);
+        m_window->Invalidate();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkWizardManager::OnClosed
 //
 //  Finish, Cancel, the tour, or the close box. The window is hidden, and

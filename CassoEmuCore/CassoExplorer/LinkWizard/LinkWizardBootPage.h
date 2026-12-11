@@ -23,7 +23,7 @@ class LinkWizardBootPage : public LinkWizardPageBase
 public:
     LinkWizardBootPage (std::wstring title, CassoLinkWizard & wizard);
 
-    void  OnEnter     () override;
+    void  OnEnterPage () override;
     int   GetNextPage () const override;
     void  Poll        (int64_t nowMs) override;
 
@@ -32,7 +32,7 @@ public:
 
     static constexpr const wchar_t *  kpszHeading = L"Boot the CassoLink disk";
     static constexpr const wchar_t *  kpszDevice  = L"1. Choose the CassoLink disk image on your floppy emulator or storage card.";
-    static constexpr const wchar_t *  kpszDisk    = L"1. Put the CassoLink disk in your Apple's first drive.";
+    static constexpr const wchar_t *  kpszDisk    = L"1. Put the CassoLink disk in your Apple's Drive 1.";
     static constexpr const wchar_t *  kpszRestart = L"2. Restart your Apple so it boots the disk.";
     static constexpr const wchar_t *  kpszWait    = L"3. Wait here. Next is enabled when your Apple answers.";
     static constexpr const wchar_t *  kpszNoReply = L"Your Apple didn't answer. Check the cable, the slot or port, and that the CassoLink disk booted.";
@@ -45,6 +45,7 @@ private:
     DxuiButton  * m_tryAgain    = nullptr;
     bool          m_isOpen      = false;
     bool          m_waiting     = false;
+    bool          m_isOldReply  = false;   // the Apple replies from before its restart
     bool          m_isBusyShown = false;   // the status is the connection's open failure
     int64_t       m_startMs     = -1;      // set on the first poll of a wait
 };

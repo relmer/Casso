@@ -29,7 +29,7 @@ class LinkWizardSetupPage : public LinkWizardPageBase
 public:
     LinkWizardSetupPage (std::wstring title, CassoLinkWizard & wizard);
 
-    void  OnEnter     () override;
+    void  OnEnterPage () override;
     int   GetNextPage () const override;
     void  Poll        (int64_t nowMs) override;
 
@@ -55,8 +55,7 @@ public:
     static constexpr const wchar_t *  kpszConnected = L"{0} Congratulations, your {1} is connected! {0}\n\nHit Next, and let's make a boot disk.";
 
     //  The model's name in the line for a connection.
-    static std::wstring  GetModelName      (AppleModel model);
-    static std::wstring  GetConnectedText  (AppleModel model);
+    static std::wstring  GetConnectedText (AppleModel model);
 
 
 private:

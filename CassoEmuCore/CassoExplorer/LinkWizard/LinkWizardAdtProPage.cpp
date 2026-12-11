@@ -333,13 +333,13 @@ std::wstring LinkWizardAdtProPage::GetDsrHint (const LinkWizardChecklist & check
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  LinkWizardAdtProPage::OnEnter
+//  LinkWizardAdtProPage::OnEnterPage
 //
 //  One label per step; the labels past the last step are hidden.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void LinkWizardAdtProPage::OnEnter()
+void LinkWizardAdtProPage::OnEnterPage()
 {
     LinkWizardChecklist        & checklist = m_wizard.GetChecklist();
     LinkDiskChoices::Size        size      = LinkWizardRoutes::GetDiskSize (checklist, LinkWizardRoute::AdtPro);
@@ -358,10 +358,10 @@ void LinkWizardAdtProPage::OnEnter()
     for (size_t i = 0; i < kMaxSteps; i++)
     {
         m_steps[i]->SetVisible (i < steps.size());
-        m_steps[i]->SetText    ((i < steps.size()) ? steps[i] : std::wstring());
+        m_steps[i]->SetText    (Named ((i < steps.size()) ? steps[i] : std::wstring()));
     }
 
-    m_timeout->SetText    (hint);
+    m_timeout->SetText    (Named (hint));
     m_timeout->SetVisible (!hint.empty());
 
     Offer();
@@ -470,9 +470,9 @@ void LinkWizardAdtProPage::ShowObserved (const LinkOfferProgress & progress)
         return;
     }
 
-    m_observed->SetText     (text);
+    m_observed->SetText     (Named (text));
     m_observed->SetTextRole (progress.openFailure.empty() ? DxuiTextRole::Body : DxuiTextRole::Error);
-    m_dsrHint->SetText      (hint);
+    m_dsrHint->SetText      (Named (hint));
     m_dsrHint->SetVisible   (showHint);
     Relayout();
 }

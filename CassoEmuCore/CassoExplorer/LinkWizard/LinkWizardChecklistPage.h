@@ -23,9 +23,12 @@
 class LinkWizardChecklistPage : public LinkWizardPageBase
 {
 public:
+    //  The model is chosen on a later page, or on this one.
+    bool  HasModelName () const override { return false; }
+
     LinkWizardChecklistPage (std::wstring title, CassoLinkWizard & wizard);
 
-    void  OnEnter () override;
+    void  OnEnterPage () override;
     bool  OnNext  () override;
 
     //  The model drop-down, and an item's box and slot drop-down, or null.

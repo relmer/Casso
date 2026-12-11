@@ -190,6 +190,13 @@ public:
         T *  GetPageAs (Page page) const { return dynamic_cast<T *> (GetLinkPage (page)); }
     };
 
+    //  The text as a page of a wizard for the model has it.
+    static std::wstring  Named (const std::wstring & text, AppleModel model = AppleModel::AppleIIe)
+    {
+        return LinkWizardPageBase::UseModelName (text, model);
+    }
+
+
     static LinkWizardChecklist  MakeSerialChecklist()
     {
         LinkWizardChecklist  checklist;
@@ -250,7 +257,13 @@ public:
         wizard.GoNext();
         Assert::AreEqual ((int) Page::Boot, wizard.GetActiveIndex());
 
+        //  The Apple replies from the typed program until it restarts.
         wizard.Poll (0);
+        Assert::IsFalse (wizard.IsNextEnabled(), L"Next is disabled until the Apple restarts");
+        host.replying = false;
+        wizard.Poll (1);
+        host.replying = true;
+        wizard.Poll (2);
         wizard.GoNext();
         Assert::AreEqual ((int) Page::Finish, wizard.GetActiveIndex());
         Assert::IsTrue   (wizard.IsLastPage());
@@ -302,7 +315,7 @@ public:
 
         host.loading = true;
         wizard.Poll (1);
-        Assert::AreEqual (LinkWizardSetupPage::kpszRunning, setup->GetStatusText().c_str());
+        Assert::AreEqual (Named (LinkWizardSetupPage::kpszRunning).c_str(), setup->GetStatusText().c_str());
         Assert::IsFalse  (wizard.IsNextEnabled(), L"Next is disabled while the program loads");
 
         host.loading  = false;
@@ -386,7 +399,7 @@ public:
         wizard.Poll (CassoLinkWizard::kAnswerTimeoutMs);
         host.offer.openFailure.clear();
         wizard.Poll (CassoLinkWizard::kAnswerTimeoutMs + 1);
-        Assert::AreEqual (LinkWizardPageBase::kpszWaiting, boot->GetStatusText().c_str());
+        Assert::AreEqual (Named (LinkWizardPageBase::kpszWaiting).c_str(), boot->GetStatusText().c_str());
 
         host.replying = true;
         wizard.Poll (CassoLinkWizard::kAnswerTimeoutMs + 2);
@@ -394,8 +407,89 @@ public:
     }
 
 
-    TEST_METHOD (SetupPage_NoAnswerListsWhatToCheck)
+    TEST_METHOD (UseModelName_ReplacesAppleAfterYourOrThe_AndLeavesAModelAsWritten)
     {
+        Assert::AreEqual (L"Put a disk in your Apple //c's drive.",         Named (L"Put a disk in your Apple's drive.", AppleModel::AppleIIc).c_str());
+        Assert::AreEqual (L"Waiting for the Apple IIgs...",                 Named (L"Waiting for the Apple...", AppleModel::AppleIIgs).c_str());
+        Assert::AreEqual (L"Your Apple //e answered. The Apple //e is on.", Named (L"Your Apple answered. The Apple is on.").c_str());
+        Assert::AreEqual (L"your Apple //c is connected",                   Named (L"your Apple //c is connected", AppleModel::AppleIIc).c_str());
+        Assert::AreEqual (L"On an Apple //c, ADTPro's client",              Named (L"On an Apple //c, ADTPro's client").c_str());
+        Assert::AreEqual (L"your Applesauce",                               Named (L"your Applesauce").c_str());
+    }
+
+
+    //  The Apple replies from the typed program when the page opens. Its
+    //  reply counts after it has stopped and started again.
+    TEST_METHOD (BootPage_AfterTheOneTimeSetup_NextWaitsForTheRestart)
+    {
+        FakeLinkWizardHost    host;
+        TestWizard            wizard (host, MakeSerialChecklist());
+        LinkWizardBootPage  * boot = nullptr;
+
+        host.replying = true;
+        host.drives.push_back (LinkTreeEntry::Drive());
+        host.write.state = LinkWriteProgress::State::Done;
+
+        wizard.Build();
+        GoToRoute (wizard);
+        wizard.GoNext();
+        wizard.GetPageAs<LinkWizardSetupPage> (Page::Setup)->Send();
+        wizard.Poll (0);
+        wizard.GoNext();
+        wizard.GetPageAs<LinkWizardWritePage> (Page::Write)->Write();
+        wizard.Poll (0);
+        wizard.GoNext();
+        Assert::AreEqual ((int) Page::Boot, wizard.GetActiveIndex());
+
+        boot = wizard.GetPageAs<LinkWizardBootPage> (Page::Boot);
+
+        //  The wait for the Apple is counted from its restart.
+        wizard.Poll (0);
+        wizard.Poll (CassoLinkWizard::kAnswerTimeoutMs * 2);
+        Assert::IsFalse  (wizard.IsNextEnabled(), L"Next is disabled before the restart");
+        Assert::IsTrue   (boot->GetStatusState() == DxuiProgressBar::State::Indeterminate, L"no timeout before the restart");
+
+        host.replying = false;
+        wizard.Poll (CassoLinkWizard::kAnswerTimeoutMs * 2 + 1);
+        Assert::IsFalse (wizard.IsNextEnabled());
+
+        host.replying = true;
+        wizard.Poll (CassoLinkWizard::kAnswerTimeoutMs * 2 + 2);
+        Assert::IsTrue (wizard.IsNextEnabled());
+    }
+
+
+    TEST_METHOD (WritePage_ThePercentageIsBesideTheBar_AndTheStatusUnderIt)
+    {
+        FakeLinkWizardHost     host;
+        TestWizard             wizard (host, MakeSerialChecklist());
+        LinkWizardWritePage  * write = nullptr;
+
+        host.replying = true;
+        host.drives.push_back (LinkTreeEntry::Drive());
+
+        wizard.Build();
+        GoToRoute (wizard);
+        wizard.GoNext();
+        wizard.GetPageAs<LinkWizardSetupPage> (Page::Setup)->Send();
+        wizard.Poll (0);
+        wizard.GoNext();
+
+        write = wizard.GetPageAs<LinkWizardWritePage> (Page::Write);
+        write->Write();
+        host.write.state    = LinkWriteProgress::State::Running;
+        host.write.progress = 0.5;
+        wizard.Poll (0);
+        Assert::AreEqual (L"50%", write->GetStatusPercent().c_str());
+        Assert::AreEqual (LinkWizardWritePage::kpszWriting, write->GetStatusText().c_str());
+
+        host.write.state = LinkWriteProgress::State::Done;
+        wizard.Poll (1);
+        Assert::AreEqual (L"", write->GetStatusPercent().c_str());
+    }
+
+
+    TEST_METHOD (SetupPage_NoAnswerListsWhatToCheck)    {
         FakeLinkWizardHost     host;
         TestWizard             wizard (host, MakeSerialChecklist());
         LinkWizardSetupPage  * setup = nullptr;
@@ -673,7 +767,14 @@ public:
         wizard.GetPageAs<LinkWizardWritePage> (Page::Write)->Write();
         wizard.Poll (0);
         wizard.GoNext();
+
+        //  The Apple replies from the typed program until it restarts.
         wizard.Poll (0);
+        Assert::IsFalse (wizard.IsNextEnabled(), L"Next is disabled until the Apple restarts");
+        host.replying = false;
+        wizard.Poll (1);
+        host.replying = true;
+        wizard.Poll (2);
         wizard.GoNext();
         Assert::IsTrue (host.added.empty(), L"nothing is saved before Finish");
 
@@ -817,7 +918,7 @@ public:
         Assert::IsTrue   ((int) LinkWizardRoute::SaveToDevice == (int) page->GetAllowedRoutes()[0]);
         Assert::IsTrue   ((int) LinkWizardRoute::Bootstrap == (int) page->GetAllowedRoutes()[1]);
         Assert::AreEqual (0, radio->GetSelected(), L"the current route is selected");
-        Assert::AreEqual (LinkWizardRoutePage::GetRouteText (LinkWizardRoute::Bootstrap).choice, radio->GetOptions()[1].label.c_str());
+        Assert::AreEqual (Named (LinkWizardRoutePage::GetRouteText (LinkWizardRoute::Bootstrap).choice).c_str(), radio->GetOptions()[1].label.c_str());
 
         before = page->GetStepText()[0];
 
@@ -827,7 +928,7 @@ public:
         Assert::AreEqual (1, radio->GetSelected());
         Assert::IsTrue   ((int) LinkWizardRoute::Bootstrap == (int) wizard->GetRoute());
         Assert::AreNotEqual (before.c_str(), page->GetStepText()[0].c_str(), L"the steps below the list change");
-        Assert::AreEqual (LinkWizardRoutePage::GetRouteText (LinkWizardRoute::Bootstrap).steps[0], page->GetStepText()[0].c_str());
+        Assert::AreEqual (Named (LinkWizardRoutePage::GetRouteText (LinkWizardRoute::Bootstrap).steps[0]).c_str(), page->GetStepText()[0].c_str());
         Assert::AreEqual (L"Start CassoLink", wizard->GetSteps()[CassoLinkWizard::kRouteStepCount].c_str());
 
         wizard->GoNext();
@@ -914,13 +1015,13 @@ public:
     }
 
 
-    static void  AssertSteps (const std::vector<std::wstring> & expected, const std::vector<std::wstring> & actual)
+    static void  AssertSteps (const std::vector<std::wstring> & expected, const std::vector<std::wstring> & actual, bool isOnPage = false)
     {
         Assert::AreEqual (expected.size(), actual.size(), L"step count");
 
         for (size_t i = 0; i < expected.size(); i++)
         {
-            Assert::AreEqual (expected[i].c_str(), actual[i].c_str());
+            Assert::AreEqual ((isOnPage ? Named (expected[i]) : expected[i]).c_str(), actual[i].c_str());
         }
     }
 
@@ -1023,7 +1124,7 @@ public:
         LinkWizardAdtProPage  * page = GoToAdtPro (wizard);
 
         AssertSteps (LinkWizardAdtProPage::GetSteps (wizard.GetChecklist(), LinkWizardMedium::SerialCable, wizard.MakeAdtProSettings().baud, host.GetPcAddresses(), page->GetFileName()),
-                     page->GetStepText());
+                     page->GetStepText(), true);
     }
 
 
@@ -1033,11 +1134,11 @@ public:
         TestWizard              wizard (host, MakeAdtProSerialChecklist());
         LinkWizardAdtProPage  * page = GoToAdtPro (wizard);
 
-        Assert::AreEqual (LinkWizardAdtProPage::kpszNothingYet, page->GetObservedText().c_str());
+        Assert::AreEqual (Named (LinkWizardAdtProPage::kpszNothingYet).c_str(), page->GetObservedText().c_str());
 
         host.offer.bytesReceived = 40;
         wizard.Poll (0);
-        Assert::AreEqual (LinkWizardAdtProPage::kpszNotAdtProSerial, page->GetObservedText().c_str());
+        Assert::AreEqual (Named (LinkWizardAdtProPage::kpszNotAdtProSerial).c_str(), page->GetObservedText().c_str());
 
         host.offer.requestsReceived = 1;
         wizard.Poll (0);
@@ -1168,7 +1269,7 @@ public:
         TestWizard              wizard (host, MakeAdtProIIc (LinkWizardChecklist::kMaxIIcPort));
         LinkWizardAdtProPage  * page = GoToAdtPro (wizard);
 
-        Assert::AreEqual (LinkWizardAdtProPage::kpszDsrHint, page->GetDsrHintText().c_str());
+        Assert::AreEqual (Named (LinkWizardAdtProPage::kpszDsrHint, AppleModel::AppleIIc).c_str(), page->GetDsrHintText().c_str());
 
         host.offer.bytesReceived = 40;
         wizard.Poll (0);

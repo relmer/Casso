@@ -33,7 +33,7 @@ class LinkWizardAdtProPage : public LinkWizardPageBase
 public:
     LinkWizardAdtProPage (std::wstring title, CassoLinkWizard & wizard);
 
-    void  OnEnter     () override;
+    void  OnEnterPage () override;
     bool  OnNext      () override;
     void  OnBack      () override;
     int   GetNextPage () const override;

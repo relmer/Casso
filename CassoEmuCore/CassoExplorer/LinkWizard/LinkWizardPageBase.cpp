@@ -42,6 +42,7 @@ DxuiLabel * LinkWizardPageBase::AddHeading (const std::wstring & text)
     row.control = label;
     row.text    = label;
     m_rows.push_back (row);
+    m_named.push_back ({ label, text });
 
     return label;
 }
@@ -70,6 +71,11 @@ DxuiLabel * LinkWizardPageBase::AddText (const std::wstring & text, int indentDi
     row.heightDip = 0;
     row.indentDip = indentDip;
     m_rows.push_back (row);
+
+    if (!text.empty())
+    {
+        m_named.push_back ({ label, text });
+    }
 
     return label;
 }
@@ -140,14 +146,15 @@ DxuiButton * LinkWizardPageBase::AddLink (const std::wstring & label, std::funct
 //
 //  LinkWizardPageBase::AddStatusLine
 //
-//  The bar, inset to a thin strip in its row, with its text in the row under
-//  it, wrapped to the page's width.
+//  The bar, inset to a thin strip in its row, with the percentage beside it
+//  and its text in the row under it, wrapped to the page's width.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void LinkWizardPageBase::AddStatusLine()
 {
     Row  bar;
+    Row  percent;
 
 
 
@@ -158,6 +165,14 @@ void LinkWizardPageBase::AddStatusLine()
     bar.insetDip = kBarInsetDip;
 
     m_rows.push_back (bar);
+
+    m_statusPercent = CreateChild<DxuiLabel> (std::wstring());
+
+    percent.control  = m_statusPercent;
+    percent.widthDip = kPercentWidthDip;
+    percent.isBeside = true;
+
+    m_rows.push_back (percent);
 
     m_statusText = AddText (std::wstring());
 }
@@ -177,7 +192,8 @@ void LinkWizardPageBase::AddStatusLine()
 void LinkWizardPageBase::SetStatus (DxuiProgressBar::State state, const std::wstring & text, float progress)
 {
     constexpr float  kPercent  = 100.0f;
-    std::wstring     shown     = text;
+    std::wstring     percent   = (state == DxuiProgressBar::State::Running) ? std::format (L"{}%", (int) lroundf (progress * kPercent)) : std::wstring();
+    std::wstring     named     = Named (text);
     bool             isChanged = false;
 
 
@@ -187,22 +203,129 @@ void LinkWizardPageBase::SetStatus (DxuiProgressBar::State state, const std::wst
         return;
     }
 
-    if (shown.empty() && state == DxuiProgressBar::State::Running)
-    {
-        shown = std::format (L"{}%", (int) lroundf (progress * kPercent));
-    }
-
-    isChanged = shown != m_statusText->GetText();
+    isChanged = named != m_statusText->GetText();
 
     m_statusBar->SetState     (state);
     m_statusBar->SetProgress  (progress);
-    m_statusText->SetText     (shown);
+    m_statusPercent->SetText  (percent);
+    m_statusText->SetText     (named);
     m_statusText->SetTextRole ((state == DxuiProgressBar::State::Failed) ? DxuiTextRole::Error : DxuiTextRole::Body);
 
     if (isChanged)
     {
         Relayout();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardPageBase::GetModelName
+//
+//  In AppleModel's order.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring LinkWizardPageBase::GetModelName (AppleModel model)
+{
+    size_t                            index      = (size_t) model;
+    static constexpr const wchar_t *  s_kNames[] =
+    {
+        L"Apple II",
+        L"Apple //e",
+        L"Apple //c",
+        L"Apple //c Plus",
+        L"Apple IIgs",
+        L"Apple ///",
+    };
+
+
+
+    return (index < std::size (s_kNames)) ? s_kNames[index] : L"Apple";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardPageBase::UseModelName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring LinkWizardPageBase::UseModelName (const std::wstring & text, AppleModel model)
+{
+    static constexpr std::wstring_view  s_kApple      = L"Apple";
+    static constexpr std::wstring_view  s_kBefore[]   = { L"your ", L"Your ", L"the ", L"The " };
+    static constexpr std::wstring_view  s_kModels[]   = { L" //", L" II", L" ][" };
+    std::wstring                        name          = GetModelName (model);
+    std::wstring                        named;
+    size_t                              from          = 0;
+    size_t                              at            = text.find (s_kApple);
+
+
+
+    while (at != std::wstring::npos)
+    {
+        std::wstring_view  before  = std::wstring_view (text).substr (0, at);
+        std::wstring_view  after   = std::wstring_view (text).substr (at + s_kApple.size());
+        bool               isOwned = std::any_of (std::begin (s_kBefore), std::end (s_kBefore), [&before] (std::wstring_view word) { return before.ends_with (word); });
+        bool               isModel = std::any_of (std::begin (s_kModels), std::end (s_kModels), [&after]  (std::wstring_view word) { return after.starts_with (word); });
+        bool               isWord  = after.empty() || !iswalnum (after.front());
+
+        named += text.substr (from, at - from);
+        named += (isOwned && isWord && !isModel) ? name : std::wstring (s_kApple);
+
+        from = at + s_kApple.size();
+        at   = text.find (s_kApple, from);
+    }
+
+    named += text.substr (from);
+
+    return named;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardPageBase::Named
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring LinkWizardPageBase::Named (const std::wstring & text) const
+{
+    return HasModelName() ? UseModelName (text, m_wizard.GetChecklist().model) : text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardPageBase::OnEnter
+//
+//  The model can change between visits, so each fixed text is set again
+//  from what was written.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LinkWizardPageBase::OnEnter()
+{
+    for (const auto & [label, text] : m_named)
+    {
+        label->SetText (Named (text));
+    }
+
+    OnEnterPage();
+    Relayout();
 }
 
 

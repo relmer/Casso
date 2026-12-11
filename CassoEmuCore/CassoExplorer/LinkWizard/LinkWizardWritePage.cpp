@@ -38,8 +38,8 @@ LinkWizardWritePage::LinkWizardWritePage (std::wstring title, CassoLinkWizard & 
     AddRow (labelRow);
     AddRow (driveRow);
 
+    m_write   = AddButton (kpszWrite, [this]() { Write(); }, 0, true);
     m_noDrive = AddText   (kpszNoDrive);
-    m_write   = AddButton (kpszWrite, [this]() { Write(); });
     AddStatusLine();
 }
 
@@ -49,11 +49,11 @@ LinkWizardWritePage::LinkWizardWritePage (std::wstring title, CassoLinkWizard & 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  LinkWizardWritePage::OnEnter
+//  LinkWizardWritePage::OnEnterPage
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void LinkWizardWritePage::OnEnter()
+void LinkWizardWritePage::OnEnterPage()
 {
     FillDrives();
     SetNextEnabled (m_wizard.GetProgress().isWritten);
@@ -210,7 +210,7 @@ void LinkWizardWritePage::Poll (int64_t nowMs)
     }
     else if (progress.state == LinkWriteProgress::State::Running)
     {
-        SetStatus (DxuiProgressBar::State::Running, std::wstring(), (float) progress.progress);
+        SetStatus (DxuiProgressBar::State::Running, kpszWriting, (float) progress.progress);
     }
 }
 

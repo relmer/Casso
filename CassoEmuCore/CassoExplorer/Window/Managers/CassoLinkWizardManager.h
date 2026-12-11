@@ -31,6 +31,9 @@ public:
     void  Open   ();
     bool  IsOpen () const;
 
+    //  An open wizard is drawn in the theme from then on.
+    void  ApplyTheme (const IDxuiTheme * theme);
+
     HRESULT                                SetWizardLink        (const CassoLinkSettings * settings) override;
     HRESULT                                StartBootstrap       (const std::string & link, const LinkBootstrapChoices & choices, BootstrapDone done) override;
     std::vector<LinkBootstrapSteps::Step>  GetBootstrapSteps    (const std::string & link, const LinkBootstrapChoices & choices) override;

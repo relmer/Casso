@@ -55,7 +55,7 @@ LinkWizardSetupPage::LinkWizardSetupPage (std::wstring title, CassoLinkWizard & 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  LinkWizardSetupPage::OnEnter
+//  LinkWizardSetupPage::OnEnterPage
 //
 //  Opens the wizard's connection and lists the steps for it. A Wi-Fi modem
 //  dials the PC at its first address. A Wi-Fi modem at any speed but 9600
@@ -63,7 +63,7 @@ LinkWizardSetupPage::LinkWizardSetupPage (std::wstring title, CassoLinkWizard & 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void LinkWizardSetupPage::OnEnter()
+void LinkWizardSetupPage::OnEnterPage()
 {
     HRESULT                                hr        = S_OK;
     LinkWizardChecklist                  & checklist = m_wizard.GetChecklist();
@@ -106,7 +106,7 @@ void LinkWizardSetupPage::OnEnter()
 
 
         m_texts[i]->SetVisible (hasStep);
-        m_texts[i]->SetText    (hasStep ? std::format (L"{}. {}", i + 1, steps[i].text) : std::wstring());
+        m_texts[i]->SetText    (hasStep ? Named (std::format (L"{}. {}", i + 1, steps[i].text)) : std::wstring());
         m_boxes[i]->SetVisible (hasCommand);
         m_boxes[i]->SetCommand (hasCommand ? steps[i].command : std::wstring());
     }
@@ -224,36 +224,6 @@ Error:
     }
 
     Relayout();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  LinkWizardSetupPage::GetModelName
-//
-//  In AppleModel's order.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring LinkWizardSetupPage::GetModelName (AppleModel model)
-{
-    size_t                            index      = (size_t) model;
-    static constexpr const wchar_t *  s_kNames[] =
-    {
-        L"Apple II",
-        L"Apple //e",
-        L"Apple //c",
-        L"Apple //c Plus",
-        L"Apple IIgs",
-        L"Apple ///",
-    };
-
-
-
-    return (index < std::size (s_kNames)) ? s_kNames[index] : L"Apple";
 }
 
 

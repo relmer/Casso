@@ -25,7 +25,7 @@ class LinkWizardRoutePage : public LinkWizardPageBase
 public:
     LinkWizardRoutePage (std::wstring title, CassoLinkWizard & wizard);
 
-    void  OnEnter     () override;
+    void  OnEnterPage () override;
     int   GetNextPage () const override;
     void  Layout      (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
 
