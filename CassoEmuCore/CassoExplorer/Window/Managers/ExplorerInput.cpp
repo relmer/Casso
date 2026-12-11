@@ -914,6 +914,12 @@ bool ExplorerInput::HandleKey (const DxuiKeyEvent & ev)
         return true;
     }
 
+    //  The CassoLink empty state's buttons are stops inside the list pane.
+    if (ev.vk == VK_TAB && !ev.ctrl && m_focus == ExplorerPane::List && m_context.listPane.GetLinkEmptyState().HandleTabKey (ev))
+    {
+        return true;
+    }
+
     //  Tab moves through the enabled toolbar buttons, the address bar, the tab
     //  strip, the tree, the list and the preview, in the order FocusRing
     //  defines.
@@ -928,6 +934,10 @@ bool ExplorerInput::HandleKey (const DxuiKeyEvent & ev)
         if (next.kind == FocusStop::Kind::Preview)
         {
             m_context.preview.HandleFocusEntered (!ev.shift);
+        }
+        else if (next.kind == FocusStop::Kind::List)
+        {
+            m_context.listPane.GetLinkEmptyState().HandleFocusEntered (!ev.shift);
         }
 
         return true;

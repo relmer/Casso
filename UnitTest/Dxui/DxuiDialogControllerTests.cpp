@@ -347,6 +347,61 @@ public:
 
 
 
+    TEST_METHOD (Tab_ReachesAControlEnabledAfterTheDialogOpened)
+    {
+        DialogFixture      fixture;
+        MockDxuiControl  & first  = fixture.AddControl();
+        MockDxuiControl  & second = fixture.AddControl();
+
+        (void) fixture.AddControl();
+        second.SetEnabled (false);
+
+        fixture.controller.Begin (nullptr, IDOK, true, &first);
+        second.SetEnabled (true);
+        fixture.controller.HandleKey (VK_TAB, false, false);
+
+        Assert::AreEqual (static_cast<void *> (&second), static_cast<void *> (fixture.focus.GetFocusedControl()));
+    }
+
+
+
+
+    TEST_METHOD (Tab_SkipsAControlHiddenAfterTheDialogOpened)
+    {
+        DialogFixture      fixture;
+        MockDxuiControl  & first  = fixture.AddControl();
+        MockDxuiControl  & second = fixture.AddControl();
+        MockDxuiControl  & third  = fixture.AddControl();
+
+        fixture.controller.Begin (nullptr, IDOK, true, &first);
+        second.SetVisible (false);
+        fixture.controller.HandleKey (VK_TAB, false, false);
+
+        Assert::AreEqual (static_cast<void *> (&third), static_cast<void *> (fixture.focus.GetFocusedControl()));
+    }
+
+
+
+
+    TEST_METHOD (Tab_FromAControlHiddenSinceTheDialogOpened_GoesToTheNextControl)
+    {
+        DialogFixture      fixture;
+        MockDxuiControl  & first  = fixture.AddControl();
+        MockDxuiControl  & second = fixture.AddControl();
+        MockDxuiControl  & third  = fixture.AddControl();
+
+        UNREFERENCED_PARAMETER (first);
+
+        fixture.controller.Begin (nullptr, IDOK, true, &second);
+        second.SetVisible (false);
+        fixture.controller.HandleKey (VK_TAB, false, false);
+
+        Assert::AreEqual (static_cast<void *> (&third), static_cast<void *> (fixture.focus.GetFocusedControl()));
+    }
+
+
+
+
     TEST_METHOD (Tab_ConsumedByTheFocusedControl_DoesNotMoveFocus)
     {
         DialogFixture      fixture;

@@ -170,8 +170,7 @@ bool DxuiDialogController::HandleKey (WPARAM vk, bool shift, bool ctrl)
             // columns, returns true while it has another stop and false after
             // the last, and the focus manager then moves focus to the next
             // control.
-            isHandled = RouteKeyToFocused (vk, shift)
-                     || m_focus.HandleKey (shift ? DxuiFocusKey::ShiftTab : DxuiFocusKey::Tab);
+            isHandled = RouteKeyToFocused (vk, shift) || MoveFocusByTab (shift);
             break;
 
         case VK_ESCAPE:
@@ -282,6 +281,43 @@ void DxuiDialogController::WireButtons()
             button->SetOnClick ([this, id] () { m_host.EndDialog (id); });
         }
     });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiDialogController::MoveFocusByTab
+//
+//  Rebuilds the tab order before each move. A dialog enables, disables,
+//  shows and hides controls while it is open, and an order built earlier
+//  skips a control enabled since then and lists one hidden since then. When
+//  the rebuild moves focus off a control that left the order, focus is
+//  already on the next control, so Tab moves no further.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiDialogController::MoveFocusByTab (bool shift)
+{
+    IDxuiControl *  before    = m_focus.GetFocusedControl();
+    bool            isHandled = false;
+
+
+
+    m_focus.Rebuild();
+
+    if (!shift && before != nullptr && m_focus.GetFocusedControl() != before)
+    {
+        isHandled = true;
+    }
+    else
+    {
+        isHandled = m_focus.HandleKey (shift ? DxuiFocusKey::ShiftTab : DxuiFocusKey::Tab);
+    }
+
+    return isHandled;
 }
 
 
