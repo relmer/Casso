@@ -1126,6 +1126,43 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetBodyFaceBytes
+//
+//  The face is read from the module image rather than from the extracted
+//  theme folder, for the same reason as RegisterSymbolFont: chrome text has
+//  to draw whatever became of the asset directory. The resource is looked
+//  for first, without the assertion ExtractResource has for a missing one,
+//  since a test host links this code without Casso's resources.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+span<const Byte> AssetBootstrap::GetBodyFaceBytes (CassoTheme::BodyFace face)
+{
+    HRESULT           hr        = S_OK;
+    HINSTANCE         hInstance = GetModuleHandleW (nullptr);
+    bool              isVt323   = (face == CassoTheme::BodyFace::Vt323);
+    bool              embedded  = false;
+    span<const Byte>  bytes;
+
+
+
+    CBR (isVt323);
+
+    embedded = FindResourceW (hInstance, MAKEINTRESOURCEW (IDR_THEME_PHOSPHOR_FONT_TTF), RT_RCDATA) != nullptr;
+    CBR (embedded);
+
+    bytes = ExtractResource (hInstance, IDR_THEME_PHOSPHOR_FONT_TTF);
+
+Error:
+    return bytes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ApplyThemeTypography
 //
 //  The emulator's theme sets the process default typography, which every

@@ -71,6 +71,8 @@ struct CassoTheme : public DxuiTheme
     float     textGlowRadiusEm = 0.0f;
     bool      monochromeGlyphs = false;
 
+    DxuiTypographySpec  GetTypography () const override;
+
     static CassoTheme MakeSkeuomorphic()
     {
         CassoTheme  theme = {};
