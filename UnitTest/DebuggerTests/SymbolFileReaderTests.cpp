@@ -224,6 +224,14 @@ namespace DebuggerTests
         {
             constexpr int  kNames = 40000;
 
+            //  A scan per symbol takes minutes; the sanitized build runs
+            //  several times slower, so its bound is wider.
+#ifdef __SANITIZE_ADDRESS__
+            constexpr ULONGLONG  kBoundMs = 20000;
+#else
+            constexpr ULONGLONG  kBoundMs = 5000;
+#endif
+
             std::string                   file;
             std::vector<SymbolFileEntry>  symbols;
             ULONGLONG                     start   = 0;
@@ -250,7 +258,7 @@ namespace DebuggerTests
             Assert::AreEqual ((size_t) kNames,  symbols.size(), L"a name in another case is the same name");
             Assert::AreEqual (std::string ("name0"), symbols.front().name, L"in the file's order");
             Assert::AreEqual ((Word) 0x0005, Find (symbols, "name5"), L"the first of a name is taken");
-            Assert::IsTrue   (elapsed < 5000, std::format (L"{} ms", elapsed).c_str());
+            Assert::IsTrue   (elapsed < kBoundMs, std::format (L"{} ms", elapsed).c_str());
         }
 
 
