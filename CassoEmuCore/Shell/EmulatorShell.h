@@ -35,6 +35,7 @@ class MachineBuilder;
 class MachineManager;
 class WindowCommandManager;
 struct DialogDefinition;
+class IDialogAboveBody;
 struct DxuiPopupMenuItem;
 struct MachineConfig;
 class SettingsSheet;
@@ -290,10 +291,11 @@ public:
     static const wchar_t   * GetPortDriveText         (const std::string & device);
 
     // The warning before the machine is turned off: Turn off returns
-    // kTurnOff and Cancel 0.
+    // kTurnOff and Cancel 0. The history timeline goes above the text when
+    // there is saved history, and is null when there is none.
     static constexpr int  kTurnOff = 1;
 
-    static DialogDefinition  MakeTurnOffDialog (const std::wstring & machineDisplayName);
+    static DialogDefinition  MakeTurnOffDialog (const std::wstring & machineDisplayName, std::shared_ptr<IDialogAboveBody> timeline = nullptr);
 
     // UI thread. ConfirmTurnOff opens the turn-off warning, and on Turn off
     // the automatic state is deleted. TryTurnOff then starts the machine

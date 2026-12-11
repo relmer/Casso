@@ -64,6 +64,7 @@ public:
     bool                  HasReverseHost   () const { return m_reverseHost != nullptr; }
     bool                  IsRecording      () const;
     bool                  IsBehindLive     () const;
+    bool                  HasHistory       ();
     const ReverseHost   * GetReverseHost   () const { return m_reverseHost.get(); }
     void                  SyncInputGate    ();
     HRESULT               Diverge          ();

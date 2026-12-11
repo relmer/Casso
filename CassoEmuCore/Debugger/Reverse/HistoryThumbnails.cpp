@@ -99,6 +99,28 @@ void HistoryThumbnails::GetCells (std::vector<HistoryThumbnailCell> & outCells) 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HistoryThumbnails::GetCellLayout
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HistoryThumbnails::GetCellLayout (
+    int   & outCount,
+    SIZE  & outCellPx) const
+{
+    std::lock_guard<std::mutex>  held (m_lock);
+
+
+
+    outCount  = m_count;
+    outCellPx = m_cellPx;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HistoryThumbnails::SetCellLayout
 //
 //  A new cell size outdates every thumbnail, though not the base copies they

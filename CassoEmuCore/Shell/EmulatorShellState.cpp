@@ -4,6 +4,7 @@
 
 #include "Shell/EmulatorShell.h"
 #include "Shell/ShellDebugger.h"
+#include "Shell/ShellHistory.h"
 #include "Shell/EmulatorShellInternal.h"
 #include "Shell/CpuCommandDispatcher.h"
 #include "Shell/MachineStateFile.h"
@@ -18,6 +19,7 @@
 #include "Shell/AutoStatePolicy.h"
 #include "Shell/Components/ShellSettings.h"
 #include "Ui/Dialogs/DialogDefinition.h"
+#include "Ui/Dialogs/HistoryTimelineView.h"
 #include "Machines/Apple2/Common/AppleSpeaker.h"
 #include "resource.h"
 #include "Devices/Disk/Store/DiskFileCommit.h"
@@ -620,14 +622,17 @@ std::vector<MachineCardChange> EmulatorShell::GetRunningCardChanges()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DialogDefinition EmulatorShell::MakeTurnOffDialog (const std::wstring & machineDisplayName)
+DialogDefinition EmulatorShell::MakeTurnOffDialog (
+    const std::wstring                 & machineDisplayName,
+    std::shared_ptr<IDialogAboveBody>    timeline)
 {
     DialogDefinition  def;
 
 
 
-    def.title = std::format (L"Turn off the {}?", machineDisplayName);
-    def.icon  = DialogIcon::Warning;
+    def.title     = std::format (L"Turn off the {}?", machineDisplayName);
+    def.icon      = DialogIcon::Warning;
+    def.aboveBody = std::move (timeline);
     def.body.push_back (DialogTextRun { std::format (L"The {}'s saved history will be discarded.", machineDisplayName), false, std::wstring() });
     def.buttons.push_back (DialogButton { L"Turn off", kTurnOff, true,  false, false });
     def.buttons.push_back (DialogButton { L"Cancel",   0,        false, true,  false });
@@ -645,17 +650,28 @@ DialogDefinition EmulatorShell::MakeTurnOffDialog (const std::wstring & machineD
 //
 //  The automatic state is deleted here, so the next power-on and the next
 //  launch start fresh. Quitting Casso doesn't come through here and saves
-//  the state.
+//  the state. With saved history, the history timeline is above the
+//  warning's text, view only.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool EmulatorShell::ConfirmTurnOff()
 {
-    std::error_code  ec;
-    int              choice    = ShowModalDialog (MakeTurnOffDialog (TextEncoding::NarrowToWide (m_machine.GetConfig().name)));
-    bool             isTurnOff = choice == kTurnOff;
+    std::error_code                       ec;
+    std::shared_ptr<HistoryTimelineView>  timeline;
+    ShellHistory                        * history   = (m_debugger != nullptr) ? &m_debugger->GetHistory() : nullptr;
+    int                                   choice    = 0;
+    bool                                  isTurnOff = false;
 
 
+
+    if (history != nullptr && history->HasHistory())
+    {
+        timeline = std::make_shared<HistoryTimelineView> (history->GetThumbnails());
+    }
+
+    choice    = ShowModalDialog (MakeTurnOffDialog (TextEncoding::NarrowToWide (m_machine.GetConfig().name), timeline));
+    isTurnOff = choice == kTurnOff;
 
     if (isTurnOff)
     {

@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+class IDialogAboveBody;
 class IDxuiControl;
 struct DialogImage;
 struct DialogTextRun;
@@ -66,6 +67,10 @@ public:
     // exclusive in practice with SetIcon (app-bitmap dialogs don't use a
     // semantic glyph).
     void  SetGlyphIcon (wchar_t glyph, uint32_t argb, int sizeDip);
+
+    // A control above everything else, the body's whole width, at its own
+    // height. The body adopts it, so it outlives the body. Null for none.
+    void  SetAboveBody (std::shared_ptr<IDialogAboveBody> aboveBody);
 
     // Estimated stacked height in DIP, used by the caller for the hosting
     // dialog's first size.
@@ -178,6 +183,10 @@ private:
     static int  EstimateTextWidthDip (const std::wstring & text);
 
 
+    // The space the control above the body takes, its gap included.
+    int   GetAboveBodyDip () const;
+
+
     std::vector<Item>      m_items;
     ImagePlacement         m_placement     = ImagePlacement::CenteredAbove;
     int                    m_leadingRowDip = 0;   // shared by every run led by a picture
@@ -197,4 +206,6 @@ private:
     uint32_t               m_glyphArgb    = 0;
     int                    m_glyphSizeDip = 0;
     RECT                   m_glyphRectPx  = {};
+
+    std::shared_ptr<IDialogAboveBody>  m_aboveBody;
 };

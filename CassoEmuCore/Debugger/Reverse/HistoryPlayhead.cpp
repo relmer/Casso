@@ -59,6 +59,7 @@ void HistoryPlayhead::SetBegin (
 {
     m_beginCycle.store (cycle,    std::memory_order_release);
     m_beginWall.store  (wallTime, std::memory_order_release);
+    m_hasBegun.store   (true,     std::memory_order_release);
 }
 
 

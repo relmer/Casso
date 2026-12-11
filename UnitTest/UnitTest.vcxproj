@@ -166,6 +166,7 @@
     </ClCompile>
     <ClCompile Include="UiTests\HistoryTimelineControlTests.cpp" />
     <ClCompile Include="UiTests\DialogBodyContentTests.cpp" />
+    <ClCompile Include="UiTests\HistoryTimelineViewTests.cpp" />
     <ClCompile Include="UiTests\BackgroundFileWriterTests.cpp" />
     <ClCompile Include="UiTests\StoragePageTests.cpp" />
     <ClCompile Include="UiTests\DialogOwnerTests.cpp" />

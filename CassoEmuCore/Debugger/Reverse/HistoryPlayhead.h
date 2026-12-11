@@ -55,6 +55,7 @@ public:
     bool          Label           (uint64_t cycle, uint64_t wallTime, std::wstring & outTop, std::wstring & outBottom) const;
     bool          LabelAt         (uint64_t cycle, std::wstring & outTop, std::wstring & outBottom) const;
     std::wstring  GetLeadingLabel () const;
+    bool          HasBegun        () const { return m_hasBegun.load (std::memory_order_acquire); }
 
 private:
     LabelFn                m_labeler;
@@ -68,6 +69,7 @@ private:
     std::atomic<uint64_t>  m_endCycle     = 0;
     std::atomic<uint64_t>  m_beginCycle   = 0;
     std::atomic<uint64_t>  m_beginWall    = 0;
+    std::atomic<bool>      m_hasBegun     = false;  // set once history has a beginning
     std::atomic<uint64_t>  m_landedCycle  = 0;     // the cycle the last seek that ran requested
     std::atomic<uint64_t>  m_landings     = 0;     // how many seeks have run
 

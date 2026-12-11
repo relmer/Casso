@@ -100,10 +100,11 @@ public:
     void               SetOnSeek    (SeekFn onSeek)  { m_onSeek = std::move (onSeek); }
 
     //  UI thread.
-    void               SetVisible   (bool visible)   { m_isVisible.store (visible, std::memory_order_release); }
-    bool               IsVisible    () const         { return m_isVisible.load (std::memory_order_acquire); }
-    uint64_t           GetVersion   () const         { return m_version.load (std::memory_order_acquire); }
-    void               GetCells     (std::vector<HistoryThumbnailCell> & outCells) const;
+    void      SetVisible    (bool visible)   { m_isVisible.store (visible, std::memory_order_release); }
+    bool      IsVisible     () const         { return m_isVisible.load (std::memory_order_acquire); }
+    uint64_t  GetVersion    () const         { return m_version.load (std::memory_order_acquire); }
+    void      GetCells      (std::vector<HistoryThumbnailCell> & outCells) const;
+    void      GetCellLayout (int & outCount, SIZE & outCellPx) const;
 
     void          SetCellLayout            (int count, SIZE cellPx) override;
     Image         GetCellImage             (int index) override;

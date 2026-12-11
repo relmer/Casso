@@ -4,6 +4,7 @@
 
 
 class DxuiPanel;
+class IDialogAboveBody;
 struct DialogDefinition;
 enum class DialogIcon;
 
@@ -69,9 +70,15 @@ public:
     //
     int   TranslateResult (int dialogResult) const;
 
+    //
+    //  The control above the body, which takes the dialog's ticks.
+    //
+    void  SetAboveBody    (std::shared_ptr<IDialogAboveBody> aboveBody) { m_aboveBody = std::move (aboveBody); }
+
 
 protected:
-    void  OnCreate () override;
+    void  OnCreate     () override;
+    void  OnDialogTick () override;
 
 
 private:
@@ -80,8 +87,9 @@ private:
     static int  GetCommandId (const Button & button, int index);
 
 
-    std::unique_ptr<DxuiPanel>  m_pendingContent;
-    std::vector<Button>         m_buttons;
-    int                         m_closeBoxResult   = -1;
-    int                         m_defaultCommandId = 0;
+    std::unique_ptr<DxuiPanel>         m_pendingContent;
+    std::vector<Button>                m_buttons;
+    std::shared_ptr<IDialogAboveBody>  m_aboveBody;
+    int                                m_closeBoxResult   = -1;
+    int                                m_defaultCommandId = 0;
 };

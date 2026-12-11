@@ -4,6 +4,7 @@
 
 #include "Core/UnicodeSymbols.h"
 #include "Ui/Dialogs/DialogDefinition.h"
+#include "Ui/Dialogs/IDialogAboveBody.h"
 
 
 static constexpr int      s_kLineHeightDip = 18;   // == DxuiTheme::BodyLineHeightDip, so a run's block matches real text line flow
@@ -19,6 +20,7 @@ static constexpr int      s_kArrowColDip   = 16;   // the arrow glyph's own colu
 static constexpr int      s_kStripGapDip   = 8;    // between the pieces of a strip run
 static constexpr int      s_kLeadGapDip    = 8;    // between a leading picture and its text
 static constexpr int      s_kPicturePadDip = 3;    // above and below a run with a picture
+static constexpr int      s_kAboveGapDip   = 12;   // between the control above the body and the rest
 
 
 
@@ -248,6 +250,56 @@ void DialogBodyContent::SetGlyphIcon (wchar_t glyph, uint32_t argb, int sizeDip)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DialogBodyContent::SetAboveBody
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DialogBodyContent::SetAboveBody (std::shared_ptr<IDialogAboveBody> aboveBody)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    if (m_aboveBody != nullptr)
+    {
+        hr = RemoveAdopted (*m_aboveBody);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    m_aboveBody = std::move (aboveBody);
+
+    if (m_aboveBody != nullptr)
+    {
+        Adopt (*m_aboveBody);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DialogBodyContent::GetAboveBodyDip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DialogBodyContent::GetAboveBodyDip() const
+{
+    if (m_aboveBody == nullptr)
+    {
+        return 0;
+    }
+
+    return m_aboveBody->GetHeightDip() + s_kAboveGapDip;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DialogBodyContent::GetPreferredHeightDip
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -282,7 +334,7 @@ int DialogBodyContent::GetPreferredHeightDip() const
         runs = m_glyphSizeDip;
     }
 
-    return iconTop + (std::max) (runs, besides);
+    return GetAboveBodyDip() + iconTop + (std::max) (runs, besides);
 }
 
 
@@ -390,7 +442,7 @@ bool DialogBodyContent::TryMeasureHeightPx (IDxuiTextRenderer & text, const IDxu
         runs = std::max (runs, m_scaler.ToPx (m_glyphSizeDip));
     }
 
-    heightPx = iconTop + (std::max) (runs, besides);
+    heightPx = m_scaler.ToPx (GetAboveBodyDip()) + iconTop + (std::max) (runs, besides);
 
 Error:
     return SUCCEEDED (hr);
@@ -477,6 +529,14 @@ void DialogBodyContent::Layout (const RECT & boundsPx, const DxuiDpiScaler & sca
     m_scaler      = scaler;
     m_iconRectPx  = {};
     m_glyphRectPx = {};
+
+    if (m_aboveBody != nullptr)
+    {
+        int  abovePx = scaler.ToPx (m_aboveBody->GetHeightDip());
+
+        m_aboveBody->Layout (RECT { boundsPx.left, y, boundsPx.right, y + abovePx }, scaler);
+        y += abovePx + scaler.ToPx (s_kAboveGapDip);
+    }
 
     if (!m_iconPixels.empty() && m_iconSizeDip > 0)
     {

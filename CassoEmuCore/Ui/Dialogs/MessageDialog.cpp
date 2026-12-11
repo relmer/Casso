@@ -3,6 +3,7 @@
 #include "MessageDialog.h"
 #include "Ui/Dialogs/DialogBodyContent.h"
 #include "Ui/Dialogs/DialogDefinition.h"
+#include "Ui/Dialogs/IDialogAboveBody.h"
 
 
 
@@ -84,6 +85,24 @@ void MessageDialog::OnCreate()
     for (i = 0; i < (int) m_buttons.size(); ++i)
     {
         AddDialogButton (m_buttons[(size_t) i].label, GetCommandId (m_buttons[(size_t) i], i));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MessageDialog::OnDialogTick
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MessageDialog::OnDialogTick()
+{
+    if (m_aboveBody != nullptr)
+    {
+        m_aboveBody->Tick ((int64_t) GetTickCount64());
     }
 }
 
@@ -176,7 +195,9 @@ int MessageDialog::ShowDefinition (
     bool                                imageShown = false;
 
 
-    content->SetRuns (def.body);
+    content->SetRuns      (def.body);
+    content->SetAboveBody (def.aboveBody);
+    dlg.SetAboveBody      (def.aboveBody);
 
     // A picture takes the app icon's place above the body; a severity glyph
     // sits beside the body and is unaffected.
@@ -283,7 +304,19 @@ int MessageDialog::ShowDefinition (
 
     dlg.SetTheme (theme);
 
+    //  The control above the body opens its popups from this window, so it is
+    //  detached before the window is destroyed.
+    if (def.aboveBody != nullptr)
+    {
+        def.aboveBody->AttachToWindow (dlg);
+    }
+
     result = dlg.TranslateResult (dlg.ShowModalDialog (dlg.GetDefaultCommandId()));
+
+    if (def.aboveBody != nullptr)
+    {
+        def.aboveBody->DetachFromWindow();
+    }
 
 Error:
     return result;
