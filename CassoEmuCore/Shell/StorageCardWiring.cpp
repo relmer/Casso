@@ -556,6 +556,7 @@ void StorageCardWiring::WireSiderCard (const SlotConfig & slot, SiderCard & card
 
     m_host.GetRefs().siderCards.push_back (&card);
     m_host.GetRefs().blockDeviceSources.push_back (&card);
+    m_host.GetRefs().replayMediaSources.push_back (&card);
 }
 
 

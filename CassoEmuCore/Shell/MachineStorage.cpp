@@ -538,6 +538,19 @@ void MachineStorage::MatchHardDiskImages()
                 entry.ports[0].image = card->GetDrive().GetMedia().GetPath();
             }
         }
+
+        for (SiderCard * card : m_parts.refs.siderCards)
+        {
+            for (size_t i = 0; card->GetSlot() == entry.slot && i < entry.ports.size() && card->HasDrive (i); i++)
+            {
+                const BlockDeviceMedia &  media = card->GetDrive (i).GetMedia();
+
+                if (media.IsAttached())
+                {
+                    entry.ports[i].image = media.GetPath();
+                }
+            }
+        }
     }
 }
 
@@ -584,6 +597,14 @@ void MachineStorage::ReturnHardDisksToFiles()
     {
         returnMedia (card->GetDrive().GetMedia(), card->GetDrive().GetSlot(), 0);
     }
+
+    for (SiderCard * card : m_parts.refs.siderCards)
+    {
+        for (size_t port = 0; port < SiderCard::kPortCount && card->HasDrive (port); port++)
+        {
+            returnMedia (card->GetDrive (port).GetMedia(), card->GetSlot(), (int) port);
+        }
+    }
 }
 
 
@@ -616,6 +637,14 @@ HRESULT MachineStorage::SaveHardDiskAs (int slot, int drive, const std::string &
         if (card->GetDrive().GetSlot() == slot && drive == 0)
         {
             media = &card->GetDrive().GetMedia();
+        }
+    }
+
+    for (SiderCard * card : m_parts.refs.siderCards)
+    {
+        if (card->GetSlot() == slot && drive >= 0 && card->HasDrive ((size_t) drive))
+        {
+            media = &card->GetDrive ((size_t) drive).GetMedia();
         }
     }
 
@@ -653,6 +682,14 @@ void MachineStorage::PruneRetainedHardDisks (uint64_t oldest, uint64_t newest)
     for (ProFileCard * card : m_parts.refs.proFileCards)
     {
         card->GetDrive().GetMedia().PruneRetained (oldest, newest);
+    }
+
+    for (SiderCard * card : m_parts.refs.siderCards)
+    {
+        for (size_t port = 0; port < SiderCard::kPortCount && card->HasDrive (port); port++)
+        {
+            card->GetDrive (port).GetMedia().PruneRetained (oldest, newest);
+        }
     }
 }
 

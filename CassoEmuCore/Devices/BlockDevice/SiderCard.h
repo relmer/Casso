@@ -2,8 +2,10 @@
 
 #include "Pch.h"
 
+#include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
 #include "Devices/BlockDevice/IBlockDeviceEventSink.h"
+#include "Devices/BlockDevice/IReplayMedia.h"
 #include "Devices/BlockDevice/ISasiController.h"
 #include "Devices/BlockDevice/XebecS1410.h"
 #include "Machines/Apple2/Common/IExpansionRomCard.h"
@@ -43,7 +45,7 @@ struct DeviceConfig;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class SiderCard : public MemoryDevice, public IExpansionRomCard, public IBlockDeviceEventSource
+class SiderCard : public MemoryDevice, public IExpansionRomCard, public IBlockDeviceEventSource, public IMachineState, public IReplayMediaSource
 {
 public:
     static constexpr size_t  kRomSize   = 0x800;
@@ -84,6 +86,12 @@ public:
     // IBlockDeviceEventSource
     void  SetBlockDeviceEventSink (IBlockDeviceEventSink * sink) override;
 
+    // IMachineState and IReplayMediaSource: the card's latches and each
+    // drive, with its disk's writes.
+    HRESULT  SaveState      (StateWriter & writer) const override;
+    HRESULT  LoadState      (StateReader & reader) override;
+    void     GetReplayMedia (std::vector<IReplayMedia *> & outDrives) override;
+
     //  Exactly kRomSize bytes, or the card has no firmware.
     HRESULT  SetFirmware (std::vector<Byte> firmware);
     bool     HasFirmware () const { return !m_rom.empty(); }
@@ -108,6 +116,9 @@ public:
     void            SetController  (ISasiController & controller, size_t port = 0) { m_controllers[port] = &controller; }
 
 private:
+    static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('S', 'I', 'D', 'R');
+    static constexpr uint16_t  kStateVersion = 1;
+
     static constexpr Word  kSlotIoBase   = 0xC080;
     static constexpr Word  kSlotIoStride = 0x10;
     static constexpr Word  kExpansionAt  = 0xC800;

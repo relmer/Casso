@@ -911,6 +911,157 @@ public:
     }
 
 
+
+    //  HISTORY HAS THE SIDER'S IMAGE AT EACH POINT: seeking back before a
+    //  change puts the old image back, with its blocks, and seeking forward
+    //  across it puts the new one in.
+    TEST_METHOD (Sider_History_SeekingAcrossAChangeHasTheImageOfEachSide)
+    {
+        FakeDiskFileIo     io;
+        std::wstring       error;
+        ReverseSettings    settings;
+        ReverseResult      result;
+        HRESULT            hr       = S_OK;
+        uint64_t           before   = 0;
+        uint64_t           liveEnd  = 0;
+        std::vector<Byte>  block (512, 0);
+
+
+
+        AddFile (io, kOldPath, BlockDeviceMedia::kSider20MbBlocks);
+        AddFile (io, kNewPath, BlockDeviceMedia::kSider20MbBlocks);
+        io.files[kOldPath][0] = kOldMark;
+        io.files[kNewPath][0] = kNewMark;
+
+        TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { SiderCardFor (kpszSider20Device, kOldPath) }, io);
+        ReverseController  controller (machine);
+
+        settings.keyframes.budgetBytes = kHistoryBudgetBytes;
+
+        hr = controller.Start (settings);
+        AssertSucceeded (hr, L"Start");
+
+        machine.GetRunner().RunCycles (kRunCycles);
+
+        before = machine.GetRunner().GetPosition();
+
+        machine.GetRunner().StepOne();
+
+        hr = machine.GetStorage().AttachHardDisk (kSiderSlot, 0, kNewPath, error);
+        AssertSucceeded (hr, L"AttachHardDisk");
+
+        machine.Reboot();
+        machine.GetRunner().RunCycles (kRunCycles);
+
+        liveEnd = machine.GetRunner().GetPosition();
+
+        hr = controller.GetSeeker().SeekToPosition (before, result);
+        AssertSucceeded (hr, L"SeekToPosition before the change");
+
+        Assert::AreEqual (std::string (kOldPath), Sider (machine).GetDrive().GetMedia().GetPath(), L"the old image is back in the drive");
+        AssertSucceeded (Sider (machine).GetDrive().GetMedia().ReadBlock (0, block));
+        Assert::AreEqual (kOldMark, block[0], L"with the old image's blocks");
+
+        hr = controller.GetSeeker().SeekToPosition (liveEnd, result);
+        AssertSucceeded (hr, L"SeekToPosition across the change");
+
+        Assert::IsTrue   (result.outcome == ReverseOutcome::Moved, L"the replay matched every keyframe");
+        Assert::AreEqual (std::string (kNewPath), Sider (machine).GetDrive().GetMedia().GetPath(), L"the new image is in the drive again");
+        AssertSucceeded (Sider (machine).GetDrive().GetMedia().ReadBlock (0, block));
+        Assert::AreEqual (kNewMark, block[0], L"with the new image's blocks");
+    }
+
+
+    //  THE SIDER'S STATE HAS ITS DISK'S WRITES: a block written after a
+    //  state is saved reads as it was once the state loads.
+    TEST_METHOD (Sider_State_LoadsTheBlocksAsTheyWere)
+    {
+        FakeDiskFileIo     io;
+        StateWriter        saved;
+        HRESULT            hr     = S_OK;
+        std::vector<Byte>  block  (512, 0);
+
+
+
+        AddFile (io, kSiderPath, BlockDeviceMedia::kSider20MbBlocks);
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { SiderCardFor (kpszSider20Device, kSiderPath) }, io);
+
+        block[0] = kOldMark;
+        AssertSucceeded (Sider (machine).GetDrive().GetMedia().WriteBlock (kLaterBlock, block));
+
+        hr = Sider (machine).SaveState (saved);
+        AssertSucceeded (hr, L"SaveState");
+
+        block[0] = kNewMark;
+        AssertSucceeded (Sider (machine).GetDrive().GetMedia().WriteBlock (kLaterBlock, block));
+
+        StateReader  reader (saved.GetBytes());
+
+        hr = Sider (machine).LoadState (reader);
+        AssertSucceeded (hr, L"LoadState");
+
+        AssertSucceeded (Sider (machine).GetDrive().GetMedia().ReadBlock (kLaterBlock, block));
+        Assert::AreEqual (kOldMark, block[0], L"the block as it was when the state was saved");
+    }
+
+
+    //  A STATE WITH ONE DRIVE DOESN'T LOAD into a card with two.
+    TEST_METHOD (Sider_State_WithAnotherDriveCount_IsBadData)
+    {
+        FakeDiskFileIo  io;
+        StateWriter     saved;
+        HRESULT         hr = S_OK;
+
+
+
+        AddFile (io, kSiderPath, BlockDeviceMedia::kSider20MbBlocks);
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { SiderCardFor (kpszSider20Device, kSiderPath) }, io);
+
+        hr = Sider (machine).SaveState (saved);
+        AssertSucceeded (hr, L"SaveState");
+
+        Sider (machine).AddSecondDrive();
+
+        StateReader  reader (saved.GetBytes());
+
+        hr = Sider (machine).LoadState (reader);
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr);
+    }
+
+
+    //  A REPLAY COPIES THE SIDER'S DRIVE, so a replay machine reads its
+    //  blocks without the file.
+    TEST_METHOD (Sider_Replay_CopiesTheDrive)
+    {
+        FakeDiskFileIo                 io;
+        HRESULT                        hr = S_OK;
+        std::vector<ReplayBlockMedia>  copies;
+        std::vector<ReplayBlockMedia>  mounted;
+        std::vector<Byte>              block (512, 0);
+
+
+
+        AddFile (io, kSiderPath, BlockDeviceMedia::kSider20MbBlocks);
+        io.files[kSiderPath][0] = kOldMark;
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { SiderCardFor (kpszSider20Device, kSiderPath) }, io);
+        TestMachine  replay  ("Apple2eEnhanced", TestMachine::Slots::Empty, { SiderCardFor (kpszSider20Device, std::string()) }, io);
+
+        hr = machine.GetStorage().CopyReplayMedia (copies);
+        AssertSucceeded (hr, L"CopyReplayMedia");
+        Assert::AreEqual<size_t> (1, copies.size(), L"the Sider's drive");
+
+        io.files.erase (kSiderPath);
+
+        hr = replay.GetStorage().MountReplayMedia (copies, mounted);
+        AssertSucceeded (hr, L"MountReplayMedia");
+
+        AssertSucceeded (Sider (replay).GetDrive().GetMedia().ReadBlock (0, block));
+        Assert::AreEqual (kOldMark, block[0]);
+    }
+
 private:
 
     static constexpr Byte          kLaterMark          = 0xAA;
