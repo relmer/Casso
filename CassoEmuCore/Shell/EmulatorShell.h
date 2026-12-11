@@ -290,23 +290,37 @@ public:
     static DialogDefinition  MakePortDriveDialog      (PortDriveChange change, const std::string & device);
     static const wchar_t   * GetPortDriveText         (const std::string & device);
 
-    // The warning before the machine is turned off: Turn off returns
-    // kTurnOff and Cancel 0. The history timeline goes below the text when
-    // there is saved history, and is null when there is none.
-    static constexpr int  kTurnOff = 1;
+    // Why the saved history is about to be discarded, which sets the
+    // warning's title and button: a power cycle, or a switch to another
+    // machine type.
+    enum class HistoryWarning
+    {
+        PowerCycle,
+        SwitchMachine,
+    };
 
-    // The power cycle's payload for Turn off, which discards the saved
-    // history: the machine's history begins again at the new power-on.
-    static constexpr const char  * kTurnOffPayload = "turnoff";
+    // The warning before the saved history is discarded: the button that
+    // goes ahead returns kProceed and Cancel 0. newMachine is the display
+    // name of the machine switched to, for SwitchMachine. The history
+    // timeline goes below the text when there is saved history, and is null
+    // without saved history.
+    static constexpr int  kProceed = 1;
 
-    static DialogDefinition  MakeTurnOffDialog (const std::wstring & machineDisplayName, std::shared_ptr<IDialogBodyExtra> timeline = nullptr);
+    // The power cycle's payload after the power cycle warning, which
+    // discards the saved history: the machine's history begins again at the
+    // new power-on.
+    static constexpr const char  * kDiscardHistoryPayload = "discardhistory";
 
-    // UI thread. ConfirmTurnOff opens the turn-off warning, and on Turn off
-    // the automatic state is deleted. TryTurnOff then starts the machine
-    // fresh with the cards in settings. Both return whether the user turned
-    // the machine off.
-    bool  ConfirmTurnOff ();
-    bool  TryTurnOff     ();
+    static DialogDefinition  MakeHistoryWarningDialog (HistoryWarning reason, const std::wstring & machine, const std::wstring & newMachine = std::wstring(), std::shared_ptr<IDialogBodyExtra> timeline = nullptr);
+
+    // UI thread. ConfirmPowerCycle opens the power cycle warning, and on
+    // Power cycle the automatic state is deleted. TryPowerCycle then starts
+    // the machine fresh with the cards in settings. ConfirmSwitchMachine
+    // opens the switch machine warning when there is saved history, and
+    // otherwise returns true. Each returns whether the user went ahead.
+    bool  ConfirmPowerCycle    ();
+    bool  ConfirmSwitchMachine (const std::wstring & newMachine);
+    bool  TryPowerCycle        ();
 private:
 
     //  The shell the EHM notification sink forwards to. One per process; set
@@ -782,6 +796,10 @@ private:
     // shown via ShowModalDialog). Returns the resultCode of the chosen button,
     // or -1 on close-gesture.
     int     ShowModalDialog      (const DialogDefinition & def);
+
+    // The history warning for the reason, with the timeline when there is
+    // saved history. True when the user went ahead.
+    bool    ShowHistoryWarning   (HistoryWarning reason, const std::wstring & newMachine);
 
     // Shows one notification, marshaling as needed. Callable from any
     // thread: a flush that fails on the CPU thread reports through here.

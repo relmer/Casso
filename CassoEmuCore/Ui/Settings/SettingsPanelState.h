@@ -305,7 +305,7 @@ public:
 //  IsDirty and RequiresReset are separate questions. Dirty indicates whether
 //  anything needs saving; RequiresReset is narrower -- only a hardware ENABLE
 //  change requires a machine rebuild -- and it relabels OK to warn about the
-//  reboot.
+//  power cycle.
 //
 //  HasDiskIIController drives the sheet's dynamic Disk tab (#84), and its
 //  banked-ROM special case is easy to mistake for a hack. The //c's drive is a
@@ -316,7 +316,7 @@ public:
 //
 //  It answers from the STAGED hardware, not the running machine, so the tab
 //  appears and disappears as the user toggles a controller rather than after a
-//  reboot.
+//  power cycle.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

@@ -618,24 +618,27 @@ std::vector<MachineCardChange> EmulatorShell::GetRunningCardChanges()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MakeTurnOffDialog
+//  MakeHistoryWarningDialog
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DialogDefinition EmulatorShell::MakeTurnOffDialog (
-    const std::wstring                 & machineDisplayName,
+DialogDefinition EmulatorShell::MakeHistoryWarningDialog (
+    HistoryWarning                       reason,
+    const std::wstring                 & machine,
+    const std::wstring                 & newMachine,
     std::shared_ptr<IDialogBodyExtra>    timeline)
 {
     DialogDefinition  def;
+    bool              isSwitch = reason == HistoryWarning::SwitchMachine;
 
 
 
-    def.title     = std::format (L"Turn off the {}?", machineDisplayName);
+    def.title     = isSwitch ? std::format (L"Switch to the {}?", newMachine) : std::format (L"Power cycle the {}?", machine);
     def.icon      = DialogIcon::Warning;
     def.bodyExtra = std::move (timeline);
-    def.body.push_back (DialogTextRun { std::format (L"The {}'s saved history will be discarded.", machineDisplayName), false, std::wstring() });
-    def.buttons.push_back (DialogButton { L"Turn off", kTurnOff, true,  false, false });
-    def.buttons.push_back (DialogButton { L"Cancel",   0,        false, true,  false });
+    def.body.push_back (DialogTextRun { std::format (L"The {}'s saved history will be discarded.", machine), false, std::wstring() });
+    def.buttons.push_back (DialogButton { isSwitch ? L"Switch machine" : L"Power cycle", kProceed, true,  false, false });
+    def.buttons.push_back (DialogButton { L"Cancel",                                    0,        false, true,  false });
 
     return def;
 }
@@ -646,22 +649,20 @@ DialogDefinition EmulatorShell::MakeTurnOffDialog (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ConfirmTurnOff
+//  ShowHistoryWarning
 //
-//  The automatic state is deleted here, so the next power-on and the next
-//  launch start fresh. Quitting Casso doesn't come through here and saves
-//  the state. With saved history, the history timeline is below the
-//  warning's text, view only.
+//  With saved history, the history timeline is below the warning's text,
+//  view only.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool EmulatorShell::ConfirmTurnOff()
+bool EmulatorShell::ShowHistoryWarning (
+    HistoryWarning         reason,
+    const std::wstring   & newMachine)
 {
-    std::error_code                       ec;
     std::shared_ptr<HistoryTimelineView>  timeline;
-    ShellHistory                        * history   = (m_debugger != nullptr) ? &m_debugger->GetHistory() : nullptr;
-    int                                   choice    = 0;
-    bool                                  isTurnOff = false;
+    ShellHistory                        * history = (m_debugger != nullptr) ? &m_debugger->GetHistory() : nullptr;
+    std::wstring                          machine = TextEncoding::NarrowToWide (m_machine.GetConfig().name);
 
 
 
@@ -670,15 +671,7 @@ bool EmulatorShell::ConfirmTurnOff()
         timeline = std::make_shared<HistoryTimelineView> (history->GetThumbnails());
     }
 
-    choice    = ShowModalDialog (MakeTurnOffDialog (TextEncoding::NarrowToWide (m_machine.GetConfig().name), timeline));
-    isTurnOff = choice == kTurnOff;
-
-    if (isTurnOff)
-    {
-        std::filesystem::remove (GetAutoStatePath(), ec);
-    }
-
-    return isTurnOff;
+    return ShowModalDialog (MakeHistoryWarningDialog (reason, machine, newMachine, timeline)) == kProceed;
 }
 
 
@@ -687,31 +680,87 @@ bool EmulatorShell::ConfirmTurnOff()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  TurnOff
+//  ConfirmPowerCycle
 //
-//  A machine running on saved cards that differ from settings is rebuilt
-//  with the cards in settings, which power-cycles it and begins a new
-//  history. Any other is power-cycled with kTurnOffPayload, which discards
-//  its history.
+//  The automatic state is deleted here, so the next power-on and the next
+//  launch start fresh. Quitting Casso doesn't come through here and saves
+//  the state.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool EmulatorShell::TryTurnOff()
+bool EmulatorShell::ConfirmPowerCycle()
 {
-    bool  isTurnOff = ConfirmTurnOff();
+    std::error_code  ec;
+    bool             isProceed = ShowHistoryWarning (HistoryWarning::PowerCycle, std::wstring());
 
 
 
-    if (isTurnOff && GetRunningCardChanges().empty())
+    if (isProceed)
     {
-        PostCommand (IDM_MACHINE_POWERCYCLE, kTurnOffPayload);
+        std::filesystem::remove (GetAutoStatePath(), ec);
     }
-    else if (isTurnOff)
+
+    return isProceed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConfirmSwitchMachine
+//
+//  A switch saves the running machine's automatic state, so only the saved
+//  history is lost, and without history there is no warning.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::ConfirmSwitchMachine (const std::wstring & newMachine)
+{
+    ShellHistory  * history = (m_debugger != nullptr) ? &m_debugger->GetHistory() : nullptr;
+
+
+
+    if (history == nullptr || !history->HasHistory())
+    {
+        return true;
+    }
+
+    return ShowHistoryWarning (HistoryWarning::SwitchMachine, newMachine);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryPowerCycle
+//
+//  A machine running on saved cards that differ from settings is rebuilt
+//  with the cards in settings, which power-cycles it and begins a new
+//  history. Any other is power-cycled with kDiscardHistoryPayload, which
+//  discards its history.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::TryPowerCycle()
+{
+    bool  isProceed = ConfirmPowerCycle();
+
+
+
+    if (isProceed && GetRunningCardChanges().empty())
+    {
+        PostCommand (IDM_MACHINE_POWERCYCLE, kDiscardHistoryPayload);
+    }
+    else if (isProceed)
     {
         PostCommand (IDM_FILE_OPEN, TextEncoding::WideToNarrow (m_machine.GetCurrentMachineName()));
     }
 
-    return isTurnOff;
+    return isProceed;
 }
 
 

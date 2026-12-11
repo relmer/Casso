@@ -612,7 +612,7 @@ bool WindowCommandManager::OnMachineCommand (int id)
             {
                 m_shell.PostCommand (static_cast<WORD> (id));
             }
-            else if (!m_shell.TryTurnOff())
+            else if (!m_shell.TryPowerCycle())
             {
                 break;
             }

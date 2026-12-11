@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Settings/SettingsPanelState.h"
+#include "Ui/Settings/SettingsApplyController.h"
 #include "Ui/Settings/SettingsJson.h"
 #include "Ui/Settings/HardwarePage.h"
 #include "SettingsRecordingSink.h"
@@ -2072,3 +2073,37 @@ public:
 };
 
 
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SettingsOkLabelTests
+//
+//  A card or slot change applied with OK power-cycles the machine, and a
+//  machine type change switches machines; with both, the switch
+//  takes precedence.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (SettingsOkLabelTests)
+{
+public:
+
+    TEST_METHOD (OkSaysWhatHappens)
+    {
+        Assert::AreEqual (std::wstring (L"OK"),                  SettingsApplyController::GetOkLabel (false, false));
+        Assert::AreEqual (std::wstring (L"OK (power cycle)"),    SettingsApplyController::GetOkLabel (false, true));
+        Assert::AreEqual (std::wstring (L"OK (switch machine)"), SettingsApplyController::GetOkLabel (true,  false));
+        Assert::AreEqual (std::wstring (L"OK (switch machine)"), SettingsApplyController::GetOkLabel (true,  true));
+    }
+
+
+    TEST_METHOD (ThePendingNoticeSaysWhatHappens)
+    {
+        Assert::AreEqual (std::wstring(),                                                 SettingsApplyController::GetPendingNotice (false, false, L"Apple //c"));
+        Assert::AreEqual (std::wstring (L"Pending. Press OK to power cycle the machine."), SettingsApplyController::GetPendingNotice (false, true,  L"Apple //c"));
+        Assert::AreEqual (std::wstring (L"Pending. Press OK to switch to the Apple //c."), SettingsApplyController::GetPendingNotice (true,  true,  L"Apple //c"));
+        Assert::AreEqual (std::wstring (L"Pending. Press OK to switch machines."),         SettingsApplyController::GetPendingNotice (true,  false, std::wstring()));
+    }
+};

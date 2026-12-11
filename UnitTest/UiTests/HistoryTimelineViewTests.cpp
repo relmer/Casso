@@ -160,7 +160,7 @@ public:
     }
 
 
-    TEST_METHOD (TheTimelineIsBelowTheTurnOffWarningsText)
+    TEST_METHOD (TheTimelineIsBelowTheWarningsText)
     {
         NullHistoryFrameRenderer  renderer;
         HistoryThumbnails         thumbnails (renderer);
@@ -172,11 +172,11 @@ public:
     }
 
 
-    TEST_METHOD (TheTurnOffWarningShowsTheTimeline)
+    TEST_METHOD (TheHistoryWarningShowsTheTimeline)
     {
         std::shared_ptr<FakeBodyExtra>  control = std::make_shared<FakeBodyExtra>();
-        DialogDefinition                withHistory    = EmulatorShell::MakeTurnOffDialog (L"Apple //e", control);
-        DialogDefinition                withoutHistory = EmulatorShell::MakeTurnOffDialog (L"Apple //e");
+        DialogDefinition                withHistory    = EmulatorShell::MakeHistoryWarningDialog (EmulatorShell::HistoryWarning::PowerCycle, L"Apple //e", std::wstring(), control);
+        DialogDefinition                withoutHistory = EmulatorShell::MakeHistoryWarningDialog (EmulatorShell::HistoryWarning::PowerCycle, L"Apple //e");
 
 
 

@@ -70,28 +70,59 @@ public:
     }
 
 
-    //  The warning before the machine is turned off: memory is lost, Turn
-    //  off is the default, Cancel is the window's close, and there is no
+    //  The warning before a power cycle discards the saved history: Power
+    //  cycle is the default, Cancel is the window's close, and there is no
     //  choice to hide the warning next time.
-    TEST_METHOD (TheTurnOffWarningSaysMemoryIsLost)
+    TEST_METHOD (ThePowerCycleWarningSaysHistoryIsDiscarded)
     {
-        DialogDefinition  def = EmulatorShell::MakeTurnOffDialog (L"Apple //e");
-        std::wstring      body;
+        DialogDefinition  def = EmulatorShell::MakeHistoryWarningDialog (EmulatorShell::HistoryWarning::PowerCycle, L"Apple //e");
 
 
+
+        Assert::AreEqual (std::wstring (L"Power cycle the Apple //e?"), def.title);
+        Assert::AreEqual (std::wstring (L"The Apple //e's saved history will be discarded."), GetBody (def));
+        AssertButtons    (def, L"Power cycle");
+    }
+
+
+    //  The warning before a switch to another machine type discards the
+    //  running machine's saved history.
+    TEST_METHOD (TheSwitchMachineWarningSaysHistoryIsDiscarded)
+    {
+        DialogDefinition  def = EmulatorShell::MakeHistoryWarningDialog (EmulatorShell::HistoryWarning::SwitchMachine, L"Apple //e", L"Apple //c");
+
+
+
+        Assert::AreEqual (std::wstring (L"Switch to the Apple //c?"), def.title);
+        Assert::AreEqual (std::wstring (L"The Apple //e's saved history will be discarded."), GetBody (def));
+        AssertButtons    (def, L"Switch machine");
+    }
+
+
+private:
+
+    static std::wstring GetBody (const DialogDefinition & def)
+    {
+        std::wstring  body;
+
+
+
+        Assert::AreEqual ((size_t) 1, def.body.size(), L"one line");
 
         for (const DialogTextRun & run : def.body)
         {
             body += run.text;
         }
 
-        Assert::AreEqual (std::wstring (L"Turn off the Apple //e?"), def.title);
-        Assert::AreEqual ((size_t) 1, def.body.size(), L"one line");
-        Assert::AreEqual (std::wstring (L"The Apple //e's saved history will be discarded."), body);
+        return body;
+    }
 
+
+    static void AssertButtons (const DialogDefinition & def, const wchar_t * proceed)
+    {
         Assert::AreEqual ((size_t) 2, def.buttons.size());
-        Assert::AreEqual (std::wstring (L"Turn off"), def.buttons[0].label);
-        Assert::AreEqual (EmulatorShell::kTurnOff, def.buttons[0].resultCode);
+        Assert::AreEqual (std::wstring (proceed), def.buttons[0].label);
+        Assert::AreEqual (EmulatorShell::kProceed, def.buttons[0].resultCode);
         Assert::IsTrue   (def.buttons[0].isDefault);
         Assert::AreEqual (std::wstring (L"Cancel"), def.buttons[1].label);
         Assert::IsTrue   (def.buttons[1].isCancel);
@@ -105,15 +136,15 @@ public:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  TurnOffHistoryTests
+//  PowerCycleHistoryTests
 //
-//  A //e shell running a loop with history on. Turn off in the turn-off
-//  warning power-cycles the machine with the turn-off payload, which
+//  A //e shell running a loop with history on. Power cycle in the power
+//  cycle warning power-cycles the machine with kDiscardHistoryPayload, which
 //  discards the saved history; a plain power cycle is part of history.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-TEST_CLASS (TurnOffHistoryTests)
+TEST_CLASS (PowerCycleHistoryTests)
 {
 public:
 
@@ -123,7 +154,7 @@ public:
     static constexpr int       kFrames      = 120;
 
 
-    TEST_METHOD (TurnOffDiscardsTheSavedHistory)
+    TEST_METHOD (TheWarnedPowerCycleDiscardsTheSavedHistory)
     {
         std::unique_ptr<EmulatorShell>  shell  = MakeShell();
         size_t                          before = 0;
@@ -132,9 +163,9 @@ public:
 
         RunFrames (*shell, kFrames);
         before = GetKeyframeCount (*shell);
-        Assert::IsTrue (before > 1, L"history saved before the turn-off");
+        Assert::IsTrue (before > 1, L"history saved before the power cycle");
 
-        Dispatch (*shell, IDM_MACHINE_POWERCYCLE, EmulatorShell::kTurnOffPayload);
+        Dispatch (*shell, IDM_MACHINE_POWERCYCLE, EmulatorShell::kDiscardHistoryPayload);
 
         Assert::IsTrue (GetKeyframeCount (*shell) <= 1, L"history begins again at the new power-on");
 

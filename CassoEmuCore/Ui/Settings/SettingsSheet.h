@@ -122,7 +122,7 @@ protected:
     HRESULT  OnOk     () override;
     void     OnCancel () override;
 
-    //  Re-evaluate the "OK" / "OK (reboot)" label each dialog tick so it
+    //  Re-evaluate the "OK", "OK (power cycle)" or "OK (switch machine)" label each dialog tick so it
     //  tracks machine-dropdown + hardware edits (FR-131).
     void     OnDialogTick () override;
 
@@ -147,8 +147,8 @@ private:
     friend class SettingsPreviewScene;
     friend class SettingsTabSparkle;
 
-    //  Set OK to "OK (reboot)" when committing would power-cycle the machine
-    //  (staged machine change or a reset-requiring hardware edit), else "OK".
+    //  Set OK to "OK (switch machine)" for a staged machine change, "OK (power
+    //  cycle)" for a reset-requiring hardware edit, else "OK".
     void  RefreshOkLabel ();
 
     //  Show/hide + fill the amber restart-notice caption (list #3 / FR-131).
@@ -213,7 +213,7 @@ private:
     bool                      m_previewActive  = false;
     int                       m_previewFocusId = -1;
 
-    // Amber "press OK to reboot" caption in the bottom bar; owned by the child
+    // Amber "Press OK to power cycle" caption in the bottom bar; owned by the child
     // list (CreateChild), raw pointer for layout / text updates. Null pre-Create.
     DxuiLabel               * m_restartNotice = nullptr;
 
