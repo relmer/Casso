@@ -691,6 +691,12 @@ LPCWSTR ExplorerInput::GetCursorForPoint (POINT clientPx) const
         return IDC_ARROW;
     }
 
+    //  The zoom's button and panel are drawn over the preview.
+    if (m_context.statusBar.IsOverZoom (clientPx))
+    {
+        return IDC_ARROW;
+    }
+
     if (cursor == nullptr)
     {
         cursor = m_context.preview.GetCursorForPoint (clientPx);

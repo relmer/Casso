@@ -68,6 +68,8 @@ Entries before versioning was introduced use dates only.
 - Fix a raw capture from an emulated Apple taking many extra reads of some
   tracks.
 - The Phosphor theme draws text in its font and with its glow.
+- Hide the status bar's zoom unless a text, hex or picture preview is up.
+- Use the arrow pointer over the zoom panel.
 - A CP/M `.TXT` file copied to the PC no longer includes CP/M's `$1A` sector
   fill bytes.
 
