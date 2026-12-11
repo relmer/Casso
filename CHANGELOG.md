@@ -57,6 +57,14 @@ Entries before versioning was introduced use dates only.
   tolerance. Disk capture and copy software that relies on that drift
   works as it does on real hardware.
 
+#### Casso Explorer
+
+- No thanks on the welcome card turns off all the walkthroughs that open by
+  themselves, not just the first one.
+- Press Esc to stop a walkthrough while it moves the pointer and clicks.
+- Make the thumbnail of the disk in the preview pane ahead of the others
+  waiting.
+
 ### Fixed
 
 #### Casso
@@ -73,6 +81,10 @@ Entries before versioning was introduced use dates only.
 - Use the arrow pointer over the zoom panel.
 - A CP/M `.TXT` file copied to the PC no longer includes CP/M's `$1A` sector
   fill bytes.
+- Fix the Disk Inspector jumping in front of Casso Explorer when the pointer
+  crosses its platter.
+- Open the Disk Inspector from the preview's platter only on a click that
+  starts there.
 
 ## [1.33.2] - 2026-12-08: The one with a guided tour
 
