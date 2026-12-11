@@ -221,11 +221,11 @@ public:
         AssertSucceeded (io.ReadAllBytes (kNested, bytes));
 
         // The thread that frees the cache can be starved for a while when the
-        // machine is busy, so read again every 100 ms for up to five seconds
+        // machine is busy, so read again every 50 ms for up to a second
         // instead of once after a fixed sleep. Each gap is well past the idle time.
-        for (int attempt = 0; attempt < 50 && fake.wholeReads < 2; attempt++)
+        for (int attempt = 0; attempt < 20 && fake.wholeReads < 2; attempt++)
         {
-            std::this_thread::sleep_for (std::chrono::milliseconds (100));
+            std::this_thread::sleep_for (std::chrono::milliseconds (50));
             AssertSucceeded (io.ReadAllBytes (kNested, bytes));
         }
 
