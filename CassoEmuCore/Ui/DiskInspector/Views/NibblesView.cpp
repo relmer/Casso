@@ -341,9 +341,22 @@ void NibblesView::PaintRow (IDxuiPainter & painter, IDxuiTextRenderer & text, co
     bool                   failed   = false;
     bool                   isDiffer = false;
     uint32_t               color    = 0;
+    float                  valueW   = 0;
+    float                  valueH   = 0;
+    float                  pad      = m_scaler.ToPxf (1.0f);
+    HRESULT                hrSize   = S_OK;
     std::wstring           extra;
 
 
+
+    //  The "+N" label starts right after the value, not at a fixed share of
+    //  the cell, so a label of three or more characters fits.
+    hrSize = text.MeasureString (L"00", textPx, DxuiTheme::kMonoFace, valueW, valueH);
+
+    if (FAILED (hrSize) || valueW <= 0)
+    {
+        valueW = cellW * 0.6f;
+    }
 
     text.DrawString (std::format (L"{:04X}", line.firstNibble).c_str(), static_cast<float> (m_boundsDip.left), y, offW, rowH, theme.ForegroundMuted(), textPx,
                      DxuiTheme::kMonoFace, DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
@@ -405,7 +418,7 @@ void NibblesView::PaintRow (IDxuiPainter & painter, IDxuiTextRenderer & text, co
 
         if (!extra.empty())
         {
-            text.DrawString (extra.c_str(), x + cellW * 0.6f, y, cellW * 0.4f, rowH * 0.6f, theme.ForegroundMuted(), smallPx,
+            text.DrawString (extra.c_str(), x + valueW + pad, y, cellW - valueW - pad, rowH * 0.6f, theme.ForegroundMuted(), smallPx,
                              DxuiTheme::kBodyFace, DxuiTextHAlign::Left, DxuiTextVAlign::Top, DxuiFontWeight::Normal, false);
         }
 
