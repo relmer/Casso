@@ -109,13 +109,15 @@ everything on it: the DOS 3.3, CP/M, ProDOS, and Pascal partitions, side by
 side. Copy files in and out of any of them, or back up the whole drive to one
 image file and restore it later. A Sider image file opens the same way.
 
-#### A clock, and floppies that load fast
+#### A no-slot clock
 
-**A no-slot clock.** The //e and //c family have a clock chip under the ROM, set
+The //e and //c family have a clock chip under the ROM, set
 to your PC's time. The ProDOS disks Casso supplies and creates include a clock
 driver, so ProDOS dates your files.
 
-**Floppies load fast.** While a 5.25-inch or 3.5-inch disk is being read or
+#### Floppies load fast
+
+While a 5.25-inch or 3.5-inch disk is being read or
 written, the machine runs at Maximum speed, and the status bar reads Max with
 a floppy icon. Turn it off on the Disk page in Settings, or with
 `fastFloppies` in a machine's config. For a copy-protected disk that checks
