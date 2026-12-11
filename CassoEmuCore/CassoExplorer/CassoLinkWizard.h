@@ -84,10 +84,10 @@ public:
     //  The connection saved, once, and the wizard's connection cleared; and
     //  the same followed by the CassoLink tour, closing the wizard.
     void  SaveConnection ();
+    void  TakeTour       ();
 
     //  The saved connection's name, empty before SaveConnection.
     const std::string  & GetSavedName () const { return m_savedName; }
-    void  TakeTour       ();
 
     //  The current page's poll.
     void  Poll (int64_t nowMs);
