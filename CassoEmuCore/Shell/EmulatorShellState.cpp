@@ -624,7 +624,7 @@ std::vector<MachineCardChange> EmulatorShell::GetRunningCardChanges()
 
 DialogDefinition EmulatorShell::MakeTurnOffDialog (
     const std::wstring                 & machineDisplayName,
-    std::shared_ptr<IDialogAboveBody>    timeline)
+    std::shared_ptr<IDialogBodyExtra>    timeline)
 {
     DialogDefinition  def;
 
@@ -632,7 +632,7 @@ DialogDefinition EmulatorShell::MakeTurnOffDialog (
 
     def.title     = std::format (L"Turn off the {}?", machineDisplayName);
     def.icon      = DialogIcon::Warning;
-    def.aboveBody = std::move (timeline);
+    def.bodyExtra = std::move (timeline);
     def.body.push_back (DialogTextRun { std::format (L"The {}'s saved history will be discarded.", machineDisplayName), false, std::wstring() });
     def.buttons.push_back (DialogButton { L"Turn off", kTurnOff, true,  false, false });
     def.buttons.push_back (DialogButton { L"Cancel",   0,        false, true,  false });
@@ -650,7 +650,7 @@ DialogDefinition EmulatorShell::MakeTurnOffDialog (
 //
 //  The automatic state is deleted here, so the next power-on and the next
 //  launch start fresh. Quitting Casso doesn't come through here and saves
-//  the state. With saved history, the history timeline is above the
+//  the state. With saved history, the history timeline is below the
 //  warning's text, view only.
 //
 ////////////////////////////////////////////////////////////////////////////////

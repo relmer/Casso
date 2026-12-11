@@ -4,7 +4,7 @@
 
 #include "Debugger/Reverse/HistoryThumbnails.h"
 #include "Ui/Debugger/HistoryTimelineControl.h"
-#include "Ui/Dialogs/IDialogAboveBody.h"
+#include "Ui/Dialogs/IDialogBodyExtra.h"
 
 
 
@@ -14,14 +14,14 @@
 //
 //  HistoryTimelineView
 //
-//  The history timeline above a dialog's body, view only, over the
+//  The history timeline below a dialog's text, view only, over the
 //  machine's thumbnails, through a separate strip: its cell layout and
 //  hover are apart from every other strip's, such as the debugger's. The
 //  pictures are drawn while the view exists.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class HistoryTimelineView : public IDialogAboveBody
+class HistoryTimelineView : public IDialogBodyExtra
 {
 public:
     static constexpr int  kHeightDip = 100;   // eight pictures across kWidthDip, and the end labels under them
@@ -32,6 +32,8 @@ public:
 
     HistoryTimelineView             (const HistoryTimelineView &) = delete;
     HistoryTimelineView & operator= (const HistoryTimelineView &) = delete;
+
+    DialogExtraPlacement  GetPlacement () const override { return DialogExtraPlacement::Below; }
 
     int   GetHeightDip     () const override { return kHeightDip; }
     int   GetWidthDip      () const override { return kWidthDip; }

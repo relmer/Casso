@@ -3337,7 +3337,7 @@
     <ClInclude Include="Ui\Debugger\HistoryTimelineControl.h" />
     <ClInclude Include="Ui\Debugger\ViewOnlyStripSource.h" />
     <ClInclude Include="Ui\Dialogs\HistoryTimelineView.h" />
-    <ClInclude Include="Ui\Dialogs\IDialogAboveBody.h" />
+    <ClInclude Include="Ui\Dialogs\IDialogBodyExtra.h" />
     <ClInclude Include="Ui\Dialogs\MessageDialog.h" />
     <ClInclude Include="Ui\Dialogs\SalvageDialogContent.h" />
     <ClInclude Include="Ui\Dialogs\ReleaseNotesLayout.h" />

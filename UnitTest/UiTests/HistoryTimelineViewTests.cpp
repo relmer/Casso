@@ -6,7 +6,7 @@
 #include "Ui/Dialogs/DialogBodyContent.h"
 #include "Ui/Dialogs/DialogDefinition.h"
 #include "Ui/Dialogs/HistoryTimelineView.h"
-#include "Ui/Dialogs/IDialogAboveBody.h"
+#include "Ui/Dialogs/IDialogBodyExtra.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -16,16 +16,20 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  FakeAboveBody
+//  FakeBodyExtra
 //
 //  A control above a dialog's body. Its bounds are set where it is laid out.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class FakeAboveBody : public IDialogAboveBody
+class FakeBodyExtra : public IDialogBodyExtra
 {
 public:
     static constexpr int  kHeightDip = 40;
+
+    explicit FakeBodyExtra (DialogExtraPlacement placement = DialogExtraPlacement::Above) : m_placement (placement) {}
+
+    DialogExtraPlacement  GetPlacement() const override { return m_placement; }
 
     int   GetHeightDip     () const override                                              { return kHeightDip; }
     void  AttachToWindow   (DxuiWindow & window) override                                 { (void) window; }
@@ -34,6 +38,9 @@ public:
     void  Paint            (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override { (void) painter; (void) text; (void) theme; }
 
     bool  laidOut = false;
+
+private:
+    DialogExtraPlacement  m_placement = DialogExtraPlacement::Above;
 };
 
 
@@ -69,14 +76,14 @@ public:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DialogAboveBodyTests
+//  DialogBodyExtraTests
 //
 //  A control above a dialog's body: the body makes room for it above the
 //  text, across its whole width.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-TEST_CLASS (DialogAboveBodyTests)
+TEST_CLASS (DialogBodyExtraTests)
 {
 public:
 
@@ -88,7 +95,7 @@ public:
     {
         DialogBodyContent               plain;
         DialogBodyContent               above;
-        std::shared_ptr<FakeAboveBody>  control = std::make_shared<FakeAboveBody>();
+        std::shared_ptr<FakeBodyExtra>  control = std::make_shared<FakeBodyExtra>();
         DialogTextRun                   run;
 
 
@@ -96,16 +103,16 @@ public:
         run.text = L"Text";
         plain.SetRuns      ({ run });
         above.SetRuns      ({ run });
-        above.SetAboveBody (control);
+        above.SetBodyExtra (control);
 
-        Assert::AreEqual (FakeAboveBody::kHeightDip + kGapDip, above.GetPreferredHeightDip() - plain.GetPreferredHeightDip());
+        Assert::AreEqual (FakeBodyExtra::kHeightDip + kGapDip, above.GetPreferredHeightDip() - plain.GetPreferredHeightDip());
     }
 
 
     TEST_METHOD (TheControlIsLaidOutAboveTheText)
     {
         DialogBodyContent               body;
-        std::shared_ptr<FakeAboveBody>  control = std::make_shared<FakeAboveBody>();
+        std::shared_ptr<FakeBodyExtra>  control = std::make_shared<FakeBodyExtra>();
         DialogTextRun                   run;
         DxuiDpiScaler                   scaler;
         RECT                            text    = {};
@@ -115,7 +122,7 @@ public:
         scaler.SetDpi (96);
         run.text = L"Text";
         body.SetRuns      ({ run });
-        body.SetAboveBody (control);
+        body.SetBodyExtra (control);
         body.Layout       (RECT { 0, 0, kWidthPx, 200 }, scaler);
 
         text = body.GetChild (0)->GetBounds();
@@ -123,22 +130,59 @@ public:
         Assert::IsTrue   (control->laidOut);
         Assert::AreEqual (0L,                              control->GetBounds().top);
         Assert::AreEqual ((LONG) kWidthPx,                 control->GetBounds().right, L"the body's whole width");
-        Assert::AreEqual ((LONG) FakeAboveBody::kHeightDip, control->GetBounds().bottom);
-        Assert::AreEqual ((LONG) (FakeAboveBody::kHeightDip + kGapDip), text.top, L"the text starts below it");
+        Assert::AreEqual ((LONG) FakeBodyExtra::kHeightDip, control->GetBounds().bottom);
+        Assert::AreEqual ((LONG) (FakeBodyExtra::kHeightDip + kGapDip), text.top, L"the text starts below it");
     }
 
 
-    TEST_METHOD (TheTurnOffWarningShowsTheTimelineAboveItsText)
+    TEST_METHOD (TheControlIsLaidOutBelowTheText)
     {
-        std::shared_ptr<FakeAboveBody>  control = std::make_shared<FakeAboveBody>();
+        DialogBodyContent               body;
+        std::shared_ptr<FakeBodyExtra>  control = std::make_shared<FakeBodyExtra> (DialogExtraPlacement::Below);
+        DialogTextRun                   run;
+        DxuiDpiScaler                   scaler;
+        RECT                            text    = {};
+
+
+
+        scaler.SetDpi (96);
+        run.text = L"Text";
+        body.SetRuns      ({ run });
+        body.SetBodyExtra (control);
+        body.Layout       (RECT { 0, 0, kWidthPx, 200 }, scaler);
+
+        text = body.GetChild (0)->GetBounds();
+
+        Assert::AreEqual (0L,                                      text.top, L"the text starts at the top");
+        Assert::AreEqual ((LONG) (text.bottom + kGapDip),          control->GetBounds().top, L"the control starts a gap below the text");
+        Assert::AreEqual ((LONG) (text.bottom + kGapDip + FakeBodyExtra::kHeightDip), control->GetBounds().bottom);
+        Assert::AreEqual ((LONG) kWidthPx,                         control->GetBounds().right, L"the body's whole width");
+    }
+
+
+    TEST_METHOD (TheTimelineIsBelowTheTurnOffWarningsText)
+    {
+        NullHistoryFrameRenderer  renderer;
+        HistoryThumbnails         thumbnails (renderer);
+        HistoryTimelineView       view (thumbnails);
+
+
+
+        Assert::IsTrue (view.GetPlacement() == DialogExtraPlacement::Below);
+    }
+
+
+    TEST_METHOD (TheTurnOffWarningShowsTheTimeline)
+    {
+        std::shared_ptr<FakeBodyExtra>  control = std::make_shared<FakeBodyExtra>();
         DialogDefinition                withHistory    = EmulatorShell::MakeTurnOffDialog (L"Apple //e", control);
         DialogDefinition                withoutHistory = EmulatorShell::MakeTurnOffDialog (L"Apple //e");
 
 
 
-        Assert::IsTrue   (withHistory.aboveBody == control);
+        Assert::IsTrue   (withHistory.bodyExtra == control);
         Assert::AreEqual ((size_t) 1, withHistory.body.size(), L"the same one line of text");
-        Assert::IsTrue   (withoutHistory.aboveBody == nullptr, L"no history, no timeline");
+        Assert::IsTrue   (withoutHistory.bodyExtra == nullptr, L"no history, no timeline");
     }
 };
 

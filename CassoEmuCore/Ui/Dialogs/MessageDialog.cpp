@@ -3,7 +3,7 @@
 #include "MessageDialog.h"
 #include "Ui/Dialogs/DialogBodyContent.h"
 #include "Ui/Dialogs/DialogDefinition.h"
-#include "Ui/Dialogs/IDialogAboveBody.h"
+#include "Ui/Dialogs/IDialogBodyExtra.h"
 
 
 
@@ -100,9 +100,9 @@ void MessageDialog::OnCreate()
 
 void MessageDialog::OnDialogTick()
 {
-    if (m_aboveBody != nullptr)
+    if (m_bodyExtra != nullptr)
     {
-        m_aboveBody->Tick ((int64_t) GetTickCount64());
+        m_bodyExtra->Tick ((int64_t) GetTickCount64());
     }
 }
 
@@ -196,8 +196,8 @@ int MessageDialog::ShowDefinition (
 
 
     content->SetRuns      (def.body);
-    content->SetAboveBody (def.aboveBody);
-    dlg.SetAboveBody      (def.aboveBody);
+    content->SetBodyExtra (def.bodyExtra);
+    dlg.SetBodyExtra      (def.bodyExtra);
 
     // A picture takes the app icon's place above the body; a severity glyph
     // sits beside the body and is unaffected.
@@ -283,10 +283,10 @@ int MessageDialog::ShowDefinition (
         }
     }
 
-    //  A control above the body can widen the dialog past the standard width.
-    if (def.aboveBody != nullptr && def.aboveBody->GetWidthDip() > 0)
+    //  An extra control in the body can widen the dialog past the standard width.
+    if (def.bodyExtra != nullptr && def.bodyExtra->GetWidthDip() > 0)
     {
-        widthDip = (std::max) (widthDip, def.aboveBody->GetWidthDip() + s_kBodyPadDip);
+        widthDip = (std::max) (widthDip, def.bodyExtra->GetWidthDip() + s_kBodyPadDip);
     }
 
     dlg.Configure (std::move (content), std::move (buttons), def.closeBoxResult.value_or (-1));
@@ -310,18 +310,18 @@ int MessageDialog::ShowDefinition (
 
     dlg.SetTheme (theme);
 
-    //  The control above the body opens its popups from this window, so it is
+    //  The extra control in the body opens its popups from this window, so it is
     //  detached before the window is destroyed.
-    if (def.aboveBody != nullptr)
+    if (def.bodyExtra != nullptr)
     {
-        def.aboveBody->AttachToWindow (dlg);
+        def.bodyExtra->AttachToWindow (dlg);
     }
 
     result = dlg.TranslateResult (dlg.ShowModalDialog (dlg.GetDefaultCommandId()));
 
-    if (def.aboveBody != nullptr)
+    if (def.bodyExtra != nullptr)
     {
-        def.aboveBody->DetachFromWindow();
+        def.bodyExtra->DetachFromWindow();
     }
 
 Error:

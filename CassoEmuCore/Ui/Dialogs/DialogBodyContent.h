@@ -2,7 +2,7 @@
 
 #include "Pch.h"
 
-class IDialogAboveBody;
+class IDialogBodyExtra;
 class IDxuiControl;
 struct DialogImage;
 struct DialogTextRun;
@@ -68,9 +68,9 @@ public:
     // semantic glyph).
     void  SetGlyphIcon (wchar_t glyph, uint32_t argb, int sizeDip);
 
-    // A control above everything else, the body's whole width, at its own
-    // height. The body adopts it, so it outlives the body. Null for none.
-    void  SetAboveBody (std::shared_ptr<IDialogAboveBody> aboveBody);
+    // A control above or below the text, by its placement, the body's whole
+    // width, at its height. The body adopts it, so it outlives the body. Null for none.
+    void  SetBodyExtra (std::shared_ptr<IDialogBodyExtra> bodyExtra);
 
     // Estimated stacked height in DIP, used by the caller for the hosting
     // dialog's first size.
@@ -183,8 +183,8 @@ private:
     static int  EstimateTextWidthDip (const std::wstring & text);
 
 
-    // The space the control above the body takes, its gap included.
-    int   GetAboveBodyDip () const;
+    // The space the extra control takes, its gap included.
+    int   GetBodyExtraDip () const;
 
 
     std::vector<Item>      m_items;
@@ -207,5 +207,5 @@ private:
     int                    m_glyphSizeDip = 0;
     RECT                   m_glyphRectPx  = {};
 
-    std::shared_ptr<IDialogAboveBody>  m_aboveBody;
+    std::shared_ptr<IDialogBodyExtra>  m_bodyExtra;
 };
