@@ -12,23 +12,19 @@
 //
 //  HistoryTimelineView::HistoryTimelineView
 //
-//  The thumbnails are drawn only while they are marked visible. They are
-//  marked visible here, and their previous state is saved for the destructor.
+//  A strip's pictures are drawn only while it is marked visible.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HistoryTimelineView::HistoryTimelineView (HistoryThumbnails & thumbnails) :
-    m_thumbnails (thumbnails),
-    m_source     (thumbnails)
+    m_strip (thumbnails.OpenStrip())
 {
-    m_wasVisible = m_thumbnails.IsVisible();
+    m_strip->SetVisible (true);
 
-    m_timeline.SetSource        (&m_source);
+    m_timeline.SetSource        (m_strip.get());
     m_timeline.SetViewOnly      (true);
     m_timeline.SetLabelsOutside (true);
     m_timeline.SetEndLabelsBelow (true);
-
-    m_thumbnails.SetVisible (true);
 }
 
 
@@ -39,8 +35,7 @@ HistoryTimelineView::HistoryTimelineView (HistoryThumbnails & thumbnails) :
 //
 //  HistoryTimelineView::~HistoryTimelineView
 //
-//  The layout is unpinned and the visibility restored, for a timeline
-//  elsewhere, such as the debugger's.
+//  The strip closes as the member is destroyed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -48,42 +43,6 @@ HistoryTimelineView::~HistoryTimelineView()
 {
     m_timeline.HidePreview();
     m_timeline.SetPopupHost (nullptr);
-
-    m_thumbnails.UnpinCellLayout();
-    m_thumbnails.SetVisible (m_wasVisible);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  HistoryTimelineView::PinnedLayoutSource::PinnedLayoutSource
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HistoryTimelineView::PinnedLayoutSource::PinnedLayoutSource (HistoryThumbnails & thumbnails) :
-    ViewOnlyStripSource (thumbnails),
-    m_thumbnails        (thumbnails)
-{
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  HistoryTimelineView::PinnedLayoutSource::SetCellLayout
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void HistoryTimelineView::PinnedLayoutSource::SetCellLayout (
-    int   count,
-    SIZE  cellPx)
-{
-    m_thumbnails.PinCellLayout (count, cellPx);
 }
 
 
@@ -158,13 +117,9 @@ void HistoryTimelineView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & tex
 //
 //  HistoryTimelineView::Tick
 //
-//  The thumbnails are marked visible again each tick, in case another
-//  timeline marked them hidden.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 void HistoryTimelineView::Tick (int64_t nowMs)
 {
-    m_thumbnails.SetVisible (true);
     m_timeline.Tick (nowMs);
 }

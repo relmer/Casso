@@ -19,6 +19,8 @@ HistoryThumbnails::HistoryThumbnails (IHistoryFrameRenderer & renderer) :
     m_renderer (renderer)
 {
     m_job.owner = this;
+
+    m_strips.try_emplace (kFirstStrip);
 }
 
 
@@ -90,7 +92,150 @@ void HistoryThumbnails::GetCells (std::vector<HistoryThumbnailCell> & outCells) 
 
 
 
-    outCells = m_cells;
+    outCells = m_strips.at (kFirstStrip).cells;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryThumbnails::IsVisible
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool HistoryThumbnails::IsVisible() const
+{
+    std::lock_guard<std::mutex>  held (m_lock);
+
+
+
+    return std::any_of (m_strips.begin(), m_strips.end(), [] (const StripMap::value_type & entry) { return entry.second.isVisible; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryThumbnails::SetVisible
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HistoryThumbnails::SetVisible (
+    int   strip,
+    bool  visible)
+{
+    std::lock_guard<std::mutex>  held (m_lock);
+    StripState                 * state = FindStrip (strip);
+
+
+
+    if (state != nullptr)
+    {
+        state->isVisible = visible;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryThumbnails::OpenStrip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::unique_ptr<HistoryThumbnails::StripView> HistoryThumbnails::OpenStrip()
+{
+    int  id = 0;
+
+
+
+    {
+        std::lock_guard<std::mutex>  held (m_lock);
+
+        id = m_nextStrip++;
+        m_strips.try_emplace (id);
+    }
+
+    return std::make_unique<StripView> (*this, id);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryThumbnails::CloseStrip
+//
+//  A picture in flight for the strip is filed only in the shared caches
+//  when it lands.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HistoryThumbnails::CloseStrip (int strip)
+{
+    {
+        std::lock_guard<std::mutex>  held (m_lock);
+
+        m_strips.erase (strip);
+        SizeBases();
+    }
+
+    Bump();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryThumbnails::FindStrip
+//
+//  Under the lock. Null for a strip closed since.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HistoryThumbnails::StripState * HistoryThumbnails::FindStrip (int strip)
+{
+    StripMap::iterator  found = m_strips.find (strip);
+
+
+
+    return (found != m_strips.end()) ? &found->second : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryThumbnails::SizeBases
+//
+//  Under the lock. The base copies are shared, so there is room for twice
+//  the cells of the strip with the most.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HistoryThumbnails::SizeBases()
+{
+    size_t  capacity = kMinThumbCount;
+
+
+
+    for (const StripMap::value_type & entry : m_strips)
+    {
+        capacity = (std::max) (capacity, (size_t) entry.second.count * 2);
+    }
+
+    m_bases.SetCapacity (capacity);
 }
 
 
@@ -104,15 +249,18 @@ void HistoryThumbnails::GetCells (std::vector<HistoryThumbnailCell> & outCells) 
 ////////////////////////////////////////////////////////////////////////////////
 
 void HistoryThumbnails::GetCellLayout (
+    int     strip,
     int   & outCount,
     SIZE  & outCellPx) const
 {
     std::lock_guard<std::mutex>  held (m_lock);
+    StripMap::const_iterator     found  = m_strips.find (strip);
+    bool                         isOpen = found != m_strips.end();
 
 
 
-    outCount  = m_count;
-    outCellPx = m_cellPx;
+    outCount  = isOpen ? found->second.count  : 0;
+    outCellPx = isOpen ? found->second.cellPx : SIZE {};
 }
 
 
@@ -123,94 +271,32 @@ void HistoryThumbnails::GetCellLayout (
 //
 //  HistoryThumbnails::SetCellLayout
 //
-//  While a layout is pinned, this one takes effect when it is unpinned.
+//  A new cell size outdates every thumbnail of the strip, though not the
+//  base copies they are scaled from. A new count moves the points, so each
+//  cell's last picture is cleared. The caches have room for twice the cell
+//  count, so the thumbnails just scrolled past are not dropped.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void HistoryThumbnails::SetCellLayout (
+    int   strip,
     int   count,
     SIZE  cellPx)
 {
     std::lock_guard<std::mutex>  held (m_lock);
+    StripState                 * state      = FindStrip (strip);
+    bool                         isNewSize  = false;
+    bool                         isNewCount = false;
 
 
 
-    m_setCount  = count;
-    m_setCellPx = cellPx;
-
-    if (!m_isPinned)
+    if (state == nullptr)
     {
-        ApplyLayout (count, cellPx);
+        return;
     }
-}
 
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  HistoryThumbnails::PinCellLayout
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void HistoryThumbnails::PinCellLayout (
-    int   count,
-    SIZE  cellPx)
-{
-    std::lock_guard<std::mutex>  held (m_lock);
-
-
-
-    m_isPinned = true;
-    ApplyLayout (count, cellPx);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  HistoryThumbnails::UnpinCellLayout
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void HistoryThumbnails::UnpinCellLayout()
-{
-    std::lock_guard<std::mutex>  held (m_lock);
-
-
-
-    m_isPinned = false;
-    ApplyLayout (m_setCount, m_setCellPx);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  HistoryThumbnails::ApplyLayout
-//
-//  Under the lock. A new cell size outdates every thumbnail, though not the
-//  base copies they are scaled from. A new count moves the points, so the
-//  picture last drawn in each cell is from another point. The caches have
-//  room for twice the cell count, so the thumbnails just scrolled past are
-//  not dropped.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void HistoryThumbnails::ApplyLayout (
-    int   count,
-    SIZE  cellPx)
-{
-    bool                         isNewSize  = cellPx.cx != m_cellPx.cx || cellPx.cy != m_cellPx.cy;
-    bool                         isNewCount = count != m_count;
-    size_t                       capacity   = 0;
-
-
+    isNewSize  = cellPx.cx != state->cellPx.cx || cellPx.cy != state->cellPx.cy;
+    isNewCount = count != state->count;
 
     if (!isNewSize && !isNewCount)
     {
@@ -219,18 +305,17 @@ void HistoryThumbnails::ApplyLayout (
 
     if (isNewSize)
     {
-        m_cellPx = cellPx;
-        m_layoutId++;
-        m_thumbs.Clear();
+        state->cellPx = cellPx;
+        state->layoutId++;
+        state->thumbs.Clear();
     }
 
-    m_count       = (std::max) (count, 0);
-    capacity      = (std::max) (kMinThumbCount, (size_t) m_count * 2);
-    m_useStandIns = m_useStandIns || m_bases.GetCount() > 0;
+    state->count       = (std::max) (count, 0);
+    state->useStandIns = state->useStandIns || m_bases.GetCount() > 0;
 
-    m_thumbs.SetCapacity (capacity);
-    m_bases.SetCapacity  (capacity);
-    m_shown.assign ((size_t) m_count, ShownPicture {});
+    state->thumbs.SetCapacity ((std::max) (kMinThumbCount, (size_t) state->count * 2));
+    state->shown.assign ((size_t) state->count, ShownPicture {});
+    SizeBases();
 
     Bump();
 }
@@ -245,18 +330,21 @@ void HistoryThumbnails::ApplyLayout (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HistoryThumbnails::Image HistoryThumbnails::GetCellImage (int index)
+HistoryThumbnails::Image HistoryThumbnails::GetCellImage (
+    int  strip,
+    int  index)
 {
     std::lock_guard<std::mutex>  held (m_lock);
+    StripState                 * state = FindStrip (strip);
 
 
 
-    if (index < 0 || (size_t) index >= m_cells.size())
+    if (state == nullptr || index < 0 || (size_t) index >= state->cells.size())
     {
         return nullptr;
     }
 
-    return ResolveShown ((size_t) index).image;
+    return ResolveShown (*state, (size_t) index).image;
 }
 
 
@@ -277,9 +365,11 @@ HistoryThumbnails::Image HistoryThumbnails::GetCellImage (int index)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HistoryThumbnails::ShownPicture HistoryThumbnails::ResolveShown (size_t index)
+HistoryThumbnails::ShownPicture HistoryThumbnails::ResolveShown (
+    StripState  & strip,
+    size_t        index)
 {
-    const HistoryThumbnailCell  & cell    = m_cells[index];
+    const HistoryThumbnailCell  & cell    = strip.cells[index];
     Image                         image;
     uint64_t                      nearest = 0;
     bool                          isNear  = false;
@@ -287,32 +377,32 @@ HistoryThumbnails::ShownPicture HistoryThumbnails::ResolveShown (size_t index)
 
 
 
-    if (m_shown.size() < m_cells.size())
+    if (strip.shown.size() < strip.cells.size())
     {
-        m_shown.resize (m_cells.size());
+        strip.shown.resize (strip.cells.size());
     }
 
-    image = m_thumbs.Find (cell.position);
+    image = strip.thumbs.Find (cell.position);
 
     if (image == nullptr)
     {
-        image = ScaleBase (cell.position);
+        image = ScaleBase (cell.position, strip.cellPx);
 
         if (image != nullptr)
         {
-            m_thumbs.Put (cell.position, image);
+            strip.thumbs.Put (cell.position, image);
         }
     }
 
     if (image != nullptr)
     {
-        m_shown[index] = ShownPicture { image, cell };
-        return m_shown[index];
+        strip.shown[index] = ShownPicture { image, cell };
+        return strip.shown[index];
     }
 
-    if (m_shown[index].image != nullptr || !m_useStandIns)
+    if (strip.shown[index].image != nullptr || !strip.useStandIns)
     {
-        return m_shown[index];
+        return strip.shown[index];
     }
 
     isNear = m_bases.TryFindNearest (cell.position, nearest);
@@ -320,10 +410,10 @@ HistoryThumbnails::ShownPicture HistoryThumbnails::ResolveShown (size_t index)
 
     if (found != m_points.end())
     {
-        m_shown[index] = ShownPicture { ScaleBase (nearest), found->second };
+        strip.shown[index] = ShownPicture { ScaleBase (nearest, strip.cellPx), found->second };
     }
 
-    return m_shown[index];
+    return strip.shown[index];
 }
 
 
@@ -341,21 +431,24 @@ HistoryThumbnails::ShownPicture HistoryThumbnails::ResolveShown (size_t index)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HistoryThumbnails::Image HistoryThumbnails::GetPreviewImage (int index)
+HistoryThumbnails::Image HistoryThumbnails::GetPreviewImage (
+    int  strip,
+    int  index)
 {
     std::lock_guard<std::mutex>  held (m_lock);
+    StripState                 * state    = FindStrip (strip);
     ShownPicture                 shown;
     uint64_t                     position = 0;
 
 
 
-    if (index < 0 || (size_t) index >= m_cells.size())
+    if (state == nullptr || index < 0 || (size_t) index >= state->cells.size())
     {
         return nullptr;
     }
 
-    shown    = ResolveShown ((size_t) index);
-    position = m_cells[(size_t) index].position;
+    shown    = ResolveShown (*state, (size_t) index);
+    position = state->cells[(size_t) index].position;
 
     if (!m_previews.Contains (position))
     {
@@ -375,7 +468,9 @@ HistoryThumbnails::Image HistoryThumbnails::GetPreviewImage (int index)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void HistoryThumbnails::OnCellClicked (int index)
+void HistoryThumbnails::OnCellClicked (
+    int  strip,
+    int  index)
 {
     HistoryThumbnailCell  cell;
     bool                  isCell = false;
@@ -384,12 +479,13 @@ void HistoryThumbnails::OnCellClicked (int index)
 
     {
         std::lock_guard<std::mutex>  held (m_lock);
+        StripState                 * state = FindStrip (strip);
 
-        isCell = index >= 0 && (size_t) index < m_cells.size();
+        isCell = state != nullptr && index >= 0 && (size_t) index < state->cells.size();
 
         if (isCell)
         {
-            cell = m_cells[(size_t) index];
+            cell = state->cells[(size_t) index];
         }
     }
 
@@ -523,6 +619,7 @@ HRESULT HistoryThumbnails::Service (KeyframeStore & keyframes)
     bool          isDue     = false;
     bool          isHeld    = false;
     int           attempt   = 0;
+    int           strip     = kFirstStrip;
 
 
 
@@ -535,7 +632,7 @@ HRESULT HistoryThumbnails::Service (KeyframeStore & keyframes)
 
     for (attempt = 0; attempt < kAttempts && copy != KeyframeCopy::Copied; attempt++)
     {
-        isPicked = TryPickWanted (position, isPreview);
+        isPicked = TryPickWanted (position, isPreview, strip);
 
         if (!isPicked)
         {
@@ -585,9 +682,11 @@ HRESULT HistoryThumbnails::Service (KeyframeStore & keyframes)
 
     {
         std::lock_guard<std::mutex>  held (m_lock);
+        StripState                 * state = FindStrip (strip);
 
-        m_job.thumbPx  = m_cellPx;
-        m_job.layoutId = m_layoutId;
+        m_job.thumbPx  = (state != nullptr) ? state->cellPx   : SIZE {};
+        m_job.layoutId = (state != nullptr) ? state->layoutId : 0;
+        m_job.strip    = strip;
         m_job.cutCount = m_cutCount;
     }
 
@@ -619,15 +718,15 @@ Error:
 //
 //  HistoryThumbnails::LayOutCells
 //
-//  The points over the keyframes held, published only when they changed,
-//  and the clock times of the keyframes, for the time under the pointer.
+//  Each strip's points over the keyframes in the store, published only
+//  when they changed, and the clock times of the keyframes, for the time
+//  under the pointer.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void HistoryThumbnails::LayOutCells (const KeyframeStore & keyframes)
 {
-    std::vector<HistoryThumbnailCell>  cells;
-    int                                count = 0;
+    std::vector<std::pair<int, int>>  counts;
 
 
 
@@ -636,19 +735,30 @@ void HistoryThumbnails::LayOutCells (const KeyframeStore & keyframes)
     {
         std::lock_guard<std::mutex>  held (m_lock);
 
-        count = m_count;
+        for (const StripMap::value_type & entry : m_strips)
+        {
+            counts.emplace_back (entry.first, entry.second.count);
+        }
     }
 
-    HistoryCellGrid::PlanCells (keyframes, count, m_step, cells);
+    std::erase_if (m_steps, [&counts] (const std::pair<const int, uint64_t> & step)
+                            { return std::none_of (counts.begin(), counts.end(), [&step] (const std::pair<int, int> & each) { return each.first == step.first; }); });
 
+    for (const std::pair<int, int> & each : counts)
     {
-        std::lock_guard<std::mutex>  held (m_lock);
+        std::vector<HistoryThumbnailCell>  cells;
 
-        if (cells.size() != m_cells.size() || !std::equal (cells.begin(), cells.end(), m_cells.begin(),
-                                                           [] (const HistoryThumbnailCell & a, const HistoryThumbnailCell & b)
-                                                           { return a.position == b.position && a.isLive == b.isLive; }))
+        HistoryCellGrid::PlanCells (keyframes, each.second, m_steps[each.first], cells);
+
+        std::lock_guard<std::mutex>  held (m_lock);
+        StripState                 * state = FindStrip (each.first);
+
+        if (state != nullptr &&
+            (cells.size() != state->cells.size() || !std::equal (cells.begin(), cells.end(), state->cells.begin(),
+                                                                 [] (const HistoryThumbnailCell & a, const HistoryThumbnailCell & b)
+                                                                 { return a.position == b.position && a.isLive == b.isLive; })))
         {
-            m_cells = std::move (cells);
+            state->cells = std::move (cells);
             Bump();
         }
     }
@@ -674,20 +784,24 @@ void HistoryThumbnails::Clear()
     {
         std::lock_guard<std::mutex>  held (m_lock);
 
-        m_cells.clear();
-        m_shown.clear();
-        m_thumbs.Clear();
+        for (StripMap::value_type & entry : m_strips)
+        {
+            entry.second.cells.clear();
+            entry.second.shown.clear();
+            entry.second.thumbs.Clear();
+
+            entry.second.useStandIns = false;
+        }
+
         m_bases.Clear();
         m_previews.Clear();
         m_points.clear();
         m_wantedPreview.reset();
-
-        m_useStandIns = false;
     }
 
     m_playhead.GetWallTimes().Clear();
 
-    m_step = 0;
+    m_steps.clear();
 
     Bump();
 }
@@ -765,16 +879,20 @@ void HistoryThumbnails::ForgetPictures (uint64_t from)
     {
         std::lock_guard<std::mutex>  held (m_lock);
 
-        m_thumbs.EraseFrom (from);
         m_bases.EraseFrom (from);
         m_previews.EraseFrom (from);
         PrunePoints();
 
-        for (ShownPicture & shown : m_shown)
+        for (StripMap::value_type & entry : m_strips)
         {
-            if (shown.image != nullptr && shown.point.position >= from)
+            entry.second.thumbs.EraseFrom (from);
+
+            for (ShownPicture & shown : entry.second.shown)
             {
-                shown = ShownPicture();
+                if (shown.image != nullptr && shown.point.position >= from)
+                {
+                    shown = ShownPicture();
+                }
             }
         }
 
@@ -858,11 +976,13 @@ void HistoryThumbnails::Draw (Job & job)
     {
         std::lock_guard<std::mutex>  held (m_lock);
 
+        StripState                 * strip = FindStrip (job.strip);
+
         if (job.cutCount == m_cutCount)
         {
-            if (job.layoutId == m_layoutId)
+            if (strip != nullptr && job.layoutId == strip->layoutId)
             {
-                m_thumbs.Put (job.position, thumb);
+                strip->thumbs.Put (job.position, thumb);
             }
 
             m_bases.Put (job.position, base);
@@ -900,7 +1020,8 @@ void HistoryThumbnails::Draw (Job & job)
 //
 //  HistoryThumbnails::TryPickWanted
 //
-//  The full-size pictures around the pointer first (outIsPreview), then the
+//  The full-size pictures around any visible strip's pointer first
+//  (outIsPreview), then for each visible strip in turn, in outStrip: the
 //  live end if it has never had a picture, then the first cell, which moves
 //  to the new oldest keyframe each time the oldest are dropped and must show
 //  where history begins, then the points newest first, where history
@@ -913,33 +1034,72 @@ void HistoryThumbnails::Draw (Job & job)
 
 bool HistoryThumbnails::TryPickWanted (
     uint64_t  & outPosition,
-    bool      & outIsPreview)
+    bool      & outIsPreview,
+    int       & outStrip)
 {
     std::lock_guard<std::mutex>  held (m_lock);
-    bool                         hasCellSize = m_cellPx.cx > 0 && m_cellPx.cy > 0;
-    uint64_t                     live        = 0;
-    bool                         isLiveShown = false;
-    bool                         hasLivePast = false;
-    size_t                       i           = 0;
 
 
 
     outPosition  = 0;
-    outIsPreview = TryPickFull (outPosition);
+    outIsPreview = false;
+    outStrip     = kFirstStrip;
 
-    if (outIsPreview)
+    for (const StripMap::value_type & entry : m_strips)
     {
-        return true;
+        if (entry.second.isVisible && TryPickFull (entry.second, outPosition))
+        {
+            outIsPreview = true;
+            outStrip     = entry.first;
+            return true;
+        }
     }
 
-    if (!hasCellSize || m_cells.empty())
+    for (const StripMap::value_type & entry : m_strips)
+    {
+        if (entry.second.isVisible && TryPickThumb (entry.second, outPosition))
+        {
+            outStrip = entry.first;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryThumbnails::TryPickThumb
+//
+//  Under the lock: the next picture missing from the strip's cells, in the
+//  order in the comment on TryPickWanted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool HistoryThumbnails::TryPickThumb (
+    const StripState  & strip,
+    uint64_t          & outPosition) const
+{
+    bool      hasCellSize = strip.cellPx.cx > 0 && strip.cellPx.cy > 0;
+    uint64_t  live        = 0;
+    bool      isLiveShown = false;
+    bool      hasLivePast = false;
+    size_t    i           = 0;
+
+
+
+    if (!hasCellSize || strip.cells.empty())
     {
         return false;
     }
 
-    live        = m_cells.back().position;
-    isLiveShown = HasPicture (live);
-    hasLivePast = m_shown.size() == m_cells.size() && m_shown.back().image != nullptr;
+    live        = strip.cells.back().position;
+    isLiveShown = HasPicture (strip, live);
+    hasLivePast = strip.shown.size() == strip.cells.size() && strip.shown.back().image != nullptr;
 
     if (!isLiveShown && !hasLivePast && m_pendingPick != live)
     {
@@ -947,17 +1107,17 @@ bool HistoryThumbnails::TryPickWanted (
         return true;
     }
 
-    if (IsWanted (m_cells.front().position))
+    if (IsWanted (strip, strip.cells.front().position))
     {
-        outPosition = m_cells.front().position;
+        outPosition = strip.cells.front().position;
         return true;
     }
 
-    for (i = m_cells.size() - 1; i-- > 0; )
+    for (i = strip.cells.size() - 1; i-- > 0; )
     {
-        if (IsWanted (m_cells[i].position))
+        if (IsWanted (strip, strip.cells[i].position))
         {
-            outPosition = m_cells[i].position;
+            outPosition = strip.cells[i].position;
             return true;
         }
     }
@@ -986,9 +1146,12 @@ bool HistoryThumbnails::TryPickWanted (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool HistoryThumbnails::TryPickFull (uint64_t & outPosition)
+bool HistoryThumbnails::TryPickFull (
+    const StripState  & strip,
+    uint64_t          & outPosition) const
 {
-    int  count    = (int) m_cells.size();
+    int  count    = (int) strip.cells.size();
+    int  hovered  = strip.hoveredCell;
     int  distance = 0;
 
 
@@ -999,21 +1162,21 @@ bool HistoryThumbnails::TryPickFull (uint64_t & outPosition)
         return true;
     }
 
-    if (m_hoveredCell < 0 || m_hoveredCell >= count)
+    if (hovered < 0 || hovered >= count)
     {
         return false;
     }
 
     for (distance = 0; distance <= (int) kPrefetchReach; distance++)
     {
-        for (int index : { m_hoveredCell + distance, m_hoveredCell - distance })
+        for (int index : { hovered + distance, hovered - distance })
         {
-            if (index < 0 || index >= count || m_previews.Contains (m_cells[(size_t) index].position) || m_pendingPick == m_cells[(size_t) index].position)
+            if (index < 0 || index >= count || m_previews.Contains (strip.cells[(size_t) index].position) || m_pendingPick == strip.cells[(size_t) index].position)
             {
                 continue;
             }
 
-            outPosition = m_cells[(size_t) index].position;
+            outPosition = strip.cells[(size_t) index].position;
             return true;
         }
     }
@@ -1119,9 +1282,11 @@ double HistoryThumbnails::GetNowMs() const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool HistoryThumbnails::HasPicture (uint64_t position) const
+bool HistoryThumbnails::HasPicture (
+    const StripState  & strip,
+    uint64_t            position) const
 {
-    return m_thumbs.Contains (position) || m_bases.Contains (position);
+    return strip.thumbs.Contains (position) || m_bases.Contains (position);
 }
 
 
@@ -1137,9 +1302,11 @@ bool HistoryThumbnails::HasPicture (uint64_t position) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool HistoryThumbnails::IsWanted (uint64_t position) const
+bool HistoryThumbnails::IsWanted (
+    const StripState  & strip,
+    uint64_t            position) const
 {
-    return !HasPicture (position) && m_pendingPick != position;
+    return !HasPicture (strip, position) && m_pendingPick != position;
 }
 
 
@@ -1150,12 +1317,14 @@ bool HistoryThumbnails::IsWanted (uint64_t position) const
 //
 //  HistoryThumbnails::ScaleBase
 //
-//  Under the lock: the base copy of the point at the cell size, or null when
+//  Under the lock: the base copy of the point at a cell size, or null when
 //  the point has none.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HistoryThumbnails::Image HistoryThumbnails::ScaleBase (uint64_t position)
+HistoryThumbnails::Image HistoryThumbnails::ScaleBase (
+    uint64_t  position,
+    SIZE      cellPx)
 {
     Image                           base  = m_bases.Find (position);
     std::shared_ptr<DxuiIconImage>  thumb;
@@ -1170,7 +1339,7 @@ HistoryThumbnails::Image HistoryThumbnails::ScaleBase (uint64_t position)
 
     thumb = std::make_shared<DxuiIconImage>();
 
-    ImageShrink::Shrink (*base, isSet ? (int) m_cellPx.cx : 0, isSet ? (int) m_cellPx.cy : 0, *thumb);
+    ImageShrink::Shrink (*base, isSet ? (int) cellPx.cx : 0, isSet ? (int) cellPx.cy : 0, *thumb);
 
     return thumb;
 }
@@ -1240,6 +1409,7 @@ HistoryThumbnails::Image HistoryThumbnails::MakeBase (const Image & full)
 ////////////////////////////////////////////////////////////////////////////////
 
 bool HistoryThumbnails::TryGetPlayhead (
+    int             strip,
     float         & outOffset,
     std::wstring  & outTop,
     std::wstring  & outBottom)
@@ -1258,8 +1428,9 @@ bool HistoryThumbnails::TryGetPlayhead (
 
     {
         std::lock_guard<std::mutex>  held (m_lock);
+        StripState                 * state = FindStrip (strip);
 
-        outOffset = HistoryCellGrid::GetPlayheadOffset (m_cells, cycle, m_playhead.GetEndCycle());
+        outOffset = (state != nullptr) ? HistoryCellGrid::GetPlayheadOffset (state->cells, cycle, m_playhead.GetEndCycle()) : -1.0f;
     }
 
     if (outOffset < 0.0f)
@@ -1286,17 +1457,26 @@ bool HistoryThumbnails::TryGetPlayhead (
 ////////////////////////////////////////////////////////////////////////////////
 
 void HistoryThumbnails::OnPlayheadDragged (
+    int    strip,
     float  offset,
     bool   isFinal)
 {
-    uint64_t  cycle = 0;
+    uint64_t  cycle  = 0;
+    bool      isOpen = false;
 
 
 
     {
         std::lock_guard<std::mutex>  held (m_lock);
+        StripState                 * state = FindStrip (strip);
 
-        cycle = HistoryCellGrid::GetCycleAtOffset (m_cells, offset, m_playhead.GetEndCycle());
+        isOpen = state != nullptr;
+        cycle  = isOpen ? HistoryCellGrid::GetCycleAtOffset (state->cells, offset, m_playhead.GetEndCycle()) : 0;
+    }
+
+    if (!isOpen)
+    {
+        return;
     }
 
     m_playhead.DropLine (cycle, isFinal, GetNowMs());
@@ -1312,13 +1492,14 @@ void HistoryThumbnails::OnPlayheadDragged (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int HistoryThumbnails::GetMarkedCell()
+int HistoryThumbnails::GetMarkedCell (int strip)
 {
     std::lock_guard<std::mutex>  held (m_lock);
+    StripState                 * state = FindStrip (strip);
 
 
 
-    return HistoryCellGrid::FindPlayheadCell (m_cells, m_playhead.GetPosition(), m_playhead.IsBehindLive());
+    return (state != nullptr) ? HistoryCellGrid::FindPlayheadCell (state->cells, m_playhead.GetPosition(), m_playhead.IsBehindLive()) : -1;
 }
 
 
@@ -1349,13 +1530,19 @@ PCWSTR HistoryThumbnails::GetModeText (bool isBehindLive)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void HistoryThumbnails::SetHoveredCell (int index)
+void HistoryThumbnails::SetHoveredCell (
+    int  strip,
+    int  index)
 {
     std::lock_guard<std::mutex>  held (m_lock);
+    StripState                 * state = FindStrip (strip);
 
 
 
-    m_hoveredCell = index;
+    if (state != nullptr)
+    {
+        state->hoveredCell = index;
+    }
 }
 
 
@@ -1374,6 +1561,7 @@ void HistoryThumbnails::SetHoveredCell (int index)
 ////////////////////////////////////////////////////////////////////////////////
 
 bool HistoryThumbnails::TryGetCellLabels (
+    int             strip,
     int             index,
     std::wstring  & outTop,
     std::wstring  & outBottom)
@@ -1386,13 +1574,14 @@ bool HistoryThumbnails::TryGetCellLabels (
 
     {
         std::lock_guard<std::mutex>  held (m_lock);
+        StripState                 * state = FindStrip (strip);
 
-        isCell = index >= 0 && (size_t) index < m_cells.size();
+        isCell = state != nullptr && index >= 0 && (size_t) index < state->cells.size();
 
         if (isCell)
         {
-            shown = ResolveShown ((size_t) index);
-            cell  = (shown.image != nullptr) ? shown.point : m_cells[(size_t) index];
+            shown = ResolveShown (*state, (size_t) index);
+            cell  = (shown.image != nullptr) ? shown.point : state->cells[(size_t) index];
         }
     }
 
@@ -1419,6 +1608,7 @@ bool HistoryThumbnails::TryGetCellLabels (
 ////////////////////////////////////////////////////////////////////////////////
 
 bool HistoryThumbnails::TryGetLabelsAt (
+    int             strip,
     int             index,
     float           offset,
     std::wstring  & outTop,
@@ -1431,7 +1621,7 @@ bool HistoryThumbnails::TryGetLabelsAt (
 
     UNREFERENCED_PARAMETER (index);
 
-    isPoint = TryGetPointAt (offset, point);
+    isPoint = TryGetPointAt (strip, offset, point);
 
     outTop.clear();
     outBottom.clear();
@@ -1453,6 +1643,7 @@ bool HistoryThumbnails::TryGetLabelsAt (
 ////////////////////////////////////////////////////////////////////////////////
 
 void HistoryThumbnails::OnStripClicked (
+    int    strip,
     int    index,
     float  offset)
 {
@@ -1463,7 +1654,7 @@ void HistoryThumbnails::OnStripClicked (
 
     UNREFERENCED_PARAMETER (index);
 
-    isPoint = TryGetPointAt (offset, point);
+    isPoint = TryGetPointAt (strip, offset, point);
 
     if (isPoint && m_onSeek)
     {
@@ -1485,23 +1676,25 @@ void HistoryThumbnails::OnStripClicked (
 ////////////////////////////////////////////////////////////////////////////////
 
 bool HistoryThumbnails::TryGetPointAt (
+    int                     strip,
     float                   offset,
     HistoryThumbnailCell  & outPoint)
 {
     std::lock_guard<std::mutex>  held (m_lock);
-    uint64_t                     end  = m_playhead.GetEndCycle();
+    StripState                 * state = FindStrip (strip);
+    uint64_t                     end   = m_playhead.GetEndCycle();
 
 
 
     outPoint = HistoryThumbnailCell();
 
-    if (m_cells.empty())
+    if (state == nullptr || state->cells.empty())
     {
         return false;
     }
 
-    outPoint.cycle  = HistoryCellGrid::GetCycleAtOffset (m_cells, offset, end);
-    outPoint.isLive = outPoint.cycle >= std::max (end, m_cells.back().cycle);
+    outPoint.cycle  = HistoryCellGrid::GetCycleAtOffset (state->cells, offset, end);
+    outPoint.isLive = outPoint.cycle >= std::max (end, state->cells.back().cycle);
 
     return true;
 }

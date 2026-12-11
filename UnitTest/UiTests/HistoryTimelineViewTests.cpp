@@ -159,7 +159,7 @@ TEST_CLASS (HistoryTimelineViewTests)
 {
 public:
 
-    TEST_METHOD (TheThumbnailsAreShownAndThenRestored)
+    TEST_METHOD (TheViewDrawsThroughAStripOfItsOwn)
     {
         NullHistoryFrameRenderer  renderer;
         HistoryThumbnails         thumbnails (renderer);
@@ -178,14 +178,14 @@ public:
             Assert::IsTrue (thumbnails.IsVisible(), L"drawn while the view exists");
 
             view.Layout (RECT { 0, 0, 400, HistoryTimelineView::kHeightDip }, scaler);
-            thumbnails.GetCellLayout (count, cellPx);
+            view.GetStrip().GetCellLayout (count, cellPx);
             Assert::AreNotEqual (7, count, L"laid out for the view");
+
+            thumbnails.GetCellLayout (count, cellPx);
+            Assert::AreEqual (7, count, L"the first strip's layout stays");
         }
 
-        thumbnails.GetCellLayout (count, cellPx);
-        Assert::AreEqual (7,  count);
-        Assert::AreEqual (20L, cellPx.cx);
-        Assert::IsFalse  (thumbnails.IsVisible(), L"hidden again");
+        Assert::IsFalse (thumbnails.IsVisible(), L"hidden again");
     }
 
 
@@ -204,19 +204,20 @@ public:
 
         scaler.SetDpi (96);
         view.Layout (RECT { 0, 0, HistoryTimelineView::kWidthDip, HistoryTimelineView::kHeightDip }, scaler);
-        thumbnails.GetCellLayout (count, cellPx);
+        view.GetStrip().GetCellLayout (count, cellPx);
 
         Assert::AreEqual (kFrames, count);
     }
 
 
     //  The debugger's strip lays out the same thumbnails while the warning is
-    //  up. Its layout waits until the view is destroyed, or the view's cells
-    //  index the debugger's cells and the preview jumps to another frame.
-    TEST_METHOD (AnotherStripWaitsForTheViewToClose)
+    //  up. Each strip has separate cells at the same time, so the view's cells
+    //  never index the debugger's.
+    TEST_METHOD (TwoStripsKeepTheirOwnLayoutsAtOnce)
     {
         NullHistoryFrameRenderer  renderer;
         HistoryThumbnails         thumbnails (renderer);
+        HistoryTimelineView       view (thumbnails);
         DxuiDpiScaler             scaler;
         int                       count      = 0;
         SIZE                      cellPx     = {};
@@ -224,19 +225,14 @@ public:
 
 
         scaler.SetDpi (96);
-        thumbnails.SetCellLayout (7, SIZE { 20, 14 });
+        view.Layout (RECT { 0, 0, HistoryTimelineView::kWidthDip, HistoryTimelineView::kHeightDip }, scaler);
+        thumbnails.SetCellLayout (30, SIZE { 24, 16 });
 
-        {
-            HistoryTimelineView  view (thumbnails);
-
-            view.Layout (RECT { 0, 0, HistoryTimelineView::kWidthDip, HistoryTimelineView::kHeightDip }, scaler);
-            thumbnails.SetCellLayout (30, SIZE { 24, 16 });
-            thumbnails.GetCellLayout (count, cellPx);
-            Assert::AreEqual (8, count, L"the view's layout");
-        }
+        view.GetStrip().GetCellLayout (count, cellPx);
+        Assert::AreEqual (8, count, L"the view's layout");
 
         thumbnails.GetCellLayout (count, cellPx);
-        Assert::AreEqual (30,  count, L"the other strip's layout");
+        Assert::AreEqual (30,  count, L"the debugger's layout");
         Assert::AreEqual (24L, cellPx.cx);
     }
 

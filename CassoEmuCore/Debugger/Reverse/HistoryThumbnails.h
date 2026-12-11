@@ -73,11 +73,21 @@ enum class KeyframeDrop;
 //  Where the machine stands, live or replaying history, is told to it by
 //  the machine thread every turn, so the strip can mark that cell.
 //
+//  Any number of strips can display the same history at once. Each strip
+//  opened with OpenStrip has a separate cell count and size, points,
+//  thumbnails at that cell size, hovered cell and visibility. The keyframes'
+//  pictures, their base copies and the full-size previews are shared, so a
+//  picture drawn for one strip is scaled for every other and nothing is
+//  drawn twice. The source methods of HistoryThumbnails itself act on the
+//  first strip, the debugger's.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class HistoryThumbnails : public IDxuiImageStripSource
 {
 public:
+    class StripView;
+
     using SeekFn  = std::function<void (const HistoryThumbnailCell & cell)>;
     using ClockFn = std::function<double()>;
 
@@ -99,30 +109,29 @@ public:
     void               SetClock     (ClockFn clock)  { m_clock = std::move (clock); }
     void               SetOnSeek    (SeekFn onSeek)  { m_onSeek = std::move (onSeek); }
 
-    //  UI thread.
-    void      SetVisible    (bool visible)   { m_isVisible.store (visible, std::memory_order_release); }
-    bool      IsVisible     () const         { return m_isVisible.load (std::memory_order_acquire); }
+    //  UI thread. SetVisible, GetCells and GetCellLayout are the first
+    //  strip's; IsVisible is true while any strip is visible.
+    void      SetVisible    (bool visible)   { SetVisible (kFirstStrip, visible); }
+    bool      IsVisible     () const;
     uint64_t  GetVersion    () const         { return m_version.load (std::memory_order_acquire); }
     void      GetCells      (std::vector<HistoryThumbnailCell> & outCells) const;
-    void      GetCellLayout (int & outCount, SIZE & outCellPx) const;
+    void      GetCellLayout (int & outCount, SIZE & outCellPx) const { GetCellLayout (kFirstStrip, outCount, outCellPx); }
 
-    //  A pinned layout is the only one in effect until it is unpinned; a
-    //  layout set meanwhile takes effect then. A second strip over the same
-    //  thumbnails, such as a dialog's, pins its layout.
-    void      PinCellLayout   (int count, SIZE cellPx);
-    void      UnpinCellLayout ();
+    //  Another strip over the same history, closed when the view is
+    //  destroyed.
+    std::unique_ptr<StripView>  OpenStrip ();
 
-    void          SetCellLayout            (int count, SIZE cellPx) override;
-    Image         GetCellImage             (int index) override;
-    Image         GetPreviewImage          (int index) override;
-    void          OnCellClicked            (int index) override;
-    int           GetMarkedCell            () override;
-    void          SetHoveredCell           (int index) override;
-    bool          TryGetCellLabels         (int index, std::wstring & outTop, std::wstring & outBottom) override;
-    bool          TryGetLabelsAt           (int index, float offset, std::wstring & outTop, std::wstring & outBottom) override;
-    void          OnStripClicked           (int index, float offset) override;
-    bool          TryGetPlayhead           (float & outOffset, std::wstring & outTop, std::wstring & outBottom) override;
-    void          OnPlayheadDragged        (float offset, bool isFinal) override;
+    void          SetCellLayout            (int count, SIZE cellPx) override                                         { SetCellLayout (kFirstStrip, count, cellPx); }
+    Image         GetCellImage             (int index) override                                                      { return GetCellImage (kFirstStrip, index); }
+    Image         GetPreviewImage          (int index) override                                                      { return GetPreviewImage (kFirstStrip, index); }
+    void          OnCellClicked            (int index) override                                                      { OnCellClicked (kFirstStrip, index); }
+    int           GetMarkedCell            () override                                                               { return GetMarkedCell (kFirstStrip); }
+    void          SetHoveredCell           (int index) override                                                      { SetHoveredCell (kFirstStrip, index); }
+    bool          TryGetCellLabels         (int index, std::wstring & outTop, std::wstring & outBottom) override     { return TryGetCellLabels (kFirstStrip, index, outTop, outBottom); }
+    bool          TryGetLabelsAt           (int index, float offset, std::wstring & outTop, std::wstring & outBottom) override { return TryGetLabelsAt (kFirstStrip, index, offset, outTop, outBottom); }
+    void          OnStripClicked           (int index, float offset) override                                        { OnStripClicked (kFirstStrip, index, offset); }
+    bool          TryGetPlayhead           (float & outOffset, std::wstring & outTop, std::wstring & outBottom) override { return TryGetPlayhead (kFirstStrip, outOffset, outTop, outBottom); }
+    void          OnPlayheadDragged        (float offset, bool isFinal) override                                     { OnPlayheadDragged (kFirstStrip, offset, isFinal); }
     std::wstring  GetLeadingLabel          () override { return m_playhead.GetLeadingLabel(); }
     std::wstring  GetLeadingTip            () override;
     void          OnLeadingLabelClicked    () override { OnCellClicked (0); }
@@ -166,6 +175,8 @@ public:
 private:
     using PointMap = std::unordered_map<uint64_t, HistoryThumbnailCell>;
 
+    static constexpr int  kFirstStrip = 0;
+
     //  The picture a cell last showed and the snapshot it is of, which is
     //  not the cell's point while that point is not drawn yet.
     struct ShownPicture
@@ -173,6 +184,22 @@ private:
         Image                 image;
         HistoryThumbnailCell  point;
     };
+
+    //  One strip's cells over the history.
+    struct StripState
+    {
+        int                                count       = 0;
+        SIZE                               cellPx      = {};
+        uint64_t                           layoutId    = 0;       // changes with the cell size, which outdates the thumbnails
+        std::vector<HistoryThumbnailCell>  cells;
+        HistoryImageCache                  thumbs      { kMinThumbCount };
+        std::vector<ShownPicture>          shown;                 // the last picture each cell showed
+        int                                hoveredCell = -1;
+        bool                               useStandIns = false;   // set once a layout changes over pictures drawn
+        bool                               isVisible   = false;
+    };
+
+    using StripMap = std::map<int, StripState>;
 
     //  The one picture in flight.
     struct Job
@@ -184,21 +211,40 @@ private:
         uint64_t                 position  = 0;
         SIZE                     thumbPx   = {};
         uint64_t                 layoutId  = 0;
+        int                      strip     = -1;      // the strip the thumbnail is for
         uint64_t                 cutCount  = 0;       // m_cutCount when it went; a picture of a dropped keyframe is discarded
         bool                     isPreview = false;   // asked for at full size, not only as a thumbnail
     };
 
+    //  A strip's side, for the strip with id `strip`.
+    void          SetVisible        (int strip, bool visible);
+    void          GetCellLayout     (int strip, int & outCount, SIZE & outCellPx) const;
+    void          SetCellLayout     (int strip, int count, SIZE cellPx);
+    Image         GetCellImage      (int strip, int index);
+    Image         GetPreviewImage   (int strip, int index);
+    void          OnCellClicked     (int strip, int index);
+    int           GetMarkedCell     (int strip);
+    void          SetHoveredCell    (int strip, int index);
+    bool          TryGetCellLabels  (int strip, int index, std::wstring & outTop, std::wstring & outBottom);
+    bool          TryGetLabelsAt    (int strip, int index, float offset, std::wstring & outTop, std::wstring & outBottom);
+    void          OnStripClicked    (int strip, int index, float offset);
+    bool          TryGetPlayhead    (int strip, float & outOffset, std::wstring & outTop, std::wstring & outBottom);
+    void          OnPlayheadDragged (int strip, float offset, bool isFinal);
+    void          CloseStrip        (int strip);
+
     static void   RunJob         (void * context);
     void          Draw           (Job & job);
     void          LayOutCells    (const KeyframeStore & keyframes);
-    bool          TryPickWanted  (uint64_t & outPosition, bool & outIsPreview);
-    bool          TryPickFull    (uint64_t & outPosition);
-    bool          HasPicture     (uint64_t position) const;
-    bool          IsWanted       (uint64_t position) const;
-    Image         ScaleBase      (uint64_t position);
-    void          ApplyLayout    (int count, SIZE cellPx);
-    ShownPicture  ResolveShown   (size_t index);
-    bool          TryGetPointAt  (float offset, HistoryThumbnailCell & outPoint);
+    bool          TryPickWanted  (uint64_t & outPosition, bool & outIsPreview, int & outStrip);
+    bool          TryPickThumb   (const StripState & strip, uint64_t & outPosition) const;
+    bool          TryPickFull    (const StripState & strip, uint64_t & outPosition) const;
+    bool          HasPicture     (const StripState & strip, uint64_t position) const;
+    bool          IsWanted       (const StripState & strip, uint64_t position) const;
+    Image         ScaleBase      (uint64_t position, SIZE cellPx);
+    ShownPicture  ResolveShown   (StripState & strip, size_t index);
+    bool          TryGetPointAt  (int strip, float offset, HistoryThumbnailCell & outPoint);
+    StripState  * FindStrip      (int strip);
+    void          SizeBases      ();
     void          PrunePoints    ();
     void          ForgetPoint    (uint64_t position);
     void          OnKeyframeDrop (KeyframeDrop drop);
@@ -212,7 +258,6 @@ private:
     ClockFn                           m_clock;
     SeekFn                            m_onSeek;
 
-    std::atomic<bool>                 m_isVisible    = false;
     std::atomic<uint64_t>             m_version      = 0;
     std::atomic<bool>                 m_isInFlight   = false;
     std::atomic<double>               m_lastRenderMs = 0.0;
@@ -221,22 +266,13 @@ private:
 
     //  Shared between the threads, under the lock.
     mutable std::mutex                m_lock;
-    int                               m_count        = 0;
-    SIZE                              m_cellPx       = {};
-    bool                              m_isPinned     = false;
-    int                               m_setCount     = 0;     // the layout last set, which takes effect when unpinned
-    SIZE                              m_setCellPx    = {};
-    uint64_t                          m_layoutId     = 0;     // changes with the cell size, which outdates the thumbnails
+    StripMap                          m_strips;
+    int                               m_nextStrip    = kFirstStrip + 1;
     uint64_t                          m_cutCount     = 0;     // changes with each drop at the new end, which outdates the picture in flight
-    std::vector<HistoryThumbnailCell> m_cells;
-    HistoryImageCache                 m_thumbs       { kMinThumbCount };
     HistoryImageCache                 m_bases        { kMinThumbCount };
     HistoryImageCache                 m_previews     { kPreviewCount };
     std::optional<uint64_t>           m_wantedPreview;
-    int                               m_hoveredCell  = -1;
-    std::vector<ShownPicture>         m_shown;               // the last picture each cell showed
     PointMap                          m_points;              // the snapshot of every base copy held
-    bool                              m_useStandIns  = false; // set once a layout changes over pictures drawn
 
     //  Machine thread's own.
     KeyframeStore                   * m_keyframes    = nullptr;
@@ -245,5 +281,56 @@ private:
     double                            m_lastSubmitMs = 0.0;
     std::optional<uint64_t>           m_pendingPick;         // a keyframe still being packed, passed over this turn
     bool                              m_hasSubmitted = false;
-    uint64_t                          m_step         = 0;
+    std::map<int, uint64_t>           m_steps;               // each strip's grid step
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryThumbnails::StripView
+//
+//  A separate strip over the thumbnails' history, as an image strip
+//  source. The end labels and their clicks are the history's, the same for
+//  every strip.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class HistoryThumbnails::StripView : public IDxuiImageStripSource
+{
+public:
+    StripView  (HistoryThumbnails & owner, int id) : m_owner (owner), m_id (id) {}
+    ~StripView () override                         { m_owner.CloseStrip (m_id); }
+
+    StripView             (const StripView &) = delete;
+    StripView & operator= (const StripView &) = delete;
+
+    void          SetVisible    (bool visible)                         { m_owner.SetVisible (m_id, visible); }
+    void          GetCellLayout (int & outCount, SIZE & outCellPx) const { m_owner.GetCellLayout (m_id, outCount, outCellPx); }
+
+    void          SetCellLayout            (int count, SIZE cellPx) override                                         { m_owner.SetCellLayout (m_id, count, cellPx); }
+    Image         GetCellImage             (int index) override                                                      { return m_owner.GetCellImage (m_id, index); }
+    Image         GetPreviewImage          (int index) override                                                      { return m_owner.GetPreviewImage (m_id, index); }
+    void          OnCellClicked            (int index) override                                                      { m_owner.OnCellClicked (m_id, index); }
+    int           GetMarkedCell            () override                                                               { return m_owner.GetMarkedCell (m_id); }
+    void          SetHoveredCell           (int index) override                                                      { m_owner.SetHoveredCell (m_id, index); }
+    bool          TryGetCellLabels         (int index, std::wstring & outTop, std::wstring & outBottom) override     { return m_owner.TryGetCellLabels (m_id, index, outTop, outBottom); }
+    bool          TryGetLabelsAt           (int index, float offset, std::wstring & outTop, std::wstring & outBottom) override { return m_owner.TryGetLabelsAt (m_id, index, offset, outTop, outBottom); }
+    void          OnStripClicked           (int index, float offset) override                                        { m_owner.OnStripClicked (m_id, index, offset); }
+    bool          TryGetPlayhead           (float & outOffset, std::wstring & outTop, std::wstring & outBottom) override { return m_owner.TryGetPlayhead (m_id, outOffset, outTop, outBottom); }
+    void          OnPlayheadDragged        (float offset, bool isFinal) override                                     { m_owner.OnPlayheadDragged (m_id, offset, isFinal); }
+    std::wstring  GetLeadingLabel          () override                                                               { return m_owner.GetLeadingLabel(); }
+    std::wstring  GetLeadingTip            () override                                                               { return m_owner.GetLeadingTip(); }
+    void          OnLeadingLabelClicked    () override                                                               { OnCellClicked (0); }
+    std::wstring  GetTrailingLabel         () override                                                               { return m_owner.GetTrailingLabel(); }
+    bool          IsTrailingLabelAccented  () override                                                               { return m_owner.IsTrailingLabelAccented(); }
+    bool          IsTrailingLabelClickable () override                                                               { return m_owner.IsTrailingLabelClickable(); }
+    std::wstring  GetTrailingTip           () override                                                               { return m_owner.GetTrailingTip(); }
+    void          OnTrailingLabelClicked   () override                                                               { m_owner.OnTrailingLabelClicked(); }
+
+private:
+    HistoryThumbnails  & m_owner;
+    int                  m_id = 0;
 };

@@ -2,11 +2,9 @@
 
 #include "Pch.h"
 
+#include "Debugger/Reverse/HistoryThumbnails.h"
 #include "Ui/Debugger/HistoryTimelineControl.h"
-#include "Ui/Debugger/ViewOnlyStripSource.h"
 #include "Ui/Dialogs/IDialogAboveBody.h"
-
-class HistoryThumbnails;
 
 
 
@@ -17,10 +15,9 @@ class HistoryThumbnails;
 //  HistoryTimelineView
 //
 //  The history timeline above a dialog's body, view only, over the
-//  machine's thumbnails. The pictures are drawn while the view exists, in
-//  the view's cell layout, pinned so the debugger's strip can't change it.
-//  When the view is destroyed, the thumbnails return to the layout last set
-//  by another strip and the visibility they had before the view.
+//  machine's thumbnails, through a separate strip: its cell layout and
+//  hover are apart from every other strip's, such as the debugger's. The
+//  pictures are drawn while the view exists.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -46,23 +43,10 @@ public:
     bool  OnMouse          (const DxuiMouseEvent & ev) override { return m_timeline.OnMouse (ev); }
     void  Tick             (int64_t nowMs) override;
 
-    const HistoryTimelineControl & GetTimeline () const { return m_timeline; }
+    const HistoryTimelineControl        & GetTimeline () const { return m_timeline; }
+    const HistoryThumbnails::StripView  & GetStrip    () const { return *m_strip; }
 
 private:
-    //  The thumbnails, with the strip's layout pinned.
-    class PinnedLayoutSource : public ViewOnlyStripSource
-    {
-    public:
-        explicit PinnedLayoutSource (HistoryThumbnails & thumbnails);
-
-        void  SetCellLayout (int count, SIZE cellPx) override;
-
-    private:
-        HistoryThumbnails  & m_thumbnails;
-    };
-
-    HistoryThumbnails       & m_thumbnails;
-    PinnedLayoutSource        m_source;
-    HistoryTimelineControl    m_timeline;
-    bool                      m_wasVisible = false;
+    std::unique_ptr<HistoryThumbnails::StripView>  m_strip;
+    HistoryTimelineControl                         m_timeline;
 };
