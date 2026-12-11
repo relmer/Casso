@@ -189,6 +189,27 @@ public:
     }
 
 
+    //  The warning's strip, at its full width, shows eight frames.
+    TEST_METHOD (TheStripShowsEightFrames)
+    {
+        constexpr int             kFrames    = 8;
+        NullHistoryFrameRenderer  renderer;
+        HistoryThumbnails         thumbnails (renderer);
+        HistoryTimelineView       view (thumbnails);
+        DxuiDpiScaler             scaler;
+        int                       count      = 0;
+        SIZE                      cellPx     = {};
+
+
+
+        scaler.SetDpi (96);
+        view.Layout (RECT { 0, 0, HistoryTimelineView::kWidthDip, HistoryTimelineView::kHeightDip }, scaler);
+        thumbnails.GetCellLayout (count, cellPx);
+
+        Assert::AreEqual (kFrames, count);
+    }
+
+
     TEST_METHOD (APressOverTheStripDoesNothing)
     {
         NullHistoryFrameRenderer  renderer;

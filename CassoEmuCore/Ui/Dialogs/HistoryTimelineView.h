@@ -25,7 +25,7 @@ class HistoryThumbnails;
 class HistoryTimelineView : public IDialogAboveBody
 {
 public:
-    static constexpr int  kHeightDip = 168;   // pictures tall enough to read 40-column text, and the end labels under them
+    static constexpr int  kHeightDip = 100;   // eight pictures across kWidthDip, and the end labels under them
     static constexpr int  kWidthDip  = 960;
 
     explicit HistoryTimelineView (HistoryThumbnails & thumbnails);
