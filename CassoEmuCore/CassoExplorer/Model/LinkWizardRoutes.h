@@ -94,7 +94,7 @@ enum class LinkWizardPage
 
 struct LinkWizardConnectionFields
 {
-    static constexpr int  kDefaultSpeedIndex = 1;       // 115200
+    static constexpr int  kDefaultSpeedIndex = 0;       // 115200
 
     //  The index of LinkBootstrapSteps::kModemBaud, the only speed the Wi-Fi
     //  modem's bootstrap works at.

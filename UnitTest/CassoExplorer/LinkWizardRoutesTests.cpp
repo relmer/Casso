@@ -1228,9 +1228,6 @@ public:
 
         checklist.hasNullModemCable = true;
 
-        fields.speedIndex = CassoExplorerLinkChoices::GetSpeedIndex (230400);
-        Assert::AreEqual ((DWORD) 115200, LinkWizardRoutes::MakeSettings (checklist, fields).baud);
-
         fields.speedIndex = CassoExplorerLinkChoices::GetSpeedIndex (115200);
         Assert::AreEqual ((DWORD) 115200, LinkWizardRoutes::MakeSettings (checklist, fields).baud);
 
@@ -1247,7 +1244,6 @@ public:
         int                  index9600 = CassoExplorerLinkChoices::GetSpeedIndex (9600);
 
         Assert::AreEqual (index115k, LinkWizardRoutes::GetSpeedIndex (checklist, index115k));
-        Assert::AreEqual (index115k, LinkWizardRoutes::GetSpeedIndex (checklist, CassoExplorerLinkChoices::GetSpeedIndex (230400)));
         Assert::AreEqual (index9600, LinkWizardRoutes::GetSpeedIndex (checklist, index9600));
         Assert::AreEqual (index115k, LinkWizardRoutes::GetSpeedIndex (MakeChecklist (AppleModel::AppleIIe), index115k));
     }
