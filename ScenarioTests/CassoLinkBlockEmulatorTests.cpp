@@ -370,8 +370,7 @@ public:
             ports.back().image    = kDrivePath;
 
             machine = std::make_unique<TestMachine> ("Apple2eEnhanced", TestMachine::Slots::AsShipped, std::vector<TestMachine::BlockCard> { { kSlot, card, ports } }, io, ConfigureCard);
-            machine->SetVideoTiming (std::make_unique<VideoTiming>());
-            machine->GetCpu()->SetVideoTiming (machine->GetVideoTiming());
+            machine->EnsureVideoTiming();
             machine->PowerCycle();
             machine->GetRunner().RunCycles (kStartCycles);
 

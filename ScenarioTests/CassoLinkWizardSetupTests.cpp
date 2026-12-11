@@ -482,8 +482,7 @@ public:
             machine  = std::make_unique<TestMachine> (GetMachineId (model), [firmware, sscSlot] (MachineConfig & config) { PlaceCard (config, sscSlot, firmware); });
         }
 
-        machine->SetVideoTiming (std::make_unique<VideoTiming>());
-        machine->GetCpu()->SetVideoTiming (machine->GetVideoTiming());
+        machine->EnsureVideoTiming();
         return machine;
     }
 
@@ -495,8 +494,7 @@ public:
 
 
 
-        machine->SetVideoTiming (std::make_unique<VideoTiming>());
-        machine->GetCpu()->SetVideoTiming (machine->GetVideoTiming());
+        machine->EnsureVideoTiming();
         return machine;
     }
 
@@ -1137,8 +1135,7 @@ public:
         io.stamps[kBlockPath] = FileStamp { disk.size(), 1 };
 
         machine = make (io);
-        machine->SetVideoTiming (std::make_unique<VideoTiming>());
-        machine->GetCpu()->SetVideoTiming (machine->GetVideoTiming());
+        machine->EnsureVideoTiming();
 
         InProcessByteStream::CreatePair (machineEnd, pcEnd);
         AssertSucceeded (machine->GetConnectors().AttachSerialStream (port, machineEnd));
@@ -1320,8 +1317,7 @@ public:
         });
 
         Assert::IsNotNull (machine.GetRefs().uthernet, L"the card must be installed");
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.EnsureVideoTiming();
         BootFloppy (machine, disk);
 
         factory.machine       = &machine;

@@ -373,8 +373,7 @@ public:
             });
         }
 
-        machine->SetVideoTiming (std::make_unique<VideoTiming>());
-        machine->GetCpu()->SetVideoTiming (machine->GetVideoTiming());
+        machine->EnsureVideoTiming();
 
         return machine;
     }
@@ -1253,8 +1252,7 @@ public:
         steps = GetPageSteps (checklist, settings.baud, {});
         Assert::IsFalse (std::any_of (steps.begin(), steps.end(), [] (const std::string & step) { return step.find ("Configure") != std::string::npos; }), L"nothing to configure for an audio cable");
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.EnsureVideoTiming();
         BootAdtPro (machine);
 
         TakeStep (steps, next, "Boot your ADTPro disk");
@@ -1313,8 +1311,7 @@ public:
 
         steps = GetPageSteps (checklist, settings.baud, { Widen (kServerAddress) });
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.EnsureVideoTiming();
         BootAdtPro (machine);
 
         TakeStep (steps, next, "Boot your ADTPro disk");
