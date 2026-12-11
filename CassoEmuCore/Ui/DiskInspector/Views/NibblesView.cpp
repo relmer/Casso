@@ -18,7 +18,6 @@ static constexpr uint32_t  s_kHitAlpha        = 0x60000000u;
 static constexpr int       s_kWheelLines      = 3;
 static constexpr float     s_kSelectDip       = 2.0f;
 static constexpr Byte      s_kSyncValue       = 0xFF;
-static constexpr int       s_kSyncCells       = 8;
 static constexpr uint32_t  s_kPanelArgb       = 0xFF0C140Fu;
 static constexpr uint32_t  s_kHeaderArgb      = 0xFF1A2530u;
 static constexpr float     s_kPanelRadiusDip  = 6.0f;
@@ -384,9 +383,7 @@ void NibblesView::PaintRow (IDxuiPainter & painter, IDxuiTextRenderer & text, co
         text.DrawString (std::format (L"{:02X}", nibble.value).c_str(), x, y, cellW * 0.6f, rowH, IsOutsideTable (track, n) ? theme.ErrorForeground() : theme.Foreground(),
                          textPx, DxuiTheme::kMonoFace, DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
 
-        extra = (nibble.value == s_kSyncValue && nibble.extraZeroCells > 0) ? std::to_wstring (s_kSyncCells + nibble.extraZeroCells)
-              : (nibble.extraZeroCells > 0)                                 ? L"+" + std::to_wstring (nibble.extraZeroCells)
-              :                                                               std::wstring();
+        extra = FormatExtraCells (track.framed, static_cast<size_t> (n));
 
         if (nibble.isNoise)
         {
@@ -599,17 +596,40 @@ bool NibblesView::GetTooltipSwatches (POINT pointPx, vector<DxuiTooltipSwatch> &
 //
 //  NibblesView::GetOwnCells
 //
-//  A nibble's eight bits and any extra zero cells after them.
+//  A nibble's eight bits and every cell after them up to the next nibble,
+//  random-bit cells included, as the track strip draws it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 uint32_t NibblesView::GetOwnCells (const TrackAnalysis & track, int nibble)
 {
-    static constexpr uint32_t  kBitsCells = 8;
+    return LatchFramer::GetSpanCells (track.framed, static_cast<size_t> (nibble));
+}
 
 
 
-    return kBitsCells + track.framed.nibbles[nibble].extraZeroCells;
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NibblesView::FormatExtraCells
+//
+//  The small label beside a nibble: a sync nibble's width when it has extra
+//  cells, "+N" for the cells after any other nibble's eight bits up to the
+//  next nibble, or nothing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring NibblesView::FormatExtraCells (const FramedTrack & track, size_t nibble)
+{
+    uint32_t  span  = LatchFramer::GetSpanCells (track, nibble);
+    uint32_t  extra = (span > LatchFramer::kNibbleCells) ? span - LatchFramer::kNibbleCells : 0;
+
+
+
+    return (extra == 0)                                 ? std::wstring()
+         : (track.nibbles[nibble].value == s_kSyncValue) ? std::to_wstring (span)
+         :                                                 L"+" + std::to_wstring (extra);
 }
 
 

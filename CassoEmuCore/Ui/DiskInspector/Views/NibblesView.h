@@ -46,7 +46,8 @@ public:
     //  Scrolls so the given nibble's line is about a third of the way down.
     void  ScrollTo (int nibble);
 
-    static int  GetNibblesPerRow (float widthPx, float cellPx, float offsetPx);
+    static int           GetNibblesPerRow (float widthPx, float cellPx, float offsetPx);
+    static std::wstring  FormatExtraCells (const FramedTrack & track, size_t nibble);
 
     int   GetPerRow     () const;
 
