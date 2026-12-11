@@ -28,6 +28,8 @@ LinkWizardFinishPage::LinkWizardFinishPage (std::wstring title, CassoLinkWizard 
 
     m_reading = AddText (kpszReading, kIndentDip);
 
+    AddText (kpszFinish);
+
     AddLink (kpszTour, [this]() { m_wizard.TakeTour(); });
 }
 
