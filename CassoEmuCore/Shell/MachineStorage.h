@@ -79,6 +79,10 @@ public:
     //  the new image. Runs on the CPU thread.
     HRESULT  AttachHardDisk (int slot, int drive, const std::string & path, std::wstring & outError);
 
+    //  Each hard disk port's image in the configuration, set to the image in
+    //  its drive, after a state from before an image change is loaded.
+    void     MatchHardDiskImages ();
+
     //  Points the slot 6 controller's drive at the image the disk store has
     //  in that bay, or at the drive's empty disk when the bay is empty. The
     //  store's default bay-change sink; a shell that installs another sink

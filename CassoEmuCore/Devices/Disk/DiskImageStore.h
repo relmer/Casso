@@ -125,6 +125,7 @@ public:
     //  execution records as a boundary in history. Not called while
     //  replaying, nor for SeatMedia.
     void                        SetMediaChangeListener    (std::function<void ()> listener) { m_bays.SetMediaChangeListener (std::move (listener)); }
+    void                        NotifyMediaChanged        () const                          { m_bays.NotifyMediaChanged(); }
 
     DiskFlusher               & GetFlusher                () { return m_flusher;       }
     DiskSalvager              & GetSalvager               () { return m_salvager;      }

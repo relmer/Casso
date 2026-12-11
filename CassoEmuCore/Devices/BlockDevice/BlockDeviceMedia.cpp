@@ -42,6 +42,8 @@ BlockDeviceMedia::~BlockDeviceMedia()
 
 
     IGNORE_RETURN_VALUE (hr, S_OK);
+
+    ReleaseRetained();
 }
 
 
@@ -313,6 +315,128 @@ Error:
     }
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Retain
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockDeviceMedia::Retain()
+{
+    HRESULT                                   hr = S_OK;
+    RetainedMedia                             kept;
+    std::shared_ptr<const std::vector<Byte>>  blocks;
+
+
+
+    BAIL_OUT_IF (!IsAttached(), S_OK);
+
+    hr = Flush();
+    CHR (hr);
+
+    //  The blocks go to memory, as a retired floppy's do, so a state from
+    //  before the attach loads after the file is deleted too.
+    hr = m_source->GetAttachedBlocks (blocks);
+    CHR (hr);
+
+    kept.source     = std::make_unique<MemoryBlockSource> (std::move (blocks));
+    kept.path       = std::move (m_path);
+    kept.pathKey    = std::move (m_pathKey);
+    kept.blockCount = m_blockCount;
+    kept.protect    = m_protect;
+
+    m_retained.push_back (std::move (kept));
+
+    m_path.clear();
+    m_pathKey.clear();
+    m_blockCount = 0;
+    m_protect    = {};
+    m_written.clear();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SeatRetained
+//
+//  Nothing is flushed: a state is being loaded, and the outgoing media goes
+//  to m_retained with its pending writes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockDeviceMedia::SeatRetained (const std::string & path)
+{
+    HRESULT        hr      = S_OK;
+    auto           found   = std::find_if (m_retained.begin(), m_retained.end(), [&path] (const RetainedMedia & entry) { return entry.path == path; });
+    bool           isFound = found != m_retained.end();
+    RetainedMedia  seat;
+    RetainedMedia  outgoing;
+
+
+
+    BAIL_OUT_IF (path == m_path, S_OK);
+    CBREx (isFound, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    seat = std::move (*found);
+    m_retained.erase (found);
+
+    if (IsAttached())
+    {
+        outgoing.source     = std::move (m_source);
+        outgoing.path       = std::move (m_path);
+        outgoing.pathKey    = std::move (m_pathKey);
+        outgoing.blockCount = m_blockCount;
+        outgoing.protect    = m_protect;
+
+        m_retained.push_back (std::move (outgoing));
+    }
+
+    m_source     = std::move (seat.source);
+    m_path       = std::move (seat.path);
+    m_pathKey    = std::move (seat.pathKey);
+    m_blockCount = seat.blockCount;
+    m_protect    = seat.protect;
+    m_written.clear();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReleaseRetained
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockDeviceMedia::ReleaseRetained()
+{
+    bool  released = false;
+
+
+
+    for (const RetainedMedia & kept : m_retained)
+    {
+        released = ChangeClaim (kept.pathKey, false);
+        IGNORE_RETURN_VALUE (released, false);
+    }
+
+    m_retained.clear();
 }
 
 
@@ -653,6 +777,13 @@ HRESULT BlockDeviceMedia::LoadState (StateReader & reader)
 
     hr = reader.GetResult();
     CHR (hr);
+
+    //  A state from before an attach has the media the attach replaced.
+    if (path != m_path)
+    {
+        hr = SeatRetained (path);
+        CHR (hr);
+    }
 
     CBREx (path == m_path && blockCount == m_blockCount && count <= m_blockCount, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 

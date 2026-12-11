@@ -4225,6 +4225,10 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   hard disk image" with the line "Changing the image in <drive> to <file>
   reboots the Apple //e.", Reboot (the default) and Cancel, and no history
   warning.
+  The change MUST be part of history, as a floppy insert is: seeking back
+  before it MUST put the earlier image back in the drive, from memory even
+  if its file is gone, and seeking forward across it MUST put the new image
+  in and reboot at the same point.
 - **FR-427**: While the machine runs on saved cards that differ from those in
   settings, the Machine page MUST show the cards in settings and the notice
   "The Apple //e is running with the slot configuration from its

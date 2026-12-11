@@ -4,6 +4,7 @@
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/ProFileCard.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
+#include "Debugger/Reverse/ReverseController.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
 #include "Shell/EmulatorShell.h"
@@ -210,15 +211,131 @@ public:
     }
 
 
+    //  HISTORY HAS THE IMAGE IN THE DRIVE AT EACH POINT: seeking back
+    //  before a change puts the old image back, with its blocks, and seeking
+    //  forward across it puts the new one in, with the machine as it was live.
+    TEST_METHOD (History_SeekingAcrossAChangeHasTheImageOfEachSide)
+    {
+        FakeDiskFileIo     io;
+        std::wstring       error;
+        ReverseSettings    settings;
+        ReverseResult      result;
+        HRESULT            hr       = S_OK;
+        uint64_t           before   = 0;
+        uint64_t           liveEnd  = 0;
+        std::vector<Byte>  block (512, 0);
+
+
+
+        AddFile (io, kOldPath, kHardDiskBlocks);
+        AddFile (io, kNewPath, kHardDiskBlocks);
+        io.files[kOldPath][0] = kOldMark;
+        io.files[kNewPath][0] = kNewMark;
+
+        TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        ReverseController  controller (machine);
+
+        settings.keyframes.budgetBytes = kHistoryBudgetBytes;
+
+        hr = controller.Start (settings);
+        AssertSucceeded (hr, L"Start");
+
+        machine.GetRunner().RunCycles (kRunCycles);
+
+        before = machine.GetRunner().GetPosition();
+
+        machine.GetRunner().StepOne();
+
+        hr = machine.GetStorage().AttachHardDisk (kScsiSlot, 0, kNewPath, error);
+        AssertSucceeded (hr, L"AttachHardDisk");
+
+        machine.Reboot();
+        machine.GetRunner().RunCycles (kRunCycles);
+
+        liveEnd = machine.GetRunner().GetPosition();
+
+        hr = controller.GetSeeker().SeekToPosition (before, result);
+        AssertSucceeded (hr, L"SeekToPosition before the change");
+
+        Assert::AreEqual (std::string (kOldPath), Target (machine).GetMedia().GetPath(), L"the old image is back in the drive");
+        AssertSucceeded (Target (machine).GetMedia().ReadBlock (0, block));
+        Assert::AreEqual (kOldMark, block[0], L"with the old image's blocks");
+        Assert::AreEqual (std::string (kOldPath), FindPort (machine, kScsiSlot, 0).image, L"and the configuration has it");
+
+        hr = controller.GetSeeker().SeekToPosition (liveEnd, result);
+        AssertSucceeded (hr, L"SeekToPosition across the change");
+
+        Assert::IsTrue   (result.outcome == ReverseOutcome::Moved, L"the replay matched every keyframe");
+        Assert::AreEqual<uint64_t> (liveEnd, machine.GetRunner().GetPosition());
+        Assert::AreEqual (std::string (kNewPath), Target (machine).GetMedia().GetPath(), L"the new image is in the drive again");
+        AssertSucceeded (Target (machine).GetMedia().ReadBlock (0, block));
+        Assert::AreEqual (kNewMark, block[0], L"with the new image's blocks");
+    }
+
+
+    //  THE IMAGE A CHANGE REPLACED IS IN MEMORY, as a retired floppy is:
+    //  after its file is deleted, seeking back before the change reads its
+    //  blocks.
+    TEST_METHOD (History_TheReplacedImageIsKeptWhenItsFileIsGone)
+    {
+        FakeDiskFileIo     io;
+        std::wstring       error;
+        ReverseSettings    settings;
+        ReverseResult      result;
+        HRESULT            hr       = S_OK;
+        uint64_t           before   = 0;
+        std::vector<Byte>  block (512, 0);
+
+
+
+        AddFile (io, kOldPath, kHardDiskBlocks);
+        AddFile (io, kNewPath, kHardDiskBlocks);
+        io.files[kOldPath][0] = kOldMark;
+
+        TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        ReverseController  controller (machine);
+
+        settings.keyframes.budgetBytes = kHistoryBudgetBytes;
+
+        hr = controller.Start (settings);
+        AssertSucceeded (hr, L"Start");
+
+        machine.GetRunner().RunCycles (kRunCycles);
+
+        before = machine.GetRunner().GetPosition();
+
+        machine.GetRunner().StepOne();
+
+        hr = machine.GetStorage().AttachHardDisk (kScsiSlot, 0, kNewPath, error);
+        AssertSucceeded (hr, L"AttachHardDisk");
+
+        machine.Reboot();
+        machine.GetRunner().RunCycles (kRunCycles);
+
+        io.files.erase (kOldPath);
+        io.stamps.erase (kOldPath);
+
+        hr = controller.GetSeeker().SeekToPosition (before, result);
+        AssertSucceeded (hr, L"SeekToPosition before the change");
+
+        AssertSucceeded (Target (machine).GetMedia().ReadBlock (0, block));
+        Assert::AreEqual (kOldMark, block[0], L"the old image's blocks, from memory");
+    }
+
+
 private:
 
-    static constexpr int           kScsiSlot       = 7;
-    static constexpr int           kProFileSlot    = 4;
-    static constexpr size_t        kHardDiskBlocks = 4096;
-    static constexpr size_t        kFloppyBlocks   = 1600;
-    static constexpr const char *  kOldPath        = "old.po";
-    static constexpr const char *  kNewPath        = "new.po";
-    static constexpr const char *  kFloppyPath     = "floppy.po";
+    static constexpr Byte          kOldMark            = 0x0D;
+    static constexpr Byte          kNewMark            = 0x4E;
+    static constexpr uint64_t      kRunCycles          = 200000;
+    static constexpr size_t        kHistoryBudgetBytes = 64 * 1024 * 1024;
+    static constexpr int           kScsiSlot           = 7;
+    static constexpr int           kProFileSlot        = 4;
+    static constexpr size_t        kHardDiskBlocks     = 4096;
+    static constexpr size_t        kFloppyBlocks       = 1600;
+    static constexpr const char *  kOldPath            = "old.po";
+    static constexpr const char *  kNewPath            = "new.po";
+    static constexpr const char *  kFloppyPath         = "floppy.po";
 
 
     static void AddFile (FakeDiskFileIo & io, const std::string & path, size_t blocks)

@@ -698,8 +698,9 @@ HRESULT MachineStateStream::CheckStateHeader (
     CBREx (romIdentity == expectedRom,          HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     //  A state taken with other cards doesn't load: its parts would be laid
-    //  onto cards and drives it wasn't taken from.
-    isSameCards = cards == MachineCards::Write (m_config);
+    //  onto cards and drives it wasn't taken from. The image in a hard disk
+    //  is media, which the drive's state puts back.
+    isSameCards = MachineCards::RemoveImages (cards) == MachineCards::RemoveImages (MachineCards::Write (m_config));
     CBREx (isSameCards, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     canSeat = isOverMounted ? AreBaysAsSaved (mediaIds) : CanSeatMedia (mediaIds);

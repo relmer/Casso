@@ -59,6 +59,15 @@ public:
     //  Writes pending blocks, then releases the file.
     HRESULT  Detach  ();
 
+    //  With history on, the media an attach replaces moves to m_retained,
+    //  with its blocks in memory and its path reserved, for a state from
+    //  before the attach. Retain writes pending blocks and moves the media
+    //  there, which empties the drive; SeatRetained swaps the retained media
+    //  with path into the drive; ReleaseRetained releases all of them.
+    HRESULT  Retain          ();
+    HRESULT  SeatRetained    (const std::string & path);
+    void     ReleaseRetained ();
+
     HRESULT  ReadBlock  (uint32_t block, std::span<Byte> outBytes);
     HRESULT  WriteBlock (uint32_t block, std::span<const Byte> bytes);
 
@@ -120,4 +129,16 @@ private:
 
     //  Each block written since the media was attached, as it is now.
     IBlockSource::WrittenBlocks       m_written;
+
+    //  The media that attaches replaced, moved here by Retain.
+    struct RetainedMedia
+    {
+        std::unique_ptr<IBlockSource>  source;
+        std::string                    path;
+        std::string                    pathKey;
+        uint32_t                       blockCount = 0;
+        WriteProtectInfo               protect;
+    };
+
+    std::vector<RetainedMedia>        m_retained;
 };

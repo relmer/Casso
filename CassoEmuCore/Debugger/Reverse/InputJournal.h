@@ -41,6 +41,7 @@ enum class InputKind : uint8_t
     HostState,
     NetworkCall,
     ClockRead,
+    HardDiskAttach,
 };
 
 

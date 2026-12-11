@@ -317,6 +317,7 @@ HRESULT MachineStorage::AttachHardDisk (int slot, int drive, const std::string &
     PortConfig             * port       = nullptr;
     const BlockDriveSpec   * spec       = nullptr;
     uint32_t                 maxBlocks  = 0;
+    bool                     isRetained = false;
     std::string              previous;
     std::wstring             ignored;
 
@@ -357,7 +358,19 @@ HRESULT MachineStorage::AttachHardDisk (int slot, int drive, const std::string &
         maxBlocks = spec->maxBlocks;
     }
 
-    previous = media->GetPath();
+    previous    = media->GetPath();
+    isRetained  = m_diskStore.IsRetainingMedia() && media->IsAttached();
+
+    if (!m_diskStore.IsRetainingMedia())
+    {
+        media->ReleaseRetained();
+    }
+
+    if (isRetained)
+    {
+        hr = media->Retain();
+        CHR (hr);
+    }
 
     hr = media->Attach (GetBlockMediaFileIo(), path, maxBlocks, ProbeBlockMedia (path), outError);
 
@@ -366,7 +379,12 @@ HRESULT MachineStorage::AttachHardDisk (int slot, int drive, const std::string &
         hr = HRESULT_FROM_WIN32 (ERROR_INVALID_DATA);
     }
 
-    if (FAILED (hr) && !previous.empty())
+    if (FAILED (hr) && isRetained)
+    {
+        hrPrevious = media->SeatRetained (previous);
+        IGNORE_RETURN_VALUE (hrPrevious, S_OK);
+    }
+    else if (FAILED (hr) && !previous.empty())
     {
         hrPrevious = media->Attach (GetBlockMediaFileIo(), previous, maxBlocks, ProbeBlockMedia (previous), ignored);
         IGNORE_RETURN_VALUE (hrPrevious, S_OK);
@@ -375,6 +393,10 @@ HRESULT MachineStorage::AttachHardDisk (int slot, int drive, const std::string &
     CHR (hr);
 
     port->image = path;
+
+    //  History takes a boundary keyframe after the change, as it does after
+    //  a floppy insert.
+    m_diskStore.NotifyMediaChanged();
 
 Error:
     return hr;
@@ -434,6 +456,43 @@ void MachineStorage::BindDiskDrives()
     for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
     {
         ConnectDiskToController (kDiskControllerSlot, drive);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::MatchHardDiskImages
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::MatchHardDiskImages()
+{
+    for (SlotConfig & entry : m_config.slots)
+    {
+        for (AppleScsiCard * card : m_parts.refs.scsiCards)
+        {
+            for (size_t i = 0; card->GetSlot() == entry.slot && i < entry.ports.size() && i < (size_t) AppleScsiCard::kTargets; i++)
+            {
+                const BlockDeviceMedia &  media = card->GetTarget ((int) i).GetMedia();
+
+                if (media.IsAttached())
+                {
+                    entry.ports[i].image = media.GetPath();
+                }
+            }
+        }
+
+        for (ProFileCard * card : m_parts.refs.proFileCards)
+        {
+            if (card->GetDrive().GetSlot() == entry.slot && !entry.ports.empty() && card->GetDrive().GetMedia().IsAttached())
+            {
+                entry.ports[0].image = card->GetDrive().GetMedia().GetPath();
+            }
+        }
     }
 }
 

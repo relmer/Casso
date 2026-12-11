@@ -262,10 +262,11 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
 //  TryGetJournalInput
 //
 //  The commands that change what the machine computes: reset, reboot, power
-//  cycle, and a disk mount, eject or write-protect change. Each is recorded
-//  with the drive in value, and a reset with the Apple keys it holds in
-//  detail, so a replay can make the same call. A reboot is a reset with
-//  kResetReboots in detail, since memory survives it. Everything else --
+//  cycle, a disk mount, eject or write-protect change, and a hard disk image
+//  change. Each is journaled with the drive in value, and a reset with the
+//  Apple keys that are down in detail, so a replay can make the same call.
+//  A reboot is a reset with kResetReboots in detail, since memory survives
+//  it. Everything else --
 //  audio, the debugger, a machine switch, which replaces the whole machine --
 //  is not an input.
 //
@@ -323,6 +324,11 @@ bool CpuCommandDispatcher::TryGetJournalInput (const EmulatorCommand & cmd, Inpu
             input.kind   = InputKind::DriveWriteProtect;
             input.value  = (cmd.id == IDM_DISK_WRITEPROTECT1) ? 0 : 1;
             input.detail = (!cmd.payload.empty() && cmd.payload[0] == '1') ? 1 : 0;
+            break;
+
+        case IDM_HARDDISK_ATTACH:
+            input.kind    = InputKind::HardDiskAttach;
+            input.payload = cmd.payload;
             break;
 
         case IDM_DISK_WP1:
