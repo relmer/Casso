@@ -301,7 +301,8 @@ void KeyframeCapturer::NotifyKeyframe (uint64_t position)
 //  KeyframeCapturer::PruneRetainedMedia
 //
 //  The disk store frees the disks that left their bays before every
-//  keyframe stored.
+//  keyframe stored, and the hard disks free the images that history no
+//  longer has.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -310,5 +311,6 @@ void KeyframeCapturer::PruneRetainedMedia()
     if (m_keyframes.GetArena().GetCount() > 0)
     {
         m_machine.GetDiskStore().PruneRetainedMedia (m_keyframes.GetArena().GetInfo (0).position);
+        m_machine.GetStorage().PruneRetainedHardDisks (m_keyframes.GetArena().GetInfo (0).position, m_machine.GetRunner().GetPosition());
     }
 }

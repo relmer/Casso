@@ -329,7 +329,7 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT BlockDeviceMedia::Retain()
+HRESULT BlockDeviceMedia::Retain (uint64_t position)
 {
     HRESULT                                   hr = S_OK;
     RetainedMedia                             kept;
@@ -353,8 +353,13 @@ HRESULT BlockDeviceMedia::Retain()
     kept.blockCount = m_blockCount;
     kept.protect    = m_protect;
     kept.isInMemory = true;
+    kept.attachedAt = m_attachedAt;
+    kept.retiredAt  = position;
 
     m_retained.push_back (std::move (kept));
+
+    m_attachedAt = position;
+    m_retiredAt  = kLatest;
 
     m_path.clear();
     m_pathKey.clear();
@@ -403,6 +408,8 @@ HRESULT BlockDeviceMedia::SeatRetained (const std::string & path)
         outgoing.blockCount = m_blockCount;
         outgoing.protect    = m_protect;
         outgoing.isInMemory = m_isInMemoryCopy;
+        outgoing.attachedAt = m_attachedAt;
+        outgoing.retiredAt  = m_retiredAt;
 
         m_retained.push_back (std::move (outgoing));
     }
@@ -413,10 +420,85 @@ HRESULT BlockDeviceMedia::SeatRetained (const std::string & path)
     m_blockCount     = seat.blockCount;
     m_protect        = seat.protect;
     m_isInMemoryCopy = seat.isInMemory;
+    m_attachedAt     = seat.attachedAt;
+    m_retiredAt      = seat.retiredAt;
     m_written.clear();
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UndoRetain
+//
+//  The media a failed attach left in the drive is detached first, so its
+//  file is released.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockDeviceMedia::UndoRetain()
+{
+    HRESULT  hr          = S_OK;
+    bool     hasRetained = !m_retained.empty();
+
+
+
+    CBRAEx (hasRetained, E_UNEXPECTED);
+
+    hr = Detach();
+    CHR (hr);
+
+    hr = SeatRetained (m_retained.back().path);
+    CHR (hr);
+
+    m_retiredAt = kLatest;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PruneRetained
+//
+//  Media on its file has any pending blocks written before its file is
+//  released.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockDeviceMedia::PruneRetained (uint64_t oldest, uint64_t newest)
+{
+    HRESULT  hr       = S_OK;
+    bool     released = false;
+
+
+
+    for (auto kept = m_retained.begin(); kept != m_retained.end();)
+    {
+        if (kept->retiredAt >= oldest && kept->attachedAt <= newest)
+        {
+            ++kept;
+        }
+        else
+        {
+            hr = kept->source->Flush();
+            IGNORE_RETURN_VALUE (hr, S_OK);
+
+            released = ChangeClaim (kept->pathKey, false);
+            IGNORE_RETURN_VALUE (released, false);
+
+            kept = m_retained.erase (kept);
+        }
+    }
 }
 
 

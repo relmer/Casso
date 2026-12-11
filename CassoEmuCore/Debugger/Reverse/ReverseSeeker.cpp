@@ -623,7 +623,8 @@ Error:
 //  flushes resume, the watch on input behind live comes off the devices,
 //  and the step table goes. A hard disk image that a change after this
 //  point replaced goes back to its file, since the change is no longer
-//  ahead of the machine. The live callback is called last.
+//  ahead of the machine, and an image from after this point is released.
+//  The live callback is called last.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -636,6 +637,7 @@ void ReverseSeeker::BecomeLive()
     m_machine.GetOutputMute().SetMuted (false);
 
     m_machine.GetStorage().ReturnHardDisksToFiles();
+    m_machine.GetStorage().PruneRetainedHardDisks (GetOldestPosition(), m_machine.GetRunner().GetPosition());
 
     m_machine.SetHeldInputWatch (nullptr);
 

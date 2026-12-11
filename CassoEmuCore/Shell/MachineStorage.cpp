@@ -368,7 +368,7 @@ HRESULT MachineStorage::AttachHardDisk (int slot, int drive, const std::string &
 
     if (isRetained)
     {
-        hr = media->Retain();
+        hr = media->Retain (m_diskStore.GetPosition());
         CHR (hr);
     }
 
@@ -381,7 +381,7 @@ HRESULT MachineStorage::AttachHardDisk (int slot, int drive, const std::string &
 
     if (FAILED (hr) && isRetained)
     {
-        hrPrevious = media->SeatRetained (previous);
+        hrPrevious = media->UndoRetain();
         IGNORE_RETURN_VALUE (hrPrevious, S_OK);
     }
     else if (FAILED (hr) && !previous.empty())
@@ -538,6 +538,32 @@ void MachineStorage::ReturnHardDisksToFiles()
     for (ProFileCard * card : m_parts.refs.proFileCards)
     {
         returnMedia (card->GetDrive().GetMedia(), card->GetDrive().GetSlot(), 0);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::PruneRetainedHardDisks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::PruneRetainedHardDisks (uint64_t oldest, uint64_t newest)
+{
+    for (AppleScsiCard * card : m_parts.refs.scsiCards)
+    {
+        for (int id = 0; id < AppleScsiCard::kTargets; id++)
+        {
+            card->GetTarget (id).GetMedia().PruneRetained (oldest, newest);
+        }
+    }
+
+    for (ProFileCard * card : m_parts.refs.proFileCards)
+    {
+        card->GetDrive().GetMedia().PruneRetained (oldest, newest);
     }
 }
 

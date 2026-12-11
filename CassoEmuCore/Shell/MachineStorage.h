@@ -93,6 +93,10 @@ public:
     void     ReturnHardDisksToFiles    ();
     void     SetHardDiskReturnListener (HardDiskReturnListener listener) { m_hardDiskReturnListener = std::move (listener); }
 
+    //  Releases each hard disk image an image change replaced that history
+    //  from `oldest` to `newest` no longer has.
+    void     PruneRetainedHardDisks    (uint64_t oldest, uint64_t newest);
+
     //  Points the slot 6 controller's drive at the image the disk store has
     //  in that bay, or at the drive's empty disk when the bay is empty. The
     //  store's default bay-change sink; a shell that installs another sink

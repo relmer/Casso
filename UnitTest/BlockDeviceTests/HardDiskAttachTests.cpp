@@ -393,6 +393,8 @@ public:
 
         Assert::AreEqual (kAfterMark, io.files[kOldPath][kAfterBlock * 512], L"a write after going on is in the old file");
         Assert::AreEqual (std::string (kOldPath), FindPort (machine, kScsiSlot, 0).image, L"and the configuration has the old image");
+        Assert::AreEqual<size_t> (0, Target (machine).GetMedia().GetRetainedCount(), L"the new image, from the dropped history, is released");
+        Assert::IsFalse (BlockDeviceMedia::IsPathAttached (io, kNewPath), L"with its file");
     }
 
 
@@ -509,6 +511,49 @@ public:
 
         AssertSucceeded (Target (replay).GetMedia().ReadBlock (0, block));
         Assert::AreEqual (kOldMark, block[0], L"with the old image's blocks");
+    }
+
+
+    //  AN IMAGE THAT LEFT THE DRIVE BEFORE THE OLDEST HISTORY IS RELEASED,
+    //  with its file, as a floppy that left its drive then is.
+    TEST_METHOD (History_AReplacedImageIsReleasedOnceHistoryIsPastIt)
+    {
+        FakeDiskFileIo     io;
+        std::wstring       error;
+        ReverseSettings    settings;
+        HRESULT            hr     = S_OK;
+        uint64_t           change = 0;
+
+
+
+        AddFile (io, kOldPath, kHardDiskBlocks);
+        AddFile (io, kNewPath, kHardDiskBlocks);
+
+        TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        ReverseController  controller (machine);
+
+        settings.keyframes.budgetBytes = kHistoryBudgetBytes;
+
+        hr = controller.Start (settings);
+        AssertSucceeded (hr, L"Start");
+
+        machine.GetRunner().RunCycles (kRunCycles);
+
+        change = machine.GetRunner().GetPosition();
+
+        hr = machine.GetStorage().AttachHardDisk (kScsiSlot, 0, kNewPath, error);
+        AssertSucceeded (hr, L"AttachHardDisk");
+
+        Assert::AreEqual<size_t> (1, Target (machine).GetMedia().GetRetainedCount(), L"the old image is retained");
+
+        machine.GetStorage().PruneRetainedHardDisks (change, change + kRunCycles);
+
+        Assert::AreEqual<size_t> (1, Target (machine).GetMedia().GetRetainedCount(), L"while history has the change");
+
+        machine.GetStorage().PruneRetainedHardDisks (change + 1, change + kRunCycles);
+
+        Assert::AreEqual<size_t> (0, Target (machine).GetMedia().GetRetainedCount(), L"and released once history is past it");
+        Assert::IsFalse (BlockDeviceMedia::IsPathAttached (io, kOldPath), L"with its file");
     }
 
 
