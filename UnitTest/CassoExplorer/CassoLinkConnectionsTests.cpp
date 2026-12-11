@@ -1519,6 +1519,43 @@ public:
 
 
 
+    //  A disk offered on a connection whose port the firewall blocks has the
+    //  connection's open failure in its progress.
+    TEST_METHOD (AnOfferedDisk_OnABlockedPort_HasTheOpenFailure)
+    {
+        Rig                rig;
+        FakeFirewall       firewall;
+        FirewallMonitor    monitor (firewall, nullptr, FirewallProgram());
+        CassoLinkSettings  modem;
+        LinkOfferProgress  progress;
+        auto               until = std::chrono::steady_clock::now() + std::chrono::seconds (20);
+
+        firewall.snapshot.active = FirewallProfile::Public;
+        monitor.Update();
+
+        modem.transport = LinkTransport::WifiModem;
+        modem.name      = CassoLinkSettings::MakeName (modem);
+
+        rig.links->SetFirewall (&monitor);
+        rig.links->SetLinks ({ modem });
+
+        AssertSucceeded (rig.links->OfferDisk (modem.name, "CASSOLINK.DSK", std::vector<Byte> (143360, 0)));
+
+        do
+        {
+            progress = rig.links->GetOfferProgress (modem.name);
+            std::this_thread::yield();
+        }
+        while (progress.openFailure.empty() && std::chrono::steady_clock::now() < until);
+
+        Assert::IsFalse  (progress.openFailure.empty(), L"the open failure");
+        Assert::AreEqual ((size_t) 0, progress.bytesReceived);
+        Assert::AreEqual ((size_t) 0, progress.requestsReceived);
+    }
+
+
+
+
     //  A quiet write's failure goes to GetWriteProgress, not to the window's
     //  messages, and is kept until the next quiet write starts.
     TEST_METHOD (AQuietWritesFailure_IsReadFromItsProgress_NotShown)

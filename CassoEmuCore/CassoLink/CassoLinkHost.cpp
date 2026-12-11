@@ -60,6 +60,7 @@ HRESULT CassoLinkHost::Fill (size_t count, DWORD timeoutMs, bool & outFilled)
         BAIL_OUT_IF (got == 0, S_OK);
 
         m_lastHeardMs = m_stream->GetTickMs();
+        m_adtProServer.ReportReceived (got, 0);
         TakeReceived (std::span<const Byte> (chunk, got));
     }
 

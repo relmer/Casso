@@ -30,16 +30,22 @@ class ILinkAnnouncements;
 //  LinkOfferProgress
 //
 //  How far ADTPro's client has read a disk image offered on a connection:
-//  the offered file, the blocks sent so far, and the image's blocks.
+//  the offered file, the blocks sent so far, and the image's blocks. What
+//  has arrived from the Apple since the offer: the bytes read from the line
+//  and the ADTPro requests decoded. The text of the line's last failure to
+//  open, or empty.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 struct LinkOfferProgress
 {
     std::string  fileName;
-    int          blocksSent  = 0;
-    int          totalBlocks = 0;
-    bool         isDone      = false;
+    int          blocksSent       = 0;
+    int          totalBlocks      = 0;
+    bool         isDone           = false;
+    size_t       bytesReceived    = 0;
+    size_t       requestsReceived = 0;
+    std::string  openFailure;
 };
 
 
@@ -374,6 +380,7 @@ private:
         void                       OnTrace               (bool sent, const std::string & text) override;
         void                       OnFinished            (const LinkOperation & operation, const std::string & text) override;
         void                       OnAdtProSend          (const std::string & fileName, int blocksSent, int totalBlocks, bool isComplete) override;
+        void                       OnReceived            (size_t bytes, size_t requests) override;
 
         //  Whether a transfer reported progress lately. A Full Send waiting for
         //  disks doesn't report progress, so it isn't transferring.

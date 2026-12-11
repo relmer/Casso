@@ -71,8 +71,9 @@ LinkWizardRoutePage::LinkWizardRoutePage (std::wstring title, CassoLinkWizard & 
 
     m_radio->SetOnChange ([this] (int index) { ChooseRoute (index); });
 
-    radioRow.control = m_radio;
-    radioRow.measure = [this] (int widthPx, const DxuiDpiScaler & scaler) { return MeasureRadioPx (widthPx, scaler); };
+    radioRow.control  = m_radio;
+    radioRow.spaceDip = kSectionSpaceDip;
+    radioRow.measure  =[this] (int widthPx, const DxuiDpiScaler & scaler) { return MeasureRadioPx (widthPx, scaler); };
     AddRow (radioRow);
 
     m_sentence = AddText (std::wstring());

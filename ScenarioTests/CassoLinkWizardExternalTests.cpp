@@ -1049,7 +1049,7 @@ public:
         LinkWizardChecklist          checklist = MakeApple3Checklist();
         LinkWizardConnectionFields   fields    = MakeFields();
         CassoLinkSettings            settings;
-        std::wstring                 config;
+        std::vector<std::wstring>    steps;
         std::string                  fileName  = TextEncoding::WideToNarrow (LinkWizardAdtProPage::kpszFile140);
         std::vector<Byte>            disk;
         std::vector<Byte>            blank (kDiskBytes, 0);
@@ -1074,10 +1074,11 @@ public:
         Assert::IsFalse (LinkWizardAdtProPage::HasStartupMenu (checklist), L"no startup menu on the Apple ///");
 
         settings = LinkWizardRoutes::MakeAdtProSettings (checklist, fields);
-        config   = LinkWizardAdtProPage::GetConfigText (checklist, LinkWizardRoutes::GetAdtProMedium (checklist), 2, settings.baud, {});
-        Logger::WriteMessage ((TextEncoding::WideToNarrow (config) + "\n").c_str());
+        steps    = LinkWizardAdtProPage::GetSteps (checklist, LinkWizardRoutes::GetAdtProMedium (checklist), settings.baud, {}, LinkWizardAdtProPage::kpszFile140);
         Assert::IsTrue (settings.transport == LinkTransport::AdtProServer, L"an ADTPro-compatible server");
-        Assert::IsTrue (config.find (L"/// SERIAL") != std::wstring::npos, config.c_str());
+        Assert::IsTrue (steps.size() > 2 && steps[1] == L"2. Press G to choose Configure.", L"Configure right after the boot, with no startup menu");
+        Assert::IsTrue (std::find (steps.begin(), steps.end(), L"3. Use the arrow keys to set COMMS DEVICE to /// SERIAL.") != steps.end(), L"/// SERIAL");
+        Assert::IsTrue (std::find (steps.begin(), steps.end(), L"6. Press R to choose Receive.") != steps.end(), L"R for Receive");
         AssertSucceeded (MakeSosDisk (LinkWizardRoutes::MakeSettings (checklist, fields), disk, reason));
 
         PrepareFolder (folder);
@@ -1131,7 +1132,7 @@ public:
         LinkWizardConnectionFields   fields    = MakeFields();
         LinkWizardMedium             medium    = LinkWizardMedium::SerialCable;
         CassoLinkSettings            settings;
-        std::string                  config;
+        std::vector<std::wstring>    steps;
         std::string                  key;
         std::string                  device;
         std::string                  fileName  = TextEncoding::WideToNarrow (LinkWizardAdtProPage::kpszFile140);
@@ -1166,11 +1167,14 @@ public:
         settings = LinkWizardRoutes::MakeAdtProSettings (checklist, fields);
         key      = TextEncoding::WideToNarrow (LinkWizardAdtProPage::GetStartupKey (medium));
         device   = TextEncoding::WideToNarrow (LinkWizardAdtProPage::GetCommsDevice (checklist));
-        config   = TextEncoding::WideToNarrow (LinkWizardAdtProPage::GetConfigText (checklist, medium, 3, settings.baud, {}));
-        Logger::WriteMessage ((config + "\n").c_str());
+        steps    = LinkWizardAdtProPage::GetSteps (checklist, medium, settings.baud, {}, LinkWizardAdtProPage::kpszFile140);
         Assert::IsTrue   (settings.transport == LinkTransport::AdtProServer, L"an ADTPro-compatible server");
         Assert::IsTrue   (device.starts_with ("IIGS MODEM"), Widen (device).c_str());
-        Assert::IsTrue   (config.find (device) != std::string::npos, Widen (config).c_str());
+        Assert::IsTrue   (steps.size() > 4, L"the page's steps");
+        Assert::AreEqual (std::format (L"2. At ADTPro's startup menu, press {}.", Widen (key)), steps[1]);
+        Assert::AreEqual (std::wstring (L"3. Press G to choose Configure."), steps[2]);
+        Assert::AreEqual (std::format (L"4. Use the arrow keys to set COMMS DEVICE to {}.", Widen (device)), steps[3]);
+        Assert::AreEqual (std::format (L"5. Set BAUD RATE to {}.", settings.baud), steps[4]);
         AssertSucceeded  (LinkProgram::BuildUniversalBootDisk (CassoLinkShimBuilder::MakeShimOptions (CassoLinkShimBuilder::GetPcName(), LinkWizardRoutes::MakeSettings (checklist, fields)), disk));
         AssertSucceeded  (fixtures.OpenFixture ("CassoLink/ADTPRO-2.1.0.DSK", adtPro));
 

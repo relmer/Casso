@@ -9,6 +9,8 @@
 #include "CassoLink/Audio/WasapiCassetteAudio.h"
 #include "CassoLink/CassoLinkSettings.h"
 
+struct LinkWizardChecklist;
+
 
 
 
@@ -92,6 +94,10 @@ public:
     //  The saved connection with the settings' name, saved first when there
     //  is none; returns its name.
     virtual std::string  FindOrAddConnection (const CassoLinkSettings & settings) = 0;
+
+    //  The checklist saved in the preferences, for the next time the wizard
+    //  opens.
+    virtual void  SaveChecklist (const LinkWizardChecklist & checklist) = 0;
 
     //  The CassoLink walkthrough.
     virtual void  StartTour() = 0;

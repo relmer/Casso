@@ -1404,4 +1404,64 @@ public:
         Assert::IsFalse (offer.Exists ("CASSOLINK.PO"));
         Assert::AreEqual (std::string(), offer.GetPinnedName());
     }
+
+
+    //  Every byte read is counted, and each ADTPro request decoded. Bytes
+    //  that decode to nothing are listed in hex in one activity line, the
+    //  first kNoiseBytesListed of them, and no more lines follow for later
+    //  noise on the same line.
+    TEST_METHOD (TheBytesAndRequestsFromTheApple_AreCounted_AndNoiseListedOnce)
+    {
+        static constexpr Byte  kNoise      = 0x55;
+        static constexpr int   kNoiseCount = 20;
+
+        InMemoryCassoLinkFolder   folder;
+        std::vector<Byte>         noise (kNoiseCount, kNoise);
+        std::vector<Byte>         wire;
+        std::mutex                lock;
+        size_t                    bytes    = 0;
+        size_t                    requests = 0;
+        std::vector<std::string>  lines;
+        std::string               expected = "Received bytes that aren't ADTPro's:";
+        Session                   session (folder);
+
+        session.host->SetReceiveSink ([&] (size_t received, size_t decoded)
+        {
+            std::lock_guard<std::mutex>  guard (lock);
+
+            bytes    += received;
+            requests += decoded;
+        });
+
+        session.host->SetActivitySink ([&] (const std::string & text)
+        {
+            std::lock_guard<std::mutex>  guard (lock);
+
+            lines.push_back (text);
+        });
+
+        for (size_t i = 0; i < CassoLinkHostTypes::kNoiseBytesListed; i++)
+        {
+            expected += " 55";
+        }
+
+        AssertSucceeded (CassoLinkCodec::Encode (CassoLinkCodec::kSize, Name ("NONE.PO"), wire));
+
+        session.Send (noise);
+        session.Send (wire);
+        Assert::IsTrue (session.Receive (3) == std::vector<Byte> ({ 0x00, 0x00, CassoLinkHost::kReplyNotFound }));
+
+        session.Send (noise);
+        session.Send (wire);
+        Assert::IsTrue (session.Receive (3) == std::vector<Byte> ({ 0x00, 0x00, CassoLinkHost::kReplyNotFound }));
+
+        {
+            std::lock_guard<std::mutex>  guard (lock);
+
+            Assert::AreEqual ((noise.size() + wire.size()) * 2, bytes, L"every byte read");
+            Assert::AreEqual ((size_t) 2, requests, L"both Size requests");
+            Assert::AreEqual ((size_t) 1, (size_t) std::count (lines.begin(), lines.end(), expected), L"one line listing the noise");
+            Assert::AreEqual ((size_t) 1, (size_t) std::count_if (lines.begin(), lines.end(), [] (const std::string & line) { return line.starts_with ("Received bytes"); }), L"no second noise line");
+        }
+    }
 };

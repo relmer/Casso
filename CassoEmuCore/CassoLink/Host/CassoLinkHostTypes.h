@@ -45,4 +45,12 @@ struct CassoLinkHostTypes
     //  `isComplete` is set on the one report made when the client
     //  acknowledges the last block, after it has written every block.
     using SendProgressFn = std::function<void (const std::string & fileName, int blocksSent, int totalBlocks, bool isComplete)>;
+
+    //  Where what arrives from the Apple is counted, as it arrives: the
+    //  bytes read from the line, and each ADTPro request decoded.
+    using ReceiveFn = std::function<void (size_t bytes, size_t requests)>;
+
+    //  The bytes from the Apple that decode to nothing, at most this many,
+    //  listed once per line opened.
+    static constexpr size_t  kNoiseBytesListed = 16;
 };

@@ -80,6 +80,12 @@ public:
     std::string  ResolveName       (const std::vector<Byte> & payload, size_t & outEnd) const;
     HRESULT      ServeVirtualDrive ();
     void         ReportRequest     (const CassoLinkPacket & packet, HRESULT result);
+    void         ReportReceived    (size_t bytes, size_t requests);
+    void         NoteNoise         (Byte noise);
+    void         ReportNoise       ();
+
+    //  The activity line for bytes that decode to nothing, in hex.
+    static std::string  DescribeNoise (std::span<const Byte> noise);
 
     HRESULT             ReceiveImage      (std::vector<Byte> & image, bool untilSummary = true);
     HRESULT             LoadVirtualDrive  (int drive);
@@ -112,4 +118,7 @@ private:
     std::vector<std::string>          m_listing;   // the last DIR's names, which ADTPro's file chooser picks from by page and row
 
     CassoLinkHostTypes::SendProgressFn  m_sendProgress;
+    CassoLinkHostTypes::ReceiveFn       m_receive;
+    std::vector<Byte>                   m_noise;                    // the first bytes skipped as noise
+    bool                                m_isNoiseReported = false;
 };

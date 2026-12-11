@@ -285,13 +285,16 @@ void LinkWizardChecklistPage::OnEnter()
 //
 //  LinkWizardChecklistPage::OnNext
 //
-//  The route is chosen from the checklist as the user leaves it.
+//  The route is chosen from the checklist as the user leaves it, and the
+//  checklist is saved, so it comes back next time even when Casso Explorer
+//  exits with the wizard open.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool LinkWizardChecklistPage::OnNext()
 {
     m_wizard.ChooseRoute();
+    m_wizard.GetHost().SaveChecklist (m_wizard.GetChecklist());
     return true;
 }
 

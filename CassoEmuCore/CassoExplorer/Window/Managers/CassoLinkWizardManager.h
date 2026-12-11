@@ -51,6 +51,7 @@ public:
     HRESULT                                ListAudioDevices     (bool inputs, std::vector<AudioDeviceChoice> & outDevices) override;
     std::vector<std::wstring>              GetPcAddresses       () override;
     std::string                            FindOrAddConnection  (const CassoLinkSettings & settings) override;
+    void                                   SaveChecklist        (const LinkWizardChecklist & checklist) override;
     void                                   StartTour            () override;
     void                                   ShowHelp             () override;
 

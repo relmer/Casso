@@ -46,7 +46,8 @@ void CassoLinkAdtProServer::SetVirtualDrive (int drive, const std::string & name
 //  CassoLinkAdtProServer::ServeOne
 //
 //  A byte that starts neither a framed packet nor a virtual-drive request is
-//  noise on the line, and is skipped.
+//  noise on the line, and is skipped. The first noise bytes are reported
+//  once, when kNoiseBytesListed of them arrive or the line goes quiet.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -60,11 +61,18 @@ HRESULT CassoLinkAdtProServer::ServeOne (DWORD timeoutMs)
 
     hr = m_host.Fill (1, timeoutMs, filled);
     CHR (hr);
+
+    if (!filled)
+    {
+        ReportNoise();
+    }
+
     BAIL_OUT_IF (!filled, S_OK);
 
     if (m_buffer[0] == CassoLinkCodec::kVirtualDrive && m_clients != CassoLinkHostTypes::Clients::Casso)
     {
         m_adtProClient = true;
+        ReportReceived (0, 1);
 
         hr = ServeVirtualDrive();
         CHR (hr);
@@ -91,11 +99,106 @@ HRESULT CassoLinkAdtProServer::ServeOne (DWORD timeoutMs)
     }
     else
     {
+        NoteNoise (m_buffer[0]);
         m_host.Consume (1);
     }
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkAdtProServer::ReportReceived
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkAdtProServer::ReportReceived (size_t bytes, size_t requests)
+{
+    if (m_receive)
+    {
+        m_receive (bytes, requests);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkAdtProServer::NoteNoise
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkAdtProServer::NoteNoise (Byte noise)
+{
+    if (m_isNoiseReported)
+    {
+        return;
+    }
+
+    m_noise.push_back (noise);
+
+    if (m_noise.size() >= CassoLinkHostTypes::kNoiseBytesListed)
+    {
+        ReportNoise();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkAdtProServer::ReportNoise
+//
+//  One activity line per line opened, and none with no noise.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkAdtProServer::ReportNoise()
+{
+    if (m_isNoiseReported || m_noise.empty())
+    {
+        return;
+    }
+
+    m_isNoiseReported = true;
+
+    if (m_activity)
+    {
+        m_activity (DescribeNoise (m_noise));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkAdtProServer::DescribeNoise
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string CassoLinkAdtProServer::DescribeNoise (std::span<const Byte> noise)
+{
+    std::string  text = "Received bytes that aren't ADTPro's:";
+
+
+
+    for (Byte noiseByte : noise)
+    {
+        text += std::format (" {:02X}", noiseByte);
+    }
+
+    return text;
 }
 
 
@@ -387,6 +490,11 @@ HRESULT CassoLinkAdtProServer::ServePacket (const CassoLinkPacket & packet)
     BAIL_OUT_IF (!served, S_OK);
 
     m_adtProClient = m_adtProClient || !casso;
+
+    if (!casso)
+    {
+        ReportReceived (0, 1);
+    }
 
     switch (packet.command)
     {

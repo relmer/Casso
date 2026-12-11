@@ -282,11 +282,16 @@ page lists what is missing and Next is disabled.
 
 - **FR-016**: The save-the-image routes MUST save the CassoLink disk image
   where the user picks and list the steps to put it on the device or disk.
-- **FR-017**: The ADTPro route MUST list the steps in ADTPro: the startup
-  menu key for the connection (not on the Apple ///), the Configure settings
-  for a serial cable (COMMS DEVICE and BAUD RATE) or an Ethernet card (ETHERNET SLOT and SERVER IP ADDR), Receive,
-  and writing the disk. It MUST include a HOST TIMEOUT hint for a serial cable or
-  an Ethernet card, serve the CassoLink disk image under the file name the
+- **FR-017**: The ADTPro route MUST list the steps in ADTPro, one action
+  per numbered step: booting the ADTPro disk, the startup menu key for the
+  connection (not on the Apple ///), G for Configure and each Configure
+  setting for a serial cable (COMMS DEVICE and BAUD RATE) or an Ethernet card
+  (ETHERNET SLOT and SERVER IP ADDR), Return back to the menu, R for Receive,
+  the file name, and the drive to write. It MUST include a HOST TIMEOUT hint for a serial cable or
+  an Ethernet card, and a line above the progress bar that reports what the
+  PC has received from the Apple since the disk was offered: nothing yet,
+  data that isn't ADTPro's (serial and audio only), ADTPro's request, or the
+  connection's open failure. It MUST serve the CassoLink disk image under the file name the
   user types in ADTPro's Receive, run a progress bar while ADTPro receives it,
   and enable Next when ADTPro acknowledges the last block. An Ethernet card is
   served by an ADTPro server on Ethernet, which listens on UDP port 6502 once

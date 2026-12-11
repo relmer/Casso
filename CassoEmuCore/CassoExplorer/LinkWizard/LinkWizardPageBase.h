@@ -41,6 +41,7 @@ public:
     static constexpr int  kBarInsetDip       = 11;
     static constexpr int  kButtonWidthDip    = 120;
     static constexpr int  kHeadingSizeDip    = 16;
+    static constexpr int  kSectionSpaceDip   = 18;      // with kGapDip, about a line and a half of body text
 
     static constexpr const wchar_t *  kpszWaiting = L"Waiting for the Apple...";
     static constexpr const wchar_t *  kpszDone    = L"Done";
@@ -58,6 +59,7 @@ protected:
         int                                                  indentDip = 0;
         int                                                  widthDip  = 0;         // 0 for the rest of the page's width
         int                                                  insetDip  = 0;         // above and below the control
+        int                                                  spaceDip  = 0;         // added below the row, past the gap
         bool                                                 isBeside  = false;     // right of the row before it
         std::function<int (int widthPx, const DxuiDpiScaler &)>  measure;           // the height in pixels, for a control that wraps
     };

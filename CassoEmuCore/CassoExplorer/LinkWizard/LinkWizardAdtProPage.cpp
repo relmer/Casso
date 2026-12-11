@@ -3,6 +3,7 @@
 #include "CassoExplorer/LinkWizard/LinkWizardAdtProPage.h"
 #include "CassoExplorer/CassoLinkWizard.h"
 #include "CassoExplorer/ILinkWizardHost.h"
+#include "CassoExplorer/Model/CassoLinkConnections.h"
 #include "Core/TextEncoding.h"
 
 
@@ -20,13 +21,14 @@ LinkWizardAdtProPage::LinkWizardAdtProPage (std::wstring title, CassoLinkWizard 
 {
     AddHeading (kpszHeading);
     AddText    (kpszIntro);
-    AddText    (kpszStep1, kIndentDip);
 
-    m_startup = AddText (std::wstring(), kIndentDip);
-    m_config  = AddText (std::wstring(), kIndentDip);
-    m_receive = AddText (std::wstring(), kIndentDip);
-    m_write   = AddText (std::wstring(), kIndentDip);
-    m_timeout = AddText (std::wstring());
+    for (size_t i = 0; i < kMaxSteps; i++)
+    {
+        m_steps.push_back (AddText (std::wstring(), kIndentDip));
+    }
+
+    m_timeout  = AddText (std::wstring());
+    m_observed = AddText (std::wstring());
 
     AddStatusLine();
 
@@ -138,40 +140,87 @@ bool LinkWizardAdtProPage::HasStartupMenu (const LinkWizardChecklist & checklist
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  LinkWizardAdtProPage::GetConfigText
+//  LinkWizardAdtProPage::AddStep
 //
-//  A serial cable sets the comms device and baud rate. An Ethernet card sets its
-//  slot and the PC's address, or a generic phrase when the list is empty.
+//  The step's number is one more than the count of steps before it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring LinkWizardAdtProPage::GetConfigText (
+void LinkWizardAdtProPage::AddStep (std::vector<std::wstring> & ioSteps, const wchar_t * format, const std::wstring & value)
+{
+    int  number = (int) ioSteps.size() + 1;
+
+
+
+    ioSteps.push_back (std::vformat (format, std::make_wformat_args (number, value)));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardAdtProPage::GetSteps
+//
+//  A serial cable sets the comms device and baud rate in Configure. An
+//  Ethernet card sets its slot and the PC's address, or a generic phrase
+//  when the list is empty. An audio cable has nothing to configure. The
+//  Apple /// has no startup menu.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> LinkWizardAdtProPage::GetSteps (
     const LinkWizardChecklist        & checklist,
     LinkWizardMedium                   medium,
-    int                                step,
     DWORD                              baud,
-    const std::vector<std::wstring>  & addresses)
+    const std::vector<std::wstring>  & addresses,
+    const std::wstring               & fileName)
 {
-    std::wstring  text;
-    std::wstring  device;
-    std::wstring  address;
-    int           slot = 0;
+    std::vector<std::wstring>  steps;
+    std::wstring               key        = GetStartupKey (medium);
+    bool                       hasMenu    = HasStartupMenu (checklist) && !key.empty();
+    bool                       isSerial   = medium == LinkWizardMedium::SerialCable;
+    bool                       isEthernet = medium == LinkWizardMedium::Uthernet2 || medium == LinkWizardMedium::Uthernet;
+    int                        slot       = (medium == LinkWizardMedium::Uthernet2) ? checklist.uthernet2Slot : checklist.uthernetSlot;
 
 
 
-    if (medium == LinkWizardMedium::SerialCable)
+    AddStep (steps, kpszBoot);
+
+    if (hasMenu)
     {
-        device = GetCommsDevice (checklist);
-        text   = std::vformat (kpszConfig, std::make_wformat_args (step, device, baud));
-    }
-    else if (medium == LinkWizardMedium::Uthernet2 || medium == LinkWizardMedium::Uthernet)
-    {
-        slot    = (medium == LinkWizardMedium::Uthernet2) ? checklist.uthernet2Slot : checklist.uthernetSlot;
-        address = addresses.empty() ? std::wstring (kpszAddress) : addresses.front();
-        text    = std::vformat (kpszConfigEth, std::make_wformat_args (step, slot, address));
+        AddStep (steps, kpszStartup, key);
     }
 
-    return text;
+    if (isSerial || isEthernet)
+    {
+        AddStep (steps, kpszConfigure);
+    }
+
+    if (isSerial)
+    {
+        AddStep (steps, kpszCommsDevice, GetCommsDevice (checklist));
+        AddStep (steps, kpszBaudRate,    std::to_wstring (baud));
+    }
+
+    if (isEthernet)
+    {
+        AddStep (steps, kpszEthernetSlot,  std::to_wstring (slot));
+        AddStep (steps, kpszServerAddress, addresses.empty() ? std::wstring (kpszAddress) : addresses.front());
+        AddStep (steps, kpszDownArrow);
+    }
+
+    if (isSerial || isEthernet)
+    {
+        AddStep (steps, kpszBackToMenu);
+    }
+
+    AddStep (steps, kpszReceive);
+    AddStep (steps, kpszFileName, fileName);
+    AddStep (steps, kpszWrite);
+
+    return steps;
 }
 
 
@@ -211,54 +260,75 @@ std::wstring LinkWizardAdtProPage::GetTimeoutHint (LinkWizardMedium medium)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LinkWizardAdtProPage::DescribeObserved
+//
+//  A datagram on Ethernet is ADTPro's or is dropped, and no setting on the
+//  Apple turns one into the other, so Ethernet has no line for bytes that
+//  aren't ADTPro's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring LinkWizardAdtProPage::DescribeObserved (LinkWizardMedium medium, const LinkOfferProgress & progress, const std::wstring & fileName)
+{
+    std::wstring  text = kpszNothingYet;
+
+
+
+    if (!progress.openFailure.empty())
+    {
+        text = TextEncoding::NarrowToWide (progress.openFailure);
+    }
+    else if (progress.requestsReceived > 0)
+    {
+        text = std::vformat (kpszAsked, std::make_wformat_args (fileName));
+    }
+    else if (progress.bytesReceived > 0 && medium == LinkWizardMedium::SerialCable)
+    {
+        text = kpszNotAdtProSerial;
+    }
+    else if (progress.bytesReceived > 0 && medium == LinkWizardMedium::AudioCable)
+    {
+        text = kpszNotAdtProAudio;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LinkWizardAdtProPage::OnEnter
 //
-//  The startup key step is numbered 2 when the model has a startup menu. A
-//  serial cable or an Ethernet card gets a step for ADTPro's settings. The
-//  steps after a missing step are numbered one lower.
+//  One label per step; the labels past the last step are hidden.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void LinkWizardAdtProPage::OnEnter()
 {
-    LinkWizardChecklist       & checklist = m_wizard.GetChecklist();
-    LinkDiskChoices::Size       size      = LinkWizardRoutes::GetDiskSize (checklist, LinkWizardRoute::AdtPro);
-    LinkWizardMedium            medium    = LinkWizardRoutes::GetAdtProMedium (checklist);
-    std::wstring                key       = GetStartupKey (medium);
-    bool                        hasMenu   = HasStartupMenu (checklist) && !key.empty();
-    int                         step      = 2;
-    DWORD                       baud      = m_wizard.MakeAdtProSettings().baud;
-    std::vector<std::wstring>   addresses = m_wizard.GetHost().GetPcAddresses();
-    std::wstring                config;
-    std::wstring                hint      = GetTimeoutHint (medium);
+    LinkWizardChecklist        & checklist = m_wizard.GetChecklist();
+    LinkDiskChoices::Size        size      = LinkWizardRoutes::GetDiskSize (checklist, LinkWizardRoute::AdtPro);
+    DWORD                        baud      = m_wizard.MakeAdtProSettings().baud;
+    std::vector<std::wstring>    addresses = m_wizard.GetHost().GetPcAddresses();
+    std::vector<std::wstring>    steps;
+    std::wstring                 hint;
 
 
 
+    m_medium   = LinkWizardRoutes::GetAdtProMedium (checklist);
     m_fileName = (size == LinkDiskChoices::Size::Disk35) ? kpszFile800 : kpszFile140;
+    steps      = GetSteps (checklist, m_medium, baud, addresses, m_fileName);
+    hint       = GetTimeoutHint (m_medium);
 
-    m_startup->SetVisible (hasMenu);
-
-    if (hasMenu)
+    for (size_t i = 0; i < kMaxSteps; i++)
     {
-        m_startup->SetText (std::vformat (kpszStartup, std::make_wformat_args (step, key)));
-        step++;
+        m_steps[i]->SetVisible (i < steps.size());
+        m_steps[i]->SetText    ((i < steps.size()) ? steps[i] : std::wstring());
     }
 
-    config = GetConfigText (checklist, medium, step, baud, addresses);
-    m_config->SetVisible (!config.empty());
-
-    if (!config.empty())
-    {
-        m_config->SetText (config);
-        step++;
-    }
-
-    m_receive->SetText (std::vformat (kpszReceive, std::make_wformat_args (step, m_fileName)));
-    step++;
-
-    m_write->SetText (std::vformat (kpszWrite, std::make_wformat_args (step)));
-
-    m_timeout->SetText (hint);
+    m_timeout->SetText    (hint);
     m_timeout->SetVisible (!hint.empty());
 
     Offer();
@@ -275,7 +345,8 @@ void LinkWizardAdtProPage::OnEnter()
 //  The disk is made for the connection the Apple boots into, and offered on
 //  the one ADTPro's client uses. A serial cable with no COM port chosen is
 //  not opened, because ADTPro's client is never found on Any; the status
-//  line lists the choice to make and there is no Try again button.
+//  line lists the choice to make and there is no Try again button. The line
+//  about what has arrived is visible only while the disk is offered.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -296,6 +367,7 @@ void LinkWizardAdtProPage::Offer()
 
     m_isDone = false;
     m_tryAgain->SetVisible (false);
+    m_observed->SetVisible (false);
     SetNextEnabled (false);
 
     hasPort = m_wizard.HasAdtProPort();
@@ -315,6 +387,9 @@ void LinkWizardAdtProPage::Offer()
 
     SetStatus (DxuiProgressBar::State::Indeterminate, kpszWaiting);
 
+    m_observed->SetVisible (true);
+    ShowObserved (host.GetOfferProgress (m_wizard.GetLinkName()));
+
 Error:
     if (FAILED (hr))
     {
@@ -331,10 +406,39 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LinkWizardAdtProPage::ShowObserved
+//
+//  The page is laid out again only when the line's text changes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LinkWizardAdtProPage::ShowObserved (const LinkOfferProgress & progress)
+{
+    std::wstring  text = DescribeObserved (m_medium, progress, m_fileName);
+
+
+
+    if (!m_observed->IsVisible() || text == m_observed->GetText())
+    {
+        return;
+    }
+
+    m_observed->SetText     (text);
+    m_observed->SetTextRole (progress.openFailure.empty() ? DxuiTextRole::Body : DxuiTextRole::Error);
+    Relayout();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LinkWizardAdtProPage::Poll
 //
-//  The bar follows the blocks ADTPro has read; Next is enabled once ADTPro
-//  acknowledges the last.
+//  The line about what has arrived follows the connection. The bar follows
+//  the blocks ADTPro has read; Next is enabled once ADTPro acknowledges the
+//  last.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -347,7 +451,14 @@ void LinkWizardAdtProPage::Poll (int64_t nowMs)
 
     UNREFERENCED_PARAMETER (nowMs);
 
-    if (m_isDone || progress.totalBlocks <= 0)
+    if (m_isDone)
+    {
+        return;
+    }
+
+    ShowObserved (progress);
+
+    if (progress.totalBlocks <= 0)
     {
         return;
     }
@@ -361,6 +472,48 @@ void LinkWizardAdtProPage::Poll (int64_t nowMs)
     }
 
     SetStatus (DxuiProgressBar::State::Running, std::wstring(), (float) progress.blocksSent / (float) progress.totalBlocks);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardAdtProPage::GetStepText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> LinkWizardAdtProPage::GetStepText() const
+{
+    std::vector<std::wstring>  lines;
+
+
+
+    for (const DxuiLabel * label : m_steps)
+    {
+        if (label->IsVisible())
+        {
+            lines.push_back (label->GetText());
+        }
+    }
+
+    return lines;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardAdtProPage::GetObservedText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring LinkWizardAdtProPage::GetObservedText() const
+{
+    return m_observed->IsVisible() ? m_observed->GetText() : std::wstring();
 }
 
 

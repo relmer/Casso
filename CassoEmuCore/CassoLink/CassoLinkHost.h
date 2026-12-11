@@ -275,6 +275,10 @@ public:
     //  Each run of blocks an ADTPro Get sends, reported once it is sent.
     void  SetSendProgressSink (SendProgressFn sink) { m_adtProServer.m_sendProgress = std::move (sink); }
 
+    //  The bytes read from the line and the ADTPro requests decoded, as
+    //  they arrive.
+    void  SetReceiveSink      (ReceiveFn sink)      { m_adtProServer.m_receive = std::move (sink); }
+
     //  Each packet sent and received, as CassoLinkPacketText describes it, for
     //  a log; sent is false for one received. A pause's report of no key, once
     //  a second, and each Idle are left out, and a Ready appears only when it

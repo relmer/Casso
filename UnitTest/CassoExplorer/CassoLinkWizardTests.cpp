@@ -126,6 +126,8 @@ public:
         return settings.name;
     }
 
+    void  SaveChecklist (const LinkWizardChecklist & checklist) override { savedChecklists.push_back (checklist); }
+
     void  StartTour() override { ++tours; }
     void  ShowHelp()  override { ++helps; }
 
@@ -148,6 +150,7 @@ public:
     int                                            saves       = 0;
     bool                                           replying    = false;
     std::vector<CassoLinkSettings>                 added;
+    std::vector<LinkWizardChecklist>               savedChecklists;
     int                                            tours       = 0;
     int                                            helps       = 0;
 };
@@ -798,39 +801,194 @@ public:
     }
 
 
-    TEST_METHOD (AdtProConfigText_SetsTheEthernetSlotAndAddress)
+    static void  AssertSteps (const std::vector<std::wstring> & expected, const std::vector<std::wstring> & actual)
+    {
+        Assert::AreEqual (expected.size(), actual.size(), L"step count");
+
+        for (size_t i = 0; i < expected.size(); i++)
+        {
+            Assert::AreEqual (expected[i].c_str(), actual[i].c_str());
+        }
+    }
+
+
+    TEST_METHOD (AdtProSteps_EthernetSetsTheSlotAndAddressOneActionPerStep)
     {
         LinkWizardChecklist        checklist;
         std::vector<std::wstring>  addresses = { L"192.168.1.20", L"10.0.0.5" };
         std::vector<std::wstring>  none;
 
+        checklist.model         = AppleModel::AppleIIe;
         checklist.uthernet2Slot = 5;
         checklist.uthernetSlot  = 4;
 
-        Assert::AreEqual (L"3. Choose Configure. Use the right arrow to set ETHERNET SLOT to 5. Press the down arrow until you get to the line after CONFIGURE DHCP, type 192.168.1.20 for SERVER IP ADDR, press the down arrow, and press Return.",
-                          LinkWizardAdtProPage::GetConfigText (checklist, LinkWizardMedium::Uthernet2, 3, 9600, addresses).c_str());
-        Assert::AreEqual (L"2. Choose Configure. Use the right arrow to set ETHERNET SLOT to 4. Press the down arrow until you get to the line after CONFIGURE DHCP, type 192.168.1.20 for SERVER IP ADDR, press the down arrow, and press Return.",
-                          LinkWizardAdtProPage::GetConfigText (checklist, LinkWizardMedium::Uthernet, 2, 9600, addresses).c_str());
-        Assert::AreEqual (L"2. Choose Configure. Use the right arrow to set ETHERNET SLOT to 5. Press the down arrow until you get to the line after CONFIGURE DHCP, type your PC's address for SERVER IP ADDR, press the down arrow, and press Return.",
-                          LinkWizardAdtProPage::GetConfigText (checklist, LinkWizardMedium::Uthernet2, 2, 9600, none).c_str());
+        AssertSteps ({ L"1. Boot your ADTPro disk on your Apple.",
+                       L"2. At ADTPro's startup menu, press E.",
+                       L"3. Press G to choose Configure.",
+                       L"4. Use the right arrow to set ETHERNET SLOT to 5.",
+                       L"5. Press the down arrow until you get to the line after CONFIGURE DHCP, and type 192.168.1.20 for SERVER IP ADDR.",
+                       L"6. Press the down arrow.",
+                       L"7. Press Return to go back to ADTPro's menu.",
+                       L"8. Press R to choose Receive.",
+                       L"9. Type CASSOLINK.DSK, and press Return.",
+                       L"10. ADTPro lists your drives. Select the drive with your blank disk, and press Return." },
+                     LinkWizardAdtProPage::GetSteps (checklist, LinkWizardMedium::Uthernet2, 9600, addresses, LinkWizardAdtProPage::kpszFile140));
+
+        Assert::AreEqual (L"4. Use the right arrow to set ETHERNET SLOT to 4.",
+                          LinkWizardAdtProPage::GetSteps (checklist, LinkWizardMedium::Uthernet, 9600, addresses, LinkWizardAdtProPage::kpszFile140)[3].c_str());
+        Assert::AreEqual (L"5. Press the down arrow until you get to the line after CONFIGURE DHCP, and type your PC's address for SERVER IP ADDR.",
+                          LinkWizardAdtProPage::GetSteps (checklist, LinkWizardMedium::Uthernet2, 9600, none, LinkWizardAdtProPage::kpszFile140)[4].c_str());
+        Assert::IsTrue (LinkWizardAdtProPage::GetSteps (checklist, LinkWizardMedium::Uthernet2, 9600, none, LinkWizardAdtProPage::kpszFile140).size() <= LinkWizardAdtProPage::kMaxSteps);
     }
 
 
-    TEST_METHOD (AdtProConfigText_SerialSetsTheDeviceAndBaudRate)
+    TEST_METHOD (AdtProSteps_SerialSetsTheDeviceAndBaudRateOneActionPerStep)
     {
         LinkWizardChecklist        checklist;
         std::vector<std::wstring>  addresses = { L"192.168.1.20" };
 
         checklist.model   = AppleModel::AppleIIe;
         checklist.sscSlot = 4;
-        Assert::AreEqual (L"3. Choose Configure, set COMMS DEVICE to SSC SLOT 4 and BAUD RATE to 115200, and press Return.",
-                          LinkWizardAdtProPage::GetConfigText (checklist, LinkWizardMedium::SerialCable, 3, 115200, addresses).c_str());
+
+        AssertSteps ({ L"1. Boot your ADTPro disk on your Apple.",
+                       L"2. At ADTPro's startup menu, press S.",
+                       L"3. Press G to choose Configure.",
+                       L"4. Use the arrow keys to set COMMS DEVICE to SSC SLOT 4.",
+                       L"5. Set BAUD RATE to 115200.",
+                       L"6. Press Return to go back to ADTPro's menu.",
+                       L"7. Press R to choose Receive.",
+                       L"8. Type CASSOLINK.PO, and press Return.",
+                       L"9. ADTPro lists your drives. Select the drive with your blank disk, and press Return." },
+                     LinkWizardAdtProPage::GetSteps (checklist, LinkWizardMedium::SerialCable, 115200, addresses, LinkWizardAdtProPage::kpszFile800));
 
         checklist.model = AppleModel::Apple3;
-        Assert::AreEqual (L"2. Choose Configure, set COMMS DEVICE to /// SERIAL and BAUD RATE to 115200, and press Return.",
-                          LinkWizardAdtProPage::GetConfigText (checklist, LinkWizardMedium::SerialCable, 2, 115200, addresses).c_str());
 
-        Assert::IsTrue (LinkWizardAdtProPage::GetConfigText (checklist, LinkWizardMedium::AudioCable, 2, 115200, addresses).empty());
+        AssertSteps ({ L"1. Boot your ADTPro disk on your Apple.",
+                       L"2. Press G to choose Configure.",
+                       L"3. Use the arrow keys to set COMMS DEVICE to /// SERIAL.",
+                       L"4. Set BAUD RATE to 115200.",
+                       L"5. Press Return to go back to ADTPro's menu.",
+                       L"6. Press R to choose Receive.",
+                       L"7. Type CASSOLINK.DSK, and press Return.",
+                       L"8. ADTPro lists your drives. Select the drive with your blank disk, and press Return." },
+                     LinkWizardAdtProPage::GetSteps (checklist, LinkWizardMedium::SerialCable, 115200, addresses, LinkWizardAdtProPage::kpszFile140));
+    }
+
+
+    TEST_METHOD (AdtProSteps_AudioHasNoConfigure)
+    {
+        LinkWizardChecklist  checklist;
+
+        checklist.model = AppleModel::AppleIIe;
+
+        AssertSteps ({ L"1. Boot your ADTPro disk on your Apple.",
+                       L"2. At ADTPro's startup menu, press A.",
+                       L"3. Press R to choose Receive.",
+                       L"4. Type CASSOLINK.DSK, and press Return.",
+                       L"5. ADTPro lists your drives. Select the drive with your blank disk, and press Return." },
+                     LinkWizardAdtProPage::GetSteps (checklist, LinkWizardMedium::AudioCable, 115200, {}, LinkWizardAdtProPage::kpszFile140));
+    }
+
+
+    //  The ADTPro page on a serial cable, opened from the route page.
+    static LinkWizardAdtProPage *  GoToAdtPro (TestWizard & wizard)
+    {
+        wizard.Build();
+        GoToRoute (wizard);
+        wizard.SetRoute (LinkWizardRoute::AdtPro);
+        wizard.GoNext();
+        Assert::AreEqual ((int) Page::AdtPro, wizard.GetActiveIndex());
+
+        return wizard.GetPageAs<LinkWizardAdtProPage> (Page::AdtPro);
+    }
+
+
+    TEST_METHOD (AdtProPage_ListsEachStepOnItsOwnLine)
+    {
+        FakeLinkWizardHost      host;
+        TestWizard              wizard (host, MakeAdtProSerialChecklist());
+        LinkWizardAdtProPage  * page = GoToAdtPro (wizard);
+
+        AssertSteps (LinkWizardAdtProPage::GetSteps (wizard.GetChecklist(), LinkWizardMedium::SerialCable, wizard.MakeAdtProSettings().baud, host.GetPcAddresses(), page->GetFileName()),
+                     page->GetStepText());
+    }
+
+
+    TEST_METHOD (AdtProPage_ObservedLine_FollowsWhatArrivesFromTheApple)
+    {
+        FakeLinkWizardHost      host;
+        TestWizard              wizard (host, MakeAdtProSerialChecklist());
+        LinkWizardAdtProPage  * page = GoToAdtPro (wizard);
+
+        Assert::AreEqual (LinkWizardAdtProPage::kpszNothingYet, page->GetObservedText().c_str());
+
+        host.offer.bytesReceived = 40;
+        wizard.Poll (0);
+        Assert::AreEqual (LinkWizardAdtProPage::kpszNotAdtProSerial, page->GetObservedText().c_str());
+
+        host.offer.requestsReceived = 1;
+        wizard.Poll (0);
+        Assert::AreEqual (L"ADTPro asked for CASSOLINK.DSK.", page->GetObservedText().c_str());
+    }
+
+
+    TEST_METHOD (AdtProPage_ObservedLine_ShowsTheOpenFailure)
+    {
+        FakeLinkWizardHost      host;
+        TestWizard              wizard (host, MakeAdtProSerialChecklist());
+        LinkWizardAdtProPage  * page = GoToAdtPro (wizard);
+
+        host.offer.bytesReceived = 40;
+        host.offer.openFailure   = "COM3 is in use by another program.";
+        wizard.Poll (0);
+        Assert::AreEqual (L"COM3 is in use by another program.", page->GetObservedText().c_str());
+    }
+
+
+    TEST_METHOD (AdtProPage_ObservedLine_HiddenWithNoPort)
+    {
+        FakeLinkWizardHost      host;
+        TestWizard              wizard (host, MakeAdtProSerialChecklist());
+        LinkWizardAdtProPage  * page = nullptr;
+
+        host.comPorts = { L"COM3", L"COM4" };
+        page          = GoToAdtPro (wizard);
+        Assert::IsTrue (page->GetObservedText().empty());
+    }
+
+
+    //  The //c port chosen on the checklist page is saved as the user leaves
+    //  the page, before Finish, Cancel, or the close box.
+    TEST_METHOD (ChecklistPage_Next_SavesTheIIcPort)
+    {
+        FakeLinkWizardHost  host;
+        TestWizard          wizard (host, MakeIIc (MakeSerialChecklist()));
+
+        wizard.Build();
+        wizard.GoNext();
+        Assert::AreEqual ((int) Page::Checklist, wizard.GetActiveIndex());
+
+        wizard.GetChecklist().iicPort = LinkWizardChecklist::kMinIIcPort;
+        wizard.GoNext();
+
+        Assert::AreEqual ((size_t) 1, host.savedChecklists.size(), L"saved as the page is left");
+        Assert::AreEqual (LinkWizardChecklist::kMinIIcPort, host.savedChecklists.back().iicPort);
+        Assert::IsTrue   (host.savedChecklists.back().model == AppleModel::AppleIIc);
+    }
+
+
+    TEST_METHOD (AdtProObserved_MatchesTheMedium)
+    {
+        LinkOfferProgress  bytes;
+        LinkOfferProgress  none;
+
+        bytes.bytesReceived = 12;
+
+        Assert::AreEqual (LinkWizardAdtProPage::kpszNothingYet,      LinkWizardAdtProPage::DescribeObserved (LinkWizardMedium::SerialCable, none,  L"CASSOLINK.DSK").c_str());
+        Assert::AreEqual (LinkWizardAdtProPage::kpszNotAdtProSerial, LinkWizardAdtProPage::DescribeObserved (LinkWizardMedium::SerialCable, bytes, L"CASSOLINK.DSK").c_str());
+        Assert::AreEqual (LinkWizardAdtProPage::kpszNotAdtProAudio,  LinkWizardAdtProPage::DescribeObserved (LinkWizardMedium::AudioCable,  bytes, L"CASSOLINK.DSK").c_str());
+        Assert::AreEqual (LinkWizardAdtProPage::kpszNothingYet,      LinkWizardAdtProPage::DescribeObserved (LinkWizardMedium::Uthernet2,   bytes, L"CASSOLINK.DSK").c_str());
+        Assert::AreEqual (LinkWizardAdtProPage::kpszNothingYet,      LinkWizardAdtProPage::DescribeObserved (LinkWizardMedium::Uthernet,    bytes, L"CASSOLINK.DSK").c_str());
     }
 
 

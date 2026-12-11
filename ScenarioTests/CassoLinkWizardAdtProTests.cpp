@@ -802,11 +802,63 @@ public:
     }
 
 
-    //  The startup key, then Configure with the comms device and baud rate
-    //  the wizard's step prints, and Return.
-    static void  ConfigureSerial (TestMachine & machine, const LinkWizardChecklist & checklist, DWORD baud)
+    //  The ADTPro page's steps for the checklist, as the page lists them.
+    static std::vector<std::string>  GetPageSteps (const LinkWizardChecklist & checklist, DWORD baud, const std::vector<std::wstring> & addresses)
     {
-        std::string  key = TextEncoding::WideToNarrow (LinkWizardAdtProPage::GetStartupKey (LinkWizardMedium::SerialCable));
+        LinkDiskChoices::Size      size     = LinkWizardRoutes::GetDiskSize (checklist, LinkWizardRoute::AdtPro);
+        std::wstring               fileName = (size == LinkDiskChoices::Size::Disk35) ? LinkWizardAdtProPage::kpszFile800 : LinkWizardAdtProPage::kpszFile140;
+        std::vector<std::string>   steps;
+
+
+
+        for (const std::wstring & step : LinkWizardAdtProPage::GetSteps (checklist, LinkWizardRoutes::GetAdtProMedium (checklist), baud, addresses, fileName))
+        {
+            steps.push_back (TextEncoding::WideToNarrow (step));
+            Logger::WriteMessage (("the page's step: " + steps.back() + "\n").c_str());
+        }
+
+        return steps;
+    }
+
+
+    //  The next step with `text`, at or after `ioNext`, which moves past it:
+    //  the steps are followed in the page's order.
+    static std::string  TakeStep (const std::vector<std::string> & steps, size_t & ioNext, const std::string & text)
+    {
+        size_t  at = ioNext;
+
+
+
+        while (at < steps.size() && steps[at].find (text) == std::string::npos)
+        {
+            at++;
+        }
+
+        Assert::IsTrue (at < steps.size(), Widen (std::format ("a step after step {} has \"{}\"", ioNext, text)).c_str());
+
+        ioNext = at + 1;
+        return steps[at];
+    }
+
+
+    //  The key a step presses: the letter after "press ".
+    static std::string  GetStepKey (const std::string & step)
+    {
+        size_t  at = step.find ("ress ");
+
+
+
+        Assert::IsTrue (at != std::string::npos && at + 5 < step.size(), Widen ("a key in the step: " + step).c_str());
+
+        return step.substr (at + 5, 1);
+    }
+
+
+    //  The startup key the page's step lists, from ADTPro's startup menu to
+    //  its main menu.
+    static void  PressStartupKey (TestMachine & machine, const std::vector<std::string> & steps, size_t & ioNext)
+    {
+        std::string  key = GetStepKey (TakeStep (steps, ioNext, "At ADTPro's startup menu, press "));
 
 
 
@@ -814,24 +866,66 @@ public:
         Type (machine, key);
         machine.RunCycles (kMenuCycles);
         Assert::IsTrue (IsShown (machine, kMainMenu), Widen ("ADTPro's main menu:\n" + GetScreen (machine)).c_str());
+    }
 
-        Type (machine, "G");
+
+    //  The Configure key the page's step lists, from the main menu to the
+    //  configuration screen.
+    static void  PressConfigureKey (TestMachine & machine, const std::vector<std::string> & steps, size_t & ioNext)
+    {
+        Type (machine, GetStepKey (TakeStep (steps, ioNext, "to choose Configure.")));
         Assert::IsTrue (IsShown (machine, "CONFIGURE ADTPRO PARAMETERS"), Widen ("the configuration screen:\n" + GetScreen (machine)).c_str());
+    }
 
-        SetConfigValue (machine, kCommsDevice, GetScreenDevice (checklist));
-        SetConfigValue (machine, kBaudRate, std::to_string (baud));
 
+    //  Return, which the page's step lists for going back to the main menu.
+    static void  PressBackToMenu (TestMachine & machine, const std::vector<std::string> & steps, size_t & ioNext)
+    {
+        TakeStep (steps, ioNext, "Press Return to go back to ADTPro's menu.");
         PressKey (machine, kKeyReturn);
         Assert::IsTrue (IsShown (machine, kMainMenu), Widen ("the main menu after Configure:\n" + GetScreen (machine)).c_str());
     }
 
 
-    //  Receive, the file name, and Return; then drive 2 in the volume list.
-    //  The list is drawn as the drives are scanned, and keys are read once it
-    //  is whole.
-    static void  AddReceiveSteps (GuestScript & script, const std::string & fileName)
+    //  The page's serial steps up to Receive: the startup key, Configure,
+    //  COMMS DEVICE and BAUD RATE as the steps list them, and Return.
+    static void  ConfigureSerial (TestMachine & machine, const LinkWizardChecklist & checklist, DWORD baud)
     {
-        script.steps.push_back ({ kMainMenu,   [] (TestMachine & m) { return TypeFromRead (m, "R"); } });
+        std::vector<std::string>  steps  = GetPageSteps (checklist, baud, {});
+        size_t                    next   = 0;
+        std::string               device =TextEncoding::WideToNarrow (LinkWizardAdtProPage::GetCommsDevice (checklist));
+
+
+
+        TakeStep (steps, next, "Boot your ADTPro disk");
+        PressStartupKey   (machine, steps, next);
+        PressConfigureKey (machine, steps, next);
+
+        TakeStep (steps, next, "Use the arrow keys to set COMMS DEVICE to " + device + ".");
+        SetConfigValue (machine, kCommsDevice, GetScreenDevice (checklist));
+
+        TakeStep (steps, next, std::format ("Set BAUD RATE to {}.", baud));
+        SetConfigValue (machine, kBaudRate, std::to_string (baud));
+
+        PressBackToMenu (machine, steps, next);
+    }
+
+
+    //  The page's steps from Receive on: its key, the file name and Return,
+    //  then drive 2 in ADTPro's volume list, which appears once the PC
+    //  replies. The list is drawn as the drives are scanned, and keys are
+    //  read once it is whole.
+    static void  AddReceiveSteps (GuestScript & script, const std::vector<std::string> & steps, const std::string & fileName)
+    {
+        size_t       next    = 0;
+        std::string  receive = GetStepKey (TakeStep (steps, next, "to choose Receive."));
+
+
+
+        TakeStep (steps, next, "Type " + fileName + ", and press Return.");
+        TakeStep (steps, next, "ADTPro lists your drives. Select the drive with your blank disk, and press Return.");
+
+        script.steps.push_back ({ kMainMenu,   [receive] (TestMachine & m) { return TypeFromRead (m, receive); } });
         script.steps.push_back ({ "FILENAME:", [fileName] (TestMachine & m) { return TypeFromRead (m, fileName + "\r"); } });
         script.steps.push_back ({ kVolumes,    [] (TestMachine & m) { m.RunCycles (kScanCycles); return PickDrive2 (m); } });
     }
@@ -991,7 +1085,7 @@ public:
         script.machine  = &machine;
         factory.machine = &machine;
         factory.script  = &script;
-        AddReceiveSteps (script, TextEncoding::WideToNarrow (fileName));
+        AddReceiveSteps (script, GetPageSteps (checklist, settings.baud, {}), TextEncoding::WideToNarrow (fileName));
 
         run.offered = MakeOfferedDisk (checklist, fields, fileName);
 
@@ -1104,7 +1198,8 @@ public:
         TestMachine                 machine ("Apple2e");
         Factory                     factory;
         OfferRun                    run;
-        std::string                 key = TextEncoding::WideToNarrow (LinkWizardAdtProPage::GetStartupKey (LinkWizardMedium::AudioCable));
+        std::vector<std::string>    steps;
+        size_t                      next = 0;
 
 
 
@@ -1117,16 +1212,17 @@ public:
         settings = LinkWizardRoutes::MakeAdtProSettings (checklist, fields);
         Assert::IsTrue (settings.transport == LinkTransport::Cassette, L"MakeAdtProSettings returns a cassette connection for an audio cable");
 
+        steps = GetPageSteps (checklist, settings.baud, {});
+        Assert::IsFalse (std::any_of (steps.begin(), steps.end(), [] (const std::string & step) { return step.find ("Configure") != std::string::npos; }), L"nothing to configure for an audio cable");
+
         machine.SetVideoTiming (std::make_unique<VideoTiming>());
         machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
         BootAdtPro (machine);
 
-        Assert::IsTrue (IsShown (machine, kStartupMenu), Widen ("ADTPro's startup menu:\n" + GetScreen (machine)).c_str());
-        Type (machine, key);
-        machine.RunCycles (kMenuCycles);
-        Assert::IsTrue (IsShown (machine, kMainMenu), Widen ("ADTPro's main menu:\n" + GetScreen (machine)).c_str());
+        TakeStep (steps, next, "Boot your ADTPro disk");
+        PressStartupKey (machine, steps, next);
 
-        run = RunOffer (machine, factory, checklist, fields, settings, kAudioMs);
+        run =RunOffer (machine, factory, checklist, fields, settings, kAudioMs);
 
         Assert::IsTrue (run.failure.empty(), Widen (run.failure).c_str());
         Assert::IsTrue (run.isDone, Widen (std::format ("ADTPro receives the disk ({} of {} blocks):\n{}{}", run.progress.blocksSent, run.progress.totalBlocks, run.screen, run.line)).c_str());
@@ -1147,8 +1243,8 @@ public:
         CassoLinkSettings           settings;
         Factory                     factory;
         OfferRun                    run;
-        std::string                 key = TextEncoding::WideToNarrow (LinkWizardAdtProPage::GetStartupKey (LinkWizardMedium::Uthernet2));
-        std::string                 config;
+        std::vector<std::string>    steps;
+        size_t                      next = 0;
 
 
 
@@ -1177,31 +1273,29 @@ public:
         settings       = LinkWizardRoutes::MakeAdtProSettings (checklist, fields);
         Assert::IsTrue (settings.transport == LinkTransport::AdtProUdp, L"MakeAdtProSettings returns an ADTPro server over Ethernet for an Uthernet II");
 
-        config = TextEncoding::WideToNarrow (LinkWizardAdtProPage::GetConfigText (checklist, LinkWizardMedium::Uthernet2, 3, 0, { Widen (kServerAddress) }));
-        Logger::WriteMessage (("the wizard's step: " + config + "\n").c_str());
+        steps = GetPageSteps (checklist, settings.baud, { Widen (kServerAddress) });
 
         machine.SetVideoTiming (std::make_unique<VideoTiming>());
         machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
         BootAdtPro (machine);
 
-        Assert::IsTrue (IsShown (machine, kStartupMenu), Widen ("ADTPro's startup menu:\n" + GetScreen (machine)).c_str());
-        Type (machine, key);
-        machine.RunCycles (kMenuCycles);
-        Assert::IsTrue (IsShown (machine, kMainMenu), Widen ("ADTPro's main menu:\n" + GetScreen (machine)).c_str());
+        TakeStep (steps, next, "Boot your ADTPro disk");
+        PressStartupKey   (machine, steps, next);
+        PressConfigureKey (machine, steps, next);
 
-        Type (machine, "G");
-        Assert::IsTrue (IsShown (machine, "CONFIGURE ADTPRO PARAMETERS"), Widen ("the configuration screen:\n" + GetScreen (machine)).c_str());
-
-        //  The step as the page prints it: the right arrow on ETHERNET SLOT,
-        //  which Configure starts on, then the down arrow to the line after
-        //  CONFIGURE DHCP, the address typed for SERVER IP ADDR, the down
-        //  arrow, and Return.
-        Assert::IsTrue (config.find ("Use the right arrow to set ETHERNET SLOT to " + std::to_string (kUthernetSlot)) != std::string::npos, Widen (config).c_str());
-        Assert::IsTrue (config.find (std::format ("the line after CONFIGURE DHCP, type {} for SERVER IP ADDR, press the down arrow, and press Return.", kServerAddress)) != std::string::npos, Widen (config).c_str());
+        //  The steps as the page lists them: the right arrow on ETHERNET
+        //  SLOT, which Configure starts on, then the down arrow to the line
+        //  after CONFIGURE DHCP and the address typed for SERVER IP ADDR,
+        //  then the down arrow, which SetIpAddress presses after the
+        //  address, and Return.
+        TakeStep (steps, next, std::format ("Use the right arrow to set ETHERNET SLOT to {}.", kUthernetSlot));
         SetSelectedValue (machine, kEthernetSlot, std::to_string (kUthernetSlot));
+
+        TakeStep (steps, next, std::format ("Press the down arrow until you get to the line after CONFIGURE DHCP, and type {} for SERVER IP ADDR.", kServerAddress));
+        TakeStep (steps, next, "Press the down arrow.");
         SetIpAddress (machine, kConfigureDhcp, kServerIp, kServerAddress);
-        PressKey (machine, kKeyReturn);
-        Assert::IsTrue (IsShown (machine, kMainMenu), Widen ("the main menu after Configure:\n" + GetScreen (machine)).c_str());
+
+        PressBackToMenu (machine, steps, next);
 
         factory.network = &network;
         run             = RunOffer (machine, factory, checklist, fields, settings, kEthernetMs);

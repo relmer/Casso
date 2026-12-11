@@ -276,8 +276,8 @@ int LinkWizardPageBase::MeasureRowPx (const Row & row, int widthPx, const DxuiDp
 //
 //  LinkWizardPageBase::Layout
 //
-//  Rows run down the page, each below the last unless it is beside it. A
-//  hidden row takes no room.
+//  Rows run down the page, each below the last unless it is beside it, with
+//  a row's extra space below it. A hidden row takes no room.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -328,7 +328,7 @@ void LinkWizardPageBase::Layout (const RECT & boundsPx, const DxuiDpiScaler & sc
 
         prev    = RECT { left, top, right, top + height };
         hasPrev = true;
-        y       = (std::max) (y, (int) prev.bottom + gap);
+        y       = (std::max) (y, (int) prev.bottom + gap + scaler.ToPx (row.spaceDip));
     }
 
     SetContentHeightPx (y - boundsPx.top);

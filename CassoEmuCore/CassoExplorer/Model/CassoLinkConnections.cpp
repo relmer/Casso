@@ -319,17 +319,25 @@ void CassoLinkConnections::WithdrawDisk (const std::string & name)
 //  CassoLinkConnections::GetOfferProgress
 //
 //  A copy, read on the window thread while the session's thread updates it.
+//  The open failure is the started connection's, with or without an offer.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 LinkOfferProgress CassoLinkConnections::GetOfferProgress (const std::string & name) const
 {
     std::lock_guard<std::mutex>  lock (m_lock);
-    auto                         found = m_offers.find (name);
+    auto                         found    = m_offers.find (name);
+    auto                         started  = std::find_if (m_started.begin(), m_started.end(), [&name] (const std::unique_ptr<Link> & link) { return link->settings.name == name; });
+    LinkOfferProgress            progress = (found != m_offers.end()) ? found->second : LinkOfferProgress();
 
 
 
-    return found != m_offers.end() ? found->second : LinkOfferProgress();
+    if (started != m_started.end() && (*started)->session)
+    {
+        progress.openFailure = (*started)->session->GetOpenFailure();
+    }
+
+    return progress;
 }
 
 
@@ -2105,6 +2113,33 @@ void CassoLinkConnections::Sink::OnAdtProSend (const std::string & fileName, int
     }
 
     m_owner.Notify();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkConnections::Sink::OnReceived
+//
+//  Counted only while a disk is offered on the connection, from the offer
+//  on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkConnections::Sink::OnReceived (size_t bytes, size_t requests)
+{
+    std::lock_guard<std::mutex>  lock (m_owner.m_lock);
+    auto                         found = m_owner.m_offers.find (m_name);
+
+
+
+    if (found != m_owner.m_offers.end())
+    {
+        found->second.bytesReceived    += bytes;
+        found->second.requestsReceived += requests;
+    }
 }
 
 
