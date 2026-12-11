@@ -694,6 +694,7 @@ slotok:
         adc #1
         sta sdwait+1
         sta pgwait+1
+        ifndef FAULTS
         lda slotx               ; a IIgs's 8530 read by getbt: $3A less the
         lsr a                   ; slot, so channel B for the modem port in
         lsr a                   ; slot 2 and A for the printer port in slot 1
@@ -706,6 +707,7 @@ slotok:
         clc
         adc #2
         sta gzdata+1
+        endif
         endif
         endif
         endif
@@ -3361,7 +3363,10 @@ wzput:  sta WZDATA
 ; gsccl and gsccq: getbt and getbtq on a IIgs's port, its 8530 read
 ; directly with the timeouts counted as the 6551's: the firmware calls take
 ; about 130 cycles a byte at 1 MHz, and a byte comes every 89 at 115,200
-; baud. The reads are absolute, set for the port at entry.
+; baud. The reads are absolute, set for the port at entry. A build with
+; faults has no room for them, and reads a IIgs's port through the shim,
+; which is fast enough at 19,200 baud or slower.
+        ifndef FAULTS
 gsccl:  lda #0
         sta tmo
         sta tmo+1
@@ -3391,6 +3396,7 @@ gzdata: lda SCCBDATA
         ldx savex
         clc
         rts
+        endif
 
 ; getbt: a byte through the 6551, waiting about three seconds. The carry is
 ; set on a timeout. X and Y are saved and restored. getbtq waits about a
@@ -3399,7 +3405,9 @@ gzdata: lda SCCBDATA
 ; NAK, not three. A USB serial adapter can hold bytes for 16 ms.
 getbt:  stx savex
         bit SHIMPAS
+        ifndef FAULTS
         bvs gsccl
+        endif
         bmi gbpas
         ldx slotx
         lda #0
@@ -3409,7 +3417,9 @@ getbt:  stx savex
         bne gbset               ; always: tmolen is 1 or more
 getbtq: stx savex
         bit SHIMPAS
+        ifndef FAULTS
         bvs gsccq
+        endif
         bmi gbpasq
         ldx slotx
         lda #0
