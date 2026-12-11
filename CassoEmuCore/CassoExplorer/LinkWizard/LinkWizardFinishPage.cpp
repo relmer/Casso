@@ -55,7 +55,7 @@ void LinkWizardFinishPage::OnEnterPage()
 //
 //  LinkWizardFinishPage::Poll
 //
-//  The drives are read again until the Apple has listed them.
+//  The drives are read on each poll, as the Apple lists them one at a time.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -63,10 +63,7 @@ void LinkWizardFinishPage::Poll (int64_t nowMs)
 {
     UNREFERENCED_PARAMETER (nowMs);
 
-    if (!m_hasRead)
-    {
-        FillDrives();
-    }
+    FillDrives();
 }
 
 
@@ -85,7 +82,13 @@ void LinkWizardFinishPage::FillDrives()
 
 
 
+    if (m_hasRead && drives.size() == m_shown)
+    {
+        return;
+    }
+
     m_hasRead = !drives.empty();
+    m_shown   = drives.size();
 
     for (size_t i = 0; i < kMaxDrives; i++)
     {

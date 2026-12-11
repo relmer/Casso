@@ -46,4 +46,5 @@ private:
     std::vector<DxuiLabel *>  m_drives;
     DxuiLabel               * m_reading = nullptr;
     bool                      m_hasRead = false;
+    size_t                    m_shown   = 0;   // drives listed
 };
