@@ -267,6 +267,7 @@ public:
 
         Assert::AreEqual (StepCount (ExplorerTopic::General) + 1, rig.parts->walkthroughs.GetWalkthrough().GetCount());
 
+        rig.parts->walkthroughs.GetWalkthrough().Next();
         rig.parts->walkthroughs.GetWalkthrough().Close();
 
         Assert::IsTrue   (rig.parts->walkthroughs.IsOpen());
@@ -295,9 +296,31 @@ public:
 
         Assert::AreEqual (StepCount (ExplorerTopic::General) + 1, rig.parts->walkthroughs.GetWalkthrough().GetCount());
 
+        rig.parts->walkthroughs.GetWalkthrough().Next();
         rig.parts->walkthroughs.GetWalkthrough().Close();
 
         Assert::AreEqual (StepCount (ExplorerTopic::DiskImage), rig.parts->walkthroughs.GetWalkthrough().GetCount());
+    }
+
+
+    TEST_METHOD (NoThanks_TurnsOffEveryWalkthroughThatOpensByItself)
+    {
+        ExplorerWindowPartsRig  rig;
+
+
+
+        rig.Open();
+        rig.parts->walkthroughs.NoteReached (ExplorerTopic::DiskImage);
+        rig.parts->walkthroughs.OnWindowShown();
+        rig.parts->walkthroughs.GetWalkthrough().Close();
+
+        Assert::IsFalse (rig.parts->walkthroughs.IsOpen());
+        Assert::IsFalse (rig.prefs.autoWalkthroughs);
+        Assert::IsFalse (rig.parts->walkthroughs.IsQueued (ExplorerTopic::DiskImage));
+
+        rig.parts->walkthroughs.NoteReached (ExplorerTopic::Search);
+
+        Assert::IsFalse (rig.parts->walkthroughs.IsOpen());
     }
 
 

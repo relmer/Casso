@@ -89,6 +89,9 @@ public:
     //  Whether the image is waiting or being booted.
     bool    IsPending     (const std::wstring & path) const;
 
+    //  Moves a waiting image ahead of the others, after any a connection wrote.
+    void    BootFirst     (const std::wstring & path);
+
     //  Returns once nothing is waiting or being booted.
     void    WaitUntilIdle ();
 

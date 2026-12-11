@@ -73,6 +73,11 @@ Entries before versioning was introduced use dates only.
 - Run CassoLink at 115,200 baud on an Apple /// and a IIgs.
 - Remove 230,400 baud from the speed list. No Apple ran at it.
 - Match the spacing of the checkboxes and choices in Options.
+- No thanks on the welcome card turns off all the walkthroughs that open by
+  themselves, not just the first one.
+- Press Esc to stop a walkthrough while it moves the pointer and clicks.
+- Make the thumbnail of the disk in the preview pane ahead of the others
+  waiting.
 
 ### Fixed
 
@@ -94,6 +99,10 @@ Entries before versioning was introduced use dates only.
 - Report a COM port that another program is using.
 - Count random-bit cells in the Nibbles tab's +N label.
 - Keep the Nibbles tab's +N label from clipping.
+- Fix the Disk Inspector jumping in front of Casso Explorer when the pointer
+  crosses its platter.
+- Open the Disk Inspector from the preview's platter only on a click that
+  starts there.
 
 ## [1.33.2] - 2026-12-08: The one with a guided tour
 
