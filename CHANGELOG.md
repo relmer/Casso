@@ -92,6 +92,8 @@ Entries before versioning was introduced use dates only.
   fill bytes.
 - Fix sending a disk to ADTPro over an audio cable.
 - Report a COM port that another program is using.
+- Count random-bit cells in the Nibbles tab's +N label.
+- Keep the Nibbles tab's +N label from clipping.
 
 ## [1.33.2] - 2026-12-08: The one with a guided tour
 
