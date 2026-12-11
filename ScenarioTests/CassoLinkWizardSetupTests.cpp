@@ -747,7 +747,7 @@ public:
             {
                 chose = true;
             }
-            else if (command.empty() && text.find (L"with no disk in the drive, then press Ctrl+Reset") != std::wstring::npos)
+            else if (command.empty() && text.find (L"Ctrl+Reset") != std::wstring::npos)
             {
                 PowerOnWithNoDisk (machine);
             }
