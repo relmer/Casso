@@ -400,6 +400,10 @@ Settled from the request sent by the disk inspector work (spec 040) on the owner
 - Q: A card edit already rebuilds and power-cycles the machine. Does it apply at once or at the next power-on? -> A: At once, after the same warning as turning the machine off, since it discards the state. FR-426.
 - Q: How do settings appear while the machine runs on saved cards that differ from them? -> A: The Machine page shows the cards in settings, with a notice that the machine runs on the cards it was saved with until it next starts fresh, and each slot or port that differs shows the running card. FR-427.
 
+### Session 2026-12-10 (owner decisions: power cycle and switch machine)
+
+- Q: What is the warning that discards history called? -> A: Power cycle; switching machine type is "switch machine", not a power cycle. FR-424, FR-426.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Break into a running program from a script (Priority: P1, delivered)
@@ -4178,13 +4182,17 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   card beside the new stock card, and the user picks one for each. Closing the
   dialog MUST be the same as picking the user's card for each. The merged cards MUST be saved to settings,
   and a merge with no conflicts MUST NOT show a dialog.
-- **FR-424**: Turning the machine off MUST first show a warning titled "Turn
-  off the Apple //e?" (with the machine's name) and the one line "The Apple
-  //e's saved history will be discarded.", with Turn off (the default) and
-  Cancel. Turning it off MUST
-  delete its automatic state, and turning it on again MUST start fresh with
-  the cards in settings. The warning MUST NOT have a choice to stop showing
-  it. Quitting Casso MUST NOT turn the machine off, and saves its state.
+- **FR-424**: Before a power cycle (the Power button or Ctrl+Shift+P), a
+  warning MUST appear, titled "Power cycle the Apple //e?" (with the machine's
+  name) and the one line "The Apple //e's saved history will be discarded.",
+  with Power cycle (the default) and Cancel. A power cycle MUST delete the
+  automatic state, discard the saved history, and start fresh with the cards
+  in settings. Before a switch to another machine type with saved
+  history, a warning MUST appear, titled "Switch to the Apple //c?" (with the new
+  machine's name), the same line with the running machine's name, and Switch
+  machine (the default) and Cancel. The warnings MUST NOT have a choice to
+  stop showing them. Quitting Casso MUST NOT power-cycle the machine, and saves
+  its state.
   The warning SHOULD show the history timeline of what is discarded, with hover
   previews (T1564).
 - **FR-425**: The toolbar MUST have a Reboot button that cold-starts the
@@ -4195,9 +4203,12 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   MUST reset and then start the startup disk controller's ROM at $Cn00. It
   MUST NOT apply the cards in settings, MUST NOT show a warning, and MUST be
   journaled as a reset, so a replay of history reboots the same way.
-- **FR-426**: A card edit in settings while the machine is on MUST show the
-  FR-424 warning first; Turn off applies the edit at once, rebuilding and
-  power-cycling the machine, and Cancel doesn't apply the edit.
+- **FR-426**: Before a card or slot edit in settings applies while the
+  machine is on, the FR-424 power cycle warning MUST appear, and OK MUST read
+  "OK (power cycle)". Power cycle applies the edit at once, rebuilding and
+  power-cycling the machine, and Cancel doesn't apply the edit. Before a
+  machine type change, the switch machine warning MUST appear, and OK MUST
+  read "OK (switch machine)". With both, the switch machine wording applies.
 - **FR-427**: While the machine runs on saved cards that differ from those in
   settings, the Machine page MUST show the cards in settings and the notice
   "The Apple //e is running with the slot configuration from its saved
