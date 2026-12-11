@@ -34,6 +34,11 @@
     OnDemand_ tests run when the expression matches them, so the caller adds
     their exclusion. Without a filter, OnDemand_ tests are left out.
 
+.PARAMETER StallSeconds
+    A shard whose output has not grown for this long is stopped and run once
+    more. A second stall fails the shard. The slowest single test takes about
+    a minute and a half, so the default leaves a wide margin.
+
 .PARAMETER ResultsDirectory
     Where each shard's TRX file and the merged CSV go. Default:
     CASSO_TEST_RESULTS_DIR, which RunMergeGate.ps1 sets to its log directory,
@@ -52,7 +57,9 @@ param(
 
     [string]$Filter = '',
 
-    [string]$ResultsDirectory = ''
+    [string]$ResultsDirectory = '',
+
+    [int]$StallSeconds = 300
 )
 
 $ErrorActionPreference = 'Stop'
@@ -163,21 +170,73 @@ Write-Host ("{0} tests in {1} classes, {2} shards" -f $allTests.Count, $byClass.
 #
 $processes = @()
 
+function Start-Shard ($shardIndex, $shardFilter)
+{
+    $logPath    = Join-Path $workDir "shard$shardIndex.log"
+    $vstestArgs = @("`"$TestDll`"", "`"/TestCaseFilter:$shardFilter`"", "`"/ResultsDirectory:$trxDir`"", "/Logger:trx;LogFileName=shard$shardIndex.trx")
+
+    return Start-Process -FilePath $VSTestPath -ArgumentList $vstestArgs -NoNewWindow -PassThru `                         -RedirectStandardOutput $logPath -RedirectStandardError "$logPath.err"
+}
+
 for ($i = 0; $i -lt $shardCount; $i++) {
     #  Not $filter: PowerShell variables are case-insensitive, so that is the
     #  -Filter parameter, and setting it here changes the filter for later
     #  shards.
-    $byName  = ($shardNames[$i] | ForEach-Object { "FullyQualifiedName~$($_)::" }) -join '|'
-    $shard   = $Filter ? "($byName)&($Filter)" : "($byName)&FullyQualifiedName!~OnDemand_"
-    $logPath = Join-Path $workDir "shard$i.log"
-    $vstestArgs = @("`"$TestDll`"", "`"/TestCaseFilter:$shard`"", "`"/ResultsDirectory:$trxDir`"", "/Logger:trx;LogFileName=shard$i.trx")
+    $byName = ($shardNames[$i] | ForEach-Object { "FullyQualifiedName~$($_)::" }) -join '|'
+    $shard  = $Filter ? "($byName)&($Filter)" : "($byName)&FullyQualifiedName!~OnDemand_"
 
     $processes += [pscustomobject]@{
-        Index    = $i
-        Expected = $shardTests[$i]
-        Log      = $logPath
-        Process  = Start-Process -FilePath $VSTestPath -ArgumentList $vstestArgs -NoNewWindow -PassThru `
-                                 -RedirectStandardOutput $logPath -RedirectStandardError "$logPath.err"
+        Index      = $i
+        Expected   = $shardTests[$i]
+        Log        = Join-Path $workDir "shard$i.log"
+        Filter     = $shard
+        Process    = Start-Shard $i $shard
+        Attempts   = 1
+        Stalled    = $false
+        LastLength = -1
+        LastChange = Get-Date
+    }
+}
+
+#
+#  A test host that dies leaves its vstest.console waiting forever, so a
+#  shard that stops writing output is stopped and run once more. A stall is
+#  reported, so a flaky host does not pass unnoticed.
+#
+while (@($processes | Where-Object { -not $_.Process.HasExited }).Count -gt 0) {
+    Start-Sleep -Seconds 5
+
+    foreach ($p in $processes) {
+        if ($p.Process.HasExited) {
+            continue
+        }
+
+        $length = (Get-Item $p.Log -ErrorAction SilentlyContinue).Length
+
+        if ($length -ne $p.LastLength) {
+            $p.LastLength = $length
+            $p.LastChange = Get-Date
+            continue
+        }
+
+        if (((Get-Date) - $p.LastChange).TotalSeconds -lt $StallSeconds) {
+            continue
+        }
+
+        $lastLine = @(Get-Content $p.Log -Tail 1)
+        Write-Host ("Shard {0} wrote nothing for {1} s (attempt {2}). Last output: {3}" -f $p.Index, $StallSeconds, $p.Attempts, $lastLine) -ForegroundColor Yellow
+        $p.Process.Kill($true)
+        $p.Process.WaitForExit()
+
+        if ($p.Attempts -ge 2) {
+            $p.Stalled = $true
+            continue
+        }
+
+        $p.Attempts++
+        $p.Process    = Start-Shard $p.Index $p.Filter
+        $p.LastLength = -1
+        $p.LastChange = Get-Date
     }
 }
 
@@ -211,12 +270,14 @@ foreach ($p in $processes) {
         $log | ForEach-Object { Write-Host $_ }
     }
 
-    if ($p.Process.ExitCode -ne 0 -or $total -ne $p.Expected -or $passed -ne $total -or $asanHit) {
+    if ($p.Process.ExitCode -ne 0 -or $total -ne $p.Expected -or $passed -ne $total -or $asanHit -or $p.Stalled) {
         $status = 'FAILED'
         $failed = $true
     }
 
-    Write-Host ("Shard {0}: {1} of {2} listed tests run, {3} passed, exit {4}  {5}" -f $p.Index, $total, $p.Expected, $passed, $p.Process.ExitCode, $status)
+    $retried = $p.Attempts -gt 1 ? "  (run $($p.Attempts) times after a stall)" : ''
+
+    Write-Host ("Shard {0}: {1} of {2} listed tests run, {3} passed, exit {4}  {5}{6}" -f $p.Index, $total, $p.Expected, $passed, $p.Process.ExitCode, $status, $retried)
 
     if ($status -ne 'OK' -and -not $asanHit) {
         $log | Select-String -Pattern '^\s*Failed |Error Message' -Context 0, 2 | ForEach-Object { Write-Host $_ }
