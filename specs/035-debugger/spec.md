@@ -4212,9 +4212,10 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   read "OK (switch machine)". With both, the switch machine wording applies.
 - **FR-428**: A history warning MUST appear before each of these paths,
   and Cancel MUST change nothing:
-  - Load State with saved history: "Load the state into the Apple //e?" with
-    Load state and Cancel, or the switch machine warning for a state saved
-    on another machine type.
+  - Load State with saved history, whatever machine type saved the state:
+    "Load state" with the line "The Apple //e's history will be discarded.
+    Do you want to continue?" (the running machine's name), Load state (the
+    default) and Cancel.
   - The Super Serial Card notice's Restart: the power cycle warning; after
     Cancel the notice stays up.
   - Plugging in, unplugging or swapping a disk-port drive: the power cycle

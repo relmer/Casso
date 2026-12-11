@@ -331,10 +331,9 @@ public:
     // when the user went ahead.
     bool  ShowHistoryWarning   (HistoryWarning reason, const std::wstring & newMachine, const std::wstring & detail = std::wstring());
 
-    // UI thread. Before a state file loads: the load warning, or the switch
-    // machine warning for a state saved on another machine type, when there
-    // is saved history. True to load it.
-    bool  ConfirmLoadState     (const std::filesystem::path & path);
+    // UI thread. Before a state file loads: the load warning, when there is
+    // saved history. True to load it.
+    bool  ConfirmLoadState     ();
 private:
 
     //  The shell the EHM notification sink forwards to. One per process; set
@@ -810,10 +809,6 @@ private:
     // shown via ShowModalDialog). Returns the resultCode of the chosen button,
     // or -1 on close-gesture.
     int     ShowModalDialog      (const DialogDefinition & def);
-
-    // The display name of the machine type machineName, such as "Apple //c",
-    // or machineName when it isn't found.
-    static std::wstring  GetMachineDisplayName (const std::wstring & machineName);
 
     // Shows one notification, marshaling as needed. Callable from any
     // thread: a flush that fails on the CPU thread reports through here.

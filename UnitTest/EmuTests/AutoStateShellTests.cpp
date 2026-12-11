@@ -100,16 +100,16 @@ public:
     }
 
 
-    //  Loading a state saved on the running machine type discards its saved
-    //  history, so the warning before it is about the load.
+    //  Loading a state discards the running machine's history, whatever
+    //  machine type saved it, so the warning before it is about the load.
     TEST_METHOD (TheLoadStateWarningSaysHistoryIsDiscarded)
     {
         DialogDefinition  def = EmulatorShell::MakeHistoryWarningDialog (EmulatorShell::HistoryWarning::LoadState, L"Apple //e");
 
 
 
-        Assert::AreEqual (std::wstring (L"Load the state into the Apple //e?"), def.title);
-        Assert::AreEqual (std::wstring (L"The Apple //e's saved history will be discarded."), GetBody (def));
+        Assert::AreEqual (std::wstring (L"Load state"), def.title);
+        Assert::AreEqual (std::wstring (L"The Apple //e's history will be discarded. Do you want to continue?"), GetBody (def));
         AssertButtons    (def, L"Load state");
     }
 
