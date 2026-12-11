@@ -97,9 +97,9 @@ keystrokes required.
 </tr>
 </table>
 
-#### The Sider and a clock to date your files
+#### The Sider hard drive
 
-**The Sider hard drive.** The Sider from First Class Peripherals comes in 10 MB
+The Sider from First Class Peripherals comes in 10 MB
 and 20 MB, with a full 3D model beside the other drives, and it runs SiderWare
 just as the real drive did. Start with a drive that's already partitioned, or
 with an empty one and run the SiderWare installer yourself.
@@ -108,6 +108,8 @@ with an empty one and run the SiderWare installer yourself.
 everything on it: the DOS 3.3, CP/M, ProDOS, and Pascal partitions, side by
 side. Copy files in and out of any of them, or back up the whole drive to one
 image file and restore it later. A Sider image file opens the same way.
+
+#### A clock, and floppies that load fast
 
 **A no-slot clock.** The //e and //c family have a clock chip under the ROM, set
 to your PC's time. The ProDOS disks Casso supplies and creates include a clock
