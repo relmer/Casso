@@ -1575,12 +1575,29 @@ void PreviewDiskThumbnail::ShowChipTip (const DxuiMouseEvent & ev)
 
 bool PreviewDiskThumbnail::HandlePlatterMouse (const DxuiMouseEvent & ev)
 {
-    if (!IsOverPlatter (ev.positionDip) && !IsOverVerdict (ev.positionDip))
+    bool  isOver    = IsOverPlatter (ev.positionDip) || IsOverVerdict (ev.positionDip);
+    bool  isPressed = m_isPlatterPressed;
+
+
+
+    if (ev.button == DxuiMouseButton::Left && ev.kind == DxuiMouseEventKind::Up)
+    {
+        m_isPlatterPressed = false;
+    }
+
+    if (!isOver)
     {
         return false;
     }
 
-    if (ev.kind == DxuiMouseEventKind::Up && ev.button == DxuiMouseButton::Left)
+    //  A release opens the Disk Inspector only after a press on the platter.
+    //  A release from a press elsewhere, such as a click that activated the
+    //  window, doesn't.
+    if (ev.button == DxuiMouseButton::Left && ev.kind == DxuiMouseEventKind::Down)
+    {
+        m_isPlatterPressed = true;
+    }
+    else if (ev.button == DxuiMouseButton::Left && ev.kind == DxuiMouseEventKind::Up && isPressed)
     {
         m_context.imageTools.InspectDiskImages ({ m_path });
     }
