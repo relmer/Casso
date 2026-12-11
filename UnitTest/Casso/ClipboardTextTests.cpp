@@ -196,10 +196,10 @@ public:
         bus.AddDevice (&page2);
         Assert::AreEqual (std::wstring (L"B"), FirstRow (clip.BuildScreenText (main.data(), aux.data())), L"PAGE2 shows text page 2");
 
-        MemoryBus          bus2;
-        ClipboardManager   clip2 = MakeClipboard (bus2);
+        auto               bus2  = std::make_unique<MemoryBus>();
+        ClipboardManager   clip2 = MakeClipboard (*bus2);
 
-        bus2.AddDevice (&store80);
+        bus2->AddDevice (&store80);
         Assert::AreEqual (std::wstring (L"A"), FirstRow (clip2.BuildScreenText (main.data(), aux.data())), L"with 80STORE on, PAGE2 selects aux memory, not page 2");
     }
 
