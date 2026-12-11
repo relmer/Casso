@@ -356,7 +356,7 @@ public:
 
 
         Assert::AreEqual (std::wstring (L"Slot 4: Empty"), HardwarePage::MakeRunningCardLabel (change));
-        Assert::AreEqual (std::wstring (L"The Apple //e is running with the slot configuration from its saved history. Changes take effect when it's power-cycled."),
+        Assert::AreEqual (std::wstring (L"The Apple //e is running with the slot configuration from its history. Changes take effect when it's power-cycled."),
                           HardwarePage::MakeRunningCardsNotice (L"Apple //e"));
     }
 
@@ -368,13 +368,13 @@ public:
 
 
 
-        Assert::AreEqual (std::wstring (L"This slot is empty in the saved history that loaded with this machine. "
+        Assert::AreEqual (std::wstring (L"This slot is empty in the history that loaded with this machine. "
                                         L"When the Apple //e is power-cycled, this slot will contain Mockingboard A (sound)."),
                           HardwarePage::MakeRunningCardTip (emptySaved, L"Apple //e"));
-        Assert::AreEqual (std::wstring (L"This slot contains Mockingboard A (sound) in the saved history that loaded with this machine. "
+        Assert::AreEqual (std::wstring (L"This slot contains Mockingboard A (sound) in the history that loaded with this machine. "
                                         L"When the Apple //e is power-cycled, this slot will contain Mockingboard C (sound)."),
                           HardwarePage::MakeRunningCardTip (otherCard, L"Apple //e"));
-        Assert::AreEqual (std::wstring (L"This slot contains Mockingboard A (sound) in the saved history that loaded with this machine. "
+        Assert::AreEqual (std::wstring (L"This slot contains Mockingboard A (sound) in the history that loaded with this machine. "
                                         L"When the Apple //e is power-cycled, this slot will be empty."),
                           HardwarePage::MakeRunningCardTip (emptySettings, L"Apple //e"));
     }
@@ -386,10 +386,10 @@ public:
 
 
 
-        Assert::AreEqual (std::wstring (L"Nothing is attached to this port in the saved history that loaded with this machine. "
+        Assert::AreEqual (std::wstring (L"Nothing is attached to this port in the history that loaded with this machine. "
                                         L"When the Apple //c is power-cycled, ImageWriter II will be attached to this port."),
                           HardwarePage::MakeRunningCardTip (emptySaved, L"Apple //c"));
-        Assert::AreEqual (std::wstring (L"ImageWriter II is attached to this port in the saved history that loaded with this machine. "
+        Assert::AreEqual (std::wstring (L"ImageWriter II is attached to this port in the history that loaded with this machine. "
                                         L"When the Apple //c is power-cycled, nothing will be attached to this port."),
                           HardwarePage::MakeRunningCardTip (emptySettings, L"Apple //c"));
     }

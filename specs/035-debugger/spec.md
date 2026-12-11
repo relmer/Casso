@@ -404,6 +404,7 @@ Settled from the request sent by the disk inspector work (spec 040) on the owner
 
 - Q: What is the warning that discards history called? -> A: Power cycle; switching machine type is "switch machine", not a power cycle. FR-424, FR-426.
 - Q: Which other paths that discard history warn first? -> A: Load State, the Super Serial Card notice's Restart, and plugging in, unplugging or swapping a disk-port drive. The drive change's restart dialog is replaced by the power cycle warning. Resuming at launch and turning history off in Settings don't warn. FR-428.
+- Q: What is the feature called, and what do user-visible strings call what it records? -> A: The feature is the Way-back Machine; strings call what it records "history", as in "The Apple //e's history will be discarded.", not "saved history". "Saved state" means a Save State file or the automatic state. The feature's name doesn't appear in UI text yet.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -4185,7 +4186,7 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   and a merge with no conflicts MUST NOT show a dialog.
 - **FR-424**: Before a power cycle (the Power button or Ctrl+Shift+P), a
   warning MUST appear, titled "Power cycle the Apple //e?" (with the machine's
-  name) and the one line "The Apple //e's saved history will be discarded.",
+  name) and the one line "The Apple //e's history will be discarded.",
   with Power cycle (the default) and Cancel. A power cycle MUST delete the
   automatic state, discard the saved history, and start fresh with the cards
   in settings. Before a switch to another machine type with saved
@@ -4223,7 +4224,7 @@ screenshot: the screenshot has the bars, and every step is one tool call.
     line such as "Plugging in a 3.5-inch drive power cycles the Apple //c."
 - **FR-427**: While the machine runs on saved cards that differ from those in
   settings, the Machine page MUST show the cards in settings and the notice
-  "The Apple //e is running with the slot configuration from its saved
+  "The Apple //e is running with the slot configuration from its
   history. Changes take effect when it's power-cycled." Each slot or port that
   differs MUST have a row with its running card ("Slot 4: Empty") followed by
   an info icon. The icon's tip MUST give the card in the saved history and

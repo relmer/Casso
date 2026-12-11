@@ -632,7 +632,7 @@ DialogDefinition EmulatorShell::MakeHistoryWarningDialog (
 {
     DialogDefinition  def;
     const wchar_t   * proceed = L"Power cycle";
-    std::wstring      line    = std::format (L"The {}'s saved history will be discarded.", machine);
+    std::wstring      line    = std::format (L"The {}'s history will be discarded.", machine);
 
 
 

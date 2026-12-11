@@ -1166,7 +1166,7 @@ int HardwarePage::LayoutRunningCards (int x, int y, int right)
 
 std::wstring HardwarePage::MakeRunningCardsNotice (const std::wstring & machineDisplayName)
 {
-    return std::format (L"The {} is running with the slot configuration from its saved history. Changes take effect when it's power-cycled.",
+    return std::format (L"The {} is running with the slot configuration from its history. Changes take effect when it's power-cycled.",
                         machineDisplayName);
 }
 
@@ -1235,7 +1235,7 @@ std::wstring HardwarePage::MakeRunningCardTip (
                              : std::format (L"this slot will contain {}", current);
     }
 
-    return std::format (L"{} in the saved history that loaded with this machine. When the {} is power-cycled, {}.",
+    return std::format (L"{} in the history that loaded with this machine. When the {} is power-cycled, {}.",
                         now,
                         machineDisplayName,
                         next);

@@ -81,7 +81,7 @@ public:
 
 
         Assert::AreEqual (std::wstring (L"Power cycle the Apple //e?"), def.title);
-        Assert::AreEqual (std::wstring (L"The Apple //e's saved history will be discarded."), GetBody (def));
+        Assert::AreEqual (std::wstring (L"The Apple //e's history will be discarded."), GetBody (def));
         AssertButtons    (def, L"Power cycle");
     }
 
@@ -95,7 +95,7 @@ public:
 
 
         Assert::AreEqual (std::wstring (L"Switch to the Apple //c?"), def.title);
-        Assert::AreEqual (std::wstring (L"The Apple //e's saved history will be discarded."), GetBody (def));
+        Assert::AreEqual (std::wstring (L"The Apple //e's history will be discarded."), GetBody (def));
         AssertButtons    (def, L"Switch machine");
     }
 
@@ -124,7 +124,7 @@ public:
 
         Assert::AreEqual ((size_t) 2, def.body.size(), L"two lines");
         Assert::AreEqual (std::wstring (L"Plugging in a 3.5-inch drive power cycles the Apple //c."), def.body[0].text);
-        Assert::AreEqual (std::wstring (L"The Apple //c's saved history will be discarded."),         def.body[1].text);
+        Assert::AreEqual (std::wstring (L"The Apple //c's history will be discarded."),         def.body[1].text);
         AssertButtons    (def, L"Power cycle");
     }
 
