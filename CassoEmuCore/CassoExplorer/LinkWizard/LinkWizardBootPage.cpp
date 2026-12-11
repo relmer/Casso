@@ -3,6 +3,7 @@
 #include "CassoExplorer/LinkWizard/LinkWizardBootPage.h"
 #include "CassoExplorer/CassoLinkWizard.h"
 #include "CassoExplorer/ILinkWizardHost.h"
+#include "Core/TextEncoding.h"
 
 
 
@@ -145,7 +146,8 @@ void LinkWizardBootPage::TryAgain()
 
 void LinkWizardBootPage::Poll (int64_t nowMs)
 {
-    bool  replying = false;
+    bool          replying = false;
+    std::wstring  busy;
 
 
 
@@ -160,6 +162,23 @@ void LinkWizardBootPage::Poll (int64_t nowMs)
     }
 
     replying = m_wizard.GetHost().IsConnectionReplying (m_wizard.GetLinkName());
+    busy     = TextEncoding::NarrowToWide (m_wizard.GetHost().GetOfferProgress (m_wizard.GetLinkName()).openFailure);
+
+    //  The connection opens its port again by itself. The wait for the
+    //  Apple starts once the open succeeds.
+    if (!replying && !busy.empty())
+    {
+        m_isBusyShown = true;
+        m_startMs     = nowMs;
+        SetStatus (DxuiProgressBar::State::Failed, kpszFailed + busy);
+        return;
+    }
+
+    if (m_isBusyShown)
+    {
+        m_isBusyShown = false;
+        SetStatus (DxuiProgressBar::State::Indeterminate, kpszWaiting);
+    }
 
     if (replying)
     {

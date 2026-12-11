@@ -41,9 +41,10 @@ public:
 private:
     void  Wait ();
 
-    DxuiLabel   * m_first    = nullptr;
-    DxuiButton  * m_tryAgain = nullptr;
-    bool          m_isOpen   = false;
-    bool          m_waiting  = false;
-    int64_t       m_startMs  = -1;      // set on the first poll of a wait
+    DxuiLabel   * m_first       = nullptr;
+    DxuiButton  * m_tryAgain    = nullptr;
+    bool          m_isOpen      = false;
+    bool          m_waiting     = false;
+    bool          m_isBusyShown = false;   // the status is the connection's open failure
+    int64_t       m_startMs     = -1;      // set on the first poll of a wait
 };

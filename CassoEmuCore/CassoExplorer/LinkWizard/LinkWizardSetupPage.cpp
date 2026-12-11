@@ -4,6 +4,7 @@
 #include "CassoExplorer/CassoLinkBootstrapDialog.h"
 #include "CassoExplorer/CassoLinkWizard.h"
 #include "CassoExplorer/ILinkWizardHost.h"
+#include "Core/TextEncoding.h"
 #include "Core/UnicodeSymbols.h"
 
 
@@ -290,10 +291,11 @@ std::wstring LinkWizardSetupPage::GetConnectedText (AppleModel model)
 
 void LinkWizardSetupPage::Poll (int64_t nowMs)
 {
-    bool  replying = m_isOpen && m_wizard.GetHost().IsConnectionReplying (m_wizard.GetLinkName());
-    bool  loading  = m_isOpen && m_wizard.GetHost().IsConnectionLoading (m_wizard.GetLinkName());
-    bool  failed   = m_error != nullptr && !m_error->empty();
-    bool  late     = false;
+    bool          replying = m_isOpen && m_wizard.GetHost().IsConnectionReplying (m_wizard.GetLinkName());
+    bool          loading  = m_isOpen && m_wizard.GetHost().IsConnectionLoading (m_wizard.GetLinkName());
+    bool          failed   = m_error != nullptr && !m_error->empty();
+    std::wstring  busy     = m_isOpen ? TextEncoding::NarrowToWide (m_wizard.GetHost().GetOfferProgress (m_wizard.GetLinkName()).openFailure) : std::wstring();
+    bool          late     = false;
 
 
 
@@ -309,6 +311,18 @@ void LinkWizardSetupPage::Poll (int64_t nowMs)
     else if (!m_waiting && loading && !m_wizard.GetProgress().isSent)
     {
         SetStatus (DxuiProgressBar::State::Indeterminate, kpszRunning);
+    }
+    else if (!m_waiting && !busy.empty())
+    {
+        //  The connection opens its port again by itself, so the text is
+        //  cleared once the open succeeds.
+        m_isBusyShown = true;
+        SetStatus (DxuiProgressBar::State::Failed, kpszFailed + busy);
+    }
+    else if (!m_waiting && m_isBusyShown)
+    {
+        m_isBusyShown = false;
+        SetStatus (DxuiProgressBar::State::Idle, L"");
     }
 
     if (!m_waiting)
@@ -333,7 +347,7 @@ void LinkWizardSetupPage::Poll (int64_t nowMs)
     else if (failed || late)
     {
         m_waiting = false;
-        SetStatus (DxuiProgressBar::State::Failed, kpszFailed + (failed ? *m_error : std::wstring (kpszNoReply)) + (m_powerStep ? kpszRetry : L""));
+        SetStatus (DxuiProgressBar::State::Failed, kpszFailed + (failed ? *m_error : std::wstring (kpszNoReply)) + ((m_powerStep && busy.empty()) ? kpszRetry : L""));
         m_send->SetLabel (kpszTryAgain);
         Relayout();
     }

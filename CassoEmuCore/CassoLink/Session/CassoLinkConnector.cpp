@@ -132,6 +132,14 @@ HRESULT CassoLinkConnector::RunBootstrap (std::stop_token stop, LinkOperation & 
     m_session.SetState (LinkState::Bootstrapping);
 
     hr = OpenStream (m_session.m_settings.bootstrapBaud, stop);
+
+    if (FAILED (hr))
+    {
+        std::lock_guard<std::mutex>  lock (m_lock);
+
+        operation.message = m_openFailure;
+    }
+
     CHR (hr);
 
     //  A Debug build's next bootstrap fault, counted from the loader's first

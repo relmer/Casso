@@ -348,4 +348,32 @@ public:
         Assert::IsTrue  (rig.factory.comOpened.front() == L"COM3", L"the loader went to the only port, with no search");
         Assert::AreEqual (0, rig.apple.shimIdles.load(), L"no Idle prompt, which would cross the new shim's Ready");
     }
+
+
+
+
+    TEST_METHOD (ABootstrapOnAPortAnotherProgramHas_FailsWithThePortInItsMessage)
+    {
+        Rig                             rig;
+        CassoLinkSettings               settings;
+        std::shared_ptr<LinkOperation>  bootstrap;
+        ULONGLONG                       deadline = GetTickCount64() + 10000;
+
+        rig.factory.comPorts = { { L"COM3", Port::Busy } };
+
+        settings.name      = "Test";
+        settings.transport = LinkTransport::Serial;
+        settings.port      = "COM3";
+
+        rig.session->SetBootstrapPause (0, 0);
+        AssertSucceeded (rig.session->StartWithBootstrap (settings, bootstrap));
+
+        while (bootstrap->state != LinkOperationState::Failed && GetTickCount64() < deadline)
+        {
+            Sleep (10);
+        }
+
+        Assert::IsTrue   (bootstrap->state == LinkOperationState::Failed, L"the bootstrap fails");
+        Assert::AreEqual (std::string ("COM3 is in use by another program."), bootstrap->message);
+    }
 };

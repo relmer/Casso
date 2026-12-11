@@ -4,6 +4,7 @@
 #include "CassoExplorer/CassoLinkWizard.h"
 #include "CassoExplorer/ILinkWizardHost.h"
 #include "CassoExplorer/LinkWizard/LinkWizardAdtProPage.h"
+#include "CassoExplorer/LinkWizard/LinkWizardBootPage.h"
 #include "CassoExplorer/LinkWizard/LinkWizardConnectionPage.h"
 #include "CassoExplorer/LinkWizard/LinkWizardRoutePage.h"
 #include "CassoExplorer/LinkWizard/LinkWizardSavePage.h"
@@ -48,7 +49,7 @@ public:
         UNREFERENCED_PARAMETER (link);
         UNREFERENCED_PARAMETER (choices);
 
-        return { LinkBootstrapSteps::Step { L"Type this on your Apple:", L"IN#2" } };
+        return steps;
     }
 
     HRESULT  OfferDisk (const std::string & link, const std::string & fileName, std::vector<Byte> bytes) override
@@ -138,6 +139,7 @@ public:
     std::vector<std::optional<CassoLinkSettings>>  links;
     std::vector<LinkBootstrapChoices>              bootstraps;
     BootstrapDone                                  bootstrapDone;
+    std::vector<LinkBootstrapSteps::Step>          steps       = { LinkBootstrapSteps::Step { L"Type this on your Apple:", L"IN#2" } };
     std::vector<std::string>                       offered;
     std::vector<std::wstring>                      comPorts    = { L"COM3" };
     int                                            withdrawals = 0;
@@ -309,6 +311,86 @@ public:
         Assert::IsTrue   (wizard.IsNextEnabled());
         Assert::AreEqual ((size_t) 0, host.bootstraps.size(), L"nothing was typed");
         Assert::AreEqual (LinkWizardSetupPage::GetConnectedText (AppleModel::AppleIIe).c_str(), setup->GetStatusText().c_str());
+    }
+
+
+    //  Another program has the COM port. The connection opens it again by
+    //  itself, so the text is cleared once the open succeeds.
+    TEST_METHOD (SetupPage_APortAnotherProgramHas_IsReported_UntilItOpens)
+    {
+        FakeLinkWizardHost     host;
+        TestWizard             wizard (host, MakeSerialChecklist());
+        LinkWizardSetupPage  * setup = nullptr;
+
+        wizard.Build();
+        GoToRoute (wizard);
+        wizard.GoNext();
+
+        setup = wizard.GetPageAs<LinkWizardSetupPage> (Page::Setup);
+        host.offer.openFailure = "COM3 is in use by another program.";
+        wizard.Poll (0);
+        Assert::AreEqual (L"Failed: COM3 is in use by another program.", setup->GetStatusText().c_str());
+        Assert::IsTrue   (setup->GetStatusState() == DxuiProgressBar::State::Failed);
+
+        host.offer.openFailure.clear();
+        wizard.Poll (1);
+        Assert::AreEqual (L"", setup->GetStatusText().c_str());
+    }
+
+
+    //  The power cycle is no remedy for a port that failed to open.
+    TEST_METHOD (SetupPage_ABootstrapOnAPortAnotherProgramHas_ListsNoPowerCycle)
+    {
+        FakeLinkWizardHost     host;
+        TestWizard             wizard (host, MakeSerialChecklist());
+        LinkWizardSetupPage  * setup = nullptr;
+
+        host.steps = { LinkBootstrapSteps::Step { LinkBootstrapSteps::kpszPowerOff, L"" } };
+
+        wizard.Build();
+        GoToRoute (wizard);
+        wizard.GoNext();
+
+        setup = wizard.GetPageAs<LinkWizardSetupPage> (Page::Setup);
+        setup->Send();
+        host.offer.openFailure = "COM3 is in use by another program.";
+        host.bootstrapDone (L"COM3 is in use by another program.");
+        wizard.Poll (0);
+        Assert::AreEqual (L"Failed: COM3 is in use by another program.", setup->GetStatusText().c_str());
+    }
+
+
+    TEST_METHOD (BootPage_APortAnotherProgramHas_IsReported_UntilItOpens)
+    {
+        FakeLinkWizardHost    host;
+        LinkWizardChecklist   checklist = MakeSerialChecklist();
+        LinkWizardBootPage  * boot      = nullptr;
+
+        checklist.hasFloppyEmulator = true;
+
+        TestWizard  wizard (host, checklist);
+
+        wizard.Build();
+        GoToRoute (wizard);
+        wizard.GoNext();
+        wizard.GetPageAs<LinkWizardSavePage> (Page::Save)->Save();
+        wizard.GoNext();
+        Assert::AreEqual ((int) Page::Boot, wizard.GetActiveIndex());
+
+        boot = wizard.GetPageAs<LinkWizardBootPage> (Page::Boot);
+        host.offer.openFailure = "COM3 is in use by another program.";
+        wizard.Poll (0);
+        Assert::AreEqual (L"Failed: COM3 is in use by another program.", boot->GetStatusText().c_str());
+
+        //  The wait for the Apple is counted from the open.
+        wizard.Poll (CassoLinkWizard::kAnswerTimeoutMs);
+        host.offer.openFailure.clear();
+        wizard.Poll (CassoLinkWizard::kAnswerTimeoutMs + 1);
+        Assert::AreEqual (LinkWizardPageBase::kpszWaiting, boot->GetStatusText().c_str());
+
+        host.replying = true;
+        wizard.Poll (CassoLinkWizard::kAnswerTimeoutMs + 2);
+        Assert::IsTrue (wizard.IsNextEnabled());
     }
 
 

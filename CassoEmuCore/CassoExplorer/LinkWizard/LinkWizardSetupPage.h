@@ -60,15 +60,16 @@ public:
 
 
 private:
-    DxuiLabel                            * m_intro      = nullptr;
-    DxuiLabel                            * m_wrongSpeed = nullptr;
-    std::vector<DxuiLabel *>               m_texts;
-    std::vector<CassoLinkCommandBox *>     m_boxes;
-    DxuiButton                           * m_send       = nullptr;
-    std::shared_ptr<int>                   m_alive      = std::make_shared<int> (0);
-    bool                                   m_isOpen     = false;     // the wizard's connection opened
-    bool                                   m_waiting    = false;
-    bool                                   m_powerStep  = false;     // the steps start with the power cycle
-    int64_t                                m_startMs    = -1;        // set on the first poll after Send
-    std::shared_ptr<std::wstring>          m_error;                  // the bootstrap's failure, once it ends
+    DxuiLabel                           * m_intro       = nullptr;
+    DxuiLabel                           * m_wrongSpeed  = nullptr;
+    std::vector<DxuiLabel *>              m_texts;
+    std::vector<CassoLinkCommandBox *>    m_boxes;
+    DxuiButton                          * m_send        = nullptr;
+    std::shared_ptr<int>                  m_alive       = std::make_shared<int> (0);
+    bool                                  m_isOpen      = false;   // the wizard's connection opened
+    bool                                  m_waiting     = false;
+    bool                                  m_powerStep   = false;   // the steps start with the power cycle
+    bool                                  m_isBusyShown = false;   // the status is the connection's open failure
+    int64_t                               m_startMs     = -1;      // set on the first poll after Send
+    std::shared_ptr<std::wstring>         m_error;                 // the bootstrap's failure, once it ends
 };
