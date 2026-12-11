@@ -210,6 +210,37 @@ public:
     }
 
 
+    //  The debugger's strip lays out the same thumbnails while the warning is
+    //  up. Its layout waits until the view is destroyed, or the view's cells
+    //  index the debugger's cells and the preview jumps to another frame.
+    TEST_METHOD (AnotherStripWaitsForTheViewToClose)
+    {
+        NullHistoryFrameRenderer  renderer;
+        HistoryThumbnails         thumbnails (renderer);
+        DxuiDpiScaler             scaler;
+        int                       count      = 0;
+        SIZE                      cellPx     = {};
+
+
+
+        scaler.SetDpi (96);
+        thumbnails.SetCellLayout (7, SIZE { 20, 14 });
+
+        {
+            HistoryTimelineView  view (thumbnails);
+
+            view.Layout (RECT { 0, 0, HistoryTimelineView::kWidthDip, HistoryTimelineView::kHeightDip }, scaler);
+            thumbnails.SetCellLayout (30, SIZE { 24, 16 });
+            thumbnails.GetCellLayout (count, cellPx);
+            Assert::AreEqual (8, count, L"the view's layout");
+        }
+
+        thumbnails.GetCellLayout (count, cellPx);
+        Assert::AreEqual (30,  count, L"the other strip's layout");
+        Assert::AreEqual (24L, cellPx.cx);
+    }
+
+
     TEST_METHOD (APressOverTheStripDoesNothing)
     {
         NullHistoryFrameRenderer  renderer;

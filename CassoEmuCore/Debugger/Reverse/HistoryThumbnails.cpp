@@ -123,10 +123,7 @@ void HistoryThumbnails::GetCellLayout (
 //
 //  HistoryThumbnails::SetCellLayout
 //
-//  A new cell size outdates every thumbnail, though not the base copies they
-//  are scaled from; a new count moves the points, so what each cell last
-//  showed belongs to another. The caches hold twice the cells shown, so
-//  scrolling history keeps the ones just passed.
+//  While a layout is pinned, this one takes effect when it is unpinned.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -135,6 +132,80 @@ void HistoryThumbnails::SetCellLayout (
     SIZE  cellPx)
 {
     std::lock_guard<std::mutex>  held (m_lock);
+
+
+
+    m_setCount  = count;
+    m_setCellPx = cellPx;
+
+    if (!m_isPinned)
+    {
+        ApplyLayout (count, cellPx);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryThumbnails::PinCellLayout
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HistoryThumbnails::PinCellLayout (
+    int   count,
+    SIZE  cellPx)
+{
+    std::lock_guard<std::mutex>  held (m_lock);
+
+
+
+    m_isPinned = true;
+    ApplyLayout (count, cellPx);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryThumbnails::UnpinCellLayout
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HistoryThumbnails::UnpinCellLayout()
+{
+    std::lock_guard<std::mutex>  held (m_lock);
+
+
+
+    m_isPinned = false;
+    ApplyLayout (m_setCount, m_setCellPx);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryThumbnails::ApplyLayout
+//
+//  Under the lock. A new cell size outdates every thumbnail, though not the
+//  base copies they are scaled from. A new count moves the points, so the
+//  picture last drawn in each cell is from another point. The caches have
+//  room for twice the cell count, so the thumbnails just scrolled past are
+//  not dropped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HistoryThumbnails::ApplyLayout (
+    int   count,
+    SIZE  cellPx)
+{
     bool                         isNewSize  = cellPx.cx != m_cellPx.cx || cellPx.cy != m_cellPx.cy;
     bool                         isNewCount = count != m_count;
     size_t                       capacity   = 0;

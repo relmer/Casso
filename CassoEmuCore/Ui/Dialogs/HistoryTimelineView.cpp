@@ -18,12 +18,12 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 HistoryTimelineView::HistoryTimelineView (HistoryThumbnails & thumbnails) :
-    m_thumbnails (thumbnails)
+    m_thumbnails (thumbnails),
+    m_source     (thumbnails)
 {
     m_wasVisible = m_thumbnails.IsVisible();
-    m_thumbnails.GetCellLayout (m_savedCount, m_savedCellPx);
 
-    m_timeline.SetSource        (&m_thumbnails);
+    m_timeline.SetSource        (&m_source);
     m_timeline.SetViewOnly      (true);
     m_timeline.SetLabelsOutside (true);
     m_timeline.SetEndLabelsBelow (true);
@@ -39,8 +39,8 @@ HistoryTimelineView::HistoryTimelineView (HistoryThumbnails & thumbnails) :
 //
 //  HistoryTimelineView::~HistoryTimelineView
 //
-//  The layout and visibility from before the view are restored, for a
-//  timeline elsewhere, such as the debugger's.
+//  The layout is unpinned and the visibility restored, for a timeline
+//  elsewhere, such as the debugger's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -49,8 +49,41 @@ HistoryTimelineView::~HistoryTimelineView()
     m_timeline.HidePreview();
     m_timeline.SetPopupHost (nullptr);
 
-    m_thumbnails.SetCellLayout (m_savedCount, m_savedCellPx);
-    m_thumbnails.SetVisible    (m_wasVisible);
+    m_thumbnails.UnpinCellLayout();
+    m_thumbnails.SetVisible (m_wasVisible);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryTimelineView::PinnedLayoutSource::PinnedLayoutSource
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HistoryTimelineView::PinnedLayoutSource::PinnedLayoutSource (HistoryThumbnails & thumbnails) :
+    ViewOnlyStripSource (thumbnails),
+    m_thumbnails        (thumbnails)
+{
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryTimelineView::PinnedLayoutSource::SetCellLayout
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HistoryTimelineView::PinnedLayoutSource::SetCellLayout (
+    int   count,
+    SIZE  cellPx)
+{
+    m_thumbnails.PinCellLayout (count, cellPx);
 }
 
 

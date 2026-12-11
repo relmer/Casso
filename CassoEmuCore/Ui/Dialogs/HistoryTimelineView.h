@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/HistoryTimelineControl.h"
+#include "Ui/Debugger/ViewOnlyStripSource.h"
 #include "Ui/Dialogs/IDialogAboveBody.h"
 
 class HistoryThumbnails;
@@ -16,9 +17,10 @@ class HistoryThumbnails;
 //  HistoryTimelineView
 //
 //  The history timeline above a dialog's body, view only, over the
-//  machine's thumbnails. The pictures are drawn while the view exists; when
-//  it is destroyed, the thumbnails return to the cell layout and visibility
-//  they had before it.
+//  machine's thumbnails. The pictures are drawn while the view exists, in
+//  the view's cell layout, pinned so the debugger's strip can't change it.
+//  When the view is destroyed, the thumbnails return to the layout last set
+//  by another strip and the visibility they had before the view.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -47,9 +49,20 @@ public:
     const HistoryTimelineControl & GetTimeline () const { return m_timeline; }
 
 private:
+    //  The thumbnails, with the strip's layout pinned.
+    class PinnedLayoutSource : public ViewOnlyStripSource
+    {
+    public:
+        explicit PinnedLayoutSource (HistoryThumbnails & thumbnails);
+
+        void  SetCellLayout (int count, SIZE cellPx) override;
+
+    private:
+        HistoryThumbnails  & m_thumbnails;
+    };
+
     HistoryThumbnails       & m_thumbnails;
+    PinnedLayoutSource        m_source;
     HistoryTimelineControl    m_timeline;
-    bool                      m_wasVisible  = false;
-    int                       m_savedCount  = 0;
-    SIZE                      m_savedCellPx = {};
+    bool                      m_wasVisible = false;
 };

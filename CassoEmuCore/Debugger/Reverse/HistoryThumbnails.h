@@ -106,6 +106,12 @@ public:
     void      GetCells      (std::vector<HistoryThumbnailCell> & outCells) const;
     void      GetCellLayout (int & outCount, SIZE & outCellPx) const;
 
+    //  A pinned layout is the only one in effect until it is unpinned; a
+    //  layout set meanwhile takes effect then. A second strip over the same
+    //  thumbnails, such as a dialog's, pins its layout.
+    void      PinCellLayout   (int count, SIZE cellPx);
+    void      UnpinCellLayout ();
+
     void          SetCellLayout            (int count, SIZE cellPx) override;
     Image         GetCellImage             (int index) override;
     Image         GetPreviewImage          (int index) override;
@@ -190,6 +196,7 @@ private:
     bool          HasPicture     (uint64_t position) const;
     bool          IsWanted       (uint64_t position) const;
     Image         ScaleBase      (uint64_t position);
+    void          ApplyLayout    (int count, SIZE cellPx);
     ShownPicture  ResolveShown   (size_t index);
     bool          TryGetPointAt  (float offset, HistoryThumbnailCell & outPoint);
     void          PrunePoints    ();
@@ -216,6 +223,9 @@ private:
     mutable std::mutex                m_lock;
     int                               m_count        = 0;
     SIZE                              m_cellPx       = {};
+    bool                              m_isPinned     = false;
+    int                               m_setCount     = 0;     // the layout last set, which takes effect when unpinned
+    SIZE                              m_setCellPx    = {};
     uint64_t                          m_layoutId     = 0;     // changes with the cell size, which outdates the thumbnails
     uint64_t                          m_cutCount     = 0;     // changes with each drop at the new end, which outdates the picture in flight
     std::vector<HistoryThumbnailCell> m_cells;
