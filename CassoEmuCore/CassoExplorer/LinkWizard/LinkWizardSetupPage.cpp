@@ -291,18 +291,24 @@ std::wstring LinkWizardSetupPage::GetConnectedText (AppleModel model)
 void LinkWizardSetupPage::Poll (int64_t nowMs)
 {
     bool  replying = m_isOpen && m_wizard.GetHost().IsConnectionReplying (m_wizard.GetLinkName());
+    bool  loading  = m_isOpen && m_wizard.GetHost().IsConnectionLoading (m_wizard.GetLinkName());
     bool  failed   = m_error != nullptr && !m_error->empty();
     bool  late     = false;
 
 
 
     //  An Apple with CassoLink running from an earlier bootstrap answers on
-    //  the wizard's connection with nothing typed.
+    //  the wizard's connection with nothing typed, after the connection
+    //  sends its program.
     if (!m_waiting && replying && !m_wizard.GetProgress().isSent)
     {
         m_wizard.GetProgress().isSent = true;
         SetStatus (DxuiProgressBar::State::Done, GetConnectedText (m_wizard.GetChecklist().model), 1.0f);
         SetNextEnabled (true);
+    }
+    else if (!m_waiting && loading && !m_wizard.GetProgress().isSent)
+    {
+        SetStatus (DxuiProgressBar::State::Indeterminate, kpszRunning);
     }
 
     if (!m_waiting)

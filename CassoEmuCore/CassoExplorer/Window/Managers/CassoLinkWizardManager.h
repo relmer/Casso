@@ -47,6 +47,7 @@ public:
     bool                                   BrowseSavePath       (LinkDiskChoices::Kind kind, LinkDiskChoices::Size size, std::wstring & ioPath) override;
     bool                                   BrowseSosDisk        (std::wstring & ioPath) override;
     bool                                   IsConnectionReplying (const std::string & link) const override;
+    bool                                   IsConnectionLoading  (const std::string & link) const override;
     HRESULT                                ListComPorts         (std::vector<std::wstring> & outPorts) override;
     HRESULT                                ListAudioDevices     (bool inputs, std::vector<AudioDeviceChoice> & outDevices) override;
     std::vector<std::wstring>              GetPcAddresses       () override;

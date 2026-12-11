@@ -114,6 +114,7 @@ public:
     bool  BrowseSosDisk (std::wstring & ioPath) override { UNREFERENCED_PARAMETER (ioPath); return false; }
 
     bool  IsConnectionReplying (const std::string & link) const override { UNREFERENCED_PARAMETER (link); return replying; }
+    bool  IsConnectionLoading  (const std::string & link) const override { UNREFERENCED_PARAMETER (link); return loading; }
 
     HRESULT  ListComPorts     (std::vector<std::wstring> & outPorts) override                     { outPorts = comPorts; return S_OK; }
     HRESULT  ListAudioDevices (bool inputs, std::vector<AudioDeviceChoice> & outDevices) override { UNREFERENCED_PARAMETER (inputs); outDevices.clear(); return S_OK; }
@@ -149,6 +150,7 @@ public:
     LinkDiskChoices::Size                          savedSize   = LinkDiskChoices::Size::Disk525;
     int                                            saves       = 0;
     bool                                           replying    = false;
+    bool                                           loading     = false;
     std::vector<CassoLinkSettings>                 added;
     std::vector<LinkWizardChecklist>               savedChecklists;
     int                                            tours       = 0;
@@ -296,6 +298,12 @@ public:
         wizard.Poll (0);
         Assert::IsFalse (wizard.IsNextEnabled(), L"Next is disabled with no answer");
 
+        host.loading = true;
+        wizard.Poll (1);
+        Assert::AreEqual (LinkWizardSetupPage::kpszRunning, setup->GetStatusText().c_str());
+        Assert::IsFalse  (wizard.IsNextEnabled(), L"Next is disabled while the program loads");
+
+        host.loading  = false;
         host.replying = true;
         wizard.Poll (1);
         Assert::IsTrue   (wizard.IsNextEnabled());

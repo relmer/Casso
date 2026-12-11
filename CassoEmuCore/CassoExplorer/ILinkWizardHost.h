@@ -82,6 +82,10 @@ public:
     //  Whether the Apple replies on the connection.
     virtual bool  IsConnectionReplying (const std::string & link) const = 0;
 
+    //  Whether the connection is sending CassoLink's program to an Apple
+    //  that replied.
+    virtual bool  IsConnectionLoading  (const std::string & link) const = 0;
+
     //  The PC's COM ports, and its sound outputs or inputs.
     virtual HRESULT  ListComPorts     (std::vector<std::wstring> & outPorts)                      = 0;
     virtual HRESULT  ListAudioDevices (bool inputs, std::vector<AudioDeviceChoice> & outDevices) = 0;

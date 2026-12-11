@@ -51,7 +51,8 @@ public:
     static constexpr const wchar_t *  kpszSend    = L"Bootstrap";
     static constexpr const wchar_t *  kpszNoReply = L"Your Apple didn't answer. Check the cable, the slot or port, and the command you typed.";
     static constexpr const wchar_t *  kpszRetry   = L" Turn your Apple off, confirm that there is NO DISK in the drive, then turn it back on and press Ctrl+Reset.";
-    static constexpr const wchar_t *  kpszConnected = L"{0} Congratulations, your {1} is connected! {0} Hit Next, and let's make a boot disk.";
+    static constexpr const wchar_t *  kpszRunning = L"CassoLink is already running on your Apple. Connecting...";
+    static constexpr const wchar_t *  kpszConnected = L"{0} Congratulations, your {1} is connected! {0}\n\nHit Next, and let's make a boot disk.";
 
     //  The model's name in the line for a connection.
     static std::wstring  GetModelName      (AppleModel model);
