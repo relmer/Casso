@@ -74,15 +74,18 @@ Error:
 
 HRESULT CassoLinkConnector::RunBootstrap (std::stop_token stop, LinkOperation & operation)
 {
-    HRESULT                                    hr      = S_OK;
-    std::vector<std::string>                   lines;
-    std::vector<Byte>                          transfer;
-    std::vector<std::wstring>                  ports;
-    bool                                       hasPort = m_session.m_settings.transport != LinkTransport::Serial || !m_port.empty();
-    bool                                       typable = m_session.m_settings.transport != LinkTransport::Uthernet && m_session.m_settings.transport != LinkTransport::Udp;
-    LinkFault                                  fault;
-    std::unique_ptr<FaultInjectingByteStream>  faulty;
-    IByteStream                              * target  = nullptr;
+    HRESULT                                      hr         = S_OK;
+    std::vector<std::string>                     lines;
+    std::vector<Byte>                            transfer;
+    std::vector<std::wstring>                    ports;
+    bool                                         hasPort    = m_session.m_settings.transport != LinkTransport::Serial || !m_port.empty();
+    bool                                         typable    = m_session.m_settings.transport != LinkTransport::Uthernet && m_session.m_settings.transport != LinkTransport::Udp;
+    LinkFault                                    fault;
+    std::unique_ptr<FaultInjectingByteStream>    faulty;
+    IByteStream                                * target     = nullptr;
+    std::vector<Byte>                            seen;
+    std::string                                  seenText;
+    bool                                         isShimSent = false;
 
 
 
@@ -120,7 +123,7 @@ HRESULT CassoLinkConnector::RunBootstrap (std::stop_token stop, LinkOperation & 
 
     CBREx (hasPort, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
 
-    hr = LinkBootstrap::BuildLines (lines);
+    hr = LinkBootstrap::BuildLines (m_session.m_settings.bootstrapScc, lines);
     CHR (hr);
 
     hr = LinkBootstrap::BuildShimTransfer (m_session.m_settings.bootstrapBaud, transfer);
@@ -129,6 +132,14 @@ HRESULT CassoLinkConnector::RunBootstrap (std::stop_token stop, LinkOperation & 
     m_session.SetState (LinkState::Bootstrapping);
 
     hr = OpenStream (m_session.m_settings.bootstrapBaud, stop);
+
+    if (FAILED (hr))
+    {
+        std::lock_guard<std::mutex>  lock (m_lock);
+
+        operation.message = m_openFailure;
+    }
+
     CHR (hr);
 
     //  A Debug build's next bootstrap fault, counted from the loader's first
@@ -144,10 +155,24 @@ HRESULT CassoLinkConnector::RunBootstrap (std::stop_token stop, LinkOperation & 
     hr = LinkBootstrap::Send (*target, lines, m_bootstrapPauseMs, [&stop]() { return stop.stop_requested(); }, m_charPauseUs);
     CHR (hr);
 
-    hr = LinkBootstrap::SendShim (*target, transfer);
+    hr = LinkBootstrap::SendShim (*target, transfer, &seen);
+
+    if (FAILED (hr))
+    {
+        for (size_t i = 0; i < seen.size() && i < LinkBootstrap::kSeenBytesListed; i++)
+        {
+            seenText += std::format (" {:02X}", seen[i]);
+        }
+
+        m_session.m_sink.OnActivity (seen.empty() ? "No byte arrived from the Apple after the loader was typed."
+                                                  : std::format ("{} bytes arrived after the loader was typed, none of them the ready byte:{}", seen.size(), seenText));
+        operation.message = "The loader was typed, but the Apple didn't send its ready byte.";
+    }
+
     CHR (hr);
 
     m_bootstrapped = true;
+    isShimSent     = true;
 
     //  The shim starts on the open line and sends Ready unprompted. With an
     //  Idle as well, the shim sends a second Ready in reply to the Idle while
@@ -161,6 +186,11 @@ HRESULT CassoLinkConnector::RunBootstrap (std::stop_token stop, LinkOperation & 
 Error:
     operation.result = hr;
     operation.state  = SUCCEEDED (hr) ? LinkOperationState::Done : LinkOperationState::Failed;
+
+    if (FAILED (hr) && operation.message.empty() && isShimSent)
+    {
+        operation.message = "The Apple's loader started, but the Apple didn't answer after CassoLink's first part was sent.";
+    }
 
     if (FAILED (hr) && operation.message.empty())
     {
@@ -748,7 +778,8 @@ void CassoLinkConnector::ServeAdtPro (std::stop_token stop)
 //  CassoLinkConnector::OpenStream
 //
 //  A serial port at the given speed; the TCP transports connect, or, for a
-//  Wi-Fi modem, wait for it to connect. A host engine is made for each new
+//  Wi-Fi modem, wait for it to connect. An ADTPro server over Ethernet binds
+//  UDP port kAdtProUdpPort once the firewall gate admits it. A host engine is made for each new
 //  stream.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -766,6 +797,7 @@ HRESULT CassoLinkConnector::OpenStream (DWORD baud, std::stop_token stop)
     bool                          addressed = false;
     bool                          reusable  = IsLineOpen() && (!m_session.m_settings.IsComPort() || m_openBaud == baud);
     bool                          admitted  = false;
+    HostSocketKind                kind      = HostSocketKind::Tcp;
 
 
 
@@ -788,6 +820,17 @@ HRESULT CassoLinkConnector::OpenStream (DWORD baud, std::stop_token stop)
     if (m_session.m_settings.transport == LinkTransport::Cassette)
     {
         hr = m_session.m_factory.OpenCassette (m_session.m_settings.cassetteAudio.output, m_session.m_settings.cassetteAudio.input, stream);
+        CHR (hr);
+    }
+    else if (m_session.m_settings.transport == LinkTransport::AdtProUdp)
+    {
+        kind = HostSocketKind::Udp;
+        port = CassoLinkSettings::kAdtProUdpPort;
+
+        admitted = m_session.m_gate == nullptr || m_session.m_gate->Admits (kind, port);
+        CBREx (admitted, kDeferredByFirewall);
+
+        hr = m_session.m_factory.OpenUdpServer (port, stream);
         CHR (hr);
     }
     else if (m_session.m_settings.IsComPort())
@@ -847,12 +890,15 @@ HRESULT CassoLinkConnector::OpenStream (DWORD baud, std::stop_token stop)
 
         m_session.m_host->SetActivitySink ([this] (const std::string & text) { m_session.m_sink.OnActivity (text); });
         m_session.m_host->SetTraceSink    ([this] (bool sent, const std::string & text) { m_session.m_sink.OnTrace (sent, text); });
+        m_session.m_host->SetSendProgressSink ([this] (const std::string & fileName, int blocksSent, int totalBlocks, bool isComplete) { m_session.m_sink.OnAdtProSend (fileName, blocksSent, totalBlocks, isComplete); });
+        m_session.m_host->SetReceiveSink      ([this] (size_t bytes, size_t requests) { m_session.m_sink.OnReceived (bytes, requests); });
         m_session.m_host->SetVirtualSink  ([this] (const std::wstring & model) { m_session.OnVirtualServed (model); });
         m_session.m_host->SetProgramChip (CassoLinkSession::GetLinkChip (m_session.m_settings.transport));
         m_session.m_host->SetFaultProgram (LinkFaults::IsEnabled());
         m_session.m_host->SetFreeCardIgnored (LinkFaults::IsFreeCardIgnored());
         m_session.m_host->SetBlockCrc     (!m_session.m_settings.IsEthernet());
-        m_session.m_host->SetClients (m_session.m_settings.transport == LinkTransport::AdtProServer ? CassoLinkHost::Clients::AdtPro : CassoLinkHost::Clients::Casso);
+        m_session.m_host->SetClients (CassoLinkSession::GetServedClients (m_session.m_settings.transport));
+        m_session.m_host->SetDatagramReplies (m_session.m_settings.transport == LinkTransport::AdtProUdp);
         m_session.m_host->SetVirtualDrives (&m_session.m_virtualDrives);
         m_openBaud = baud;
         m_prompted = false;
@@ -868,7 +914,7 @@ Error:
     {
         std::lock_guard<std::mutex>  lock (m_lock);
 
-        m_openFailure = FAILED (hr) ? DescribeOpenFailure (hr, port, m_session.m_settings.IsComPort() ? m_port : std::wstring()) : std::string();
+        m_openFailure = FAILED (hr) ? DescribeOpenFailure (hr, kind, port, m_session.m_settings.IsComPort() ? m_port : std::wstring()) : std::string();
     }
 
     return hr;
@@ -884,19 +930,20 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string CassoLinkConnector::DescribeOpenFailure (HRESULT hr, uint16_t port, const std::wstring & comPort)
+std::string CassoLinkConnector::DescribeOpenFailure (HRESULT hr, HostSocketKind kind, uint16_t port, const std::wstring & comPort)
 {
-    std::string  text;
+    const char  * protocol = (kind == HostSocketKind::Udp) ? "UDP" : "TCP";
+    std::string   text;
 
 
 
     if (hr == HRESULT_FROM_WIN32 (WSAEADDRINUSE))
     {
-        text = std::format ("TCP port {} is in use by another program.", port);
+        text = std::format ("{} port {} is in use by another program.", protocol, port);
     }
     else if (hr == kDeferredByFirewall)
     {
-        text = std::format ("TCP port {} isn't open yet, because Windows Firewall would block it. Allow it in Windows Firewall to open it.", port);
+        text = std::format ("{} port {} isn't open yet, because Windows Firewall would block it. Allow it in Windows Firewall to open it.", protocol, port);
     }
     else if (hr == HRESULT_FROM_WIN32 (ERROR_ACCESS_DENIED) && !comPort.empty())
     {

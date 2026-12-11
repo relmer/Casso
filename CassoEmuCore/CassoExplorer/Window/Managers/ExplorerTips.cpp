@@ -41,6 +41,7 @@ ExplorerTips::ExplorerTips (ExplorerContext & context)
 void ExplorerTips::ShowHoverTipBelow (TipOwner owner, const RECT & anchor, const std::wstring & text)
 {
     m_tipOwner = owner;
+    m_tooltip.SetLink (L"", nullptr);
     m_tooltip.SetFollowPointer (false);
     m_tooltip.RequestShow (anchor, text, CassoExplorerWindow::GetNowMs());
 }
@@ -58,9 +59,36 @@ void ExplorerTips::ShowHoverTipBelow (TipOwner owner, const RECT & anchor, const
 void ExplorerTips::ShowHoverTip (TipOwner owner, const RECT & anchor, const std::wstring & text, float maxWidthDip)
 {
     m_tipOwner = owner;
+    m_tooltip.SetLink (L"", nullptr);
     m_tooltip.SetSwatches ({});
     m_tooltip.SetFollowPointer (true);
     m_tooltip.SetMaxTextWidthDip (maxWidthDip);
+    m_tooltip.RequestShow (anchor, text, CassoExplorerWindow::GetNowMs());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerTips::ShowLinkTip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerTips::ShowLinkTip (TipOwner owner, const RECT & anchor, const std::wstring & text, const std::wstring & link, DxuiTooltip::LinkFn onLink)
+{
+    //  Skip SetLink when this owner's link tip is already up, so a move over
+    //  the control doesn't reset the link's hover state.
+    if (m_tipOwner != owner || !m_tooltip.HasLink())
+    {
+        m_tooltip.SetLink (link, std::move (onLink));
+    }
+
+    m_tipOwner = owner;
+    m_tooltip.SetSwatches ({});
+    m_tooltip.SetFollowPointer (true);
+    m_tooltip.SetMaxTextWidthDip (DxuiTooltip::kDefaultMaxTextWidthDip);
     m_tooltip.RequestShow (anchor, text, CassoExplorerWindow::GetNowMs());
 }
 
@@ -77,6 +105,7 @@ void ExplorerTips::ShowHoverTip (TipOwner owner, const RECT & anchor, const std:
 void ExplorerTips::ShowSwatchTip (TipOwner owner, const RECT & anchor, const std::wstring & text, const std::vector<DxuiTooltipSwatch> & swatches)
 {
     m_tipOwner = owner;
+    m_tooltip.SetLink            (L"", nullptr);
     m_tooltip.SetFollowPointer   (true);
     m_tooltip.SetMaxTextWidthDip (DxuiTooltip::kDefaultMaxTextWidthDip);
     m_tooltip.SetSwatches        (swatches);

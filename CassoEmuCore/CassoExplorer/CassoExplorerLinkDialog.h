@@ -41,7 +41,7 @@ public:
         { L"Cassette ports (audio)",       LinkTransport::Cassette     },
     };
 
-    static constexpr DWORD  kSpeeds[] = { 230400, 115200, 19200, 9600, 4800, 2400, 1200 };
+    static constexpr DWORD  kSpeeds[] = { 115200, 19200, 9600, 4800, 2400, 1200 };
 
     static std::vector<std::wstring>  GetTransportLabels ();
     static std::vector<std::wstring>  GetSpeedLabels     ();
@@ -53,21 +53,40 @@ public:
     //  The transport at an index; the first for one out of range.
     static LinkTransport  GetTransport (int transportIndex);
 
+    //  The transport chosen in the drop-down for a connection's: an ADTPro
+    //  server over Ethernet is the ADTPro-compatible server with its Ethernet
+    //  line.
+    static LinkTransport  GetChoiceTransport (LinkTransport transport) { return CassoLinkSettings::IsAdtProServer (transport) ? LinkTransport::AdtProServer : transport; }
+
     //  The port drop-down: for a serial connection, Any, which searches the
-    //  ports, then the ports found; for an ADTPro server, TCP address, then
-    //  the ports found. The index of a link's port in it, 0 for none.
+    //  ports, then the ports found; for an ADTPro server, TCP address,
+    //  Ethernet, then the ports found. The index of a link's port or line in
+    //  it, 0 for none.
     static std::vector<std::wstring>  GetPortLabels (LinkTransport transport, const std::vector<std::wstring> & comPorts);
     static int                        GetPortIndex  (const CassoLinkSettings & settings, const std::vector<std::wstring> & comPorts);
 
-    //  The rows each transport has. The port's second choice and on are COM
-    //  ports; an ADTPro server on its first has an address, and on a COM port
-    //  a speed and the handshake.
+    //  The index of the first COM port in the transport's port drop-down,
+    //  and an ADTPro server's Ethernet line.
+    static int   GetFirstComPortIndex (LinkTransport transport)            { return (GetChoiceTransport (transport) == LinkTransport::AdtProServer) ? kEthernetLine + 1 : 1; }
+    static bool  IsEthernetLine       (LinkTransport transport, int portIndex) { return GetChoiceTransport (transport) == LinkTransport::AdtProServer && portIndex == kEthernetLine; }
+
+    //  The same COM port's index in another transport's port drop-down, and
+    //  the first choice for a line the other transport doesn't have.
+    static int   MovePortIndex        (LinkTransport from, LinkTransport to, int portIndex);
+
+    static constexpr int              kEthernetLine  = 1;
+    static constexpr const wchar_t *  kEthernetLabel = L"Ethernet";
+
+    //  The rows each transport has. The port's choices from
+    //  GetFirstComPortIndex on are COM ports; an ADTPro server on its first
+    //  has an address, on Ethernet neither address nor speed, and on a COM
+    //  port a speed and the handshake.
     static bool  UsesPort      (LinkTransport transport)                 { return transport == LinkTransport::Serial || transport == LinkTransport::AdtProServer; }
     static bool  UsesAddress   (LinkTransport transport, int portIndex);
     static bool  UsesSpeed     (LinkTransport transport, int portIndex);
     static bool  UsesBootstrap (LinkTransport transport)                 { return transport == LinkTransport::Serial; }
     static bool  UsesHandshake (LinkTransport transport, int portIndex) { return UsesSpeed (transport, portIndex); }
-    static bool  UsesFolder    (LinkTransport transport)                 { return transport == LinkTransport::AdtProServer; }
+    static bool  UsesFolder    (LinkTransport transport)                 { return CassoLinkSettings::IsAdtProServer (transport); }
     static bool  UsesDrives    (LinkTransport transport)                 { return LinkDiskChoices::HasVirtualDrives (transport); }
     static bool  UsesSound     (LinkTransport transport)                 { return transport == LinkTransport::Cassette; }
 

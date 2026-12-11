@@ -66,8 +66,8 @@ public:
         Assert::IsFalse (outcome.Succeeded());
         Assert::IsTrue (outcome.message.find (L"SOS loader") != std::wstring::npos, outcome.message.c_str());
 
-        serial.baud = 115200;
+        serial.baud = 230400;
         outcome     = actions.GetLinkDisks().SaveLinkSosDisk (L"C:/Disks/Sos.dsk", L"C:/Disks/Link3.dsk", serial);
-        Assert::IsTrue (outcome.message.find (L"19,200") != std::wstring::npos, outcome.message.c_str());
+        Assert::IsTrue (outcome.message.find (L"115,200") != std::wstring::npos, outcome.message.c_str());
     }
 };

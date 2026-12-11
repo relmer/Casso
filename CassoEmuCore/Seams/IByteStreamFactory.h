@@ -54,6 +54,17 @@ public:
         return E_NOTIMPL;
     }
 
+    //  A UDP socket bound to the port on this PC, as ADTPro's server listens
+    //  for its Ethernet client: a UdpServerByteStream. A factory with no
+    //  network doesn't override it.
+    virtual HRESULT  OpenUdpServer (uint16_t port, std::unique_ptr<IByteStream> & outStream)
+    {
+        (void) port;
+        (void) outStream;
+
+        return E_NOTIMPL;
+    }
+
     //  The cassette link on this PC's sound devices, an output to the Apple's
     //  cassette input and an input from its cassette output, each an endpoint
     //  id or empty for the default. A factory with no sound devices doesn't

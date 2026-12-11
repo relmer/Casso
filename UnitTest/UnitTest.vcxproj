@@ -152,6 +152,13 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="CassoExplorer\DiskImageCatalogTests.cpp" />
+    <ClCompile Include="CassoLink\AdtProUdpTests.cpp" />
+    <ClCompile Include="CassoExplorer\ExplorerHelpTopicsTests.cpp" />
+    <ClCompile Include="CassoExplorer\LinkWizardChecklistTests.cpp" />
+    <ClCompile Include="CassoExplorer\LinkWizardRoutesTests.cpp" />
+    <ClCompile Include="CassoExplorer\CassoLinkWizardTests.cpp" />
+    <ClCompile Include="Dxui\DxuiProgressBarTests.cpp" />
+    <ClCompile Include="Dxui\DxuiWizardTests.cpp" />
     <ClCompile Include="CassoExplorer\DiskMessageTextTests.cpp" />
     <ClCompile Include="CassoExplorer\HostFolderReaderTests.cpp" />
     <ClCompile Include="EmuTests\IntRangeTests.cpp" />
@@ -803,6 +810,8 @@
     <ClCompile Include="CassoExplorer\InspectorWindowSetTests.cpp" />
     <ClCompile Include="CassoExplorer\RefreshAnchorTests.cpp" />
     <ClInclude Include="CassoExplorer\FakeExplorerWindow.h" />
+    <ClInclude Include="CassoLink\DatagramRecordingStream.h" />
+    <ClInclude Include="CassoLink\InvalidAfterCloseByteStream.h" />
     <ClInclude Include="CassoExplorer\BrowserPartsFixture.h" />
     <ClInclude Include="CassoExplorer\CassoExplorerBrowserTestHost.h" />
     <ClInclude Include="CassoExplorer\FakeRecycleBin.h" />

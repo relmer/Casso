@@ -889,19 +889,15 @@ std::string LinkProgram::GetSosInterpSource()
 
 HRESULT LinkProgram::BuildSosInterpreter (Byte speedControl, std::vector<Byte> & outFile, std::string & outErrors)
 {
-    static constexpr char  kLabel[]  = "SOS NTRP";
-    static constexpr Byte  kRateMask = 0x0F;
-    HRESULT                hr        = S_OK;
+    static constexpr char  kLabel[] = "SOS NTRP";
+    HRESULT                hr       = S_OK;
     std::vector<Byte>      program;
-    Word                   length    = kSosEnd - kSosAddress;
-    bool                   rated     = (speedControl & kRateMask) != 0;
+    Word                   length   = kSosEnd - kSosAddress;
 
 
 
     outFile.clear();
     outErrors.clear();
-
-    CBREx (rated, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
 
     hr = AssembleProgram (program, outErrors, LinkChip::Sos);
     CHR (hr);
@@ -1106,6 +1102,36 @@ HRESULT LinkProgram::AssembleSerialLoader (std::vector<Byte> & outBytes, std::st
 
 
     hr = Assemble ("SERIALLOAD = 1\n" + GetSlotFinderSource(), kSerialLoaderAddress, LinkChip::Acia, outBytes, outErrors);
+    CHR (hr);
+
+    fits = outBytes.size() <= (size_t) (kShimAddress - kSerialLoaderAddress);
+    CBREx (fits, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::AssembleSccLoader
+//
+//  The serial loader for a IIgs's modem port, which reads the shim from the
+//  port's 8530. The loader must end before the shim starts.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT LinkProgram::AssembleSccLoader (std::vector<Byte> & outBytes, std::string & outErrors)
+{
+    HRESULT  hr   = S_OK;
+    bool     fits = false;
+
+
+
+    hr = Assemble ("SERIALLOAD = 1\nSCCLOAD = 1\n" + GetSlotFinderSource(), kSerialLoaderAddress, LinkChip::Acia, outBytes, outErrors);
     CHR (hr);
 
     fits = outBytes.size() <= (size_t) (kShimAddress - kSerialLoaderAddress);

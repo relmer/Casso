@@ -310,7 +310,7 @@ public:
     }
 
 
-    TEST_METHOD (CassoLinkSosDisk_FailsWithoutAnSosDiskOrForTheExternalClock)
+    TEST_METHOD (CassoLinkSosDisk_FailsWithoutAnSosDiskOrAbove115200)
     {
         vector<Byte>  image;
         std::string   error;
@@ -321,8 +321,23 @@ public:
         Assert::IsFalse (error.empty());
         Assert::IsTrue (image.empty());
 
-        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED), CassoLinkSosDisk::Make (MakeSosDisk(), "sos.dsk", 115200, image, error));
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED), CassoLinkSosDisk::Make (MakeSosDisk(), "sos.dsk", 230400, image, error));
         Assert::IsTrue (image.empty());
+    }
+
+
+    //  115,200 baud is the 6551's external clock, rate 0, on the Apple ///.
+    TEST_METHOD (CassoLinkSosDisk_IsMadeAt115200)
+    {
+        vector<Byte>  image;
+        std::string   error;
+        FilePayload   interp;
+
+
+
+        AssertSucceeded (CassoLinkSosDisk::Make (MakeSosDisk(), "sos.dsk", 115200, image, error));
+        AssertSucceeded (ProDosVolume (image).Read (FilePath::Parse ("SOS.INTERP"), interp));
+        Assert::IsFalse (interp.bytes.empty());
     }
 
 

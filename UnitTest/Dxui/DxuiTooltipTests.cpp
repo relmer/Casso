@@ -120,6 +120,46 @@ public:
         Assert::IsFalse (t.IsVisible());
     }
 
+    //  A tip with a link stays up long enough for the pointer to cross the
+    //  gap from its anchor to the link.
+    TEST_METHOD (LinkTip_StaysUpWhileThePointerMovesToTheLink)
+    {
+        DxuiTooltip  t;
+        bool         clicked = false;
+
+        t.SetDwellOpenMs  (0);
+        t.SetDwellCloseMs (0);
+        t.SetLink (L"Learn more", [&clicked]() { clicked = true; });
+        t.RequestShow (MakeRect (0, 0, 50, 20), L"x", 0);
+        t.Tick (0);
+        Assert::IsTrue (t.HasLink());
+
+        t.RequestHide (1000);
+        t.Tick (1399);
+        Assert::IsTrue (t.IsVisible());
+
+        t.Tick (1400);
+        Assert::IsFalse (t.IsVisible());
+        Assert::IsFalse (clicked);
+    }
+
+    TEST_METHOD (LinkTip_ClearingTheLinkHidesAtOnce)
+    {
+        DxuiTooltip  t;
+
+        t.SetDwellOpenMs  (0);
+        t.SetDwellCloseMs (0);
+        t.SetLink (L"Learn more", []() {});
+        t.SetLink (L"", nullptr);
+        t.RequestShow (MakeRect (0, 0, 50, 20), L"x", 0);
+        t.Tick (0);
+        Assert::IsFalse (t.HasLink());
+
+        t.RequestHide (1000);
+        t.Tick (1000);
+        Assert::IsFalse (t.IsVisible());
+    }
+
     static bool  IsActiveForTest()   { return s_isActive; }
 
     static inline bool  s_isActive = true;

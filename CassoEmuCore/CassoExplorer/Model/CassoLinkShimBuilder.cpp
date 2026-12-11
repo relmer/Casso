@@ -172,3 +172,34 @@ std::wstring CassoLinkShimBuilder::GetPcName()
 
     return std::wstring (name, size);
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkShimBuilder::GetPcAddresses
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> CassoLinkShimBuilder::GetPcAddresses (const std::vector<NetworkAdapter> & adapters)
+{
+    constexpr std::array<Byte, 4>  kNoGateway = {};
+    std::vector<std::wstring>      addresses;
+
+
+
+    for (bool routed : { true, false })
+    {
+        for (const NetworkAdapter & adapter : adapters)
+        {
+            if ((adapter.gateway != kNoGateway) == routed)
+            {
+                addresses.push_back (std::format (L"{}.{}.{}.{}", adapter.address[0], adapter.address[1], adapter.address[2], adapter.address[3]));
+            }
+        }
+    }
+
+    return addresses;
+}

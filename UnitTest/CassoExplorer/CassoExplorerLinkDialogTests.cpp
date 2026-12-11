@@ -100,21 +100,45 @@ public:
 
 
 
-    TEST_METHOD (PortChoices_AreAnyOrTcpThenThePortsFound)
+    TEST_METHOD (PortChoices_AreAnyOrTcpAndEthernetThenThePortsFound)
     {
         std::vector<std::wstring>  ports = { L"COM3", L"COM4" };
         CassoLinkSettings          link;
+        CassoLinkSettings          server;
+        CassoLinkSettings          ethernet;
 
 
 
         Assert::IsTrue (CassoExplorerLinkChoices::GetPortLabels (LinkTransport::Serial, ports) == std::vector<std::wstring> ({ L"Any", L"COM3", L"COM4" }));
-        Assert::IsTrue (CassoExplorerLinkChoices::GetPortLabels (LinkTransport::AdtProServer, ports) == std::vector<std::wstring> ({ L"TCP address", L"COM3", L"COM4" }));
+        Assert::IsTrue (CassoExplorerLinkChoices::GetPortLabels (LinkTransport::AdtProServer, ports) == std::vector<std::wstring> ({ L"TCP address", L"Ethernet", L"COM3", L"COM4" }));
+        Assert::IsTrue (CassoExplorerLinkChoices::GetPortLabels (LinkTransport::AdtProUdp, ports) == CassoExplorerLinkChoices::GetPortLabels (LinkTransport::AdtProServer, ports));
 
         link.port = "com4";
         Assert::AreEqual (2, CassoExplorerLinkChoices::GetPortIndex (link, ports));
 
         link.port = "COM9";
         Assert::AreEqual (0, CassoExplorerLinkChoices::GetPortIndex (link, ports), L"a port not found now is the first choice");
+
+        server.transport = LinkTransport::AdtProServer;
+        server.port      = "COM4";
+        Assert::AreEqual (3, CassoExplorerLinkChoices::GetPortIndex (server, ports), L"an ADTPro server's ports follow Ethernet");
+
+        ethernet.transport = LinkTransport::AdtProUdp;
+        Assert::AreEqual (CassoExplorerLinkChoices::kEthernetLine, CassoExplorerLinkChoices::GetPortIndex (ethernet, ports));
+        Assert::AreEqual (CassoExplorerLinkChoices::GetTransportIndex (LinkTransport::AdtProServer), CassoExplorerLinkChoices::GetTransportIndex (LinkTransport::AdtProUdp));
+    }
+
+
+
+    //  Switching between a serial connection and an ADTPro server keeps the
+    //  same COM port chosen; Ethernet and the first choice have no
+    //  counterpart, so they go to the first choice.
+    TEST_METHOD (MovePortIndex_KeepsTheSameComPort)
+    {
+        Assert::AreEqual (3, CassoExplorerLinkChoices::MovePortIndex (LinkTransport::Serial, LinkTransport::AdtProServer, 2));
+        Assert::AreEqual (2, CassoExplorerLinkChoices::MovePortIndex (LinkTransport::AdtProServer, LinkTransport::Serial, 3));
+        Assert::AreEqual (0, CassoExplorerLinkChoices::MovePortIndex (LinkTransport::AdtProServer, LinkTransport::Serial, CassoExplorerLinkChoices::kEthernetLine));
+        Assert::AreEqual (0, CassoExplorerLinkChoices::MovePortIndex (LinkTransport::Serial, LinkTransport::AdtProServer, 0));
     }
 
 
@@ -160,7 +184,7 @@ public:
     {
         std::vector<std::wstring>  ports  = { L"COM3" };
         int                        server = CassoExplorerLinkChoices::GetTransportIndex (LinkTransport::AdtProServer);
-        CassoLinkSettings          onCom  = CassoExplorerLinkChoices::MakeSettings (server, ports, 1, L"x:1", 0, 0, true, L"C:\\Disks");
+        CassoLinkSettings          onCom  = CassoExplorerLinkChoices::MakeSettings (server, ports, 2, L"x:1", 0, 0, true, L"C:\\Disks");
         CassoLinkSettings          onTcp  = CassoExplorerLinkChoices::MakeSettings (server, ports, 0, L"127.0.0.1:6502", 0, 0, true, L"C:\\Disks");
         CassoLinkSettings          bare   = CassoExplorerLinkChoices::MakeSettings (server, ports, 0, L"127.0.0.1:6502", 0, 0, false, L"");
 
@@ -177,6 +201,34 @@ public:
 
         Assert::IsTrue   (CassoExplorerLinkChoices::IsComplete (onTcp));
         Assert::IsFalse  (CassoExplorerLinkChoices::IsComplete (bare), L"a server with no folder is incomplete");
+    }
+
+
+
+    //  The Ethernet line makes an ADTPro server over Ethernet, with no address,
+    //  port, speed, or handshake, and the folder.
+    TEST_METHOD (AdtProServer_OnEthernet_HasOnlyItsFolder)
+    {
+        std::vector<std::wstring>  ports    = { L"COM3" };
+        int                        server   = CassoExplorerLinkChoices::GetTransportIndex (LinkTransport::AdtProServer);
+        int                        line     = CassoExplorerLinkChoices::kEthernetLine;
+        CassoLinkSettings          ethernet = CassoExplorerLinkChoices::MakeSettings (server, ports, line, L"x:1", 0, 0, true, L"C:\\Disks");
+        CassoLinkSettings          bare     = CassoExplorerLinkChoices::MakeSettings (server, ports, line, L"", 0, 0, false, L"");
+
+
+
+        Assert::IsTrue   (ethernet.transport == LinkTransport::AdtProUdp);
+        Assert::AreEqual (std::string ("ADTPro server over Ethernet"), ethernet.name);
+        Assert::IsTrue   (ethernet.address.empty(), L"no address");
+        Assert::IsTrue   (ethernet.port.empty(),    L"no COM port");
+        Assert::IsFalse  (ethernet.hardwareHandshake);
+        Assert::AreEqual (std::wstring (L"C:\\Disks"), ethernet.folder);
+        Assert::IsTrue   (CassoExplorerLinkChoices::IsComplete (ethernet));
+        Assert::IsFalse  (CassoExplorerLinkChoices::IsComplete (bare), L"a server with no folder is incomplete");
+
+        Assert::IsFalse  (CassoExplorerLinkChoices::UsesAddress (LinkTransport::AdtProServer, line), L"the address field is hidden");
+        Assert::IsFalse  (CassoExplorerLinkChoices::UsesSpeed   (LinkTransport::AdtProServer, line));
+        Assert::IsTrue   (CassoExplorerLinkChoices::UsesFolder  (LinkTransport::AdtProUdp));
     }
 
 

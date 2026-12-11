@@ -81,6 +81,19 @@ public:
 
 
 
+    TEST_METHOD (EachTransport_ServesTheClientsItsStreamCanCarry)
+    {
+        Assert::IsTrue (CassoLinkSession::GetServedClients (LinkTransport::AdtProServer) == CassoLinkHostTypes::Clients::AdtPro);
+        Assert::IsTrue (CassoLinkSession::GetServedClients (LinkTransport::Cassette)     == CassoLinkHostTypes::Clients::Both);
+
+        for (LinkTransport transport : { LinkTransport::Serial, LinkTransport::Tcp, LinkTransport::WifiModem, LinkTransport::Emulated, LinkTransport::Uthernet, LinkTransport::Udp })
+        {
+            Assert::IsTrue (CassoLinkSession::GetServedClients (transport) == CassoLinkHostTypes::Clients::Casso);
+        }
+    }
+
+
+
     TEST_METHOD (EachShimAndProgram_FitsWhereItLoads)
     {
         std::vector<Byte>  acia;
@@ -170,6 +183,23 @@ public:
         Assert::AreEqual<int> (6502, network.port);
     }
 
+
+
+    //  The ADTPro page's SERVER IP ADDR is the first address: an adapter
+    //  with a default gateway comes before one with none, such as a
+    //  host-only or VPN adapter listed ahead of it.
+    TEST_METHOD (PcAddresses_PutTheAdaptersWithAGatewayFirst)
+    {
+        std::vector<NetworkAdapter>  adapters = { MakeAdapter ({ 172, 24, 0, 1 },   { 255, 255, 240, 0 }, { 0, 0, 0, 0 }),
+                                                  MakeAdapter ({ 192, 168, 1, 20 }, { 255, 255, 255, 0 }, { 192, 168, 1, 1 }),
+                                                  MakeAdapter ({ 10, 0, 0, 5 },     { 255, 0, 0, 0 },     { 0, 0, 0, 0 }),
+                                                  MakeAdapter ({ 10, 1, 1, 9 },     { 255, 255, 255, 0 }, { 10, 1, 1, 1 }) };
+
+
+
+        Assert::IsTrue (CassoLinkShimBuilder::GetPcAddresses (adapters) == std::vector<std::wstring> ({ L"192.168.1.20", L"10.1.1.9", L"172.24.0.1", L"10.0.0.5" }));
+        Assert::IsTrue (CassoLinkShimBuilder::GetPcAddresses ({}).empty());
+    }
 
 
     TEST_METHOD (AHostName_OrABadPort_IsNotANetwork)

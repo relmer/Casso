@@ -26,6 +26,10 @@ public:
     static constexpr const char *  kInterpreterName = "SOS.INTERP";
     static constexpr Byte          kSosSystemType   = 0x0C;
 
+    //  The fastest speed of the Apple ///'s serial port: its 6551's 16x
+    //  external clock, 1.8432 MHz.
+    static constexpr DWORD         kMaxBaud         = 115200;
+
     //  usersDisk is a 140K SOS disk image's file, in any 140K format
     //  VolumeImage loads; outImage is the new disk in DOS 3.3 sector order,
     //  as a .dsk has it. ERROR_NOT_SUPPORTED for a speed the Apple ///'s

@@ -39,7 +39,7 @@ HRESULT CassoLinkSosDisk::Make (
     std::string         errors;
     SectorDecodeReport  report;
     Byte                control = 0;
-    bool                known   = LinkProgram::GetSpeedControl (baud, control);
+    bool                known   = baud <= kMaxBaud && LinkProgram::GetSpeedControl (baud, control);
     bool                sized   = false;
 
 

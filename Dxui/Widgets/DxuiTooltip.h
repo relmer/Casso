@@ -150,9 +150,17 @@ public:
     //  grid has every cell at the left, a rule under its first row and a rule
     //  between columns. With text of only spaces, the grid is at the top.
     void  SetTable        (const std::vector<std::vector<std::wstring>> & rows, bool isHeaded = false);
+
+    //  A link under the text, in the accent color, for a tip that leads to
+    //  more help. A tip with a link takes clicks, and stays up while the
+    //  pointer is on it, so the pointer can move from the control to the
+    //  link. Empty text clears the link. The change takes effect when the next tip opens.
+    using LinkFn = std::function<void ()>;
+    void  SetLink         (const std::wstring & text, LinkFn onClick);
+    bool  HasLink         () const { return !m_linkText.empty(); }
     UINT  GetDpi          () const   { return m_scaler.GetDpi(); }
     void  SetViewportSize (int widthPx, int heightPx) { m_viewportWPx = widthPx; m_viewportHPx = heightPx; }
-    void  SetTheme        (const IDxuiTheme & theme)  { m_bgArgb = theme.TooltipBackground(); m_borderArgb = theme.TooltipBorder(); m_textArgb = theme.TooltipForeground(); }
+    void  SetTheme        (const IDxuiTheme & theme)  { m_bgArgb = theme.TooltipBackground(); m_borderArgb = theme.TooltipBorder(); m_textArgb = theme.TooltipForeground(); m_linkArgb = theme.Accent(); }
 
     //
     //  Opt-in popup hosting (FR-054 / FR-061). When a host is wired
@@ -228,6 +236,15 @@ public:
 private:
     //  The room between a tip that follows the pointer and the pointer.
     static constexpr int  kPointerGapDip = 4;
+
+    //  How long a tip with a link stays up after a hide request: time for the
+    //  pointer to cross from the control to the tip.
+    static constexpr int  kLinkGraceMs = 400;
+
+    bool  IsPointerOverPopup () const;
+    void  OnPopupMove        (POINT localPx);
+    void  OnPopupClick       (POINT localPx);
+    bool  IsOverLink         (POINT localPx) const;
 
     //  The system's tip lifetime: ten double-click times, as Windows sets
     //  a tooltip control's auto-pop delay.
@@ -319,4 +336,11 @@ private:
     bool                                      m_isPointerTip      = true;
     bool                                      m_isBelowPointer    = false;
     int                                       m_pointerOffsetDip  = 0;
+    std::wstring                              m_linkText;
+    LinkFn                                    m_onLink;
+    uint32_t                                  m_linkArgb          = 0xFF4CC2FF;
+    float                                     m_linkTopPx         = 0.0f;
+    float                                     m_linkWPx           = 0.0f;
+    float                                     m_linkHPx           = 0.0f;
+    bool                                      m_isLinkHot         = false;
 };

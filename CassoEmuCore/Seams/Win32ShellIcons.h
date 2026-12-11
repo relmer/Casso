@@ -165,6 +165,7 @@ private:
     static HICON                           LoadSized              (const std::wstring & path, bool isDirectory, int sizePx, bool overlays = true, int * outOverlay = nullptr);
     static HICON                           LoadByAttributes       (const std::wstring & path, bool isDirectory, int sizePx);
     static HICON                           LoadLargerByAttributes (bool isDirectory, int sizePx);
+    static HICON                           LoadLargerForFolderId  (REFKNOWNFOLDERID folderId, int sizePx);
     static HICON                           LoadShellItemIcon      (const std::wstring & path, int sizePx, SIIGBF flags);
     static HICON                           LoadThumbnail          (ParentFolder & parent, const std::wstring & path, int sizePx);
     static HRESULT                         CreateItem             (ParentFolder & parent, const std::wstring & path, REFIID iid, void ** outItem);

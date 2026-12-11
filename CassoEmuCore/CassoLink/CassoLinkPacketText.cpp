@@ -70,7 +70,8 @@ std::string CassoLinkPacketText::Describe (Byte command, std::span<const Byte> p
         case CassoLinkCodec::kAcknowledge:
             if (size >= 1 && (payload[0] == CassoLinkCodec::kAck || payload[0] == CassoLinkCodec::kNak))
             {
-                return std::format ("Acknowledge: {}, {} bytes", payload[0] == CassoLinkCodec::kAck ? "ACK" : "NAK", size);
+                return (size >= 3) ? std::format ("Acknowledge: {}, block {}, {} bytes", payload[0] == CassoLinkCodec::kAck ? "ACK" : "NAK", payload[1] | (payload[2] << 8), size)
+                                   : std::format ("Acknowledge: {}, {} bytes", payload[0] == CassoLinkCodec::kAck ? "ACK" : "NAK", size);
             }
 
             return std::format ("Acknowledge, {} bytes", size);

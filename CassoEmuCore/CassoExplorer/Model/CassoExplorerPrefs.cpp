@@ -751,6 +751,11 @@ JsonValue CassoExplorerPrefs::ToJson() const
         root.emplace_back ("diskInspector", diskInspector.ToJson (false));
     }
 
+    if (linkWizard != LinkWizardChecklist())
+    {
+        root.emplace_back ("linkWizard", linkWizard.ToJson());
+    }
+
     std::vector<JsonValue>  seenValues;
 
     for (const auto & [folder, ticks] : linkFolderSeen)
@@ -996,6 +1001,7 @@ HRESULT CassoExplorerPrefs::FromJson (const JsonValue & root)
     const JsonValue  * viewArray    = nullptr;
     const JsonValue  * overridesObj = nullptr;
     const JsonValue  * inspectorObj = nullptr;
+    const JsonValue  * wizardObj    = nullptr;
     std::string        text;
     size_t             i            = 0;
     int                grouping     = kDefaultHexGrouping;
@@ -1211,6 +1217,12 @@ HRESULT CassoExplorerPrefs::FromJson (const JsonValue & root)
     if (root.HasObject ("diskInspector", inspectorObj))
     {
         diskInspector.FromJson (*inspectorObj);
+    }
+
+    if (root.HasObject ("linkWizard", wizardObj))
+    {
+        hr = linkWizard.FromJson (*wizardObj);
+        IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
     if (root.HasArray ("linkFolderSeen", seenArray))

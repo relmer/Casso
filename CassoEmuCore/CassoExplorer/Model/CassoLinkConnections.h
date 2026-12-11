@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "CassoLink/CassoLinkOfferFolder.h"
 #include "CassoLink/CassoLinkSession.h"
 #include "CassoLink/CassoLinkSettings.h"
 #include "CassoLink/LinkAnnouncement.h"
@@ -19,6 +20,61 @@ class ICassoLinkFolder;
 class IByteStreamFactory;
 class IDiskFileIo;
 class ILinkAnnouncements;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkOfferProgress
+//
+//  How far ADTPro's client has read a disk image offered on a connection:
+//  the offered file, the blocks sent so far, and the image's blocks. What
+//  has arrived from the Apple since the offer: the bytes read from the line
+//  and the ADTPro requests decoded. The text of the line's last failure to
+//  open, or empty.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct LinkOfferProgress
+{
+    std::string  fileName;
+    int          blocksSent       = 0;
+    int          totalBlocks      = 0;
+    bool         isDone           = false;
+    size_t       bytesReceived    = 0;
+    size_t       requestsReceived = 0;
+    std::string  openFailure;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWriteProgress
+//
+//  A quiet disk write on a connection: running with its progress from 0 to
+//  1, or done or failed with the failure's text.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct LinkWriteProgress
+{
+    enum class State
+    {
+        None,
+        Running,
+        Done,
+        Failed,
+    };
+
+    double        progress = 0.0;
+    State         state    = State::None;
+    std::wstring  message;
+};
 
 
 
@@ -74,8 +130,14 @@ public:
     using FolderMaker = std::function<std::unique_ptr<ICassoLinkFolder> (const std::wstring & path)>;
     void  SetFolderMaker (FolderMaker maker) { m_makeFolder = std::move (maker); }
 
-    //  The announcement listener, opened while a saved Uthernet II has no
-    //  address and closed otherwise, so no announcement port is bound for a
+    //  This PC's addresses, in CassoLinkShimBuilder::GetPcAddresses's
+    //  order, for the text of an ADTPro server over Ethernet. With none set,
+    //  the text has no address.
+    using PcAddressSource = std::function<std::vector<std::wstring> ()>;
+    void  SetPcAddressSource (PcAddressSource source) { m_pcAddresses = std::move (source); }
+
+    //  The announcement listener, opened while a saved Uthernet II or the
+    //  wizard's has no address and closed otherwise, so no announcement port is bound for a
     //  user who links to no Apple over the network.
     void                                    SetAnnouncements (ILinkAnnouncements * announcements) { m_announcements = announcements; }
 
@@ -113,8 +175,9 @@ public:
     //  The Apples of universal boot disks' announcements, each an Uthernet
     //  II link at its announcement's address, never saved. One whose address
     //  a saved link has is left out, and all of them while no saved Uthernet
-    //  II is without an address. Each one listed is connected to unless the
-    //  user disconnected it.
+    //  II, and no wizard's, is without an address. Each one listed is
+    //  connected to unless the user disconnected it. A wizard's search becomes
+    //  a connection to the Apple announced last, under the wizard's name.
     void                                    SetAnnounced (const std::vector<LinkAnnouncement> & announced);
 
     //  Every link: the saved ones, then the running Cassos, then the Apples
@@ -124,6 +187,34 @@ public:
     //  Whether a link is a running Casso's or an announcement's rather than
     //  a saved one.
     bool                                    IsDiscovered (const std::string & name) const;
+
+    //  A connection in the running set that isn't in the preferences, for
+    //  a wizard: it starts, bootstraps, and is written to like any link,
+    //  and the tree doesn't list it. Null removes it and stops it. A saved
+    //  connection with the same name is used in its place.
+    void                                    SetWizardLink (const CassoLinkSettings * settings);
+    bool                                    IsWizardLink  (const std::string & name) const;
+
+    //  The saved connection with the settings' name, the settings added to
+    //  the list first when none has it; returns that name.
+    static std::string                      FindOrAddSaved (std::vector<CassoLinkSettings> & ioLinks, const CassoLinkSettings & settings);
+
+    //  A disk image offered to ADTPro's client on a connection, from memory:
+    //  its directory lists the file first, and nothing is written to the
+    //  served folder. The connection is started first if it wasn't. The
+    //  progress is the latest run of blocks the client read of it.
+    HRESULT                                 OfferDisk        (const std::string & name, const std::string & fileName, std::vector<Byte> bytes);
+    void                                    WithdrawDisk     (const std::string & name);
+    LinkOfferProgress                       GetOfferProgress (const std::string & name) const;
+
+    //  The connection's next disk write reports nothing to the window: its
+    //  completion runs, but its failure's text goes to GetWriteProgress in
+    //  place of a message. The last result is kept until the next quiet
+    //  write starts or the wizard's connection is cleared. FailWrite records
+    //  a quiet write that could not be submitted.
+    void                                    SetQuietWrite    (const std::string & name);
+    void                                    FailWrite        (const std::string & name, const std::wstring & message);
+    LinkWriteProgress                       GetWriteProgress (const std::string & name) const;
 
     //  A running Casso's root name: its machine and TCP port.
     static std::string                      MakeRunningName (const RunningCasso & running);
@@ -153,8 +244,9 @@ public:
 
     //  Starts a link on an Apple with no link program, typing the loader in
     //  first. The completion runs when the program is running or the
-    //  Apple does not answer.
-    HRESULT  Bootstrap (const std::string & name, std::function<std::wstring (const LinkOperation & operation)> completion);
+    //  Apple does not answer. With forScc, the loader is the one for a
+    //  IIgs's modem port.
+    HRESULT  Bootstrap (const std::string & name, bool forScc, std::function<std::wstring (const LinkOperation & operation)> completion);
     void     Stop      (const std::string & name);
     bool     IsStarted (const std::string & name) const;
 
@@ -175,8 +267,9 @@ public:
     //  The tree's entries for the links: a started link's drives, and for
     //  any other its state and the reason. A drive is listed once its
     //  catalog has been read, so no drive is drawn, selected or opened before
-    //  anything is known about its disk.
-    std::vector<LinkTreeEntry>  BuildTreeEntries () const;
+    //  anything is known about its disk. The wizard's connection is left out
+    //  unless includeWizard is set.
+    std::vector<LinkTreeEntry>  BuildTreeEntries (bool includeWizard = false) const;
 
     //  Each connected Apple's drives read as soon as it replies: a catalog
     //  read is queued for each drive without one, and its block devices are
@@ -286,6 +379,8 @@ private:
         void                       OnActivity            (const std::string & text) override;
         void                       OnTrace               (bool sent, const std::string & text) override;
         void                       OnFinished            (const LinkOperation & operation, const std::string & text) override;
+        void                       OnAdtProSend          (const std::string & fileName, int blocksSent, int totalBlocks, bool isComplete) override;
+        void                       OnReceived            (size_t bytes, size_t requests) override;
 
         //  Whether a transfer reported progress lately. A Full Send waiting for
         //  disks doesn't report progress, so it isn't transferring.
@@ -308,6 +403,7 @@ private:
     {
         CassoLinkSettings                                          settings;
         std::unique_ptr<ICassoLinkFolder>                          folder;      // an ADTPro server's, before the session that serves it
+        std::unique_ptr<CassoLinkOfferFolder>                      offer;       // over the served folder, before the session that serves it
         std::unique_ptr<Sink>                                      sink;
         std::unique_ptr<CassoLinkSession>                          session;
         std::map<std::string, std::shared_ptr<LinkOperation>>      requests;
@@ -334,6 +430,7 @@ private:
     void                      ApplyVerify        (Link & link) const;
     std::vector<std::string>  GetPortRivals      (const std::string & name);
     void                      Merge              ();
+    CassoLinkSettings         MakeWizardSettings () const;
     bool                      IsSearching        () const;
     bool                      IsAnnounceAdmitted () const;
     void                      ApplyListening     ();
@@ -342,6 +439,7 @@ private:
     IByteStreamFactory                 & m_factory;
     ICassoLinkFolder                   & m_folder;
     FolderMaker                          m_makeFolder;
+    PcAddressSource                      m_pcAddresses;
     IDiskFileIo                        & m_fileIo;
     ILinkAnnouncements                 * m_announcements = nullptr;
     FirewallMonitor                    * m_firewall      = nullptr;
@@ -354,6 +452,7 @@ private:
     std::map<std::string, std::string>   m_heldFor;   // a connection disconnected for another that took its port
     std::map<const void *, std::string>  m_viewing;
     std::vector<std::unique_ptr<Link>>   m_started;
+    std::optional<CassoLinkSettings>     m_wizard;
 
     struct Job
     {
@@ -362,10 +461,13 @@ private:
         Completion                      completion;
     };
 
+    bool  TryNoteQuietWrite (const Job & job);
+
     CassoLinkFullSendOptions   m_fullSendOptions;
     bool                       m_verifyReads        = false;
     bool                       m_verifyWrites       = false;
     bool                       m_autoVerify         = true;
+    bool                       m_bootstrapScc       = false;
     std::vector<Job>           m_jobs;
     std::deque<Activity>       m_activity;
     CassoLinkLogFile           m_logFile;
@@ -373,4 +475,8 @@ private:
     std::atomic<bool>          m_changed            { false };
     HWND                       m_hwnd               = nullptr;
     UINT                       m_message            = 0;
+
+    std::map<std::string, LinkOfferProgress>  m_offers;        // by connection, under m_lock
+    std::set<std::string>                     m_quietWrites;   // connections whose next write reports nothing, under m_lock
+    std::map<std::string, LinkWriteProgress>  m_writes;        // each quiet write's result, by connection, under m_lock
 };

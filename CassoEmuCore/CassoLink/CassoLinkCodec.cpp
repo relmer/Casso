@@ -10,6 +10,27 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkCodec::EncodeAdtProDatagram
+//
+//  ADTPro's Ethernet client reads the reply from the datagram's second byte
+//  on, and skips a datagram whose first byte matches the last one's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkCodec::EncodeAdtProDatagram (Byte packetNumber, std::span<const Byte> reply, std::vector<Byte> & out)
+{
+    out.clear();
+    out.reserve (reply.size() + 1);
+    out.push_back (packetNumber);
+    out.insert (out.end(), reply.begin(), reply.end());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkCodec::Encode
 //
 ////////////////////////////////////////////////////////////////////////////////

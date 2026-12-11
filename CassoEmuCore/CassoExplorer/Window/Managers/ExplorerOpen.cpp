@@ -118,7 +118,6 @@ void ExplorerOpen::OpenEachSelected()
     std::vector<std::wstring>  files;
     Location                   place;
     std::wstring               path;
-    bool                       written = m_context.browser.GetLoader().PrepareCassoLinkItems();
 
 
 
@@ -128,7 +127,7 @@ void ExplorerOpen::OpenEachSelected()
         {
             places.push_back (place);
         }
-        else if (written && !m_context.browser.IsImageLocation() && BrowserRowPaths::TryGetRowPath (m_context.browser.GetRowListing(), row, path))
+        else if (!m_context.browser.IsImageLocation() && BrowserRowPaths::TryGetRowPath (m_context.browser.GetRowListing(), row, path))
         {
             files.push_back (path);
         }

@@ -76,6 +76,27 @@ public:
 
 
 
+    TEST_METHOD (Numbered_ItemsHaveTheirNumbers)
+    {
+        std::vector<FormattedLine>  lines;
+
+
+
+        ReleaseNotesFormatter::Format ("1. First\n2. **Second**\n   - nested\n\n3.5 is not one\n", lines);
+
+        Assert::AreEqual ((size_t) 5, lines.size());
+        Assert::IsTrue   (lines[0].kind == FormattedLineKind::Bullet);
+        Assert::AreEqual (1, lines[0].number);
+        Assert::AreEqual (std::string ("First"), lines[0].runs[0].text);
+        Assert::AreEqual (2, lines[1].number);
+        Assert::IsTrue   (lines[1].runs[0].bold);
+        Assert::AreEqual (0, lines[2].number, L"a bullet under an item");
+        Assert::AreEqual (1, lines[2].indentLevel);
+        Assert::IsTrue   (lines[4].kind == FormattedLineKind::Paragraph, L"a number with no space after its period");
+    }
+
+
+
     TEST_METHOD (Inline_BoldCodeLink)
     {
         std::vector<FormattedRun>  runs;

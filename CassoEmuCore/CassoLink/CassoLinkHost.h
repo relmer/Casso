@@ -49,6 +49,10 @@ public:
     //  Bytes written over the file's at offset, for a VSDrive write of one block.
     virtual HRESULT      WriteAt         (const std::string & name, uint64_t offset, std::span<const Byte> bytes) = 0;
     virtual HRESULT      ChangeDirectory (const std::string & name)                                  = 0;
+
+    //  A file listed first in a directory listing, ahead of the sorted
+    //  names; empty for none.
+    virtual std::string  GetPinnedName   () const                                                    { return std::string(); }
 };
 
 
@@ -279,6 +283,13 @@ public:
     void     ReportVirtualDrop (bool sized) { if (!sized) { ReportActivity ("Dropped a virtual drive request: damaged, the Apple sends it again"); } }
     void     ReportNak         (const CassoLinkPacket & packet, const std::string & item) { if (!packet.payload.empty() && packet.payload[0] == CassoLinkCodec::kNak) { ReportActivity ("Resent " + item + ": damaged on the Apple"); } }
 
+    //  Each run of blocks an ADTPro Get sends, reported once it is sent.
+    void  SetSendProgressSink (SendProgressFn sink) { m_adtProServer.m_sendProgress = std::move (sink); }
+
+    //  The bytes read from the line and the ADTPro requests decoded, as
+    //  they arrive.
+    void  SetReceiveSink      (ReceiveFn sink)      { m_adtProServer.m_receive = std::move (sink); }
+
     //  Each packet sent and received, as CassoLinkPacketText describes it, for
     //  a log; sent is false for one received. A pause's report of no key, once
     //  a second, and each Idle are left out, and a Ready appears only when it
@@ -311,6 +322,11 @@ public:
     //  Whether a read's blocks come with their CRC, checked here. A link over
     //  Ethernet turns it off unless its settings ask for it.
     void     SetBlockCrc    (bool crc) { m_blockCrc = crc; }
+
+    //  Whether each reply goes out as one datagram, as ADTPro's Ethernet
+    //  client takes them: the bytes sent since the last read, behind a
+    //  packet number one more than the last.
+    void     SetDatagramReplies (bool datagrams) { m_datagramReplies = datagrams; }
 
     //  A fault for what follows: a PC byte's offset is counted from now, and
     //  the Apple's fault is sent ahead of the request it is for, counted from
@@ -597,6 +613,7 @@ private:
     HRESULT  AwaitRequest    ();
     HRESULT  Send            (std::span<const Byte> bytes);
     HRESULT  SendByte        (Byte value);
+    HRESULT  FlushReply      ();
 
     //  A request whose stream the Apple requests with an Acknowledge, and
     //  again with a NAK, then a Status.
@@ -716,6 +733,9 @@ private:
     int                             m_requests        = 0;   // requests sent since the Apple's fault was armed
     bool                            m_textForm        = false;   // each byte as two characters
     int                             m_textNibble      = -1;      // the high nibble received, or -1
+    bool                            m_datagramReplies = false;
+    std::vector<Byte>               m_pendingReply;              // the reply sent since the last read, when replies are datagrams
+    Byte                            m_packetNumber    = CassoLinkCodec::kFirstAdtProPacketNumber;
 
     //  The host's parts, each with the state it uses.
     friend class           CassoLinkAdtProServer;

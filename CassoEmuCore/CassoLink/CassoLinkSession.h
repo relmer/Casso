@@ -199,6 +199,9 @@ public:
     //  an Uthernet II, a 6551 for the rest.
     static LinkChip  GetLinkChip (LinkTransport transport);
 
+    //  The clients the host serves on a transport.
+    static CassoLinkHostTypes::Clients  GetServedClients (LinkTransport transport);
+
     //  Physical sector to DOS-logical and back, within a track.
     static int  GetLogicalSector  (int physical);
     static int  GetPhysicalSector (int logical);

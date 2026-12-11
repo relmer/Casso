@@ -47,6 +47,9 @@ HRESULT CassoLinkHost::Fill (size_t count, DWORD timeoutMs, bool & outFilled)
 
     outFilled = false;
 
+    hr = FlushReply();
+    CHR (hr);
+
     while (m_adtProServer.m_buffer.size() < count)
     {
         hr = m_stream->Read (chunk, sizeof (chunk), timeoutMs, got);
@@ -57,6 +60,7 @@ HRESULT CassoLinkHost::Fill (size_t count, DWORD timeoutMs, bool & outFilled)
         BAIL_OUT_IF (got == 0, S_OK);
 
         m_lastHeardMs = m_stream->GetTickMs();
+        m_adtProServer.ReportReceived (got, 0);
         TakeReceived (std::span<const Byte> (chunk, got));
     }
 
@@ -200,6 +204,12 @@ HRESULT CassoLinkHost::Send (std::span<const Byte> bytes)
 
     m_lastPacketMs = m_stream->GetTickMs();
 
+    if (m_datagramReplies)
+    {
+        m_pendingReply.insert (m_pendingReply.end(), bytes.begin(), bytes.end());
+        return S_OK;
+    }
+
     if (m_textForm)
     {
         text.reserve (bytes.size() * 2);
@@ -219,6 +229,44 @@ HRESULT CassoLinkHost::Send (std::span<const Byte> bytes)
     }
 
     return m_stream->Write (bytes.data(), bytes.size());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkHost::FlushReply
+//
+//  The reply gathered since the last read, as one datagram behind the next
+//  packet number. ADTPro's Ethernet client drops a datagram whose number
+//  matches the one before it, so every datagram takes a new one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::FlushReply()
+{
+    HRESULT            hr = S_OK;
+    std::vector<Byte>  datagram;
+
+
+
+    {
+        std::lock_guard<std::mutex>  lock (m_sendLock);
+
+        BAIL_OUT_IF (m_pendingReply.empty(), S_OK);
+
+        m_packetNumber++;
+        CassoLinkCodec::EncodeAdtProDatagram (m_packetNumber, m_pendingReply, datagram);
+        m_pendingReply.clear();
+    }
+
+    hr = m_stream->Write (datagram.data(), datagram.size());
+    CHR (hr);
+
+Error:
+    return hr;
 }
 
 

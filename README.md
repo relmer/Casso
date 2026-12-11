@@ -268,6 +268,24 @@ everything on it: the DOS 3.3, CP/M, ProDOS, and Pascal partitions, side by
 side. Copy files in and out of any of them, or back up the whole drive to one
 image file and restore it later. A Sider image file opens the same way.
 
+#### We're off to see the wizard...
+
+A new wizard makes setting up CassoLink the first time incredibly easy. Click
+Get started, check off what you have, and the wizard picks the easiest way to
+get CassoLink up and running on your Apple, then walks you through each step.
+Have a Floppy Emu or a storage card? Save the disk image and boot it. Just a
+serial cable? Type one short command on your Apple, and the wizard writes the
+CassoLink disk over the cable. In a few clicks your fresh boot disk is ready to
+go. From then on, getting connected is as easy as booting that disk, with zero
+keystrokes required.
+
+<table>
+<tr>
+  <td valign="top" width="50%" align="center"><img src="Assets/cassolink-1-34-get-started.png" alt="The CassoLink page in Casso Explorer's Dark theme with no connections: a line about what CassoLink does, a rainbow Apple logo and a PC monitor joined by six dots, three of them lit, a large Get started button, and Take the CassoLink tour and Save CassoLink disk image buttons." width="100%" /><br /><sub>Where it starts</sub></td>
+  <td valign="top" width="50%" align="center"><img src="Assets/cassolink-1-34-wizard-checklist.png" alt="The Get started with CassoLink wizard in the Dark theme, on its What you have page: Apple //c chosen, the built-in serial port on port 1, a null-modem serial cable, and blank 5.25-inch floppies checked." width="100%" /><br /><sub>Check off what you have</sub></td>
+</tr>
+</table>
+
 #### The hardware it took
 
 Every piece of hardware that Casso Explorer and CassoLink work with now runs
