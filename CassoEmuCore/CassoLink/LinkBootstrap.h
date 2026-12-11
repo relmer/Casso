@@ -41,6 +41,7 @@ public:
     //  long the host waits for it after typing the command that runs it.
     static constexpr Byte    kLoaderReady       = 0xA5;
     static constexpr DWORD   kLoaderReadyWaitMs = 3000;
+    static constexpr size_t  kSeenBytesListed   = 16;       // of the bytes that arrived in the ready byte's place, in the activity log
 
     //  Ctrl-X, which GETLN takes as cancel line, in Applesoft and the monitor.
     static constexpr const char *  kCancelLine = "\x18";

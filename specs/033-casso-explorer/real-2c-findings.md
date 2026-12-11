@@ -810,6 +810,8 @@ above. The stage that failed was not recorded: the message had no stage then.
 **Cause.** Not established. Something a Ctrl+Reset does not clear stops the
 loader's exchange with the PC.
 
-**Fix.** The setup's first step is now "Turn the Apple off, then on with no
-disk in the drive, and press Ctrl+Reset." A failed bootstrap reports its stage
-and ends with "Turn the Apple off and on, then follow the steps again."
+**Fix.** The setup's first step is now "Turn your Apple off, remove the disk
+(this is important!), then turn it back on and press Ctrl+Reset to get to the
+] prompt." A failed bootstrap reports its stage, and on this route ends with
+"Turn your Apple off, confirm that there is NO DISK in the drive, then turn it
+back on and press Ctrl+Reset."

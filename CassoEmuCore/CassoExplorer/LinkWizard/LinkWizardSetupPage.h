@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/LinkWizard/LinkWizardPageBase.h"
+#include "CassoExplorer/Model/LinkWizardChecklist.h"
 
 class CassoLinkCommandBox;
 
@@ -49,6 +50,12 @@ public:
     static constexpr const wchar_t *  kpszYourPc  = L"your PC's address";
     static constexpr const wchar_t *  kpszSend    = L"Bootstrap";
     static constexpr const wchar_t *  kpszNoReply = L"Your Apple didn't answer. Check the cable, the slot or port, and the command you typed.";
+    static constexpr const wchar_t *  kpszRetry   = L" Turn your Apple off, confirm that there is NO DISK in the drive, then turn it back on and press Ctrl+Reset.";
+    static constexpr const wchar_t *  kpszConnected = L"{0} Congratulations, your {1} is connected! {0} Hit Next, and let's make a boot disk.";
+
+    //  The model's name in the line for a connection.
+    static std::wstring  GetModelName      (AppleModel model);
+    static std::wstring  GetConnectedText  (AppleModel model);
 
 
 private:
@@ -60,6 +67,7 @@ private:
     std::shared_ptr<int>                   m_alive      = std::make_shared<int> (0);
     bool                                   m_isOpen     = false;     // the wizard's connection opened
     bool                                   m_waiting    = false;
+    bool                                   m_powerStep  = false;     // the steps start with the power cycle
     int64_t                                m_startMs    = -1;        // set on the first poll after Send
     std::shared_ptr<std::wstring>          m_error;                  // the bootstrap's failure, once it ends
 };

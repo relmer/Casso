@@ -4,6 +4,7 @@
 #include "CassoExplorer/CassoLinkBootstrapDialog.h"
 #include "CassoExplorer/CassoLinkWizard.h"
 #include "CassoExplorer/ILinkWizardHost.h"
+#include "Core/UnicodeSymbols.h"
 
 
 
@@ -90,7 +91,8 @@ void LinkWizardSetupPage::OnEnter()
         steps = host.GetBootstrapSteps (m_wizard.GetLinkName(), choices);
     }
 
-    tooFast = isModem && steps.empty();
+    tooFast     = isModem && steps.empty();
+    m_powerStep =!steps.empty() && steps.front().text == LinkBootstrapSteps::kpszPowerOff;
 
     m_wrongSpeed->SetVisible (tooFast);
     m_send->SetEnabled       (!tooFast);
@@ -229,6 +231,56 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LinkWizardSetupPage::GetModelName
+//
+//  In AppleModel's order.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring LinkWizardSetupPage::GetModelName (AppleModel model)
+{
+    size_t                            index      = (size_t) model;
+    static constexpr const wchar_t *  s_kNames[] =
+    {
+        L"Apple II",
+        L"Apple //e",
+        L"Apple //c",
+        L"Apple //c Plus",
+        L"Apple IIgs",
+        L"Apple ///",
+    };
+
+
+
+    return (index < std::size (s_kNames)) ? s_kNames[index] : L"Apple";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardSetupPage::GetConnectedText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring LinkWizardSetupPage::GetConnectedText (AppleModel model)
+{
+    std::wstring  popper = s_kpszPartyPopper;
+    std::wstring  name   = GetModelName (model);
+
+
+
+    return std::vformat (kpszConnected, std::make_wformat_args (popper, name));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LinkWizardSetupPage::Poll
 //
 //  Done once the Apple answers. A failed bootstrap, or a minute with no
@@ -260,13 +312,13 @@ void LinkWizardSetupPage::Poll (int64_t nowMs)
     {
         m_waiting = false;
         m_wizard.GetProgress().isSent = true;
-        SetStatus (DxuiProgressBar::State::Done, kpszDone, 1.0f);
+        SetStatus (DxuiProgressBar::State::Done, GetConnectedText (m_wizard.GetChecklist().model), 1.0f);
         SetNextEnabled (true);
     }
     else if (failed || late)
     {
         m_waiting = false;
-        SetStatus (DxuiProgressBar::State::Failed, kpszFailed + (failed ? *m_error : std::wstring (kpszNoReply)));
+        SetStatus (DxuiProgressBar::State::Failed, kpszFailed + (failed ? *m_error : std::wstring (kpszNoReply)) + (m_powerStep ?kpszRetry : L""));
         m_send->SetLabel (kpszTryAgain);
         Relayout();
     }
