@@ -42,6 +42,8 @@ public:
     void  HandleSystemThemeChanged ();
 
 private:
+    void  ApplyTypography (const CassoTheme & theme);
+
     ExplorerContext  & m_context;
     DxuiLightTheme     m_lightTheme;
     DxuiDarkTheme      m_darkTheme;

@@ -9,6 +9,8 @@
 #include "Config/IFileSystem.h"
 #include "Seams/IShellItemVerbs.h"
 
+enum class VolumeKind;
+
 
 
 
@@ -116,6 +118,11 @@ struct LinkTreeEntry
         uint32_t      blocks        = 0;
         Byte          kind          = 0xFF;
         std::wstring  device;
+
+        //  A Sider's whole drive, and its partitions, listed under it, each
+        //  with its number from 1 and its label in device.
+        bool          isWholeDrive  = false;
+        int           partition     = 0;
 
         //  A ProDOS drive's top-level folders, once its catalog is read.
         std::vector<std::wstring>  folders;
@@ -306,6 +313,10 @@ public:
     static std::wstring  MakePartitionId (bool underCasso, const std::wstring & path);
     static std::wstring  MakeDirectoryId (bool underCasso, const std::wstring & path, const std::string & inner, size_t occurrence = 0);
 
+    //  The node of an image's partitions of one operating system, such as a
+    //  Sider drive's CP/M volumes.
+    static std::wstring  MakePartitionGroupId (bool underCasso, const std::wstring & path, VolumeKind system);
+
     //  Whether a node is below Casso: a folder, a disk image or a directory in
     //  one, though not the Casso node itself.
     static bool          IsUnderCasso    (const std::wstring & id);
@@ -335,7 +346,7 @@ public:
     static constexpr const wchar_t *  kLinkRootTag   = L"link:";
 
     //  CassoLink's root, after This PC, and its copy after Casso: every
-    //  linked Apple, with CassoLink.dsk and its help beside them in the list.
+    //  linked Apple.
     static constexpr const wchar_t *  kCassoLinkRootId = L"cassolink:";
 
     //  A picker's "Stock disks" node, the first child of the Casso node.
@@ -395,6 +406,7 @@ private:
     static constexpr const wchar_t *  kImagePrefix     = L"img:";
     static constexpr const wchar_t *  kDirectoryPrefix = L"dir:";
     static constexpr const wchar_t *  kPartitionPrefix = L"part:";
+    static constexpr const wchar_t *  kGroupPrefix     = L"group:";
     static constexpr const wchar_t *  kCassoTag        = L"casso";
     static constexpr const wchar_t *  kThisPcTag       = L"pc";
     static constexpr wchar_t          kSeparator       = L'|';
@@ -404,6 +416,8 @@ private:
     HRESULT  ListLink        (const std::wstring & name, std::vector<TreeNode> & outNodes);
     HRESULT  ListLinkFolders (const std::wstring & driveId, std::vector<TreeNode> & outNodes) const;
     void     AppendLinkRoots (std::vector<TreeNode> & outNodes, bool copy) const;
+
+    static TreeNode  MakeLinkDriveNode (const std::wstring & name, const LinkTreeEntry::Drive & drive);
 
     HRESULT   ListShellFolders (const std::wstring & id, std::vector<TreeNode> & outNodes);
     HRESULT   ListDesktopRoot  (std::vector<TreeNode> & outNodes);

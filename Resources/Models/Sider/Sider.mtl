@@ -1,0 +1,215 @@
+newmtl plinth
+Ka 0 0 0 
+Kd 0.848 0.82 0.739
+d 1
+
+newmtl feet
+Ka 0 0 0 
+Kd 0.42 0.42 0.43
+d 1
+
+newmtl body
+Ka 0 0 0 
+Kd 0.83 0.804 0.729
+d 1
+
+newmtl top_mesh
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl side_vents
+Ka 0 0 0 
+Kd 0.06 0.06 0.065
+d 1
+
+newmtl back_plate
+Ka 0 0 0 
+Kd 0.862 0.85 0.805
+d 1
+
+newmtl back_seam
+Ka 0 0 0 
+Kd 0.06 0.06 0.065
+d 1
+
+newmtl screws
+Ka 0 0 0 
+Kd 0.6 0.605 0.62
+d 1
+
+newmtl header_window_floor
+Ka 0 0 0 
+Kd 0.06 0.06 0.065
+d 1
+
+newmtl header_shroud
+Ka 0 0 0 
+Kd 0.06 0.06 0.065
+d 1
+
+newmtl header_floor
+Ka 0 0 0 
+Kd 0.03 0.03 0.035
+d 1
+
+newmtl header_pins
+Ka 0 0 0 
+Kd 0.8 0.7 0.42
+d 1
+
+newmtl host_0_flange
+Ka 0 0 0 
+Kd 0.7 0.7 0.7
+d 1
+
+newmtl host_0_shell
+Ka 0 0 0 
+Kd 0.7 0.7 0.7
+d 1
+
+newmtl host_0_insert
+Ka 0 0 0 
+Kd 0.74 0.72 0.66
+d 1
+
+newmtl host_0_back
+Ka 0 0 0 
+Kd 0.07 0.07 0.075
+d 1
+
+newmtl host_0_post_left
+Ka 0 0 0 
+Kd 0.7 0.7 0.7
+d 1
+
+newmtl host_0_post_right
+Ka 0 0 0 
+Kd 0.7 0.7 0.7
+d 1
+
+newmtl host_1_flange
+Ka 0 0 0 
+Kd 0.7 0.7 0.7
+d 1
+
+newmtl host_1_shell
+Ka 0 0 0 
+Kd 0.7 0.7 0.7
+d 1
+
+newmtl host_1_insert
+Ka 0 0 0 
+Kd 0.74 0.72 0.66
+d 1
+
+newmtl host_1_back
+Ka 0 0 0 
+Kd 0.07 0.07 0.075
+d 1
+
+newmtl host_1_post_left
+Ka 0 0 0 
+Kd 0.7 0.7 0.7
+d 1
+
+newmtl host_1_post_right
+Ka 0 0 0 
+Kd 0.7 0.7 0.7
+d 1
+
+newmtl power_panel
+Ka 0 0 0 
+Kd 0.045 0.045 0.05
+d 1
+
+newmtl iec_body
+Ka 0 0 0 
+Kd 0.09 0.09 0.095
+d 1
+
+newmtl iec_floor
+Ka 0 0 0 
+Kd 0.05 0.05 0.055
+d 1
+
+newmtl iec_pin_line
+Ka 0 0 0 
+Kd 0.76 0.765 0.78
+d 1
+
+newmtl iec_pin_neutral
+Ka 0 0 0 
+Kd 0.76 0.765 0.78
+d 1
+
+newmtl iec_pin_earth
+Ka 0 0 0 
+Kd 0.76 0.765 0.78
+d 1
+
+newmtl iec_ears
+Ka 0 0 0 
+Kd 0.09 0.09 0.095
+d 1
+
+newmtl rivets
+Ka 0 0 0 
+Kd 0.6 0.605 0.62
+d 1
+
+newmtl rocker_bezel
+Ka 0 0 0 
+Kd 0.78 0.08 0.09
+d 1
+
+newmtl rocker
+Ka 0 0 0 
+Kd 0.78 0.08 0.09
+d 1
+
+newmtl rocker_marks
+Ka 0 0 0 
+Kd 0.92 0.92 0.91
+d 1
+
+newmtl panel_lettering
+Ka 0 0 0 
+Kd 0.92 0.92 0.91
+d 1
+
+newmtl front_cap
+Ka 0 0 0 
+Kd 0.848 0.818 0.735
+d 1
+
+newmtl panel_gap
+Ka 0 0 0 
+Kd 0.06 0.06 0.065
+d 1
+
+newmtl front_panel
+Ka 0 0 0 
+Kd 0.848 0.818 0.735
+d 1
+
+newmtl lamp
+Ka 0 0 0 
+Kd 0.9 0.12 0.1
+d 1
+
+newmtl badge
+Ka 0 0 0 
+Kd 0.184 0.357 0.69
+d 1
+
+newmtl badge_lettering
+Ka 0 0 0 
+Kd 0.7 0.71 0.735
+d 1
+
+newmtl front_anchor
+Ka 0 0 0 
+Kd 0.98 0.01 0.24
+d 1
+

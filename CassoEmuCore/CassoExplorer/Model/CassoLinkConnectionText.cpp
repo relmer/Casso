@@ -62,6 +62,14 @@ std::wstring CassoLinkConnectionText::DescribeJobs (const std::vector<std::share
     {
         text = std::format (L"Full Send: sending the disk in drive {}: {}%", jobs[0]->drive, jobs[0]->progress.load());
     }
+    else if (jobs[0]->kind == LinkOperationKind::SiderReport && !jobs[0]->GetDetail().empty())
+    {
+        text = std::format (L"Sider report: {}: {}%", TextEncoding::NarrowToWide (jobs[0]->GetDetail()), jobs[0]->progress.load());
+    }
+    else if (jobs[0]->kind == LinkOperationKind::SiderReport)
+    {
+        text = std::format (L"Sider report: {}%", jobs[0]->progress.load());
+    }
     else if (jobs[0]->kind == LinkOperationKind::CaptureDisk && !jobs[0]->GetDetail().empty())
     {
         text = std::format (L"Capturing drive {}: {}%, {}", jobs[0]->drive, jobs[0]->progress.load(), TextEncoding::NarrowToWide (jobs[0]->GetDetail()));
@@ -138,7 +146,7 @@ std::wstring CassoLinkConnectionText::DescribeFailure (const LinkOperation & ope
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring CassoLinkConnectionText::DescribeState (LinkState state, const CassoLinkSettings & settings, const std::wstring & pcName, bool usingDrives, const std::wstring & model)
+std::wstring CassoLinkConnectionText::DescribeState (LinkState state, const CassoLinkSettings & settings, const std::wstring & pcName, bool usingDrives, const std::wstring & model, const std::wstring & pcAddress)
 {
     std::wstring  name    = TextEncoding::NarrowToWide (settings.name);
     std::wstring  address = TextEncoding::NarrowToWide (settings.address);
@@ -146,7 +154,7 @@ std::wstring CassoLinkConnectionText::DescribeState (LinkState state, const Cass
     std::wstring  port    = TextEncoding::NarrowToWide (settings.port);
     std::wstring  baud    = FormatBaud (settings.baud);
     std::wstring  text;
-    bool          server  = settings.transport == LinkTransport::AdtProServer;
+    bool          server  = settings.IsAdtProServer();
 
 
 
@@ -212,6 +220,13 @@ std::wstring CassoLinkConnectionText::DescribeState (LinkState state, const Cass
                          ? std::format (L"Click {} to serve ADTPro's client from {}.", name, settings.folder)
                          : std::format (L"Serving ADTPro's client from {}.\nStart ADTPro's client on the Apple, and choose {} in its configuration.",
                                         settings.folder, settings.IsComPort() ? port : address);
+                    break;
+
+                case LinkTransport::AdtProUdp:
+                    text = (state == LinkState::Closed)
+                         ? std::format (L"Click {} to serve ADTPro's client from {}.", name, settings.folder)
+                         : std::format (L"Serving ADTPro's client from {}.\nStart ADTPro's Ethernet client on the Apple, and set SERVER IP ADDR in its configuration to {}.",
+                                        settings.folder, pcAddress.empty() ? std::wstring (L"this PC's address") : pcAddress);
                     break;
 
                 default:

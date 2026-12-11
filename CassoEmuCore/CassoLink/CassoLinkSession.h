@@ -189,12 +189,18 @@ public:
     std::shared_ptr<LinkOperation>  ReadBlockDevice  (int drive, const std::string & imagePath, bool resume, bool forceVerify = false);
     std::shared_ptr<LinkOperation>  WriteBlockDevice (int drive, const std::string & imagePath, bool resume, bool forceVerify = false);
 
+    //  A Sider report's work, run on the session's thread with its host.
+    std::shared_ptr<LinkOperation>  RunSiderReport (LinkOperation::HostWorkFn work);
+
     //  The devices the last list found, by drive from kFirstDrive; any thread.
     std::vector<CassoLinkBlockDevice>  GetBlockDevices () const { return m_blockDevices.GetDevices(); }
 
     //  The chip the Apple side talks through on a transport: the W5100 for
     //  an Uthernet II, a 6551 for the rest.
     static LinkChip  GetLinkChip (LinkTransport transport);
+
+    //  The clients the host serves on a transport.
+    static CassoLinkHostTypes::Clients  GetServedClients (LinkTransport transport);
 
     //  Physical sector to DOS-logical and back, within a track.
     static int  GetLogicalSector  (int physical);

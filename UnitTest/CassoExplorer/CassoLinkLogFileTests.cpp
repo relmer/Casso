@@ -93,8 +93,8 @@ public:
         Assert::AreEqual (std::string ("Key: Space"),                                                CassoLinkPacketText::Describe (CassoLinkCodec::kWaitForKey,    key));
         Assert::AreEqual (std::string ("Status: drive 2, track 30, 0 sectors done, sector not found"), CassoLinkPacketText::Describe (CassoLinkCodec::kStatus,        status));
         Assert::AreEqual (std::string ("Status: drive 2 (write-protected), track 17, 16 sectors done, no error"), CassoLinkPacketText::Describe (CassoLinkCodec::kStatus, locked));
-        Assert::AreEqual (std::string ("Acknowledge: ACK, 3 bytes"),                                 CassoLinkPacketText::Describe (CassoLinkCodec::kAcknowledge,   ack));
-        Assert::AreEqual (std::string ("Acknowledge: NAK, 3 bytes"),                                 CassoLinkPacketText::Describe (CassoLinkCodec::kAcknowledge,   nak));
+        Assert::AreEqual (std::string ("Acknowledge: ACK, block 4355, 3 bytes"),                     CassoLinkPacketText::Describe (CassoLinkCodec::kAcknowledge,   ack));
+        Assert::AreEqual (std::string ("Acknowledge: NAK, block 4355, 3 bytes"),                     CassoLinkPacketText::Describe (CassoLinkCodec::kAcknowledge,   nak));
         Assert::AreEqual (std::string ("Command 7F, 0 bytes"),                                       CassoLinkPacketText::Describe (0x7F, {}));
     }
 

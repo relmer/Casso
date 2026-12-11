@@ -6,6 +6,7 @@
 #include "CassoLink/CassoLinkClient.h"
 #include "CassoLink/LinkBootstrap.h"
 #include "Seams/ByteStreamSettings.h"
+#include "Seams/IHostNetwork.h"
 
 class IByteStream;
 class CassoLinkSession;
@@ -80,7 +81,7 @@ public:
     //  the retry interval when it fails or drops, until the stop.
     void     ServeAdtPro     (std::stop_token stop);
 
-    static std::string  DescribeOpenFailure (HRESULT hr, uint16_t port, const std::wstring & comPort);
+    static std::string  DescribeOpenFailure (HRESULT hr, HostSocketKind kind, uint16_t port, const std::wstring & comPort);
     bool                WasBootstrapped     () const { return m_bootstrapped; }
     bool                IsLineOpen          () const;
     HRESULT             LogOnApple          (const std::string & text);

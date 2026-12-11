@@ -5,6 +5,7 @@
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
 #include "Devices/BlockDevice/FileBlockSource.h"
 #include "Devices/BlockDevice/MemoryBlockSource.h"
+#include "Devices/Disk/Archives/WrappedImageFileIo.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Floppy35/Gcr35Track.h"
 #include "Machines/Apple2/Common/WozLoader.h"
@@ -134,6 +135,7 @@ HRESULT BlockDeviceMedia::Attach (
     HRESULT                          hr              = S_OK;
     HRESULT                          probe           = S_OK;
     std::unique_ptr<BlockImageFile>  file;
+    WrappedImageFileIo             * wrapped         = nullptr;
     std::string                      key             = GetClaimKey (fileIo, path);
     uint32_t                         blockCount      = 0;
     bool                             isClaimed       = false;
@@ -182,9 +184,13 @@ HRESULT BlockDeviceMedia::Attach (
     hr = BlockImageFile::Open (fileIo, path, file, outError);
     CHR (hr);
 
+    //  An image in a container, such as a CHD file, is the size of the image
+    //  inside it, not of the container.
+    wrapped = file->GetWrapped();
+
     if (file->GetKind() == BlockContainerKind::Raw)
     {
-        hr = fileIo.Stat (path, stamp);
+        hr = (wrapped != nullptr) ? wrapped->Stat (wrapped->GetInnerName(), stamp) : fileIo.Stat (path, stamp);
         CHR (hr);
 
         CBRF (stamp.sizeBytes % kBlockBytes == 0,

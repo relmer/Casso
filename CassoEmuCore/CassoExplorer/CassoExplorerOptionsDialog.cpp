@@ -423,7 +423,6 @@ void CassoExplorerProtectionPage::Layout (const RECT & boundsDip, const DxuiDpiS
     int                           width    = boundsDip.right - boundsDip.left;
     int                           labelH   = scaler.ToPx (kLabelHeightDip);
     int                           fieldH   = scaler.ToPx (ExplorerMetrics::kStackFieldHeightDip);
-    int                           optionH  = scaler.ToPx (kOptionLabelHeightDip + kOptionGapDip);
     int                           noteEnd  = boundsDip.top + CassoExplorerVerifyPage::GetNoteHeightPx (m_parts->note, width, scaler, kNoteHeightDip);
     int                           at       = noteEnd;
     std::vector<DxuiRadioOption>  options  = m_parts->action.GetOptions();
@@ -439,10 +438,12 @@ void CassoExplorerProtectionPage::Layout (const RECT & boundsDip, const DxuiDpiS
     for (DxuiCheckbox & condition : m_parts->conditions)
     {
         condition.Layout (RECT { boundsDip.left, at, boundsDip.right, at + fieldH }, scaler);
-        at += fieldH + scaler.ToPx (ExplorerMetrics::kStackGapDip);
+        at += fieldH;
     }
 
-    labelTop = at + scaler.ToPx (ExplorerMetrics::kStackGapDip);
+    //  The checkboxes and the choices are spaced as on the General page: a
+    //  row each, and a skipped row between the two groups.
+    labelTop = at + scaler.ToPx (CassoExplorerGeneralPage::kGroupGapDip);
     choiceAt = labelTop + labelH;
 
     m_parts->actionLabel.Layout (RECT { boundsDip.left, labelTop, boundsDip.right, choiceAt }, scaler);
@@ -452,7 +453,7 @@ void CassoExplorerProtectionPage::Layout (const RECT & boundsDip, const DxuiDpiS
     //  Each choice is as tall as its description wraps.
     for (size_t i = 0; i < options.size(); i++)
     {
-        int  height = std::max (optionH, DxuiRadioGroup::MeasureOptionHeightPx (options[i], width, scaler) + scaler.ToPx (kOptionGapDip));
+        int  height = std::max (fieldH, DxuiRadioGroup::MeasureOptionHeightPx (options[i], width, scaler) + scaler.ToPx (kOptionGapDip));
 
         options[i].rect = RECT { boundsDip.left, at, boundsDip.right, at + height };
         at             += height;

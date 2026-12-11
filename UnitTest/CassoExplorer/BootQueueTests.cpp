@@ -146,6 +146,31 @@ public:
         Assert::AreEqual (std::wstring (L"C:\\A\\first.dsk"), order[2]);
     }
 
+    TEST_METHOD (MoveToFront_PutsTheImageAheadOfAllButAConnectionsImage)
+    {
+        BootQueue                  queue;
+        std::vector<std::wstring>  order;
+
+
+
+        queue.TryAdd (MakeItem (L"C:\\A\\view.dsk",    BootQueue::Urgency::InView));
+        queue.TryAdd (MakeItem (L"C:\\A\\folder.dsk",  BootQueue::Urgency::Folder));
+        queue.TryAdd (MakeItem (L"C:\\B\\preview.dsk", BootQueue::Urgency::Folder));
+        queue.TryAdd (MakeItem (L"C:\\B\\link.dsk",    BootQueue::Urgency::Connection));
+
+        Assert::IsTrue  (queue.MoveToFront (L"c:\\b\\PREVIEW.dsk"));
+        Assert::IsFalse (queue.MoveToFront (L"C:\\B\\link.dsk"));
+        Assert::IsFalse (queue.MoveToFront (L"C:\\B\\gone.dsk"));
+
+        order = TakeAll (queue);
+
+        Assert::AreEqual (size_t (4), order.size());
+        Assert::AreEqual (std::wstring (L"C:\\B\\link.dsk"),    order[0]);
+        Assert::AreEqual (std::wstring (L"C:\\B\\preview.dsk"), order[1]);
+        Assert::AreEqual (std::wstring (L"C:\\A\\view.dsk"),    order[2]);
+        Assert::AreEqual (std::wstring (L"C:\\A\\folder.dsk"),  order[3]);
+    }
+
     TEST_METHOD (AnImageAlreadyWaiting_IsNotAddedAgain)
     {
         BootQueue  queue;

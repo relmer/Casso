@@ -14,6 +14,7 @@ class SectorDecodeReport;
 
 class ISectorReadObserver;
 class IVolume;
+struct CpmDiskParameters;
 struct VolumeListing;
 
 
@@ -168,6 +169,13 @@ public:
     //  of a sector is reported to the observer, when there is one. An Unknown
     //  kind has a NullVolume, whose operations all fail.
     static std::unique_ptr<IVolume>  CreateVolume (VolumeKind kind, const vector<Byte> & sectors, ISectorReadObserver * observer = nullptr);
+
+    //  The same for a partition: a CP/M volume with the disk parameter block
+    //  of the partition's map, when it has one.
+    static std::unique_ptr<IVolume>  CreatePartitionVolume (VolumeKind                                kind,
+                                                            const vector<Byte>                      & sectors,
+                                                            const std::optional<CpmDiskParameters>  & cpm,
+                                                            ISectorReadObserver                     * observer = nullptr);
 
     //  The volume layer's buffer as blocks in ProDOS order: a 140K one
     //  reordered from DOS logical order, a larger one as it is.

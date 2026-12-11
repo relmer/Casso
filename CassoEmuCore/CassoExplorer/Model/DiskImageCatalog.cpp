@@ -7,6 +7,7 @@
 #include "Devices/Disk/FilePath.h"
 #include "Devices/Disk/IDiskFileIo.h"
 #include "Devices/Disk/Partitions/PhysicalCards.h"
+#include "Devices/Disk/Partitions/SiderLayout.h"
 
 
 
@@ -22,16 +23,19 @@
 //  file system can have partitions, and so can a volume, such as DOS
 //  Master's. A failure has the sentence for it in outContents.error, and
 //  `broken` is true for a file that is not a disk image at all, as against
-//  one with no file system Casso reads.
+//  one with no file system Casso reads. An image of a Sider drive's size
+//  with no file system and no partition table is an unformatted Sider drive:
+//  its layout is PartitionLayoutKind::Sider and it has no partitions.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DiskImageCatalog::Describe (const std::wstring & path, const std::string & directory, ImageContents & outContents)
 {
-    HRESULT                         hr     = S_OK;
-    HRESULT                         hrList = S_OK;
-    std::string                     narrow = TextEncoding::WideToNarrow (path);
+    HRESULT                         hr        = S_OK;
+    HRESULT                         hrList    = S_OK;
+    std::string                     narrow    = TextEncoding::WideToNarrow (path);
     DiskOperations::ListingVolume   opened;
+    uint64_t                        byteCount = 0;
 
 
 
@@ -81,6 +85,13 @@ HRESULT DiskImageCatalog::Describe (const std::wstring & path, const std::string
                              outContents.result.message.find (DiskImageSession::kNoFilesystemText) == std::string::npos;
     }
 
+    if (directory.empty() && IsUnformattedSider (opened, outContents, byteCount))
+    {
+        outContents.layout = PartitionLayoutKind::Sider;
+        outContents.error  = DescribeUnformattedSider (byteCount);
+        outContents.broken = false;
+    }
+
     //  Stored only for an image file that was read or opened by the block,
     //  so a file that couldn't be opened is read again next time.
     if (directory.empty() && m_records != nullptr && (opened.store != nullptr || !opened.opened.fileBytes.empty()))
@@ -91,6 +102,39 @@ HRESULT DiskImageCatalog::Describe (const std::wstring & path, const std::string
     hr = outContents.result.hr;
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageCatalog::IsUnformattedSider
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskImageCatalog::IsUnformattedSider (const DiskOperations::ListingVolume & opened, const ImageContents & contents, uint64_t & outByteCount)
+{
+    outByteCount = (opened.store != nullptr) ? (uint64_t) opened.store->GetBlockCount() * IBlockStore::kBlockBytes
+                                             : (uint64_t) opened.opened.fileBytes.size();
+
+    return !contents.result.Succeeded() && contents.layout == PartitionLayoutKind::None && SiderLayout::IsDriveSize (outByteCount);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageCatalog::DescribeUnformattedSider
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DiskImageCatalog::DescribeUnformattedSider (uint64_t byteCount)
+{
+    return std::format (L"Sider {} MB (unformatted)", SiderLayout::GetDriveMegabytes (byteCount));
 }
 
 

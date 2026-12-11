@@ -671,9 +671,9 @@ void ExplorerVerbs::ReportOutcome (const CassoExplorerActions::Outcome & outcome
         m_context.statusBar.SetDetail (std::format (L"{}: {} file(s)", verbName, outcome.written));
 
         //  For a copy salvaged from a damaged disk, what could not be read is shown.
-        if (!outcome.warning.empty())
+        if (!outcome.GetWarningText().empty())
         {
-            m_context.window.ShowMessage (outcome.warning, MB_ICONWARNING);
+            m_context.window.ShowMessage (outcome.GetWarningText(), MB_ICONWARNING);
         }
 
         return;

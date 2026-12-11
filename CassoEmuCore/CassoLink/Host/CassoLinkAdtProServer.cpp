@@ -46,7 +46,8 @@ void CassoLinkAdtProServer::SetVirtualDrive (int drive, const std::string & name
 //  CassoLinkAdtProServer::ServeOne
 //
 //  A byte that starts neither a framed packet nor a virtual-drive request is
-//  noise on the line, and is skipped.
+//  noise on the line, and is skipped. The first noise bytes are reported
+//  once, when kNoiseBytesListed of them arrive or the line goes quiet.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -60,11 +61,18 @@ HRESULT CassoLinkAdtProServer::ServeOne (DWORD timeoutMs)
 
     hr = m_host.Fill (1, timeoutMs, filled);
     CHR (hr);
+
+    if (!filled)
+    {
+        ReportNoise();
+    }
+
     BAIL_OUT_IF (!filled, S_OK);
 
     if (m_buffer[0] == CassoLinkCodec::kVirtualDrive && m_clients != CassoLinkHostTypes::Clients::Casso)
     {
         m_adtProClient = true;
+        ReportReceived (0, 1);
 
         hr = ServeVirtualDrive();
         CHR (hr);
@@ -91,11 +99,116 @@ HRESULT CassoLinkAdtProServer::ServeOne (DWORD timeoutMs)
     }
     else
     {
+        NoteNoise (m_buffer[0]);
         m_host.Consume (1);
     }
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkAdtProServer::ReportReceived
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkAdtProServer::ReportReceived (size_t bytes, size_t requests)
+{
+    if (m_receive)
+    {
+        m_receive (bytes, requests);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkAdtProServer::NoteNoise
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkAdtProServer::NoteNoise (Byte noise)
+{
+    if (m_isNoiseReported)
+    {
+        return;
+    }
+
+    m_noise.push_back (noise);
+
+    if (m_noise.size() >= CassoLinkHostTypes::kNoiseBytesListed)
+    {
+        ReportNoise();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkAdtProServer::ReportNoise
+//
+//  One activity line per line opened, and none with no noise.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkAdtProServer::ReportNoise()
+{
+    if (m_isNoiseReported || m_noise.empty())
+    {
+        return;
+    }
+
+    m_isNoiseReported = true;
+
+    if (m_activity)
+    {
+        m_activity (DescribeNoise (m_noise, m_clients));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkAdtProServer::DescribeNoise
+//
+//  The line lists only the clients the connection serves, so a CassoLink
+//  connection's line has no mention of ADTPro.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string CassoLinkAdtProServer::DescribeNoise (std::span<const Byte> noise, CassoLinkHostTypes::Clients clients)
+{
+    std::string  text;
+
+
+
+    switch (clients)
+    {
+        case CassoLinkHostTypes::Clients::Casso:   text = "Received bytes that aren't CassoLink's:";             break;
+        case CassoLinkHostTypes::Clients::AdtPro:  text = "Received bytes that aren't ADTPro's:";                break;
+        case CassoLinkHostTypes::Clients::Both:    text = "Received bytes that aren't CassoLink's or ADTPro's:"; break;
+    }
+
+    for (Byte noiseByte : noise)
+    {
+        text += std::format (" {:02X}", noiseByte);
+    }
+
+    return text;
 }
 
 
@@ -388,6 +501,11 @@ HRESULT CassoLinkAdtProServer::ServePacket (const CassoLinkPacket & packet)
 
     m_adtProClient = m_adtProClient || !casso;
 
+    if (!casso)
+    {
+        ReportReceived (0, 1);
+    }
+
     switch (packet.command)
     {
         case CassoLinkCodec::kCd:        hr = ServeChangeDir (packet);       break;
@@ -521,7 +639,9 @@ Error:
 //  CassoLinkAdtProServer::ServeDirectory
 //
 //  Sorted without regard to case, as ADTPro's server sorts the list on
-//  Windows. With no folder open, the page has no path and no files.
+//  Windows. The folder's pinned name, when the filespec matches it, comes
+//  first, ahead of the sorted names. With no folder open, the page has no
+//  path and no files.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -532,6 +652,7 @@ HRESULT CassoLinkAdtProServer::ServeDirectory (const CassoLinkPacket & packet)
     size_t                    end      = 0;
     std::string               filespec = ReadName (packet.payload, end);
     std::string               path;
+    std::string               pinned;
     std::vector<std::string>  names;
     std::vector<Byte>         wire;
 
@@ -543,13 +664,15 @@ HRESULT CassoLinkAdtProServer::ServeDirectory (const CassoLinkPacket & packet)
 
     if (m_host.m_folder.IsOpen())
     {
-        path = m_host.m_folder.GetPath();
-        hr   = m_host.m_folder.List (names);
+        path   = m_host.m_folder.GetPath();
+        pinned = m_host.m_folder.GetPinnedName();
+        hr     = m_host.m_folder.List (names);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
     std::erase_if (names, [&filespec] (const std::string & name) { return !MatchesFilespec (name, filespec); });
     std::ranges::sort (names, [] (const std::string & a, const std::string & b) { return _stricmp (a.c_str(), b.c_str()) < 0; });
+    PutPinnedFirst (pinned, names);
 
     m_listing = names;
 
@@ -615,7 +738,10 @@ Error:
 //
 //  Each packet goes out in reply to the client's acknowledgement of the
 //  block to send next, and a NAK has the same block sent again. An
-//  acknowledgement of the block past the end completes the transfer.
+//  acknowledgement of the block past the end completes the transfer. Each
+//  packet sent is reported to the send progress sink. A damaged reply is
+//  skipped; any other failed read, a closed line among them, ends the
+//  transfer with that failure.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -632,6 +758,9 @@ HRESULT CassoLinkAdtProServer::ServeGet (const CassoLinkPacket & packet)
     size_t             lastBlock = SIZE_MAX;
     int                resends   = 0;
     bool               giveUp    = false;
+    bool               damaged   = false;
+    bool               retryable = false;
+    bool               complete  = false;
     HRESULT            hrRead    = S_OK;
 
 
@@ -653,19 +782,27 @@ HRESULT CassoLinkAdtProServer::ServeGet (const CassoLinkPacket & packet)
         size_t             block = 0;
         size_t             count = 0;
 
-        hr = m_host.ReadPacket (m_operationTimeoutMs, reply);
-        CBREx (hr != HRESULT_FROM_WIN32 (ERROR_TIMEOUT), hr);
-        CBREx (hr != HRESULT_FROM_WIN32 (ERROR_BROKEN_PIPE), hr);
+        hr        = m_host.ReadPacket (m_operationTimeoutMs, reply);
+        damaged   = hr == HRESULT_FROM_WIN32 (ERROR_INVALID_DATA) || hr == HRESULT_FROM_WIN32 (ERROR_CRC);
+        retryable = SUCCEEDED (hr) || damaged;
+        CBREx (retryable, hr);
 
-        if (FAILED (hr) || reply.command != CassoLinkCodec::kAcknowledge || reply.payload.size() < 3)
+        if (damaged || reply.command != CassoLinkCodec::kAcknowledge || reply.payload.size() < 3)
         {
-            BAIL_OUT_IF (SUCCEEDED (hr) && (reply.command == CassoLinkCodec::kSummary || reply.command == CassoLinkCodec::kHome), S_OK);
+            BAIL_OUT_IF (!damaged && (reply.command == CassoLinkCodec::kSummary || reply.command == CassoLinkCodec::kHome), S_OK);
             hr = S_OK;
             continue;
         }
 
-        block = (size_t) reply.payload[1] | ((size_t) reply.payload[2] << 8);
-        BAIL_OUT_IF (block >= blocks, S_OK);
+        block    = (size_t) reply.payload[1] | ((size_t) reply.payload[2] << 8);
+        complete = block >= blocks;
+
+        if (complete && m_sendProgress)
+        {
+            m_sendProgress (name, (int) blocks, (int) blocks, true);
+        }
+
+        BAIL_OUT_IF (complete, S_OK);
 
         resends   = (block == lastBlock) ? resends + 1 : 0;
         lastBlock = block;
@@ -686,10 +823,40 @@ HRESULT CassoLinkAdtProServer::ServeGet (const CassoLinkPacket & packet)
 
         hr = m_host.Send (wire);
         CHR (hr);
+
+        if (m_sendProgress)
+        {
+            m_sendProgress (name, (int) (block + count), (int) blocks, false);
+        }
     }
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkAdtProServer::PutPinnedFirst
+//
+//  The pinned name moved to the front of the names, compared without regard
+//  to case; the names are as they were when none matches it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkAdtProServer::PutPinnedFirst (const std::string & pinned, std::vector<std::string> & ioNames)
+{
+    auto  found = std::find_if (ioNames.begin(), ioNames.end(), [&pinned] (const std::string & name) { return !pinned.empty() && _stricmp (name.c_str(), pinned.c_str()) == 0; });
+
+
+
+    if (found != ioNames.end())
+    {
+        std::rotate (ioNames.begin(), found, found + 1);
+    }
 }
 
 

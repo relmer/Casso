@@ -3,6 +3,7 @@
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/Inspector/LatchFramer.h"
 #include "Machines/Apple2/Common/Disk2NibbleEngine.h"
+#include "Ui/DiskInspector/Views/NibblesView.h"
 #include "InspectorTrackBuilder.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -192,6 +193,36 @@ public:
         Assert::AreEqual (static_cast<uint32_t> (runStart + 2), track.randomRegions[0].startCell);
         Assert::AreEqual (9u, track.randomRegions[0].cellCount);
         Assert::AreEqual (60, static_cast<int> (track.nibbles.size()), L"framing resumes at the next 1");
+    }
+
+
+
+    TEST_METHOD (ALongZeroRunAfterANibbleIsPartOfItsSpan)
+    {
+        //  Ultima IV leaves a long run with no flux change after each address
+        //  field. Most of a 71-cell run reads as random bits, and the framer
+        //  counts only the zeros at either end as extra zeros, but the nibble
+        //  still spans every cell up to the next one.
+        static constexpr int  kRun = 71;
+
+        InspectorTrackBuilder  builder;
+        FramedTrack            track;
+
+
+
+        builder.AppendSync   (20);
+        builder.AppendNibble (0xAF, kRun);
+        builder.AppendNibble (0xD5);
+        builder.AppendSync   (20);
+        FrameBits (builder, track);
+
+        Assert::AreEqual (static_cast<int> (0xAF), static_cast<int> (track.nibbles[20].value));
+        Assert::AreEqual (3, static_cast<int> (track.nibbles[20].extraZeroCells), L"one zero before the random cells and two after");
+        Assert::AreEqual (static_cast<uint32_t> (8 + kRun), LatchFramer::GetSpanCells (track, 20));
+        Assert::AreEqual (static_cast<uint32_t> (kRun - 3), LatchFramer::CountRandom (track, 20));
+        Assert::AreEqual (std::wstring (L"+71"), NibblesView::FormatExtraCells (track, 20));
+        Assert::AreEqual (std::wstring (L"10"), NibblesView::FormatExtraCells (track, 0), L"a sync nibble shows its width");
+        Assert::AreEqual (std::wstring(), NibblesView::FormatExtraCells (track, 21));
     }
 
 

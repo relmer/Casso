@@ -49,6 +49,10 @@ public:
     //  Bytes written over the file's at offset, for a VSDrive write of one block.
     virtual HRESULT      WriteAt         (const std::string & name, uint64_t offset, std::span<const Byte> bytes) = 0;
     virtual HRESULT      ChangeDirectory (const std::string & name)                                  = 0;
+
+    //  A file listed first in a directory listing, ahead of the sorted
+    //  names; empty for none.
+    virtual std::string  GetPinnedName   () const                                                    { return std::string(); }
 };
 
 
@@ -74,19 +78,30 @@ struct CassoLinkStatus
 //  its name, as .D1. A SmartPort unit's device is the name its device
 //  information block has, such as UNIDISK 3.5, and subtype is the block's. runBlocks is the blocks the module reads before it
 //  sends them, 0 for a module that sends each block as it is read.
+//  isWholeDrive is true for a Sider's whole drive, unit 0 of kind
+//  kWholeDriveKind, whose block b is the drive's sectors 2b and 2b + 1.
 struct CassoLinkBlockDevice
 {
-    static constexpr Byte  kNoKind = 0xFF;
+    static constexpr Byte  kNoKind         = 0xFF;
+    static constexpr Byte  kWholeDriveKind = 0xFE;
 
-    Byte          slot        = 0;
-    Byte          unit        = 0;
-    bool          isSmartPort = false;
-    uint32_t      blocks      = 0;
-    Byte          kind        = kNoKind;
-    Byte          subtype     = 0;
-    Byte          runBlocks   = 0;
+    Byte          slot         = 0;
+    Byte          unit         = 0;
+    bool          isSmartPort  = false;
+    bool          isWholeDrive = false;
+    uint32_t      blocks       = 0;
+    Byte          kind         = kNoKind;
+    Byte          subtype      = 0;
+    Byte          runBlocks    = 0;
     std::string   volume;
     std::string   device;
+
+    //  A Sider's partition, listed after its whole drive: its number from 1,
+    //  0 for any other device, its first block on the whole drive, and
+    //  whether its bytes are a DOS volume's sectors in track and sector order.
+    Byte          partition    = 0;
+    uint32_t      firstBlock   = 0;
+    bool          dosSectors   = false;
 
     //  The blocks of a request from first, at most `most`. On a 400K or 800K
     //  disk the request ends on a track or a side (Disk35Zones), so the
@@ -268,6 +283,13 @@ public:
     void     ReportVirtualDrop (bool sized) { if (!sized) { ReportActivity ("Dropped a virtual drive request: damaged, the Apple sends it again"); } }
     void     ReportNak         (const CassoLinkPacket & packet, const std::string & item) { if (!packet.payload.empty() && packet.payload[0] == CassoLinkCodec::kNak) { ReportActivity ("Resent " + item + ": damaged on the Apple"); } }
 
+    //  Each run of blocks an ADTPro Get sends, reported once it is sent.
+    void  SetSendProgressSink (SendProgressFn sink) { m_adtProServer.m_sendProgress = std::move (sink); }
+
+    //  The bytes read from the line and the ADTPro requests decoded, as
+    //  they arrive.
+    void  SetReceiveSink      (ReceiveFn sink)      { m_adtProServer.m_receive = std::move (sink); }
+
     //  Each packet sent and received, as CassoLinkPacketText describes it, for
     //  a log; sent is false for one received. A pause's report of no key, once
     //  a second, and each Idle are left out, and a Ready appears only when it
@@ -300,6 +322,11 @@ public:
     //  Whether a read's blocks come with their CRC, checked here. A link over
     //  Ethernet turns it off unless its settings ask for it.
     void     SetBlockCrc    (bool crc) { m_blockCrc = crc; }
+
+    //  Whether each reply goes out as one datagram, as ADTPro's Ethernet
+    //  client takes them: the bytes sent since the last read, behind a
+    //  packet number one more than the last.
+    void     SetDatagramReplies (bool datagrams) { m_datagramReplies = datagrams; }
 
     //  A fault for what follows: a PC byte's offset is counted from now, and
     //  the Apple's fault is sent ahead of the request it is for, counted from
@@ -504,6 +531,15 @@ public:
     HRESULT  BuildThirteenSectorModule (std::vector<Byte> & outModule) const;
     HRESULT  BuildRawWriteModule       (std::vector<Byte> & outModule) const;
 
+    //  A part of the Sider module's Sider probe, which must be loaded
+    //  (CassoLinkCodec::kSiderProbe): the part, the card's slot and a page.
+    //  outPage has the reply's 256 bytes. A reply that isn't the probe's, is
+    //  the wrong size, has another part or fails its CRC is ERROR_INVALID_DATA.
+    static constexpr size_t  kSiderPageBytes = 256;
+
+    HRESULT  SiderProbe                (Byte part, Byte slot, Byte page, std::array<Byte, kSiderPageBytes> & outPage);
+    HRESULT  BuildSiderModule          (std::vector<Byte> & outModule) const;
+
     //  The block module's requests (Block.s), which must be loaded: each
     //  block device and SmartPort unit the Apple has; `count` blocks read
     //  from `first`, 512 bytes each in outData, as far as the Status's count
@@ -577,6 +613,7 @@ private:
     HRESULT  AwaitRequest    ();
     HRESULT  Send            (std::span<const Byte> bytes);
     HRESULT  SendByte        (Byte value);
+    HRESULT  FlushReply      ();
 
     //  A request whose stream the Apple requests with an Acknowledge, and
     //  again with a NAK, then a Status.
@@ -696,6 +733,9 @@ private:
     int                             m_requests        = 0;   // requests sent since the Apple's fault was armed
     bool                            m_textForm        = false;   // each byte as two characters
     int                             m_textNibble      = -1;      // the high nibble received, or -1
+    bool                            m_datagramReplies = false;
+    std::vector<Byte>               m_pendingReply;              // the reply sent since the last read, when replies are datagrams
+    Byte                            m_packetNumber    = CassoLinkCodec::kFirstAdtProPacketNumber;
 
     //  The host's parts, each with the state it uses.
     friend class           CassoLinkAdtProServer;

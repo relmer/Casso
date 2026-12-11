@@ -3,6 +3,7 @@
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/ProFileCard.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
+#include "Devices/BlockDevice/SiderCard.h"
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
 #include "Devices/Floppy35/Apple2cSmartPort.h"
 #include "Devices/Floppy35/Apple35ControllerCard.h"
@@ -1797,9 +1798,13 @@ void ShellDeskScene::SyncSceneDriveLabels()
         }
     }
 
-    for (int i = 0; hoverOnly && i < kMaxDeskExtras; i++)
+    // The labels of an extra drive left on the desk, outside the dock, are
+    // drawn only under the pointer, even while the dock is up.
+    for (int i = 0; !onStrip && i < kMaxDeskExtras; i++)
     {
-        if (m_sceneLabelHover != s_kSceneExtraNameCell + i)
+        bool  isDocked = !hoverOnly && i < comp.extraCount && comp.extraDocked[i] != 0;
+
+        if (!isDocked && m_sceneLabelHover != s_kSceneExtraNameCell + i)
         {
             fullNames[(size_t) (s_kSceneExtraNameCell + i)].clear();
             fullNames[(size_t) (s_kSceneExtraCaptionCell + i)].clear();
@@ -1928,6 +1933,102 @@ void ShellDeskScene::SetStripLabelMarquee (DxuiShadowedText & label, int cell, c
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDeskScene::IsOverDriveFront
+//
+//  Model space is X right, Y back from the front, Z up, so the front face
+//  is the rectangle at the model's lowest y.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDeskScene::IsOverDriveFront (const DeskSceneComposition & comp, bool isExtra, int index, int xPx, int yPx) const
+{
+    static constexpr float    kFront[3]    = { 0.0f, -1.0f, 0.0f };
+    float                     boundsMin[3] = {};
+    float                     boundsMax[3] = {};
+    const float             * world        = nullptr;
+    float                     center[3]    = {};
+    float                     normal[3]    = {};
+    float                   screen[4][2] = {};
+    bool                    isMade       = false;
+    bool                    isInside     = true;
+    float                   side         = 0.0f;
+
+
+
+    if (isExtra)
+    {
+        isMade = index >= 0 && index < comp.extraCount && index < kMaxDeskExtras &&
+                 m_deskScene.GetExtraModelBounds (index, boundsMin, boundsMax);
+        world  = isMade ? comp.extraWorld[index] : nullptr;
+    }
+    else if (index >= 0 && index < comp.driveCount && index < 2)
+    {
+        m_deskScene.DriveModel().BoundsMin (boundsMin);
+        m_deskScene.DriveModel().BoundsMax (boundsMax);
+        world  = comp.driveWorld[index];
+        isMade = true;
+    }
+
+    // Corners in order around the face: bottom-left, bottom-right,
+    // top-right, top-left.
+    for (int corner = 0; isMade && corner < 4; corner++)
+    {
+        float  model[3] = { (corner == 1 || corner == 2) ? boundsMax[0] : boundsMin[0],
+                            boundsMin[1],
+                            (corner >= 2) ? boundsMax[2] : boundsMin[2] };
+        float  worldPt[3] = {};
+        float  px[2]      = {};
+
+        isMade = SceneCamera::TransformPoint (world, model, worldPt) &&
+                 SceneCamera::ProjectToScreen (comp.viewProj, worldPt, comp.viewportPx, px);
+
+        for (int axis = 0; isMade && axis < 3; axis++)
+        {
+            center[axis] += worldPt[axis] * 0.25f;
+        }
+
+        screen[corner][0] = px[0];
+        screen[corner][1] = px[1];
+    }
+
+    if (!isMade)
+    {
+        return false;
+    }
+
+    SceneCamera::TransformVector (world, kFront, normal);
+
+    if (DeskSceneLayout::GetFacing (comp.viewProj, center, normal) <= 0.0f)
+    {
+        return false;
+    }
+
+    // Inside a convex quad: the point is on the same side of all four edges.
+    for (int edge = 0; isInside && edge < 4; edge++)
+    {
+        const float  * a     = screen[edge];
+        const float  * b     = screen[(edge + 1) % 4];
+        float          cross = (b[0] - a[0]) * ((float) yPx - a[1]) - (b[1] - a[1]) * ((float) xPx - a[0]);
+
+        if (side == 0.0f)
+        {
+            side = cross;
+        }
+        else if (cross * side < 0.0f)
+        {
+            isInside = false;
+        }
+    }
+
+    return isInside;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDeskScene::UpdateSceneLabelHover
 //
 //  Which desk drive the pointer is on, by its face or its name, so that
@@ -1956,21 +2057,19 @@ bool ShellDeskScene::UpdateSceneLabelHover (int x, int y, int64_t nowMs)
         int             extra  = GetExtraAt (x, y, extraT);
         SceneHitResult  hit    = DeskSceneHit (x, y);
 
+        // A drive's name is drawn only while the pointer is on the drive's
+        // front, so it is hidden whenever the front is turned away.
         if (extra >= 0 && extra < kMaxDeskExtras && GetExtraUnder (hit, x, y) == extra)
         {
-            hovered = s_kSceneExtraNameCell + extra;
+            if (IsOverDriveFront (comp, true, extra, x, y))
+            {
+                hovered = s_kSceneExtraNameCell + extra;
+            }
         }
-        else if (hit.target == SceneHitResult::Target::Drive && hit.driveIndex >= 0 && hit.driveIndex < comp.driveCount)
+        else if (hit.target == SceneHitResult::Target::Drive && hit.driveIndex >= 0 && hit.driveIndex < comp.driveCount &&
+                 IsOverDriveFront (comp, false, hit.driveIndex, x, y))
         {
             hovered = hit.driveIndex;
-        }
-
-        for (int i = 0; hovered < 0 && i < comp.driveCount && i < (int) m_sceneDriveLabelRect.size(); i++)
-        {
-            if (PtInRect (&m_sceneDriveLabelRect[i], pt))
-            {
-                hovered = i;
-            }
         }
 
         if (hovered < 0 && (PtInRect (&comp.recorderRectPx, pt) || PtInRect (&m_sceneTapeNameRect, pt)))
@@ -2559,7 +2658,7 @@ bool ShellDeskScene::TryMakeDriveRowQuad (const DeskSceneComposition & comp, boo
 
     if (!isCovered)
     {
-        return DeskSceneLayout::TryMakeLabelQuad (comp, anchor, size, rowGapPx, corners, offsetXPx);
+        return DeskSceneLayout::TryMakeLabelQuad (comp, anchor, size, rowGapPx, corners, offsetXPx, world);
     }
 
     isMade = size.cy > 0 &&
@@ -5431,6 +5530,7 @@ void ShellDeskScene::PlanDrives()
         {
             case DeskDriveModel::HardDisk20SC: meshId = IDR_MODEL_HARDDISK20SC_MESH; break;
             case DeskDriveModel::ProFile:      meshId = IDR_MODEL_PROFILE_MESH;      break;
+            case DeskDriveModel::Sider:        meshId = IDR_MODEL_SIDER_MESH;        break;
             case DeskDriveModel::UniDisk35:    meshId = IDR_MODEL_UNIDISK35_MESH;    break;
             case DeskDriveModel::Apple35Drive:
             case DeskDriveModel::Apple35Plus:  meshId = IDR_MODEL_APPLE35_MESH;      break;
@@ -5705,16 +5805,46 @@ bool ShellDeskScene::TakesImage (const DeskDrive & drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FindSiderDrive
+//
+//  The Sider drive on the card in the desk drive's slot, at its port, or null.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static XebecS1410 * FindSiderDrive (const MachineRefs & refs, const DeskDrive & drive)
+{
+    XebecS1410  * found = nullptr;
+
+
+
+    for (SiderCard * card : refs.siderCards)
+    {
+        if (card->GetDrive().GetSlot() == drive.slot && card->HasDrive ((size_t) drive.drive))
+        {
+            found = &card->GetDrive ((size_t) drive.drive);
+        }
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDeskScene::IsDriveBusy
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ShellDeskScene::IsDriveBusy (const DeskDrive & drive, uint64_t now, uint64_t windowCycles) const
 {
-    const MachineRefs  & refs = m_shell.m_machine.GetRefs();
-    bool                 busy = false;
-    uint64_t             last = 0;
-    Sony35Drive        * sony = nullptr;
+    const MachineRefs  & refs  = m_shell.m_machine.GetRefs();
+    bool                 busy  = false;
+    uint64_t             last  = 0;
+    Sony35Drive        * sony  = nullptr;
+    XebecS1410         * sider = nullptr;
 
 
 
@@ -5736,6 +5866,11 @@ bool ShellDeskScene::IsDriveBusy (const DeskDrive & drive, uint64_t now, uint64_
                 busy = busy || DriveLamp::IsLit (last, now, windowCycles);
             }
 
+            break;
+
+        case DeskDriveModel::Sider:
+            sider = FindSiderDrive (refs, drive);
+            busy  = sider != nullptr && DriveLamp::IsLit (sider->GetLastActivityCycle(), now, windowCycles);
             break;
 
         case DeskDriveModel::UniDisk35:
@@ -5790,9 +5925,10 @@ bool ShellDeskScene::HasDiskIn (const DeskDrive & drive) const
 
 std::string ShellDeskScene::GetDriveImagePath (const DeskDrive & drive) const
 {
-    const MachineRefs  & refs = m_shell.m_machine.GetRefs();
+    const MachineRefs  & refs  = m_shell.m_machine.GetRefs();
     std::string          path;
-    Sony35Drive        * sony = nullptr;
+    Sony35Drive        * sony  = nullptr;
+    XebecS1410         * sider = nullptr;
 
 
 
@@ -5818,6 +5954,11 @@ std::string ShellDeskScene::GetDriveImagePath (const DeskDrive & drive) const
                 }
             }
 
+            break;
+
+        case DeskDriveModel::Sider:
+            sider = FindSiderDrive (refs, drive);
+            path  = (sider != nullptr) ? sider->GetMedia().GetPath() : std::string();
             break;
 
         case DeskDriveModel::UniDisk35:
@@ -5849,9 +5990,11 @@ std::string ShellDeskScene::GetDriveImagePath (const DeskDrive & drive) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring ShellDeskScene::GetDriveTitle (const DeskDrive & drive)
+std::wstring ShellDeskScene::GetDriveTitle (const DeskDrive & drive) const
 {
     std::wstring  title;
+    uint32_t      blocks = (drive.model == DeskDriveModel::HardDisk20SC) ? GetDriveDiskBlocks (drive) : GetDriveCapacityBlocks (drive);
+    std::wstring  size   = (blocks != 0) ? L" " + DriveLabel::FormatDriveSize (drive.model, blocks) : std::wstring();
 
 
 
@@ -5862,8 +6005,9 @@ std::wstring ShellDeskScene::GetDriveTitle (const DeskDrive & drive)
         case DeskDriveModel::UniDisk35:     title = L"UniDisk 3.5";                                       break;
         case DeskDriveModel::Apple35Drive:  title = L"Apple 3.5 Drive";                                   break;
         case DeskDriveModel::Apple35Plus:   title = L"Built-in 3.5 drive";                                break;
-        case DeskDriveModel::HardDisk20SC:  title = std::format (L"Hard Disk 20SC, SCSI ID {}", drive.drive); break;
-        case DeskDriveModel::ProFile:       title = L"ProFile";                                           break;
+        case DeskDriveModel::HardDisk20SC:  title = std::format (L"Hard Disk 20SC{}, SCSI ID {}", size, drive.drive); break;
+        case DeskDriveModel::ProFile:       title = L"ProFile" + size;                                    break;
+        case DeskDriveModel::Sider:         title = std::format (L"Sider{}, drive {}", size, drive.drive + 1); break;
     }
 
     return title;
@@ -5914,6 +6058,7 @@ uint32_t ShellDeskScene::GetDriveDiskBlocks (const DeskDrive & drive) const
     const MachineRefs  & refs           = m_shell.m_machine.GetRefs();
     uint32_t             blocks         = 0;
     Sony35Drive        * sony           = nullptr;
+    XebecS1410         * sider          = nullptr;
 
 
 
@@ -5939,6 +6084,11 @@ uint32_t ShellDeskScene::GetDriveDiskBlocks (const DeskDrive & drive) const
                 }
             }
 
+            break;
+
+        case DeskDriveModel::Sider:
+            sider  = FindSiderDrive (refs, drive);
+            blocks = (sider != nullptr && sider->GetMedia().IsAttached()) ? sider->GetMedia().GetBlockCount() : 0;
             break;
 
         case DeskDriveModel::UniDisk35:
@@ -5972,7 +6122,8 @@ uint32_t ShellDeskScene::GetDriveDiskBlocks (const DeskDrive & drive) const
 
 uint32_t ShellDeskScene::GetDriveCapacityBlocks (const DeskDrive & drive) const
 {
-    uint32_t  blocks = 0;
+    uint32_t      blocks = 0;
+    XebecS1410  * sider  = FindSiderDrive (m_shell.m_machine.GetRefs(), drive);
 
 
 
@@ -5982,6 +6133,10 @@ uint32_t ShellDeskScene::GetDriveCapacityBlocks (const DeskDrive & drive) const
         {
             blocks = (blocks == 0) ? card->GetDrive().GetCapacity() : blocks;
         }
+    }
+    else if (drive.model == DeskDriveModel::Sider && sider != nullptr)
+    {
+        blocks = sider->GetSectorCount() / 2;
     }
 
     return blocks;
@@ -6002,6 +6157,7 @@ bool ShellDeskScene::IsDriveWriteProtected (const DeskDrive & drive) const
     const MachineRefs  & refs      = m_shell.m_machine.GetRefs();
     bool                 protect   = false;
     Sony35Drive        * sony      = nullptr;
+    XebecS1410         * sider     = nullptr;
 
 
 
@@ -6021,6 +6177,11 @@ bool ShellDeskScene::IsDriveWriteProtected (const DeskDrive & drive) const
                 protect = protect || card->GetDrive().GetMedia().IsWriteProtected();
             }
 
+            break;
+
+        case DeskDriveModel::Sider:
+            sider   = FindSiderDrive (refs, drive);
+            protect = sider != nullptr && sider->GetMedia().IsWriteProtected();
             break;
 
         case DeskDriveModel::UniDisk35:

@@ -1553,7 +1553,7 @@ void CassoExplorerActions::Append (Outcome & inOutOutcome, const DiskOperations:
             inOutOutcome.message += L"\n";
         }
 
-        inOutOutcome.message += DiskMessageText::ShortenPaths (DiskMessageText::MakeSentences (TextEncoding::NarrowToWide (result.message)));
+        inOutOutcome.message += DiskMessageText::ShortenPaths (DiskMessageText::MakeFileSentences (DiskMessageText::MakeSentences (TextEncoding::NarrowToWide (result.message))));
     }
 
     if (!result.Succeeded())
@@ -1569,7 +1569,7 @@ void CassoExplorerActions::Append (Outcome & inOutOutcome, const DiskOperations:
     //  it could not decode does: the complaint is shown as a warning.
     if (result.Succeeded() && result.exitStatus == DiskCommandResult::kWithComplaints && !result.message.empty())
     {
-        ActionsCopy::AppendWarning (inOutOutcome, DiskMessageText::ShortenPaths (DiskMessageText::MakeSentences (TextEncoding::NarrowToWide (result.message))));
+        ActionsCopy::AppendWarning (inOutOutcome, DiskMessageText::ShortenPaths (DiskMessageText::MakeFileSentences (DiskMessageText::MakeSentences (TextEncoding::NarrowToWide (result.message)))));
     }
 }
 
@@ -1939,7 +1939,7 @@ std::wstring CassoExplorerActions::GetNewFolderName() const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-ActionsTypes::Outcome CassoExplorerActions::DeleteSelected()
+ActionsTypes::Outcome CassoExplorerActions::DeleteSelected (bool isUnlocking)
 {
     Outcome                 outcome;
     std::vector<FileEntry>  entries;
@@ -1971,6 +1971,11 @@ ActionsTypes::Outcome CassoExplorerActions::DeleteSelected()
         }
         else
         {
+            if (isUnlocking && entry.isLocked)
+            {
+                Append (outcome, m_browser.GetOperations().SetAttributes (image, BrowserRowPaths::GetEntryPath (m_browser.GetLocation(), entry), MakeLockAttributes (entry, false), entry.catalogIndex));
+            }
+
             Append (outcome, m_browser.GetOperations().Delete (image, BrowserRowPaths::GetEntryPath (m_browser.GetLocation(), entry), entry.catalogIndex));
         }
     }

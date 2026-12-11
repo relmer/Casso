@@ -268,9 +268,7 @@ shname: ldy #0
         jsr putdec
         ldx #msgat-msgs
         jsr puttext
-        ldx sel                 ; 230,400 baud runs at 115,200 on a 6551
-        lda acscc,x
-        bne shtext
+        ldx sel                 ; 230,400 baud runs at 115,200
         lda ACIMG+HCTL
         and #$0F
         cmp #$01
@@ -642,8 +640,8 @@ acctl:  sta ACIACTL,y
 ; 2's modem port channel B. The 8530 is clocked by a 3.6864 MHz crystal at
 ; RTxC: the baud rate generator divides it by twice the time constant plus
 ; 2, and the channel by 16 after that, or straight from RTxC by 32 for
-; 115,200 baud and by 16 for 230,400, which a 6551 control byte of rate 1,
-; 50 baud, indicates. Writes are absolute, set for the port, as an indexed store
+; 115,200 baud. A 6551 control byte of rate 1, 50 baud, indicates 230,400,
+; which runs at 115,200. Writes are absolute, set for the port, as an indexed store
 ; reads its address first, which changes the register selected or reads a
 ; byte received.
 addscc: ldx nacia
@@ -1623,14 +1621,15 @@ msgat:  .text ", "
 msgdhcp: .text ", GETTING AN ADDRESS"
         .byte 0
 
-u115200: .text "115200"   ; a 6551's speed for 230,400 baud
+u115200: .text "115200"   ; the speed for 230,400 baud
 netslot: .byte 0                ; the network card's slot, or 0
 nsrowi: .byte 0                 ; and its row
 acslots: .ds 8                  ; each 6551's slot, or a //c's or a IIgs's port
 acscc:  .ds 8                   ; 0 for a 6551, or $80 plus a IIgs port's channel
-; Each 6551 rate's time constant: $FF for 115,200 baud and $FE for 230,400,
-; straight from RTxC.
-urates: .byte $00, $FF, $01, $FE, $0F, 4, $0E, 10, $0C, 22, $0A, 46, $08, 94
+; Each 6551 rate's time constant: $FF for 115,200 baud, straight from RTxC,
+; and for 230,400, which runs at 115,200 as on a 6551: the shim at 1 MHz
+; can't read the 8530 at 230,400.
+urates: .byte $00, $FF, $01, $FF, $0F, 4, $0E, 10, $0C, 22, $0A, 46, $08, 94
 ; Each 8530 register and its value, for 115,200 baud and then for the
 ; others, as the shim sets them.
 uregs:  .byte 4, $84, 14, $00, 11, $80, 1, $00, 3, $C1, 5, $EA

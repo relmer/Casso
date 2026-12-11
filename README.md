@@ -265,6 +265,29 @@ appear on the Apple as ProDOS drives. CFFA and A2Pico storage cards in a PC
 card reader open in Casso Explorer too: initialize a card for its adapter, copy
 files and disk images onto it, and assign images to expose as drives.
 
+**Hard drives too.** Link an Apple that has a Sider, and Casso Explorer shows
+everything on it: the DOS 3.3, CP/M, ProDOS, and Pascal partitions, side by
+side. Copy files in and out of any of them, or back up the whole drive to one
+image file and restore it later. A Sider image file opens the same way.
+
+#### We're off to see the wizard...
+
+A new wizard makes setting up CassoLink the first time incredibly easy. Click
+Get started, check off what you have, and the wizard picks the easiest way to
+get CassoLink up and running on your Apple, then walks you through each step.
+Have a Floppy Emu or a storage card? Save the disk image and boot it. Just a
+serial cable? Type one short command on your Apple, and the wizard writes the
+CassoLink disk over the cable. In a few clicks your fresh boot disk is ready to
+go. From then on, getting connected is as easy as booting that disk, with zero
+keystrokes required.
+
+<table>
+<tr>
+  <td valign="top" width="50%" align="center"><img src="Assets/cassolink-1-34-get-started.png" alt="The CassoLink page in Casso Explorer's Dark theme with no connections: a line about what CassoLink does, a rainbow Apple logo and a PC monitor joined by six dots, three of them lit, a large Get started button, and Take the CassoLink tour and Save CassoLink disk image buttons." width="100%" /><br /><sub>Where it starts</sub></td>
+  <td valign="top" width="50%" align="center"><img src="Assets/cassolink-1-34-wizard-checklist.png" alt="The Get started with CassoLink wizard in the Dark theme, on its What you have page: Apple //c chosen, the built-in serial port on port 1, a null-modem serial cable, and blank 5.25-inch floppies checked." width="100%" /><br /><sub>Check off what you have</sub></td>
+</tr>
+</table>
+
 #### The hardware it took
 
 Every piece of hardware that Casso Explorer and CassoLink work with now runs
@@ -285,7 +308,10 @@ mechanism.
 
 **Hard disks.** The ProFile on its interface card, SCSI and SmartPort hard disk
 cards, and a fast hard disk firmware written for Casso. Whole collections such
-as Total Replay boot from one hard disk image.
+as Total Replay boot from one hard disk image. The Sider from First Class
+Peripherals is here too, in 10 MB and 20 MB, and it runs SiderWare just as the
+real drive did. Start with a drive that's already partitioned, or with an empty
+one and run the SiderWare installer yourself.
 
 **The Super Serial Card and the Uthernet II.** Apple's serial card and an
 Ethernet card, for the ][ through the Enhanced //e. Connect the serial card to
@@ -297,7 +323,7 @@ both, and over the //c's serial ports.
 to your PC's time. The ProDOS disks Casso supplies and creates include a clock
 driver, so ProDOS dates your files.
 
-**All of it sits on the desk.** The UniDisk 3.5, Apple 3.5 Drive, ProFile and
+**Full 3D models.** The UniDisk 3.5, Apple 3.5 Drive, ProFile, Sider, and
 Apple's SCSI hard disk are CAD models built from photographs, with working
 lights, slots and buttons. Drop a disk image on one to insert it.
 
@@ -367,7 +393,7 @@ records onto a blank tape, as a 16-bit or an 8-bit WAV. Loading was tested
 against the 25 most-downloaded Apple II cassette titles on the Internet Archive.
 
 The tapes play on a Panasonic RQ-309DS, the recorder Apple II owners actually
-used, modeled in CAD and sitting on the desk beside the drives. All of it works:
+used. It has a full 3D model, shown beside the drives. All of it works:
 
 - The six keys go down when pressed and latch the way the real mechanism does:
   Record and Play go down together, pressing any key releases the others, and
@@ -564,8 +590,8 @@ parameter change against live output.
 The **CRT monitor** that frames the display is one of the CAD models pictured
 in [the 1.21 write-up](docs/WhatsNew.md#v1-21), lit and shadowed with the rest
 of the desk scene. It can be turned off with **3D CRT monitor**
-on **Settings → Theme**, which leaves the drives standing on the desk under a
-flat picture. Alt+Enter goes full screen: every chrome band hides and the glass
+on **Settings → Theme**. The picture is then flat, with the drives below it.
+Alt+Enter goes full screen: every chrome band hides and the glass
 fills the screen edge to edge, with the drives available as an overlay strip
 from the View menu.
 
@@ -603,7 +629,7 @@ Here is what that does, on one letter of the demo's title:
 
 <p align="center"><sub>The same pixels, one capture apart, doubled with nearest-neighbor so every screen pixel is a whole block. Nothing else changes: same picture, same phosphor, same brightness. Watch the scanline gaps immediately beside a lit pixel -- that is the bloom, and it is why the strokes look like they are glowing rather than merely striped.</sub></p>
 
-**The drives are Disk II models on the desk**, the same CAD objects as the
+**The drives are full 3D Disk II models**, the same CAD objects as the
 monitor, with the DRIVE 1 and IN USE marks, the `disk ][` logotype and the
 cassowary badge molded into the faceplate. An empty drive rests with its door
 open, as the real one does; mounting a disk swings the door shut on its

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/Managers/ExplorerDeletion.h"
+#include "CassoExplorer/Window/Managers/ExplorerBusyWork.h"
 #include "CassoExplorer/Window/ExplorerContext.h"
 #include "CassoExplorer/Window/IExplorerWindow.h"
 #include "CassoExplorer/CassoExplorerActions.h"
@@ -288,9 +289,28 @@ void ExplorerDeletion::DeleteFromVolume()
                                              : std::filesystem::path (m_context.browser.GetLocation().path).filename().wstring();
     std::wstring                   what    = (count == 1) ? m_context.browser.GetRows()[(size_t) m_context.browser.GetSelectedRows()[0]].name
                                                           : std::format (L"these {} items", count);
-    std::wstring                   message = std::format (L"Delete {} from {}?", what, where);
+    std::wstring                   message;
+    size_t                         locked  = 0;
 
 
+
+    m_context.browser.GetSelection().GetSelectedEntries (entries);
+
+    locked = (size_t) std::ranges::count_if (entries, [] (const FileEntry & entry) { return entry.isLocked && !entry.isDirectory; });
+
+    if (count == 1 && what.find (L' ') != std::wstring::npos)
+    {
+        what = L"\"" + what + L"\"";
+    }
+
+    message = std::format (L"Delete {} from {}?", what, where);
+
+    //  When the user confirms, a locked file is deleted too, the way File
+    //  Explorer deletes a read-only file after one confirmation.
+    if (locked > 0)
+    {
+        message += (count == 1) ? std::wstring (L"\n\nIt's locked.") : std::format (L"\n\n{} of them are locked.", locked);
+    }
 
     //  A folder goes with everything below it, which the list cannot
     //  show, so the plan's own rows and totals go into the question.
@@ -313,8 +333,6 @@ void ExplorerDeletion::DeleteFromVolume()
         //  An AppleSingle copy keeps each file's bytes, type and
         //  address, so a put brings it back as it was. The copy holds
         //  files only, so a deletion that takes a folder is not kept.
-        m_context.browser.GetSelection().GetSelectedEntries (entries);
-
         if (!m_context.browser.IsAppleDriveLocation() &&
             std::none_of (entries.begin(), entries.end(), [] (const FileEntry & entry) { return entry.isDirectory; }) &&
             GetTempPathW (MAX_PATH, temp) != 0)
@@ -331,7 +349,7 @@ void ExplorerDeletion::DeleteFromVolume()
         }
 
         first   = selected.empty() ? -1 : *std::min_element (selected.begin(), selected.end());
-        outcome = m_context.actions.DeleteSelected();
+        outcome = ExplorerBusyWork::Run (m_context, L"Deleting files", [&] () { return m_context.actions.DeleteSelected (true); });
 
         if (outcome.Succeeded() && !step.savedDir.empty())
         {

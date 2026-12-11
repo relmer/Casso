@@ -18,10 +18,11 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  IdleDevicePerformanceTests
 //
 //  The cost of an enhanced //e's idle storage cards: the SCSI card in slot
-//  7, the UniDisk 3.5 card in slot 5, the 3.5 controller card in slot 4 and
-//  the ProFile card in slot 2, with no images. After the cards' firmware
-//  settles, each machine runs the same guest loop, which polls the keyboard
-//  as the BASIC prompt does and doesn't access the cards. Each machine and
+//  7, the UniDisk 3.5 card in slot 5, the 3.5 controller card in slot 4,
+//  the ProFile card in slot 2 and the Sider card in slot 6, with no images.
+//  After the cards' firmware settles, each machine runs the same guest loop,
+//  which polls the keyboard as the BASIC prompt does and doesn't access the
+//  cards. Each machine and
 //  the machine without cards run the same cycles in turn, and the fastest of
 //  each one's runs is compared, so a run slowed by the host's load doesn't
 //  count.
@@ -259,10 +260,12 @@ public:
         cards.push_back ({ 5, kpszLironCardDevice,     std::vector<PortConfig> (1) });
         cards.push_back ({ 4, kpszApple35CardDevice,   std::vector<PortConfig> (1) });
         cards.push_back ({ 2, kpszProFileCardDevice,   std::vector<PortConfig> (1) });
+        cards.push_back ({ 6, kpszSiderCardDevice,     std::vector<PortConfig> (1) });
 
         cards[1].ports[0].device = kpszUniDisk35Device;
         cards[2].ports[0].device = kpszApple35DriveDevice;
         cards[3].ports[0].device = kpszProFile5Device;
+        cards[4].ports[0].device = kpszSider20Device;
 
         TestMachine  without ("Apple2eEnhanced", TestMachine::Slots::Empty, {}, bareIo);
         TestMachine  with    ("Apple2eEnhanced", TestMachine::Slots::Empty, cards, cardsIo);

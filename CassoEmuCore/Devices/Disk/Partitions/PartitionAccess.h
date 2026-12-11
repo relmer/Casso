@@ -4,6 +4,8 @@
 
 #include "Devices/Disk/Partitions/PartitionLayout.h"
 
+class IDiskFileIo;
+
 
 
 
@@ -65,8 +67,16 @@ public:
                           PartitionLayoutKind          & outKind,
                           std::vector<PartitionEntry>  & outEntries);
 
-    //  The partitions of a store of blocks, such as a card in a reader.
-    static HRESULT  ListStore (IBlockStore & store, PartitionLayoutKind & outKind, std::vector<PartitionEntry> & outEntries);
+    //  The partitions of a store of blocks, such as a card in a reader. With
+    //  LabelReads::Minimal, a partition whose table has its name gets only the
+    //  blocks its label uses, for a store as slow as a serial link.
+    enum class LabelReads
+    {
+        Full,
+        Minimal,
+    };
+
+    static HRESULT  ListStore (IBlockStore & store, PartitionLayoutKind & outKind, std::vector<PartitionEntry> & outEntries, LabelReads reads = LabelReads::Full);
 
     //  The partitions of a storage card. A card of one CFFA slice or less that
     //  is one ProDOS or HFS volume is a CFFA card of one partition, as the
@@ -105,8 +115,8 @@ public:
     //  "Partition 3" for a layout without labels.
     static std::string  GetPartitionLabel (const Partition & partition);
 
-    //  A partition's volume's label: its name, "DOS 3.3 volume 254" for a DOS
-    //  volume, or "Untitled".
+    //  A partition's volume's label: the Sider table's name for the partition,
+    //  the volume's name, "DOS 3.3 volume 254" for a DOS volume, or "Untitled".
     static std::string  GetVolumeLabel (const PartitionEntry & entry);
 
     //  "Partition 2: GAMES", and with the size, "Partition 2: GAMES (32 MB)".
@@ -120,6 +130,19 @@ public:
                              int                        index,
                              std::vector<Byte>        & outPartitionBytes,
                              std::string              & outError);
+
+    //  The CP/M disk parameter block the map has for a partition, empty for a
+    //  partition with none.
+    static HRESULT  GetCpmParameters (const std::vector<Byte>           & fileBytes,
+                                      const std::string                 & name,
+                                      int                                 index,
+                                      std::optional<CpmDiskParameters>  & outCpm);
+
+    //  The CP/M disk parameter block of a path whose last step is a
+    //  partition, empty for any other path and for a partition that isn't
+    //  CP/M. Checked for every partition opened. When the image before the
+    //  partition is a block image, only the blocks of its map are read.
+    static void  DetectCpmPartition (IDiskFileIo & fileIo, const std::string & path, std::optional<CpmDiskParameters> & outCpm);
 
     //  `partitionBytes` is written over the start of the partition, and may
     //  be shorter than it.
@@ -141,7 +164,9 @@ public:
 private:
     static constexpr size_t  kFloppyBytes = 143360;
 
-    static HRESULT  OpenBlocks (const std::vector<Byte> & fileBytes, const std::string & name, std::vector<Byte> & outBlocks, bool & outIsRaw);
+    static bool     IsBlockFile      (const std::string & name, uint64_t byteCount);
+    static HRESULT  GetCpmParameters (IBlockStore & store, const std::string & name, int index, std::optional<CpmDiskParameters> & outCpm);
+    static HRESULT  OpenBlocks       (const std::vector<Byte> & fileBytes, const std::string & name, std::vector<Byte> & outBlocks, bool & outIsRaw);
 
     static HRESULT  FindPartition (IBlockStore        & store,
                                    const std::string  & name,
@@ -149,9 +174,12 @@ private:
                                    Partition          & outPartition,
                                    std::string        & outError);
 
+    static std::string  DescribeSizeMismatch (const std::string & leaf, uint64_t imageBytes, const Partition & partition);
+
     static void         ReadVolumeLabel (IBlockStore & store, PartitionEntry & ioEntry);
     static void         ReadHfsName     (IBlockStore & store, PartitionEntry & ioEntry);
     static void         ReadProDosName  (IBlockStore & store, PartitionEntry & ioEntry);
+    static void         ReadPascalName  (IBlockStore & store, PartitionEntry & ioEntry);
     static bool         IsSparse        (const Partition & partition);
     static std::string  GetLeafName     (const std::string & path);
 

@@ -4,11 +4,13 @@
 
 #include "CommitPlan.h"
 #include "IDiskFileIo.h"
+#include "Machines/Apple2/Common/CpmDiskParameters.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 
 struct DiskCommandResult;
 
 enum class VolumeKind;
+struct PartitionEntry;
 
 
 
@@ -57,6 +59,9 @@ public:
         VolumeKind          kind          = VolumeKind {};
         SectorDecodeReport  report;
         FileStamp           stamp;
+
+        //  The disk parameter block of a CP/M partition whose map has one.
+        std::optional<CpmDiskParameters>  cpm;
 
         //  False when the platform could not tell us the size and time. A
         //  commit refuses rather than proceeding without the check, because a
@@ -182,6 +187,21 @@ public:
 
     //  A section's heading among those lines, at the left edge, ending in a colon.
     static std::string  FormatDetailHeading (const char * heading);
+
+    //  An image's partitions, one line each with its number, file system,
+    //  volume name, and size. Empty for an image without partitions.
+    static std::string  DescribePartitions (const std::vector<Byte> & fileBytes, const std::string & imagePath);
+
+    //  The path of the partition `partition` selects, by its number or by its
+    //  volume name, as "drive.sider|#28.po". A name that more than one
+    //  partition has is an error that lists them.
+    static const char *  GetPartitionSystem (const PartitionEntry & entry);
+
+    static HRESULT  ResolvePartition (const std::vector<Byte>  & fileBytes,
+                                      const std::string        & imagePath,
+                                      const std::string        & partition,
+                                      std::string              & outPath,
+                                      std::string              & outError);
 
     //  A WOZ requires_machine value, as 2|2e+, as the machines' names.
     static std::string  DescribeMachines (const std::string & codes);

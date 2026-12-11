@@ -18,6 +18,18 @@
 ; the first its length, and its subtype, or 17 zeros for a ProDOS driver's
 ; drive. Then RUNMAX, the blocks a read takes into RUNBUF before it sends them.
 ;
+; A slot whose firmware is the Sider Multi-OS ROM's, with $59 at $CnFF and
+; "(C) XEBEC" at $Cn50, has one more unit after its ProDOS drives: the whole
+; drive, as unit 0 with kind $FE and 17 zeros for its names. Its block b is
+; the drive's sectors 2b and 2b + 1, 256 bytes each. Its blocks are the
+; cylinders times the heads times 16, from bytes $19 to $1B of sector 1,
+; or 0 when sector 0 doesn't have "FIRST CLASS PERIPHERIALS" at $D0 or the
+; sectors can't be read. A read or write of the unit is the ROM's command
+; block call at $Cn1A, with A and Y at a READ ($08) or WRITE ($0A) of two
+; sectors and the buffer's address; C set on return is error $27. The call
+; is made at 1 MHz on a IIgs, as the ROM counts loops while it waits for
+; the controller.
+;
 ; Read blocks (CMDBLKREAD): the slot, the unit, the SmartPort flag, the first
 ; block (three bytes), the count, the flags (1 to verify, 2 for no CRC), the
 ; percentages at the request's start and end, the Full Send drive whose row
@@ -62,21 +74,25 @@
 
 ; CMDBLKLIST and the other commands are assigned ahead of this source by
 ; LinkProgram, from CassoLinkCodec::kCommands.
-BLKBUF     = $5C00              ; a block
-VFYBUF     = $5E00              ; and the same block read again
-ZPBUF      = $6000              ; the zero page during a firmware call
-DEVTAB     = $6100              ; each unit's entry in List's reply, to $65FF
-STBUF      = $6600              ; a SmartPort STATUS's reply
-RUNBUF     = $6800              ; a run of blocks read before it is sent, to $8FFF
-RUNMAX     = 20
+BLKBUF     = $5E00              ; a block
+VFYBUF     = $6000              ; and the same block read again
+ZPBUF      = $6200              ; the zero page during a firmware call
+DEVTAB     = $6300              ; each unit's entry in List's reply, to $67FF
+PKTMEM     = DEVTAB             ; a Block runs packet, to $65FF, where no place is offered
+STBUF      = $6800              ; a SmartPort STATUS's reply
+MZBUF      = $6900              ; the module's zero page during a Sider's call
+MZLEN      = $30
+RUNBUF     = $6A00              ; a run of blocks read before it is sent, to $8FFF
+RUNMAX     = 19
 ENTRYLEN   = 40                 ; an entry: slot, unit, SmartPort, blocks (3), kind, name (16), device (16), subtype
 IDSTART    = 23                 ; the entry's device name
 RAMREADY   = $077C              ; $A5 once a //c's RAM disk firmware has set it up
 MAXUNITS   = 32
+SLOTCXROM  = $C006              ; a //e's or a IIgs's slot firmware at $C100 to $CFFF; ignored elsewhere
 TRIES      = 8
 
         .org $5000
-        .byte 'C', 'M', 2, 5    ; block, version 5
+        .byte 'C', 'M', 2, 9    ; block, version 9
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -134,7 +150,8 @@ RESC     = $DB                  ; the escape byte in Block runs
 ; List block devices
 ; ---------------------------------------------------------------------------
 
-blist:  lda #0
+blist:  sta SLOTCXROM           ; the slots' firmware, in case a BRK left the motherboard's in
+        lda #0
         sta bn
         lda #<DEVTAB
         sta bdev
@@ -151,6 +168,7 @@ blslot: jsr isblock
         jsr listsp
         jmp blnext
 blpd:   jsr listpd
+        jsr listsid
 blnext: inc bslot
         lda bslot
         cmp #8
@@ -209,16 +227,28 @@ listpd: lda #0
         sta bdrv
 lpdrv:  lda bdrv
         sta bunit
-        lda #<BLKBUF
-        sta bptr
-        lda #>BLKBUF
-        sta bptr+1
+        jsr lpbuf
         lda #0                  ; STATUS
         jsr pdcall
+        bcc lpgot
+        jsr issider             ; a Sider's STATUS fails until the drive's
+        bcs lpnext              ; first READ, so block 0 is read and STATUS
+        jsr lpbuf               ; called again
+        lda #1
+        jsr pdcall
         bcs lpnext
-        stx bcnt
-        sty bcnt+1
         lda #0
+        jsr pdcall
+        bcs lpnext
+lpgot:  stx bcnt
+        sty bcnt+1
+        txa
+        ora bcnt+1
+        bne lpadd
+        jsr issider             ; a Sider's drive with no table has no blocks
+        jsr lpbuf
+        bcc lpnext
+lpadd:  lda #0
         sta bcnt+2
         lda #$FF
         sta bkind
@@ -233,6 +263,100 @@ lpnext: inc bdrv
         cmp #MAXUNITS
         bne lpdrv
 lpdone: rts
+
+; lpbuf: bptr at BLKBUF.
+lpbuf:  lda #<BLKBUF
+        sta bptr
+        lda #>BLKBUF
+        sta bptr+1
+        rts
+
+; listsid: bslot's whole drive as unit 0, kind $FE, when its firmware is the
+; Sider Multi-OS ROM's. Block 0 is sectors 0 and 1: the size is 0 unless
+; sector 0 has the Sider's text, and then sector 1's cylinders times its
+; heads times 16.
+listsid: lda bn
+        cmp #MAXUNITS
+        beq lxdone
+        jsr issider
+        bcs lxdone
+        lda #0
+        sta bsp
+        sta bunit
+        sta bblk
+        sta bblk+1
+        sta bblk+2
+        sta bcnt
+        sta bcnt+1
+        sta bcnt+2
+        lda #<BLKBUF
+        sta bptr
+        lda #>BLKBUF
+        sta bptr+1
+        lda #1
+        jsr devio
+        bcs lxadd
+        ldx #SIDTXTLEN-1
+lxtxt:  lda BLKBUF+$D0,x
+        cmp sidtxt,x
+        bne lxadd
+        dex
+        bpl lxtxt
+        ldy BLKBUF+$11B         ; the heads, 1 to 8
+        beq lxadd
+        cpy #9
+        bcs lxadd
+lxmul:  clc                     ; the cylinders, high byte first, for each head
+        lda bcnt
+        adc BLKBUF+$11A
+        sta bcnt
+        lda bcnt+1
+        adc BLKBUF+$119
+        sta bcnt+1
+        bcc lxhead
+        inc bcnt+2
+lxhead: dey
+        bne lxmul
+        ldx #4                  ; 16 blocks a track
+lxshift: asl bcnt
+        rol bcnt+1
+        rol bcnt+2
+        dex
+        bne lxshift
+lxadd:  lda #$FE
+        sta bkind
+        jsr addunit
+        ldy #7
+        lda #0
+lxzero: sta (bdev),y
+        iny
+        cpy #ENTRYLEN
+        bne lxzero
+        jmp annext
+lxdone: rts
+
+; issider: C clear when bslot's firmware is the Sider Multi-OS ROM's.
+issider: lda bslot
+        ora #$C0
+        sta bptr+1
+        lda #0
+        sta bptr
+        ldy #$FF
+        lda (bptr),y
+        cmp #$59
+        bne isno
+        ldy #$50+SIDROMLEN-1
+        ldx #SIDROMLEN-1
+isrom:  lda (bptr),y
+        cmp sidrom,x
+        bne isno
+        dey
+        dex
+        bpl isrom
+        clc
+        rts
+isno:   sec
+        rts
 
 ; addunit: the entry at bdev of bslot's bunit, with bsp, bcnt and bkind;
 ; bn counted. The name is addname's.
@@ -490,7 +614,6 @@ bargs:  sta p_op
         lda #$4C                ; JMP abs: and with no CRC, passed over
 bacrc:  sta srfcrc
         sta srecrc
-        sta spcrc
         lda p_PKTBUF+8
         sta p_plo
         lda p_PKTBUF+9
@@ -521,8 +644,11 @@ badrive: lda #p_ERRDRIVE
 ; of them, and berr the error of the block that ended the run, or 0. The
 ; blocks are read in passes of every bstep'th block. When one fails, the run
 ; is read again in order, so the blocks read are the ones before it. bblk is
-; the run's first block again after.
-readrun: lda p_count
+; the run's first block again after. A Sider's zero page is saved once for
+; the run, as sidcall has it with zplazy set.
+readrun: lda #1
+        sta zplazy
+        lda p_count
         sec
         sbc p_index
         cmp #RUNMAX
@@ -591,7 +717,10 @@ rnfail: ldx bstp
         stx bstp
         jmp rnagain
 rnerr:  sta berr
-rnend:  lda bfirst
+rnend:  lda #0
+        sta zplazy
+        jsr zpback
+        lda bfirst
         sta bblk
         lda bfirst+1
         sta bblk+1
@@ -607,7 +736,8 @@ runstart: lda #<RUNBUF
         rts
 
 ; sendrun: the bgot blocks of RUNBUF sent, each into the datagram except
-; with verify or after a block with runs, as the next likely has them.
+; with verify or after a block with runs, as the next likely has them, and
+; otherwise from RUNBUF as it is.
 sendrun: jsr runstart
         lda #0
         sta brn
@@ -630,13 +760,8 @@ snloop: lda brn
         jsr cprun
         jsr sendraw
         jmp snnext
-snbuf:  lda #<BLKBUF
-        sta bptr
-        lda #>BLKBUF
-        sta bptr+1
-        jsr cprun
-        lda #<BLKBUF
-        ldy #>BLKBUF
+snbuf:  lda bsrc                ; sent from RUNBUF where it is
+        ldy bsrc+1
         jsr setsrc
         jsr sendrle
 snnext: jsr p_pollcancel
@@ -663,12 +788,20 @@ cprhi:  lda (bsrc),y
         dec bptr+1
         rts
 
-; nextblk: the next block, and the request's progress drawn; incblk: the
-; next block alone.
+; nextblk: the next block, and the request's progress drawn every eighth
+; block and at the request's last, as drawing it costs about a tenth of a
+; Sider's block; incblk: the next block alone.
 nextblk: jsr incblk
         inc p_index
-        jsr setbar
+        lda bblk
+        and #7
+        beq nbshow
+        lda p_index
+        cmp p_count
+        bne nbdone
+nbshow: jsr setbar
         jmp p_showprog
+nbdone: rts
 
 ; setbar: the block over the progress, bblk.
 setbar: lda bblk
@@ -717,7 +850,7 @@ rrbad:  lda #p_ERRVERIFY
         sec
         rts
 
-; sendblk: Block plain with bblk, BLKBUF's 512 bytes and their CRC, or 0 for
+; sendblk: Block plain with bblk, the block's 512 bytes and their CRC, or 0 for
 ; a read with no CRC. The CRC is found two bytes a round, by the tables
 ; inline. Block plain's EOR isn't checked, so it is 0, and the block is put
 ; whole by putblk.
@@ -781,7 +914,7 @@ sbhdr:  lda blkhdr,x
         inx
         cpx #8
         bne sbhdr
-        lda #>BLKBUF
+        lda bpage
         jsr p_putblk
         lda p_crclo
         jsr p_putb
@@ -796,8 +929,9 @@ blkhdr: .byte $C1, <517, >517, CMDBLKPLAIN, $C1 ^ <517 ^ >517 ^ CMDBLKPLAIN
 bknum:  .byte 0, 0, 0
 
 ; setsrc: the block's bytes at A (low) and Y (high) for hasruns and blkcrc,
-; set in their code.
-setsrc: sta smp0+1
+; set in their code, and its first page in bpage for the others.
+setsrc: sty bpage
+        sta smp0+1
         sta sbl0+1
         sty smp0+2
         sty sbl0+2
@@ -887,13 +1021,14 @@ cphi:   lda (bptr),y
         dec bptr+1
         rts
 
-; sendrle: Block runs with bblk and BLKBUF's bytes, the packet written whole
-; where rlebeg returns. Each byte is sent as it is, a run of n + 4 of a byte
+; sendrle: Block runs with bblk and the block's bytes, the packet written whole
+; where rlebeg returns, or at PKTMEM and sent through putb where it offers no
+; place. Each byte is sent as it is, a run of n + 4 of a byte
 ; within a page as RESC, n and the byte, and a RESC alone as RESC, $FF. The CRC
 ; is of the block number and the bytes as sent, and the packet's EOR is 0,
 ; which the PC doesn't check for Block runs. One pass finds the runs and the
-; CRC and writes the packet, with each store's address set in the code. With no
-; place to write, or a packet that would pass three pages, the block is sent
+; CRC and writes the packet, with each store's address set in the code. With a
+; packet that would pass three pages, the block is sent
 ; as Block data instead. So is a block with no two bytes alike at any of 32
 ; places 16 bytes apart, since looking for runs in it would cost more than
 ; they save.
@@ -923,9 +1058,14 @@ smp3:   cmp BLKBUF+257,x
         rts
 srhas:  sec
         rts
-srtry:  jsr p_rlebeg
+srtry:  ldx #0
+        stx rlocal
+        jsr p_rlebeg
         bcc srgo
-        jmp srbyput
+        inc rlocal              ; no place offered: PKTMEM, sent through putb
+        lda #<PKTMEM
+        ldy #>PKTMEM
+        ldx #0
 srgo:   sta rbase
         sty rbase+1
         stx rmode
@@ -961,9 +1101,11 @@ srop:   sta srst
         jsr sremit
         lda bblk+2
         jsr sremit
-        lda #>BLKBUF
+        lda bpage
         jsr srpagein
-        lda #>(BLKBUF+256)
+        lda bpage
+        clc
+        adc #1
         jsr srpagein
         lda p_crclo
         jsr srout
@@ -998,7 +1140,33 @@ srop:   sta srst
         ldy #4
         lda p_rlehdr+3
         sta (rbase),y
-srsend: jmp p_rleend
+srsend: lda rlocal
+        bne srlsize
+        jmp p_rleend
+srlsize: lda rpages              ; with no bytes saved, Block data
+        cmp #2
+        bcc srlocal
+        jmp sendblk
+
+; srlocal: the packet at PKTMEM, rletot bytes, through putb, which keeps X.
+srlocal: lda #>PKTMEM
+        sta srlget+2
+        clc
+        adc rpages
+        sta rfrom               ; the packet's last page
+        ldx #0
+srlloop: lda srlget+2
+        cmp rfrom
+        bne srlget
+        cpx p_rletot
+        beq srldone
+srlget: lda PKTMEM,x
+        jsr p_putb
+        inx
+        bne srlloop
+        inc srlget+2
+        bne srlloop             ; always
+srldone: rts
 
 ; srpagein: the page in A of the block, as its bytes and runs.
 srpagein: sta srsrc+2
@@ -1103,149 +1271,6 @@ srpgret: rts
 srtoo:  ldx rsp
         txs
         jmp sendblk
-
-; RLEOUT: a byte of Block runs, A. With \1 0 it is counted, in X and rpages;
-; with \1 1 it is sent through putb with its CRC. A, X and Y are kept.
-RLEOUT  macro
-        local   rocount
-        if \1
-        jsr srput1
-        else
-        inx
-        bne rocount
-        inc rpages
-rocount:
-        endif
-        endm
-
-; RLEPG: the page in A of the block as Block runs, each byte through RLEOUT
-; with \1, as srpagein finds them.
-RLEPG   macro
-        local   pgsrc, pgnext, pgrcmp, pgloop, pgx, pgesc, pgrun, pgrl, pgrend, pgshort, pgsone, pglong, pgrdone
-        sta pgsrc+2
-        sta pgnext+2
-        sta pgrcmp+2
-        ldy #0
-pgloop:
-pgsrc:  lda BLKBUF,y
-pgnext: cmp BLKBUF+1,y
-        beq pgrun
-        cmp #RESC
-        beq pgesc
-        RLEOUT \1
-pgx:    iny
-        bne pgloop
-        rts
-pgesc:  RLEOUT \1
-        lda #$FF
-        RLEOUT \1
-        jmp pgx
-pgrun:  sta rbyte
-        sty rfrom
-pgrl:   iny
-        beq pgrend
-pgrcmp: cmp BLKBUF,y
-        beq pgrl
-pgrend: tya
-        sec
-        sbc rfrom
-        beq pglong
-        cmp #4
-        bcs pglong
-        sta rfrom
-pgshort: lda rbyte
-        cmp #RESC
-        bne pgsone
-        RLEOUT \1
-        lda #$FF
-pgsone: RLEOUT \1
-        dec rfrom
-        bne pgshort
-        beq pgrdone             ; always
-pglong: sec
-        sbc #4
-        pha
-        lda #RESC
-        RLEOUT \1
-        pla
-        RLEOUT \1
-        lda rbyte
-        RLEOUT \1
-pgrdone: cpy #0
-        bne pgloop
-        rts
-        endm
-
-; srbyput: Block runs through putb, for a transport with no place to write a
-; packet whole: the 6551, the cassette, and a build with faults. The runs are
-; counted first, since the envelope's length comes ahead of them; with no
-; bytes saved, the block is sent as Block data.
-srbyput: ldx #0
-        stx rpages
-        lda #>BLKBUF
-        jsr rlecount
-        lda #>(BLKBUF+256)
-        jsr rlecount
-        lda rpages
-        cmp #2
-        bcc sbsave
-        jmp sendblk
-sbsave: txa                     ; the payload: the block number, the bytes, the CRC
-        clc
-        adc #5
-        sta p_rlehdr
-        lda rpages
-        adc #0
-        sta p_rlehdr+1
-        lda #$C1
-        jsr p_putb
-        lda p_rlehdr
-        jsr p_putb
-        lda p_rlehdr+1
-        jsr p_putb
-        lda #CMDBLKRUNS
-        jsr p_putb
-        eor #$C1
-        eor p_rlehdr
-        eor p_rlehdr+1
-        jsr p_putb
-        lda #0
-        sta p_crclo
-        sta p_crchi
-        lda bblk
-        jsr srput1
-        lda bblk+1
-        jsr srput1
-        lda bblk+2
-        jsr srput1
-        lda #>BLKBUF
-        jsr rlesend
-        lda #>(BLKBUF+256)
-        jsr rlesend
-        lda p_crclo
-        jsr p_putb
-        lda p_crchi
-        jsr p_putb
-        lda #0
-        jmp p_putb
-
-rlecount: RLEPG 0
-rlesend: RLEPG 1
-
-; srput1: A through putb, with its CRC. X and Y are kept.
-srput1:
-spcrc:  bit p_putb                ; a JMP with no CRC
-        pha
-        eor p_crchi
-        sta sph+1
-        sta spl+1
-        lda p_crclo
-sph:    eor p_CRCHI
-        sta p_crchi
-spl:    lda p_CRCLO
-        sta p_crclo
-        pla
-        jmp p_putb
 
 ; getblk: the host's Block data for bblk into BLKBUF. C is set on a
 ; timeout, a packet that isn't Block data, another block or a failed CRC. The
@@ -1508,10 +1533,14 @@ entry:  lda bslot
 
 ; devio: block bblk of the unit read (A = 1) or written (A = 2) at bptr,
 ; through its SmartPort or its ProDOS driver, whose commands have the same
-; numbers. C is set with the error in A.
+; numbers, or for unit 0 through the Sider ROM's command block call. C is
+; set with the error in A.
 devio:  ldx bsp
         bne dvsp
-        jmp pdcall
+        ldx bunit
+        bne dvpd
+        jmp sidcall             ; unit 0: a Sider's whole drive
+dvpd:   jmp pdcall
 dvsp:   sta spcmd
         lda #3
         sta splist
@@ -1577,6 +1606,88 @@ pdunit: sta $43
         jsr pdjmp
         jmp fwdone
 pdjmp:  jmp $C000               ; patched: the ProDOS entry
+
+; sidcall: block bblk of bslot's Sider read (A = 1) or written (A = 2) at
+; bptr: two sectors from sector 2 x bblk, through the ROM's command block
+; call. C is set with $27 in A when the ROM returns with C set. With zplazy
+; set, the whole zero page is saved at the first call alone and put back by
+; zpback, and each call saves and restores the module's part, $50 to $7F.
+sidcall: tax
+        lda sidops-1,x
+        sta sidcmd
+        jsr p_motoroff
+        lda zplazy
+        beq sdfull
+        lda zpheld
+        bne sdmod
+        jsr zpsave
+        inc zpheld
+sdmod:  jsr mzsave
+        jmp sdcmd
+sdfull: jsr zpsave
+sdcmd:  lda bblk                ; the sector, 21 bits, high byte first
+        asl a
+        sta sidcmd+3
+        lda bblk+1
+        rol a
+        sta sidcmd+2
+        lda bblk+2
+        rol a
+        and #$1F
+        sta sidcmd+1
+        lda bptr
+        sta sidcmd+6
+        lda bptr+1
+        sta sidcmd+7
+        lda bslot
+        ora #$C0
+        sta sidjsr+2
+        php
+        sei
+        lda #>sidcmd
+        ldy #<sidcmd
+sidjsr: jsr $C01A               ; patched: $Cn1A, the command block call
+        lda #0
+        bcc sidok
+        lda #$27
+sidok:  ldx zplazy
+        bne sdlazy
+        jmp fwdone
+sdlazy: sta fwres
+        php
+        pla
+        sta fwflags
+        jsr mzrest
+        plp
+        lda fwflags
+        lsr a                   ; the call's carry
+        lda fwres
+        rts
+
+; zpback: with the zero page saved by sidcall, the whole page put back and
+; then the module's part as it is now.
+zpback: lda zpheld
+        beq zbdone
+        jsr mzsave
+        jsr zprest
+        jsr mzrest
+        lda #0
+        sta zpheld
+zbdone: rts
+
+; mzsave and mzrest: the module's zero page, $50 to $7F, into MZBUF and back.
+mzsave: ldx #MZLEN-1
+mzsl:   lda $50,x
+        sta MZBUF,x
+        dex
+        bpl mzsl
+        rts
+mzrest: ldx #MZLEN-1
+mzrl:   lda MZBUF,x
+        sta $50,x
+        dex
+        bpl mzrl
+        rts
 
 ; spcall: the SmartPort command A with splist.
 spcall: sta spcmd
@@ -1664,6 +1775,18 @@ fwres:   .byte 0
 fwx:     .byte 0
 fwy:     .byte 0
 fwflags: .byte 0
-splist:  .byte 3, 0, 0, 0, 0, 0, 0
+zplazy:  .byte 0                ; nonzero for sidcall to save the zero page once
+zpheld:  .byte 0                ; nonzero once it has, until zpback
+bpage:   .byte 0                ; the block's first page, as setsrc set it
+rlocal:  .byte 0                ; nonzero when Block runs is written at PKTMEM
+splist: .byte 3, 0, 0, 0, 0, 0, 0
+sidops:  .byte $08, $0A         ; READ and WRITE
+sidcmd:  .byte 0, 0, 0, 0, 2, 0 ; the command, its sector and a count of 2
+         .word 0                ; and the buffer
+SIDROMLEN = 9
+sidrom:  .byte $28, $43, $29, $20, $58, $45, $42, $45, $43 ; "(C) XEBEC"
+SIDTXTLEN = 24
+sidtxt:  .byte $46, $49, $52, $53, $54, $20, $43, $4C, $41, $53, $53, $20 ; "FIRST CLASS "
+         .byte $50, $45, $52, $49, $50, $48, $45, $52, $49, $41, $4C, $53 ; "PERIPHERIALS"
 
 modend:

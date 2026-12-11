@@ -134,6 +134,26 @@ public:
     }
 
 
+    TEST_METHOD (AResetPowerCycleOrMachineSwitchCancelsAnInstall)
+    {
+        Notebook  target;
+
+        //  Each one ends the SiderWare installer before its closing text
+        //  appears, so the install's speed is cleared here.
+        Dispatch (IDM_MACHINE_RESET, "", target);
+        Assert::AreEqual (1, target.installCancels);
+
+        Dispatch (IDM_MACHINE_POWERCYCLE, "", target);
+        Assert::AreEqual (2, target.installCancels);
+
+        Dispatch (IDM_FILE_OPEN, "Apple2eEnhanced", target);
+        Assert::AreEqual (3, target.installCancels);
+
+        Dispatch (IDM_START_FROM_SLOT_ONCE, "6", target);
+        Assert::AreEqual (3, target.installCancels);
+    }
+
+
     TEST_METHOD (AResetCarriesTheAppleKeysThatWereDownWhenItWasAskedFor)
     {
         Notebook  target;
@@ -318,6 +338,23 @@ public:
 
         Assert::AreEqual ((size_t) 1, target.calls.size(), L"no reboot, and garbage is dropped");
         Assert::AreEqual (std::string ("SaveHardDiskAs 7 0 C:\\My Disks\\saved disk.po"), target.calls[0]);
+    }
+
+
+    //  A START FROM A SLOT ONCE goes to the machine with its slot; a slot
+    //  outside 1 to 7, or garbage, is dropped.
+    TEST_METHOD (StartFromSlotOnce_GoesToTheMachine)
+    {
+        Notebook  target;
+
+
+
+        Dispatch (IDM_START_FROM_SLOT_ONCE, "6", target);
+        Dispatch (IDM_START_FROM_SLOT_ONCE, "9", target);
+        Dispatch (IDM_START_FROM_SLOT_ONCE, "junk", target);
+
+        Assert::AreEqual ((size_t) 1, target.calls.size());
+        Assert::AreEqual (std::string ("StartFromSlotOnce 6"), target.calls[0]);
     }
 
 
@@ -515,6 +552,7 @@ private:
     public:
 
         std::vector<std::string>  calls;
+        int                       installCancels = 0;
 
         HRESULT  SwitchMachine (const std::wstring & name) override
         {
@@ -534,6 +572,8 @@ private:
 
         void     PowerCycle() override      { calls.push_back ("PowerCycle"); }
         void     Reboot() override          { calls.push_back ("Reboot"); }
+        void     CancelInstall() override   { installCancels++; }
+        void     StartFromSlotOnce (int slot) override { calls.push_back (std::format ("StartFromSlotOnce {}", slot)); }
         void     StepInstruction() override { calls.push_back ("StepInstruction"); }
         void     SaveTrace() override       { calls.push_back ("SaveTrace"); }
 

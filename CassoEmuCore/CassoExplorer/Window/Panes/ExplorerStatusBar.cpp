@@ -177,6 +177,23 @@ bool ExplorerStatusBar::HandleActivityClick (const DxuiMouseEvent & ev)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExplorerStatusBar::WantsZoom
+//
+//  The zoom is for a preview that can zoom. A picker doesn't have one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ExplorerStatusBar::WantsZoom() const
+{
+    return !m_context.IsPicker() && m_context.preview.CanZoom();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExplorerStatusBar::Fill
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -204,8 +221,10 @@ void ExplorerStatusBar::Fill()
         m_context.cassoLinkManager.MarkJobsShown();
     }
 
-    //  A job starting or ending changes the detail field's width.
-    if (m_widened != (m_context.app.links != nullptr && !m_context.app.links->GetPendingJobs().empty()) && m_band.right > m_band.left)
+    //  A job starting or ending changes the detail field's width, and so does
+    //  the zoom appearing or going away with the preview.
+    if ((m_widened != (m_context.app.links != nullptr && !m_context.app.links->GetPendingJobs().empty()) || m_hasZoom != WantsZoom())
+        && m_band.right > m_band.left)
     {
         Layout (m_band);
         return;
@@ -345,7 +364,7 @@ void ExplorerStatusBar::Layout (const RECT & band)
     bool   preview = m_context.preview.IsShown() && (m_context.preview.GetRect().right > m_context.preview.GetRect().left);
     RECT   sash    = m_context.layout.GetPreviewSplitter()->GetSashRect();
     int    seam    = (int) (DxuiSplitter::GetSeam (sash.left, sash.right, m_context.scaler) + DxuiSplitter::GetLinePx (m_context.scaler));
-    bool   hasZoom = !m_context.IsPicker();
+    bool   hasZoom = WantsZoom();
     int    zoomDip = hasZoom ? kStatusZoomDip : 0;
     int    zoomPx  = m_context.scaler.ToPx (zoomDip);
     int    detail  = preview ? (std::max) ((int) band.right - seam - zoomPx, 0) : m_context.scaler.ToPx (kStatusDetailDip);
@@ -356,6 +375,7 @@ void ExplorerStatusBar::Layout (const RECT & band)
 
     m_band    = band;
     m_widened = job;
+    m_hasZoom = hasZoom;
 
     if (job)
     {

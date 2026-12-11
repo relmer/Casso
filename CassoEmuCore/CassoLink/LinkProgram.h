@@ -103,12 +103,13 @@ struct LinkShimOptions
 class LinkProgram
 {
 public:
-    static constexpr Word    kProgramVersion    = 123;
-    static constexpr Byte    kShimVersion       = 13;
+    static constexpr Word    kProgramVersion    = 126;
+    static constexpr Byte    kShimVersion       = 14;
     static constexpr Word    kShimAddress       = 0x3A00;
 
-    //  A IIgs's ports alone run at kIIgsBaud; on any other interface the
-    //  program sends a NAK for it, and the link runs at kFallbackBaud.
+    //  No interface runs at kIIgsBaud: the program sends a NAK for it, and
+    //  the link runs at kFallbackBaud. A IIgs's 8530 at 1 MHz can't be read
+    //  a byte every 44 cycles.
     static constexpr DWORD   kIIgsBaud          = 230400;
     static constexpr DWORD   kFallbackBaud      = 115200;
     static constexpr Word    kZeroPageSave      = 0x3900;   // the shim's copy of the machine's zero page, below it
@@ -156,7 +157,11 @@ public:
     //  The block module's id and version in its header. The SOS build
     //  reports them as loaded, as the block requests are in it.
     static constexpr Byte    kBlockModuleId      = 2;
-    static constexpr Byte    kBlockModuleVersion = 5;
+    static constexpr Byte    kBlockModuleVersion = 9;
+
+    //  The Sider module's id and version in its header (Sider.s).
+    static constexpr Byte    kSiderModuleId      = 5;
+    static constexpr Byte    kSiderModuleVersion = 1;
 
     //  The capture module's id and version in its header (Capture.s), which
     //  selects how the PC decodes its marks. The build for a language card
@@ -228,6 +233,8 @@ public:
     static HRESULT      BuildBlockModule          (std::vector<Byte> & outModule, LinkChip chip = LinkChip::Acia, bool faults = false);
     static HRESULT      BuildThirteenSectorModule (std::vector<Byte> & outModule, LinkChip chip = LinkChip::Acia, bool faults = false);
     static HRESULT      BuildRawWriteModule       (std::vector<Byte> & outModule, LinkChip chip = LinkChip::Acia, bool faults = false);
+    //  ERROR_NOT_SUPPORTED for LinkChip::Sos, whose build has no Sider module.
+    static HRESULT      BuildSiderModule          (std::vector<Byte> & outModule, LinkChip chip = LinkChip::Acia, bool faults = false);
 
     //  The CassoLink ProDOS disk's CASSOLINK file, loaded and run at
     //  kInstallerAddress: the installer, then the driver as assembled at
@@ -294,6 +301,7 @@ public:
     //  the slot finder checks for before it runs.
     static HRESULT      AssembleSlotFinder     (std::vector<Byte> & outBytes, std::string & outErrors);
     static HRESULT      AssembleSerialLoader   (std::vector<Byte> & outBytes, std::string & outErrors);
+    static HRESULT      AssembleSccLoader      (std::vector<Byte> & outBytes, std::string & outErrors);
     static HRESULT      BuildBootstrapImage    (const LinkShimOptions & options, std::vector<Byte> & outImage, Word & outStart);
 
     static std::string  GetShimSource                 ();
@@ -306,6 +314,7 @@ public:
     static std::string  GetBlockModuleSource          ();
     static std::string  GetThirteenSectorModuleSource ();
     static std::string  GetRawWriteModuleSource       ();
+    static std::string  GetSiderModuleSource          ();
     static std::string  GetVirtualDriveSource         ();
     static std::string  GetSosInterpSource            ();
 

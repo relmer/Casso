@@ -2345,6 +2345,13 @@ HRESULT ShellDisks::AttachHardDisk (int slot, int drive, const std::string & pat
     {
         RecordKnownFolder (path);
         PostHardDiskImage (slot, drive, path);
+
+        //  A Sider image of the other model's size changes the drive model,
+        //  and the notice for that is in `error`.
+        if (!error.empty())
+        {
+            m_shell.m_chrome->PostNotice (error);
+        }
     }
 
     return hr;

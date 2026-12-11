@@ -40,21 +40,6 @@ public:
     //  The partitions of an image, or of a card that is open.
     HRESULT  ListPartitions (const std::wstring & path, PartitionLayoutKind & outKind, std::vector<PartitionEntry> & outEntries);
 
-    //  The selected CassoLink items written to their files, so they open and
-    //  drag as files; false when any could not be written.
-    bool  PrepareCassoLinkItems ();
-
-    //  The paths of the selection when every row is a CassoLink item.
-    bool  TryGetSelectedCassoLinkPaths (std::vector<std::wstring> & outPaths) const;
-
-    //  CassoLink's help, as the What's CassoLink item has it.
-    static const wchar_t *  GetCassoLinkHelp ();
-
-    //  An ADTPro-compatible server's help, its virtual item's text.
-    static const wchar_t *  GetAdtProHelp ();
-
-    //  The help text a CassoLink root's or an ADTPro server's help item has.
-    static const wchar_t *  GetHelpText   (CatalogRow::CassoLinkItem item);
 
     //  The shell's ids for the Recycle Bin items selected.
     void  GetSelectedRecycledIds (std::vector<std::wstring> & outIds) const;
@@ -80,13 +65,12 @@ public:
     HRESULT  LoadRecycleBin        ();
     HRESULT  LoadShellFolder       (const std::wstring & id);
     void     AddStockDiskMatches   (const std::wstring & id);
-    HRESULT  LoadImage             (const std::wstring & path, const std::string & directory);
+    HRESULT  LoadImage             (const std::wstring & path, const std::string & directory, int system = 0);
     HRESULT  LoadPartition         (const std::wstring & path);
-    bool     AddPartitionRows      (const std::wstring & path, PartitionLayoutKind layout, const std::vector<PartitionEntry> & entries);
+    bool     AddPartitionRows      (const std::wstring & path, PartitionLayoutKind layout, const std::vector<PartitionEntry> & entries, int system = 0);
     HRESULT  LoadCard              (const std::wstring & path);
     HRESULT  LoadAppleDrive        (const Location & location);
     void     AddCassoLinkItems     ();
-    void     AddAdtProHelpItem     ();
     bool     IsAdtProServer        (const std::string & name) const;
     void     RevisitLink           (const Location & location);
 

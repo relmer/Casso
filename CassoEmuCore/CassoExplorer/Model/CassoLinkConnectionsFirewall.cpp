@@ -79,11 +79,18 @@ bool CassoLinkConnections::IsAnnounceAdmitted() const
 //
 //  CassoLinkConnections::IsSearching
 //
+//  A saved search, or the wizard's connection set as a search.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool CassoLinkConnections::IsSearching() const
 {
-    return std::any_of (m_saved.begin(), m_saved.end(), [] (const CassoLinkSettings & settings) { return settings.IsSearch(); });
+    bool  saved  = std::any_of (m_saved.begin(), m_saved.end(), [] (const CassoLinkSettings & settings) { return settings.IsSearch(); });
+    bool  wizard = m_wizard.has_value() && m_wizard->IsSearch();
+
+
+
+    return saved || wizard;
 }
 
 
@@ -94,18 +101,32 @@ bool CassoLinkConnections::IsSearching() const
 //
 //  CassoLinkConnections::GetInboundPort
 //
+//  A search listens for announcements on UDP, a Wi-Fi modem connects in on
+//  TCP, and ADTPro's Ethernet client sends to its server's UDP port.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool CassoLinkConnections::GetInboundPort (const CassoLinkSettings & settings, FirewallPort & outPort)
 {
-    bool  inbound = settings.IsSearch() || settings.transport == LinkTransport::WifiModem;
+    bool  inbound = true;
 
 
 
-    if (inbound)
+    if (settings.IsSearch())
     {
-        outPort.protocol = settings.IsSearch() ? HostSocketKind::Udp : HostSocketKind::Tcp;
-        outPort.port     = settings.IsSearch() ? LinkProgram::kAnnouncePort : CassoLinkSettings::kModemPort;
+        outPort = { HostSocketKind::Udp, LinkProgram::kAnnouncePort };
+    }
+    else if (settings.transport == LinkTransport::WifiModem)
+    {
+        outPort = { HostSocketKind::Tcp, CassoLinkSettings::kModemPort };
+    }
+    else if (settings.transport == LinkTransport::AdtProUdp)
+    {
+        outPort = { HostSocketKind::Udp, CassoLinkSettings::kAdtProUdpPort };
+    }
+    else
+    {
+        inbound = false;
     }
 
     return inbound;

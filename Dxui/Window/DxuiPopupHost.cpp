@@ -466,6 +466,41 @@ void DxuiPopupHost::Shutdown()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiPopupHost::IsOwnerInFront
+//
+//  True with no owner, or when the foreground window is the owner or a
+//  window that owns it, as a submenu's owner is a menu of the active window.
+//  A window that two top-level windows share as owner isn't the foreground
+//  window, so the other window's popup isn't counted as in front.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiPopupHost::IsOwnerInFront() const
+{
+    HWND  foreground = GetForegroundWindow();
+    HWND  window     = (m_params.ownerHwnd != nullptr) ? GetAncestor (m_params.ownerHwnd, GA_ROOT) : nullptr;
+
+
+
+    if (m_params.ownerHwnd == nullptr)
+    {
+        return true;
+    }
+
+    while (window != nullptr && window != foreground)
+    {
+        window = GetWindow (window, GW_OWNER);
+    }
+
+    return window != nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Show
 //
 //  Computes the final placement rect, ensures the popup HWND /
@@ -938,6 +973,11 @@ HRESULT DxuiPopupHost::Update (const RECT & anchorRectScreen, SIZE sizeDip)
     if (isSameSize)
     {
         flags |= SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOCOPYBITS | SWP_NOREDRAW | SWP_NOSENDCHANGING;
+    }
+    else if (!IsOwnerInFront())
+    {
+        //  Raising the popup would raise its owner over the active window.
+        flags |= SWP_NOZORDER | SWP_NOOWNERZORDER;
     }
 
     if (!isSameSize || windowRect.left != priorRect.left || windowRect.top != priorRect.top)
@@ -1730,8 +1770,14 @@ void DxuiPopupHost::ShowDrawn()
     // it was last in the z-order, under any window its owner opened since,
     // such as a dialog the owner owns. Then shown without activating
     // (WS_EX_NOACTIVATE) so the owner keeps keyboard focus / caption
-    // activation state.
-    SetWindowPos (m_hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    // activation state. Raising an owned window moves its owner up with it,
+    // so a popup of a window in the background, such as a hover tooltip,
+    // isn't raised: that would put the owner in front of the active window.
+    if (IsOwnerInFront())
+    {
+        SetWindowPos (m_hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+
     ShowWindow (m_hwnd, SW_SHOWNOACTIVATE);
 
     // Click-outside dismiss: capture so off-popup clicks route to

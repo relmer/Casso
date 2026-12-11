@@ -2,6 +2,9 @@
 
 #include "Pch.h"
 
+#include "CassoExplorer/Actions/LinkCompletionGuard.h"
+#include "CassoExplorer/Model/ExplorerHelpTopics.h"
+#include "CassoExplorer/Model/LinkBootstrapChoices.h"
 #include "CassoExplorer/Model/Location.h"
 #include "CassoExplorer/Model/NewFileMarks.h"
 
@@ -35,11 +38,19 @@ public:
 
     void          RefreshCassoLinkViews   ();
     void          EditConnection          (const std::string & name);
+    std::string   FindOrAddConnection     (const CassoLinkSettings & settings);
     void          RemoveConnection        (const std::string & name);
     void          Disconnect              (const std::string & name);
     void          Connect                 (const std::string & name);
     void          SearchComPorts          (const std::string & name);
     void          BootstrapConnection     (const std::string & name);
+
+    //  The bootstrap for the choices, without the dialog.
+    HRESULT       StartBootstrap          (const std::string & name, const LinkBootstrapChoices & choices, std::function<void (const std::wstring & error)> completion);
+
+    //  The cassette bootstrap's audio and what its steps depend on.
+    HRESULT       MakeBootstrapAudio      (const std::string & name, LinkBootstrapSteps::Cassette & outCassette, std::vector<Byte> & outWav);
+
     void          ArmLinkFaults           ();
     bool          IsSerialConnection      (const std::string & name) const;
     bool          IsCassetteConnection    (const std::string & name) const;
@@ -92,13 +103,17 @@ private:
     static constexpr int   kCassettePlays   = 5;
     static constexpr UINT  kCassetteGraceMs = 4000;
 
-    bool  PlayCassette          ();
-    bool  PlayCassetteBootstrap (const std::string & name, std::vector<Byte> wav);
-    bool  HasCassetteStarted    () const;
+    bool     PlayCassette          ();
+    bool     PlayCassetteBootstrap (const std::string & name, std::vector<Byte> wav);
+    bool     HasCassetteStarted    () const;
 
     void  AddConnectionGroup   (std::vector<DxuiPopupMenuItem> & items, const std::string & name, bool saved);
     void  AddBootstrapRow      (std::vector<DxuiPopupMenuItem> & items, const std::string & name);
     void  AddSaveDiskRow       (std::vector<DxuiPopupMenuItem> & items, const std::string & name);
+    void  AddAdtProHelpRow     (std::vector<DxuiPopupMenuItem> & items, const std::string & name);
+    void  ShowHelp             (ExplorerHelpTopic topic);
+    void  AddSiderReportRow    (std::vector<DxuiPopupMenuItem> & items, const std::string & name);
+    void  RunSiderReport       (const std::string & name);
     void  AddSubmenu           (std::vector<DxuiPopupMenuItem> & items, const wchar_t * label, std::vector<DxuiPopupMenuItem> children);
 
     ExplorerContext  & m_context;
@@ -109,11 +124,19 @@ private:
     bool               m_linkJobsShown    = false;
     NewFileMarks       m_newFiles;                // the listed receiving folder's files that arrived since its last listing
 
+    //  The Sider report's completions, which do nothing once the window is
+    //  closed.
+    LinkCompletionGuard  m_siderGuard;
+
     //  The cassette bootstrap's audio, while PlaySound sends it from memory,
     //  the link it starts, and how many times it was sent.
     std::vector<Byte>        m_cassetteWav;
     std::string              m_cassetteLink;
     int                      m_cassettePlays = 0;
+
+    //  StartBootstrap's completion for the cassette audio, run once the Apple
+    //  starts or the audio is given up on.
+    std::function<void (const std::wstring & error)>  m_cassetteDone;
 
     std::vector<std::function<void()>>  m_deferred;
 };

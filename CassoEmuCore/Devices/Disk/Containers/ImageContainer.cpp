@@ -1,7 +1,31 @@
 #include "Pch.h"
 
 #include "Devices/Disk/Containers/ImageContainer.h"
+#include "Devices/Disk/Partitions/PartitionAccess.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsPartitionStep
+//
+//  True when the path's last part is a partition of a hard disk image, such
+//  as `#13.po`.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static bool IsPartitionStep (const std::string & path)
+{
+    size_t  separator = path.find_last_of ("|/\\");
+    int     index     = 0;
+
+
+
+    return PartitionAccess::TryParseStepName ((separator == std::string::npos) ? path : path.substr (separator + 1), index);
+}
 
 
 
@@ -11,9 +35,10 @@
 //
 //  ImageContainer::GetKind
 //
-//  `.hdv`, `.img` and `.iso` are raw blocks at any size; a `.po`, `.do` or
+//  `.hdv`, `.sider`, `.img` and `.iso` are raw blocks at any size; a `.po`, `.do` or
 //  `.dsk` is raw blocks only when it is larger than a floppy, and a 140K one
-//  is left to the emulator's formats, as it is today.
+//  is left to the emulator's formats. A hard disk's ProDOS partition is raw
+//  blocks at any size but a floppy's. A `.chd` is a MAME CHD file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -57,12 +82,22 @@ ImageContainerKind ImageContainer::GetKind (const std::string & path, size_t fil
         return ImageContainerKind::Gzip;
     }
 
-    if (extension == ".hdv" || extension == ".img" || extension == ".iso")
+    if (extension == ".chd")
+    {
+        return ImageContainerKind::Chd;
+    }
+
+    if (extension == ".hdv" || extension == ".sider" || extension == ".img" || extension == ".iso")
     {
         return ImageContainerKind::Blocks;
     }
 
     if (!isFloppy && (extension == ".po" || extension == ".do" || extension == ".dsk"))
+    {
+        return ImageContainerKind::Blocks;
+    }
+
+    if (extension == ".po" && fileBytes != 0 && fileBytes != (size_t) NibbleFormat::kImageByteSize && IsPartitionStep (path))
     {
         return ImageContainerKind::Blocks;
     }
@@ -86,7 +121,7 @@ ImageContainerKind ImageContainer::GetKind (const std::string & path, size_t fil
 
 bool ImageContainer::IsListedExtension (const std::string & extension)
 {
-    static constexpr const char *  kpszListed[] = { "d13", "hdv", "2mg", "2img", "dc", "dc42", "image", "shk", "sdk", "bxy", "bny", "bqy", "sea", "bse", "qq", "acu", "wav", "mp3", "ogg" };
+    static constexpr const char *  kpszListed[] = { "d13", "hdv", "sider", "chd", "2mg", "2img", "dc", "dc42", "image", "shk", "sdk", "bxy", "bny", "bqy", "sea", "bse", "qq", "acu", "wav", "mp3", "ogg" };
 
 
 

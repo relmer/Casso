@@ -31,8 +31,10 @@ public:
     //  The text under a link's root in place of its drives. With
     //  `usingDrives`, the CassoLink ProDOS disk's driver on `model`, or on
     //  an Apple of no known model, is using the virtual drives on the line;
-    //  the drives' images are links under it.
-    static std::wstring  DescribeState      (LinkState state, const CassoLinkSettings & settings, const std::wstring & pcName, bool usingDrives = false, const std::wstring & model = std::wstring());
+    //  the drives' images are links under it. `pcAddress` is the address
+    //  ADTPro's Ethernet client sets as SERVER IP ADDR, or empty when none is
+    //  known.
+    static std::wstring  DescribeState      (LinkState state, const CassoLinkSettings & settings, const std::wstring & pcName, bool usingDrives = false, const std::wstring & model = std::wstring(), const std::wstring & pcAddress = std::wstring());
     static std::wstring  DescribeDriveImage (const std::wstring & path);
 
     //  A speed with its thousands separated, as 115,200.

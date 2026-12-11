@@ -16,6 +16,21 @@
 
 HRESULT LinkBootstrap::BuildLines (std::vector<std::string> & outLines)
 {
+    return BuildLines (false, outLines);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkBootstrap::BuildLines
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT LinkBootstrap::BuildLines (bool forScc, std::vector<std::string> & outLines)
+{
     HRESULT            hr     = S_OK;
     std::vector<Byte>  loader;
     std::string        errors;
@@ -25,7 +40,7 @@ HRESULT LinkBootstrap::BuildLines (std::vector<std::string> & outLines)
 
     outLines.clear();
 
-    hr = LinkProgram::AssembleSerialLoader (loader, errors);
+    hr = forScc ? LinkProgram::AssembleSccLoader (loader, errors) : LinkProgram::AssembleSerialLoader (loader, errors);
     CHR (hr);
 
     outLines.push_back (kCancelLine);
@@ -101,11 +116,12 @@ Error:
 //  LinkBootstrap::SendShim
 //
 //  The monitor echoes nothing to the port, so the ready byte is normally
-//  the first one there.
+//  the first one there. With no ready byte, `outSeen` has the bytes that
+//  arrived in its place, and nothing is sent.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT LinkBootstrap::SendShim (IByteStream & stream, const std::vector<Byte> & transfer)
+HRESULT LinkBootstrap::SendShim (IByteStream & stream, const std::vector<Byte> & transfer, std::vector<Byte> * outSeen)
 {
     HRESULT  hr       = S_OK;
     Byte     got      = 0;
@@ -121,6 +137,11 @@ HRESULT LinkBootstrap::SendShim (IByteStream & stream, const std::vector<Byte> &
         CHR (hr);
 
         ready = read == 1 && got == kLoaderReady;
+
+        if (read == 1 && !ready && outSeen != nullptr)
+        {
+            outSeen->push_back (got);
+        }
     }
 
     CBREx (ready, HRESULT_FROM_WIN32 (ERROR_TIMEOUT));

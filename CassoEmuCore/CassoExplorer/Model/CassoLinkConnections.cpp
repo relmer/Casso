@@ -3,6 +3,7 @@
 #include "CassoExplorer/Model/CassoLinkConnections.h"
 #include "CassoExplorer/Model/CassoLinkConnectionText.h"
 #include "CassoExplorer/Model/CassoLinkShimBuilder.h"
+#include "CassoLink/Host/CassoLinkAdtProServer.h"
 #include "Core/TextEncoding.h"
 #include "Seams/IByteStreamFactory.h"
 #include "Net/FirewallMonitor.h"
@@ -100,6 +101,7 @@ void CassoLinkConnections::SetRunning (const std::vector<RunningCasso> & running
 //  Each Apple an announcement lists is connected to, as a saved connection
 //  is at launch, so an Apple is connected again after the link drops or
 //  Casso Explorer restarts. One the user disconnected is left disconnected.
+//  A wizard's search connects once an announcement gives it an address.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -114,7 +116,8 @@ void CassoLinkConnections::SetAnnounced (const std::vector<LinkAnnouncement> & a
 
     for (const CassoLinkSettings & settings : m_links)
     {
-        bool  apple = (settings.transport == LinkTransport::Uthernet || settings.transport == LinkTransport::Udp) && !settings.IsSearch() && IsDiscovered (settings.name);
+        bool  apple = (settings.transport == LinkTransport::Uthernet || settings.transport == LinkTransport::Udp) && !settings.IsSearch()
+                   && (IsDiscovered (settings.name) || IsWizardLink (settings.name));
 
         if (apple && !IsStarted (settings.name) && !IsHeld (settings.name))
         {
@@ -147,7 +150,194 @@ bool CassoLinkConnections::IsDiscovered (const std::string & name) const
 
 
 
-    return listed && !saved;
+    return listed && !saved && !IsWizardLink (name);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkConnections::SetWizardLink
+//
+//  The connection joins the running set without joining the saved ones, so
+//  no preference is written for it. A wizard connection replaced or removed
+//  is stopped by Merge, as a changed saved one is. A search turns the
+//  announcement listener on while it is the wizard's connection.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkConnections::SetWizardLink (const CassoLinkSettings * settings)
+{
+    if (m_wizard.has_value())
+    {
+        std::lock_guard<std::mutex>  lock (m_lock);
+
+        m_offers.erase (m_wizard->name);
+        m_quietWrites.erase (m_wizard->name);
+        m_writes.erase (m_wizard->name);
+    }
+
+    if (settings != nullptr)
+    {
+        m_wizard = *settings;
+    }
+    else
+    {
+        m_wizard.reset();
+    }
+
+    ApplyListening();
+    Merge();
+    Notify();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkConnections::IsWizardLink
+//
+//  False for a name a saved connection has, as the saved one is used in the
+//  wizard connection's place.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkConnections::IsWizardLink (const std::string & name) const
+{
+    bool  wizard = m_wizard.has_value() && m_wizard->name == name;
+    bool  saved  = std::any_of (m_saved.begin(), m_saved.end(), [&name] (const CassoLinkSettings & settings) { return settings.name == name; });
+
+
+
+    return wizard && !saved;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkConnections::FindOrAddSaved
+//
+//  CassoLinkSettings::MakeName makes a connection's name from its settings,
+//  so equal settings find the saved connection and add no second one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string CassoLinkConnections::FindOrAddSaved (std::vector<CassoLinkSettings> & ioLinks, const CassoLinkSettings & settings)
+{
+    bool  saved = std::any_of (ioLinks.begin(), ioLinks.end(), [&settings] (const CassoLinkSettings & link) { return link.name == settings.name; });
+
+
+
+    if (!saved)
+    {
+        ioLinks.push_back (settings);
+    }
+
+    return settings.name;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkConnections::OfferDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkConnections::OfferDisk (const std::string & name, const std::string & fileName, std::vector<Byte> bytes)
+{
+    HRESULT              hr      = S_OK;
+    Link               * link    = nullptr;
+    LinkOfferProgress    progress;
+
+
+
+    hr = Start (name);
+    CHR (hr);
+
+    link = FindLink (name);
+    CBRAEx (link != nullptr && link->offer, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+
+    progress.fileName    = fileName;
+    progress.totalBlocks = (int) (bytes.size() / CassoLinkAdtProServer::kBlockSize);
+
+    {
+        std::lock_guard<std::mutex>  lock (m_lock);
+
+        m_offers[name] = progress;
+    }
+
+    link->offer->Offer (fileName, std::move (bytes));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkConnections::WithdrawDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkConnections::WithdrawDisk (const std::string & name)
+{
+    Link  * link = FindLink (name);
+
+
+
+    if (link != nullptr && link->offer)
+    {
+        link->offer->Withdraw();
+    }
+
+    {
+        std::lock_guard<std::mutex>  lock (m_lock);
+
+        m_offers.erase (name);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkConnections::GetOfferProgress
+//
+//  A copy, read on the window thread while the session's thread updates it.
+//  The open failure is the started connection's, with or without an offer.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+LinkOfferProgress CassoLinkConnections::GetOfferProgress (const std::string & name) const
+{
+    std::lock_guard<std::mutex>  lock (m_lock);
+    auto                         found    = m_offers.find (name);
+    auto                         started  = std::find_if (m_started.begin(), m_started.end(), [&name] (const std::unique_ptr<Link> & link) { return link->settings.name == name; });
+    LinkOfferProgress            progress = (found != m_offers.end()) ? found->second : LinkOfferProgress();
+
+
+
+    if (started != m_started.end() && (*started)->session)
+    {
+        progress.openFailure = (*started)->session->GetOpenFailure();
+    }
+
+    return progress;
 }
 
 
@@ -198,7 +388,9 @@ HRESULT CassoLinkConnections::ListComPorts (std::vector<std::wstring> & outPorts
 //
 //  The saved links, the running Cassos and the announcements' Apples into the
 //  one list the tree and the sessions use; a started link no longer in it, or
-//  changed, is stopped.
+//  changed, is stopped. A change to userDisconnected, lastPort, or lastUsed
+//  alone stops nothing, so the wizard's session continues under a saved
+//  connection with the wizard's settings.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -208,6 +400,13 @@ void CassoLinkConnections::Merge()
     std::vector<std::string>        stale;
 
 
+
+    //  The wizard's connection follows the saved ones, so a running Casso or
+    //  an announced Apple at its address is left out as for a saved one.
+    if (m_wizard.has_value() && IsWizardLink (m_wizard->name))
+    {
+        links.push_back (MakeWizardSettings());
+    }
 
     for (const RunningCasso & running : m_running)
     {
@@ -261,7 +460,7 @@ void CassoLinkConnections::Merge()
 
     for (const std::unique_ptr<Link> & link : m_started)
     {
-        bool  current = std::any_of (links.begin(), links.end(), [&link] (const CassoLinkSettings & settings) { return settings == link->settings; });
+        bool  current = std::any_of (links.begin(), links.end(), [&link] (const CassoLinkSettings & settings) { return settings.IsSameConnection (link->settings); });
 
         if (!current)
         {
@@ -275,6 +474,47 @@ void CassoLinkConnections::Merge()
     }
 
     m_links = links;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkConnections::MakeWizardSettings
+//
+//  A wizard's search becomes a connection to the Apple announced last, under
+//  the wizard connection's name, so the wizard's pages test the Apple the
+//  user booted. An Apple a saved connection reaches is passed over, as its
+//  saved connection connects to it. With no announcement, the search is
+//  returned as set.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+CassoLinkSettings CassoLinkConnections::MakeWizardSettings() const
+{
+    CassoLinkSettings  wizard = *m_wizard;
+
+
+
+    for (const LinkAnnouncement & announced : wizard.IsSearch() ? m_announced : std::vector<LinkAnnouncement>())
+    {
+        LinkTransport  transport = announced.udp ? LinkTransport::Udp : LinkTransport::Uthernet;
+        std::string    address   = announced.GetAddressText();
+        bool           covered   = std::any_of (m_saved.begin(), m_saved.end(), [&] (const CassoLinkSettings & link)
+        {
+            return link.transport == transport && link.address == address;
+        });
+
+        if (!covered)
+        {
+            wizard.transport = transport;
+            wizard.address   = address;
+        }
+    }
+
+    return wizard;
 }
 
 
@@ -523,7 +763,7 @@ bool CassoLinkConnections::IsHeldByUser (const std::string & name) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT CassoLinkConnections::Bootstrap (const std::string & name, Completion completion)
+HRESULT CassoLinkConnections::Bootstrap (const std::string & name, bool forScc, Completion completion)
 {
     HRESULT                         hr        = S_OK;
     std::shared_ptr<LinkOperation>  operation;
@@ -535,7 +775,9 @@ HRESULT CassoLinkConnections::Bootstrap (const std::string & name, Completion co
     hr = TakePort (name);
     CHR (hr);
 
-    hr = StartLink (name, false, &operation);
+    m_bootstrapScc = forScc;
+    hr             = StartLink (name, false, &operation);
+    m_bootstrapScc = false;
     CHR (hr);
 
     {
@@ -586,12 +828,13 @@ HRESULT CassoLinkConnections::StartLink (const std::string & name, bool search, 
     link->settings = *settings;
     link->sink     = std::make_unique<Sink> (*this, name);
 
-    if (settings->transport == LinkTransport::AdtProServer && m_makeFolder)
+    if (settings->IsAdtProServer() && m_makeFolder)
     {
         link->folder = m_makeFolder (settings->folder);
     }
 
-    link->session  = std::make_unique<CassoLinkSession> (m_factory, link->folder ? *link->folder : m_folder, m_fileIo, *link->sink);
+    link->offer    = std::make_unique<CassoLinkOfferFolder> (link->folder ? *link->folder : m_folder);
+    link->session  = std::make_unique<CassoLinkSession> (m_factory, *link->offer, m_fileIo, *link->sink);
     link->session->SetListenGate (&m_gate);
 
     {
@@ -614,7 +857,8 @@ HRESULT CassoLinkConnections::StartLink (const std::string & name, bool search, 
 
     if (outBootstrap != nullptr)
     {
-        hr = link->session->StartWithBootstrap (opening, *outBootstrap);
+        opening.bootstrapScc = m_bootstrapScc;
+        hr                   = link->session->StartWithBootstrap (opening, *outBootstrap);
     }
     else
     {
@@ -806,9 +1050,10 @@ CassoLinkSession * CassoLinkConnections::GetSession (const std::string & name)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<LinkTreeEntry> CassoLinkConnections::BuildTreeEntries() const
+std::vector<LinkTreeEntry> CassoLinkConnections::BuildTreeEntries (bool includeWizard) const
 {
     std::vector<LinkTreeEntry>   entries;
+    std::wstring                 pcAddress;
     std::lock_guard<std::mutex>  lock (m_lock);
 
 
@@ -818,9 +1063,26 @@ std::vector<LinkTreeEntry> CassoLinkConnections::BuildTreeEntries() const
         LinkTreeEntry  entry;
         auto           found = std::find_if (m_started.begin(), m_started.end(), [&settings] (const std::unique_ptr<Link> & link) { return link->settings.name == settings.name; });
 
+
+
+        if (settings.transport == LinkTransport::AdtProUdp && pcAddress.empty() && m_pcAddresses)
+        {
+            std::vector<std::wstring>  addresses = m_pcAddresses();
+
+
+
+            pcAddress = addresses.empty() ? std::wstring() : addresses.front();
+        }
+
+        //  The wizard's connection isn't in the tree until it is saved.
+        if (!includeWizard && IsWizardLink (settings.name))
+        {
+            continue;
+        }
+
         entry.name   = TextEncoding::NarrowToWide (settings.name);
         entry.label  = CassoLinkConnectionText::DescribeName (settings, std::wstring());
-        entry.folder = (settings.transport == LinkTransport::AdtProServer) ? settings.folder : std::wstring();
+        entry.folder = settings.IsAdtProServer() ? settings.folder : std::wstring();
 
         if (found == m_started.end())
         {
@@ -842,7 +1104,7 @@ std::vector<LinkTreeEntry> CassoLinkConnections::BuildTreeEntries() const
             entry.fullSending  = (*found)->sink->IsFullSending();
             entry.model    = entry.replying ? (*found)->session->GetModelName() : std::wstring();
             entry.status   = failure.empty() ? CassoLinkConnectionText::DescribeState (state, settings, CassoLinkShimBuilder::GetPcName(),
-                                                                                                 (*found)->session->IsServingVirtualDrives(), (*found)->session->GetModelName())
+                                                                                                 (*found)->session->IsServingVirtualDrives(), (*found)->session->GetModelName(), pcAddress)
                                              : TextEncoding::NarrowToWide (failure);
         }
 
@@ -1094,14 +1356,130 @@ std::vector<std::wstring> CassoLinkConnections::RunCompletions()
     for (const Job & job : finished)
     {
         std::wstring  message = job.completion ? job.completion (*job.operation) : std::wstring();
+        bool          quiet   = TryNoteQuietWrite (job);
 
-        if (!message.empty())
+        if (!message.empty() && !quiet)
         {
             messages.push_back (message);
         }
     }
 
     return messages;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkConnections::TryNoteQuietWrite
+//
+//  A finished disk write on a connection set by SetQuietWrite: its result
+//  recorded for GetWriteProgress, with the failure described as a
+//  completion would describe it. True when it was recorded.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkConnections::TryNoteQuietWrite (const Job & job)
+{
+    std::lock_guard<std::mutex>  lock (m_lock);
+    bool                         quiet  = job.operation->kind == LinkOperationKind::WriteDisk && m_quietWrites.contains (job.link);
+    bool                         failed = FAILED (job.operation->result);
+    LinkWriteProgress            result;
+
+
+
+    if (quiet)
+    {
+        result.progress = failed ? (job.operation->progress / 100.0) : 1.0;
+        result.state    = failed ? LinkWriteProgress::State::Failed : LinkWriteProgress::State::Done;
+        result.message  = failed ? CassoLinkConnectionText::DescribeFailure (*job.operation) : std::wstring();
+
+        m_writes[job.link] = result;
+        m_quietWrites.erase (job.link);
+    }
+
+    return quiet;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkConnections::SetQuietWrite
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkConnections::SetQuietWrite (const std::string & name)
+{
+    std::lock_guard<std::mutex>  lock (m_lock);
+
+
+
+    m_quietWrites.insert (name);
+    m_writes.erase (name);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkConnections::FailWrite
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkConnections::FailWrite (const std::string & name, const std::wstring & message)
+{
+    std::lock_guard<std::mutex>  lock (m_lock);
+    LinkWriteProgress            result;
+
+
+
+    result.state   = LinkWriteProgress::State::Failed;
+    result.message = message;
+
+    m_writes[name] = result;
+    m_quietWrites.erase (name);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkConnections::GetWriteProgress
+//
+//  A quiet write still pending is running; otherwise the last result, or
+//  State::None.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+LinkWriteProgress CassoLinkConnections::GetWriteProgress (const std::string & name) const
+{
+    std::lock_guard<std::mutex>  lock (m_lock);
+    LinkWriteProgress            result;
+    auto                         pending = std::find_if (m_jobs.begin(), m_jobs.end(), [&name] (const Job & job) { return job.link == name && job.operation->kind == LinkOperationKind::WriteDisk; });
+    auto                         written = m_writes.find (name);
+
+
+
+    if (pending != m_jobs.end() && m_quietWrites.contains (name))
+    {
+        result.progress = pending->operation->progress / 100.0;
+        result.state    = LinkWriteProgress::State::Running;
+    }
+    else if (written != m_writes.end())
+    {
+        result = written->second;
+    }
+
+    return result;
 }
 
 
@@ -1704,6 +2082,66 @@ void CassoLinkConnections::Sink::OnFinished (const LinkOperation & operation, co
     entry.operation = true;
 
     Log (std::move (entry), text);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkConnections::Sink::OnAdtProSend
+//
+//  Only a Get of the offered file is recorded; ADTPro's client may read any
+//  other file in the served folder too. The offer is done once the client
+//  acknowledges the last block, not when the last block is sent: the client
+//  writes its buffered blocks first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkConnections::Sink::OnAdtProSend (const std::string & fileName, int blocksSent, int totalBlocks, bool isComplete)
+{
+    {
+        std::lock_guard<std::mutex>  lock (m_owner.m_lock);
+        auto                         found   = m_owner.m_offers.find (m_name);
+        bool                         offered = found != m_owner.m_offers.end() && _stricmp (found->second.fileName.c_str(), fileName.c_str()) == 0;
+
+        if (offered)
+        {
+            found->second.blocksSent  = blocksSent;
+            found->second.totalBlocks = totalBlocks;
+            found->second.isDone      = isComplete;
+        }
+    }
+
+    m_owner.Notify();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkConnections::Sink::OnReceived
+//
+//  Counted only while a disk is offered on the connection, from the offer
+//  on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkConnections::Sink::OnReceived (size_t bytes, size_t requests)
+{
+    std::lock_guard<std::mutex>  lock (m_owner.m_lock);
+    auto                         found = m_owner.m_offers.find (m_name);
+
+
+
+    if (found != m_owner.m_offers.end())
+    {
+        found->second.bytesReceived    += bytes;
+        found->second.requestsReceived += requests;
+    }
 }
 
 

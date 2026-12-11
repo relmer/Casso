@@ -77,9 +77,12 @@ public:
     static std::wstring  GetPartitionLabel        (const std::wstring & imagePath, const PartitionEntry & entry, bool withSize);
     static std::wstring  GetPartitionTitle        (IDiskFileIo & fileIo, const std::wstring & path);
     static std::wstring  DescribeDamagedPartition (const std::wstring & imagePath, const PartitionEntry & entry);
+    static std::wstring  DescribeUnformattedSider (uint64_t byteCount);
 
 private:
     std::wstring  DescribeFailure (const std::wstring & path, const std::string & message);
+
+    static bool  IsUnformattedSider (const DiskOperations::ListingVolume & opened, const ImageContents & contents, uint64_t & outByteCount);
 
     static void  ListSubdirectories (const IVolume & volume, const std::string & directory, const VolumeListing & listing, std::vector<ImageSubdirectory> & outSubdirectories);
 

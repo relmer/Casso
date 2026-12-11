@@ -172,7 +172,7 @@ void BrowserCells::UpdateStatus()
 
 void BrowserCells::DescribeVolumeSpace (const std::wstring & imagePath, const VolumeListing & listing, VolumeKind kind, BrowserStatus & outStatus)
 {
-    uint64_t  unit = CatalogModel::GetUnitBytes (kind);
+    uint64_t  unit = CatalogModel::GetUnitBytes (listing, kind);
 
 
 
@@ -903,16 +903,10 @@ std::shared_ptr<const DxuiIconImage> BrowserCells::GetRowIcon (const CatalogRow 
         return icons.GetForKind (IShellIcons::Kind::DiskImage);
     }
 
-    //  A linked Apple has the apple, as does the row that adds one, and
-    //  CassoLink's help the icon of its type, before it is written.
+    //  A linked Apple has the apple, as does the row that adds one.
     if (!link.empty() || row.cassoLinkItem == CatalogRow::CassoLinkItem::AddMachine)
     {
         return icons.GetForKind (row.offline ? IShellIcons::Kind::AppleMachineOffline : IShellIcons::Kind::AppleMachine);
-    }
-
-    if (row.cassoLinkItem == CatalogRow::CassoLinkItem::Help || row.cassoLinkItem == CatalogRow::CassoLinkItem::AdtProHelp)
-    {
-        return icons.GetForPath (row.hostPath, false);
     }
 
     //  A BASIC listing kept on the host, named .bas or .bas.txt, has the

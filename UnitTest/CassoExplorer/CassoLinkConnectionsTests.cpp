@@ -585,6 +585,20 @@ public:
         Assert::IsTrue (loser->status.find (TextEncoding::NarrowToWide (server.name)) != std::wstring::npos, loser->status.c_str());
     }
 
+    TEST_METHOD (TheEthernetServersText_WithNoAddress_IsThisPcsAddress)
+    {
+        CassoLinkSettings  server;
+
+        server.transport = LinkTransport::AdtProUdp;
+        server.folder    = L"C:\\Disks";
+        server.name      = CassoLinkSettings::MakeName (server);
+
+        Assert::AreEqual (std::wstring (L"Serving ADTPro's client from C:\\Disks.\nStart ADTPro's Ethernet client on the Apple, and set SERVER IP ADDR in its configuration to this PC's address."),
+                          CassoLinkConnectionText::DescribeState (LinkState::Opening, server, L"pc"));
+        Assert::AreEqual (std::wstring (L"Serving ADTPro's client from C:\\Disks.\nStart ADTPro's Ethernet client on the Apple, and set SERVER IP ADDR in its configuration to 10.0.0.5."),
+                          CassoLinkConnectionText::DescribeState (LinkState::Opening, server, L"pc", false, std::wstring(), L"10.0.0.5"));
+    }
+
     TEST_METHOD (Disconnect_IsHeldByTheUser)
     {
         Rig  rig;
@@ -1036,6 +1050,91 @@ public:
     }
 
 
+    //  A wizard's search opens the listener while it is the wizard's
+    //  connection, with no search saved, and clearing it closes the listener.
+    TEST_METHOD (AWizardSearch_OpensTheListenerWhileItIsTheWizardLink)
+    {
+        Rig                 rig;
+        FakeAnnouncements   announcements;
+        CassoLinkSettings   search = MakeSearch();
+
+        rig.links->SetAnnouncements (&announcements);
+        rig.links->SetLinks ({});
+        rig.links->SetWizardLink (&search);
+
+        Assert::IsTrue (announcements.listening, L"the wizard's search listens");
+
+        rig.links->SetWizardLink (nullptr);
+        Assert::IsFalse (announcements.listening, L"no listener once the wizard's search is cleared");
+    }
+
+
+    //  A wizard's search whose port the firewall blocks opens no listener.
+    TEST_METHOD (ABlockedWizardSearch_OpensNoListener)
+    {
+        Rig                 rig;
+        FakeAnnouncements   announcements;
+        FakeFirewall        firewall;
+        FirewallMonitor     monitor (firewall, nullptr, FirewallProgram());
+        CassoLinkSettings   search = MakeSearch();
+
+        firewall.snapshot.active = FirewallProfile::Private;
+
+        rig.links->SetAnnouncements (&announcements);
+        rig.links->SetFirewall (&monitor);
+        rig.links->SetLinks ({});
+        rig.links->SetWizardLink (&search);
+
+        Assert::IsFalse (announcements.listening, L"no listener on a port the firewall blocks");
+    }
+
+
+    //  An announced Apple becomes the wizard's connection under the wizard's
+    //  name, is connected to, and is not listed as a separate link.
+    TEST_METHOD (AWizardSearch_ConnectsToTheAnnouncedAppleUnderItsName)
+    {
+        Rig                 rig;
+        CassoLinkSettings   search = MakeSearch();
+        bool                found  = false;
+
+        rig.links->SetLinks ({});
+        rig.links->SetWizardLink (&search);
+        AssertSucceeded (rig.links->Start (search.name));
+        Assert::IsFalse (rig.links->IsStarted (search.name), L"nothing to connect to before an announcement");
+
+        rig.links->SetAnnounced ({ MakeAnnouncement() });
+
+        Assert::IsTrue  (rig.links->IsStarted (search.name), L"the wizard's connection connects to the Apple");
+        Assert::IsFalse (rig.links->IsStarted ("Uthernet II at 192.168.1.77:6502"), L"no second connection to the Apple");
+
+        for (const CassoLinkSettings & settings : rig.links->GetLinks())
+        {
+            found = found || (settings.name == search.name && settings.address == "192.168.1.77:6502" && settings.transport == LinkTransport::Uthernet);
+        }
+
+        Assert::IsTrue (found, L"the wizard's connection has the announced address");
+    }
+
+
+    //  Clearing the wizard's search stops its connection, and with no search
+    //  saved, the Apple is not listed.
+    TEST_METHOD (AWizardSearchCleared_StopsItsConnection)
+    {
+        Rig                 rig;
+        CassoLinkSettings   search = MakeSearch();
+
+        rig.links->SetLinks ({});
+        rig.links->SetWizardLink (&search);
+        rig.links->SetAnnounced ({ MakeAnnouncement() });
+        Assert::IsTrue (rig.links->IsStarted (search.name));
+
+        rig.links->SetWizardLink (nullptr);
+
+        Assert::IsFalse (rig.links->IsStarted (search.name));
+        Assert::IsFalse (rig.links->IsDiscovered ("Uthernet II at 192.168.1.77:6502"), L"no search saved");
+    }
+
+
 
 
     TEST_METHOD (ARunningCassoThatExits_StopsItsLink)
@@ -1311,5 +1410,216 @@ public:
         Assert::IsTrue (CassoExplorerDragOut::DescribeCopyFailure (CLIPBRD_E_CANT_OPEN).starts_with (L"the clipboard could not be opened."));
         Assert::IsTrue (CassoExplorerDragOut::DescribeCopyFailure (HRESULT_FROM_WIN32 (ERROR_BROKEN_PIPE)).starts_with (L"the Apple stopped answering"));
         Assert::AreEqual (std::wstring (L"access is denied."), CassoExplorerDragOut::DescribeCopyFailure (E_ACCESSDENIED));
+    }
+
+
+
+
+    //  The wizard's connection starts like a saved one, but isn't in the
+    //  saved links or the tree's entries.
+    TEST_METHOD (TheWizardLink_Starts_AndIsntSavedOrInTheTree)
+    {
+        Rig                         rig;
+        CassoLinkSettings           wizard;
+        std::vector<LinkTreeEntry>  entries;
+
+        wizard.name      = "Wizard";
+        wizard.transport = LinkTransport::Emulated;
+        wizard.address   = "127.0.0.1:6502";
+
+        rig.links->SetWizardLink (&wizard);
+        AssertSucceeded (rig.links->Start ("Wizard"));
+
+        entries = rig.links->BuildTreeEntries();
+
+        Assert::IsTrue   (rig.links->IsStarted ("Wizard"));
+        Assert::IsTrue   (rig.links->IsWizardLink ("Wizard"));
+        Assert::IsFalse  (rig.links->IsDiscovered ("Wizard"), L"not a running Casso's or an announcement's");
+        Assert::AreEqual ((size_t) 1, entries.size(), L"the saved link alone");
+        Assert::AreEqual (std::wstring (L"Test"), entries[0].name);
+        Assert::AreEqual ((size_t) 2, rig.links->BuildTreeEntries (true).size(), L"listed when asked for");
+
+        //  Setting the saved links again doesn't stop the wizard's connection.
+        rig.links->SetLinks ({ rig.links->GetLinks()[0] });
+        Assert::IsTrue (rig.links->IsStarted ("Wizard"));
+    }
+
+
+
+
+    TEST_METHOD (ClearingTheWizardLink_StopsIt)
+    {
+        Rig                rig;
+        CassoLinkSettings  wizard;
+
+        wizard.name      = "Wizard";
+        wizard.transport = LinkTransport::Emulated;
+        wizard.address   = "127.0.0.1:6502";
+
+        rig.links->SetWizardLink (&wizard);
+        AssertSucceeded (rig.links->Start ("Wizard"));
+        rig.links->SetWizardLink (nullptr);
+
+        Assert::IsFalse (rig.links->IsStarted ("Wizard"));
+        Assert::IsFalse (rig.links->IsWizardLink ("Wizard"));
+        Assert::IsTrue  (std::none_of (rig.links->GetLinks().begin(), rig.links->GetLinks().end(), [] (const CassoLinkSettings & settings) { return settings.name == "Wizard"; }));
+    }
+
+
+
+
+    //  The wizard's connection is saved before the wizard link is cleared, so
+    //  a saved connection with the same settings takes over the session and
+    //  the port stays open. A saved connection with other settings stops it.
+    TEST_METHOD (SavingTheWizardLink_KeepsItsSession_UnlessTheSettingsDiffer)
+    {
+        Rig                             rig;
+        CassoLinkSettings               wizard;
+        CassoLinkSettings               saved;
+        std::vector<CassoLinkSettings>  links;
+
+        wizard.name      = "Wizard";
+        wizard.transport = LinkTransport::Emulated;
+        wizard.address   = "127.0.0.1:6502";
+
+        saved          = wizard;
+        saved.lastPort = "COM3";
+        saved.lastUsed = 3;
+
+        rig.links->SetWizardLink (&wizard);
+        AssertSucceeded (rig.links->Start ("Wizard"));
+
+        links = { rig.links->GetLinks()[0], saved };
+
+        rig.links->SetLinks (links);
+        rig.links->SetWizardLink (nullptr);
+        Assert::IsTrue (rig.links->IsStarted ("Wizard"), L"the saved connection has the session");
+
+        links.back().address = "127.0.0.1:6503";
+        rig.links->SetLinks (links);
+        Assert::IsFalse (rig.links->IsStarted ("Wizard"), L"another address stops it");
+    }
+
+
+
+
+    //  Finish reuses a saved connection with the settings' name, and saves
+    //  the settings only when none has it.
+    TEST_METHOD (FindOrAddSaved_ReusesASavedConnectionWithTheSameName)
+    {
+        std::vector<CassoLinkSettings>  saved;
+        CassoLinkSettings               existing;
+        CassoLinkSettings               same;
+        CassoLinkSettings               other;
+
+        existing.port = "COM3";
+        existing.name = CassoLinkSettings::MakeName (existing);
+        same.port     = "COM3";
+        same.name     = CassoLinkSettings::MakeName (same);
+        other.port    = "COM4";
+        other.name    = CassoLinkSettings::MakeName (other);
+        saved.push_back (existing);
+
+        Assert::AreEqual (existing.name, CassoLinkConnections::FindOrAddSaved (saved, same));
+        Assert::AreEqual ((size_t) 1, saved.size(), L"no second connection");
+        Assert::IsTrue   (saved[0] == existing, L"the saved one as it was");
+
+        Assert::AreEqual (other.name, CassoLinkConnections::FindOrAddSaved (saved, other));
+        Assert::AreEqual ((size_t) 2, saved.size());
+    }
+
+
+
+
+    //  An offered disk's progress starts at no blocks sent, and withdrawing
+    //  the disk clears it.
+    TEST_METHOD (AnOfferedDisk_HasProgress_UntilWithdrawn)
+    {
+        Rig                rig;
+        LinkOfferProgress  progress;
+
+        AssertSucceeded (rig.links->OfferDisk ("Test", "CASSOLINK.DSK", std::vector<Byte> (143360, 0)));
+
+        progress = rig.links->GetOfferProgress ("Test");
+        Assert::IsTrue   (rig.links->IsStarted ("Test"), L"offering starts the link");
+        Assert::AreEqual (std::string ("CASSOLINK.DSK"), progress.fileName);
+        Assert::AreEqual (280, progress.totalBlocks);
+        Assert::AreEqual (0,   progress.blocksSent);
+        Assert::IsFalse  (progress.isDone);
+
+        rig.links->WithdrawDisk ("Test");
+        Assert::IsTrue (rig.links->GetOfferProgress ("Test").fileName.empty());
+    }
+
+
+
+
+    //  A disk offered on a connection whose port the firewall blocks has the
+    //  connection's open failure in its progress.
+    TEST_METHOD (AnOfferedDisk_OnABlockedPort_HasTheOpenFailure)
+    {
+        Rig                rig;
+        FakeFirewall       firewall;
+        FirewallMonitor    monitor (firewall, nullptr, FirewallProgram());
+        CassoLinkSettings  modem;
+        LinkOfferProgress  progress;
+        auto               until = std::chrono::steady_clock::now() + std::chrono::seconds (20);
+
+        firewall.snapshot.active = FirewallProfile::Public;
+        monitor.Update();
+
+        modem.transport = LinkTransport::WifiModem;
+        modem.name      = CassoLinkSettings::MakeName (modem);
+
+        rig.links->SetFirewall (&monitor);
+        rig.links->SetLinks ({ modem });
+
+        AssertSucceeded (rig.links->OfferDisk (modem.name, "CASSOLINK.DSK", std::vector<Byte> (143360, 0)));
+
+        do
+        {
+            progress = rig.links->GetOfferProgress (modem.name);
+            std::this_thread::yield();
+        }
+        while (progress.openFailure.empty() && std::chrono::steady_clock::now() < until);
+
+        Assert::IsFalse  (progress.openFailure.empty(), L"the open failure");
+        Assert::AreEqual ((size_t) 0, progress.bytesReceived);
+        Assert::AreEqual ((size_t) 0, progress.requestsReceived);
+    }
+
+
+
+
+    //  A quiet write's failure goes to GetWriteProgress, not to the window's
+    //  messages, and is kept until the next quiet write starts.
+    TEST_METHOD (AQuietWritesFailure_IsReadFromItsProgress_NotShown)
+    {
+        Rig                              rig;
+        std::shared_ptr<LinkOperation>   write    = std::make_shared<LinkOperation>();
+        std::vector<std::wstring>        messages;
+        LinkWriteProgress                progress;
+
+        write->kind   = LinkOperationKind::WriteDisk;
+        write->drive  = 1;
+        write->result = HRESULT_FROM_WIN32 (ERROR_NOT_READY);
+        write->state  = LinkOperationState::Done;
+
+        rig.links->SetQuietWrite ("Test");
+        AssertSucceeded (rig.links->Submit ("Test", [write] (CassoLinkSession &) { return write; },
+                                            [] (const LinkOperation &) { return std::wstring (L"shown"); }));
+
+        messages = rig.links->RunCompletions();
+        progress = rig.links->GetWriteProgress ("Test");
+
+        Assert::IsTrue   (messages.empty(), L"no message for the window");
+        Assert::IsTrue   (progress.state == LinkWriteProgress::State::Failed);
+        Assert::IsFalse  (progress.message.empty(), L"the failure's text");
+
+        rig.links->SetQuietWrite ("Test");
+        Assert::IsTrue (rig.links->GetWriteProgress ("Test").state == LinkWriteProgress::State::None, L"cleared by the next write");
+
+        rig.links->FailWrite ("Test", L"not submitted");
+        Assert::AreEqual (std::wstring (L"not submitted"), rig.links->GetWriteProgress ("Test").message);
     }
 };

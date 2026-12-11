@@ -103,6 +103,34 @@ void Dos33SectorLayout::Mark (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Dos33SectorLayout::IsMarkedFree
+//
+//  A track's bits are in its 4 bitmap bytes from the highest sector down,
+//  ending at the last byte the track's sectors use.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Dos33SectorLayout::IsMarkedFree (const Walker & walker, int track, int sector)
+{
+    constexpr int  kBitsPerByte = 8;
+
+
+
+    const Byte  * vtoc  = GetSector (walker, (uint32_t) (kVtocTrack * walker.sectorsPerTrack));
+    int           bytes = walker.sectorsPerTrack / kBitsPerByte;
+    Byte          value = vtoc[kBitmap + track * kBitmapBytes + (bytes - 1 - sector / kBitsPerByte)];
+
+
+
+    return (value & (1 << (sector % kBitsPerByte))) != 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Dos33SectorLayout::Walk
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -128,16 +156,27 @@ void Dos33SectorLayout::Walk (std::span<const Byte> sectors, int tracks, int sec
 
     Mark (walker, vtoc, SectorRole::VtocOrKeyBlock, BlockStructure::Dos33Vtoc, -1);
 
+    WalkCatalog (walker, bytes[kNextTrack], bytes[kNextSector]);
+
+    //  Track 0 is never a file's. Tracks 1 and 2 have the DOS image only on
+    //  a volume where DOS is installed: the SiderWare installer writes DOS to
+    //  the first volume alone and frees those tracks on the rest for files.
+    //  A sector there is the DOS image when the bitmap marks it used and no
+    //  file has it.
     for (track = 0; track < kDosTracks && track < tracks; track++)
     {
         for (sector = 0; sector < sectorsPerTrack; sector++)
         {
-            Mark (walker, GetUnit (walker, track, sector), SectorRole::BootArea, BlockStructure::BootLoader, -1, (uint32_t) track);
+            uint32_t  unit = GetUnit (walker, track, sector);
+
+            if (track == 0 || (!IsMarkedFree (walker, track, sector) && outMap.blocks[unit].owners.empty()))
+            {
+                Mark (walker, unit, SectorRole::BootArea, BlockStructure::BootLoader, -1, (uint32_t) track);
+            }
         }
     }
 
-    WalkCatalog (walker, bytes[kNextTrack], bytes[kNextSector]);
-    ReadBitmap  (walker);
+    ReadBitmap (walker);
 }
 
 
@@ -279,16 +318,9 @@ void Dos33SectorLayout::WalkFile (Walker & walker, int file, int track, int sect
 
 void Dos33SectorLayout::ReadBitmap (Walker & walker)
 {
-    constexpr int  kBitsPerByte = 8;
-
-
-
-    const Byte  * vtoc   = GetSector (walker, (uint32_t) (kVtocTrack * walker.sectorsPerTrack));
-    int           bytes  = walker.sectorsPerTrack / kBitsPerByte;
-    int           track  = 0;
-    int           sector = 0;
-    Byte          value  = 0;
-    bool          isFree = false;
+    int   track  = 0;
+    int   sector = 0;
+    bool  isFree = false;
 
 
 
@@ -298,8 +330,7 @@ void Dos33SectorLayout::ReadBitmap (Walker & walker)
         {
             BlockMapEntry  & entry = walker.map.blocks[GetUnit (walker, track, sector)];
 
-            value  = vtoc[kBitmap + track * kBitmapBytes + (bytes - 1 - sector / kBitsPerByte)];
-            isFree = (value & (1 << (sector % kBitsPerByte))) != 0;
+            isFree = IsMarkedFree (walker, track, sector);
 
             if (entry.owners.size() > 1)
             {

@@ -4,6 +4,7 @@
 
 #include "CassoExplorer/Window/Panes/ExplorerListColumns.h"
 #include "CassoExplorer/Window/Panes/ExplorerListBars.h"
+#include "CassoExplorer/Window/Panes/CassoLinkEmptyState.h"
 #include "CassoExplorer/Window/Managers/ExplorerListMenus.h"
 #include "CassoExplorer/Model/RefreshAnchor.h"
 #include "CassoExplorer/Window/Panes/ExplorerPane.h"
@@ -55,6 +56,7 @@ public:
     ExplorerListColumns                    & GetColumns              () { return m_columns; }
     ExplorerListMenus                      & GetMenus                () { return m_menus; }
     ExplorerListBars                       & GetBars                 () { return m_bars; }
+    CassoLinkEmptyState                    & GetLinkEmptyState       () { return m_linkEmpty; }
     void                                     FillList                ();
     void                                     SetListSelection        (std::vector<int> rows);
     void                                     OnSelectionChanged      ();
@@ -199,4 +201,5 @@ private:
     ExplorerListColumns        m_columns       { *this, m_context };
     ExplorerListMenus          m_menus         { *this, m_context };
     ExplorerListBars           m_bars          { m_context };
+    CassoLinkEmptyState        m_linkEmpty     { m_context };
 };

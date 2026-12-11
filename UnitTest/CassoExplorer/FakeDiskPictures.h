@@ -94,6 +94,9 @@ public:
     HRESULT                   Clear           (bool) override                              { return S_OK; }
     size_t                    GetQueued       () override                                  { return queued; }
     bool                      IsBooting       (const std::wstring &) override              { return isBooting; }
+    void                      BootFirst       (const std::wstring & path) override         { bootedFirst.push_back (path); }
+
+    std::vector<std::wstring>  bootedFirst;
 
     size_t  queued    = 0;
     bool    isBooting = false;

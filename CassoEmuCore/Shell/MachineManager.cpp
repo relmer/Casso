@@ -352,7 +352,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
 
                     m_shell.m_input->SetMouseConnected (mouseConn);
 
-                    // The cassette recorder: the switched-to machine's own
+                    // The cassette recorder: the switched-to machine's
                     // setting, disconnected unless it was connected.
                     {
                         bool  recorder = false;

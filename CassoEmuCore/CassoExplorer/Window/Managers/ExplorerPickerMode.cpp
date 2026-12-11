@@ -392,6 +392,7 @@ void ExplorerPickerMode::ConfirmPath (const std::wstring & path)
     {
         m_context.app.outcome->isConfirmed = true;
         m_context.app.outcome->verified    = m_context.pickerBar.IsVerifyChecked();
+        m_context.app.outcome->option      = m_context.pickerBar.GetOption();
         m_context.app.outcome->path        = path;
     }
 
@@ -434,6 +435,7 @@ void ExplorerPickerMode::CreateNew()
         {
             m_context.app.outcome->isConfirmed = true;
             m_context.app.outcome->verified    = m_context.pickerBar.IsVerifyChecked();
+            m_context.app.outcome->option      = m_context.pickerBar.GetOption();
         }
 
         m_context.window.CloseWindow();
