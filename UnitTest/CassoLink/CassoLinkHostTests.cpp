@@ -1422,7 +1422,7 @@ public:
         size_t                    bytes    = 0;
         size_t                    requests = 0;
         std::vector<std::string>  lines;
-        std::string               expected = "Received bytes that aren't ADTPro's:";
+        std::string               expected = "Received bytes that aren't CassoLink's or ADTPro's:";
         Session                   session (folder);
 
         session.host->SetReceiveSink ([&] (size_t received, size_t decoded)

@@ -122,5 +122,9 @@ struct CassoLinkSettings
     //  Casso's, which is listed only while that Casso runs.
     static bool          IsSavable         (LinkTransport transport);
 
+    //  Whether the two connect the same way: equal in every setting but
+    //  userDisconnected, lastPort, and lastUsed.
+    bool                 IsSameConnection  (const CassoLinkSettings & other) const;
+
     bool  operator== (const CassoLinkSettings & other) const = default;
 };

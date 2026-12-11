@@ -1468,6 +1468,41 @@ public:
 
 
 
+    //  The wizard's connection is saved before the wizard link is cleared, so
+    //  a saved connection with the same settings takes over the session and
+    //  the port stays open. A saved connection with other settings stops it.
+    TEST_METHOD (SavingTheWizardLink_KeepsItsSession_UnlessTheSettingsDiffer)
+    {
+        Rig                             rig;
+        CassoLinkSettings               wizard;
+        CassoLinkSettings               saved;
+        std::vector<CassoLinkSettings>  links;
+
+        wizard.name      = "Wizard";
+        wizard.transport = LinkTransport::Emulated;
+        wizard.address   = "127.0.0.1:6502";
+
+        saved          = wizard;
+        saved.lastPort = "COM3";
+        saved.lastUsed = 3;
+
+        rig.links->SetWizardLink (&wizard);
+        AssertSucceeded (rig.links->Start ("Wizard"));
+
+        links = { rig.links->GetLinks()[0], saved };
+
+        rig.links->SetLinks (links);
+        rig.links->SetWizardLink (nullptr);
+        Assert::IsTrue (rig.links->IsStarted ("Wizard"), L"the saved connection has the session");
+
+        links.back().address = "127.0.0.1:6503";
+        rig.links->SetLinks (links);
+        Assert::IsFalse (rig.links->IsStarted ("Wizard"), L"another address stops it");
+    }
+
+
+
+
     //  Finish reuses a saved connection with the settings' name, and saves
     //  the settings only when none has it.
     TEST_METHOD (FindOrAddSaved_ReusesASavedConnectionWithTheSameName)

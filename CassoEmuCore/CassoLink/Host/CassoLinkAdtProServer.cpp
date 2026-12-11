@@ -173,7 +173,7 @@ void CassoLinkAdtProServer::ReportNoise()
 
     if (m_activity)
     {
-        m_activity (DescribeNoise (m_noise));
+        m_activity (DescribeNoise (m_noise, m_clients));
     }
 }
 
@@ -185,13 +185,23 @@ void CassoLinkAdtProServer::ReportNoise()
 //
 //  CassoLinkAdtProServer::DescribeNoise
 //
+//  The line lists only the clients the connection serves, so a CassoLink
+//  connection's line has no mention of ADTPro.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string CassoLinkAdtProServer::DescribeNoise (std::span<const Byte> noise)
+std::string CassoLinkAdtProServer::DescribeNoise (std::span<const Byte> noise, CassoLinkHostTypes::Clients clients)
 {
-    std::string  text = "Received bytes that aren't ADTPro's:";
+    std::string  text;
 
 
+
+    switch (clients)
+    {
+        case CassoLinkHostTypes::Clients::Casso:   text = "Received bytes that aren't CassoLink's:";             break;
+        case CassoLinkHostTypes::Clients::AdtPro:  text = "Received bytes that aren't ADTPro's:";                break;
+        case CassoLinkHostTypes::Clients::Both:    text = "Received bytes that aren't CassoLink's or ADTPro's:"; break;
+    }
 
     for (Byte noiseByte : noise)
     {

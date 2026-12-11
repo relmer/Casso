@@ -388,7 +388,9 @@ HRESULT CassoLinkConnections::ListComPorts (std::vector<std::wstring> & outPorts
 //
 //  The saved links, the running Cassos and the announcements' Apples into the
 //  one list the tree and the sessions use; a started link no longer in it, or
-//  changed, is stopped.
+//  changed, is stopped. A change to userDisconnected, lastPort, or lastUsed
+//  alone stops nothing, so the wizard's session continues under a saved
+//  connection with the wizard's settings.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -458,7 +460,7 @@ void CassoLinkConnections::Merge()
 
     for (const std::unique_ptr<Link> & link : m_started)
     {
-        bool  current = std::any_of (links.begin(), links.end(), [&link] (const CassoLinkSettings & settings) { return settings == link->settings; });
+        bool  current = std::any_of (links.begin(), links.end(), [&link] (const CassoLinkSettings & settings) { return settings.IsSameConnection (link->settings); });
 
         if (!current)
         {

@@ -203,3 +203,31 @@ bool CassoLinkSettings::IsSavable (LinkTransport transport)
 {
     return transport != LinkTransport::Emulated;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkSettings::IsSameConnection
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkSettings::IsSameConnection (const CassoLinkSettings & other) const
+{
+    CassoLinkSettings  mine   = *this;
+    CassoLinkSettings  theirs = other;
+
+
+
+    mine.userDisconnected   = false;
+    theirs.userDisconnected = false;
+    mine.lastUsed           = 0;
+    theirs.lastUsed         = 0;
+
+    mine.lastPort.clear();
+    theirs.lastPort.clear();
+
+    return mine == theirs;
+}

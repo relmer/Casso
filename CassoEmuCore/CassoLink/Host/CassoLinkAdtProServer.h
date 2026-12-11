@@ -84,8 +84,9 @@ public:
     void         NoteNoise         (Byte noise);
     void         ReportNoise       ();
 
-    //  The activity line for bytes that decode to nothing, in hex.
-    static std::string  DescribeNoise (std::span<const Byte> noise);
+    //  The activity line for bytes that decode to nothing, in hex, with the
+    //  clients the connection serves.
+    static std::string  DescribeNoise (std::span<const Byte> noise, CassoLinkHostTypes::Clients clients);
 
     HRESULT             ReceiveImage      (std::vector<Byte> & image, bool untilSummary = true);
     HRESULT             LoadVirtualDrive  (int drive);
