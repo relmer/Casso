@@ -279,7 +279,8 @@ void DxuiWizard::ShowPage (int index)
 //
 //  RefreshButtons
 //
-//  Back is enabled while there is a page to go back to. Next follows the
+//  Back is enabled while there is a page to go back to, and hidden on a
+//  page without it. Next follows the
 //  current page's IsNextEnabled, and reads Finish on the last page, where
 //  Cancel is hidden.
 //
@@ -292,7 +293,7 @@ void DxuiWizard::RefreshButtons()
 
 
 
-    m_backEnabled   = !m_history.empty();
+    m_backEnabled   = !m_history.empty() && (page == nullptr || page->HasBack());
     m_nextEnabled   = (page == nullptr) || page->IsNextEnabled();
     m_cancelVisible = !last;
     m_nextText      = last ? kpszFinish : kpszNext;
@@ -300,6 +301,7 @@ void DxuiWizard::RefreshButtons()
     if (m_back != nullptr)
     {
         m_back->SetEnabled (m_backEnabled);
+        m_back->SetVisible (page == nullptr || page->HasBack());
     }
 
     if (m_next != nullptr)

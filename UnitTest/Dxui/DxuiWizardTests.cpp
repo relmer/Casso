@@ -34,8 +34,10 @@ public:
         void  OnBack() override             { ++m_backCalls; }
         void  OnEnter() override            { ++m_enterCalls; }
         int   GetNextPage() const override { return m_nextPage; }
+        bool  HasBack() const override     { return m_hasBack; }
 
         bool  m_allowNext  = true;
+        bool  m_hasBack    = true;
         int   m_nextPage   = kNextInOrder;
         int   m_nextCalls  = 0;
         int   m_backCalls  = 0;
@@ -217,9 +219,10 @@ public:
     TEST_METHOD (Back_DisabledOnTheFirstPage)
     {
         TestWizard  wizard;
+        TestPage  * last = nullptr;
 
         wizard.AddPage (0);
-        wizard.AddPage (1);
+        last = wizard.AddPage (1);
         wizard.Build();
 
         Assert::IsFalse (wizard.IsBackEnabled());
@@ -230,6 +233,10 @@ public:
 
         wizard.GoBack();
         Assert::IsFalse (wizard.IsBackEnabled());
+
+        last->m_hasBack = false;
+        wizard.GoNext();
+        Assert::IsFalse (wizard.IsBackEnabled(), L"a page without Back");
     }
 
 

@@ -43,6 +43,10 @@ public:
     virtual void  OnBack      () {}
     virtual int   GetNextPage () const { return kNextInOrder; }
 
+    //  False for a page that can't be left by Back, such as one after a
+    //  step that can't be undone. Back is hidden there.
+    virtual bool  HasBack     () const { return true; }
+
 
 private:
     bool                    m_nextEnabled = true;

@@ -27,6 +27,9 @@ public:
     int   GetNextPage () const override { return kFinishPage; }
     void  Poll        (int64_t nowMs) override;
 
+    //  The connection is saved when the page opens.
+    bool  HasBack     () const override { return false; }
+
     static constexpr size_t  kMaxDrives = 8;
 
     static constexpr const wchar_t *  kpszHeading = L"You're connected";
