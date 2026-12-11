@@ -546,6 +546,31 @@ bool WindowCommandManager::OnEditCommand (int id)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetMachineRestart
+//
+//  The toolbar's Reboot, Ctrl+Shift+B and the debugger's Reboot all send
+//  IDM_MACHINE_REBOOT here. Memory, cards and disks survive a reboot, so no
+//  power cycle warning appears for it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+MachineRestart WindowCommandManager::GetMachineRestart (int id)
+{
+    switch (id)
+    {
+        case IDM_MACHINE_RESET:      return MachineRestart::Reset;
+        case IDM_MACHINE_REBOOT:     return MachineRestart::Reboot;
+        case IDM_MACHINE_POWERCYCLE: return MachineRestart::PowerCycle;
+        default:                     return MachineRestart::None;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  OnMachineCommand
 //
 //  The Machine menu: reset, power cycle, pause, step, speed, and the input
@@ -577,9 +602,15 @@ bool WindowCommandManager::OnMachineCommand (int id)
         case IDM_MACHINE_REBOOT:
         COMMAND_CASE (IDM_MACHINE_POWERCYCLE)
         {
-            if (id == IDM_MACHINE_RESET)
+            MachineRestart  restart = GetMachineRestart (id);
+
+            if (restart == MachineRestart::Reset)
             {
                 m_shell.RequestReset();
+            }
+            else if (restart == MachineRestart::Reboot)
+            {
+                m_shell.PostCommand (static_cast<WORD> (id));
             }
             else if (!m_shell.TryTurnOff())
             {

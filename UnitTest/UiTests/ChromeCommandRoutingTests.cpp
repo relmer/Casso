@@ -303,6 +303,17 @@ public:
     }
 
 
+    //  The toolbar button, Ctrl+Shift+B and the debugger's Reboot all send
+    //  IDM_MACHINE_REBOOT. Memory, cards and disks survive a reboot, so it is
+    //  posted as it is, with no warning; only a power cycle warns.
+    TEST_METHOD (Reboot_Is_Posted_Without_The_Power_Cycle_Warning)
+    {
+        Assert::IsTrue (WindowCommandManager::GetMachineRestart (IDM_MACHINE_REBOOT)     == MachineRestart::Reboot);
+        Assert::IsTrue (WindowCommandManager::GetMachineRestart (IDM_MACHINE_RESET)      == MachineRestart::Reset);
+        Assert::IsTrue (WindowCommandManager::GetMachineRestart (IDM_MACHINE_POWERCYCLE) == MachineRestart::PowerCycle);
+    }
+
+
     TEST_METHOD (Check_For_Updates_Routes_To_The_Help_Handler)
     {
         Assert::IsTrue (WindowCommandManager::GetCommandRoute (IDM_HELP_CHECK_UPDATES) == WindowCommandRoute::Help);
