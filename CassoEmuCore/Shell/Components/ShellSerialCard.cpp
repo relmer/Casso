@@ -314,7 +314,7 @@ void ShellSerialCard::OnAction (size_t index)
     else if (label == SerialCardNotice::kpszRestart)
     {
         // After Cancel in the power cycle warning, the notice stays up.
-        if (m_shell.ShowHistoryWarning (EmulatorShell::HistoryWarning::PowerCycle, std::wstring()))
+        if (m_shell.ShowHistoryWarning (EmulatorShell::HistoryWarning::PowerCycle, EmulatorShell::GetFirmwareRestartLine (m_shell.GetMachineDisplayName())))
         {
             Show (SerialCardNotice());
             m_shell.PostCommand (IDM_FILE_OPEN, m_shell.GetCurrentMachineNameNarrow());

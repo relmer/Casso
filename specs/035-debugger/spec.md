@@ -404,7 +404,7 @@ Settled from the request sent by the disk inspector work (spec 040) on the owner
 
 - Q: What is the warning that discards history called? -> A: Power cycle; switching machine type is "switch machine", not a power cycle. FR-424, FR-426.
 - Q: Which other paths that discard history warn first? -> A: Load State, the Super Serial Card notice's Restart, and plugging in, unplugging or swapping a disk-port drive. The drive change's restart dialog is replaced by the power cycle warning. Resuming at launch and turning history off in Settings don't warn. FR-428.
-- Q: What is the feature called, and what do user-visible strings call what it records? -> A: The feature is the Way-back Machine; strings call what it records "history", as in "The Apple //e's history will be discarded.", not "saved history". "Saved state" means a Save State file or the automatic state. The feature's name doesn't appear in UI text yet.
+- Q: What is the feature called, and what do user-visible strings call what it records? -> A: The feature is the Casso Wayback Machine, the title of every warning that discards history; strings call what it records "history", not "saved history", and each warning's one line has the action, as in "Power cycling the Apple //e discards its history." "Saved state" means a Save State file or the automatic state. FR-424, FR-428.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -4184,19 +4184,18 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   card beside the new stock card, and the user picks one for each. Closing the
   dialog MUST be the same as picking the user's card for each. The merged cards MUST be saved to settings,
   and a merge with no conflicts MUST NOT show a dialog.
-- **FR-424**: Before a power cycle (the Power button or Ctrl+Shift+P), a
-  warning MUST appear, titled "Power cycle the Apple //e?" (with the machine's
-  name) and the one line "The Apple //e's history will be discarded.",
-  with Power cycle (the default) and Cancel. A power cycle MUST delete the
-  automatic state, discard the saved history, and start fresh with the cards
-  in settings. Before a switch to another machine type with saved
-  history, a warning MUST appear, titled "Switch to the Apple //c?" (with the new
-  machine's name), the same line with the running machine's name, and Switch
-  machine (the default) and Cancel. The warnings MUST NOT have a choice to
-  stop showing them. Quitting Casso MUST NOT power-cycle the machine, and saves
-  its state.
-  The warning SHOULD show the history timeline of what is discarded, with hover
-  previews (T1564).
+- **FR-424**: Every warning before history is discarded MUST be titled
+  "Casso Wayback Machine", with one line that has the action and the
+  machine display names, a button for the action (the default) and Cancel,
+  and the history timeline when there is history, with hover previews
+  (T1564). The warnings MUST NOT have a choice to stop showing them.
+  Before a power cycle (the Power button or Ctrl+Shift+P), the line MUST be
+  "Power cycling the Apple //e discards its history." with Power cycle. A
+  power cycle MUST delete the automatic state, discard the history, and
+  start fresh with the cards in settings. Before a switch to another machine
+  type with history, the line MUST be "Switching to the Apple //c discards
+  the Apple //e's history." with Switch machine. Quitting Casso MUST NOT
+  power-cycle the machine, and saves its state.
 - **FR-425**: The toolbar MUST have a Reboot button that cold-starts the
   software on every model without a power cycle: memory, the running cards
   and the inserted disks are kept. A //e or //c MUST do what Ctrl+Open
@@ -4211,17 +4210,16 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   power-cycling the machine, and Cancel doesn't apply the edit. Before a
   machine type change, the switch machine warning MUST appear, and OK MUST
   read "OK (switch machine)". With both, the switch machine wording applies.
-- **FR-428**: A history warning MUST appear before each of these paths,
+- **FR-428**: An FR-424 warning MUST appear before each of these paths,
   and Cancel MUST change nothing:
-  - Load State with saved history, whatever machine type saved the state:
-    "Load state" with the line "The Apple //e's history will be discarded.
-    Do you want to continue?" (the running machine's name), Load state (the
-    default) and Cancel.
-  - The Super Serial Card notice's Restart: the power cycle warning; after
+  - Load State with history, whatever machine type saved the state:
+    "Loading a state discards the Apple //e's history." with Load state.
+  - The Super Serial Card notice's Restart: "Restarting the Apple //e to
+    load the card's firmware discards its history." with Power cycle; after
     Cancel the notice stays up.
-  - Plugging in, unplugging or swapping a disk-port drive: the power cycle
-    warning, with or without saved history, with a line above the history
-    line such as "Plugging in a 3.5-inch drive power cycles the Apple //c."
+  - Plugging in, unplugging or swapping a disk-port drive, with or without
+    history: a line such as "Plugging in a 3.5-inch drive power cycles the
+    Apple //c and discards its history." with Power cycle.
   A hard disk image change is a media change, not a power cycle: it MUST
   reboot the machine as Reboot does (FR-425), after the confirmation "Change
   hard disk image" with the line "Changing the image in <drive> to <file>

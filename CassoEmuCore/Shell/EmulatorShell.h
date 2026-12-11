@@ -299,11 +299,10 @@ public:
         LoadState,
     };
 
-    // The warning before the saved history is discarded: the button that
-    // goes ahead returns kProceed and Cancel 0. newMachine is the display
-    // name of the machine switched to, for SwitchMachine. The history
-    // timeline goes below the text when there is saved history, and is null
-    // without saved history.
+    // The Casso Wayback Machine warning before history is discarded: line
+    // has the action, and the button for the reason goes ahead and returns
+    // kProceed; Cancel returns 0. The history timeline goes below the text
+    // when there is history, and is null without history.
     static constexpr int  kProceed = 1;
 
     // The power cycle's payload after the power cycle warning, which
@@ -311,11 +310,15 @@ public:
     // new power-on.
     static constexpr const char  * kDiscardHistoryPayload = "discardhistory";
 
-    static DialogDefinition  MakeHistoryWarningDialog (HistoryWarning reason, const std::wstring & machine, const std::wstring & newMachine = std::wstring(), const std::wstring & detail = std::wstring(), std::shared_ptr<IDialogBodyExtra> timeline = nullptr);
+    static DialogDefinition  MakeHistoryWarningDialog (HistoryWarning reason, const std::wstring & line, std::shared_ptr<IDialogBodyExtra> timeline = nullptr);
 
-    // The power cycle warning's line for a disk-port drive change, such as
-    // "Plugging in a 3.5-inch drive power cycles the Apple //c."
-    static std::wstring  GetPortDriveDetail (PortDriveChange change, const std::string & device, const std::wstring & machine);
+    // The warning's line for each action, with each machine's display name, such
+    // as "Power cycling the Apple //e discards its history."
+    static std::wstring  GetPowerCycleLine      (const std::wstring & machine);
+    static std::wstring  GetSwitchMachineLine   (const std::wstring & newMachine, const std::wstring & machine);
+    static std::wstring  GetLoadStateLine       (const std::wstring & machine);
+    static std::wstring  GetFirmwareRestartLine (const std::wstring & machine);
+    static std::wstring  GetPortDriveLine       (PortDriveChange change, const std::string & device, const std::wstring & machine);
 
     // UI thread. ConfirmPowerCycle opens the power cycle warning, and on
     // Power cycle the automatic state is deleted. TryPowerCycle then starts
@@ -326,10 +329,12 @@ public:
     bool  ConfirmSwitchMachine (const std::wstring & newMachine);
     bool  TryPowerCycle        ();
 
-    // UI thread. The history warning for the reason, with the detail line
-    // when there is one and the timeline when there is saved history. True
-    // when the user went ahead.
-    bool  ShowHistoryWarning   (HistoryWarning reason, const std::wstring & newMachine, const std::wstring & detail = std::wstring());
+    // UI thread. The history warning for the reason and line, with the
+    // timeline when there is history. True when the user went ahead.
+    bool  ShowHistoryWarning   (HistoryWarning reason, const std::wstring & line);
+
+    // The running machine's display name, for the warning's line.
+    std::wstring  GetMachineDisplayName () const;
 
     // UI thread. Before a state file loads: the load warning, when there is
     // saved history. True to load it.

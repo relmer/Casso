@@ -71,97 +71,72 @@ public:
     }
 
 
-    //  The warning before a power cycle discards the saved history: Power
-    //  cycle is the default, Cancel is the window's close, and there is no
-    //  choice to hide the warning next time.
+    //  Every warning before history is discarded is a Casso Wayback Machine
+    //  dialog: its one line has the action, its button goes ahead, Cancel is
+    //  the window's close, and there is no choice to hide it next time.
     TEST_METHOD (ThePowerCycleWarningSaysHistoryIsDiscarded)
     {
-        DialogDefinition  def = EmulatorShell::MakeHistoryWarningDialog (EmulatorShell::HistoryWarning::PowerCycle, L"Apple //e");
+        DialogDefinition  def = EmulatorShell::MakeHistoryWarningDialog (EmulatorShell::HistoryWarning::PowerCycle, EmulatorShell::GetPowerCycleLine (L"Apple //e"));
 
 
 
-        Assert::AreEqual (std::wstring (L"Power cycle the Apple //e?"), def.title);
-        Assert::AreEqual (std::wstring (L"The Apple //e's history will be discarded."), GetBody (def));
-        AssertButtons    (def, L"Power cycle");
+        AssertWarning (def, L"Power cycling the Apple //e discards its history.", L"Power cycle");
     }
 
 
-    //  The warning before a switch to another machine type discards the
-    //  running machine's saved history.
     TEST_METHOD (TheSwitchMachineWarningSaysHistoryIsDiscarded)
     {
-        DialogDefinition  def = EmulatorShell::MakeHistoryWarningDialog (EmulatorShell::HistoryWarning::SwitchMachine, L"Apple //e", L"Apple //c");
+        DialogDefinition  def = EmulatorShell::MakeHistoryWarningDialog (EmulatorShell::HistoryWarning::SwitchMachine, EmulatorShell::GetSwitchMachineLine (L"Apple //c", L"Apple //e"));
 
 
 
-        Assert::AreEqual (std::wstring (L"Switch to the Apple //c?"), def.title);
-        Assert::AreEqual (std::wstring (L"The Apple //e's history will be discarded."), GetBody (def));
-        AssertButtons    (def, L"Switch machine");
+        AssertWarning (def, L"Switching to the Apple //c discards the Apple //e's history.", L"Switch machine");
     }
 
 
-    //  Loading a state discards the running machine's history, whatever
-    //  machine type saved it, so the warning before it is about the load.
     TEST_METHOD (TheLoadStateWarningSaysHistoryIsDiscarded)
     {
-        DialogDefinition  def = EmulatorShell::MakeHistoryWarningDialog (EmulatorShell::HistoryWarning::LoadState, L"Apple //e");
+        DialogDefinition  def = EmulatorShell::MakeHistoryWarningDialog (EmulatorShell::HistoryWarning::LoadState, EmulatorShell::GetLoadStateLine (L"Apple //e"));
 
 
 
-        Assert::AreEqual (std::wstring (L"Load state"), def.title);
-        Assert::AreEqual (std::wstring (L"The Apple //e's history will be discarded. Do you want to continue?"), GetBody (def));
-        AssertButtons    (def, L"Load state");
+        AssertWarning (def, L"Loading a state discards the Apple //e's history.", L"Load state");
     }
 
 
-    //  A detail line goes above the saved-history line, such as the drive
-    //  change that power-cycles the machine.
-    TEST_METHOD (TheDetailLineIsAboveTheHistoryLine)
+    TEST_METHOD (TheFirmwareRestartWarningSaysHistoryIsDiscarded)
     {
-        DialogDefinition  def = EmulatorShell::MakeHistoryWarningDialog (EmulatorShell::HistoryWarning::PowerCycle, L"Apple //c", std::wstring(), L"Plugging in a 3.5-inch drive power cycles the Apple //c.");
+        DialogDefinition  def = EmulatorShell::MakeHistoryWarningDialog (EmulatorShell::HistoryWarning::PowerCycle, EmulatorShell::GetFirmwareRestartLine (L"Apple //e"));
 
 
 
-        Assert::AreEqual ((size_t) 2, def.body.size(), L"two lines");
-        Assert::AreEqual (std::wstring (L"Plugging in a 3.5-inch drive power cycles the Apple //c."), def.body[0].text);
-        Assert::AreEqual (std::wstring (L"The Apple //c's history will be discarded."),         def.body[1].text);
-        AssertButtons    (def, L"Power cycle");
+        AssertWarning (def, L"Restarting the Apple //e to load the card's firmware discards its history.", L"Power cycle");
     }
 
 
-    //  The drive change's line in the power cycle warning.
-    TEST_METHOD (ThePortDriveDetailSaysTheMachinePowerCycles)
+    TEST_METHOD (ThePortDriveWarningSaysHistoryIsDiscarded)
     {
-        Assert::AreEqual (std::wstring (L"Plugging in a 3.5-inch drive power cycles the Apple //c."),
-                          EmulatorShell::GetPortDriveDetail (PortDriveChange::PlugIn, kpszApple35DriveDevice, L"Apple //c"));
-        Assert::AreEqual (std::wstring (L"Unplugging a 5.25-inch drive power cycles the Apple //c."),
-                          EmulatorShell::GetPortDriveDetail (PortDriveChange::Unplug, kpszDiskIicDevice, L"Apple //c"));
-        Assert::AreEqual (std::wstring (L"Swapping a 3.5-inch drive for a 5.25-inch drive power cycles the Apple //c."),
-                          EmulatorShell::GetPortDriveDetail (PortDriveChange::Swap, kpszApple35DriveDevice, L"Apple //c"));
+        DialogDefinition  def = EmulatorShell::MakeHistoryWarningDialog (EmulatorShell::HistoryWarning::PowerCycle, EmulatorShell::GetPortDriveLine (PortDriveChange::PlugIn, kpszApple35DriveDevice, L"Apple //c"));
+
+
+
+        AssertWarning (def, L"Plugging in a 3.5-inch drive power cycles the Apple //c and discards its history.", L"Power cycle");
+
+        Assert::AreEqual (std::wstring (L"Unplugging a 5.25-inch drive power cycles the Apple //c and discards its history."),
+                          EmulatorShell::GetPortDriveLine (PortDriveChange::Unplug, kpszDiskIicDevice, L"Apple //c"));
+        Assert::AreEqual (std::wstring (L"Swapping a 3.5-inch drive for a 5.25-inch drive power cycles the Apple //c and discards its history."),
+                          EmulatorShell::GetPortDriveLine (PortDriveChange::Swap, kpszApple35DriveDevice, L"Apple //c"));
     }
 
 
 private:
 
-    static std::wstring GetBody (const DialogDefinition & def)
+    static void AssertWarning (const DialogDefinition & def, const wchar_t * line, const wchar_t * proceed)
     {
-        std::wstring  body;
-
-
-
+        Assert::AreEqual (std::wstring (L"Casso Wayback Machine"), def.title);
         Assert::AreEqual ((size_t) 1, def.body.size(), L"one line");
+        Assert::AreEqual (std::wstring (line), def.body[0].text);
 
-        for (const DialogTextRun & run : def.body)
-        {
-            body += run.text;
-        }
-
-        return body;
-    }
-
-
-    static void AssertButtons (const DialogDefinition & def, const wchar_t * proceed)
-    {
         Assert::AreEqual ((size_t) 2, def.buttons.size());
         Assert::AreEqual (std::wstring (proceed), def.buttons[0].label);
         Assert::AreEqual (EmulatorShell::kProceed, def.buttons[0].resultCode);

@@ -625,39 +625,26 @@ std::vector<MachineCardChange> EmulatorShell::GetRunningCardChanges()
 
 DialogDefinition EmulatorShell::MakeHistoryWarningDialog (
     HistoryWarning                       reason,
-    const std::wstring                 & machine,
-    const std::wstring                 & newMachine,
-    const std::wstring                 & detail,
+    const std::wstring                 & line,
     std::shared_ptr<IDialogBodyExtra>    timeline)
 {
     DialogDefinition  def;
     const wchar_t   * proceed = L"Power cycle";
-    std::wstring      line    = std::format (L"The {}'s history will be discarded.", machine);
 
 
-
-    def.title = std::format (L"Power cycle the {}?", machine);
 
     if (reason == HistoryWarning::SwitchMachine)
     {
-        def.title = std::format (L"Switch to the {}?", newMachine);
-        proceed   = L"Switch machine";
+        proceed = L"Switch machine";
     }
     else if (reason == HistoryWarning::LoadState)
     {
-        def.title = L"Load state";
-        proceed   = L"Load state";
-        line      = std::format (L"The {}'s history will be discarded. Do you want to continue?", machine);
+        proceed = L"Load state";
     }
 
+    def.title     = L"Casso Wayback Machine";
     def.icon      = DialogIcon::Warning;
     def.bodyExtra = std::move (timeline);
-
-    if (!detail.empty())
-    {
-        def.body.push_back (DialogTextRun { detail, false, std::wstring() });
-    }
-
     def.body.push_back (DialogTextRun { line, false, std::wstring() });
     def.buttons.push_back (DialogButton { proceed,   kProceed, true,  false, false });
     def.buttons.push_back (DialogButton { L"Cancel", 0,        false, true,  false });
@@ -671,21 +658,95 @@ DialogDefinition EmulatorShell::MakeHistoryWarningDialog (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetPowerCycleLine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EmulatorShell::GetPowerCycleLine (const std::wstring & machine)
+{
+    return std::format (L"Power cycling the {} discards its history.", machine);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSwitchMachineLine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EmulatorShell::GetSwitchMachineLine (const std::wstring & newMachine, const std::wstring & machine)
+{
+    return std::format (L"Switching to the {} discards the {}'s history.", newMachine, machine);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetLoadStateLine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EmulatorShell::GetLoadStateLine (const std::wstring & machine)
+{
+    return std::format (L"Loading a state discards the {}'s history.", machine);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetFirmwareRestartLine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EmulatorShell::GetFirmwareRestartLine (const std::wstring & machine)
+{
+    return std::format (L"Restarting the {} to load the card's firmware discards its history.", machine);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetMachineDisplayName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EmulatorShell::GetMachineDisplayName() const
+{
+    return TextEncoding::NarrowToWide (m_machine.GetConfig().name);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShowHistoryWarning
 //
-//  With saved history, the history timeline is below the warning's text,
-//  view only.
+//
+//  With history, the history timeline is below the warning's text, view
+//  only.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool EmulatorShell::ShowHistoryWarning (
     HistoryWarning         reason,
-    const std::wstring   & newMachine,
-    const std::wstring   & detail)
+    const std::wstring   & line)
 {
     std::shared_ptr<HistoryTimelineView>  timeline;
     ShellHistory                        * history = (m_debugger != nullptr) ? &m_debugger->GetHistory() : nullptr;
-    std::wstring                          machine = TextEncoding::NarrowToWide (m_machine.GetConfig().name);
 
 
 
@@ -694,7 +755,7 @@ bool EmulatorShell::ShowHistoryWarning (
         timeline = std::make_shared<HistoryTimelineView> (history->GetThumbnails());
     }
 
-    return ShowModalDialog (MakeHistoryWarningDialog (reason, machine, newMachine, detail, timeline)) == kProceed;
+    return ShowModalDialog (MakeHistoryWarningDialog (reason, line, timeline)) == kProceed;
 }
 
 
@@ -714,7 +775,7 @@ bool EmulatorShell::ShowHistoryWarning (
 bool EmulatorShell::ConfirmPowerCycle()
 {
     std::error_code  ec;
-    bool             isProceed = ShowHistoryWarning (HistoryWarning::PowerCycle, std::wstring());
+    bool             isProceed = ShowHistoryWarning (HistoryWarning::PowerCycle, GetPowerCycleLine (GetMachineDisplayName()));
 
 
 
@@ -750,7 +811,7 @@ bool EmulatorShell::ConfirmSwitchMachine (const std::wstring & newMachine)
         return true;
     }
 
-    return ShowHistoryWarning (HistoryWarning::SwitchMachine, newMachine);
+    return ShowHistoryWarning (HistoryWarning::SwitchMachine, GetSwitchMachineLine (newMachine, GetMachineDisplayName()));
 }
 
 
@@ -777,7 +838,7 @@ bool EmulatorShell::ConfirmLoadState()
         return true;
     }
 
-    return ShowHistoryWarning (HistoryWarning::LoadState, std::wstring());
+    return ShowHistoryWarning (HistoryWarning::LoadState, GetLoadStateLine (GetMachineDisplayName()));
 }
 
 

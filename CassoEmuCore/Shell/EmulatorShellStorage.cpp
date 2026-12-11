@@ -607,11 +607,11 @@ void EmulatorShell::ChangeHardDiskImage (int slot, int drive, const std::wstring
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  EmulatorShell::GetPortDriveDetail
+//  EmulatorShell::GetPortDriveLine
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring EmulatorShell::GetPortDriveDetail (PortDriveChange change, const std::string & device, const std::wstring & machine)
+std::wstring EmulatorShell::GetPortDriveLine (PortDriveChange change, const std::string & device, const std::wstring & machine)
 {
     std::wstring  action;
 
@@ -632,7 +632,7 @@ std::wstring EmulatorShell::GetPortDriveDetail (PortDriveChange change, const st
             break;
     }
 
-    return std::format (L"{} power cycles the {}.", action, machine);
+    return std::format (L"{} power cycles the {} and discards its history.", action, machine);
 }
 
 
@@ -680,15 +680,11 @@ const wchar_t * EmulatorShell::GetPortDriveText (const std::string & device)
 
 void EmulatorShell::ChangePortDrive (PortDriveChange change, const std::string & device, size_t nth)
 {
-    std::wstring  machine = TextEncoding::NarrowToWide (m_machine.GetConfig().name);
-
-
-
     m_chrome->HideTooltips();
 
     // The power cycle warning is the only confirmation, so it appears with
     // or without saved history.
-    if (ShowHistoryWarning (HistoryWarning::PowerCycle, std::wstring(), GetPortDriveDetail (change, device, machine)))
+    if (ShowHistoryWarning (HistoryWarning::PowerCycle, GetPortDriveLine (change, device, GetMachineDisplayName())))
     {
         SaveMachineSettings ([&device, change, nth] (SettingsPanelState & state)
         {
