@@ -45,6 +45,17 @@ Entries before versioning was introduced use dates only.
 - Back up a whole Sider from a linked Apple to an image file, and restore it
   from one.
 - Show CP/M blocks in the Block Inspector.
+- Add Getting started with CassoLink, a wizard that gets your Apple connected
+  for the first time. Check off what you have, and the wizard picks the
+  quickest way to get a CassoLink boot disk onto your Apple: save it for a
+  floppy emulator, storage card or disk writer; send it with ADTPro; or type
+  one command on your Apple and write the disk over the cable. It ends with a
+  saved connection open in a new tab.
+- Start the wizard from the CassoLink menu, or from Get started on the CassoLink
+  page when you have no connections.
+- Add help pages for Casso Explorer and CassoLink, in a separate window.
+- Add Help and Save CassoLink disk image to the CassoLink menu.
+- Serve ADTPro's Ethernet client.
 
 ### Changed
 
@@ -56,6 +67,12 @@ Entries before versioning was introduced use dates only.
   rpm, so the emulated drives read about 0.2% slow, well within Apple's
   tolerance. Disk capture and copy software that relies on that drift
   works as it does on real hardware.
+
+#### Casso Explorer
+
+- Run CassoLink at 115,200 baud on an Apple /// and a IIgs.
+- Remove 230,400 baud from the speed list. No Apple ran at it.
+- Match the spacing of the checkboxes and choices in Options.
 
 ### Fixed
 
@@ -73,6 +90,8 @@ Entries before versioning was introduced use dates only.
 - Use the arrow pointer over the zoom panel.
 - A CP/M `.TXT` file copied to the PC no longer includes CP/M's `$1A` sector
   fill bytes.
+- Fix sending a disk to ADTPro over an audio cable.
+- Report a COM port that another program is using.
 
 ## [1.33.2] - 2026-12-08: The one with a guided tour
 
