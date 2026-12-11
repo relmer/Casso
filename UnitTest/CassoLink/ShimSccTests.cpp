@@ -212,7 +212,8 @@ public:
 
 
     //  The speed entry sets the channel to each 6551 rate the shim has, and
-    //  a byte written then goes out at that rate.
+    //  a byte written then goes out at that rate. Rate 1, 230,400 baud, runs
+    //  at 115,200: the shim at 1 MHz can't read a byte every 44 cycles.
     TEST_METHOD (TheSpeedEntry_SetsEachRate)
     {
         struct Rate { Byte control; uint32_t baud; };
@@ -225,7 +226,7 @@ public:
             { 0x1E,   9600 },
             { 0x1F,  19200 },
             { 0x10, 115200 },
-            { 0x11, 230400 },
+            { 0x11, 115200 },
         };
 
         IigsTestCpu  cpu;

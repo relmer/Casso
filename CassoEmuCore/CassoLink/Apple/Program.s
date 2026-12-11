@@ -164,6 +164,8 @@ ACIACMD  = $C08A
 ACIACTL  = $C08B
 RDRF     = $08
 TDRE     = $10
+SCCBCMD  = $C038                ; a IIgs's 8530: channel B's command register,
+SCCBDATA = $C03A                ; and data register; channel A's are one higher
 
         ifdef W5100
 ; The W5100, through slotx: slot * 16, $30 for slot 3.
@@ -692,6 +694,18 @@ slotok:
         adc #1
         sta sdwait+1
         sta pgwait+1
+        lda slotx               ; a IIgs's 8530 read by getbt: $3A less the
+        lsr a                   ; slot, so channel B for the modem port in
+        lsr a                   ; slot 2 and A for the printer port in slot 1
+        lsr a
+        lsr a
+        eor #$FF
+        sec
+        adc #<SCCBCMD+2
+        sta gzstat+1
+        clc
+        adc #2
+        sta gzdata+1
         endif
         endif
         endif
@@ -1405,12 +1419,10 @@ dospeed: lda #OPSPEED
         sta op
         jsr showop
         ifndef BUFFERED
-        lda PKTBUF              ; 230,400 baud, rate 1, is for a IIgs's port
-        and #$0F                ; alone: for a 6551 or a card run through its
-        cmp #$01                ; firmware the program sends a NAK, and the
-        bne spdack              ; speed doesn't change
-        bit SHIMPAS
-        bvs spdack
+        lda PKTBUF              ; 230,400 baud, rate 1, gets a NAK, and the
+        and #$0F                ; speed doesn't change: a 6551 doesn't run at
+        cmp #$01                ; it, and a IIgs's 8530 at 1 MHz can't be read
+        bne spdack              ; fast enough, a byte every 44 cycles
         lda #NAK
         ldx #0
         ldy #0
@@ -3346,6 +3358,40 @@ wzput:  sta WZDATA
         rts
 
         else
+; gsccl and gsccq: getbt and getbtq on a IIgs's port, its 8530 read
+; directly with the timeouts counted as the 6551's: the firmware calls take
+; about 130 cycles a byte at 1 MHz, and a byte comes every 89 at 115,200
+; baud. The reads are absolute, set for the port at entry.
+gsccl:  lda #0
+        sta tmo
+        sta tmo+1
+        lda tmolen
+        bne gzset               ; always: tmolen is 1 or more
+gsccq:  lda #0
+        sta tmo
+        lda #$E0                ; 32 of the 256 rounds
+        sta tmo+1
+        lda #1
+gzset:  sta tmo+2
+gzwait:
+gzstat: lda SCCBCMD
+        lsr a                   ; register 0, bit 0: a byte received
+        bcs gzgot
+        inc tmo
+        bne gzwait
+        inc tmo+1
+        bne gzwait
+        dec tmo+2
+        bne gzwait
+        ldx savex
+        sec
+        rts
+gzgot:
+gzdata: lda SCCBDATA
+        ldx savex
+        clc
+        rts
+
 ; getbt: a byte through the 6551, waiting about three seconds. The carry is
 ; set on a timeout. X and Y are saved and restored. getbtq waits about a
 ; tenth of a second, for a byte inside a packet the host sends in one
@@ -3353,6 +3399,7 @@ wzput:  sta WZDATA
 ; NAK, not three. A USB serial adapter can hold bytes for 16 ms.
 getbt:  stx savex
         bit SHIMPAS
+        bvs gsccl
         bmi gbpas
         ldx slotx
         lda #0
@@ -3362,6 +3409,7 @@ getbt:  stx savex
         bne gbset               ; always: tmolen is 1 or more
 getbtq: stx savex
         bit SHIMPAS
+        bvs gsccq
         bmi gbpasq
         ldx slotx
         lda #0
@@ -3500,12 +3548,12 @@ gsslow: lda $FBB3
         jsr $FE1F
         bcs gsno
         lda SHIMGS
-        bne gsset
+        bne scset
         lda CYAREG
         and #$80
         ora #1
         sta SHIMGS
-gsset:  lda CYAREG
+scset:  lda CYAREG
         and #$7F
         sta CYAREG
 gsno:   rts

@@ -103,12 +103,13 @@ struct LinkShimOptions
 class LinkProgram
 {
 public:
-    static constexpr Word    kProgramVersion    = 124;
-    static constexpr Byte    kShimVersion       = 13;
+    static constexpr Word    kProgramVersion    = 125;
+    static constexpr Byte    kShimVersion       = 14;
     static constexpr Word    kShimAddress       = 0x3A00;
 
-    //  A IIgs's ports alone run at kIIgsBaud; on any other interface the
-    //  program sends a NAK for it, and the link runs at kFallbackBaud.
+    //  No interface runs at kIIgsBaud: the program sends a NAK for it, and
+    //  the link runs at kFallbackBaud. A IIgs's 8530 at 1 MHz can't be read
+    //  a byte every 44 cycles.
     static constexpr DWORD   kIIgsBaud          = 230400;
     static constexpr DWORD   kFallbackBaud      = 115200;
     static constexpr Word    kZeroPageSave      = 0x3900;   // the shim's copy of the machine's zero page, below it

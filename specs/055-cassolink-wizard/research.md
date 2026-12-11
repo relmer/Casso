@@ -274,7 +274,7 @@ change follows Ready. Measured in MAME apple3 at real speed: 140K disk read in
 16.4 s.
 
 **IIgs**: the 8530's baud rate generator tops out at 19,200; 115,200 is the 3.6864
-MHz RTxC clock divided by 32, and 230,400 by 16. No 38,400 or 57,600. MAME's
+MHz RTxC clock divided by 32, and 230,400 would be by 16. No 38,400 or 57,600. MAME's
 null modem has no 230,400 setting, so MAME can't run 230,400.
 
 MAME 0.289's 8530 drops received bits when the receiver is clocked from
@@ -287,10 +287,21 @@ generator on (the receive clock stays RTxC divided by 32), ADTPro received
 the 140K disk in 80 s. The wizard therefore sets ADTPro on a IIgs to 115,200
 like every other Apple.
 
-CassoLink's IIgs program at 115,200 in the same patched MAME gets to Ready
-and then fails loading the program: the shim reads the 8530 through the
-firmware's receive path, about 130 cycles a byte at 1 MHz against 89 at
-115,200, so the 3-byte FIFO overruns and the load stalls. KEGS 1.38 and
-GSplus model the 8530's speed but queue received bytes without overrun, and
-both pass the IIgs scenario test at 115,200. A real IIgs probably overruns
-as MAME does; not measured on hardware.
+CassoLink runs a IIgs at 1 MHz, since its waits are counted in cycles. Its
+shim and program read the 8530 through the firmware-style calls at first,
+about 128 cycles a byte against 89 at 115,200, so the 3-byte FIFO overran
+and the program load stalled. Both now poll register 0 and read the data
+register directly, at absolute addresses set for the port: the shim's page
+loop takes 54 cycles a byte and the program's packet loops about 67, timed
+from the listing. Running the IIgs fast only while receiving was passed
+over: the timeouts are counted in cycles, and an accelerator changes the
+fast speed. Measured 2026-12-10 in the patched MAME at 115,200: the saved
+800K disk gets to Ready, PRODOS (17,128 bytes) is read in 6 s, a file is
+copied to the Apple and read back, and a 140K disk is read in 33 s, with no
+NAKs.
+
+230,400 brings a byte every 44 cycles, under both loops, so it runs at
+115,200 on a IIgs as on a 6551: the shim and the universal disk set the
+8530 to 115,200 for it, and the program sends a NAK for Set speed to it.
+KEGS 1.38 and GSplus model the 8530's speed but queue received bytes
+without overrun, so an overrun never happens there. Not measured on hardware.

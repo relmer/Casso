@@ -540,6 +540,111 @@ public:
     }
 
 
+    //  A sink that counts the NAKs in the packets, each one a packet sent
+    //  again.
+    struct NakCountingSink : EmulatorLink::Sink
+    {
+        std::atomic<int>  naks = 0;
+
+        void  OnTrace (bool sent, const std::string & text) override
+        {
+            if (text.find ("NAK") != std::string::npos)
+            {
+                naks++;
+                Logger::WriteMessage (std::format ("{} {}\n", sent ? ">" : "<", text).c_str());
+            }
+        }
+    };
+
+
+    //  A2. A IIgs at the connection page's first speed, 115,200 baud, or
+    //  CASSO_IIGS_BAUD: the 800K disk the Save page saves at that speed
+    //  boots, the link gets to Ready, and on ADTPro's ProDOS disk in slot 6,
+    //  drive 2, the first file is copied from the Apple, a file is copied to
+    //  it and read back, and the disk is read whole. The times and the NAKs
+    //  are logged.
+    TEST_METHOD (TheIIgsCableDisk_At115200_CopiesFiles)
+    {
+        static constexpr DWORD             kFileMs   = 180'000;
+        static constexpr DWORD             kDiskMs   = 300'000;
+        static constexpr const char *      kD2Image  = "C:\\gs\\d2.dsk";
+        std::filesystem::path              folder    = std::filesystem::temp_directory_path() / "CassoWizardIIgsFast";
+        LinkWizardChecklist                checklist = MakeCableChecklist (AppleModel::AppleIIgs);
+        std::string                        speed     = EmulatorLink::GetSetting ("CASSO_IIGS_BAUD");
+        DWORD                              baud      = speed.empty() ? kAdtProFirst : (DWORD) std::stoul (speed);
+        LinkWizardConnectionFields         fields;
+        CassoLinkSettings                  settings;
+        LinkDiskChoices::Size              size      = LinkDiskChoices::Size::Disk525;
+        std::vector<Byte>                  disk;
+        std::vector<Byte>                  adtPro;
+        FilePayload                        copied    = EmulatorLink::MakeBinary (3000, 5);
+        FixtureProvider                    fixtures;
+        EmulatorLink::Process              emulator;
+        SocketFactory                      factory;
+        InMemoryCassoLinkFolder            linkFolder;
+        FakeDiskFileIo                     fileIo;
+        NakCountingSink                    sink;
+        std::unique_ptr<CassoLinkSession>  session;
+        ULONGLONG                          start     = 0;
+        int                                drive     = 2;
+
+
+
+        if (EmulatorLink::GetSetting ("CASSO_IIGS_EMULATOR") != "mame")
+        {
+            Logger::WriteMessage ("NOT RUN: set CASSO_IIGS_EMULATOR to mame to run the IIgs at 115,200 baud\n");
+            return;
+        }
+
+        if (speed.empty())
+        {
+            Assert::AreEqual (fields.speedIndex, CassoExplorerLinkChoices::GetSpeedIndex (baud), L"115,200 is the connection page's first speed");
+        }
+
+        checklist.hasFloppyEmulator = true;
+        fields.speedIndex           = CassoExplorerLinkChoices::GetSpeedIndex (baud);
+        settings                    = LinkWizardRoutes::MakeSettings (checklist, fields);
+        Assert::AreEqual (baud, settings.baud, L"the IIgs's speed from the connection page");
+        disk = MakeSavedDisk (checklist, settings, size);
+        AssertSucceeded (fixtures.OpenFixture ("CassoLink/ADTPRO-2.1.0.DSK", adtPro));
+
+        PrepareFolder (folder);
+        EmulatorLink::WriteHostFile (folder / "casso-link.po", disk);
+        EmulatorLink::WriteHostFile (folder / "d2.dsk", adtPro);
+        WriteNullModemConfig (folder / "cfg", "apple2gs", ":modem:null_modem", settings.baud);
+        WriteScript (folder / "driver.lua", folder / "screen.txt", folder / "typed.txt", {}, true);
+        StartMame (emulator, std::format (L"apple2gs -cfg_directory \"{}\" -modem null_modem", (folder / "cfg").wstring()),
+                   std::format (L"-flop2 \"{}\" -flop3 \"{}\"", (folder / "d2.dsk").wstring(), (folder / "casso-link.po").wstring()), folder, folder / "driver.lua");
+
+        session = std::make_unique<CassoLinkSession> (factory, linkFolder, fileIo, sink);
+        session->SetConnectTimeout (kConnectMs);
+        AssertSucceeded (session->Start (settings));
+        Assert::IsTrue (sink.WaitForState (LinkState::Ready, kConnectMs), Widen ("the IIgs connects at 115,200 baud; " + DescribeScreen (folder)).c_str());
+
+        auto  listing = EmulatorLink::Finish (sink, session->Enumerate (drive, FilePath()), kFileMs);
+        auto  first   = std::ranges::find_if (listing->listing.entries, [] (const FileEntry & entry) { return !entry.isDirectory; });
+
+        Assert::IsTrue (first != listing->listing.entries.end(), L"drive 2 has a file");
+
+        start = GetTickCount64();
+        auto  read = EmulatorLink::Finish (sink, session->ReadFile (drive, FilePath::Parse (first->name)), kFileMs);
+        Logger::WriteMessage (std::format ("{}, {} bytes, read in {} ms\n", first->name, read->file.bytes.size(), GetTickCount64() - start).c_str());
+        Assert::IsFalse (read->file.bytes.empty(), L"the file copied from the Apple");
+
+        EmulatorLink::Finish (sink, session->WriteFile (drive, FilePath::Parse ("COPIED"), copied), kFileMs);
+
+        auto  back = EmulatorLink::Finish (sink, session->ReadFile (drive, FilePath::Parse ("COPIED")), kFileMs);
+        Assert::IsTrue (back->file.bytes == copied.bytes, L"the file copied to the Apple is read back");
+
+        start = GetTickCount64();
+        EmulatorLink::Finish (sink, session->ReadDisk (drive, kD2Image, false), kDiskMs);
+        Logger::WriteMessage (std::format ("Drive 2 read whole in {} ms, {} NAKs\n", GetTickCount64() - start, sink.naks.load()).c_str());
+        Assert::AreEqual (kDiskBytes, fileIo.files[kD2Image].size(), L"drive 2's image");
+
+        session.reset();
+    }
+
+
     //  B. A IIgs's one-time setup: the Setup page's steps typed at BASIC's
     //  prompt after Ctrl+Reset with no disk, then the bootstrap, to Ready.
     //  MakeBootstrapChoices returns the modem port, so the steps are IN#2
