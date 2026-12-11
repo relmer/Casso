@@ -6,7 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 Versioned entries use `MAJOR.MINOR.PATCH` from [Version.h](CassoCore/Version.h).
 Entries before versioning was introduced use dates only.
 
-## [1.33.3] - 2026-12-11: The one with the wizard
+## [1.34.0] - 2026-12-11: The one with the wizard
 
 ### Added
 
