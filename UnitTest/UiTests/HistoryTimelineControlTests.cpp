@@ -1,6 +1,9 @@
 #include "Pch.h"
 
+#include "Debugger/Reverse/HistoryThumbnails.h"
+#include "Debugger/Reverse/IHistoryFrameRenderer.h"
 #include "Ui/Debugger/HistoryTimelineControl.h"
+#include "../Dxui/MockDxuiTextRenderer.h"
 #include "Ui/Debugger/ViewOnlyStripSource.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -203,5 +206,96 @@ public:
 
         Assert::AreEqual (0, source.clicks);
         Assert::IsTrue   (source.layoutCount > 0, L"the pictures come from the source");
+    }
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlankHistoryFrameRenderer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class BlankHistoryFrameRenderer : public IHistoryFrameRenderer
+{
+public:
+    HRESULT Render (const std::vector<Byte>  & state,
+                    std::vector<uint32_t>    & outBgra,
+                    int                      & outWidth,
+                    int                      & outHeight) override
+    {
+        (void) state;
+        (void) outBgra;
+        (void) outWidth;
+        (void) outHeight;
+
+        return E_NOTIMPL;
+    }
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryTimelineLabelTests
+//
+//  A timeline over a machine's history has time labels with no debugger
+//  window: the start time at its leading end, the mode at its trailing end,
+//  and the times under the pointer.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (HistoryTimelineLabelTests)
+{
+public:
+
+    static constexpr uint64_t  kCycle    = 1'020'484;   // one second of a 1.02 MHz machine
+    static constexpr uint64_t  kWallTime = 133'000'000'000'000'000ULL;
+
+
+    TEST_METHOD (ThePointerHasTimeLabelsWithNoDebugger)
+    {
+        BlankHistoryFrameRenderer  renderer;
+        HistoryThumbnails          thumbnails (renderer);
+        std::wstring               top;
+        std::wstring               bottom;
+
+
+
+        Assert::IsTrue  (thumbnails.GetPlayhead().Label (kCycle, kWallTime, top, bottom));
+        Assert::IsFalse (top.empty(),    L"the host's time");
+        Assert::IsFalse (bottom.empty(), L"the time since power-on");
+    }
+
+
+    TEST_METHOD (TheEndsHaveLabelsWithNoDebugger)
+    {
+        BlankHistoryFrameRenderer  renderer;
+        HistoryThumbnails          thumbnails (renderer);
+        HistoryTimelineControl     control;
+        MockDxuiTextRenderer       text;
+        DxuiDpiScaler              scaler;
+        RECT                       bounds   = { 0, 0, 600, 72 };
+
+
+
+        scaler.SetDpi (96);
+        thumbnails.GetPlayhead().SetBegin (kCycle, kWallTime);
+
+        control.SetSource        (&thumbnails);
+        control.SetViewOnly      (true);
+        control.SetLabelsOutside (true);
+        control.SetTextRenderer  (&text);
+        control.Layout           (bounds, scaler);
+
+        Assert::IsFalse (thumbnails.GetLeadingLabel().empty(),  L"the start time");
+        Assert::IsFalse (thumbnails.GetTrailingLabel().empty(), L"the mode");
+        Assert::IsTrue  (control.GetStrip().GetPicturesRect().left  > bounds.left,  L"room for the leading label");
+        Assert::IsTrue  (control.GetStrip().GetPicturesRect().right < bounds.right, L"room for the trailing label");
     }
 };

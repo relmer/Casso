@@ -3,7 +3,6 @@
 #include "Ui/Debugger/DebuggerKeySchemes.h"
 #include "Ui/Debugger/DebuggerWindow.h"
 #include "Debugger/Reverse/HistoryTimelineClick.h"
-#include "Ui/Debugger/DebuggerStatusText.h"
 #include "Debugger/Source/SourcePathList.h"
 #include "Ui/Debugger/DebuggerCommands.h"
 
@@ -66,19 +65,6 @@ void DebuggerWindow::ConfigureTimeline()
     {
         thumbnails->SetOnSeek  ([this] (const HistoryThumbnailCell & cell) { OnTimelineSeek (cell); });
         thumbnails->GetPlayhead().SetOnScrub ([this] (uint64_t cycle, bool isFinal) { OnTimelineScrub (cycle, isFinal); });
-
-        //  The host's time of day above, or the time since power-on alone
-        //  when the host's time is unknown, and the time since power-on below.
-        thumbnails->GetPlayhead().SetLabeler ([] (uint64_t cycle, uint64_t wallTime, std::wstring & outTop, std::wstring & outBottom)
-        {
-            outTop    = DebuggerStatusText::FormatWallClock (wallTime, LOCALE_NAME_USER_DEFAULT);
-            outBottom = DebuggerStatusText::GetPowerText (cycle, LOCALE_NAME_USER_DEFAULT);
-
-            if (outTop.empty())
-            {
-                outTop.swap (outBottom);
-            }
-        });
     }
 
     m_timelineHost.Attach       (this, m_timelineBar, nullptr, m_hInstance);

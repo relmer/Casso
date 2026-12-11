@@ -36,6 +36,11 @@ public:
     void  SetLabeler (LabelFn labeler) { m_labeler = std::move (labeler); }
     void  SetOnScrub (ScrubFn onScrub) { m_onScrub = std::move (onScrub); }
 
+    //  The labels without a labeler set: the host's time of day above, or the
+    //  time since power-on alone when the host's time is unknown, and the
+    //  time since power-on below.
+    static void  LabelTime (uint64_t cycle, uint64_t wallTime, std::wstring & outTop, std::wstring & outBottom);
+
     //  Machine thread: the machine's position, and whether it is behind live;
     //  its cycle and the host's clock, and the cycle history ends at; the
     //  cycle and the time history begins at; and that a seek to `cycle` the
@@ -58,7 +63,7 @@ public:
     bool          HasBegun        () const { return m_hasBegun.load (std::memory_order_acquire); }
 
 private:
-    LabelFn                m_labeler;
+    LabelFn                m_labeler      = &HistoryPlayhead::LabelTime;
     ScrubFn                m_onScrub;
     HistoryWallTimes       m_wallTimes;            // the host's clock at any cycle, for the labels under the pointer
 

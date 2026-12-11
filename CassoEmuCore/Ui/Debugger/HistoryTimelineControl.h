@@ -57,5 +57,6 @@ private:
     IDxuiImageStripSource                 * m_source    = nullptr;
     std::unique_ptr<ViewOnlyStripSource>    m_viewOnly;
     DxuiImageStrip                          m_strip;
+    DxuiDpiScaler                           m_scaler;
     bool                                    m_isHovered = false;
 };

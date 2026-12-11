@@ -23,8 +23,9 @@ HistoryTimelineView::HistoryTimelineView (HistoryThumbnails & thumbnails) :
     m_wasVisible = m_thumbnails.IsVisible();
     m_thumbnails.GetCellLayout (m_savedCount, m_savedCellPx);
 
-    m_timeline.SetSource   (&m_thumbnails);
-    m_timeline.SetViewOnly (true);
+    m_timeline.SetSource        (&m_thumbnails);
+    m_timeline.SetViewOnly      (true);
+    m_timeline.SetLabelsOutside (true);
 
     m_thumbnails.SetVisible (true);
 }

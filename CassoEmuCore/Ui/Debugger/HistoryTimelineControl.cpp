@@ -95,6 +95,7 @@ void HistoryTimelineControl::OnMouseLeave()
 void HistoryTimelineControl::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
 {
     SetBounds (boundsPx);
+    m_scaler = scaler;
     m_strip.Layout (boundsPx, false, scaler);
 }
 
@@ -187,6 +188,9 @@ bool HistoryTimelineControl::OnMouse (const DxuiMouseEvent & ev)
 //
 //  HistoryTimelineControl::Tick
 //
+//  A label at either end that grew past its room, as the start time does
+//  once there is history, is given room by a new layout.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void HistoryTimelineControl::Tick (int64_t nowMs)
@@ -194,4 +198,9 @@ void HistoryTimelineControl::Tick (int64_t nowMs)
     (void) nowMs;
 
     m_strip.Sync();
+
+    if (m_strip.HasOutgrownLabelRoom())
+    {
+        Layout (GetBounds(), m_scaler);
+    }
 }
