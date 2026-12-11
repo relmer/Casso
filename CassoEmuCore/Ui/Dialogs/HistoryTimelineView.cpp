@@ -26,6 +26,7 @@ HistoryTimelineView::HistoryTimelineView (HistoryThumbnails & thumbnails) :
     m_timeline.SetSource        (&m_thumbnails);
     m_timeline.SetViewOnly      (true);
     m_timeline.SetLabelsOutside (true);
+    m_timeline.SetEndLabelsBelow (true);
 
     m_thumbnails.SetVisible (true);
 }

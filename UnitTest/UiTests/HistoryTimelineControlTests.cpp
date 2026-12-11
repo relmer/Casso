@@ -32,6 +32,11 @@ public:
     void   OnPlayheadDragged (float offset, bool isFinal) override   { (void) offset; (void) isFinal; clicks++; }
     void   OnLeadingLabelClicked() override                          { clicks++; }
     void   OnTrailingLabelClicked() override                         { clicks++; }
+    std::wstring  GetLeadingLabel()  override                       { return leading; }
+    std::wstring  GetTrailingLabel() override                       { return trailing; }
+
+    std::wstring  leading;
+    std::wstring  trailing;
 
     int  layoutCount  = -1;
     int  imageCalls   = 0;
@@ -297,5 +302,135 @@ public:
         Assert::IsFalse (thumbnails.GetTrailingLabel().empty(), L"the mode");
         Assert::IsTrue  (control.GetStrip().GetPicturesRect().left  > bounds.left,  L"room for the leading label");
         Assert::IsTrue  (control.GetStrip().GetPicturesRect().right < bounds.right, L"room for the trailing label");
+    }
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryTimelineEndLabelTests
+//
+//  End labels under the pictures, as an option: the start under the first
+//  frame and aligned to its left edge, the end under the last frame and
+//  aligned to its right edge. Off, the labels go beside the pictures. The
+//  newest end reads Live while recording is on, and the time history ends
+//  at with recording off.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (HistoryTimelineEndLabelTests)
+{
+public:
+
+    static constexpr uint64_t  kBeginCycle = 1'020'484;
+    static constexpr uint64_t  kEndCycle   = 61'229'040;   // a minute of a 1.02 MHz machine
+    static constexpr uint64_t  kWallTime   = 133'000'000'000'000'000ULL;
+
+
+    static void LayOut (HistoryTimelineControl & control, MockDxuiTextRenderer & text, const RECT & bounds)
+    {
+        DxuiDpiScaler  scaler;
+
+
+
+        scaler.SetDpi (96);
+        control.SetTextRenderer  (&text);
+        control.SetLabelsOutside (true);
+        control.Layout           (bounds, scaler);
+    }
+
+
+    TEST_METHOD (EndLabelsGoUnderTheEndFrames)
+    {
+        FakeTimelineSource      source;
+        HistoryTimelineControl  control;
+        MockDxuiTextRenderer    text;
+        RECT                    bounds = { 0, 0, 800, 160 };
+        RECT                    pics   = {};
+        RECT                    lead   = {};
+        RECT                    trail  = {};
+
+
+
+        source.leading  = L"4:23:56 PM";
+        source.trailing = L"Live";
+
+        control.SetSource         (&source);
+        control.SetEndLabelsBelow (true);
+        LayOut (control, text, bounds);
+
+        pics  = control.GetStrip().GetPicturesRect();
+        lead  = control.GetStrip().GetLeadingLabelRect();
+        trail = control.GetStrip().GetTrailingLabelRect();
+
+        Assert::AreEqual (bounds.left,  pics.left,  L"the pictures take the whole width");
+        Assert::AreEqual (bounds.right, pics.right);
+        Assert::IsTrue   (pics.bottom < bounds.bottom, L"a row under the pictures");
+        Assert::IsTrue   (lead.top  >= pics.bottom && trail.top >= pics.bottom, L"the labels are under the pictures");
+        Assert::AreEqual (pics.left,  lead.left,   L"the start lines up with the first frame's left edge");
+        Assert::AreEqual (pics.right, trail.right, L"the end lines up with the last frame's right edge");
+    }
+
+
+    TEST_METHOD (EndLabelsGoBesideThePicturesByDefault)
+    {
+        FakeTimelineSource      source;
+        HistoryTimelineControl  control;
+        MockDxuiTextRenderer    text;
+        RECT                    bounds = { 0, 0, 800, 72 };
+        RECT                    pics   = {};
+
+
+
+        source.leading  = L"4:23:56 PM";
+        source.trailing = L"Live";
+
+        control.SetSource (&source);
+        LayOut (control, text, bounds);
+
+        pics = control.GetStrip().GetPicturesRect();
+
+        Assert::IsTrue   (pics.left > bounds.left && pics.right < bounds.right, L"beside the pictures");
+        Assert::AreEqual (bounds.bottom, pics.bottom, L"no row under them");
+    }
+
+
+    TEST_METHOD (TheNewestEndIsLiveWhileRecording)
+    {
+        BlankHistoryFrameRenderer  renderer;
+        HistoryThumbnails          thumbnails (renderer);
+
+
+
+        thumbnails.GetPlayhead().SetBegin     (kBeginCycle, kWallTime);
+        thumbnails.GetPlayhead().SetTime      (kEndCycle, kWallTime, kEndCycle);
+        thumbnails.GetPlayhead().SetRecording (true);
+
+        Assert::AreEqual (std::wstring (L"Live"), thumbnails.GetTrailingLabel());
+        Assert::IsTrue   (thumbnails.IsTrailingLabelAccented(), L"with the live dot");
+    }
+
+
+    TEST_METHOD (TheNewestEndIsTheEndTimeOnceNotRecording)
+    {
+        BlankHistoryFrameRenderer  renderer;
+        HistoryThumbnails          thumbnails (renderer);
+        std::wstring               top;
+        std::wstring               bottom;
+
+
+
+        thumbnails.GetPlayhead().SetBegin     (kBeginCycle, kWallTime);
+        thumbnails.GetPlayhead().SetTime      (kEndCycle, kWallTime, kEndCycle);
+        thumbnails.GetPlayhead().SetRecording (false);
+        (void) thumbnails.GetPlayhead().LabelAt (kEndCycle, top, bottom);
+
+        Assert::IsFalse  (top.empty());
+        Assert::AreEqual (top, thumbnails.GetTrailingLabel(), L"the start's format, at the end of history");
+        Assert::IsFalse  (thumbnails.IsTrailingLabelAccented(), L"no live dot");
+        Assert::IsFalse  (thumbnails.IsTrailingLabelClickable());
     }
 };

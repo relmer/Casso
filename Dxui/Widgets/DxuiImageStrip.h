@@ -68,6 +68,12 @@ public:
     //  strip lying down, outside its bounds, in place of the label room.
     void  SetLabelsOutside (bool isOutside)                 { m_isLabelsOutside = isOutside; }
 
+    //  The end labels of a strip lying down in a row under the pictures, the
+    //  leading one under the first picture and aligned to its left edge, the
+    //  trailing one under the last and aligned to its right edge, in place of
+    //  beside the pictures.
+    void  SetEndLabelsBelow (bool isBelow)                  { m_isEndLabelsBelow = isBelow; }
+
     //  Measures the labels at the strip's two ends, which sit beside the
     //  pictures of a strip lying down, and above and below those of a strip
     //  standing up.
@@ -78,6 +84,9 @@ public:
     bool  HasOutgrownLabelRoom ();
 
     RECT  GetPicturesRect  () const { return m_rc; }
+
+    RECT  GetLeadingLabelRect  () const { return m_lead; }
+    RECT  GetTrailingLabelRect () const { return m_trail; }
 
     bool  IsDraggingPlayhead () const { return m_isDragging; }
 
@@ -167,6 +176,8 @@ private:
     int   GetSideLabelPx    (const std::wstring & label, bool isTrailing) const;
     void  PaintSideLabel    (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const std::wstring & label, const RECT & rc, bool isTrailing);
 
+    void  PlaceEndLabelsBelow();
+
     void  PaintPlayhead     (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, float offset, const std::wstring & top, const std::wstring & bottom);
     void  PaintLabel        (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const std::wstring & label, float centerX, float top, float height);
     void  GetLastCellSpan   (float & outStart, float & outLastPixel) const;
@@ -191,6 +202,7 @@ private:
     DxuiTooltip                     m_topLabel;
     DxuiTooltip                     m_bottomLabel;
     bool                            m_isLabelsOutside    = false;
+    bool                            m_isEndLabelsBelow   = false;
     bool                            m_isLabelPairPending = false;
     std::wstring                    m_pendingTop;
     std::wstring                    m_pendingBottom;

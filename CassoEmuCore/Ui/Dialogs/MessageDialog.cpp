@@ -283,6 +283,12 @@ int MessageDialog::ShowDefinition (
         }
     }
 
+    //  A control above the body can widen the dialog past the standard width.
+    if (def.aboveBody != nullptr && def.aboveBody->GetWidthDip() > 0)
+    {
+        widthDip = (std::max) (widthDip, def.aboveBody->GetWidthDip() + s_kBodyPadDip);
+    }
+
     dlg.Configure (std::move (content), std::move (buttons), def.closeBoxResult.value_or (-1));
 
     params.title                    = def.title;

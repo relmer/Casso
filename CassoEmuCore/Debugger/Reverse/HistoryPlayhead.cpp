@@ -261,6 +261,31 @@ bool HistoryPlayhead::LabelAt (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HistoryPlayhead::GetEndLabel
+//
+//  Where history ends, by the labeler's top line, in the format of
+//  GetLeadingLabel.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring HistoryPlayhead::GetEndLabel() const
+{
+    std::wstring  top;
+    std::wstring  bottom;
+
+
+
+    (void) LabelAt (m_endCycle.load (std::memory_order_acquire), top, bottom);
+
+    return top;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HistoryPlayhead::GetLeadingLabel
 //
 //  Where history begins, by the labeler's top line, which moves on as the

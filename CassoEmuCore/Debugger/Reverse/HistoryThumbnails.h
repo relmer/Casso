@@ -120,9 +120,9 @@ public:
     std::wstring  GetLeadingLabel          () override { return m_playhead.GetLeadingLabel(); }
     std::wstring  GetLeadingTip            () override;
     void          OnLeadingLabelClicked    () override { OnCellClicked (0); }
-    std::wstring  GetTrailingLabel         () override { return GetModeText (false); }
-    bool          IsTrailingLabelAccented  () override { return !m_playhead.IsBehindLive(); }
-    bool          IsTrailingLabelClickable () override { return m_playhead.IsBehindLive(); }
+    std::wstring  GetTrailingLabel         () override;
+    bool          IsTrailingLabelAccented  () override { return !m_playhead.HasEnded() && !m_playhead.IsBehindLive(); }
+    bool          IsTrailingLabelClickable () override { return !m_playhead.HasEnded() && m_playhead.IsBehindLive(); }
     std::wstring  GetTrailingTip           () override;
     void          OnTrailingLabelClicked   () override;
 

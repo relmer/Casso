@@ -334,12 +334,35 @@ void HistoryThumbnails::OnCellClicked (int index)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HistoryThumbnails::GetTrailingLabel
+//
+//  Live while recording is on; with recording off, the time history ends
+//  at, in the start time's format.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring HistoryThumbnails::GetTrailingLabel()
+{
+    return m_playhead.HasEnded() ? m_playhead.GetEndLabel() : std::wstring (GetModeText (false));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HistoryThumbnails::GetTrailingTip
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring HistoryThumbnails::GetTrailingTip()
 {
+    if (m_playhead.HasEnded())
+    {
+        return L"End of history";
+    }
+
     return m_playhead.IsBehindLive() ? L"Return to live" : L"Running live";
 }
 

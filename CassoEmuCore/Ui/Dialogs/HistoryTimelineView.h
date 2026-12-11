@@ -25,7 +25,8 @@ class HistoryThumbnails;
 class HistoryTimelineView : public IDialogAboveBody
 {
 public:
-    static constexpr int  kHeightDip = 72;
+    static constexpr int  kHeightDip = 168;   // pictures tall enough to read 40-column text, and the end labels under them
+    static constexpr int  kWidthDip  = 960;
 
     explicit HistoryTimelineView (HistoryThumbnails & thumbnails);
     ~HistoryTimelineView() override;
@@ -34,6 +35,7 @@ public:
     HistoryTimelineView & operator= (const HistoryTimelineView &) = delete;
 
     int   GetHeightDip     () const override { return kHeightDip; }
+    int   GetWidthDip      () const override { return kWidthDip; }
     void  AttachToWindow   (DxuiWindow & window) override;
     void  DetachFromWindow () override;
 

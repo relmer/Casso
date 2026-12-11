@@ -49,6 +49,7 @@ public:
     void                SetTime        (uint64_t cycle, uint64_t wallTime, uint64_t endCycle);
     void                SetBegin       (uint64_t cycle, uint64_t wallTime);
     void                NoteSeekLanded (uint64_t cycle);
+    void                SetRecording   (bool isRecording) { m_isRecording.store (isRecording, std::memory_order_release); }
     HistoryWallTimes  & GetWallTimes   () { return m_wallTimes; }
 
     uint64_t      GetPosition     () const { return m_position.load (std::memory_order_acquire); }
@@ -61,6 +62,9 @@ public:
     bool          LabelAt         (uint64_t cycle, std::wstring & outTop, std::wstring & outBottom) const;
     std::wstring  GetLeadingLabel () const;
     bool          HasBegun        () const { return m_hasBegun.load (std::memory_order_acquire); }
+    bool          IsRecording     () const { return m_isRecording.load (std::memory_order_acquire); }
+    bool          HasEnded        () const { return HasBegun() && !IsRecording(); }
+    std::wstring  GetEndLabel     () const;
 
 private:
     LabelFn                m_labeler      = &HistoryPlayhead::LabelTime;
@@ -75,6 +79,7 @@ private:
     std::atomic<uint64_t>  m_beginCycle   = 0;
     std::atomic<uint64_t>  m_beginWall    = 0;
     std::atomic<bool>      m_hasBegun     = false;  // set once history has a beginning
+    std::atomic<bool>      m_isRecording  = false;
     std::atomic<uint64_t>  m_landedCycle  = 0;     // the cycle the last seek that ran requested
     std::atomic<uint64_t>  m_landings     = 0;     // how many seeks have run
 

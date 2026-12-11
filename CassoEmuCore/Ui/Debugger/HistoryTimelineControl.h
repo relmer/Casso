@@ -38,6 +38,9 @@ public:
     void  SetLabelsOutside (bool isOutside)              { m_strip.SetLabelsOutside (isOutside); }
     bool  IsViewOnly       () const                      { return m_viewOnly != nullptr; }
 
+    //  The end labels under the first and last pictures, not beside them.
+    void  SetEndLabelsBelow (bool isBelow) { m_strip.SetEndLabelsBelow (isBelow); }
+
     //  The strip as a toolbar entry.
     DxuiImageStrip       & GetStrip ()       { return m_strip; }
     const DxuiImageStrip & GetStrip () const { return m_strip; }

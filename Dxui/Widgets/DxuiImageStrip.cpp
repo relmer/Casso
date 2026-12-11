@@ -254,8 +254,14 @@ void DxuiImageStrip::Layout (
     m_trail    = RECT {};
 
     //  Lying down, the pictures keep out of the label room above and below,
-    //  and the end labels sit beside them, each centered on the pictures.
-    if (!m_vertical && (m_labelRoomDp > 0.0f || m_isLabelsOutside))
+    //  and the end labels sit beside them, each centered on the pictures, or
+    //  in a row under them.
+    if (!m_vertical && m_isEndLabelsBelow)
+    {
+        PlaceEndLabelsBelow();
+        height = m_rc.bottom - m_rc.top;
+    }
+    else if (!m_vertical && (m_labelRoomDp > 0.0f || m_isLabelsOutside))
     {
         room         = (LONG) std::lround (scaler.ToPxf (m_labelRoomDp));
         room         = std::min (room, (LONG) ((height - kMinThicknessPx) / 2));
@@ -302,6 +308,41 @@ void DxuiImageStrip::Layout (
     {
         m_source->SetCellLayout (m_count, m_vertical ? SIZE { thickness, m_cellPx } : SIZE { m_cellPx, thickness });
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiImageStrip::PlaceEndLabelsBelow
+//
+//  The pictures are shortened by a row a label high. Each end label is as
+//  wide as it measures, from its end of the row, and at most half the row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiImageStrip::PlaceEndLabelsBelow()
+{
+    LONG  row   = (LONG) std::ceil (m_scaler.ToPxf (kLabelFontDip + kLabelPadDip * 2.0f));
+    LONG  half  = (m_rc.right - m_rc.left) / 2;
+    LONG  lead  = 0;
+    LONG  trail = 0;
+
+
+
+    row          = std::min (row, (LONG) ((m_rc.bottom - m_rc.top - kMinThicknessPx) / 2));
+    m_rc.bottom -= row;
+
+    if (m_source != nullptr)
+    {
+        lead  = std::min (half, (LONG) GetSideLabelPx (m_source->GetLeadingLabel(),  false));
+        trail = std::min (half, (LONG) GetSideLabelPx (m_source->GetTrailingLabel(), true));
+    }
+
+    m_lead  = RECT { m_rc.left,          m_rc.bottom, m_rc.left + lead, m_rc.bottom + row };
+    m_trail = RECT { m_rc.right - trail, m_rc.bottom, m_rc.right,       m_rc.bottom + row };
 }
 
 
@@ -1499,7 +1540,7 @@ bool DxuiImageStrip::HasOutgrownLabelRoom()
 
 
 
-    if (m_source == nullptr || m_labelRoomDp <= 0.0f)
+    if (m_source == nullptr || (m_labelRoomDp <= 0.0f && !m_isEndLabelsBelow))
     {
         return false;
     }

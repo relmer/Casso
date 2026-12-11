@@ -23,6 +23,7 @@ class IDialogAboveBody : public IDxuiControl
 {
 public:
     virtual int   GetHeightDip     () const              = 0;
+    virtual int   GetWidthDip      () const              { return 0; }   // the dialog's minimum width for it, or 0 for none
     virtual void  AttachToWindow   (DxuiWindow & window) = 0;
     virtual void  DetachFromWindow ()                    = 0;
 };

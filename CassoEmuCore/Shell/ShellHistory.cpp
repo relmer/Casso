@@ -344,6 +344,7 @@ void ShellHistory::StopRecording()
 {
     m_eventLogs.Stop();
     m_historyThumbnails.Attach (nullptr);
+    m_historyThumbnails.GetPlayhead().SetRecording (false);
 
     if (m_reverseHost != nullptr)
     {
@@ -824,6 +825,8 @@ bool ShellHistory::TryPublishPlayhead()
     const KeyframeStore   * keyframes = nullptr;
 
 
+
+    m_historyThumbnails.GetPlayhead().SetRecording (IsRecording());
 
     if (m_reverseHost == nullptr || !m_reverseHost->IsRecording() || cpu == nullptr)
     {
