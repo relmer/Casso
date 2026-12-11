@@ -714,8 +714,9 @@ void CpuCommandDispatcher::DispatchFloppy35 (const EmulatorCommand & cmd, ICpuDi
 //  DispatchHardDiskAttach
 //
 //  The payload is "slot drive path". The guest registered the drive and read
-//  its volume when it booted, so an attached image restarts the machine, as
-//  a power cycle does. When the image doesn't attach, the machine runs on.
+//  its volume when it booted, so an attached image reboots the machine, as
+//  IDM_MACHINE_REBOOT does: a media change is not a power cycle. When the
+//  image doesn't attach, the machine runs on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -734,8 +735,8 @@ void CpuCommandDispatcher::DispatchHardDiskAttach (const EmulatorCommand & cmd, 
     hr = targets.disks.AttachHardDisk (slot, drive, cmd.payload.substr ((size_t) consumed));
     BAIL_OUT_IF (FAILED (hr), S_OK);
 
-    targets.machine.PowerCycle();
     targets.disks.RemountDisks();
+    targets.machine.Reboot();
 
 Error:
     return;

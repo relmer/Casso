@@ -538,18 +538,18 @@ void EmulatorShell::SaveHardDiskImage (int slot, int drive, const std::string & 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DialogDefinition EmulatorShell::MakeHardDiskChangeDialog (const std::wstring & driveTitle, const std::wstring & fileName)
+DialogDefinition EmulatorShell::MakeHardDiskChangeDialog (const std::wstring & driveTitle, const std::wstring & fileName, const std::wstring & machine)
 {
+
     DialogDefinition  def;
 
 
 
     def.title = L"Change hard disk image";
     def.icon  = DialogIcon::Warning;
-    def.body.push_back (DialogTextRun { std::format (L"Changing the image in {} to {} restarts the machine now.", driveTitle, fileName), false, std::wstring() });
-    def.body.push_back (DialogTextRun { L"Anything the running program hasn't saved is lost.", false, std::wstring() });
-    def.buttons.push_back (DialogButton { L"Restart", kHardDiskChangeRestart, true,  false, false });
-    def.buttons.push_back (DialogButton { L"Cancel",  0,                      false, true,  false });
+    def.body.push_back (DialogTextRun { std::format (L"Changing the image in {} to {} reboots the {}.", driveTitle, fileName, machine), false, std::wstring() });
+    def.buttons.push_back (DialogButton { L"Reboot", kHardDiskChangeReboot, true,  false, false });
+    def.buttons.push_back (DialogButton { L"Cancel", 0,                     false, true,  false });
 
     return def;
 }
@@ -562,8 +562,8 @@ DialogDefinition EmulatorShell::MakeHardDiskChangeDialog (const std::wstring & d
 //
 //  EmulatorShell::ChangeHardDiskImage
 //
-//  UI thread. On Restart the image is attached on the CPU thread, which
-//  restarts the machine once it is attached; on Cancel nothing changes.
+//  UI thread. On Reboot the image is attached on the CPU thread, which
+//  reboots the machine once it is attached; on Cancel nothing changes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -593,9 +593,9 @@ void EmulatorShell::ChangeHardDiskImage (int slot, int drive, const std::wstring
 
     m_chrome->HideTooltips();
 
-    choice = ShowModalDialog (MakeHardDiskChangeDialog (driveTitle, fs::path (path).filename().wstring()));
+    choice = ShowModalDialog (MakeHardDiskChangeDialog (driveTitle, fs::path (path).filename().wstring(), TextEncoding::NarrowToWide (m_machine.GetConfig().name)));
 
-    if (choice == kHardDiskChangeRestart)
+    if (choice == kHardDiskChangeReboot)
     {
         PostCommand (IDM_HARDDISK_ATTACH, std::format ("{} {} {}", slot, drive, TextEncoding::WideToUtf8 (path)));
     }

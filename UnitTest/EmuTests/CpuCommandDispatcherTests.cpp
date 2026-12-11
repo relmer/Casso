@@ -284,10 +284,10 @@ public:
     }
 
 
-    //  ONCE A HARD DISK'S NEW IMAGE IS ATTACHED, the machine restarts, as a
-    //  power cycle restarts it. When the image doesn't attach, the machine
-    //  runs on.
-    TEST_METHOD (HardDiskAttachRestartsTheMachine)
+    //  ONCE A HARD DISK'S NEW IMAGE IS ATTACHED, the machine reboots, as
+    //  Reboot does: a media change is not a power cycle. When the image
+    //  doesn't attach, the machine runs on.
+    TEST_METHOD (HardDiskAttachRebootsTheMachine)
     {
         Notebook  attached;
         Notebook  failed;
@@ -298,14 +298,14 @@ public:
 
         Assert::AreEqual ((size_t) 3, attached.calls.size());
         Assert::AreEqual (std::string ("AttachHardDisk 7 2 C:\\My Disks\\big disk.hdv"), attached.calls[0]);
-        Assert::AreEqual (std::string ("PowerCycle"),   attached.calls[1]);
-        Assert::AreEqual (std::string ("RemountDisks"), attached.calls[2]);
+        Assert::AreEqual (std::string ("RemountDisks"), attached.calls[1]);
+        Assert::AreEqual (std::string ("Reboot"),       attached.calls[2]);
 
         failed.attachResult = HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
         Dispatch (IDM_HARDDISK_ATTACH, "7 2 C:\\gone.hdv", failed);
         Dispatch (IDM_HARDDISK_ATTACH, "junk", failed);
 
-        Assert::AreEqual ((size_t) 1, failed.calls.size(), L"no restart, and garbage is dropped");
+        Assert::AreEqual ((size_t) 1, failed.calls.size(), L"no reboot, and garbage is dropped");
     }
 
 

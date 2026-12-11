@@ -134,31 +134,26 @@ public:
     }
 
 
-    //  THE CONFIRMATION'S TEXT has the restart, the drive and the file.
-    //  Restart is the default, and Cancel is the window's close.
-    TEST_METHOD (ChangeDialog_SaysTheMachineRestarts)
+    //  THE CONFIRMATION'S TEXT has the reboot, the drive, the file and the
+    //  machine. Reboot is the default, and Cancel is the window's close.
+    TEST_METHOD (ChangeDialog_SaysTheMachineReboots)
     {
-        DialogDefinition  def = EmulatorShell::MakeHardDiskChangeDialog (L"HD20SC, SCSI ID 6", L"big disk.hdv");
-        std::wstring      body;
+        DialogDefinition  def = EmulatorShell::MakeHardDiskChangeDialog (L"HD20SC, SCSI ID 6", L"big disk.hdv", L"Apple //e");
 
 
 
-        for (const DialogTextRun & run : def.body)
-        {
-            body += run.text;
-        }
-
-        Assert::IsTrue (body.find (L"restarts the machine") != std::wstring::npos, body.c_str());
-        Assert::IsTrue (body.find (L"HD20SC, SCSI ID 6")    != std::wstring::npos);
-        Assert::IsTrue (body.find (L"big disk.hdv")         != std::wstring::npos);
+        Assert::AreEqual (std::wstring (L"Change hard disk image"), def.title);
+        Assert::AreEqual ((size_t) 1, def.body.size(), L"one line");
+        Assert::AreEqual (std::wstring (L"Changing the image in HD20SC, SCSI ID 6 to big disk.hdv reboots the Apple //e."), def.body[0].text);
+        Assert::IsTrue   (def.bodyExtra == nullptr, L"no timeline");
 
         Assert::AreEqual ((size_t) 2, def.buttons.size());
-        Assert::AreEqual (std::wstring (L"Restart"), def.buttons[0].label);
-        Assert::AreEqual (EmulatorShell::kHardDiskChangeRestart, def.buttons[0].resultCode);
+        Assert::AreEqual (std::wstring (L"Reboot"), def.buttons[0].label);
+        Assert::AreEqual (EmulatorShell::kHardDiskChangeReboot, def.buttons[0].resultCode);
         Assert::IsTrue   (def.buttons[0].isDefault);
         Assert::AreEqual (std::wstring (L"Cancel"), def.buttons[1].label);
         Assert::IsTrue   (def.buttons[1].isCancel);
-        Assert::AreNotEqual (EmulatorShell::kHardDiskChangeRestart, def.buttons[1].resultCode);
+        Assert::AreNotEqual (EmulatorShell::kHardDiskChangeReboot, def.buttons[1].resultCode);
     }
 
 

@@ -281,12 +281,12 @@ public:
     // as set by the user.
     void SetDiskThumbnail (int drive);
 
-    // The confirmation that changing a hard disk's image restarts the
-    // machine: its text and buttons. Restart returns kHardDiskChangeRestart
+    // The confirmation that changing a hard disk's image reboots the
+    // machine: its text and buttons. Reboot returns kHardDiskChangeReboot
     // and Cancel 0.
-    static constexpr int  kHardDiskChangeRestart = 1;
+    static constexpr int  kHardDiskChangeReboot = 1;
 
-    static DialogDefinition  MakeHardDiskChangeDialog (const std::wstring & driveTitle, const std::wstring & fileName);
+    static DialogDefinition  MakeHardDiskChangeDialog (const std::wstring & driveTitle, const std::wstring & fileName, const std::wstring & machine);
     static const wchar_t   * GetPortDriveText         (const std::string & device);
 
     // Why the saved history is about to be discarded, which sets the

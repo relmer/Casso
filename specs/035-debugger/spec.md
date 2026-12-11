@@ -4222,6 +4222,11 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   - Plugging in, unplugging or swapping a disk-port drive: the power cycle
     warning, with or without saved history, with a line above the history
     line such as "Plugging in a 3.5-inch drive power cycles the Apple //c."
+  A hard disk image change is a media change, not a power cycle: it MUST
+  reboot the machine as Reboot does (FR-425), after the confirmation "Change
+  hard disk image" with the line "Changing the image in <drive> to <file>
+  reboots the Apple //e.", Reboot (the default) and Cancel, and no history
+  warning.
 - **FR-427**: While the machine runs on saved cards that differ from those in
   settings, the Machine page MUST show the cards in settings and the notice
   "The Apple //e is running with the slot configuration from its
