@@ -34,6 +34,9 @@ public:
     const std::vector<LinkWizardRoute>  & GetAllowedRoutes () const { return m_allowed; }
     std::vector<std::wstring>             GetStepText      () const;
 
+    //  The note about ADTPro on a //c's port 1; empty while it is hidden.
+    std::wstring  GetAdtProPortText () const;
+
     //  The lines listed for what is missing, while no route is allowed.
     std::vector<std::wstring>  GetMissingText () const;
 
@@ -53,6 +56,7 @@ public:
     static constexpr const wchar_t *  kpszNoRoute     = L"What you checked isn't enough to get CassoLink onto your Apple yet. You need:";
     static constexpr const wchar_t *  kpszChangeBack  = L"Choose Back to change what you checked.";
     static constexpr const wchar_t *  kpszHelp        = L"Read the CassoLink help";
+    static constexpr const wchar_t *  kpszAdtProPort1 = L"On an Apple //c, ADTPro supports only the modem port (port 2). For port 1, use the one-time setup.";
 
     static const RouteText  & GetRouteText   (LinkWizardRoute route);
     static const wchar_t    * GetMissingLine (LinkWizardMissing missing);
@@ -68,6 +72,7 @@ private:
     DxuiRadioGroup                * m_radio      = nullptr;
     DxuiLabel                     * m_sentence   = nullptr;
     std::vector<DxuiLabel *>        m_steps;
+    DxuiLabel                     * m_adtProPort = nullptr;
     DxuiLabel                     * m_noRoute    = nullptr;
     std::vector<DxuiLabel *>        m_missing;
     DxuiLabel                     * m_changeBack = nullptr;

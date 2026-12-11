@@ -159,6 +159,10 @@ public:
     //  route is allowed.
     static std::vector<LinkWizardMissing>  GetMissing (const LinkWizardChecklist & checklist);
 
+    //  Whether the one-time setup comes ahead of ADTPro: a serial cable on an
+    //  Apple //c's port 1, where ADTPro never sends.
+    static bool  PrefersSetupOverAdtPro (const LinkWizardChecklist & checklist);
+
     //  Whether the disk goes to a storage card: one is present and a floppy
     //  emulator is not.
     static bool  UsesStorageCard (const LinkWizardChecklist & checklist);

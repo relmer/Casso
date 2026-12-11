@@ -83,7 +83,8 @@ LinkWizardRoutePage::LinkWizardRoutePage (std::wstring title, CassoLinkWizard & 
         m_steps.push_back (AddText (std::wstring(), kIndentDip));
     }
 
-    m_noRoute = AddText (kpszNoRoute);
+    m_adtProPort = AddText (kpszAdtProPort1);
+    m_noRoute    = AddText (kpszNoRoute);
 
     for (size_t i = 0; i < kMaxMissing; i++)
     {
@@ -278,6 +279,21 @@ std::vector<std::wstring> LinkWizardRoutePage::GetStepText() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LinkWizardRoutePage::GetAdtProPortText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring LinkWizardRoutePage::GetAdtProPortText() const
+{
+    return m_adtProPort->IsVisible() ? m_adtProPort->GetText() : std::wstring();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LinkWizardRoutePage::GetMissingText
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -351,9 +367,11 @@ void LinkWizardRoutePage::Refresh()
 
 void LinkWizardRoutePage::ShowRoute()
 {
-    bool                            hasRoute = m_wizard.HasRoute();
-    std::vector<LinkWizardMissing>  missing  = LinkWizardRoutes::GetMissing (m_wizard.GetChecklist());
-    const RouteText               & text     = GetRouteText (m_wizard.GetRoute());
+    const LinkWizardChecklist     & checklist = m_wizard.GetChecklist();
+    bool                            hasRoute  = m_wizard.HasRoute();
+    bool                            hasAdtPro = std::find (m_allowed.begin(), m_allowed.end(), LinkWizardRoute::AdtPro) != m_allowed.end();
+    std::vector<LinkWizardMissing>  missing   = LinkWizardRoutes::GetMissing (checklist);
+    const RouteText               & text      = GetRouteText (m_wizard.GetRoute());
 
 
 
@@ -368,6 +386,8 @@ void LinkWizardRoutePage::ShowRoute()
         m_steps[i]->SetVisible (hasRoute && text.steps[i] != nullptr);
         m_steps[i]->SetText    ((text.steps[i] != nullptr) ? text.steps[i] : L"");
     }
+
+    m_adtProPort->SetVisible (hasRoute && hasAdtPro && LinkWizardRoutes::PrefersSetupOverAdtPro (checklist));
 
     m_noRoute->SetVisible    (!hasRoute);
     m_changeBack->SetVisible (!hasRoute);

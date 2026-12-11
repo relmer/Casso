@@ -957,6 +957,134 @@ public:
     }
 
 
+    //  A //c on `port` with a serial cable and ADTPro's disk.
+    static LinkWizardChecklist  MakeAdtProIIc (int port)
+    {
+        LinkWizardChecklist  checklist = MakeIIc (MakeAdtProSerialChecklist());
+
+        checklist.iicPort = port;
+        return checklist;
+    }
+
+
+    TEST_METHOD (RoutePage_Apple2cPort1_DefaultsToTheSetupAndShowsTheAdtProNote)
+    {
+        FakeLinkWizardHost     host;
+        TestWizard             wizard (host, MakeAdtProIIc (LinkWizardChecklist::kMinIIcPort));
+        LinkWizardRoutePage  * page  = nullptr;
+        DxuiRadioGroup       * radio = nullptr;
+
+        wizard.Build();
+        GoToRoute (wizard);
+
+        page  = wizard.GetPageAs<LinkWizardRoutePage> (Page::Route);
+        radio = &page->GetRouteRadio();
+        Assert::IsTrue   ((int) LinkWizardRoute::Bootstrap == (int) wizard.GetRoute(), L"the setup is the default");
+        Assert::AreEqual (LinkWizardRoutePage::kpszAdtProPort1, page->GetAdtProPortText().c_str());
+
+        radio->SetFocused (true);
+        Assert::IsTrue (radio->OnKey ((WPARAM) VK_DOWN));
+        Assert::IsTrue   ((int) LinkWizardRoute::AdtPro == (int) wizard.GetRoute());
+        Assert::AreEqual (LinkWizardRoutePage::kpszAdtProPort1, page->GetAdtProPortText().c_str(), L"visible with ADTPro selected");
+    }
+
+
+    TEST_METHOD (RoutePage_Apple2cPort2_HidesTheAdtProNote)
+    {
+        FakeLinkWizardHost     host;
+        TestWizard             wizard (host, MakeAdtProIIc (LinkWizardChecklist::kMaxIIcPort));
+        LinkWizardRoutePage  * page = nullptr;
+
+        wizard.Build();
+        GoToRoute (wizard);
+
+        page = wizard.GetPageAs<LinkWizardRoutePage> (Page::Route);
+        Assert::IsTrue ((int) LinkWizardRoute::AdtPro == (int) wizard.GetRoute());
+        Assert::IsTrue (page->GetAdtProPortText().empty());
+    }
+
+
+    TEST_METHOD (RoutePage_Apple2cPort1WithoutAdtPro_HidesTheAdtProNote)
+    {
+        FakeLinkWizardHost     host;
+        LinkWizardChecklist    checklist = MakeAdtProIIc (LinkWizardChecklist::kMinIIcPort);
+        TestWizard           * wizard    = nullptr;
+        LinkWizardRoutePage  * page      = nullptr;
+
+        checklist.hasAdtProDisk = false;
+
+        wizard = new TestWizard (host, checklist);
+        wizard->Build();
+        GoToRoute (*wizard);
+
+        page = wizard->GetPageAs<LinkWizardRoutePage> (Page::Route);
+        Assert::IsTrue (page->GetAdtProPortText().empty());
+
+        delete wizard;
+    }
+
+
+    TEST_METHOD (GetDsrHint_IsForASerialCableOnAnApple2cWhileNothingArrives)
+    {
+        LinkWizardChecklist  iic   = MakeAdtProIIc (LinkWizardChecklist::kMinIIcPort);
+        LinkWizardChecklist  iie   = MakeAdtProSerialChecklist();
+        LinkWizardChecklist  plus  = iic;
+        LinkOfferProgress    none;
+        LinkOfferProgress    bytes;
+        LinkOfferProgress    request;
+        LinkOfferProgress    failed;
+
+        plus.model               = AppleModel::AppleIIcPlus;
+        bytes.bytesReceived      = 1;
+        request.requestsReceived = 1;
+        failed.openFailure       = "COM3 is in use by another program.";
+
+        Assert::AreEqual (LinkWizardAdtProPage::kpszDsrHint, LinkWizardAdtProPage::GetDsrHint (iic, LinkWizardMedium::SerialCable, none).c_str());
+        Assert::IsTrue (LinkWizardAdtProPage::GetDsrHint (iic,  LinkWizardMedium::SerialCable, bytes).empty(),  L"bytes arrived");
+        Assert::IsTrue (LinkWizardAdtProPage::GetDsrHint (iic,  LinkWizardMedium::SerialCable, request).empty(), L"a request arrived");
+        Assert::IsTrue (LinkWizardAdtProPage::GetDsrHint (iic,  LinkWizardMedium::SerialCable, failed).empty(), L"the port failed to open");
+        Assert::IsTrue (LinkWizardAdtProPage::GetDsrHint (iic,  LinkWizardMedium::AudioCable,  none).empty(),   L"an audio cable");
+        Assert::IsTrue (LinkWizardAdtProPage::GetDsrHint (iie,  LinkWizardMedium::SerialCable, none).empty(),   L"the //e");
+        Assert::IsTrue (LinkWizardAdtProPage::GetDsrHint (plus, LinkWizardMedium::SerialCable, none).empty(),   L"the //c Plus");
+    }
+
+
+    TEST_METHOD (AdtProPage_DsrHint_IsVisibleOnAnApple2cUntilSomethingArrives)
+    {
+        FakeLinkWizardHost      host;
+        TestWizard              wizard (host, MakeAdtProIIc (LinkWizardChecklist::kMaxIIcPort));
+        LinkWizardAdtProPage  * page = GoToAdtPro (wizard);
+
+        Assert::AreEqual (LinkWizardAdtProPage::kpszDsrHint, page->GetDsrHintText().c_str());
+
+        host.offer.bytesReceived = 40;
+        wizard.Poll (0);
+        Assert::IsTrue (page->GetDsrHintText().empty());
+    }
+
+
+    TEST_METHOD (AdtProPage_DsrHint_HiddenOnAnApple2e)
+    {
+        FakeLinkWizardHost      host;
+        TestWizard              wizard (host, MakeAdtProSerialChecklist());
+        LinkWizardAdtProPage  * page = GoToAdtPro (wizard);
+
+        Assert::IsTrue (page->GetDsrHintText().empty());
+    }
+
+
+    TEST_METHOD (AdtProPage_DsrHint_HiddenWithNoPort)
+    {
+        FakeLinkWizardHost      host;
+        TestWizard              wizard (host, MakeAdtProIIc (LinkWizardChecklist::kMaxIIcPort));
+        LinkWizardAdtProPage  * page = nullptr;
+
+        host.comPorts = { L"COM3", L"COM4" };
+        page          = GoToAdtPro (wizard);
+        Assert::IsTrue (page->GetDsrHintText().empty());
+    }
+
+
     //  The //c port chosen on the checklist page is saved as the user leaves
     //  the page, before Finish, Cancel, or the close box.
     TEST_METHOD (ChecklistPage_Next_SavesTheIIcPort)

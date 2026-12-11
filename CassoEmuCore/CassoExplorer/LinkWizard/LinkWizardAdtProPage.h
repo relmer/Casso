@@ -46,6 +46,7 @@ public:
     //  Apple, empty when it is hidden.
     std::vector<std::wstring>  GetStepText     () const;
     std::wstring               GetObservedText () const;
+    std::wstring               GetDsrHintText  () const;
 
     static constexpr size_t  kMaxSteps = 10;
 
@@ -81,6 +82,7 @@ public:
     static constexpr const wchar_t *  kpszNotAdtProSerial = L"Data is arriving from your Apple, but it isn't ADTPro's. Check BAUD RATE in ADTPro.";
     static constexpr const wchar_t *  kpszNotAdtProAudio  = L"Data is arriving from your Apple, but it isn't ADTPro's. Check the volume and the cable.";
     static constexpr const wchar_t *  kpszAsked           = L"ADTPro asked for {}.";
+    static constexpr const wchar_t *  kpszDsrHint         = L"ADTPro sends only when the Apple's DSR line reads ready. On an Apple //c, ADTPro supports the modem port. If nothing arrives, choose the one-time setup instead.";
 
     //  ADTPro's COMMS DEVICE choice for the checklist's serial port.
     static std::wstring  GetCommsDevice (const LinkWizardChecklist & checklist);
@@ -107,6 +109,10 @@ public:
     //  nothing. Ethernet has no line for bytes that aren't ADTPro's.
     static std::wstring  DescribeObserved (LinkWizardMedium medium, const LinkOfferProgress & progress, const std::wstring & fileName);
 
+    //  The DSR hint for a serial cable on an Apple //c while nothing has
+    //  arrived; empty otherwise.
+    static std::wstring  GetDsrHint (const LinkWizardChecklist & checklist, LinkWizardMedium medium, const LinkOfferProgress & progress);
+
 
 private:
     void  Offer           ();
@@ -117,6 +123,7 @@ private:
     std::vector<DxuiLabel *>   m_steps;
     DxuiLabel                * m_timeout   = nullptr;
     DxuiLabel                * m_observed  = nullptr;
+    DxuiLabel                * m_dsrHint   = nullptr;
     DxuiButton               * m_tryAgain  = nullptr;
     std::wstring               m_fileName;
     LinkWizardMedium           m_medium    = LinkWizardMedium::None;

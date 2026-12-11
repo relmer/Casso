@@ -29,6 +29,9 @@ LinkWizardAdtProPage::LinkWizardAdtProPage (std::wstring title, CassoLinkWizard 
 
     m_timeout  = AddText (std::wstring());
     m_observed = AddText (std::wstring());
+    m_dsrHint  = AddText (std::wstring());
+
+    m_dsrHint->SetVisible (false);
 
     AddStatusLine();
 
@@ -300,6 +303,36 @@ std::wstring LinkWizardAdtProPage::DescribeObserved (LinkWizardMedium medium, co
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LinkWizardAdtProPage::GetDsrHint
+//
+//  ADTPro sends only when the 6551's DSR input reads ready, which it never
+//  does on an Apple //c's port 1. The hint is for a serial cable on a //c
+//  while nothing has arrived.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring LinkWizardAdtProPage::GetDsrHint (const LinkWizardChecklist & checklist, LinkWizardMedium medium, const LinkOfferProgress & progress)
+{
+    std::wstring  hint;
+    bool          isIIcSerial = checklist.model == AppleModel::AppleIIc && medium == LinkWizardMedium::SerialCable;
+    bool          hasNothing  = progress.openFailure.empty() && progress.requestsReceived == 0 && progress.bytesReceived == 0;
+
+
+
+    if (isIIcSerial && hasNothing)
+    {
+        hint = kpszDsrHint;
+    }
+
+    return hint;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LinkWizardAdtProPage::OnEnter
 //
 //  One label per step; the labels past the last step are hidden.
@@ -368,6 +401,7 @@ void LinkWizardAdtProPage::Offer()
     m_isDone = false;
     m_tryAgain->SetVisible (false);
     m_observed->SetVisible (false);
+    m_dsrHint->SetVisible  (false);
     SetNextEnabled (false);
 
     hasPort = m_wizard.HasAdtProPort();
@@ -408,23 +442,38 @@ Error:
 //
 //  LinkWizardAdtProPage::ShowObserved
 //
-//  The page is laid out again only when the line's text changes.
+//  The DSR hint under the line is visible while its text is not empty. The
+//  page is laid out again only when the line's text or the hint changes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void LinkWizardAdtProPage::ShowObserved (const LinkOfferProgress & progress)
 {
-    std::wstring  text = DescribeObserved (m_medium, progress, m_fileName);
+    std::wstring  text        = DescribeObserved (m_medium, progress, m_fileName);
+    std::wstring  hint        = GetDsrHint (m_wizard.GetChecklist(), m_medium, progress);
+    bool          showHint    = !hint.empty();
+    bool          textChanged = false;
+    bool          hintChanged = false;
 
 
 
-    if (!m_observed->IsVisible() || text == m_observed->GetText())
+    if (!m_observed->IsVisible())
+    {
+        return;
+    }
+
+    textChanged = text != m_observed->GetText();
+    hintChanged = showHint != m_dsrHint->IsVisible() || hint != m_dsrHint->GetText();
+
+    if (!textChanged && !hintChanged)
     {
         return;
     }
 
     m_observed->SetText     (text);
     m_observed->SetTextRole (progress.openFailure.empty() ? DxuiTextRole::Body : DxuiTextRole::Error);
+    m_dsrHint->SetText      (hint);
+    m_dsrHint->SetVisible   (showHint);
     Relayout();
 }
 
@@ -514,6 +563,21 @@ std::vector<std::wstring> LinkWizardAdtProPage::GetStepText() const
 std::wstring LinkWizardAdtProPage::GetObservedText() const
 {
     return m_observed->IsVisible() ? m_observed->GetText() : std::wstring();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardAdtProPage::GetDsrHintText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring LinkWizardAdtProPage::GetDsrHintText() const
+{
+    return m_dsrHint->IsVisible() ? m_dsrHint->GetText() : std::wstring();
 }
 
 

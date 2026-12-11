@@ -305,3 +305,23 @@ NAKs.
 8530 to 115,200 for it, and the program sends a NAK for Set speed to it.
 KEGS 1.38 and GSplus model the 8530's speed but queue received bytes
 without overrun, so an overrun never happens there. Not measured on hardware.
+
+## R14. ADTPro on an Apple //c's port 1
+
+Measured 2026-12-10 on a real Apple //c (see
+`specs/033-casso-explorer/real-2c-findings.md`, section "ADTPro sends nothing
+on port 1, 2026-12-10"): on port 1, the printer port, the 6551's status
+register reads $50 whatever the PC does. Bit 6 is set, so DSR reads not ready,
+while DCD reads ready and the transmit register is empty. ADTPro's serial send
+routine loops until the status ANDed with $50 equals $10, so it never sends on
+that port. CassoLink's program does not test DSR.
+
+**Decision**: on a //c with a serial cable on port 1, the wizard lists the
+one-time setup ahead of ADTPro and chooses it by default. The route page notes
+that ADTPro supports only the modem port, and the ADTPro page has a hint
+about DSR while nothing has arrived. The //c Plus was not measured, so its
+order is the usual one.
+
+**Emulation**: Casso's 6551 reads DSR ready unless `Acia6551::SetModemInputs`
+sets it otherwise. The scenario tests set port 1's DSR to not ready: ADTPro
+sends nothing, and the link is Ready after the one-time setup.

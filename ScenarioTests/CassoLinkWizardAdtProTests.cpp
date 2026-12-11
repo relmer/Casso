@@ -72,6 +72,8 @@ public:
     static constexpr int           kMaxKeyPresses  = 24;
     static constexpr DWORD         kTransferMs     = 8 * 60 * 1000;
     static constexpr DWORD         kNoReplyMs      = 90 * 1000;
+    static constexpr DWORD         kDsrMs          = 15 * 1000;
+    static constexpr size_t        kFileNameStep   = 2;
     static constexpr DWORD         kAudioMs        = 3 * 60 * 1000;
     static constexpr DWORD         kEthernetMs     = 2 * 60 * 1000;
     static constexpr int           kUthernetSlot   = 3;
@@ -1026,13 +1028,16 @@ public:
         std::string        screen;
         std::string        failure;
         std::string        line;
-        bool               isDone = false;
+        size_t             stepsTaken = 0;
+        bool               isDone     = false;
     };
 
     //  The wizard's ADTPro page on a serial cable, with the connection's
     //  transport as MakeAdtProSettings returns it or, for `transport`, as
-    //  given.
-    static OfferRun  RunSerialOffer (AppleModel model, int iicPort, std::optional<LinkTransport> transport, DWORD timeoutMs)
+    //  given. With `isDsrReady` clear, the port's DSR input reads not ready
+    //  after ADTPro boots, as on a real //c's port 1, and CTS and DCD read
+    //  ready.
+    static OfferRun  RunSerialOffer (AppleModel model, int iicPort, std::optional<LinkTransport> transport, DWORD timeoutMs, bool isDsrReady = true)
     {
         LinkWizardChecklist                   checklist = MakeSerialChecklist (model, iicPort);
         LinkWizardConnectionFields            fields    = MakeSerialFields();
@@ -1056,6 +1061,12 @@ public:
         AssertSucceeded (machine->AttachSerialStream (port, machineEnd));
 
         BootAdtPro (*machine);
+
+        if (!isDsrReady)
+        {
+            machine->GetRefs().serialChips[(size_t) (port - 1)]->SetModemInputs (true, false, true);
+        }
+
         ConfigureSerial (*machine, checklist, settings.baud);
 
         return RunOffer (*machine, factory, checklist, fields, settings, timeoutMs);
@@ -1109,6 +1120,8 @@ public:
             run.progress = connections.GetOfferProgress (settings.name);
             connections.SetWizardLink (nullptr);
         }
+
+        run.stepsTaken = script.next;
 
         Logger::WriteMessage (script.GetLogCopy().c_str());
         run.screen   = GetScreen (machine);
@@ -1183,6 +1196,31 @@ public:
     TEST_METHOD (TheSerialRoute_SendsTheDisk_ToAnApple2cOnPort1)
     {
         AssertSerialRoute (AppleModel::AppleIIc, LinkWizardChecklist::kMinIIcPort);
+    }
+
+
+    //  A real //c's port 1 reads DSR not ready whatever the PC does, and
+    //  ADTPro's send routine waits for DSR, so ADTPro sends nothing after the
+    //  file name. The ADTPro page then has the line for nothing arrived and
+    //  the DSR hint.
+    TEST_METHOD (TheSerialRoute_SendsNothing_ToAnApple2cOnPort1WithDsrNotReady)
+    {
+        LinkWizardChecklist  checklist = MakeSerialChecklist (AppleModel::AppleIIc, LinkWizardChecklist::kMinIIcPort);
+        LinkWizardMedium     medium    = LinkWizardRoutes::GetAdtProMedium (checklist);
+        OfferRun             run       = RunSerialOffer (AppleModel::AppleIIc, LinkWizardChecklist::kMinIIcPort, std::nullopt, kDsrMs, false);
+
+
+
+        Logger::WriteMessage (("the Apple's screen at the end:\n" + run.screen).c_str());
+        Logger::WriteMessage (run.line.c_str());
+
+        Assert::IsTrue (run.failure.empty(), Widen (run.failure).c_str());
+        Assert::IsTrue (run.stepsTaken >= kFileNameStep, Widen (std::format ("the file name and Return are typed ({} steps):\n{}", run.stepsTaken, run.screen)).c_str());
+        Assert::IsFalse (run.isDone, L"no transfer");
+        Assert::AreEqual<uint64_t> (0, (uint64_t) run.progress.bytesReceived, L"no byte from the Apple");
+        Assert::AreEqual<uint64_t> (0, (uint64_t) run.progress.requestsReceived, L"no request from ADTPro");
+        Assert::AreEqual (LinkWizardAdtProPage::kpszNothingYet, LinkWizardAdtProPage::DescribeObserved (medium, run.progress, LinkWizardAdtProPage::kpszFile140).c_str());
+        Assert::AreEqual (LinkWizardAdtProPage::kpszDsrHint, LinkWizardAdtProPage::GetDsrHint (checklist, medium, run.progress).c_str());
     }
 
 

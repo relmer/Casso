@@ -337,12 +337,14 @@ LinkWizardMedium LinkWizardRoutes::GetAdtProMedium (const LinkWizardChecklist & 
 
 std::vector<LinkWizardRoute> LinkWizardRoutes::GetRoutes (const LinkWizardChecklist & checklist)
 {
-    std::vector<LinkWizardRoute>  routes;
-    bool                          isReady   = GetMedium (checklist) != LinkWizardMedium::None && HasRequiredDisk (checklist);
-    bool                          canRead   = CanReadBlankDisk (checklist);
-    bool                          hasAdtPro = IsPresent (checklist, LinkWizardItem::AdtProDisk) && GetAdtProMedium (checklist) != LinkWizardMedium::None;
-    bool                          hasImages = IsPresent (checklist, LinkWizardItem::FloppyEmulator)
-                                           || IsPresent (checklist, LinkWizardItem::StorageCard);
+    std::vector<LinkWizardRoute>            routes;
+    std::vector<LinkWizardRoute>::iterator  adtPro;
+    std::vector<LinkWizardRoute>::iterator  bootstrap;
+    bool                                    isReady   = GetMedium (checklist) != LinkWizardMedium::None && HasRequiredDisk (checklist);
+    bool                                    canRead   = CanReadBlankDisk (checklist);
+    bool                                    hasAdtPro = IsPresent (checklist, LinkWizardItem::AdtProDisk) && GetAdtProMedium (checklist) != LinkWizardMedium::None;
+    bool                                    hasImages = IsPresent (checklist, LinkWizardItem::FloppyEmulator)
+                                                     || IsPresent (checklist, LinkWizardItem::StorageCard);
 
 
 
@@ -366,7 +368,40 @@ std::vector<LinkWizardRoute> LinkWizardRoutes::GetRoutes (const LinkWizardCheckl
         routes.push_back (LinkWizardRoute::Bootstrap);
     }
 
+    if (PrefersSetupOverAdtPro (checklist))
+    {
+        adtPro    = std::find (routes.begin(), routes.end(), LinkWizardRoute::AdtPro);
+        bootstrap = std::find (routes.begin(), routes.end(), LinkWizardRoute::Bootstrap);
+
+        if (adtPro != routes.end() && bootstrap != routes.end())
+        {
+            std::iter_swap (adtPro, bootstrap);
+        }
+    }
+
     return routes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardRoutes::PrefersSetupOverAdtPro
+//
+//  On an Apple //c's port 1, the 6551's DSR input reads not ready whatever
+//  the PC does, and ADTPro sends only when DSR reads ready. The one-time
+//  setup ignores DSR. The //c Plus was not measured.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool LinkWizardRoutes::PrefersSetupOverAdtPro (const LinkWizardChecklist & checklist)
+{
+    return checklist.model == AppleModel::AppleIIc
+        && GetAdtProMedium (checklist) == LinkWizardMedium::SerialCable
+        && checklist.iicPort == LinkWizardChecklist::kMinIIcPort
+        && CanBootstrap (checklist);
 }
 
 

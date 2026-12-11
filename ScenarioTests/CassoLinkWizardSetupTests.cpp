@@ -822,8 +822,9 @@ public:
     //  The one-time setup over a serial cable: the checklist's steps typed
     //  on the model at BASIC's prompt (DOS 3.3 booted when `withDos` is set),
     //  then the bootstrap, to Ready. The line is on the card's slot or the
-    //  //c port the checklist has.
-    static void  RunCableSetup (AppleModel model, int sscSlot, int iicPort, bool withDos)
+    //  //c port the checklist has. With `isDsrReady` clear, a //c's DSR input
+    //  reads not ready, as on a real //c's port 1.
+    static void  RunCableSetup (AppleModel model, int sscSlot, int iicPort, bool withDos, bool isDsrReady = true)
     {
         LinkWizardChecklist                    checklist = MakeCableChecklist (model, sscSlot, iicPort);
         LinkWizardConnectionFields             fields    = MakeFields();
@@ -850,7 +851,7 @@ public:
         //  data set ready and carrier detect from the PC's handshake lines.
         if (IsIIcFamily (model))
         {
-            machine->GetRefs().serialChips[(size_t) (port - 1)]->SetModemInputs (true, true, true);
+            machine->GetRefs().serialChips[(size_t) (port - 1)]->SetModemInputs (true, isDsrReady, true);
         }
 
         if (!powersOn)
@@ -860,6 +861,13 @@ public:
 
         failure = FollowSteps (*machine, steps, nullptr);
         Assert::IsTrue (failure.empty(), Widen (failure).c_str());
+
+        //  Set again after the power cycle in the steps, so DSR reads not
+        //  ready whatever a reset restores.
+        if (!isDsrReady)
+        {
+            machine->GetRefs().serialChips[(size_t) (port - 1)]->SetModemInputs (true, false, true);
+        }
 
         factory.machine = machine.get();
         factory.serial  = std::make_shared<SteppedByteStream> (*machine, pcEnd);
@@ -898,6 +906,14 @@ public:
     TEST_METHOD (TheCableSetup_EndsReady_OnAnApple2cPort1)
     {
         RunCableSetup (AppleModel::AppleIIc, LinkWizardChecklist::kDefaultSscSlot, LinkWizardChecklist::kMinIIcPort, false);
+    }
+
+
+    //  A real //c's port 1 reads DSR not ready whatever the PC does. The
+    //  one-time setup, which the wizard lists first for port 1, ignores DSR.
+    TEST_METHOD (TheCableSetup_EndsReady_OnAnApple2cPort1WithDsrNotReady)
+    {
+        RunCableSetup (AppleModel::AppleIIc, LinkWizardChecklist::kDefaultSscSlot, LinkWizardChecklist::kMinIIcPort, false, false);
     }
 
 

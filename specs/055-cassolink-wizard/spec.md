@@ -265,7 +265,10 @@ page lists what is missing and Next is disabled.
   and write it with a PC disk writer; (3) receive the CassoLink disk in ADTPro
   over a checked connection; (4) the one-time setup over a serial cable, a
   Wi-Fi modem, or an audio cable. Every route also requires a connection,
-  since every route ends by connecting to CassoLink.
+  since every route ends by connecting to CassoLink. One exception: on an
+  Apple //c (not the //c Plus) with a serial cable on port 1, (4) comes ahead
+  of (3) when both are allowed, because ADTPro sends nothing on that port
+  (research R14).
 - **FR-013**: The route page MUST contain a radio list of every route the
   checklist allows, with the chosen route selected, and below it the chosen
   route in a sentence and its steps.

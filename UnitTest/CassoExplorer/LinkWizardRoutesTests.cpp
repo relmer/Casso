@@ -689,18 +689,111 @@ public:
 
 
 
+    //  The one exception to LinkWizardRoute's order: the one-time setup ahead
+    //  of ADTPro on a //c's port 1, swept on both ports.
     TEST_METHOD (GetRoutes_RoutesAreInFirstMatchOrderWithoutRepeats_ForEveryChecklist)
     {
+        size_t  swapped = 0;
+
         for (AppleModel model : kAllModels)
         {
-            for (unsigned bits = 0; bits < (1u << kItemBits); bits++)
+            for (int port = LinkWizardChecklist::kMinIIcPort; port <= LinkWizardChecklist::kMaxIIcPort; port++)
             {
-                std::vector<Route>  routes = LinkWizardRoutes::GetRoutes (MakeFromBits (model, bits));
+                for (unsigned bits = 0; bits < (1u << kItemBits); bits++)
+                {
+                    LinkWizardChecklist  checklist = MakeFromBits (model, bits);
+                    std::vector<Route>   routes;
 
-                Assert::IsTrue (std::is_sorted (routes.begin(), routes.end()));
-                Assert::IsTrue (std::adjacent_find (routes.begin(), routes.end()) == routes.end());
+                    checklist.iicPort = port;
+                    routes            = LinkWizardRoutes::GetRoutes (checklist);
+
+                    if (LinkWizardRoutes::PrefersSetupOverAdtPro (checklist) && HasRoute (routes, Route::AdtPro))
+                    {
+                        Assert::IsTrue (std::find (routes.begin(), routes.end(), Route::Bootstrap) < std::find (routes.begin(), routes.end(), Route::AdtPro));
+                        std::iter_swap (std::find (routes.begin(), routes.end(), Route::Bootstrap), std::find (routes.begin(), routes.end(), Route::AdtPro));
+                        swapped++;
+                    }
+
+                    Assert::IsTrue (std::is_sorted (routes.begin(), routes.end()));
+                    Assert::IsTrue (std::adjacent_find (routes.begin(), routes.end()) == routes.end());
+                }
             }
         }
+
+        Assert::IsTrue (swapped > 0, L"the sweep found no //c port 1 checklist with both routes");
+    }
+
+
+
+    TEST_METHOD (PrefersSetupOverAdtPro_IsTrueOnlyForASerialCableOnAnApple2cPort1)
+    {
+        LinkWizardChecklist  checklist;
+
+        Assert::IsTrue  (LinkWizardRoutes::PrefersSetupOverAdtPro (MakeAdtProIIc (AppleModel::AppleIIc,     LinkWizardChecklist::kMinIIcPort)));
+        Assert::IsFalse (LinkWizardRoutes::PrefersSetupOverAdtPro (MakeAdtProIIc (AppleModel::AppleIIc,     LinkWizardChecklist::kMaxIIcPort)), L"port 2");
+        Assert::IsFalse (LinkWizardRoutes::PrefersSetupOverAdtPro (MakeAdtProIIc (AppleModel::AppleIIcPlus, LinkWizardChecklist::kMinIIcPort)), L"the //c Plus");
+
+        checklist               = MakeSerialIIe();
+        checklist.hasAdtProDisk = true;
+        checklist.hasBlank525   = true;
+        checklist.iicPort       = LinkWizardChecklist::kMinIIcPort;
+        Assert::IsFalse (LinkWizardRoutes::PrefersSetupOverAdtPro (checklist), L"the //e");
+
+        checklist               = MakeChecklist (AppleModel::AppleIIc);
+        checklist.hasWifiModem  = true;
+        checklist.hasAdtProDisk = true;
+        checklist.hasBlank525   = true;
+        checklist.iicPort       = LinkWizardChecklist::kMinIIcPort;
+        Assert::IsFalse (LinkWizardRoutes::PrefersSetupOverAdtPro (checklist), L"a Wi-Fi modem");
+    }
+
+
+
+    //  A //c with a null-modem cable on `port`, ADTPro's disk and a blank disk.
+    static LinkWizardChecklist MakeAdtProIIc (AppleModel model, int port)
+    {
+        LinkWizardChecklist  checklist = MakeChecklist (model);
+
+        checklist.hasNullModemCable = true;
+        checklist.hasAdtProDisk     = true;
+        checklist.hasBlank525       = true;
+        checklist.iicPort           = port;
+
+        return checklist;
+    }
+
+
+
+    TEST_METHOD (GetRoutes_Apple2cPort1WithAdtPro_ListsTheSetupFirst)
+    {
+        Assert::IsTrue (LinkWizardRoutes::GetRoutes (MakeAdtProIIc (AppleModel::AppleIIc, LinkWizardChecklist::kMinIIcPort)) == std::vector<Route> { Route::Bootstrap, Route::AdtPro });
+    }
+
+
+
+    TEST_METHOD (GetRoutes_Apple2cPort2WithAdtPro_ListsAdtProFirst)
+    {
+        Assert::IsTrue (LinkWizardRoutes::GetRoutes (MakeAdtProIIc (AppleModel::AppleIIc, LinkWizardChecklist::kMaxIIcPort)) == std::vector<Route> { Route::AdtPro, Route::Bootstrap });
+    }
+
+
+
+    TEST_METHOD (GetRoutes_Apple2cPlusPort1WithAdtPro_ListsAdtProFirst)
+    {
+        Assert::IsTrue (LinkWizardRoutes::GetRoutes (MakeAdtProIIc (AppleModel::AppleIIcPlus, LinkWizardChecklist::kMinIIcPort)) == std::vector<Route> { Route::AdtPro, Route::Bootstrap });
+    }
+
+
+
+    TEST_METHOD (GetRoutes_Apple2eWithAdtPro_ListsAdtProFirst)
+    {
+        LinkWizardChecklist  checklist = MakeSerialIIe();
+
+        checklist.hasAdtProDisk = true;
+        checklist.hasBlank525   = true;
+        checklist.iicPort       = LinkWizardChecklist::kMinIIcPort;
+
+        Assert::IsTrue (LinkWizardRoutes::GetRoutes (checklist) == std::vector<Route> { Route::AdtPro, Route::Bootstrap });
     }
 
 
