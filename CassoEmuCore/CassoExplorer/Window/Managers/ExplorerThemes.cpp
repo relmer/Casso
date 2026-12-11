@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/Managers/ExplorerThemes.h"
+#include "AssetBootstrap.h"
 #include "CassoExplorer/CassoExplorerCommands.h"
 #include "CassoExplorer/CassoExplorerShell.h"
 #include "CassoExplorer/CassoExplorerWindow.h"
@@ -135,17 +136,24 @@ void ExplorerThemes::AdoptSystemColors()
 
 void ExplorerThemes::Apply()
 {
+    bool  isCassoTheme = IsCassoThemeName (m_context.prefs.theme);
+
+
+
     AdoptSystemColors();
 
     m_context.theme = &CassoExplorerShell::ChooseTheme (m_context.prefs.theme, DxuiWindowsThemeColors::Instance().IsDarkMode(), m_lightTheme, m_darkTheme);
 
-    //  Casso's own themes lend their chrome colors; the skeuomorphic one has
-    //  no scene to draw here, so it is colors only.
-    if (IsCassoThemeName (m_context.prefs.theme))
+    //  A Casso theme supplies the chrome colors and the typography. The
+    //  skeuomorphic one has no scene to draw here.
+    if (isCassoTheme)
     {
         m_cassoTheme = CassoTheme::MakeByName (m_context.prefs.theme);
         m_context.theme      = &m_cassoTheme;
     }
+
+    //  The typography changes before any bar measures text for the new theme.
+    ApplyTypography (isCassoTheme ? m_cassoTheme : CassoTheme());
 
     //  The menus' icons come in a set per theme.
     m_context.menus.ApplyMenuSvgs();
@@ -192,6 +200,32 @@ void ExplorerThemes::Apply()
     {
         m_context.app.host->SetInspectorTheme (*m_context.theme);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerThemes::ApplyTypography
+//
+//  Sets the body face, the text glow and the glyph coloring from a theme. A
+//  default CassoTheme, as passed for a Windows theme, has the system face and
+//  no glow. All three are process-wide.
+//
+//  On failure the text is drawn in the system face.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerThemes::ApplyTypography (const CassoTheme & theme)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    hr = AssetBootstrap::ApplyThemeTypography (GetModuleHandleW (nullptr), theme);
+    IGNORE_RETURN_VALUE (hr, S_OK);
 }
 
 
