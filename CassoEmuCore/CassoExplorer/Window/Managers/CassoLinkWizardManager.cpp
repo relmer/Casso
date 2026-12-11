@@ -6,8 +6,10 @@
 #include "CassoExplorer/Window/Managers/ExplorerWalkthroughs.h"
 #include "CassoExplorer/Window/ExplorerContext.h"
 #include "CassoExplorer/Window/IExplorerWindow.h"
+#include "CassoExplorer/Window/Panes/ExplorerListPane.h"
 #include "CassoExplorer/Actions/ActionsLinkDisk.h"
 #include "CassoExplorer/CassoExplorerActions.h"
+#include "CassoExplorer/CassoExplorerBrowser.h"
 #include "CassoExplorer/CassoLinkWizard.h"
 #include "CassoExplorer/IExplorerHelp.h"
 #include "CassoExplorer/Model/CassoExplorerPrefs.h"
@@ -548,7 +550,9 @@ Error:
 //
 //  CassoLinkWizardManager::FindOrAddConnection
 //
-//  The connection saved, and the session with it.
+//  The connection saved, and the session with it. The connection is
+//  started, as one added in the connection dialog is, and opened in a new
+//  tab of the window the wizard was opened from.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -557,6 +561,11 @@ std::string CassoLinkWizardManager::FindOrAddConnection (const CassoLinkSettings
     std::string  name = m_context.cassoLinkManager.FindOrAddConnection (settings);
 
 
+
+    m_context.cassoLinkManager.Connect (name);
+
+    m_context.browser.GetNavigator().OpenInNewTab (Location::MakeRoot (TreeModel::MakeLinkId (TextEncoding::NarrowToWide (name))));
+    m_context.listPane.FillList();
 
     m_context.window.SaveSession();
     return name;
