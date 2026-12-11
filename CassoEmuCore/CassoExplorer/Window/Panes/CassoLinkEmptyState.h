@@ -29,6 +29,7 @@ class CassoLinkEmptyState
 public:
     explicit CassoLinkEmptyState (ExplorerContext & context);
 
+    static constexpr int      kButtonCount     = 3;
     static constexpr int      kPaddingDip      = 24;
     static constexpr int      kSectionGapDip   = 20;
     static constexpr int      kPictureGapDip   = 44;    // above the picture
@@ -65,8 +66,22 @@ public:
     //  true while the empty state is visible, so the window paints again.
     bool  Tick        (int64_t nowMs);
 
+    //  The buttons are stops of their own inside the list pane. A Tab into
+    //  the pane starts at the first button, or the last for Shift+Tab, and
+    //  Tab moves between them until the walk passes the end. Enter and Space
+    //  click the focused button, and the arrow keys move between them.
+    void  HandleFocusEntered (bool forward);
+    bool  HandleTabKey       (const DxuiKeyEvent & ev);
+    bool  HandleKey          (const DxuiKeyEvent & ev);
+    int   GetFocusedButton   () const { return m_focusedButton; }
+
+    //  The button Tab or Shift+Tab moves to from `focused`, or -1 past the
+    //  first or last.
+    static int  GetTabButton (int focused, bool backward);
+
 private:
     void  OpenLink    (const std::string & url);
+    void  FocusButton (int index);
 
     void  LayoutCentered (DxuiButton * button, int centerX, int top, int widthPx, int heightPx);
 
@@ -77,6 +92,7 @@ private:
     DxuiButton               * m_tour      = nullptr;
     DxuiButton               * m_save      = nullptr;
     RECT                       m_rect      = {};
-    int64_t                    m_shownMs   = -1;     // when the empty state appeared; -1 until the next tick
-    bool                       m_isVisible = false;
+    int64_t                    m_shownMs       = -1;    // when the empty state appeared; -1 until the next tick
+    int                        m_focusedButton = -1;    // 0 Get started, 1 the tour, 2 Save; -1 for none
+    bool                       m_isVisible     = false;
 };

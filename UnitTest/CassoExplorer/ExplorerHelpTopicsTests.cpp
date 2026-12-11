@@ -348,6 +348,16 @@ public:
     }
 
 
+    TEST_METHOD (GetTabButton_StepsThroughTheButtons_ThenLeavesThePane)
+    {
+        Assert::AreEqual (1,  CassoLinkEmptyState::GetTabButton (0, false));
+        Assert::AreEqual (2,  CassoLinkEmptyState::GetTabButton (1, false));
+        Assert::AreEqual (-1, CassoLinkEmptyState::GetTabButton (2, false));
+        Assert::AreEqual (1,  CassoLinkEmptyState::GetTabButton (2, true));
+        Assert::AreEqual (-1, CassoLinkEmptyState::GetTabButton (0, true));
+    }
+
+
     TEST_METHOD (DxuiButton_FillLighten_LightensThePrimaryFill)
     {
         DxuiButton            button (L"Go");
