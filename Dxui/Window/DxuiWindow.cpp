@@ -82,6 +82,12 @@ HRESULT DxuiWindow::Create (const CreateParams & params)
 
     AttachSource();
 
+    //  A theme set before the window was created reaches the new host.
+    if (m_theme != nullptr)
+    {
+        m_source->SetTheme (m_theme);
+    }
+
 Error:
     return hr;
 }

@@ -16,6 +16,7 @@ class IDxuiHostClient;
 class DxuiCaptionBar;
 struct DxuiTitleChip;
 class DxuiTooltip;
+struct DxuiTypographySpec;
 
 // Opaque declaration rather than including IDxuiHostClient.h: this header keeps
 // the client interface to a forward declaration (it only ever holds a pointer),
@@ -478,6 +479,14 @@ public:
     bool                GetNcSystemButtonRectPx (POINT screenPx, RECT & outClientPx) const;
     void                SetTheme                (const IDxuiTheme * theme);
     const IDxuiTheme  * GetTheme                () const { return m_theme; }
+
+    //  The theme's typography, attached to the window so the window, its
+    //  popups and the windows it owns draw in it.
+    const DxuiTextRenderer::Typography &  GetTypography () const { return m_typography; }
+
+    //  Sets a typography's body face, glow and glyph color from a theme's
+    //  spec. A spec without font bytes is the system face.
+    static void  ApplyTypographySpec (const DxuiTypographySpec & spec, DxuiTextRenderer::Typography & typography);
 
     //  The one menu this window raises for a right-click, created on first
     //  use. Owned here so every context menu in the window shares one popup
@@ -1040,6 +1049,7 @@ private:
     std::unique_ptr<DxuiTooltip>      m_captionTip;
     DxuiFocusManager                  m_focusManager;
     const IDxuiTheme *                m_theme              = nullptr;
+    DxuiTextRenderer::Typography      m_typography;
     std::unique_ptr<DxuiPopupMenu>    m_contextMenu;
     HMENU                             m_systemMenu         = nullptr;   // taken before the system menu style is dropped
 
