@@ -33,7 +33,7 @@ static constexpr EmulatorMenuEntry  s_kMenuEntries[] =
     { IDM_EDIT_PASTE,               MainMenuId::Edit,    L"&Paste",                 L"Ctrl+V"        },
     { IDM_MACHINE_RESET,            MainMenuId::Machine, L"&Reset",                 L"Ctrl+Shift+R"  },
     { IDM_MACHINE_POWERCYCLE,       MainMenuId::Machine, L"Po&wer cycle",           L"Ctrl+Shift+P"  },
-    { IDM_MACHINE_REBOOT,           MainMenuId::Machine, L"Re&boot",                nullptr          },
+    { IDM_MACHINE_REBOOT,           MainMenuId::Machine, L"Re&boot",                L"Ctrl+Shift+B"  },
     { IDM_MACHINE_PAUSE,            MainMenuId::Machine, L"P&ause",                 L"Pause"         },
     { IDM_MACHINE_ARROWS_JOYSTICK,  MainMenuId::Machine, L"Map arrows to &joystick", L"Ctrl+Shift+J",  true   },
     { IDM_MACHINE_ARROWS_PADDLE,    MainMenuId::Machine, L"Map mouse to &paddle",   nullptr,          true   },

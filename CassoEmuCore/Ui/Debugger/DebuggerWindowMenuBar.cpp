@@ -307,6 +307,10 @@ void DebuggerWindow::SetWindowMenus()
     row->accelerator = DebuggerKeySchemes::GetMap (m_keyScheme).GetChordText ((int) DebuggerKeySchemes::Action::PowerCycle);
     add (machine, row);
 
+    row              = emulator (L"Reboot", IDM_MACHINE_REBOOT);
+    row->accelerator = DebuggerKeySchemes::GetMap (m_keyScheme).GetChordText ((int) DebuggerKeySchemes::Action::Reboot);
+    add (machine, row);
+
     //  Tools: which editor's keys the window takes.
     for (DebuggerKeyScheme scheme : { DebuggerKeyScheme::VisualStudio, DebuggerKeyScheme::AppleWin, DebuggerKeyScheme::GSSquared })
     {

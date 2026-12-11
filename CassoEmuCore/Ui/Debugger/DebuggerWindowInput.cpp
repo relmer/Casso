@@ -393,11 +393,13 @@ bool DebuggerWindow::OnMappedCommand (int commandId)
         return true;
     }
 
-    if (action == DebuggerKeySchemes::Action::Reset || action == DebuggerKeySchemes::Action::PowerCycle)
+    if (action == DebuggerKeySchemes::Action::Reset || action == DebuggerKeySchemes::Action::PowerCycle || action == DebuggerKeySchemes::Action::Reboot)
     {
         if (m_host != nullptr)
         {
-            m_host->RunEmulatorCommand (action == DebuggerKeySchemes::Action::Reset ? IDM_MACHINE_RESET : IDM_MACHINE_POWERCYCLE);
+            m_host->RunEmulatorCommand (action == DebuggerKeySchemes::Action::Reset      ? IDM_MACHINE_RESET
+                                      : action == DebuggerKeySchemes::Action::PowerCycle ? IDM_MACHINE_POWERCYCLE
+                                                                                         : IDM_MACHINE_REBOOT);
         }
 
         return true;

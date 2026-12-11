@@ -232,7 +232,7 @@ rows.
   program..., Save BASIC program..., Open project..., Save project as...,
   Project settings... and Close.
 - **Edit**: Copy, Select all, Find, Find next and Find previous.
-- **Machine**: Reset and Power cycle.
+- **Machine**: Reset, Power cycle, and Reboot.
 - **View**: every pane, in sections divided by separators. The code first:
   the disassembly views and the source files, each a submenu, then Call stack,
   Breakpoints, Bookmarks and the symbol tables. Then the machine's state and
@@ -2457,8 +2457,8 @@ and in the command bar's tips.
 In every scheme a reverse command's key is its forward command's key with Alt
 added. In the AppleWin and GSSquared schemes the debugger window takes
 Alt+Space and Alt+Enter, so they do not open the window menu. In every scheme,
-Ctrl+Shift+R resets the machine, Ctrl+Shift+P power-cycles it, and Pause runs
-or pauses it, as in the emulator window.
+Ctrl+Shift+R resets the machine, Ctrl+Shift+P power-cycles it, Ctrl+Shift+B
+reboots it, and Pause runs or pauses it, as in the emulator window.
 
 Every scheme has the same keys to open a pane, or bring it forward, and focus
 it, and the View menu has each pane's key beside it. They are Visual Studio's

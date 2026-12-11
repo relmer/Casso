@@ -104,6 +104,7 @@ namespace DebuggerTests
 
                 Assert::IsTrue (Translate (scheme, 'R', true, true) == Action::Reset,      L"Ctrl+Shift+R resets");
                 Assert::IsTrue (Translate (scheme, 'P', true, true) == Action::PowerCycle, L"Ctrl+Shift+P power cycles");
+                Assert::IsTrue (Translate (scheme, 'B', true, true) == Action::Reboot,     L"Ctrl+Shift+B reboots");
                 Assert::IsTrue (map.TryTranslate ('R', true, true, true, id) && (Action) id == Action::Reset, L"Ctrl+Shift+Alt+R resets with the Open Apple key down");
             }
         }

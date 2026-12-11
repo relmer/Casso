@@ -57,6 +57,7 @@ static constexpr DxuiKeyChord  s_kMachineKeys[] =
     { 'R',      true,  false, true,  (int) Action::Reset      },
     { 'R',      true,  true,  true,  (int) Action::Reset      },
     { 'P',      true,  false, true,  (int) Action::PowerCycle },
+    { 'B',      true,  false, true,  (int) Action::Reboot     },
     { VK_PAUSE, false, false, false, (int) Action::RunOrPause },
 };
 

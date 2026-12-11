@@ -33,6 +33,20 @@ public:
     }
 
 
+    //  Ctrl+Shift+B reboots the machine. Open Apple doesn't change a reboot,
+    //  so with Alt down the keystroke goes to the machine, as Power cycle's
+    //  does.
+    TEST_METHOD (Reboot_TakesCtrlShiftBWithoutAlt)
+    {
+        std::vector<std::string>  entries = ReadEntries ("IDM_MACHINE_REBOOT");
+
+
+
+        Assert::IsTrue  (HasEntry (entries, "\"B\"", false), L"Ctrl+Shift+B reboots");
+        Assert::IsFalse (HasEntry (entries, "\"B\"", true),  L"Ctrl+Alt+Shift+B goes to the machine");
+    }
+
+
 private:
 
     static std::string GetRcPath()
