@@ -101,7 +101,7 @@ at the top, blank-line counts, column alignment, banners). Add every new
 - [x] T040 [US1] Replace the empty state's text with FR-001's and add Get started in `CassoEmuCore/CassoExplorer/Window/Panes/CassoLinkEmptyState.h/.cpp`
 - [x] T041 [US1] Add "Get started with CassoLink..." ahead of "Add a CassoLink connection..." in `CassoLinkManager::AddConnectionRows` (FR-002)
 - [x] T042 [US1] Tests for the wizard's page flow with a fake `ILinkWizardHost`: setup route order, Next disabled until the link is up, Cancel adds no connection (SC-005), in `UnitTest/CassoExplorer/CassoLinkWizardTests.cpp`
-- [ ] T043 [US1] Launch Debug Casso Explorer and an emulated //e with a Super Serial Card on the portrait monitor and run quickstart.md section 3; capture each page and time the run (SC-001). Open: Casso reaches an emulated Apple as a running Casso, not over a COM port, and the wizard skips a running Casso, so this needs a real Apple or a virtual COM port pair. Every page was captured by posted input on 2026-12-08
+- [x] T043 [US1] Launch Debug Casso Explorer and an emulated //e with a Super Serial Card on the portrait monitor and run quickstart.md section 3; capture each page and time the run (SC-001). Open: Casso reaches an emulated Apple as a running Casso, not over a COM port, and the wizard skips a running Casso, so this needs a real Apple or a virtual COM port pair. Every page was captured by posted input on 2026-12-08. Run end to end on the owner's real //c (port 1) on 2026-12-10 and 2026-12-11: the one-time setup, the Write page, and the last page with both drives listed
 - [x] T044 [US1] Commit: `feat(explorer): Add the Getting started with CassoLink wizard`
 
 ---
@@ -122,7 +122,7 @@ at the top, blank-line counts, column alignment, banners). Add every new
 - [x] T050 [US3] Tests: ADTPro route order and the Ethernet switch in `CassoLinkWizardTests.cpp`
 - [x] T090 [US3] ADTPro server on Ethernet: `LinkTransport::AdtProUdp`, a UDP listener on port 6502 behind the listen gate, numbered reply datagrams, the dialog's Ethernet line, and tests from a capture of ADTPro 2.1.0's Ethernet client
 - [x] T091 [US3] Apple //c port 1: the one-time setup listed ahead of ADTPro and chosen by default, a note on the route page, a DSR hint on the ADTPro page, and scenario tests with port 1's DSR not ready (research R14)
-- [ ] T051 [US3] Run ADTPro's client in an emulated Apple on a serial connection and receive the offered disk; capture the page. Open for the same reason as T043
+- [ ] T051 [US3] Run ADTPro's client in an emulated Apple on a serial connection and receive the offered disk; capture the page. Open for the same reason as T043. On the owner's //c, ADTPro sends nothing on port 1 because DSR reads not ready; the page shows a hint pointing to the one-time setup (kpszDsrHint). An emulated run still needs a virtual COM port pair
 - [x] T052 [US3] Commit: `feat(explorer): Offer the CassoLink disk to ADTPro`
 
 ---
@@ -149,7 +149,7 @@ at the top, blank-line counts, column alignment, banners). Add every new
 - [ ] T060 [P] CHANGELOG entry, terse and categorized
 - [x] T061 Run `scripts/CheckStyle.ps1 -Mode Tree`, the analysis build, and the full unit tests
 - [X] T062 Send the owner every page's text and captures for approval (FR-025). Approved 2026-12-09; the floppy emulator and storage card strings added that day are reviewed in the hands-on test.
-- [ ] T063 Update tasks.md checkboxes and commit
+- [x] T063 Update tasks.md checkboxes and commit
 
 ---
 
@@ -173,3 +173,14 @@ at the top, blank-line counts, column alignment, banners). Add every new
 Phases 1 to 6 deliver User Story 1, the setup route, which every other route
 shortens. Then User Stories 2 and 3, then 4 and 5. Commit at least once per
 phase.
+
+## Changes from the owner's testing (2026-12-10 to 2026-12-11)
+
+- [x] T064 Save the connection when the last page opens, connect it, and open it in a new tab
+- [x] T065 Hide Back on the last page, and list every drive as it arrives
+- [x] T066 Keep the wizard's session open when its connection is saved, and word the status line for unrecognized bytes by the clients the connection serves
+- [x] T067 Add the apple-to-PC picture and the pulsing Get started button to the CassoLink empty state; draw the apple's leaf more upright
+- [x] T068 Match the row spacing in Options > General, Options > Copy protection, and the wizard's checklist page
+- [x] T069 Say "click" for wizard buttons, and reword the last page
+- [x] T070 Remove 230,400 baud from the speed list; IIgs support at 230,400 is GitHub issue #201
+- [x] T071 Raise the CassoLink program version to 126 after merging master
