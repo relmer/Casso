@@ -81,7 +81,7 @@ private:
 
     const Microcode                        * m_instructionSet = nullptr;
     std::shared_ptr<const SymbolTable>       m_symbols;
-    std::unordered_map<uint32_t, Described>  m_described;      // by the PC and the three bytes
+    std::unordered_map<uint64_t, Described>  m_described;      // by the PC and the three bytes
     std::unordered_map<Word, std::string>    m_names;
     TraceFindQuery                           m_query;
     std::optional<std::wregex>               m_pattern;
