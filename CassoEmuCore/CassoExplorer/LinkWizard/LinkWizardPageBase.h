@@ -64,7 +64,7 @@ public:
     static constexpr const wchar_t *  kpszDone    = L"Done";
     static constexpr const wchar_t *  kpszFailed  = L"Failed: ";
     static constexpr const wchar_t *  kpszTryAgain = L"Try again";
-    static constexpr const wchar_t *  kpszPortBusy = L"The connection couldn't be opened. Close any other program that uses the COM port, then choose Try again.";
+    static constexpr const wchar_t *  kpszPortBusy = L"The connection couldn't be opened. Close any other program that uses the COM port, then click Try again.";
 
 
 protected:

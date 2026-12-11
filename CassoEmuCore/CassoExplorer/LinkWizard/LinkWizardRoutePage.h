@@ -54,7 +54,7 @@ public:
     static constexpr const wchar_t *  kpszHeading     = L"How you'll get CassoLink onto your Apple";
     static constexpr const wchar_t *  kpszChoose      = L"Choose how to get the CassoLink disk to your Apple:";
     static constexpr const wchar_t *  kpszNoRoute     = L"What you checked isn't enough to get CassoLink onto your Apple yet. You need:";
-    static constexpr const wchar_t *  kpszChangeBack  = L"Choose Back to change what you checked.";
+    static constexpr const wchar_t *  kpszChangeBack  = L"Click Back to change what you checked.";
     static constexpr const wchar_t *  kpszHelp        = L"Read the CassoLink help";
     static constexpr const wchar_t *  kpszAdtProPort1 = L"On an Apple //c, ADTPro supports only the modem port (port 2). For port 1, use the one-time setup.";
 

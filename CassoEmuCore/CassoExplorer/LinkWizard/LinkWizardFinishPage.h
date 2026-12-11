@@ -33,7 +33,7 @@ public:
     static constexpr size_t  kMaxDrives = 8;
 
     static constexpr const wchar_t *  kpszHeading = L"You're connected";
-    static constexpr const wchar_t *  kpszSaved   = L"Your Apple answered, and the connection is saved. Your Apple's drives are listed under CassoLink in Casso Explorer:";
+    static constexpr const wchar_t *  kpszSaved   = L"Your Apple answered, and your CassoLink connection is ready. Your Apple's drives are listed under CassoLink in Casso Explorer:";
     static constexpr const wchar_t *  kpszDrive   = L"Slot {}, drive {}";
     static constexpr const wchar_t *  kpszNamed   = L"Slot {}, drive {} ({})";
     static constexpr const wchar_t *  kpszReading = L"Your Apple's drives are listed here once they're read.";

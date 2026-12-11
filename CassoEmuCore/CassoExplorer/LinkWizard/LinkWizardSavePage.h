@@ -37,10 +37,10 @@ public:
     static constexpr const wchar_t *  kpszSizeSos  = L"The disk image is 140K, for a 5.25\" disk. It needs a few boot files from your SOS disk.";
     static constexpr const wchar_t *  kpszSaveAs   = L"Save as...";
     static constexpr const wchar_t *  kpszSaved    = L"Saved to \"{}\"";
-    static constexpr const wchar_t *  kpszEmulator = L"Copy the disk image to your floppy emulator. Then choose Next.";
-    static constexpr const wchar_t *  kpszCard     = L"Copy the disk image to your storage card. Then choose Next.";
+    static constexpr const wchar_t *  kpszEmulator = L"Copy the disk image to your floppy emulator. Then click Next.";
+    static constexpr const wchar_t *  kpszCard     = L"Copy the disk image to your storage card. Then click Next.";
     static constexpr const wchar_t *  kpszWriter   = L"Write the disk image to a blank disk with the software for your Applesauce, Greaseweazle, "
-                                                     L"or other disk writer. Then choose Next.";
+                                                     L"or other disk writer. Then click Next.";
 
 
 private:

@@ -31,5 +31,5 @@ public:
                                                     L"wizard picks the quickest way to get CassoLink onto your Apple.";
     static constexpr const wchar_t *  kpszResult  = L"When you're done, you'll have a CassoLink disk. Boot it on your Apple whenever you "
                                                     L"want to connect.";
-    static constexpr const wchar_t *  kpszNext    = L"Choose Next to start.";
+    static constexpr const wchar_t *  kpszNext    = L"Click Next to start.";
 };
