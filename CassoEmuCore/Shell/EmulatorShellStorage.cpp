@@ -538,7 +538,7 @@ void EmulatorShell::SaveHardDiskImage (int slot, int drive, const std::string & 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DialogDefinition EmulatorShell::MakeHardDiskChangeDialog (const std::wstring & driveTitle, const std::wstring & fileName, const std::wstring & machine)
+DialogDefinition EmulatorShell::MakeHardDiskChangeDialog (const std::wstring & driveTitle, const std::wstring & fileName)
 {
 
     DialogDefinition  def;
@@ -547,7 +547,7 @@ DialogDefinition EmulatorShell::MakeHardDiskChangeDialog (const std::wstring & d
 
     def.title = L"Change hard disk image";
     def.icon  = DialogIcon::Warning;
-    def.body.push_back (DialogTextRun { std::format (L"Changing the image in {} to {} reboots the {}.", driveTitle, fileName, machine), false, std::wstring() });
+    def.body.push_back (DialogTextRun { std::format (L"Changing the image in {} to {} requires a reboot.", driveTitle, fileName), false, std::wstring() });
     def.buttons.push_back (DialogButton { L"Reboot", kHardDiskChangeReboot, true,  false, false });
     def.buttons.push_back (DialogButton { L"Cancel", 0,                     false, true,  false });
 
@@ -593,7 +593,7 @@ void EmulatorShell::ChangeHardDiskImage (int slot, int drive, const std::wstring
 
     m_chrome->HideTooltips();
 
-    choice = ShowModalDialog (MakeHardDiskChangeDialog (driveTitle, fs::path (path).filename().wstring(), TextEncoding::NarrowToWide (m_machine.GetConfig().name)));
+    choice = ShowModalDialog (MakeHardDiskChangeDialog (driveTitle, fs::path (path).filename().wstring()));
 
     if (choice == kHardDiskChangeReboot)
     {

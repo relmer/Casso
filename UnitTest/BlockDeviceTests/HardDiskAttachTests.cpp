@@ -139,15 +139,15 @@ public:
 
     //  THE CONFIRMATION'S TEXT has the reboot, the drive, the file and the
     //  machine. Reboot is the default, and Cancel is the window's close.
-    TEST_METHOD (ChangeDialog_SaysTheMachineReboots)
+    TEST_METHOD (ChangeDialog_RequiresAReboot)
     {
-        DialogDefinition  def = EmulatorShell::MakeHardDiskChangeDialog (L"HD20SC, SCSI ID 6", L"big disk.hdv", L"Apple //e");
+        DialogDefinition  def = EmulatorShell::MakeHardDiskChangeDialog (L"HD20SC, SCSI ID 6", L"big disk.hdv");
 
 
 
         Assert::AreEqual (std::wstring (L"Change hard disk image"), def.title);
         Assert::AreEqual ((size_t) 1, def.body.size(), L"one line");
-        Assert::AreEqual (std::wstring (L"Changing the image in HD20SC, SCSI ID 6 to big disk.hdv reboots the Apple //e."), def.body[0].text);
+        Assert::AreEqual (std::wstring (L"Changing the image in HD20SC, SCSI ID 6 to big disk.hdv requires a reboot."), def.body[0].text);
         Assert::IsTrue   (def.bodyExtra == nullptr, L"no timeline");
 
         Assert::AreEqual ((size_t) 2, def.buttons.size());
@@ -463,6 +463,86 @@ public:
     }
 
 
+    //  SAVING AN IMAGE WHOSE FILE IS GONE: the image in memory goes to a new
+    //  file, writes go to that file, and a state from before the save, with
+    //  the old path, loads.
+    TEST_METHOD (History_SavingAnImageWhoseFileIsGoneWritesANewFile)
+    {
+        FakeDiskFileIo     io;
+        std::wstring       error;
+        ReverseSettings    settings;
+        ReverseResult      result;
+        HRESULT            hr       = S_OK;
+        uint64_t           before   = 0;
+        std::vector<Byte>  block    (512, 0);
+        std::vector<Byte>  after    (512, kAfterMark);
+        std::vector<Byte>  later    (512, kLaterMark);
+
+
+
+        AddFile (io, kOldPath, kHardDiskBlocks);
+        AddFile (io, kNewPath, kHardDiskBlocks);
+        io.files[kOldPath][0] = kOldMark;
+
+        TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        ReverseController  controller (machine);
+
+        settings.keyframes.budgetBytes = kHistoryBudgetBytes;
+
+        hr = controller.Start (settings);
+        AssertSucceeded (hr, L"Start");
+
+        machine.GetRunner().RunCycles (kRunCycles);
+
+        before = machine.GetRunner().GetPosition();
+
+        machine.GetRunner().StepOne();
+
+        hr = machine.GetStorage().AttachHardDisk (kScsiSlot, 0, kNewPath, error);
+        AssertSucceeded (hr, L"AttachHardDisk");
+
+        machine.Reboot();
+        machine.GetRunner().RunCycles (kRunCycles);
+
+        io.files.erase (kOldPath);
+        io.stamps.erase (kOldPath);
+
+        hr = controller.GetSeeker().SeekToPosition (before, result);
+        AssertSucceeded (hr, L"SeekToPosition before the change");
+
+        hr = controller.GetSeeker().OnMachineChanged();
+        AssertSucceeded (hr, L"OnMachineChanged");
+
+        Assert::IsTrue (Target (machine).GetMedia().IsInMemoryCopy(), L"the old image is in memory");
+
+        AssertSucceeded (Target (machine).GetMedia().WriteBlock (kAfterBlock, after), L"WriteBlock in memory");
+
+        hr = machine.GetStorage().SaveHardDiskAs (kScsiSlot, 0, kSavedPath, error);
+        AssertSucceeded (hr, L"SaveHardDiskAs");
+
+        Assert::IsFalse (Target (machine).GetMedia().IsInMemoryCopy(), L"the image is on the new file");
+        Assert::AreEqual (std::string (kSavedPath), Target (machine).GetMedia().GetPath());
+        Assert::AreEqual (std::string (kSavedPath), FindPort (machine, kScsiSlot, 0).image, L"and the configuration has it");
+        Assert::AreEqual (kOldMark,   io.files[kSavedPath][0],                 L"the file has the image's blocks");
+        Assert::AreEqual (kAfterMark, io.files[kSavedPath][kAfterBlock * 512], L"and the write made in memory");
+        Assert::IsTrue (BlockDeviceMedia::IsPathAttached (io, kSavedPath), L"the new file is attached");
+        Assert::IsFalse (BlockDeviceMedia::IsPathAttached (io, kOldPath), L"and the old path is not");
+
+        AssertSucceeded (Target (machine).GetMedia().WriteBlock (kLaterBlock, later), L"WriteBlock after the save");
+        AssertSucceeded (Target (machine).GetMedia().Flush(), L"Flush");
+        Assert::AreEqual (kLaterMark, io.files[kSavedPath][kLaterBlock * 512], L"a later write is in the new file");
+
+        machine.GetRunner().RunCycles (kRunCycles);
+
+        hr = controller.GetSeeker().SeekToPosition (before, result);
+        AssertSucceeded (hr, L"SeekToPosition to a state with the old path");
+
+        Assert::AreEqual (std::string (kSavedPath), Target (machine).GetMedia().GetPath(), L"the drive has the new file");
+        AssertSucceeded (Target (machine).GetMedia().ReadBlock (0, block));
+        Assert::AreEqual (kOldMark, block[0], L"with the image's blocks at the point");
+    }
+
+
     //  A REPLAY MACHINE LOADS A STATE FROM BEFORE A CHANGE: the debugger's
     //  background replays copy the running machine's disks, and the copy
     //  includes the image the change replaced.
@@ -573,6 +653,7 @@ private:
     static constexpr size_t        kFloppyBlocks       = 1600;
     static constexpr const char *  kOldPath            = "old.po";
     static constexpr const char *  kNewPath            = "new.po";
+    static constexpr const char *  kSavedPath          = "saved.po";
     static constexpr const char *  kFloppyPath         = "floppy.po";
 
 

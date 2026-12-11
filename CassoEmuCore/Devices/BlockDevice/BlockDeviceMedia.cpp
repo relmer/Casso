@@ -73,6 +73,23 @@ bool BlockDeviceMedia::IsNibbleImage (const std::string & path)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IsPathOf
+//
+//  Whether `path` is the media's path, or a path it had before SaveToFile.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockDeviceMedia::IsPathOf (const std::string & path, const std::string & current, const std::vector<std::string> & former)
+{
+    return path == current || std::find (former.begin(), former.end(), path) != former.end();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  IsFloppyBlockCount
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -312,6 +329,7 @@ Error:
         m_blockCount = 0;
         m_protect    = {};
         m_written.clear();
+        m_formerPaths.clear();
 
         m_isInMemoryCopy = false;
     }
@@ -348,13 +366,14 @@ HRESULT BlockDeviceMedia::Retain (uint64_t position)
     CHR (hr);
 
     kept.source     = std::make_unique<MemoryBlockSource> (std::move (blocks));
-    kept.path       = std::move (m_path);
-    kept.pathKey    = std::move (m_pathKey);
-    kept.blockCount = m_blockCount;
-    kept.protect    = m_protect;
-    kept.isInMemory = true;
-    kept.attachedAt = m_attachedAt;
-    kept.retiredAt  = position;
+    kept.path        = std::move (m_path);
+    kept.formerPaths = std::move (m_formerPaths);
+    kept.pathKey     = std::move (m_pathKey);
+    kept.blockCount  = m_blockCount;
+    kept.protect     = m_protect;
+    kept.isInMemory  = true;
+    kept.attachedAt  = m_attachedAt;
+    kept.retiredAt   = position;
 
     m_retained.push_back (std::move (kept));
 
@@ -362,6 +381,7 @@ HRESULT BlockDeviceMedia::Retain (uint64_t position)
     m_retiredAt  = kLatest;
 
     m_path.clear();
+    m_formerPaths.clear();
     m_pathKey.clear();
     m_blockCount = 0;
     m_protect    = {};
@@ -387,14 +407,14 @@ Error:
 HRESULT BlockDeviceMedia::SeatRetained (const std::string & path)
 {
     HRESULT        hr      = S_OK;
-    auto           found   = std::find_if (m_retained.begin(), m_retained.end(), [&path] (const RetainedMedia & entry) { return entry.path == path; });
+    auto           found   = std::find_if (m_retained.begin(), m_retained.end(), [&path] (const RetainedMedia & entry) { return IsPathOf (path, entry.path, entry.formerPaths); });
     bool           isFound = found != m_retained.end();
     RetainedMedia  seat;
     RetainedMedia  outgoing;
 
 
 
-    BAIL_OUT_IF (path == m_path, S_OK);
+    BAIL_OUT_IF (IsPathOf (path, m_path, m_formerPaths), S_OK);
     CBREx (isFound, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     seat = std::move (*found);
@@ -402,20 +422,22 @@ HRESULT BlockDeviceMedia::SeatRetained (const std::string & path)
 
     if (IsAttached())
     {
-        outgoing.source     = std::move (m_source);
-        outgoing.path       = std::move (m_path);
-        outgoing.pathKey    = std::move (m_pathKey);
-        outgoing.blockCount = m_blockCount;
-        outgoing.protect    = m_protect;
-        outgoing.isInMemory = m_isInMemoryCopy;
-        outgoing.attachedAt = m_attachedAt;
-        outgoing.retiredAt  = m_retiredAt;
+        outgoing.source      = std::move (m_source);
+        outgoing.path        = std::move (m_path);
+        outgoing.formerPaths = std::move (m_formerPaths);
+        outgoing.pathKey     = std::move (m_pathKey);
+        outgoing.blockCount  = m_blockCount;
+        outgoing.protect     = m_protect;
+        outgoing.isInMemory  = m_isInMemoryCopy;
+        outgoing.attachedAt  = m_attachedAt;
+        outgoing.retiredAt   = m_retiredAt;
 
         m_retained.push_back (std::move (outgoing));
     }
 
     m_source         = std::move (seat.source);
     m_path           = std::move (seat.path);
+    m_formerPaths    = std::move (seat.formerPaths);
     m_pathKey        = std::move (seat.pathKey);
     m_blockCount     = seat.blockCount;
     m_protect        = seat.protect;
@@ -523,7 +545,6 @@ HRESULT BlockDeviceMedia::ReturnToFile (IDiskFileIo & fileIo)
     bool                                      isSize   = false;
     size_t                                    at       = 0;
     std::unique_ptr<BlockImageFile>           file;
-    std::unique_ptr<IBlockSource>             source;
     std::shared_ptr<const std::vector<Byte>>  attached;
     std::vector<Byte>                         onFile;
     std::wstring                              error;
@@ -560,7 +581,96 @@ HRESULT BlockDeviceMedia::ReturnToFile (IDiskFileIo & fileIo)
     hr = file->Commit();
     CHR (hr);
 
-    source = std::make_unique<FileBlockSource> (std::move (file));
+    hr = MoveToFile (std::move (file));
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveToFile
+//
+//  The file gets the blocks as they were when the media was attached, and
+//  MoveToFile writes each block written since, as ReturnToFile does. The
+//  earlier path is released, and `path` is reserved for the media.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockDeviceMedia::SaveToFile (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError)
+{
+    HRESULT                                   hr        = S_OK;
+    bool                                      isSize    = false;
+    bool                                      isClaimed = false;
+    bool                                      released  = false;
+    std::string                               key       = GetClaimKey (fileIo, path);
+    std::unique_ptr<BlockImageFile>           file;
+    std::shared_ptr<const std::vector<Byte>>  attached;
+
+
+
+    CBREx (m_isInMemoryCopy, HRESULT_FROM_WIN32 (ERROR_INVALID_STATE));
+
+    isClaimed = ChangeClaim (key, true);
+    CBREx (isClaimed, HRESULT_FROM_WIN32 (ERROR_SHARING_VIOLATION));
+
+    hr = m_source->GetAttachedBlocks (attached);
+    CHR (hr);
+
+    hr = fileIo.WriteAllBytes (path, *attached);
+    CHR (hr);
+
+    hr = BlockImageFile::Open (fileIo, path, file, outError);
+    CHR (hr);
+
+    isSize = file->GetBlockCount() == m_blockCount;
+    CBREx (isSize, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    hr = MoveToFile (std::move (file));
+    CHR (hr);
+
+    released = ChangeClaim (m_pathKey, false);
+    IGNORE_RETURN_VALUE (released, false);
+
+    m_formerPaths.push_back (std::move (m_path));
+    m_path    = path;
+    m_pathKey = key;
+
+Error:
+    if (FAILED (hr) && isClaimed)
+    {
+        released = ChangeClaim (key, false);
+        IGNORE_RETURN_VALUE (released, false);
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MoveToFile
+//
+//  Each block written since the media was attached is written through the
+//  file's source, which saves each block's content from before its first
+//  write, for a state loaded from before it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockDeviceMedia::MoveToFile (std::unique_ptr<BlockImageFile> file)
+{
+    HRESULT                        hr     = S_OK;
+    std::unique_ptr<IBlockSource>  source = std::make_unique<FileBlockSource> (std::move (file));
+
+
 
     for (const auto & [block, bytes] : m_written)
     {
@@ -925,6 +1035,7 @@ HRESULT BlockDeviceMedia::LoadState (StateReader & reader)
     uint32_t                                                      blockCount = 0;
     uint32_t                                                      count      = 0;
     uint32_t                                                      block      = 0;
+    bool                                                          isPath     = false;
     std::string                                                   path;
     std::vector<Byte>                                             content;
     std::map<uint32_t, std::shared_ptr<const std::vector<Byte>>>  written;
@@ -943,13 +1054,14 @@ HRESULT BlockDeviceMedia::LoadState (StateReader & reader)
     CHR (hr);
 
     //  A state from before an attach has the media the attach replaced.
-    if (path != m_path)
+    if (!IsPathOf (path, m_path, m_formerPaths))
     {
         hr = SeatRetained (path);
         CHR (hr);
     }
 
-    CBREx (path == m_path && blockCount == m_blockCount && count <= m_blockCount, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    isPath = IsPathOf (path, m_path, m_formerPaths);
+    CBREx (isPath && blockCount == m_blockCount && count <= m_blockCount, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     for (uint32_t i = 0; i < count; i++)
     {
@@ -1004,8 +1116,9 @@ HRESULT BlockDeviceMedia::CopyForReplay (ReplayBlockMedia & outCopy)
     hr = m_source->GetAttachedBlocks (outCopy.content);
     CHR (hr);
 
-    outCopy.path    = m_path;
-    outCopy.protect = m_protect;
+    outCopy.path        = m_path;
+    outCopy.formerPaths = m_formerPaths;
+    outCopy.protect     = m_protect;
 
     for (RetainedMedia & kept : m_retained)
     {
@@ -1016,8 +1129,9 @@ HRESULT BlockDeviceMedia::CopyForReplay (ReplayBlockMedia & outCopy)
         hr = kept.source->GetAttachedBlocks (copy.content);
         CHR (hr);
 
-        copy.path    = kept.path;
-        copy.protect = kept.protect;
+        copy.path        = kept.path;
+        copy.formerPaths = kept.formerPaths;
+        copy.protect     = kept.protect;
 
         outCopy.retained.push_back (std::move (copy));
     }
@@ -1057,9 +1171,10 @@ HRESULT BlockDeviceMedia::MountReplayCopy (const ReplayBlockMedia & copy)
     CBRAEx (isWhole, E_INVALIDARG);
 
     m_source     = std::make_unique<MemoryBlockSource> (copy.content);
-    m_path       = copy.path;
-    m_blockCount = (uint32_t) (size / kBlockBytes);
-    m_protect    = copy.protect;
+    m_path        = copy.path;
+    m_formerPaths = copy.formerPaths;
+    m_blockCount  = (uint32_t) (size / kBlockBytes);
+    m_protect     = copy.protect;
 
     ReleaseRetained();
 
@@ -1074,10 +1189,11 @@ HRESULT BlockDeviceMedia::MountReplayCopy (const ReplayBlockMedia & copy)
         CBRAEx (isWholeCopy, E_INVALIDARG);
 
         kept.source     = std::make_unique<MemoryBlockSource> (earlier.content);
-        kept.path       = earlier.path;
-        kept.blockCount = (uint32_t) (bytes / kBlockBytes);
-        kept.protect    = earlier.protect;
-        kept.isInMemory = true;
+        kept.path        = earlier.path;
+        kept.formerPaths = earlier.formerPaths;
+        kept.blockCount  = (uint32_t) (bytes / kBlockBytes);
+        kept.protect     = earlier.protect;
+        kept.isInMemory  = true;
 
         m_retained.push_back (std::move (kept));
     }

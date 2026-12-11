@@ -286,7 +286,7 @@ public:
     // and Cancel 0.
     static constexpr int  kHardDiskChangeReboot = 1;
 
-    static DialogDefinition  MakeHardDiskChangeDialog (const std::wstring & driveTitle, const std::wstring & fileName, const std::wstring & machine);
+    static DialogDefinition  MakeHardDiskChangeDialog (const std::wstring & driveTitle, const std::wstring & fileName);
     static const wchar_t   * GetPortDriveText         (const std::string & device);
 
     // Why the saved history is about to be discarded, which sets the

@@ -35,6 +35,7 @@ enum class AppMessage : UINT
     ShellConfirmProjectMerge = WM_APP + 0x30,
     ShellPasteText           = WM_APP + 0x40,
     ShellHardDiskImage       = WM_APP + 0x55,   // a hard disk's new image, from the CPU thread to the UI thread to be saved
+    ShellHardDiskLost        = WM_APP + 0x56,   // a hard disk image whose file didn't reopen, from the CPU thread to the UI thread for its infobar
 
     ExplorerReply            = WM_APP + 0x31,
     ExplorerFolderChanged    = WM_APP + 0x32,

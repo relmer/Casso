@@ -1102,16 +1102,25 @@ void ShellDisks::InstallChangeReporting()
     m_changeBanner.SetSeverity (DxuiInfoBar::Severity::Info);
     m_changeBanner.SetVisible  (false);
 
-    //  EVERY BUTTON ON THE STRIP DISMISSES IT, and that is all any of them
-    //  does. Only questions carry answers worth acting on, and questions go to
-    //  a dialog -- the strip routes nothing back, which is why a lost-file
-    //  prompt sent here had two buttons that did nothing. Dismissing it and
-    //  its countdown running out are the same thing.
+    //  EVERY BUTTON ON THE STRIP DISMISSES IT. A floppy's questions go to a
+    //  dialog, so a floppy notice's buttons do nothing more. A hard disk's
+    //  lost-file notice has one button, Save as, which runs
+    //  m_changeBannerAction after the strip closes. Dismissing it and its
+    //  countdown running out are the same thing.
     m_changeBanner.SetOnAction ([this] (size_t index)
     {
+        std::function<void()>  action = m_changeBannerAction;
+
+
+
         UNREFERENCED_PARAMETER (index);
 
         HideChangeBanner();
+
+        if (action)
+        {
+            action();
+        }
     });
 
     m_changeBanner.SetOnDismiss ([this] ()
@@ -1167,6 +1176,8 @@ void ShellDisks::ShowChangeBanner (const ChangeNotice & notice)
     m_changeBanner.SetText        (notice.prompt.message);
     m_changeBanner.SetActions     (labels);
     m_changeBanner.SetDismissible (dismissible);
+
+    m_changeBannerAction = nullptr;
 
     //  RE-ARMED ON EVERY CHANGE, not only the first. A later change re-words
     //  the strip already on screen, and a countdown left running from the
@@ -1370,17 +1381,21 @@ void ShellDisks::AskAboutChange (const ChangeNotice & notice)
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ShellDisks::AskWhereToSaveLostDisk (const std::string & imagePath,
-                                         std::wstring & outPath)
+                                         std::wstring & outPath,
+                                         bool isHardDisk)
 {
     HRESULT         hr       = S_OK;
     FileDialogSpec  spec;
     fs::path        original (imagePath);
     fs::path        chosen;
     bool            picked   = false;
+    std::wstring    ext;
 
 
 
-    spec.filters       = { { L"Disk image", L"*.dsk;*.do;*.po;*.woz" } };
+    //  A hard disk's blocks are saved in ProDOS order, whatever its file was.
+    spec.filters       = { isHardDisk ? FileDialogFilter { L"Hard disk image", L"*.po;*.hdv" }
+                                      : FileDialogFilter { L"Disk image",      L"*.dsk;*.do;*.po;*.woz" } };
     spec.initialFolder = original.parent_path();
 
     //  The picker while the machine runs. This is also the last-chance route
@@ -1396,6 +1411,14 @@ bool ShellDisks::AskWhereToSaveLostDisk (const std::string & imagePath,
                                      0);
 
         spec.defaultFileName = fs::path (suggested).filename().wstring();
+        ext                  = fs::path (suggested).extension().wstring();
+
+        std::transform (ext.begin(), ext.end(), ext.begin(), [] (wchar_t c) { return (wchar_t) towlower (c); });
+
+        if (isHardDisk && ext != L".po" && ext != L".hdv")
+        {
+            spec.defaultFileName = fs::path (suggested).replace_extension (L".po").filename().wstring();
+        }
     }
 
     //  A cancelled dialog is not a problem, and leaves through the same exit
@@ -2235,13 +2258,9 @@ void ShellDisks::EjectFloppy35 (int slot, int drive)
 
 void ShellDisks::OnHardDiskReturned (int slot, int drive, const std::string & path, HRESULT hr)
 {
-    std::wstring  name = fs::path (path).filename().wstring();
-
-
-
     if (FAILED (hr))
     {
-        m_shell.m_chrome->PostNotice (std::format (L"\"{}\" couldn't be reopened, so changes made to it from here on are lost when Casso closes.", name));
+        PostHardDiskChange (AppMessage::ShellHardDiskLost, slot, drive, path);
     }
     else
     {
@@ -2264,6 +2283,24 @@ void ShellDisks::OnHardDiskReturned (int slot, int drive, const std::string & pa
 
 void ShellDisks::PostHardDiskImage (int slot, int drive, const std::string & path)
 {
+    PostHardDiskChange (AppMessage::ShellHardDiskImage, slot, drive, path);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PostHardDiskChange
+//
+//  CPU thread. The message handler deletes the change, so the change is
+//  released only when the post succeeds.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::PostHardDiskChange (AppMessage message, int slot, int drive, const std::string & path)
+{
     std::unique_ptr<HardDiskImageChange>  change;
 
 
@@ -2272,7 +2309,7 @@ void ShellDisks::PostHardDiskImage (int slot, int drive, const std::string & pat
     {
         change = std::make_unique<HardDiskImageChange> (HardDiskImageChange { slot, drive, path });
 
-        if (PostMessageW (m_shell.m_hwnd, (UINT) AppMessage::ShellHardDiskImage, 0, reinterpret_cast<LPARAM> (change.get())))
+        if (PostMessageW (m_shell.m_hwnd, (UINT) message, 0, reinterpret_cast<LPARAM> (change.get())))
         {
             (void) change.release();
         }
@@ -2311,4 +2348,99 @@ HRESULT ShellDisks::AttachHardDisk (int slot, int drive, const std::string & pat
     }
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveHardDiskAs
+//
+//  CPU thread. An image that isn't saved is reported in a notice and stays
+//  in memory. A saved one is posted to the UI thread to be saved with the
+//  machine.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ShellDisks::SaveHardDiskAs (int slot, int drive, const std::string & path)
+{
+    std::wstring  error;
+    HRESULT       hr    = m_shell.m_machine.GetStorage().SaveHardDiskAs (slot, drive, path, error);
+
+
+
+    if (FAILED (hr))
+    {
+        m_shell.m_chrome->PostNotice (error.empty() ? std::format (L"\"{}\" couldn't be saved.", fs::path (path).filename().wstring()) : error);
+    }
+    else
+    {
+        RecordKnownFolder (path);
+        PostHardDiskImage (slot, drive, path);
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShowHardDiskLostBanner
+//
+//  The band is up until it is dismissed or its button is pressed: changes
+//  to the image are lost when Casso closes, unless it is saved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::ShowHardDiskLostBanner (const HardDiskImageChange & lost)
+{
+    std::wstring  name = fs::path (lost.path).filename().wstring();
+
+
+
+    m_changeBanner.SetText        (std::format (L"\"{}\" couldn't be reopened, so changes made to it from here on are lost when Casso closes unless you save it to a new file.", name));
+    m_changeBanner.SetActions     ({ std::wstring (L"Save as...") });
+    m_changeBanner.SetDismissible (true);
+
+    m_changeBannerAction = [this, lost] ()
+    {
+        SaveLostHardDisk (lost.slot, lost.drive, lost.path);
+    };
+
+    m_changeBannerHideAtMs = 0;
+    m_changeBannerTickMs   = ChangeBannerNowMs();
+
+    m_changeBanner.SetVisible (true);
+    m_shell.m_chrome->ReflowChromeForChangeBand();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveLostHardDisk
+//
+//  When the picker is canceled, nothing is written and the image is in
+//  memory.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::SaveLostHardDisk (int slot, int drive, const std::string & path)
+{
+    std::wstring  chosen;
+
+
+
+    if (AskWhereToSaveLostDisk (path, chosen, true))
+    {
+        m_shell.PostCommand (IDM_HARDDISK_SAVE_AS,
+                             std::format ("{} {} {}", slot, drive, TextEncoding::WideToUtf8 (chosen)));
+    }
 }

@@ -83,6 +83,11 @@ public:
     HRESULT  ReturnToFile    (IDiskFileIo & fileIo);
     bool     IsInMemoryCopy  () const { return m_isInMemoryCopy; }
 
+    //  Media in memory goes to a new ProDOS-order file at `path`, and writes
+    //  go to that file from then on. A state saved with the media's earlier
+    //  path loads too.
+    HRESULT  SaveToFile      (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError);
+
     HRESULT  ReadBlock  (uint32_t block, std::span<Byte> outBytes);
     HRESULT  WriteBlock (uint32_t block, std::span<const Byte> bytes);
 
@@ -131,6 +136,11 @@ private:
     static bool         ChangeClaim    (const std::string & key, bool isClaim);
     static bool         IsLockedTwoImg (const BlockImageFile & file);
     static bool         IsNibbleImage  (const std::string & path);
+    static bool         IsPathOf       (const std::string & path, const std::string & current, const std::vector<std::string> & former);
+
+    //  The file the media is on is `file` from now on, written to match the
+    //  media.
+    HRESULT  MoveToFile (std::unique_ptr<BlockImageFile> file);
 
     //  The blocks of a WOZ 2 3.5-inch image in `bytes`.
     HRESULT  DecodeWoz (const std::vector<Byte> & bytes, std::vector<Byte> & outBlocks, std::wstring & outError);
@@ -156,12 +166,16 @@ private:
         std::string                    pathKey;
         uint32_t                       blockCount = 0;
         WriteProtectInfo               protect;
+        std::vector<std::string>       formerPaths;
         bool                           isInMemory = false;
         uint64_t                       attachedAt = 0;
         uint64_t                       retiredAt  = kLatest;
     };
 
     std::vector<RetainedMedia>        m_retained;
+
+    //  The paths the media in the drive had before SaveToFile.
+    std::vector<std::string>          m_formerPaths;
 
     //  The media in the drive is a retained copy in memory, not its file.
     bool                              m_isInMemoryCopy = false;

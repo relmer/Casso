@@ -93,6 +93,10 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             DispatchHardDiskAttach (cmd, targets);
             break;
 
+        case IDM_HARDDISK_SAVE_AS:
+            DispatchHardDiskSaveAs (cmd.payload, targets.disks);
+            break;
+
         case IDM_DISK_EJECT1:
         case IDM_DISK_EJECT2:
             targets.disks.EjectDisk ((cmd.id == IDM_DISK_EJECT1) ? 0 : 1);
@@ -743,6 +747,38 @@ void CpuCommandDispatcher::DispatchHardDiskAttach (const EmulatorCommand & cmd, 
 
     targets.disks.RemountDisks();
     targets.machine.Reboot();
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DispatchHardDiskSaveAs
+//
+//  The payload is "slot drive path". The machine runs on: the guest reads
+//  the same blocks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuCommandDispatcher::DispatchHardDiskSaveAs (const std::string & payload, ICpuDiskCommands & disks)
+{
+    HRESULT  hr       = S_OK;
+    int      slot     = 0;
+    int      drive    = 0;
+    int      consumed = 0;
+    int      fields   = sscanf_s (payload.c_str(), "%d %d %n", &slot, &drive, &consumed);
+
+
+
+    BAIL_OUT_IF (fields != 2, S_OK);
+
+    hr = disks.SaveHardDiskAs (slot, drive, payload.substr ((size_t) consumed));
+    IGNORE_RETURN_VALUE (hr, S_OK);
 
 Error:
     return;

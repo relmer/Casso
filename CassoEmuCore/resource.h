@@ -251,6 +251,10 @@
 // The payload is "medium slot drive 0|1".
 #define IDM_FLOPPY_REALSPEED        40606
 
+// Save a hard disk whose image is in memory to a new file, on the CPU thread.
+// Not a menu row. The payload is "slot drive path".
+#define IDM_HARDDISK_SAVE_AS        40630
+
 #define IDM_HELP_KEYMAP             40040
 #define IDM_HELP_CHECK_UPDATES      40041
 #define IDM_HELP_ABOUT              40042

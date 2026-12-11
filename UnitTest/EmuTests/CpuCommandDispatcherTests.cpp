@@ -309,6 +309,18 @@ public:
     }
 
 
+    TEST_METHOD (AHardDiskSaveAsSavesWithoutARebootAndDropsGarbage)
+    {
+        Notebook  target;
+
+        Dispatch (IDM_HARDDISK_SAVE_AS, "7 0 C:\\My Disks\\saved disk.po", target);
+        Dispatch (IDM_HARDDISK_SAVE_AS, "junk", target);
+
+        Assert::AreEqual ((size_t) 1, target.calls.size(), L"no reboot, and garbage is dropped");
+        Assert::AreEqual (std::string ("SaveHardDiskAs 7 0 C:\\My Disks\\saved disk.po"), target.calls[0]);
+    }
+
+
     TEST_METHOD (AChangeResolutionThatDoesNotParseAsksForNothing)
     {
         Notebook  target;
@@ -594,6 +606,12 @@ private:
         {
             calls.push_back (std::format ("AttachHardDisk {} {} {}", slot, drive, path));
             return attachResult;
+        }
+
+        HRESULT  SaveHardDiskAs (int slot, int drive, const std::string & path) override
+        {
+            calls.push_back (std::format ("SaveHardDiskAs {} {} {}", slot, drive, path));
+            return S_OK;
         }
 
         void     SetDriveAudioEnabled (bool enabled) override

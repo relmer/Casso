@@ -119,6 +119,10 @@ public:
     //  A hard disk's image, by its card's slot and the drive's SCSI ID (0 for
     //  a ProFile) (MachineHost::AttachHardDisk).
     virtual HRESULT  AttachHardDisk           (int slot, int drive, const std::string & path) = 0;
+
+    //  A hard disk whose image is in memory, saved to a new file
+    //  (MachineStorage::SaveHardDiskAs).
+    virtual HRESULT  SaveHardDiskAs           (int slot, int drive, const std::string & path) = 0;
 };
 
 

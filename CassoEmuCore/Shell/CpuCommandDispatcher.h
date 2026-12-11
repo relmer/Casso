@@ -170,6 +170,7 @@ private:
     static void  DispatchFloppy35           (const EmulatorCommand & cmd, ICpuDiskCommands & disks);
     static void  DispatchRealSpeed          (const std::string & payload, ICpuDiskCommands & disks);
     static void  DispatchHardDiskAttach     (const EmulatorCommand & cmd, const CpuCommandTargets & targets);
+    static void  DispatchHardDiskSaveAs     (const std::string & payload, ICpuDiskCommands & disks);
     static void  DispatchSerialCardSwitches (const std::string & payload, ICpuMachineCommands & machine);
     static void  DispatchDriveVolumes       (const std::string & payload, ICpuDriveAudioCommands & driveAudio);
     static void  DispatchDrivePan           (const std::string & payload, ICpuDriveAudioCommands & driveAudio);

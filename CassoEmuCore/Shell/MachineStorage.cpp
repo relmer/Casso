@@ -547,6 +547,50 @@ void MachineStorage::ReturnHardDisksToFiles()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineStorage::SaveHardDiskAs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStorage::SaveHardDiskAs (int slot, int drive, const std::string & path, std::wstring & outError)
+{
+    HRESULT             hr    = S_OK;
+    BlockDeviceMedia  * media = nullptr;
+
+
+
+    for (AppleScsiCard * card : m_parts.refs.scsiCards)
+    {
+        if (card->GetSlot() == slot && drive >= 0 && drive < AppleScsiCard::kTargets)
+        {
+            media = &card->GetTarget (drive).GetMedia();
+        }
+    }
+
+    for (ProFileCard * card : m_parts.refs.proFileCards)
+    {
+        if (card->GetDrive().GetSlot() == slot && drive == 0)
+        {
+            media = &card->GetDrive().GetMedia();
+        }
+    }
+
+    CBREx (media != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+
+    hr = media->SaveToFile (GetBlockMediaFileIo(), path, outError);
+    CHR (hr);
+
+    MatchHardDiskImages();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineStorage::PruneRetainedHardDisks
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -635,13 +679,13 @@ Error:
 
 bool MachineStorage::IsSameReplayMedia (const ReplayBlockMedia & a, const ReplayBlockMedia & b)
 {
-    bool  isSame = a.content == b.content && a.path == b.path && a.retained.size() == b.retained.size();
+    bool  isSame = a.content == b.content && a.path == b.path && a.formerPaths == b.formerPaths && a.retained.size() == b.retained.size();
 
 
 
     for (size_t i = 0; isSame && i < a.retained.size(); i++)
     {
-        isSame = a.retained[i].content == b.retained[i].content && a.retained[i].path == b.retained[i].path;
+        isSame = a.retained[i].content == b.retained[i].content && a.retained[i].path == b.retained[i].path && a.retained[i].formerPaths == b.retained[i].formerPaths;
     }
 
     return isSame;
