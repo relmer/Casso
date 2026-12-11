@@ -690,8 +690,9 @@ bool EmulatorShell::ConfirmTurnOff()
 //  TurnOff
 //
 //  A machine running on saved cards that differ from settings is rebuilt
-//  with the cards in settings, which power-cycles it; any other is
-//  power-cycled.
+//  with the cards in settings, which power-cycles it and begins a new
+//  history. Any other is power-cycled with kTurnOffPayload, which discards
+//  its history.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -703,7 +704,7 @@ bool EmulatorShell::TryTurnOff()
 
     if (isTurnOff && GetRunningCardChanges().empty())
     {
-        PostCommand (IDM_MACHINE_POWERCYCLE);
+        PostCommand (IDM_MACHINE_POWERCYCLE, kTurnOffPayload);
     }
     else if (isTurnOff)
     {

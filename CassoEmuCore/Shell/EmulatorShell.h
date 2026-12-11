@@ -295,6 +295,10 @@ public:
     // there is saved history, and is null when there is none.
     static constexpr int  kTurnOff = 1;
 
+    // The power cycle's payload for Turn off, which discards the saved
+    // history: the machine's history begins again at the new power-on.
+    static constexpr const char  * kTurnOffPayload = "turnoff";
+
     static DialogDefinition  MakeTurnOffDialog (const std::wstring & machineDisplayName, std::shared_ptr<IDialogBodyExtra> timeline = nullptr);
 
     // UI thread. ConfirmTurnOff opens the turn-off warning, and on Turn off

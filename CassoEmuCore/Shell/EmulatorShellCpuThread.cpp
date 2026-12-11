@@ -233,17 +233,28 @@ void EmulatorShell::OnCpuThreadStop()
 void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
 {
     InputRecord  input;
+    bool         isTurnOff = cmd.id == IDM_MACHINE_POWERCYCLE && cmd.payload == kTurnOffPayload;
 
 
 
     // Journaled before it is applied, so the stamp is the boundary the
-    // machine was at when the reset, power cycle or disk change landed.
-    if (m_machine.GetHostInput().GetJournal().IsOn() && CpuCommandDispatcher::TryGetJournalInput (cmd, input))
+    // machine was at when the reset, power cycle or disk change landed. A
+    // turn-off is not part of the history it discards.
+    if (!isTurnOff && m_machine.GetHostInput().GetJournal().IsOn() && CpuCommandDispatcher::TryGetJournalInput (cmd, input))
     {
         m_machine.GetHostInput().Record (input.kind, input.value, input.detail, input.payload);
     }
 
     CpuCommandDispatcher::Dispatch (cmd, { *this, *m_disks, *m_audio, *m_tapeDeck, *m_debugger });
+
+    // Turned off, the machine starts fresh: recording begins again at the
+    // new power-on, which drops the keyframes, the input journal and the
+    // timeline's pictures of the history before it.
+    if (isTurnOff)
+    {
+        m_debugger->GetHistory().StopRecording();
+        m_debugger->GetHistory().StartRecording();
+    }
 }
 
 
