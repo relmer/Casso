@@ -463,7 +463,7 @@ void LinkWizardPageBase::Layout (const RECT & boundsPx, const DxuiDpiScaler & sc
 
 
 
-        if (!row.control->IsVisible())
+        if (row.control == nullptr || !row.control->IsVisible())
         {
             continue;
         }
