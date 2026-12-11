@@ -23,6 +23,26 @@ timing; CassoLink serial traffic pauses during a measurement and resumes
 afterward. No code or data from Locksmith, Copy II Plus, or other commercial
 utilities."
 
+## Clarifications
+
+### Session 2026-12-11
+
+- Q: Can a user test the drive CassoLink booted from? → A: Yes. The drive test
+  downloads into memory over CassoLink, the same way CassoLink loads, and runs
+  without a disk, so any drive can be tested, the boot drive included.
+- Q: If the connection drops during a test, what does the Apple do? → A: It
+  finishes the test, stores the results in memory, and sends them when CassoLink
+  reconnects. The speed test has no end, so it stops when the connection drops.
+- Q: Where does the drive test open? → A: As a page in Casso Explorer's CassoLink
+  folder, beside the other CassoLink tasks.
+- Q: Are memory tests and other system tests part of this spec? → A: No. They get
+  a later spec. This spec builds the drive tests as the first members of a set of
+  Apple diagnostics that later tests join without changes to the existing ones.
+- Q: Is a bootable disk that runs the tests without the PC part of this spec?
+  → A: No. It gets a later spec, with only the tests that work without the PC.
+  In this spec, each test's Apple-side code is usable without the PC, so that
+  the disk can reuse it.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Set the drive speed (Priority: P1)
@@ -156,8 +176,10 @@ the image's nibbles for that track.
 
 ### Functional Requirements
 
-- **FR-001**: The drive test MUST run over an existing CassoLink connection, and MUST
-  send its Apple-side program over that connection, without a separate disk.
+- **FR-001**: The drive test MUST run over an existing CassoLink connection. Its
+  Apple-side program MUST download into memory over that connection and run
+  without a disk, so that any drive can be tested, including the one CassoLink
+  booted from.
 - **FR-002**: The drive test MUST support a Disk II controller in any slot, the //c
   internal drive, and a drive attached to the //c's external disk port.
 - **FR-003**: The speed test MUST report spindle speed to within ±0.5 RPM at least
@@ -179,8 +201,11 @@ the image's nibbles for that track.
   and MUST restore it when the measurement ends, fails, or is canceled.
 - **FR-011**: When any test ends, fails, or is canceled, the drive motor MUST turn
   off.
-- **FR-012**: If the connection drops during a test, the PC side MUST report which
-  test stopped and at which track, and the Apple side MUST turn off the motor.
+- **FR-012**: If the connection drops during format and verify, the quarter-track
+  scan, or a track capture, the Apple MUST finish the test, store its results in
+  memory, and send them when CassoLink reconnects. The PC MUST then display them
+  as a completed run. If the connection drops during the speed test, the Apple
+  MUST stop the test and turn off the motor.
 - **FR-013**: The Apple-side program MUST be written for Casso from Apple's documented
   controller behavior, and MUST NOT contain code or data from commercial disk
   utilities.
@@ -188,6 +213,16 @@ the image's nibbles for that track.
   slot, so that a user can compare a drive before and after a repair.
 - **FR-015**: Every control in the drive test MUST be reachable and usable from the
   keyboard.
+- **FR-016**: The drive test MUST open as a page in Casso Explorer's CassoLink
+  folder.
+- **FR-017**: The drive tests MUST be the first members of a set of Apple
+  diagnostics. A later test, such as a memory test, MUST be able to join the set,
+  appear on the same page, and use the same download, results, and save paths
+  without changes to the drive tests.
+- **FR-018**: Each test's Apple-side code MUST run its measurement without the PC
+  and produce its results in memory. Sending the results over CassoLink MUST be a
+  separate step, so that a later offline disk can run the same code and display
+  the results on the Apple's screen.
 
 ### Key Entities
 
@@ -227,7 +262,7 @@ the image's nibbles for that track.
   devices are not.
 - Head alignment is checked by comparing positions on a trusted disk. Absolute
   alignment against an analog alignment disk with an oscilloscope is out of scope.
-- The drive test lives in Casso Explorer's CassoLink folder, beside the other
-  CassoLink tasks.
+- Memory tests, other system tests, and a bootable offline test disk are out of
+  scope. Each one is planned as a separate spec, built on FR-017 and FR-018.
 - The emulator's Disk II and IWM emulation is used for automated testing of every
   test. A real drive is used for final validation on the owner's //c.
