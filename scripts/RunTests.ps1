@@ -331,6 +331,12 @@ if ($Scenario) {
 
 $vstestArgs = @($testAssembly)
 
+#  Each test's outcome and duration go to a TRX file, summarized after the run.
+$resultsDir = $env:CASSO_TEST_RESULTS_DIR ? $env:CASSO_TEST_RESULTS_DIR : (Join-Path ([System.IO.Path]::GetTempPath()) 'CassoTestResults')
+$serialTrx  = Join-Path $resultsDir ("{0}-serial-{1}" -f [System.IO.Path]::GetFileNameWithoutExtension($testAssembly), (Get-Date -Format 'HHmmss'))
+$vstestArgs += "/ResultsDirectory:$serialTrx"
+$vstestArgs += '/Logger:trx;LogFileName=serial.trx'
+
 # A test whose name starts with OnDemand_ runs only from a filter that
 # contains OnDemand. Every other run excludes it.
 $onDemandOff = 'FullyQualifiedName!~OnDemand_'
@@ -451,6 +457,14 @@ elseif ($runSerial) {
 else {
     & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssembly -Shards $Shards -VSTestPath $vstestPath -Filter $shardFilter
     $testExit = $LASTEXITCODE
+}
+
+if ($runSerial) {
+    & (Join-Path $PSScriptRoot 'SummarizeTestResults.ps1') -TrxPath @(Join-Path $serialTrx 'serial.trx') -OutputCsv ($serialTrx + '.csv')
+
+    if ($LASTEXITCODE -ne 0) {
+        $testExit = 1
+    }
 }
 
 if ($insideGit) {
