@@ -296,6 +296,15 @@ void LinkWizardSetupPage::Poll (int64_t nowMs)
 
 
 
+    //  An Apple with CassoLink running from an earlier bootstrap answers on
+    //  the wizard's connection with nothing typed.
+    if (!m_waiting && replying && !m_wizard.GetProgress().isSent)
+    {
+        m_wizard.GetProgress().isSent = true;
+        SetStatus (DxuiProgressBar::State::Done, GetConnectedText (m_wizard.GetChecklist().model), 1.0f);
+        SetNextEnabled (true);
+    }
+
     if (!m_waiting)
     {
         return;
@@ -318,7 +327,7 @@ void LinkWizardSetupPage::Poll (int64_t nowMs)
     else if (failed || late)
     {
         m_waiting = false;
-        SetStatus (DxuiProgressBar::State::Failed, kpszFailed + (failed ? *m_error : std::wstring (kpszNoReply)) + (m_powerStep ?kpszRetry : L""));
+        SetStatus (DxuiProgressBar::State::Failed, kpszFailed + (failed ? *m_error : std::wstring (kpszNoReply)) + (m_powerStep ? kpszRetry : L""));
         m_send->SetLabel (kpszTryAgain);
         Relayout();
     }

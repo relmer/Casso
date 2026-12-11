@@ -281,6 +281,29 @@ public:
     }
 
 
+    //  CassoLink is running on the Apple from an earlier bootstrap.
+    TEST_METHOD (SetupPage_AnAppleThatAnswersWithoutABootstrap_EnablesNext)
+    {
+        FakeLinkWizardHost     host;
+        TestWizard             wizard (host, MakeSerialChecklist());
+        LinkWizardSetupPage  * setup = nullptr;
+
+        wizard.Build();
+        GoToRoute (wizard);
+        wizard.GoNext();
+
+        setup = wizard.GetPageAs<LinkWizardSetupPage> (Page::Setup);
+        wizard.Poll (0);
+        Assert::IsFalse (wizard.IsNextEnabled(), L"Next is disabled with no answer");
+
+        host.replying = true;
+        wizard.Poll (1);
+        Assert::IsTrue   (wizard.IsNextEnabled());
+        Assert::AreEqual ((size_t) 0, host.bootstraps.size(), L"nothing was typed");
+        Assert::AreEqual (LinkWizardSetupPage::GetConnectedText (AppleModel::AppleIIe).c_str(), setup->GetStatusText().c_str());
+    }
+
+
     TEST_METHOD (SetupPage_NoAnswerListsWhatToCheck)
     {
         FakeLinkWizardHost     host;
