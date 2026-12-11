@@ -59,6 +59,7 @@ public:
     int   GetModalResult () const { return m_modalResult; }
 
 private:
+    bool  MoveFocusByTab    (bool shift);
     bool  RouteKeyToFocused (WPARAM vk, bool shift);
     void  WireButtons       ();
 
