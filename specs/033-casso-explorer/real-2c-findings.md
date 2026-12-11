@@ -768,3 +768,29 @@ with Casso Explorer closed. Diagnostic program builds take over
 `doformat`'s volume byte: 2 captures 512 nibbles after a sector's address
 field, 4 formats and captures 32 pages, 5 sends the built stream, 6 formats
 with a longer first gap, 7 captures without writing.
+
+## ADTPro sends nothing on port 1, 2026-12-10
+
+**Symptom.** ADTPro 2.1.0 on the //c, COMMS DEVICE SSC SLOT 1 at 115200, stops
+at its wait for the host after Receive and a file name. No bytes reach
+the PC.
+
+**Evidence.** A bare listener on COM3 received nothing from ADTPro. From the
+same port and cable it received `PRINT` output through `PR#1` at 9600, and
+bytes written to `$C098` from the monitor at 9600 (`C09B:1E`) and at 115200
+(`C09B:10`). The status register `$C099` read `$D0`: DSR, bit 6, is set.
+
+**Cause.** ADTPro's send routine (`SSCPUT` in `ssc.asm`) loops until the
+status register ANDed with `$50` equals `$10`, so it sends only with DSR
+clear. CassoLink's program does not test DSR and runs on this port.
+
+**Open.** Why DSR reads set on port 1 is not established. The cable is
+ADTPro's, and it moved files between ADTPro and its Java server on port 2
+before that port failed, so its wiring is right for ADTPro. To check: whether
+bit 6 of `$C099` follows the PC's DTR on port 1.
+
+**Fix.** None yet.
+
+**Why the emulator missed it.** The emulated 6551's DSR input is true unless a
+test sets it (`Acia6551::SetModemInputs`), and the wizard's ADTPro scenario
+tests do not.
