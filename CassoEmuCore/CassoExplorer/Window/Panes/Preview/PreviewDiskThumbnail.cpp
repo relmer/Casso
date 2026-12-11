@@ -676,6 +676,12 @@ void PreviewDiskThumbnail::RefreshScreen()
     //  the picture's place until it is done.
     m_isBooting = !found && !m_path.empty() && m_context.app.pictures != nullptr && m_context.app.pictures->IsBooting (m_path);
 
+    //  The image in the preview is booted ahead of the other waiting images.
+    if (m_isBooting)
+    {
+        m_context.app.pictures->BootFirst (m_path);
+    }
+
     m_picture = found ? picture : nullptr;
     m_screen->SetPicture (m_picture);
     m_screen->SetWaitingText (m_isBooting ? s_kpszBooting : L"");

@@ -43,6 +43,10 @@ public:
     bool    TryTakeNext (const RankFn & rank, Item & outItem);
 
     bool    Contains    (const std::wstring & path) const;
+
+    //  Moves a waiting image ahead of every other but a connection's, as an
+    //  in-view image. False for a path not waiting or a connection's.
+    bool    MoveToFront (const std::wstring & path);
     size_t  GetCount    () const { return m_items.size(); }
     void    Clear       ()       { m_items.clear(); }
 
