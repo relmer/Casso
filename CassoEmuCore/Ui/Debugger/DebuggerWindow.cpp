@@ -111,10 +111,8 @@ DebuggerWindow::DebuggerWindow() :
 
 DebuggerWindow::~DebuggerWindow()
 {
-    //  The operand tip's popup goes back to its window before the window goes,
-    //  and the window's typography is detached before it is destroyed.
+    //  The operand tip's popup goes back to its window before the window goes.
     m_operandTips->Hide();
-    DxuiTextRenderer::AttachTypography (GetHwnd(), nullptr);
     DestroyBackend();
 }
 
