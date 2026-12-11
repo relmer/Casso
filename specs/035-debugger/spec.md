@@ -403,6 +403,7 @@ Settled from the request sent by the disk inspector work (spec 040) on the owner
 ### Session 2026-12-10 (owner decisions: power cycle and switch machine)
 
 - Q: What is the warning that discards history called? -> A: Power cycle; switching machine type is "switch machine", not a power cycle. FR-424, FR-426.
+- Q: Which other paths that discard history warn first? -> A: Load State, the Super Serial Card notice's Restart, and plugging in, unplugging or swapping a disk-port drive. The drive change's restart dialog is replaced by the power cycle warning. Resuming at launch and turning history off in Settings don't warn. FR-428.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -4209,6 +4210,16 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   power-cycling the machine, and Cancel doesn't apply the edit. Before a
   machine type change, the switch machine warning MUST appear, and OK MUST
   read "OK (switch machine)". With both, the switch machine wording applies.
+- **FR-428**: A history warning MUST appear before each of these paths,
+  and Cancel MUST change nothing:
+  - Load State with saved history: "Load the state into the Apple //e?" with
+    Load state and Cancel, or the switch machine warning for a state saved
+    on another machine type.
+  - The Super Serial Card notice's Restart: the power cycle warning; after
+    Cancel the notice stays up.
+  - Plugging in, unplugging or swapping a disk-port drive: the power cycle
+    warning, with or without saved history, with a line above the history
+    line such as "Plugging in a 3.5-inch drive power cycles the Apple //c."
 - **FR-427**: While the machine runs on saved cards that differ from those in
   settings, the Machine page MUST show the cards in settings and the notice
   "The Apple //e is running with the slot configuration from its saved

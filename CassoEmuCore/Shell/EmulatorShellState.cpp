@@ -11,6 +11,8 @@
 #include "Shell/MachineStateStream.h"
 #include "Shell/MachineManager.h"
 #include "Core/MachineCards.h"
+#include "Core/MachineScanner.h"
+#include "Core/PathResolver.h"
 #include "Core/TextEncoding.h"
 #include "AssetBootstrap.h"
 #include "Devices/Disk/DiskImageStore.h"
@@ -99,6 +101,7 @@ void EmulatorShell::ShowLoadStateDialog()
     CHR (hr);
 
     BAIL_OUT_IF (!picked, S_OK);
+    BAIL_OUT_IF (!ConfirmLoadState (chosen), S_OK);
 
     PostCommand (IDM_FILE_LOAD_STATE, CpuCommandDispatcher::PathToPayload (chosen));
 
@@ -626,19 +629,38 @@ DialogDefinition EmulatorShell::MakeHistoryWarningDialog (
     HistoryWarning                       reason,
     const std::wstring                 & machine,
     const std::wstring                 & newMachine,
+    const std::wstring                 & detail,
     std::shared_ptr<IDialogBodyExtra>    timeline)
 {
     DialogDefinition  def;
-    bool              isSwitch = reason == HistoryWarning::SwitchMachine;
+    const wchar_t   * proceed = L"Power cycle";
 
 
 
-    def.title     = isSwitch ? std::format (L"Switch to the {}?", newMachine) : std::format (L"Power cycle the {}?", machine);
+    def.title = std::format (L"Power cycle the {}?", machine);
+
+    if (reason == HistoryWarning::SwitchMachine)
+    {
+        def.title = std::format (L"Switch to the {}?", newMachine);
+        proceed   = L"Switch machine";
+    }
+    else if (reason == HistoryWarning::LoadState)
+    {
+        def.title = std::format (L"Load the state into the {}?", machine);
+        proceed   = L"Load state";
+    }
+
     def.icon      = DialogIcon::Warning;
     def.bodyExtra = std::move (timeline);
+
+    if (!detail.empty())
+    {
+        def.body.push_back (DialogTextRun { detail, false, std::wstring() });
+    }
+
     def.body.push_back (DialogTextRun { std::format (L"The {}'s saved history will be discarded.", machine), false, std::wstring() });
-    def.buttons.push_back (DialogButton { isSwitch ? L"Switch machine" : L"Power cycle", kProceed, true,  false, false });
-    def.buttons.push_back (DialogButton { L"Cancel",                                    0,        false, true,  false });
+    def.buttons.push_back (DialogButton { proceed,   kProceed, true,  false, false });
+    def.buttons.push_back (DialogButton { L"Cancel", 0,        false, true,  false });
 
     return def;
 }
@@ -658,7 +680,8 @@ DialogDefinition EmulatorShell::MakeHistoryWarningDialog (
 
 bool EmulatorShell::ShowHistoryWarning (
     HistoryWarning         reason,
-    const std::wstring   & newMachine)
+    const std::wstring   & newMachine,
+    const std::wstring   & detail)
 {
     std::shared_ptr<HistoryTimelineView>  timeline;
     ShellHistory                        * history = (m_debugger != nullptr) ? &m_debugger->GetHistory() : nullptr;
@@ -671,7 +694,7 @@ bool EmulatorShell::ShowHistoryWarning (
         timeline = std::make_shared<HistoryTimelineView> (history->GetThumbnails());
     }
 
-    return ShowModalDialog (MakeHistoryWarningDialog (reason, machine, newMachine, timeline)) == kProceed;
+    return ShowModalDialog (MakeHistoryWarningDialog (reason, machine, newMachine, detail, timeline)) == kProceed;
 }
 
 
@@ -728,6 +751,84 @@ bool EmulatorShell::ConfirmSwitchMachine (const std::wstring & newMachine)
     }
 
     return ShowHistoryWarning (HistoryWarning::SwitchMachine, newMachine);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConfirmLoadState
+//
+//  Every load starts history again at the loaded point. A file that can't
+//  be read or parsed loads without a warning, and the load reports the
+//  error.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::ConfirmLoadState (const std::filesystem::path & path)
+{
+    ShellHistory          * history = (m_debugger != nullptr) ? &m_debugger->GetHistory() : nullptr;
+    std::vector<Byte>       bytes;
+    MachineStateContents    contents;
+    MachineStateError       error;
+    HRESULT                 hr      = S_OK;
+
+
+
+    if (history == nullptr || !history->HasHistory())
+    {
+        return true;
+    }
+
+    hr = ReadStateFile (path, bytes);
+
+    if (SUCCEEDED (hr))
+    {
+        hr = MachineStateFile::Parse (bytes, contents, error);
+    }
+
+    if (FAILED (hr))
+    {
+        return true;
+    }
+
+    if (contents.machineName != m_machine.GetCurrentMachineName())
+    {
+        return ShowHistoryWarning (HistoryWarning::SwitchMachine, GetMachineDisplayName (contents.machineName));
+    }
+
+    return ShowHistoryWarning (HistoryWarning::LoadState, std::wstring());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetMachineDisplayName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EmulatorShell::GetMachineDisplayName (const std::wstring & machineName)
+{
+    std::vector<std::filesystem::path>  searchPaths = PathResolver::BuildSearchPaths (PathResolver::GetExecutableDirectory(), PathResolver::GetWorkingDirectory());
+    std::vector<MachineInfo>            machines    = MachineScanner::Scan (searchPaths, MachineScanner::ListDirectory, MachineScanner::ReadFile, AssetBootstrap::HasEmbeddedConfig);
+    std::wstring                        name        = machineName;
+
+
+
+    for (const MachineInfo & info : machines)
+    {
+        if (_wcsicmp (info.fileName.c_str(), machineName.c_str()) == 0 && !info.displayName.empty())
+        {
+            name = info.displayName;
+        }
+    }
+
+    return name;
 }
 
 

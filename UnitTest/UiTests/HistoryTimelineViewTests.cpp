@@ -175,7 +175,7 @@ public:
     TEST_METHOD (TheHistoryWarningShowsTheTimeline)
     {
         std::shared_ptr<FakeBodyExtra>  control = std::make_shared<FakeBodyExtra>();
-        DialogDefinition                withHistory    = EmulatorShell::MakeHistoryWarningDialog (EmulatorShell::HistoryWarning::PowerCycle, L"Apple //e", std::wstring(), control);
+        DialogDefinition                withHistory    = EmulatorShell::MakeHistoryWarningDialog (EmulatorShell::HistoryWarning::PowerCycle, L"Apple //e", std::wstring(), std::wstring(), control);
         DialogDefinition                withoutHistory = EmulatorShell::MakeHistoryWarningDialog (EmulatorShell::HistoryWarning::PowerCycle, L"Apple //e");
 
 

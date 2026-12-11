@@ -607,42 +607,32 @@ void EmulatorShell::ChangeHardDiskImage (int slot, int drive, const std::wstring
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  EmulatorShell::MakePortDriveDialog
+//  EmulatorShell::GetPortDriveDetail
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DialogDefinition EmulatorShell::MakePortDriveDialog (PortDriveChange change, const std::string & device)
+std::wstring EmulatorShell::GetPortDriveDetail (PortDriveChange change, const std::string & device, const std::wstring & machine)
 {
-    DialogDefinition  def;
-    std::wstring      action;
+    std::wstring  action;
 
 
 
     switch (change)
     {
         case PortDriveChange::PlugIn:
-            def.title = L"Plug in a drive";
-            action    = std::format (L"Plugging in {}", GetPortDriveText (device));
+            action = std::format (L"Plugging in {}", GetPortDriveText (device));
             break;
 
         case PortDriveChange::Unplug:
-            def.title = L"Unplug a drive";
-            action    = std::format (L"Unplugging {}", GetPortDriveText (device));
+            action = std::format (L"Unplugging {}", GetPortDriveText (device));
             break;
 
         case PortDriveChange::Swap:
-            def.title = L"Swap a drive";
-            action    = std::format (L"Swapping {} for {}", GetPortDriveText (device), GetPortDriveText (DiskPortChainRule::GetSwapDevice (device)));
+            action = std::format (L"Swapping {} for {}", GetPortDriveText (device), GetPortDriveText (DiskPortChainRule::GetSwapDevice (device)));
             break;
     }
 
-    def.icon  = DialogIcon::Warning;
-    def.body.push_back (DialogTextRun { action + L" restarts the machine now.", false, std::wstring() });
-    def.body.push_back (DialogTextRun { L"Anything the running program hasn't saved is lost.", false, std::wstring() });
-    def.buttons.push_back (DialogButton { L"Restart", kHardDiskChangeRestart, true,  false, false });
-    def.buttons.push_back (DialogButton { L"Cancel",  0,                      false, true,  false });
-
-    return def;
+    return std::format (L"{} power cycles the {}.", action, machine);
 }
 
 
@@ -690,15 +680,15 @@ const wchar_t * EmulatorShell::GetPortDriveText (const std::string & device)
 
 void EmulatorShell::ChangePortDrive (PortDriveChange change, const std::string & device, size_t nth)
 {
-    int  choice = 0;
+    std::wstring  machine = TextEncoding::NarrowToWide (m_machine.GetConfig().name);
 
 
 
     m_chrome->HideTooltips();
 
-    choice = ShowModalDialog (MakePortDriveDialog (change, device));
-
-    if (choice == kHardDiskChangeRestart)
+    // The power cycle warning is the only confirmation, so it appears with
+    // or without saved history.
+    if (ShowHistoryWarning (HistoryWarning::PowerCycle, std::wstring(), GetPortDriveDetail (change, device, machine)))
     {
         SaveMachineSettings ([&device, change, nth] (SettingsPanelState & state)
         {

@@ -287,7 +287,6 @@ public:
     static constexpr int  kHardDiskChangeRestart = 1;
 
     static DialogDefinition  MakeHardDiskChangeDialog (const std::wstring & driveTitle, const std::wstring & fileName);
-    static DialogDefinition  MakePortDriveDialog      (PortDriveChange change, const std::string & device);
     static const wchar_t   * GetPortDriveText         (const std::string & device);
 
     // Why the saved history is about to be discarded, which sets the
@@ -297,6 +296,7 @@ public:
     {
         PowerCycle,
         SwitchMachine,
+        LoadState,
     };
 
     // The warning before the saved history is discarded: the button that
@@ -311,7 +311,11 @@ public:
     // new power-on.
     static constexpr const char  * kDiscardHistoryPayload = "discardhistory";
 
-    static DialogDefinition  MakeHistoryWarningDialog (HistoryWarning reason, const std::wstring & machine, const std::wstring & newMachine = std::wstring(), std::shared_ptr<IDialogBodyExtra> timeline = nullptr);
+    static DialogDefinition  MakeHistoryWarningDialog (HistoryWarning reason, const std::wstring & machine, const std::wstring & newMachine = std::wstring(), const std::wstring & detail = std::wstring(), std::shared_ptr<IDialogBodyExtra> timeline = nullptr);
+
+    // The power cycle warning's line for a disk-port drive change, such as
+    // "Plugging in a 3.5-inch drive power cycles the Apple //c."
+    static std::wstring  GetPortDriveDetail (PortDriveChange change, const std::string & device, const std::wstring & machine);
 
     // UI thread. ConfirmPowerCycle opens the power cycle warning, and on
     // Power cycle the automatic state is deleted. TryPowerCycle then starts
@@ -321,6 +325,16 @@ public:
     bool  ConfirmPowerCycle    ();
     bool  ConfirmSwitchMachine (const std::wstring & newMachine);
     bool  TryPowerCycle        ();
+
+    // UI thread. The history warning for the reason, with the detail line
+    // when there is one and the timeline when there is saved history. True
+    // when the user went ahead.
+    bool  ShowHistoryWarning   (HistoryWarning reason, const std::wstring & newMachine, const std::wstring & detail = std::wstring());
+
+    // UI thread. Before a state file loads: the load warning, or the switch
+    // machine warning for a state saved on another machine type, when there
+    // is saved history. True to load it.
+    bool  ConfirmLoadState     (const std::filesystem::path & path);
 private:
 
     //  The shell the EHM notification sink forwards to. One per process; set
@@ -797,9 +811,9 @@ private:
     // or -1 on close-gesture.
     int     ShowModalDialog      (const DialogDefinition & def);
 
-    // The history warning for the reason, with the timeline when there is
-    // saved history. True when the user went ahead.
-    bool    ShowHistoryWarning   (HistoryWarning reason, const std::wstring & newMachine);
+    // The display name of the machine type machineName, such as "Apple //c",
+    // or machineName when it isn't found.
+    static std::wstring  GetMachineDisplayName (const std::wstring & machineName);
 
     // Shows one notification, marshaling as needed. Callable from any
     // thread: a flush that fails on the CPU thread reports through here.
