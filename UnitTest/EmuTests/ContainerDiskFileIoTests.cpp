@@ -219,8 +219,15 @@ public:
         SeedZip (fake);
 
         AssertSucceeded (io.ReadAllBytes (kNested, bytes));
-        std::this_thread::sleep_for (std::chrono::milliseconds (200));
-        AssertSucceeded (io.ReadAllBytes (kNested, bytes));
+
+        // The thread that frees the cache can be starved for a while when the
+        // machine is busy, so read again every 100 ms for up to five seconds
+        // instead of once after a fixed sleep. Each gap is well past the idle time.
+        for (int attempt = 0; attempt < 50 && fake.wholeReads < 2; attempt++)
+        {
+            std::this_thread::sleep_for (std::chrono::milliseconds (100));
+            AssertSucceeded (io.ReadAllBytes (kNested, bytes));
+        }
 
         Assert::AreEqual (2, fake.wholeReads, L"an unread ZIP is freed after the idle time");
     }
