@@ -135,7 +135,7 @@ public:
     bool  HandleMessageMouse          (const DxuiMouseEvent & ev);
     bool  HandleCharKey               (const DxuiKeyEvent & ev);
     bool  HandleShortcutKey           (const DxuiKeyEvent & ev);
-    bool  HandleKey                   (const DxuiKeyEvent & ev) { return m_list->OnKey (ev); }
+    bool  HandleKey                   (const DxuiKeyEvent & ev) { return m_linkEmpty.HandleKey (ev) || m_list->OnKey (ev); }
     void  HandleFocusChanged          (bool focused) { m_list->OnFocusChanged (focused); }
 
 private:

@@ -53,6 +53,7 @@ public:
     static constexpr int  kGapDip            = 8;
     static constexpr int  kRowHeightDip      = 30;
     static constexpr int  kIndentDip         = 22;
+    static constexpr int  kComboInsetDip     = 1;
     static constexpr int  kBarWidthDip       = 200;
     static constexpr int  kBarInsetDip       = 11;
     static constexpr int  kPercentWidthDip   = 60;

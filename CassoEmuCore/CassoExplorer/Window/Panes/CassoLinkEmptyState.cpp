@@ -7,6 +7,7 @@
 #include "CassoExplorer/Window/Managers/CassoLinkDriveManager.h"
 #include "CassoExplorer/Window/Managers/CassoLinkManager.h"
 #include "CassoExplorer/Window/Managers/CassoLinkWizardManager.h"
+#include "CassoExplorer/Window/Managers/ExplorerInput.h"
 #include "CassoExplorer/Window/Managers/ExplorerWalkthroughs.h"
 #include "CassoExplorer/IExplorerHelp.h"
 #include "CassoExplorer/Model/ExplorerHelpTopics.h"
@@ -137,9 +138,11 @@ void CassoLinkEmptyState::Layout (const RECT & rect)
     int  saveW    = tourW;
     int  pictureW = m_context.scaler.ToPx (CassoLinkConnectPicture::GetWidthDip());
     int  pictureH = m_context.scaler.ToPx (CassoLinkConnectPicture::kIconDip);
-    int  left     = rect.left + pad;
+    int  spare    = (std::max) (0, (int) (rect.right - rect.left) - 2 * pad - m_context.scaler.ToPx (kPageWidthDip));
+    int  left     = rect.left + pad + spare / 2;
     int  right    = (std::max) (left, (std::min) ((int) rect.right - pad, left + m_context.scaler.ToPx (kPageWidthDip)));
-    int  centerX  = (left + right) / 2;
+    int  widest   = (std::max) (pictureW, tourW);
+    int  centerX  = (std::max) ((left + right) / 2, left + widest / 2);    // a narrow pane cuts off the right side, not the left
     int  y        = rect.top + pad;
     int  pageH    = 0;
 
@@ -205,6 +208,11 @@ void CassoLinkEmptyState::SetVisible (bool visible)
 
     m_isVisible = visible;
 
+    if (!visible)
+    {
+        m_focusedButton = -1;
+    }
+
     m_page->SetVisible    (visible);
     m_picture->SetVisible (visible);
     m_start->SetVisible   (visible);
@@ -259,7 +267,154 @@ bool CassoLinkEmptyState::Tick (int64_t nowMs)
     m_picture->SetElapsedMs (elapsedMs);
     m_start->SetFillLighten (GetStartLighten (elapsedMs));
 
+    //  A click in another pane takes focus off the buttons.
+    if (m_focusedButton >= 0 && m_context.input.GetFocusPane() != ExplorerPane::List)
+    {
+        FocusButton (-1);
+    }
+
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkEmptyState::HandleFocusEntered
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkEmptyState::HandleFocusEntered (bool forward)
+{
+    if (m_isVisible)
+    {
+        FocusButton (forward ? 0 : kButtonCount - 1);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkEmptyState::HandleTabKey
+//
+//  Returns false once the walk passes the first or last button, so the walk
+//  moves on to the next pane.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkEmptyState::HandleTabKey (const DxuiKeyEvent & ev)
+{
+    if (!m_isVisible || m_focusedButton < 0)
+    {
+        return false;
+    }
+
+    FocusButton (GetTabButton (m_focusedButton, ev.shift));
+
+    return m_focusedButton >= 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkEmptyState::GetTabButton
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int CassoLinkEmptyState::GetTabButton (int focused, bool backward)
+{
+    int  next = focused + (backward ? -1 : 1);
+
+
+
+    return (next >= 0 && next < kButtonCount) ? next : -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkEmptyState::HandleKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkEmptyState::HandleKey (const DxuiKeyEvent & ev)
+{
+    DxuiButton  * buttons[kButtonCount] = { m_start, m_tour, m_save };
+    bool          isHandled             = false;
+
+
+
+    if (!m_isVisible || ev.kind != DxuiKeyEventKind::Down || ev.ctrl || ev.alt)
+    {
+        return false;
+    }
+
+    switch (ev.vk)
+    {
+        case VK_RETURN:
+        case VK_SPACE:
+            if (m_focusedButton >= 0)
+            {
+                buttons[m_focusedButton]->Click();
+                isHandled = true;
+            }
+
+            break;
+
+        case VK_LEFT:
+        case VK_UP:
+            FocusButton ((std::max) (0, m_focusedButton - 1));
+            isHandled = true;
+            break;
+
+        case VK_RIGHT:
+        case VK_DOWN:
+            FocusButton ((std::min) (kButtonCount - 1, m_focusedButton + 1));
+            isHandled = true;
+            break;
+    }
+
+    return isHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkEmptyState::FocusButton
+//
+//  -1 takes focus off every button.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkEmptyState::FocusButton (int index)
+{
+    DxuiButton  * buttons[kButtonCount] = { m_start, m_tour, m_save };
+
+
+
+    m_focusedButton = index;
+
+    for (int i = 0; i < kButtonCount; i++)
+    {
+        buttons[i]->SetFocusCueVisible (true);
+        buttons[i]->SetFocused (i == index);
+    }
+
+    m_context.window.Invalidate();
 }
 
 

@@ -80,6 +80,52 @@ for either reads as noise on the other. Here it is in three of the built-in them
 The last few releases, in brief. [CHANGELOG.md](CHANGELOG.md) has the granular
 history, and [ARCHITECTURE.md](ARCHITECTURE.md) covers the emulator's internals.
 
+<a id="v1-34"></a>
+### [2026-12-11 · 1.34] We're off to see the wizard...
+
+A new wizard makes setting up CassoLink the first time incredibly easy. Click
+Get started, check off what you have, and the wizard picks the easiest way to
+get CassoLink up and running on your Apple, then walks you through each step.
+Have a Floppy Emu or a storage card? Save the disk image and boot it. Just a
+serial cable? Type one short command on your Apple, and the wizard writes the
+CassoLink disk over the cable. In a few clicks your fresh boot disk is ready to
+go. From then on, getting connected is as easy as booting that disk, with zero
+keystrokes required.
+
+<table>
+<tr>
+  <td valign="top" width="50%" align="center"><img src="Assets/cassolink-1-34-get-started.png" alt="The CassoLink page in Casso Explorer's Dark theme with no connections: a line about what CassoLink does, a rainbow Apple logo and a PC monitor joined by six dots, three of them lit, a large Get started button, and Take the CassoLink tour and Save CassoLink disk image buttons." width="100%" /><br /><sub>Where it starts</sub></td>
+  <td valign="top" width="50%" align="center"><img src="Assets/cassolink-1-34-wizard-checklist.png" alt="The Get started with CassoLink wizard in the Dark theme, on its What you have page: Apple //c chosen, the built-in serial port on port 1, a null-modem serial cable, and blank 5.25-inch floppies checked." width="100%" /><br /><sub>Check off what you have</sub></td>
+</tr>
+</table>
+
+#### The Sider hard drive
+
+The Sider from First Class Peripherals comes in 10 MB
+and 20 MB, with a full 3D model beside the other drives, and it runs SiderWare
+just as the real drive did. Start with a drive that's already partitioned, or
+with an empty one and run the SiderWare installer yourself.
+
+**Over CassoLink.** Link an Apple that has a Sider, and Casso Explorer lists
+everything on it: the DOS 3.3, CP/M, ProDOS, and Pascal partitions, side by
+side. Copy files in and out of any of them, or back up the whole drive to one
+image file and restore it later. A Sider image file opens the same way.
+
+#### A no-slot clock
+
+The //e and //c family have a clock chip under the ROM, set
+to your PC's time. The ProDOS disks Casso supplies and creates include a clock
+driver, so ProDOS dates your files.
+
+#### Floppies load fast
+
+While a 5.25-inch or 3.5-inch disk is being read or
+written, the machine runs at Maximum speed, and the status bar reads Max with
+a floppy icon. Turn it off on the Disk page in Settings, or with
+`fastFloppies` in a machine's config. For a copy-protected disk that checks
+drive timing, right-click its drive and pick Load at real speed. Casso stores
+that choice for the disk.
+
 <a id="v1-33-2"></a>
 ### [2026-12-08 · 1.33.2] Let me give you the nickel tour
 
@@ -265,29 +311,6 @@ appear on the Apple as ProDOS drives. CFFA and A2Pico storage cards in a PC
 card reader open in Casso Explorer too: initialize a card for its adapter, copy
 files and disk images onto it, and assign images to expose as drives.
 
-**Hard drives too.** Link an Apple that has a Sider, and Casso Explorer shows
-everything on it: the DOS 3.3, CP/M, ProDOS, and Pascal partitions, side by
-side. Copy files in and out of any of them, or back up the whole drive to one
-image file and restore it later. A Sider image file opens the same way.
-
-#### We're off to see the wizard...
-
-A new wizard makes setting up CassoLink the first time incredibly easy. Click
-Get started, check off what you have, and the wizard picks the easiest way to
-get CassoLink up and running on your Apple, then walks you through each step.
-Have a Floppy Emu or a storage card? Save the disk image and boot it. Just a
-serial cable? Type one short command on your Apple, and the wizard writes the
-CassoLink disk over the cable. In a few clicks your fresh boot disk is ready to
-go. From then on, getting connected is as easy as booting that disk, with zero
-keystrokes required.
-
-<table>
-<tr>
-  <td valign="top" width="50%" align="center"><img src="Assets/cassolink-1-34-get-started.png" alt="The CassoLink page in Casso Explorer's Dark theme with no connections: a line about what CassoLink does, a rainbow Apple logo and a PC monitor joined by six dots, three of them lit, a large Get started button, and Take the CassoLink tour and Save CassoLink disk image buttons." width="100%" /><br /><sub>Where it starts</sub></td>
-  <td valign="top" width="50%" align="center"><img src="Assets/cassolink-1-34-wizard-checklist.png" alt="The Get started with CassoLink wizard in the Dark theme, on its What you have page: Apple //c chosen, the built-in serial port on port 1, a null-modem serial cable, and blank 5.25-inch floppies checked." width="100%" /><br /><sub>Check off what you have</sub></td>
-</tr>
-</table>
-
 #### The hardware it took
 
 Every piece of hardware that Casso Explorer and CassoLink work with now runs
@@ -308,10 +331,7 @@ mechanism.
 
 **Hard disks.** The ProFile on its interface card, SCSI and SmartPort hard disk
 cards, and a fast hard disk firmware written for Casso. Whole collections such
-as Total Replay boot from one hard disk image. The Sider from First Class
-Peripherals is here too, in 10 MB and 20 MB, and it runs SiderWare just as the
-real drive did. Start with a drive that's already partitioned, or with an empty
-one and run the SiderWare installer yourself.
+as Total Replay boot from one hard disk image.
 
 **The Super Serial Card and the Uthernet II.** Apple's serial card and an
 Ethernet card, for the ][ through the Enhanced //e. Connect the serial card to
@@ -319,11 +339,7 @@ a file, or loop its output back to its input. The Uthernet II has access to
 your network, with port forwards for programs that listen. CassoLink runs over
 both, and over the //c's serial ports.
 
-**A no-slot clock.** The //e and //c family have a clock chip under the ROM, set
-to your PC's time. The ProDOS disks Casso supplies and creates include a clock
-driver, so ProDOS dates your files.
-
-**Full 3D models.** The UniDisk 3.5, Apple 3.5 Drive, ProFile, Sider, and
+**Full 3D models.** The UniDisk 3.5, Apple 3.5 Drive, ProFile and
 Apple's SCSI hard disk are CAD models built from photographs, with working
 lights, slots and buttons. Drop a disk image on one to insert it.
 
