@@ -68,6 +68,13 @@ public:
     HRESULT  SeatRetained    (const std::string & path);
     void     ReleaseRetained ();
 
+    //  Media that SeatRetained put in the drive from memory goes back to its
+    //  file: the file is written to match the media, and writes go to the
+    //  file from then on. When the file doesn't open, the media
+    //  stays in memory.
+    HRESULT  ReturnToFile    (IDiskFileIo & fileIo);
+    bool     IsInMemoryCopy  () const { return m_isInMemoryCopy; }
+
     HRESULT  ReadBlock  (uint32_t block, std::span<Byte> outBytes);
     HRESULT  WriteBlock (uint32_t block, std::span<const Byte> bytes);
 
@@ -138,7 +145,11 @@ private:
         std::string                    pathKey;
         uint32_t                       blockCount = 0;
         WriteProtectInfo               protect;
+        bool                           isInMemory = false;
     };
 
     std::vector<RetainedMedia>        m_retained;
+
+    //  The media in the drive is a retained copy in memory, not its file.
+    bool                              m_isInMemoryCopy = false;
 };

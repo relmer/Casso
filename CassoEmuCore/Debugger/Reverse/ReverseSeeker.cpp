@@ -621,7 +621,9 @@ Error:
 //  The machine is at the end of history: the journal records again, or,
 //  while paused, recording stops where the machine is. The automatic disk
 //  flushes resume, the watch on input behind live comes off the devices,
-//  and the step table goes. The live callback is called last.
+//  and the step table goes. A hard disk image that a change after this
+//  point replaced goes back to its file, since the change is no longer
+//  ahead of the machine. The live callback is called last.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -632,6 +634,8 @@ void ReverseSeeker::BecomeLive()
     m_machine.GetDiskStore().SetFlushHold (false);
     m_machine.GetDiskStore().SetReplaying (false);
     m_machine.GetOutputMute().SetMuted (false);
+
+    m_machine.GetStorage().ReturnHardDisksToFiles();
 
     m_machine.SetHeldInputWatch (nullptr);
 

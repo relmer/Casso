@@ -312,6 +312,8 @@ Error:
         m_blockCount = 0;
         m_protect    = {};
         m_written.clear();
+
+        m_isInMemoryCopy = false;
     }
 
     return hr;
@@ -350,6 +352,7 @@ HRESULT BlockDeviceMedia::Retain()
     kept.pathKey    = std::move (m_pathKey);
     kept.blockCount = m_blockCount;
     kept.protect    = m_protect;
+    kept.isInMemory = true;
 
     m_retained.push_back (std::move (kept));
 
@@ -399,16 +402,95 @@ HRESULT BlockDeviceMedia::SeatRetained (const std::string & path)
         outgoing.pathKey    = std::move (m_pathKey);
         outgoing.blockCount = m_blockCount;
         outgoing.protect    = m_protect;
+        outgoing.isInMemory = m_isInMemoryCopy;
 
         m_retained.push_back (std::move (outgoing));
     }
 
-    m_source     = std::move (seat.source);
-    m_path       = std::move (seat.path);
-    m_pathKey    = std::move (seat.pathKey);
-    m_blockCount = seat.blockCount;
-    m_protect    = seat.protect;
+    m_source         = std::move (seat.source);
+    m_path           = std::move (seat.path);
+    m_pathKey        = std::move (seat.pathKey);
+    m_blockCount     = seat.blockCount;
+    m_protect        = seat.protect;
+    m_isInMemoryCopy = seat.isInMemory;
     m_written.clear();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReturnToFile
+//
+//  The file is first put back to the blocks as they were when the media was
+//  attached, and then each block written since is written through the
+//  file's source, which saves each block's content from before its first
+//  write, for a state loaded from before it. So a block the dropped history
+//  wrote to the file gets its content back, and the file matches the media.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockDeviceMedia::ReturnToFile (IDiskFileIo & fileIo)
+{
+    HRESULT                                   hr       = S_OK;
+    bool                                      isSize   = false;
+    size_t                                    at       = 0;
+    std::unique_ptr<BlockImageFile>           file;
+    std::unique_ptr<IBlockSource>             source;
+    std::shared_ptr<const std::vector<Byte>>  attached;
+    std::vector<Byte>                         onFile;
+    std::wstring                              error;
+
+
+
+    BAIL_OUT_IF (!m_isInMemoryCopy, S_OK);
+
+    hr = m_source->GetAttachedBlocks (attached);
+    CHR (hr);
+
+    hr = BlockImageFile::Open (fileIo, m_path, file, error);
+    CHR (hr);
+
+    isSize = file->GetBlockCount() == m_blockCount && attached->size() == (size_t) m_blockCount * kBlockBytes;
+    CBREx (isSize, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    onFile.assign (attached->size(), 0);
+
+    hr = file->GetStore().ReadBlocks (0, m_blockCount, onFile);
+    CHR (hr);
+
+    for (uint32_t block = 0; block < m_blockCount; block++)
+    {
+        at = (size_t) block * kBlockBytes;
+
+        if (!std::equal (attached->begin() + (ptrdiff_t) at, attached->begin() + (ptrdiff_t) (at + kBlockBytes), onFile.begin() + (ptrdiff_t) at))
+        {
+            hr = file->GetStore().WriteBlocks (block, std::span<const Byte> (attached->data() + at, kBlockBytes));
+            CHR (hr);
+        }
+    }
+
+    hr = file->Commit();
+    CHR (hr);
+
+    source = std::make_unique<FileBlockSource> (std::move (file));
+
+    for (const auto & [block, bytes] : m_written)
+    {
+        hr = source->WriteBlock (block, *bytes);
+        CHR (hr);
+    }
+
+    hr = source->Flush();
+    CHR (hr);
+
+    m_source         = std::move (source);
+    m_isInMemoryCopy = false;
 
 Error:
     return hr;

@@ -34,6 +34,10 @@ public:
     //  How a file's write protection is found.
     using WriteProtectProbe = std::function<WriteProtectInfo (const std::string & path)>;
 
+    //  A hard disk's image back on its file, by its card's slot and the
+    //  drive's SCSI ID (0 for a ProFile), with whether its file reopened.
+    using HardDiskReturnListener = std::function<void (int slot, int drive, const std::string & path, HRESULT hr)>;
+
     MachineStorage (MachineParts & parts, MachineConfig & config, DiskImageStore & diskStore);
     ~MachineStorage();
 
@@ -83,6 +87,12 @@ public:
     //  its drive, after a state from before an image change is loaded.
     void     MatchHardDiskImages ();
 
+    //  Each hard disk whose image is the copy in memory that an image change
+    //  replaced, back on the image's file, when the machine goes live there.
+    //  The listener is called for each one. Runs on the CPU thread.
+    void     ReturnHardDisksToFiles    ();
+    void     SetHardDiskReturnListener (HardDiskReturnListener listener) { m_hardDiskReturnListener = std::move (listener); }
+
     //  Points the slot 6 controller's drive at the image the disk store has
     //  in that bay, or at the drive's empty disk when the bay is empty. The
     //  store's default bay-change sink; a shell that installs another sink
@@ -122,6 +132,7 @@ private:
     WriteProtectProbe               m_blockProbe;
     std::vector<std::wstring>       m_blockMediaProblems;
     std::string                     m_stockImageFolder;
+    HardDiskReturnListener          m_hardDiskReturnListener;
     std::vector<Byte>               m_disk2Rom16;
     std::vector<Byte>               m_disk2Rom13;
     class RomDevice               * m_disk2RomDevice     = nullptr;

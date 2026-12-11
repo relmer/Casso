@@ -323,8 +323,148 @@ public:
     }
 
 
+    //  GOING ON FROM BEFORE A CHANGE WRITES THE OLD IMAGE'S FILE: the history
+    //  after the point is cut, so the old image's file is put back to its
+    //  content at the point, and the guest's writes from there are written
+    //  to it.
+    TEST_METHOD (History_GoingOnFromBeforeAChangeWritesTheOldFile)
+    {
+        FakeDiskFileIo     io;
+        std::wstring       error;
+        ReverseSettings    settings;
+        ReverseResult      result;
+        HRESULT            hr       = S_OK;
+        HRESULT            reported = E_PENDING;
+        uint64_t           before   = 0;
+        std::string        reportedPath;
+        std::vector<Byte>  later    (512, kLaterMark);
+        std::vector<Byte>  after    (512, kAfterMark);
+
+
+
+        AddFile (io, kOldPath, kHardDiskBlocks);
+        AddFile (io, kNewPath, kHardDiskBlocks);
+
+        TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        ReverseController  controller (machine);
+
+        machine.GetStorage().SetHardDiskReturnListener ([&] (int, int, const std::string & path, HRESULT returned)
+        {
+            reportedPath = path;
+            reported     = returned;
+        });
+
+        settings.keyframes.budgetBytes = kHistoryBudgetBytes;
+
+        hr = controller.Start (settings);
+        AssertSucceeded (hr, L"Start");
+
+        machine.GetRunner().RunCycles (kRunCycles);
+
+        before = machine.GetRunner().GetPosition();
+
+        machine.GetRunner().StepOne();
+
+        //  A write after the point, in the future that the cut drops.
+        AssertSucceeded (Target (machine).GetMedia().WriteBlock (kLaterBlock, later), L"WriteBlock after the point");
+
+        hr = machine.GetStorage().AttachHardDisk (kScsiSlot, 0, kNewPath, error);
+        AssertSucceeded (hr, L"AttachHardDisk");
+
+        Assert::AreEqual (kLaterMark, io.files[kOldPath][kLaterBlock * 512], L"the write is in the old file before the change");
+
+        machine.Reboot();
+        machine.GetRunner().RunCycles (kRunCycles);
+
+        hr = controller.GetSeeker().SeekToPosition (before, result);
+        AssertSucceeded (hr, L"SeekToPosition before the change");
+
+        hr = controller.GetSeeker().OnMachineChanged();
+        AssertSucceeded (hr, L"OnMachineChanged");
+
+        AssertSucceeded (reported, L"the old image went back to its file");
+        Assert::AreEqual (std::string (kOldPath), reportedPath);
+        Assert::AreEqual<Byte> (0, io.files[kOldPath][kLaterBlock * 512], L"the file has its content at the point");
+
+        AssertSucceeded (Target (machine).GetMedia().WriteBlock (kAfterBlock, after), L"WriteBlock after going on");
+        AssertSucceeded (Target (machine).GetMedia().Flush(), L"Flush");
+
+        Assert::AreEqual (kAfterMark, io.files[kOldPath][kAfterBlock * 512], L"a write after going on is in the old file");
+        Assert::AreEqual (std::string (kOldPath), FindPort (machine, kScsiSlot, 0).image, L"and the configuration has the old image");
+    }
+
+
+    //  WITH THE OLD FILE GONE, THE IMAGE STAYS IN MEMORY AFTER GOING ON FROM
+    //  BEFORE A CHANGE, and the failure is reported, for a notice.
+    TEST_METHOD (History_GoingOnWithTheOldFileGoneKeepsTheImageInMemory)
+    {
+        FakeDiskFileIo     io;
+        std::wstring       error;
+        ReverseSettings    settings;
+        ReverseResult      result;
+        HRESULT            hr       = S_OK;
+        HRESULT            reported = S_OK;
+        uint64_t           before   = 0;
+        std::vector<Byte>  block    (512, 0);
+        std::vector<Byte>  after    (512, kAfterMark);
+
+
+
+        AddFile (io, kOldPath, kHardDiskBlocks);
+        AddFile (io, kNewPath, kHardDiskBlocks);
+        io.files[kOldPath][0] = kOldMark;
+
+        TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        ReverseController  controller (machine);
+
+        machine.GetStorage().SetHardDiskReturnListener ([&] (int, int, const std::string &, HRESULT returned)
+        {
+            reported = returned;
+        });
+
+        settings.keyframes.budgetBytes = kHistoryBudgetBytes;
+
+        hr = controller.Start (settings);
+        AssertSucceeded (hr, L"Start");
+
+        machine.GetRunner().RunCycles (kRunCycles);
+
+        before = machine.GetRunner().GetPosition();
+
+        machine.GetRunner().StepOne();
+
+        hr = machine.GetStorage().AttachHardDisk (kScsiSlot, 0, kNewPath, error);
+        AssertSucceeded (hr, L"AttachHardDisk");
+
+        machine.Reboot();
+        machine.GetRunner().RunCycles (kRunCycles);
+
+        io.files.erase (kOldPath);
+        io.stamps.erase (kOldPath);
+
+        hr = controller.GetSeeker().SeekToPosition (before, result);
+        AssertSucceeded (hr, L"SeekToPosition before the change");
+
+        hr = controller.GetSeeker().OnMachineChanged();
+        AssertSucceeded (hr, L"OnMachineChanged");
+
+        Assert::IsTrue (FAILED (reported), L"the failure to reopen the file is reported");
+
+        AssertSucceeded (Target (machine).GetMedia().ReadBlock (0, block));
+        Assert::AreEqual (kOldMark, block[0], L"the old image's blocks, from memory");
+
+        AssertSucceeded (Target (machine).GetMedia().WriteBlock (kAfterBlock, after), L"WriteBlock in memory");
+        AssertSucceeded (Target (machine).GetMedia().ReadBlock (kAfterBlock, block));
+        Assert::AreEqual (kAfterMark, block[0], L"and a write is read back");
+    }
+
+
 private:
 
+    static constexpr Byte          kLaterMark          = 0xAA;
+    static constexpr Byte          kAfterMark          = 0xBB;
+    static constexpr uint32_t      kLaterBlock         = 5;
+    static constexpr uint32_t      kAfterBlock         = 7;
     static constexpr Byte          kOldMark            = 0x0D;
     static constexpr Byte          kNewMark            = 0x4E;
     static constexpr uint64_t      kRunCycles          = 200000;

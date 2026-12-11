@@ -2229,6 +2229,62 @@ void ShellDisks::EjectFloppy35 (int slot, int drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  OnHardDiskReturned
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::OnHardDiskReturned (int slot, int drive, const std::string & path, HRESULT hr)
+{
+    std::wstring  name = fs::path (path).filename().wstring();
+
+
+
+    if (FAILED (hr))
+    {
+        m_shell.m_chrome->PostNotice (std::format (L"\"{}\" couldn't be reopened, so changes made to it from here on are lost when Casso closes.", name));
+    }
+    else
+    {
+        PostHardDiskImage (slot, drive, path);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PostHardDiskImage
+//
+//  CPU thread. The message handler deletes the change once it is saved, so
+//  the change is released only when the post succeeds.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::PostHardDiskImage (int slot, int drive, const std::string & path)
+{
+    std::unique_ptr<HardDiskImageChange>  change;
+
+
+
+    if (m_shell.m_hwnd != nullptr)
+    {
+        change = std::make_unique<HardDiskImageChange> (HardDiskImageChange { slot, drive, path });
+
+        if (PostMessageW (m_shell.m_hwnd, (UINT) AppMessage::ShellHardDiskImage, 0, reinterpret_cast<LPARAM> (change.get())))
+        {
+            (void) change.release();
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  AttachHardDisk
 //
 //  CPU thread. An image that doesn't attach is reported in a notice, and the
@@ -2239,9 +2295,8 @@ void ShellDisks::EjectFloppy35 (int slot, int drive)
 
 HRESULT ShellDisks::AttachHardDisk (int slot, int drive, const std::string & path)
 {
-    std::wstring                          error;
-    HRESULT                               hr     = m_shell.m_machine.GetStorage().AttachHardDisk (slot, drive, path, error);
-    std::unique_ptr<HardDiskImageChange>  change;
+    std::wstring  error;
+    HRESULT       hr    = m_shell.m_machine.GetStorage().AttachHardDisk (slot, drive, path, error);
 
 
 
@@ -2252,18 +2307,7 @@ HRESULT ShellDisks::AttachHardDisk (int slot, int drive, const std::string & pat
     else
     {
         RecordKnownFolder (path);
-    }
-
-    if (SUCCEEDED (hr) && m_shell.m_hwnd != nullptr)
-    {
-        // The message handler deletes the change once it is saved, so the
-        // change is released only when the post succeeds.
-        change = std::make_unique<HardDiskImageChange> (HardDiskImageChange { slot, drive, path });
-
-        if (PostMessageW (m_shell.m_hwnd, (UINT) AppMessage::ShellHardDiskImage, 0, reinterpret_cast<LPARAM> (change.get())))
-        {
-            (void) change.release();
-        }
+        PostHardDiskImage (slot, drive, path);
     }
 
     return hr;

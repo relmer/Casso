@@ -97,6 +97,11 @@ public:
     void     EjectFloppy35           (int slot, int drive) override;
     HRESULT  AttachHardDisk          (int slot, int drive, const std::string & path) override;
 
+    // A hard disk's image back on its file after the machine went on from
+    // before an image change: saved with the machine, or a notice when the
+    // file didn't reopen. CPU thread.
+    void     OnHardDiskReturned      (int slot, int drive, const std::string & path, HRESULT hr);
+
     // A hard disk's new image, posted from the CPU thread to the UI thread
     // as AppMessage::ShellHardDiskImage, which saves it with the machine.
     struct HardDiskImageChange
@@ -276,6 +281,10 @@ private:
     // the command-line disks -- and does nothing but get the outcome onto the
     // UI thread, where the MRU and the dialogs live.
     void  OnMountCompleted (const FloppyMountReport & report);
+
+    // Posts a hard disk's image to the UI thread, which saves it with the
+    // machine, as AppMessage::ShellHardDiskImage. CPU thread.
+    void  PostHardDiskImage (int slot, int drive, const std::string & path);
 
     // Shows a dialog whose body is a caller-built panel rather than text runs,
     // for content a string cannot carry (here: an aligned figures table and a

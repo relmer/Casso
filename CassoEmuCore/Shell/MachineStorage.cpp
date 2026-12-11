@@ -502,6 +502,51 @@ void MachineStorage::MatchHardDiskImages()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineStorage::ReturnHardDisksToFiles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::ReturnHardDisksToFiles()
+{
+    auto  returnMedia = [this] (BlockDeviceMedia & media, int slot, int drive)
+    {
+        HRESULT  hr = S_OK;
+
+
+
+        if (media.IsInMemoryCopy())
+        {
+            hr = media.ReturnToFile (GetBlockMediaFileIo());
+
+            if (m_hardDiskReturnListener)
+            {
+                m_hardDiskReturnListener (slot, drive, media.GetPath(), hr);
+            }
+        }
+    };
+
+
+
+    for (AppleScsiCard * card : m_parts.refs.scsiCards)
+    {
+        for (int id = 0; id < AppleScsiCard::kTargets; id++)
+        {
+            returnMedia (card->GetTarget (id).GetMedia(), card->GetSlot(), id);
+        }
+    }
+
+    for (ProFileCard * card : m_parts.refs.proFileCards)
+    {
+        returnMedia (card->GetDrive().GetMedia(), card->GetDrive().GetSlot(), 0);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineStorage::GetReplayMedia
 //
 //  Each card's or port's drives, in the order the builder built them.
