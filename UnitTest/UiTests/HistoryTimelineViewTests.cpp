@@ -189,7 +189,7 @@ public:
     }
 
 
-    //  The warning's strip, at its full width, shows eight frames.
+    //  Eight frames fit across the warning's strip at its full width.
     TEST_METHOD (TheStripShowsEightFrames)
     {
         constexpr int             kFrames    = 8;
