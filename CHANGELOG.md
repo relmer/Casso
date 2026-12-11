@@ -62,6 +62,7 @@ Entries before versioning was introduced use dates only.
 #### Casso
 
 - Fix buzzing Disk II seek sounds at Maximum speed.
+- Fix the Settings OK button wrapping its longer label onto two lines.
 
 #### Casso Explorer
 

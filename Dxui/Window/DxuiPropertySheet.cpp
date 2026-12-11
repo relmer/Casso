@@ -1723,6 +1723,14 @@ void DxuiPropertySheet::SetOkText (std::wstring text)
 void DxuiPropertySheet::SetOkWidthDip (int widthDip)
 {
     m_okWidthDip = widthDip;
+
+    //  The button row applies the width at layout. A repaint alone does not
+    //  resize the button.
+    if (m_haveLayout)
+    {
+        Layout (m_lastBoundsPx, m_lastScaler);
+    }
+
     if (IsCreated())
     {
         Invalidate();
