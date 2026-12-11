@@ -26,8 +26,9 @@ In the module area after the code. Every diagnostics module uses this header.
 
 ## PC side
 
-- **DriveUnderTest**: slot (1 to 7), drive (1 or 2), and the kind of
-  controller, Disk II or IWM, from Ready's drive map.
+- **DriveUnderTest**: slot (1 to 7), drive (1 or 2), the kind of controller,
+  Disk II or IWM, from Ready's drive map, and the drive type, 5.25-inch in
+  this spec. Saved in every report.
 - **SpeedReading**: time since the run started, cycles a revolution, and the
   RPM computed from them. `DriveSpeedRun` stores the last 60 seconds.
 - **SectorResult**: track, sector, the latest result, and the failure count.

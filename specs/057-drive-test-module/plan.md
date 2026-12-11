@@ -36,7 +36,10 @@ bytes and the existing CassoLink fakes. `ScenarioTests` run the module in the
 emulator over the serial link against WOZ fixtures (R9).
 
 **Target Platform**: Windows 10 and 11, x64 and ARM64. On the Apple: any
-machine the link program runs on with a Disk II controller or a //c's IWM.
+machine the link program runs on with a Disk II controller or an IWM (//c,
+IIgs), for a Disk II, an Apple 5.25 Drive, or the //c's internal drive. One
+drive is tested at a time. The Apple ///, Apple 3.5 Drive, and UniDisk 3.5
+are later modules.
 
 **Project Type**: Desktop application (Win32 + Direct2D) with 6502 code
 downloaded to the Apple

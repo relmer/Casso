@@ -42,6 +42,11 @@ utilities."
   → A: No. It gets a later spec, with only the tests that work without the PC.
   In this spec, each test's Apple-side code is usable without the PC, so that
   the disk can reuse it.
+- Q: Which drives does this spec cover? → A: The 5.25-inch drives the Apple
+  steps and reads directly: the Disk II, the Apple 5.25 Drive, the //c's
+  internal drive, and 5.25-inch drives on a IIgs. The Apple ///'s built-in
+  drive, the Apple 3.5 Drive, and the UniDisk 3.5 each get a later module and
+  spec. One drive is tested at a time.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -180,8 +185,10 @@ the image's nibbles for that track.
   Apple-side program MUST download into memory over that connection and run
   without a disk, so that any drive can be tested, including the one CassoLink
   booted from.
-- **FR-002**: The drive test MUST support a Disk II controller in any slot, the //c
-  internal drive, and a drive attached to the //c's external disk port.
+- **FR-002**: The drive test MUST support a Disk II or Apple 5.25 Drive on a Disk
+  II controller in any slot, the //c's internal drive, a 5.25-inch drive on the
+  //c's external disk port, and a 5.25-inch drive on a IIgs. It MUST test one
+  drive at a time.
 - **FR-003**: The speed test MUST report spindle speed to within ±0.5 RPM at least
   once a second, and MUST display the last 60 seconds of readings.
 - **FR-004**: Format and verify MUST require confirmation before writing, MUST cancel
@@ -209,8 +216,8 @@ the image's nibbles for that track.
 - **FR-013**: The Apple-side program MUST be written for Casso from Apple's documented
   controller behavior, and MUST NOT contain code or data from commercial disk
   utilities.
-- **FR-014**: Results of each test MUST be savable with the date, the drive, and the
-  slot, so that a user can compare a drive before and after a repair.
+- **FR-014**: Results of each test MUST be savable with the date, the slot, the
+  drive number, and the drive type, so that a user can compare a drive before and after a repair.
 - **FR-015**: Every control in the drive test MUST be reachable and usable from the
   keyboard.
 - **FR-016**: The drive test MUST open as a page in Casso Explorer's CassoLink
@@ -226,8 +233,9 @@ the image's nibbles for that track.
 
 ### Key Entities
 
-- **Drive under test**: the slot or port, the drive number, and the kind of
-  controller.
+- **Drive under test**: the slot or port, the drive number, the kind of
+  controller, and the drive type, so that a later 3.5-inch test fits the same
+  report.
 - **Speed reading**: a time and an RPM value.
 - **Sector result**: a track, a sector, a pass number, and a pass or one kind of
   failure.
@@ -258,8 +266,11 @@ the image's nibbles for that track.
 
 - The user already has a working CassoLink connection, set up by the Getting
   started with CassoLink wizard.
-- Only 5.25-inch drives are in scope. 3.5-inch drives, the UniDisk, and SmartPort
-  devices are not.
+- Only 5.25-inch drives that the Apple steps and reads directly are in scope.
+  The Apple ///'s built-in drive needs CassoLink's SOS build to load modules
+  first. The Apple 3.5 Drive has speed zones, two sides, and a different encoding.
+  The UniDisk 3.5 has a controller inside the drive, so only a block-level check applies.
+  Each is a later module, added through FR-017.
 - Head alignment is checked by comparing positions on a trusted disk. Absolute
   alignment against an analog alignment disk with an oscilloscope is out of scope.
 - Memory tests, other system tests, and a bootable offline test disk are out of
