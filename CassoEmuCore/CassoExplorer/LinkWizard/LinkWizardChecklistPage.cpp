@@ -90,6 +90,8 @@ LinkWizardChecklistPage::LinkWizardChecklistPage (std::wstring title, CassoLinkW
 
     m_browse  = AddButton (kpszBrowse, [this]() { BrowseSosDisk(); }, 0, true);
     m_sosPath = AddText   (std::wstring(), kIndentDip);
+
+    UseListSpacing();
 }
 
 

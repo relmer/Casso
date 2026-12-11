@@ -39,8 +39,9 @@ DxuiLabel * LinkWizardPageBase::AddHeading (const std::wstring & text)
     label->SetFontSizeDip ((float) kHeadingSizeDip);
     label->SetFontWeight  (DxuiFontWeight::SemiBold);
 
-    row.control = label;
-    row.text    = label;
+    row.control   = label;
+    row.text      = label;
+    row.isHeading = true;
     m_rows.push_back (row);
     m_named.push_back ({ label, text });
 
@@ -402,6 +403,35 @@ int LinkWizardPageBase::MeasureRowPx (const Row & row, int widthPx, const DxuiDp
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LinkWizardPageBase::UseListSpacing
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LinkWizardPageBase::UseListSpacing()
+{
+    bool  isFirst = true;
+
+
+
+    for (Row & row : m_rows)
+    {
+        row.gapDip = 0;
+
+        if (row.isHeading && !isFirst)
+        {
+            row.aboveDip = kRowHeightDip;
+        }
+
+        isFirst = false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LinkWizardPageBase::Layout
 //
 //  Rows run down the page, each below the last unless it is beside it, with
@@ -411,7 +441,6 @@ int LinkWizardPageBase::MeasureRowPx (const Row & row, int widthPx, const DxuiDp
 
 void LinkWizardPageBase::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
 {
-    int   gap     = scaler.ToPx (kGapDip);
     int   y       = boundsPx.top;
     RECT  prev    = {};
     bool  hasPrev = false;
@@ -441,8 +470,12 @@ void LinkWizardPageBase::Layout (const RECT & boundsPx, const DxuiDpiScaler & sc
 
         if (row.isBeside && hasPrev)
         {
-            left = prev.right + gap;
+            left = prev.right + scaler.ToPx (kGapDip);
             top  = prev.top;
+        }
+        else if (hasPrev)
+        {
+            top += scaler.ToPx (row.aboveDip);
         }
 
         if (row.widthDip > 0)
@@ -456,7 +489,7 @@ void LinkWizardPageBase::Layout (const RECT & boundsPx, const DxuiDpiScaler & sc
 
         prev    = RECT { left, top, right, top + height };
         hasPrev = true;
-        y       = (std::max) (y, (int) prev.bottom + gap + scaler.ToPx (row.spaceDip));
+        y       = (std::max) (y, (int) prev.bottom + scaler.ToPx (row.gapDip + row.spaceDip));
     }
 
     SetContentHeightPx (y - boundsPx.top);

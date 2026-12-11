@@ -77,7 +77,10 @@ protected:
         int                                                  widthDip  = 0;         // 0 for the rest of the page's width
         int                                                  insetDip  = 0;         // above and below the control
         int                                                  spaceDip  = 0;         // added below the row, past the gap
+        int                                                  gapDip    = kGapDip;   // between the row and the next
+        int                                                  aboveDip  = 0;         // added above the row, past the gap
         bool                                                 isBeside  = false;     // right of the row before it
+        bool                                                 isHeading = false;
         std::function<int (int widthPx, const DxuiDpiScaler &)>  measure;           // the height in pixels, for a control that wraps
     };
 
@@ -87,6 +90,10 @@ protected:
     DxuiButton  * AddLink       (const std::wstring & label, std::function<void()> onClick, int indentDip = 0, int widthDip = 0);
     void          AddRow        (const Row & row) { m_rows.push_back (row); }
     void          AddStatusLine ();
+
+    //  Rows a row apart with no gap, as Casso Explorer's Options pages are,
+    //  and a skipped row above each heading but the first.
+    void          UseListSpacing ();
 
     //  Called each time the page opens, after its fixed text has the
     //  model's name.
