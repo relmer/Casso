@@ -86,9 +86,8 @@ private:
     int  MeasureRowPx (const Row & row, int widthPx, const DxuiDpiScaler & scaler) const;
 
     std::vector<Row>    m_rows;
-    DxuiLabel         * m_statusText   = nullptr;
-    DxuiLabel         * m_statusDetail = nullptr;
-    DxuiProgressBar   * m_statusBar    = nullptr;
+    DxuiLabel         * m_statusText = nullptr;
+    DxuiProgressBar   * m_statusBar  = nullptr;
     RECT                m_boundsPx   = {};
     DxuiDpiScaler       m_scaler;
     bool                m_hasLayout  = false;

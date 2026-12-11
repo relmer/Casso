@@ -160,7 +160,7 @@ HRESULT CassoLinkConnector::RunBootstrap (std::stop_token stop, LinkOperation & 
 
         m_session.m_sink.OnActivity (seen.empty() ? "No byte arrived from the Apple after the loader was typed."
                                                   : std::format ("{} bytes arrived after the loader was typed, none of them the ready byte:{}", seen.size(), seenText));
-        operation.message = "The loader was typed, but the Apple didn't send its ready byte.";
+        operation.message = "The loader was typed, but the Apple didn't send its ready byte. Turn the Apple off and on, then follow the steps again.";
     }
 
     CHR (hr);
@@ -183,7 +183,7 @@ Error:
 
     if (FAILED (hr) && operation.message.empty() && isShimSent)
     {
-        operation.message = "The Apple's loader started, but the Apple didn't answer after CassoLink's first part was sent.";
+        operation.message = "The Apple's loader started, but the Apple didn't answer after CassoLink's first part was sent. Turn the Apple off and on, then follow the steps again.";
     }
 
     if (FAILED (hr) && operation.message.empty())

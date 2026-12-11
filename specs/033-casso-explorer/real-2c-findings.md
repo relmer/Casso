@@ -794,3 +794,22 @@ bit 6 of `$C099` follows the PC's DTR on port 1.
 **Why the emulator missed it.** The emulated 6551's DSR input is true unless a
 test sets it (`Acia6551::SetModemInputs`), and the wizard's ADTPro scenario
 tests do not.
+
+## The one-time setup on port 1 needs a power cycle, 2026-12-10
+
+**Symptom.** The wizard's one-time setup on port 1 typed the whole loader and
+`3950G`, then failed with no reply. The Apple's screen had the monitor's lines
+and no cursor, so the loader was running. A second try after Ctrl+Reset failed
+too. After the //c was turned off and on, the same steps connected and the
+route finished.
+
+**Evidence.** The owner's report. Before the first try the //c had run ADTPro
+and had direct writes to the 6551 at `C09A` and `C09B` from the diagnosis
+above. The stage that failed was not recorded: the message had no stage then.
+
+**Cause.** Not established. Something a Ctrl+Reset does not clear stops the
+loader's exchange with the PC.
+
+**Fix.** The setup's first step is now "Turn the Apple off, then on with no
+disk in the drive, and press Ctrl+Reset." A failed bootstrap reports its stage
+and ends with "Turn the Apple off and on, then follow the steps again."

@@ -140,38 +140,26 @@ DxuiButton * LinkWizardPageBase::AddLink (const std::wstring & label, std::funct
 //
 //  LinkWizardPageBase::AddStatusLine
 //
-//  The bar, inset to a thin strip in its row, with its text beside it. A
-//  failure's text is in a row under the bar, wrapped to the page's width,
-//  as it is longer than the space beside the bar.
+//  The bar, inset to a thin strip in its row, with its text in the row under
+//  it, wrapped to the page's width.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void LinkWizardPageBase::AddStatusLine()
 {
     Row  bar;
-    Row  text;
 
 
 
-    m_statusBar  = CreateChild<DxuiProgressBar>();
-    m_statusText = CreateChild<DxuiLabel> (std::wstring());
-
-    m_statusText->SetElide (DxuiElide::Tail);
+    m_statusBar = CreateChild<DxuiProgressBar>();
 
     bar.control  = m_statusBar;
     bar.widthDip = kBarWidthDip;
     bar.insetDip = kBarInsetDip;
 
-    text.control  = m_statusText;
-    text.isBeside = true;
-
     m_rows.push_back (bar);
-    m_rows.push_back (text);
 
-    m_statusDetail = AddText (std::wstring());
-
-    m_statusDetail->SetTextRole (DxuiTextRole::Error);
-    m_statusDetail->SetVisible  (false);
+    m_statusText = AddText (std::wstring());
 }
 
 
@@ -182,14 +170,14 @@ void LinkWizardPageBase::AddStatusLine()
 //
 //  LinkWizardPageBase::SetStatus
 //
+//  The page is laid out again when the text changes, as its height can.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void LinkWizardPageBase::SetStatus (DxuiProgressBar::State state, const std::wstring & text, float progress)
 {
     constexpr float  kPercent  = 100.0f;
     std::wstring     shown     = text;
-    bool             isFailed  = state == DxuiProgressBar::State::Failed;
-    std::wstring     detail    = isFailed ? text : std::wstring();
     bool             isChanged = false;
 
 
@@ -204,13 +192,12 @@ void LinkWizardPageBase::SetStatus (DxuiProgressBar::State state, const std::wst
         shown = std::format (L"{}%", (int) lroundf (progress * kPercent));
     }
 
-    isChanged = isFailed != m_statusDetail->IsVisible() || detail != m_statusDetail->GetText();
+    isChanged = shown != m_statusText->GetText();
 
-    m_statusBar->SetState      (state);
-    m_statusBar->SetProgress   (progress);
-    m_statusText->SetText      (isFailed ? std::wstring() : shown);
-    m_statusDetail->SetText    (detail);
-    m_statusDetail->SetVisible (isFailed);
+    m_statusBar->SetState     (state);
+    m_statusBar->SetProgress  (progress);
+    m_statusText->SetText     (shown);
+    m_statusText->SetTextRole ((state == DxuiProgressBar::State::Failed) ? DxuiTextRole::Error : DxuiTextRole::Body);
 
     if (isChanged)
     {
@@ -230,18 +217,8 @@ void LinkWizardPageBase::SetStatus (DxuiProgressBar::State state, const std::wst
 
 std::wstring LinkWizardPageBase::GetStatusText() const
 {
-    std::wstring  text;
-
-
-
-    if (m_statusText != nullptr)
-    {
-        text = m_statusDetail->IsVisible() ? m_statusDetail->GetText() : m_statusText->GetText();
-    }
-
-    return text;
+    return (m_statusText != nullptr) ? m_statusText->GetText() : std::wstring();
 }
-
 
 
 

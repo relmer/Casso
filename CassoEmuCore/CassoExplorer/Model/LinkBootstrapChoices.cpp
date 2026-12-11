@@ -151,7 +151,7 @@ std::vector<LinkBootstrapSteps::Step> LinkBootstrapSteps::Build (const LinkBoots
     {
         if (choices.os == LinkBootstrapChoices::Os::None)
         {
-            steps.push_back ({ L"Turn the Apple on with no disk in the drive, then press Ctrl+Reset.", L"" });
+            steps.push_back ({ L"Turn the Apple off, then on with no disk in the drive, and press Ctrl+Reset.", L"" });
         }
 
         steps.push_back ({ kpszAtPrompt, L"IN#1" });
