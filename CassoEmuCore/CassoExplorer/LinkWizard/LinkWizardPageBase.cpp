@@ -140,7 +140,9 @@ DxuiButton * LinkWizardPageBase::AddLink (const std::wstring & label, std::funct
 //
 //  LinkWizardPageBase::AddStatusLine
 //
-//  The bar, inset to a thin strip in its row, with its text beside it.
+//  The bar, inset to a thin strip in its row, with its text beside it. A
+//  failure's text is in a row under the bar, wrapped to the page's width,
+//  as it is longer than the space beside the bar.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -165,6 +167,11 @@ void LinkWizardPageBase::AddStatusLine()
 
     m_rows.push_back (bar);
     m_rows.push_back (text);
+
+    m_statusDetail = AddText (std::wstring());
+
+    m_statusDetail->SetTextRole (DxuiTextRole::Error);
+    m_statusDetail->SetVisible  (false);
 }
 
 
@@ -179,8 +186,11 @@ void LinkWizardPageBase::AddStatusLine()
 
 void LinkWizardPageBase::SetStatus (DxuiProgressBar::State state, const std::wstring & text, float progress)
 {
-    constexpr float  kPercent = 100.0f;
-    std::wstring     shown    = text;
+    constexpr float  kPercent  = 100.0f;
+    std::wstring     shown     = text;
+    bool             isFailed  = state == DxuiProgressBar::State::Failed;
+    std::wstring     detail    = isFailed ? text : std::wstring();
+    bool             isChanged = false;
 
 
 
@@ -194,10 +204,18 @@ void LinkWizardPageBase::SetStatus (DxuiProgressBar::State state, const std::wst
         shown = std::format (L"{}%", (int) lroundf (progress * kPercent));
     }
 
-    m_statusBar->SetState    (state);
-    m_statusBar->SetProgress (progress);
-    m_statusText->SetText    (shown);
-    m_statusText->SetTextRole ((state == DxuiProgressBar::State::Failed) ? DxuiTextRole::Error : DxuiTextRole::Body);
+    isChanged = isFailed != m_statusDetail->IsVisible() || detail != m_statusDetail->GetText();
+
+    m_statusBar->SetState      (state);
+    m_statusBar->SetProgress   (progress);
+    m_statusText->SetText      (isFailed ? std::wstring() : shown);
+    m_statusDetail->SetText    (detail);
+    m_statusDetail->SetVisible (isFailed);
+
+    if (isChanged)
+    {
+        Relayout();
+    }
 }
 
 
@@ -212,7 +230,16 @@ void LinkWizardPageBase::SetStatus (DxuiProgressBar::State state, const std::wst
 
 std::wstring LinkWizardPageBase::GetStatusText() const
 {
-    return (m_statusText != nullptr) ? m_statusText->GetText() : std::wstring();
+    std::wstring  text;
+
+
+
+    if (m_statusText != nullptr)
+    {
+        text = m_statusDetail->IsVisible() ? m_statusDetail->GetText() : m_statusText->GetText();
+    }
+
+    return text;
 }
 
 

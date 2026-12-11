@@ -74,15 +74,20 @@ Error:
 
 HRESULT CassoLinkConnector::RunBootstrap (std::stop_token stop, LinkOperation & operation)
 {
-    HRESULT                                    hr      = S_OK;
+    static constexpr size_t  kSeenBytesListed = 16;
+
+    HRESULT                                    hr         = S_OK;
     std::vector<std::string>                   lines;
     std::vector<Byte>                          transfer;
     std::vector<std::wstring>                  ports;
-    bool                                       hasPort = m_session.m_settings.transport != LinkTransport::Serial || !m_port.empty();
-    bool                                       typable = m_session.m_settings.transport != LinkTransport::Uthernet && m_session.m_settings.transport != LinkTransport::Udp;
+    bool                                       hasPort    = m_session.m_settings.transport != LinkTransport::Serial || !m_port.empty();
+    bool                                       typable    = m_session.m_settings.transport != LinkTransport::Uthernet && m_session.m_settings.transport != LinkTransport::Udp;
     LinkFault                                  fault;
     std::unique_ptr<FaultInjectingByteStream>  faulty;
-    IByteStream                              * target  = nullptr;
+    IByteStream                              * target     = nullptr;
+    std::vector<Byte>                          seen;
+    std::string                                seenText;
+    bool                                       isShimSent = false;
 
 
 
@@ -144,10 +149,24 @@ HRESULT CassoLinkConnector::RunBootstrap (std::stop_token stop, LinkOperation & 
     hr = LinkBootstrap::Send (*target, lines, m_bootstrapPauseMs, [&stop]() { return stop.stop_requested(); }, m_charPauseUs);
     CHR (hr);
 
-    hr = LinkBootstrap::SendShim (*target, transfer);
+    hr = LinkBootstrap::SendShim (*target, transfer, &seen);
+
+    if (FAILED (hr))
+    {
+        for (size_t i = 0; i < seen.size() && i < kSeenBytesListed; i++)
+        {
+            seenText += std::format (" {:02X}", seen[i]);
+        }
+
+        m_session.m_sink.OnActivity (seen.empty() ? "No byte arrived from the Apple after the loader was typed."
+                                                  : std::format ("{} bytes arrived after the loader was typed, none of them the ready byte:{}", seen.size(), seenText));
+        operation.message = "The loader was typed, but the Apple didn't send its ready byte.";
+    }
+
     CHR (hr);
 
     m_bootstrapped = true;
+    isShimSent     = true;
 
     //  The shim starts on the open line and sends Ready unprompted. With an
     //  Idle as well, the shim sends a second Ready in reply to the Idle while
@@ -161,6 +180,11 @@ HRESULT CassoLinkConnector::RunBootstrap (std::stop_token stop, LinkOperation & 
 Error:
     operation.result = hr;
     operation.state  = SUCCEEDED (hr) ? LinkOperationState::Done : LinkOperationState::Failed;
+
+    if (FAILED (hr) && operation.message.empty() && isShimSent)
+    {
+        operation.message = "The Apple's loader started, but the Apple didn't answer after CassoLink's first part was sent.";
+    }
 
     if (FAILED (hr) && operation.message.empty())
     {

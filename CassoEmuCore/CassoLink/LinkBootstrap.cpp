@@ -116,11 +116,12 @@ Error:
 //  LinkBootstrap::SendShim
 //
 //  The monitor echoes nothing to the port, so the ready byte is normally
-//  the first one there.
+//  the first one there. With no ready byte, `outSeen` has the bytes that
+//  arrived in its place, and nothing is sent.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT LinkBootstrap::SendShim (IByteStream & stream, const std::vector<Byte> & transfer)
+HRESULT LinkBootstrap::SendShim (IByteStream & stream, const std::vector<Byte> & transfer, std::vector<Byte> * outSeen)
 {
     HRESULT  hr       = S_OK;
     Byte     got      = 0;
@@ -136,6 +137,11 @@ HRESULT LinkBootstrap::SendShim (IByteStream & stream, const std::vector<Byte> &
         CHR (hr);
 
         ready = read == 1 && got == kLoaderReady;
+
+        if (read == 1 && !ready && outSeen != nullptr)
+        {
+            outSeen->push_back (got);
+        }
     }
 
     CBREx (ready, HRESULT_FROM_WIN32 (ERROR_TIMEOUT));

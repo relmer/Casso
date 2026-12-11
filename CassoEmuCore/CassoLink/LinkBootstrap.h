@@ -57,7 +57,7 @@ public:
 
     //  Waits for the loader's ready byte, skipping anything before it, then
     //  sends the transfer.
-    static HRESULT  SendShim (IByteStream & stream, const std::vector<Byte> & transfer);
+    static HRESULT  SendShim (IByteStream & stream, const std::vector<Byte> & transfer, std::vector<Byte> * outSeen = nullptr);
 
     //  Types the lines into the stream a character at a time, waiting
     //  charPauseUs after each character and pauseMs after each line. Stops
