@@ -845,12 +845,13 @@ void Disk2Controller::HandlePhase (int phase, bool on)
     // a position-derived magnet index. On each phase-ON event the selected
     // drive's head moves PHASE_DELTA[m_phase][phase] half-tracks (= *2 quarter-tracks)
     // toward the newly-energized magnet, then remembers the new phase.
-    // Phase-OFF events do not move the head -- the cog holds its detent.
+    // Phase-OFF events do not move the head, except while two adjacent
+    // phases are on, below.
     //
-    // Because every delta is an even number of quarter-tracks, a normal
-    // two-phase DOS step lands the head on a whole- or half-track detent
-    // (quarter-track index even); it can never get marooned on an odd
-    // quarter-track between detents. The previous position-derived model
+    // A DOS step turns the next phase on and then the last one off, so the
+    // head passes the odd quarter track between them and ends on a whole-
+    // or half-track detent (quarter-track index even). It stays on an odd
+    // quarter track only while both phases are on. The previous position-derived model
     // (`(m_quarterTrack / 2) & 3`) could not distinguish qt N from qt N+1
     // and would leave the head stuck one quarter-track off a real track,
     // serving unformatted noise on narrow-band protected disks.
@@ -864,11 +865,15 @@ void Disk2Controller::HandlePhase (int phase, bool on)
 
 
 
-    int  & quarterTrack = m_quarterTrack[m_activeDrive];
-    int  & cogPhase     = m_phase[m_activeDrive];
-    int    prevQt       = quarterTrack;
-    int    qtDelta      = 0;
-    int    postRaw      = prevQt;
+    int   & quarterTrack = m_quarterTrack[m_activeDrive];
+    int   & cogPhase     = m_phase[m_activeDrive];
+    int   & straddleFrom = m_straddleFrom[m_activeDrive];
+    int   & straddleDir  = m_straddleDir[m_activeDrive];
+    int     prevQt       = quarterTrack;
+    int     qtDelta      = 0;
+    int     postRaw      = prevQt;
+    int     halfDelta    = 0;
+    bool    isAdjacent   = false;
 
     if (on)
     {
@@ -879,13 +884,43 @@ void Disk2Controller::HandlePhase (int phase, bool on)
         m_phases = static_cast<uint8_t> (m_phases & ~(1 << phase));
     }
 
+    //  Two adjacent phases on pull the head to the quarter track between
+    //  their detents. When one of them turns off, the head goes the rest of
+    //  the way to the other. When a third phase turns on while two are on,
+    //  the head first goes the rest of the way to the newer of the two.
     if (on)
     {
-        qtDelta  = kPhaseDelta[cogPhase][phase] * 2;
+        qtDelta     = straddleDir;
+        straddleDir = 0;
+        halfDelta   = kPhaseDelta[cogPhase][phase];
+        isAdjacent  = (halfDelta == 1 || halfDelta == -1) && (m_phases & (1 << cogPhase)) != 0;
+
+        if (isAdjacent)
+        {
+            qtDelta     += halfDelta;
+            straddleFrom = cogPhase;
+            straddleDir  = halfDelta;
+        }
+        else
+        {
+            qtDelta += halfDelta * 2;
+        }
+
         cogPhase = phase;
     }
+    else if (straddleDir != 0 && phase == straddleFrom)
+    {
+        qtDelta     = straddleDir;
+        straddleDir = 0;
+    }
+    else if (straddleDir != 0 && phase == cogPhase)
+    {
+        qtDelta     = -straddleDir;
+        cogPhase    = straddleFrom;
+        straddleDir = 0;
+    }
 
-    postRaw       = prevQt + qtDelta;
+    postRaw      = prevQt + qtDelta;
     quarterTrack += qtDelta;
 
     if (quarterTrack < 0)
@@ -1517,6 +1552,8 @@ void Disk2Controller::Reset()
     {
         m_phase[i]        = 0;
         m_quarterTrack[i] = 0;
+        m_straddleFrom[i] = 0;
+        m_straddleDir[i]  = 0;
 
         m_engine[i].Reset();
         m_engine[i].SetDiskImage (m_activeDisk[i]);

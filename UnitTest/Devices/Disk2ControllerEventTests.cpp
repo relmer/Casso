@@ -285,6 +285,29 @@ namespace Disk2ControllerEventTests
         }
 
 
+        TEST_METHOD (PhaseChange_twoAdjacentPhasesOn_holdsTheHeadOnTheQuarterTrackBetween)
+        {
+            Disk2Controller  ctrl (6);
+
+
+
+            // Phase 1 on alone: qt 2. Phase 2 on as well: qt 3, between.
+            ctrl.Write (0xC0E3, 0x00);
+            ctrl.Write (0xC0E5, 0x00);
+            Assert::AreEqual (3, ctrl.GetQuarterTrack());
+
+            // Phase 2 off: back to phase 1's detent.
+            ctrl.Write (0xC0E4, 0x00);
+            Assert::AreEqual (2, ctrl.GetQuarterTrack());
+
+            // A DOS step: phase 2 on, then phase 1 off, ends at qt 4.
+            ctrl.Write (0xC0E5, 0x00);
+            Assert::AreEqual (3, ctrl.GetQuarterTrack());
+            ctrl.Write (0xC0E2, 0x00);
+            Assert::AreEqual (4, ctrl.GetQuarterTrack());
+        }
+
+
         TEST_METHOD (PhaseChange_oneQuarterStep_firesHeadStepWithPrevAndNewQt)
         {
             RecordingEventSink   sink;

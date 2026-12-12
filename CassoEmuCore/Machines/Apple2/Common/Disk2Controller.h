@@ -235,6 +235,12 @@ private:
     int                  m_phase[kDriveCount]        = { 0, 0 };
     int                  m_quarterTrack[kDriveCount] = { 0, 0 };
 
+    // While two adjacent phases are on, the head is a quarter track from the
+    // older phase's detent toward the newer one: the older phase, and +1 or
+    // -1 for the direction, 0 when only one phase pulls the head.
+    int                  m_straddleFrom[kDriveCount] = { 0, 0 };
+    int                  m_straddleDir[kDriveCount]  = { 0, 0 };
+
     bool                 m_motorOn      = false;
 
     // Real Disk II hardware: writing $C0E8 (motor off) starts a ~1
