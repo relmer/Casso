@@ -1425,15 +1425,14 @@ bool DxuiTooltip::MeasureBoxPx (
         widthPx = std::max (widthPx, body.GetFrameWidthPx (measure));
     }
 
-    //  A tip that follows the pointer from cell to cell stays at the largest size
-    //  it has had since it opened, so a cell whose text is shorter, or whose
-    //  last lines are yet to come, doesn't narrow the balloon and widen it
-    //  again as the pointer moves.
+    //  A tip that follows the pointer from cell to cell stays at the largest
+    //  width it has had since it opened, so a cell whose text is shorter
+    //  doesn't narrow the balloon and widen it again as the pointer moves. Its
+    //  height fits each cell, so a short cell has no empty space under it.
     if (m_isInstant)
     {
-        widthPx           = std::max (widthPx,  m_instantMaxPx.width);
-        heightPx          = std::max (heightPx, m_instantMaxPx.height);
-        m_instantMaxPx    = { widthPx, heightPx };
+        widthPx              = std::max (widthPx, m_instantMaxPx.width);
+        m_instantMaxPx.width = widthPx;
     }
 
     return isMeasured;

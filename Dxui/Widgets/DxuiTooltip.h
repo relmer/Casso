@@ -447,7 +447,7 @@ private:
     DxuiTooltipLook                       m_shownLook;                    // the tip that is up
     mutable bool                          m_isTooSmall         = false;
     mutable SIZE                          m_neededPx           = {};
-    mutable D2D1_SIZE_F                   m_instantMaxPx       = {};   // the largest size of a tip that follows the pointer, since it opened
+    mutable D2D1_SIZE_F                   m_instantMaxPx       = {};   // the largest width of a tip that follows the pointer, since it opened
     std::wstring                          m_linkText;
     LinkFn                                m_onLink;
     uint32_t                              m_linkArgb           = 0xFF4CC2FF;
