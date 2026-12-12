@@ -24,7 +24,116 @@ void DebugProgramFiles::SetDebugFile (DebugFile file, const std::wstring & path,
     m_debugFileTable.reset();
     m_debugFileData.Clear();
     m_lineTable.Build (m_debugFile);
+    m_codeSegments.clear();
+    m_isCodeChecked  = false;
+    m_isCodeMismatch = false;
     m_filesRevision++;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugProgramFiles::SetCodeCheck
+//
+//  The check runs at the next CheckProgram with the PC in a segment.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugProgramFiles::SetCodeCheck (std::vector<CodeSegment> segments)
+{
+    m_codeSegments   = std::move (segments);
+    m_isCodeChecked  = false;
+    m_isCodeMismatch = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugProgramFiles::CheckCode
+//
+//  Once, at the first check with the PC in the ELF's code, its executable
+//  segments are compared with memory. On a mismatch the C info is turned off,
+//  CheckProgram marks the file stale so its lines and symbols are hidden, and
+//  a console line reports it. Data segments are not compared, since the
+//  program changes them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugProgramFiles::CheckCode (Word pc)
+{
+    bool         isInCode = false;
+    bool         isMatch  = true;
+    std::string  name;
+
+
+
+    if (m_codeSegments.empty() || m_isCodeChecked)
+    {
+        return;
+    }
+
+    for (const CodeSegment & segment : m_codeSegments)
+    {
+        isInCode = isInCode || (pc >= segment.address && pc - segment.address < segment.bytes.size());
+    }
+
+    if (!isInCode)
+    {
+        return;
+    }
+
+    m_isCodeChecked = true;
+
+    for (const CodeSegment & segment : m_codeSegments)
+    {
+        for (size_t i = 0; i < segment.bytes.size() && isMatch; i++)
+        {
+            Byte  value = 0;
+
+
+
+            isMatch = m_target.TryPeek ((Word) (segment.address + i), value) && value == segment.bytes[i];
+        }
+    }
+
+    if (isMatch)
+    {
+        return;
+    }
+
+    name             = TextEncoding::WideToUtf8 (fs::path (m_debugFilePath).filename().wstring());
+    m_isCodeMismatch = true;
+    m_debugFile.cDebugInfo.reset();
+    m_filesRevision++;
+    m_notices.push_back (std::format ("The program in memory doesn't match {}, so its C debug info is off. Load the ELF that was built with this program.", name));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugProgramFiles::TakeNotices
+//
+//  The console lines from the checks since the last call.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::string> DebugProgramFiles::TakeNotices()
+{
+    std::vector<std::string>  notices = std::move (m_notices);
+
+
+
+    m_notices.clear();
+    return notices;
 }
 
 
@@ -266,13 +375,15 @@ void DebugProgramFiles::CheckProgram()
 
 
 
+    CheckCode (pc);
+
     if (m_programChecks == nullptr)
     {
         return;
     }
 
     checks                  = *m_programChecks;
-    checks.isDebugFileStale = HasDebugFile() && !ProgramCheck::IsMatch (checks.debugFile, peek, set);
+    checks.isDebugFileStale = HasDebugFile() && (m_isCodeMismatch || !ProgramCheck::IsMatch (checks.debugFile, peek, set));
 
     for (auto it = checks.tables.begin(); it != checks.tables.end(); )
     {
@@ -327,7 +438,7 @@ std::vector<std::string> DebugProgramFiles::GetStaleFileNames() const
         return names;
     }
 
-    if (m_programChecks->isDebugFileStale)
+    if (IsDebugFileStale())
     {
         names.push_back (TextEncoding::WideToUtf8 (fs::path (m_debugFilePath).filename().wstring()));
     }
@@ -375,6 +486,9 @@ void DebugProgramFiles::ClearDebugFile()
     m_debugFileTable.reset();
     m_debugFileData.Clear();
     m_lineTable.Clear();
+    m_codeSegments.clear();
+    m_isCodeChecked  = false;
+    m_isCodeMismatch = false;
     m_filesRevision++;
 }
 

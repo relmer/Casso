@@ -175,6 +175,20 @@ std::string ReplyJson::WriteStopped (const StopEvent & stop, std::optional<int64
         members.emplace_back ("source", JsonValue (std::move (source)));
     }
 
+    if (!stop.notes.empty())
+    {
+        std::vector<JsonValue>  notes;
+
+
+
+        for (const std::string & note : stop.notes)
+        {
+            notes.push_back (MakeString (note));
+        }
+
+        members.emplace_back ("notes", JsonValue (std::move (notes)));
+    }
+
     members.emplace_back ("cycles",    MakeNumber ((int64_t) stop.cycles));
     members.emplace_back ("registers", MakeRegisters (stop.registers));
     return WriteLine (std::move (members));
@@ -640,6 +654,11 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
         if (!v->companion.empty())
         {
             members.emplace_back ("companion", MakeString (v->companion));
+        }
+
+        if (v->entry.has_value())
+        {
+            members.emplace_back ("entry", MakeNumber (*v->entry));
         }
 
         if (!v->regions.empty())

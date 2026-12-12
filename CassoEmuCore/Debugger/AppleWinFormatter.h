@@ -57,6 +57,8 @@ public:
 private:
     using Lines = std::vector<std::string>;
 
+    static std::string  DescribeStop (const StopEvent & stop);
+
     static void  FormatError          (Reply & reply);
     static void  FormatData           (const ReplyData & data, Lines & lines);
     static void  FormatRegisters      (const RegistersData      & data, Lines & lines);

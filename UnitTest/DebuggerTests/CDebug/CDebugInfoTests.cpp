@@ -45,7 +45,7 @@ namespace DebuggerTests
         kEnum, kEnumerator, kSubroutineType, kTypeParameter, kArray, kSubrange, kGlobal,
         kStatic, kFunction, kParameter, kListLocal, kBlock, kAbstractFunction,
         kAbstractParameter, kAbstractVariable, kInlinedRanges, kInlinedPc, kConcreteParameter,
-        kConcreteVariable, kUnsupportedType, kCallSite, kBlockLocal, kVolatile,
+        kConcreteVariable, kUnsupportedType, kCallSite, kBlockLocal, kVolatile, kAbstractBlock, kConcreteBlock,
     };
 
 
@@ -108,6 +108,8 @@ namespace DebuggerTests
             b.AddAbbrev (kConcreteVariable, DW_TAG_variable, false, { { DW_AT_abstract_origin, DW_FORM_ref4 }, { DW_AT_location, DW_FORM_exprloc } });
             b.AddAbbrev (kUnsupportedType, 0x42, false, { { DW_AT_type, DW_FORM_ref4 } });
             b.AddAbbrev (kCallSite, DW_TAG_call_site, false, {});
+            b.AddAbbrev (kAbstractBlock, DW_TAG_lexical_block, true, {});
+            b.AddAbbrev (kConcreteBlock, DW_TAG_lexical_block, true, { { DW_AT_abstract_origin, DW_FORM_ref4 }, { DW_AT_low_pc, DW_FORM_addrx }, { DW_AT_high_pc, DW_FORM_data4 } });
         }
 
         static uint64_t S (DwarfImageBuilder & b, const char * text)
@@ -184,6 +186,7 @@ namespace DebuggerTests
             int  block     = 0;
             int  call      = 0;
             int  inner     = 0;
+            int  twiceK    = 0;
 
 
 
@@ -191,6 +194,8 @@ namespace DebuggerTests
             squareX = b.AddDie (square, kAbstractParameter, { N (S (b, "x")), R (intType) });
             twice   = b.AddDie (unit, kAbstractFunction, { N (S (b, "twice")), N (1) });
             twiceT  = b.AddDie (twice, kAbstractVariable, { N (S (b, "t")), R (intType) });
+            twiceK  = b.AddDie (twice, kAbstractBlock, {});
+            b.AddDie (twiceK, kAbstractVariable, { N (S (b, "k")), R (intType) });
 
             main = b.AddDie (unit, kFunction, { N (0), N (0x100), B ({ DW_OP_regx, 0x80, 0x80, 0x0c }), N (S (b, "main")), N (0), N (10), F() });
             b.AddDie (main, kParameter, { N (S (b, "argc")), R (intType), B ({ DW_OP_reg0 }) });
@@ -204,6 +209,7 @@ namespace DebuggerTests
             b.AddDie (call, kConcreteParameter, { R (squareX), B ({ DW_OP_reg1 }) });
             inner = b.AddDie (call, kInlinedPc, { R (twice), N (4), N (4), N (0), N (7), N (9) });
             b.AddDie (inner, kConcreteVariable, { R (twiceT), B ({ DW_OP_reg2 }) });
+            b.AddDie (inner, kConcreteBlock, { R (twiceK), N (4), N (1) });
         }
 
         static CDebugInfo Build()
@@ -554,6 +560,27 @@ namespace DebuggerTests
             Assert::IsTrue (GetNames (info, info.GetVariablesInScopeAt (0x2035, chain[0])) == std::vector<std::string> { "x" });
             Assert::IsTrue (GetNames (info, info.GetVariablesInScopeAt (0x2035, chain[1])) == std::vector<std::string> { "t" });
             Assert::IsTrue (info.variables[info.GetVariablesInScopeAt (0x2035, chain[1])[0]].location.expression.pieces[0].reg.kind == CRegisterKind::Y);
+        }
+
+
+
+        //  llvm-mos writes no concrete DIE for a local the optimizer removed,
+        //  so the concrete block has none; the abstract block's local is in
+        //  scope with no location.
+        TEST_METHOD (AnInlinedLocalWithNoConcreteDieIsOptimizedOut)
+        {
+            CDebugInfo        info  = Build();
+            std::vector<int>  chain = info.GetInlineChainAt (0x2034);
+            std::vector<int>  scope;
+
+
+
+            Assert::AreEqual ((size_t) 2, chain.size());
+            scope = info.GetVariablesInScopeAt (0x2034, chain[1]);
+
+            Assert::IsTrue (GetNames (info, scope) == std::vector<std::string> { "t", "k" });
+            Assert::IsTrue (info.variables[scope[1]].location.kind == CLocationKind::None, L"no location: optimized out");
+            Assert::IsTrue (GetNames (info, info.GetVariablesInScopeAt (0x2035, chain[1])) == std::vector<std::string> { "t" }, L"outside the block");
         }
 
 

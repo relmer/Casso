@@ -26,6 +26,7 @@ public:
     static constexpr uint64_t  kListsBase      = 12;
     static constexpr uint16_t  kMachineMos     = 6502;
     static constexpr size_t    kUnitHeaderSize = 12;
+    static constexpr uint16_t  kSectionAbs     = 0xfff1;
 
     struct AttributeSpec
     {
@@ -78,7 +79,7 @@ public:
     void  SetElfClass   (Byte elfClass)      { m_elfClass = elfClass; }
     void  AddSegment    (uint32_t address, std::vector<Byte> bytes, uint32_t memorySize, uint32_t flags);
     void  AddSection    (const std::string & name, std::vector<Byte> bytes);
-    void  AddSymbol     (const std::string & name, uint32_t value, uint32_t size, Byte type, Byte binding);
+    void  AddSymbol     (const std::string & name, uint32_t value, uint32_t size, Byte type, Byte binding, uint16_t section = kSectionAbs);
 
     //  DWARF
     void      SetAddressSize   (Byte size) { m_addressSize = size; }
@@ -147,6 +148,7 @@ private:
         uint32_t     size    = 0;
         Byte         type    = 0;
         Byte         binding = 0;
+        uint16_t     section = kSectionAbs;
     };
 
     const Abbrev       & GetAbbrev    (uint64_t code) const;

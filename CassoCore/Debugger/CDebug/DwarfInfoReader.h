@@ -73,6 +73,7 @@ private:
     void     ReadLineTable    (Unit & unit, uint64_t offset);
     void     BuildUnit        (int unitIndex);
     void     BuildScope       (int die, int block, std::vector<int> * parameters);
+    void     AddRemovedLocals (int die, int block, std::vector<int> * parameters);
     int      BuildFunction    (int die);
     int      BuildVariable    (int die, CVariableScope scope);
     int      BuildInlinedCall (int die);

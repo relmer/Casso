@@ -798,6 +798,7 @@ void DebugSession::OnStopped (const StopEvent & stop)
 
     m_stops.ReportStop (event);
     m_files.CheckProgram();
+    event.notes = m_files.TakeNotices();
     m_files.TryGetSourceLine (event.pc, event.sourceFile, event.sourceLine);
 
     m_lastStopReason     = event.reason;

@@ -308,6 +308,7 @@ struct FileIoData
     std::string              path;
     std::string              echo;
     std::string              companion;
+    std::optional<Word>      entry;                  // where a program's load set the PC
     uint32_t                 requested   = 0;
     uint32_t                 transferred = 0;
     Word                     address     = 0;
@@ -1004,6 +1005,10 @@ struct StopEvent
 
     //  Present for an Applesoft breakpoint, step or error stop.
     std::optional<BasicStopReport> basic;
+
+    //  Console lines from the checks made at the stop, such as a debug file
+    //  that doesn't match the program in memory.
+    std::vector<std::string>       notes;
 };
 
 

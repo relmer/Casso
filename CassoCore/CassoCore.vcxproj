@@ -160,6 +160,7 @@
     <ClCompile Include="Debugger\CDebug\CRegisterMap.cpp" />
     <ClCompile Include="Debugger\CDebug\DwarfAbbrev.cpp" />
     <ClCompile Include="Debugger\CDebug\DwarfInfoReader.cpp" />
+    <ClCompile Include="Debugger\CDebug\ElfDebugFileBuilder.cpp" />
     <ClCompile Include="Debugger\CDebug\DwarfLineProgram.cpp" />
     <ClCompile Include="Debugger\CDebug\DwarfLocation.cpp" />
     <ClCompile Include="Debugger\CDebug\DwarfSections.cpp" />
@@ -268,6 +269,7 @@
     <ClInclude Include="Debugger\CDebug\DwarfAbbrev.h" />
     <ClInclude Include="Debugger\CDebug\DwarfConstants.h" />
     <ClInclude Include="Debugger\CDebug\DwarfInfoReader.h" />
+    <ClInclude Include="Debugger\CDebug\ElfDebugFileBuilder.h" />
     <ClInclude Include="Debugger\CDebug\DwarfLineProgram.h" />
     <ClInclude Include="Debugger\CDebug\DwarfLocation.h" />
     <ClInclude Include="Debugger\CDebug\DwarfSections.h" />

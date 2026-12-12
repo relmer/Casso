@@ -609,6 +609,71 @@ void DwarfInfoReader::BuildScope (int die, int block, std::vector<int> * paramet
                 break;
         }
     }
+
+    AddRemovedLocals (die, block, parameters);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AddRemovedLocals
+//
+//  A concrete scope (an inlined call, or a block inside one) lists only the
+//  parameters and locals that still have a DIE. Each one of its abstract
+//  origin with no concrete DIE was removed by the optimizer; it is added
+//  from the abstract DIE with no location, so it reads "optimized out".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DwarfInfoReader::AddRemovedLocals (int die, int block, std::vector<int> * parameters)
+{
+    int            origin = GetReference (die, DW_AT_abstract_origin, false);
+    std::set<int>  concrete;
+    int            id     = -1;
+
+
+
+    if (origin < 0)
+    {
+        return;
+    }
+
+    for (int c : m_dies[die].children)
+    {
+        concrete.insert (GetReference (c, DW_AT_abstract_origin, false));
+    }
+
+    for (int c : m_dies[origin].children)
+    {
+        bool  isParameter = m_dies[c].tag == DW_TAG_formal_parameter && parameters != nullptr;
+        bool  isVariable  = m_dies[c].tag == DW_TAG_variable;
+
+
+
+        if (concrete.contains (c) || (!isParameter && !isVariable))
+        {
+            continue;
+        }
+
+        id = BuildVariable (c, isParameter ? CVariableScope::Parameter : CVariableScope::Local);
+
+        if (id < 0)
+        {
+            continue;
+        }
+
+        if (isParameter)
+        {
+            parameters->push_back (id);
+        }
+        else
+        {
+            m_info.blocks[block].variables.push_back (id);
+        }
+    }
 }
 
 

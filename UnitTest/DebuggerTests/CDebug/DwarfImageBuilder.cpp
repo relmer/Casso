@@ -163,9 +163,9 @@ void DwarfImageBuilder::AddSection (const std::string & name, std::vector<Byte> 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DwarfImageBuilder::AddSymbol (const std::string & name, uint32_t value, uint32_t size, Byte type, Byte binding)
+void DwarfImageBuilder::AddSymbol (const std::string & name, uint32_t value, uint32_t size, Byte type, Byte binding, uint16_t section)
 {
-    m_symbols.push_back ({ name, value, size, type, binding });
+    m_symbols.push_back ({ name, value, size, type, binding, section });
 }
 
 
@@ -924,7 +924,6 @@ std::vector<Byte> DwarfImageBuilder::Build() const
     constexpr uint32_t  kSectionProgram = 1;
     constexpr uint32_t  kSectionSymtab  = 2;
     constexpr uint32_t  kSectionStrtab  = 3;
-    constexpr uint16_t  kSectionAbs     = 0xfff1;
     constexpr int       kBindShift      = 4;
     constexpr Byte      kVersionCurrent = 1;
     constexpr size_t    kIdentSize      = 16;
@@ -962,7 +961,7 @@ std::vector<Byte> DwarfImageBuilder::Build() const
         AppendUnsigned (symtab, symbol.size, sizeof (uint32_t));
         symtab.push_back ((Byte) ((symbol.binding << kBindShift) | symbol.type));
         symtab.push_back (0);
-        AppendUnsigned (symtab, kSectionAbs, sizeof (uint16_t));
+        AppendUnsigned (symtab, symbol.section, sizeof (uint16_t));
     }
 
     symtabIndex = sections.size() + 1;

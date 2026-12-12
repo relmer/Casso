@@ -4,6 +4,9 @@
 
 #include "ApplesoftTokenizer.h"
 #include "Config/IFileSystem.h"
+#include "Debugger/CDebug/CDebugInfo.h"
+#include "Debugger/CDebug/ElfDebugFileBuilder.h"
+#include "Debugger/CDebug/ElfImage.h"
 #include "Debugger/DebugFileReader.h"
 #include "Debugger/SymbolFileReader.h"
 #include "Debugger/DebugSession.h"
@@ -290,6 +293,7 @@ void SymbolHandlers::Load (DebugSession & session, const DebugCommand & command,
     int                         offset = 0;
     size_t                      loaded = 0;
     HRESULT                     hr     = S_OK;
+    bool                        isElf  = false;
     std::vector<std::string>    lines;
 
 
@@ -313,6 +317,14 @@ void SymbolHandlers::Load (DebugSession & session, const DebugCommand & command,
     if (FAILED (hr))
     {
         reply.SetError (CommandStatus::Error, "file not found", std::format ("{} could not be read.", session.GetHostFiles().GetFullPath (name)));
+        return;
+    }
+
+    isElf = ElfImage::IsElf (std::span<const Byte> ((const Byte *) content.data(), content.size()));
+
+    if (isElf)
+    {
+        LoadElf (session, table, name, content, reply);
         return;
     }
 
@@ -363,6 +375,94 @@ void SymbolHandlers::Load (DebugSession & session, const DebugCommand & command,
     BreakpointHandlers::FollowSymbols (session, lines);
 
     reply.data = MessageData { lines };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolHandlers::LoadElf
+//
+//  An llvm-mos ELF gives the session its C source lines, its C debug info,
+//  and its symbols. Its executable segments are compared with memory at the
+//  first stop in them. An offset does not apply: the ELF's addresses are
+//  where the linker put the code.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SymbolHandlers::LoadElf (DebugSession & session, SymbolTableId table, const std::string & name, const std::string & content, Reply & reply)
+{
+    constexpr uint32_t                           kAddressSpace = 0x10000;
+    ElfImage                                     elf;
+    DebugFile                                    file;
+    std::string                                  error;
+    std::vector<std::string>                     message;
+    std::vector<std::string>                     notes;
+    std::vector<DebugProgramFiles::CodeSegment>  code;
+    size_t                                       functions     = 0;
+    size_t                                       sources       = 0;
+    size_t                                       slash         = name.find_last_of ("/\\");
+    std::string                                  base          = (slash == std::string::npos) ? name : name.substr (slash + 1);
+    HRESULT                                      hr            = ElfImage::Parse (std::span<const Byte> ((const Byte *) content.data(), content.size()), elf, error);
+
+
+
+    if (FAILED (hr))
+    {
+        reply.SetError (CommandStatus::Error, "not a debug file", error);
+        return;
+    }
+
+    ElfDebugFileBuilder::Build (elf, base, file, notes);
+
+    for (const ElfSegment & segment : elf.GetSegments())
+    {
+        size_t  count = 0;
+
+
+
+        if ((segment.flags & ElfImage::kSegmentExecute) == 0 || segment.fileBytes.empty() || segment.physicalAddress >= kAddressSpace)
+        {
+            continue;
+        }
+
+        count = std::min<size_t> (segment.fileBytes.size(), kAddressSpace - segment.physicalAddress);
+        code.push_back ({ (Word) segment.physicalAddress, std::vector<Byte> (segment.fileBytes.begin(), segment.fileBytes.begin() + count) });
+    }
+
+    functions = (file.cDebugInfo != nullptr) ? file.cDebugInfo->functions.size() : 0;
+    sources   = file.files.size();
+
+    session.GetSymbols().Clear (table);
+
+    for (const DebugSymbol & symbol : file.symbols)
+    {
+        session.GetSymbols().Add (table, symbol.name, (Word) symbol.value, symbol.type == "equ", (Word) symbol.size);
+    }
+
+    message.push_back (std::format ("Loaded {} symbols into {}, {} C functions, and {} source files{}.",
+                                    file.symbols.size(), ReplyJson::GetSymbolTableName (table), functions, sources,
+                                    session.GetHostFiles().GetPathEcho (name, "from", reply)));
+
+    session.GetFiles().SetDebugFile (std::move (file), session.GetHostFiles().ResolvePath (name), Sha1::ComputeTextHex (content));
+    session.GetFiles().SetDebugFileTable (table);
+    session.GetFiles().SetCodeCheck (std::move (code));
+    session.GetSymbols().SetEnabled (table, true);
+    session.GetSymbols().AddOrigin  (table, base);
+    session.GetFiles().NoteSymbolLoad (table, session.GetHostFiles().ResolvePath (name), 0);
+    session.GetFiles().SetDebugFileLines ({});
+    session.GetFiles().SetDebugFileData ({});
+    session.SetDebugFileCheck ({});
+
+    message.insert (message.end(), notes.begin(), notes.end());
+    notes = session.GetFiles().TakeNotices();
+    message.insert (message.end(), notes.begin(), notes.end());
+    AddRegisterNameNote (session, table, message);
+    BreakpointHandlers::FollowSymbols (session, message);
+
+    reply.data = MessageData { message };
 }
 
 

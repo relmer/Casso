@@ -2,6 +2,8 @@
 
 #include "Debugger/LineTable.h"
 
+#include "Debugger/CDebug/CDebugInfo.h"
+
 
 
 
@@ -59,7 +61,7 @@ void LineTable::Build (const DebugFile & file)
 
     for (const DebugLine & line : file.lines)
     {
-        SourcePosition  position = { line.file, line.line, line.type, line.depth };
+        SourcePosition  position = { line.file, line.line, line.type, line.depth, line.isStatement };
 
         for (int span : line.spans)
         {
@@ -97,6 +99,46 @@ void LineTable::Build (const DebugFile & file)
 
                               return a.depth < b.depth;
                           });
+    }
+
+    if (file.cDebugInfo != nullptr)
+    {
+        FillInlineDepths (*file.cDebugInfo);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LineTable::FillInlineDepths
+//
+//  A C line's inline depth is the count of inlined calls whose code contains
+//  the address: 0 in a function's own body, 1 in a call inlined into it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LineTable::FillInlineDepths (const CDebugInfo & info)
+{
+    for (size_t address = 0; address < m_byAddress.size(); address++)
+    {
+        int  depth = 0;
+
+
+
+        if (m_byAddress[address].empty())
+        {
+            continue;
+        }
+
+        depth = (int) info.GetInlineChainAt ((uint32_t) address).size();
+
+        for (SourcePosition & position : m_byAddress[address])
+        {
+            position.inlineDepth = depth;
+        }
     }
 }
 

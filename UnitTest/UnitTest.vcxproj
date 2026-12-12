@@ -238,8 +238,10 @@
     <ClCompile Include="DebuggerTests\CDebug\DwarfLineProgramTests.cpp" />
     <ClCompile Include="DebuggerTests\CDebug\DwarfLocationTests.cpp" />
     <ClCompile Include="DebuggerTests\CDebug\DwarfSectionsTests.cpp" />
+    <ClCompile Include="DebuggerTests\CDebug\ElfDebugFileBuilderTests.cpp" />
     <ClCompile Include="DebuggerTests\CDebug\ElfImageTests.cpp" />
     <ClCompile Include="DebuggerTests\LineTableTests.cpp" />
+    <ClCompile Include="DebuggerTests\DebugProgramFilesTests.cpp" />
     <ClCompile Include="DebuggerTests\DebugFileWriterTests.cpp" />
     <ClCompile Include="DebuggerTests\DebugFileRoundTripTests.cpp" />
     <ClCompile Include="DebuggerTests\MachineDebugTargetTests.cpp" />

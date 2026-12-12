@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+class CDebugInfo;
+
 
 
 
@@ -61,12 +63,13 @@ enum class DebugLineType
 
 struct DebugLine
 {
-    int               id    = 0;
-    int               file  = 0;
-    int               line  = 0;
-    DebugLineType     type  = DebugLineType::Asm;
-    int               depth = 0;         // macro nesting, from the record's count
+    int               id          = 0;
+    int               file        = 0;
+    int               line        = 0;
+    DebugLineType     type        = DebugLineType::Asm;
+    int               depth       = 0;         // macro nesting, from the record's count
     std::vector<int>  spans;
+    bool              isStatement = true;      // false for a C line's code that is not a statement's start
 };
 
 struct DebugSymbol
@@ -97,13 +100,15 @@ struct DebugModule
 
 struct DebugFile
 {
-    int                           major = 0;
-    int                           minor = 0;
-    std::vector<DebugSourceFile>  files;
-    std::vector<DebugSegment>     segments;
-    std::vector<DebugSpan>        spans;
-    std::vector<DebugLine>        lines;
-    std::vector<DebugSymbol>      symbols;
-    std::vector<DebugScope>       scopes;
-    std::vector<DebugModule>      modules;
+    int                                major       = 0;
+    int                                minor       = 0;
+    std::vector<DebugSourceFile>       files;
+    std::vector<DebugSegment>          segments;
+    std::vector<DebugSpan>             spans;
+    std::vector<DebugLine>             lines;
+    std::vector<DebugSymbol>           symbols;
+    std::vector<DebugScope>            scopes;
+    std::vector<DebugModule>           modules;
+    bool                               hasCSymbols = false;     // a cc65 file with csym records
+    std::shared_ptr<const CDebugInfo>  cDebugInfo;                  // an llvm-mos ELF's DWARF, null for any other file
 };

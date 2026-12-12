@@ -38,6 +38,32 @@ void AppleWinFormatter::Format (Reply & reply)
 //
 //  AppleWinFormatter::FormatStop
 //
+//  The stop's description, then each of its notes on a line of its own.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string AppleWinFormatter::FormatStop (const StopEvent & stop)
+{
+    std::string  text = DescribeStop (stop);
+
+
+
+    for (const std::string & note : stop.notes)
+    {
+        text += "\n" + note;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleWinFormatter::DescribeStop
+//
 //  A watchpoint stop says who touched what: the access, the value, the byte
 //  a write replaced when it is known, and the instruction that did it. A
 //  before-mode stop has no value yet. A read before written says so, with
@@ -47,7 +73,7 @@ void AppleWinFormatter::Format (Reply & reply)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string AppleWinFormatter::FormatStop (const StopEvent & stop)
+std::string AppleWinFormatter::DescribeStop (const StopEvent & stop)
 {
     static constexpr const char * kReasons[] = { "Breakpoint", "Data breakpoint", "Step", "Stopped", "Budget", "Pause", "BRK", "Invalid opcode", "Reset", "Disk breakpoint",
                                                  "BASIC step", "BASIC error" };
@@ -785,6 +811,11 @@ void AppleWinFormatter::FormatFileIo (const FileIoData & data, Lines & lines)
     }
 
     lines.push_back (text);
+
+    if (data.entry.has_value())
+    {
+        lines.push_back (std::format ("PC set to the entry point, ${:04X}.", *data.entry));
+    }
 
     if (!data.companion.empty())
     {
