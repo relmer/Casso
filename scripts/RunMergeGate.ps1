@@ -71,13 +71,14 @@ function New-Step {
 
 #  Listed so each step follows the steps it needs: that is the order serial
 #  mode runs them in, and the order parallel mode starts builds in when the
-#  -MaxBuilds cap leaves a choice.
+#  -MaxBuilds cap leaves a choice. The x64 builds go first: the scenario suite
+#  waits for x64 Debug, and the ASan unit run would slow them.
 $steps = @(
     (New-Step 'style-tree'          'CheckStyle.ps1' @('-Mode', 'Tree'))
     (New-Step 'fetch-fixtures'      'EnsureTestFixtures.ps1' @('-Scenario'))
     (New-Step 'build-x64-debug'     'Build.ps1'      @('-Configuration', 'Debug',   '-Platform', 'x64',   '-Target', 'Rebuild', '-RunCodeAnalysis') -IsBuild)
-    (New-Step 'build-asan'          'Build.ps1'      @('-Configuration', 'Debug', '-Platform', 'x64', '-Sanitize') -IsBuild)
     (New-Step 'build-x64-release'   'Build.ps1'      @('-Configuration', 'Release', '-Platform', 'x64',   '-Target', 'Rebuild') -IsBuild)
+    (New-Step 'build-asan'          'Build.ps1'      @('-Configuration', 'Debug', '-Platform', 'x64', '-Sanitize') -IsBuild)
     (New-Step 'tests-debug'         'RunTests.ps1'   (@('-Configuration', 'Debug') + $shardArg) -Needs 'build-x64-debug', 'fetch-fixtures')
     (New-Step 'scenario-debug'      'RunTests.ps1'   (@('-Configuration', 'Debug', '-Scenario') + $shardArg) -Needs 'build-x64-debug', 'fetch-fixtures')
     (New-Step 'tests-asan'          'RunTests.ps1'   (@('-Configuration', 'Debug', '-Sanitize') + $shardArg) -Needs 'build-asan', 'fetch-fixtures')
