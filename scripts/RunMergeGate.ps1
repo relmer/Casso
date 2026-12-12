@@ -84,8 +84,8 @@ $asanTests.After = $buildAsan.Name
 
 $stages = @(
     , @($style, $buildX64Dbg)
-    , @($buildX64Rel, $testsDbg)
-    , @($buildArmDbg, $testsRel, $scenario, $buildAsan, $asanTests)
+    , @($buildX64Rel, $testsDbg, $scenario)
+    , @($buildArmDbg, $testsRel, $buildAsan, $asanTests)
     , @($buildArmRel)
 )
 
