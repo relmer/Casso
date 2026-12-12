@@ -60,7 +60,7 @@ $shardArg = $Serial ? @('-Serial') : @()
 function New-Step {
     param([string]$Name, [string]$Script, [string[]]$Arguments)
 
-    [pscustomobject]@{ Name = $Name; Script = (Join-Path $PSScriptRoot $Script); Arguments = $Arguments }
+    [pscustomobject]@{ Name = $Name; Script = (Join-Path $PSScriptRoot $Script); Arguments = $Arguments; After = $null }
 }
 
 $style        = New-Step 'style-tree'       'CheckStyle.ps1' @('-Mode', 'Tree')
@@ -76,13 +76,17 @@ $asanTests    = New-Step 'tests-asan'       'RunTests.ps1'   (@('-Configuration'
 
 #
 #  Stages run one after another; the steps inside a stage run at the same
-#  time. Serial mode flattens them into one step per stage.
+#  time. A step with an After step starts when that step ends ok, so
+#  tests-asan starts as soon as build-asan ends, not when the stage ends.
+#  Serial mode flattens them into one step per stage.
 #
+$asanTests.After = $buildAsan.Name
+
 $stages = @(
     , @($style, $buildX64Dbg)
     , @($buildX64Rel, $testsDbg)
-    , @($buildArmDbg, $testsRel, $scenario, $buildAsan)
-    , @($buildArmRel, $asanTests)
+    , @($buildArmDbg, $testsRel, $scenario, $buildAsan, $asanTests)
+    , @($buildArmRel)
 )
 
 if ($Serial) {
@@ -92,31 +96,64 @@ if ($Serial) {
 $gateTimer = [System.Diagnostics.Stopwatch]::StartNew()
 $failed    = $null
 
-foreach ($stage in $stages) {
-    $running = foreach ($step in $stage) {
-        $log = Join-Path $OutputDirectory "$($step.Name).log"
+function Start-GateStep {
+    param($Step)
 
-        [pscustomobject]@{
-            Step    = $step
-            Log     = $log
-            Timer   = [System.Diagnostics.Stopwatch]::StartNew()
-            Process = Start-Process -FilePath 'pwsh' -WorkingDirectory $repoRoot -NoNewWindow -PassThru `
-                                    -ArgumentList (@('-NoProfile', '-File', "`"$($step.Script)`"") + $step.Arguments) `
-                                    -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+    $log = Join-Path $OutputDirectory "$($Step.Name).log"
+
+    [pscustomobject]@{
+        Step    = $Step
+        Log     = $log
+        Timer   = [System.Diagnostics.Stopwatch]::StartNew()
+        Process = Start-Process -FilePath 'pwsh' -WorkingDirectory $repoRoot -NoNewWindow -PassThru `                                -ArgumentList (@('-NoProfile', '-File', "`"$($Step.Script)`"") + $Step.Arguments) `                                -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+    }
+}
+
+foreach ($stage in $stages) {
+    $waiting = [System.Collections.Generic.List[object]]::new()
+    $running = [System.Collections.Generic.List[object]]::new()
+    $done    = @{}
+
+    foreach ($step in $stage) {
+        if ($step.After -and ($stage.Name -contains $step.After)) {
+            $waiting.Add($step)
+        } else {
+            $running.Add((Start-GateStep $step))
         }
     }
 
-    foreach ($r in $running) {
-        $r.Process.WaitForExit()
-        $r.Timer.Stop()
+    while ($running.Count -gt 0) {
+        Start-Sleep -Milliseconds 500
 
-        $code   = $r.Process.ExitCode
-        $status = ($code -eq 0) ? 'ok' : 'FAILED'
+        foreach ($r in @($running)) {
+            if (-not $r.Process.HasExited) {
+                continue
+            }
 
-        Write-Host ("{0,-20} {1,-6} {2,5:N1} min" -f $r.Step.Name, $status, $r.Timer.Elapsed.TotalMinutes)
+            $r.Timer.Stop()
+            $running.Remove($r) | Out-Null
 
-        if ($code -ne 0 -and -not $failed) {
-            $failed = $r
+            $code   = $r.Process.ExitCode
+            $status = ($code -eq 0) ? 'ok' : 'FAILED'
+
+            Write-Host ("{0,-20} {1,-6} {2,5:N1} min" -f $r.Step.Name, $status, $r.Timer.Elapsed.TotalMinutes)
+
+            if ($code -ne 0 -and -not $failed) {
+                $failed = $r
+            }
+
+            $done[$r.Step.Name] = $code
+
+            #  No new step starts once one has failed.
+            foreach ($w in @($waiting)) {
+                if ($w.After -eq $r.Step.Name) {
+                    $waiting.Remove($w) | Out-Null
+
+                    if (-not $failed) {
+                        $running.Add((Start-GateStep $w))
+                    }
+                }
+            }
         }
     }
 
