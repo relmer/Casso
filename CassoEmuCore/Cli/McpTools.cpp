@@ -55,8 +55,8 @@ const McpTools::Tool McpTools::s_kTools[] =
     { "registers", "Show the CPU registers and flags.",
       R"({"type":"object","properties":{}})", &McpTools::Registers },
 
-    { "set_registers", "Set CPU registers: any of A, X, Y, S and P as a byte and PC as a word, each as hex text or a number. Returns the registers as they then are.",
-      R"({"type":"object","properties":{"a":{"type":["string","integer"]},"x":{"type":["string","integer"]},"y":{"type":["string","integer"]},"s":{"type":["string","integer"]},"p":{"type":["string","integer"]},"pc":{"type":["string","integer"],"description":"Hex, such as 3A00"}}})", &McpTools::SetRegisters },
+    { "set_registers", "Set CPU registers: any of A, X, Y, S and P as a byte and PC as a word, each as hex text. Returns the registers as they then are.",
+      R"({"type":"object","properties":{"a":{"type":"string","description":"Hex, such as 41"},"x":{"type":"string","description":"Hex"},"y":{"type":"string","description":"Hex"},"s":{"type":"string","description":"Hex"},"p":{"type":"string","description":"Hex"},"pc":{"type":"string","description":"Hex, such as 0803"}}})", &McpTools::SetRegisters },
 
     { "read_memory", "Read bytes of memory.",
       R"({"type":"object","properties":{"address":{"type":"string","description":"Hex address or symbol, such as 0300 or $C000"},"bank":{"type":"string","description":"MAIN or AUX for $0000-$BFFF, or LC1, LC2, AUXLC1 or AUXLC2 for a language card bank at $D000-$FFFF; the memory the CPU has switched in by default"},"length":{"type":"integer","description":"Bytes; 16 by default, at most 4096"}},"required":["address"]})", &McpTools::ReadMemory },
@@ -979,7 +979,9 @@ void McpTools::SetRegisters (const JsonValue & arguments, McpToolResult & result
         }
         else if (arguments.HasInt (name, number))
         {
-            lines.push_back (std::format ("R {} {:X}", upper, number));
+            //  A bare 803 could be decimal or hex, so only hex text is taken.
+            result.Fail (std::format ("Give {} as hex text, such as \"0803\", not as a number.", name));
+            return;
         }
     }
 
@@ -1120,14 +1122,17 @@ void McpTools::Disassemble (const JsonValue & arguments, McpToolResult & result)
 {
     std::string  address = GetString (arguments, "address");
     int          length  = GetInt (arguments, "length", 0);
-    std::string  line    = "U";
+    std::string  line;
 
 
 
-    if (!address.empty())
+    //  A bare U continues from the last listing, so no address is the PC.
+    if (address.empty())
     {
-        line += " " + address + ((length > 0) ? std::format (",{:X}", std::min (length, kMaxReadLength)) : std::string());
+        address = "PC";
     }
+
+    line = "U " + address + ((length > 0) ? std::format (",{:X}", std::min (length, kMaxReadLength)) : std::string());
 
     RunLine (line, result);
 }

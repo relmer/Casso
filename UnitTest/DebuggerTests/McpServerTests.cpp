@@ -466,8 +466,30 @@ namespace DebuggerTests
 
 
 
+        //  A bare U continues from the last listing, so disassemble with no
+        //  address lists from the PC.
+        TEST_METHOD (DisassembleWithoutAnAddressListsFromThePc)
+        {
+            Rig                          rig;
+            std::vector<std::string>   & lines = rig.directory.instances[100].lines;
+
+
+
+            (void) rig.Call ("disassemble", "{}");
+            (void) rig.Call ("disassemble", R"({"length":16})");
+            (void) rig.Call ("disassemble", R"({"address":"0300","length":16})");
+
+            Assert::AreEqual ((size_t) 3, lines.size());
+            Assert::AreEqual (std::string ("U PC"),      lines.at (0));
+            Assert::AreEqual (std::string ("U PC,10"),   lines.at (1));
+            Assert::AreEqual (std::string ("U 0300,10"), lines.at (2));
+        }
+
+
+
         //  set_registers runs an R for each register given, in a fixed order,
-        //  takes hex text or a number, and stops at the first that fails.
+        //  takes hex text, and stops at the first that fails. A bare number
+        //  could be decimal or hex, so it fails before any R runs.
         TEST_METHOD (SetRegistersRunsOneRForEachRegister)
         {
             Rig                          rig;
@@ -476,7 +498,12 @@ namespace DebuggerTests
 
 
 
-            result = rig.Call ("set_registers", R"({"pc":"3A00","a":65,"s":"F0"})");
+            result = rig.Call ("set_registers", R"({"pc":803})");
+            Assert::IsTrue   (IsError (result));
+            Assert::AreEqual (std::string ("Give pc as hex text, such as \"0803\", not as a number.\n"), GetText (result));
+            Assert::IsTrue   (lines.empty(), L"no R ran");
+
+            result = rig.Call ("set_registers", R"({"pc":"3A00","a":"41","s":"F0"})");
             Assert::IsFalse  (IsError (result));
             Assert::AreEqual ((size_t) 3, lines.size());
             Assert::AreEqual (std::string ("R A 41"),   lines.at (0));
