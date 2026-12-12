@@ -1069,7 +1069,12 @@ in conversation.
   only the ROM images the fixtures call for, writes them under
   `UnitTest/Fixtures/`, and that path is already gitignored, so nothing it
   fetches can reach a commit. This widens nothing else: no other script may
-  fetch a binary, and a ROM is still never committed.
+  fetch a binary except the one below, and a ROM is still never committed.
+- **`scripts/BuildCFixtures.ps1` is the second sanctioned exception.** It
+  downloads llvm-mos-sdk v23.4.0 from its GitHub release, checks a pinned
+  SHA-256 before extracting, and installs it under `%LOCALAPPDATA%\Programs`,
+  outside the tree. The SDK is a compiler that rebuilds the C debugging
+  fixtures from their checked-in sources. It is never committed.
 
 ## Tone & Personality
 

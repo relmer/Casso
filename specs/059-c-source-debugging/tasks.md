@@ -13,13 +13,13 @@ dependency on an unfinished task.
 
 ## Phase 1: Setup (script and fixtures)
 
-- [ ] T001 Create `CassoCore/Debugger/CDebug/` and `UnitTest/DebuggerTests/CDebug/` and add them to `CassoCore.vcxproj`, `UnitTest.vcxproj`, and their `.filters`
-- [ ] T002 Write `scripts/BuildCFixtures.ps1` per research.md R-009: download `llvm-mos-windows.7z` from the v23.4.0 GitHub release to `%LOCALAPPDATA%\Programs\llvm-mos-sdk-23.4.0`, check SHA-256 `1ccfee003fd0cbbe9311b285ebb8c46548f036d3a32ac9cf2881fe46e9cb0a52`, extract with Windows `tar` (if `tar` cannot read the archive, require 7-Zip and report where to get it), reuse an existing copy, build each program in a temporary folder with `mos-apple2-clang -Os -g -ffile-prefix-map=<build folder>=. -ffile-prefix-map=<SDK folder>=llvm-mos-sdk`, and copy each `.sys` and `.sys.elf` into `UnitTest/Fixtures/Debugger/LlvmMos/`; on a hash mismatch, stop without changing files (FR-061)
-- [ ] T003 [P] Add an exception for `scripts/BuildCFixtures.ps1` to the rule in `.github/copilot-instructions.md` that only `FetchRoms.ps1` may fetch a binary
-- [ ] T004 Copy `handoff/llvm-mos/bounce.c` to `UnitTest/Fixtures/Debugger/LlvmMos/`, build `bounce.sys` and `bounce.sys.elf` with the script, and add a `LICENSE` file stating that the runtime linked into the binaries is from llvm-mos-sdk v23.4.0, Apache 2.0 with the LLVM exception (FR-060)
-- [ ] T005 Write `calls.c` and `area.c` in `UnitTest/Fixtures/Debugger/LlvmMos/` per research.md R-011, add `calls` to the script (`-o calls.sys calls.c area.c`), and build it; confirm in the ELF's symbol table that the `noinline` functions are separate functions (FR-060a)
-- [ ] T006 [P] Copy `handoff/cc65/bounce.c`, `bounce.bin` (headerless, load address $0803), and `bounce.dbg` to `UnitTest/Fixtures/Debugger/Cc65C/`, with a `README.md` containing the build command `cl65 -t apple2 -g -O` and cc65 2.19
-- [ ] T007 Scenario test in `ScenarioTests/CDebugFixtureTests.cpp` that opens each new fixture and checks that no llvm-mos ELF contains an absolute path
+- [x] T001 Create `CassoCore/Debugger/CDebug/` and `UnitTest/DebuggerTests/CDebug/` and add them to `CassoCore.vcxproj`, `UnitTest.vcxproj`, and their `.filters`
+- [x] T002 Write `scripts/BuildCFixtures.ps1` per research.md R-009: download `llvm-mos-windows.7z` from the v23.4.0 GitHub release to `%LOCALAPPDATA%\Programs\llvm-mos-sdk-23.4.0`, check SHA-256 `1ccfee003fd0cbbe9311b285ebb8c46548f036d3a32ac9cf2881fe46e9cb0a52`, extract with Windows `tar` (if `tar` cannot read the archive, require 7-Zip and report where to get it), reuse an existing copy, build each program in a temporary folder with `mos-apple2-clang -Os -g -ffile-prefix-map=<build folder>=. -ffile-prefix-map=<SDK folder>=llvm-mos-sdk`, and copy each `.sys` and `.sys.elf` into `UnitTest/Fixtures/Debugger/LlvmMos/`; on a hash mismatch, stop without changing files (FR-061)
+- [x] T003 [P] Add an exception for `scripts/BuildCFixtures.ps1` to the rule in `.github/copilot-instructions.md` that only `FetchRoms.ps1` may fetch a binary
+- [x] T004 Copy `handoff/llvm-mos/bounce.c` to `UnitTest/Fixtures/Debugger/LlvmMos/`, build `bounce.sys` and `bounce.sys.elf` with the script, and add a `LICENSE` file stating that the runtime linked into the binaries is from llvm-mos-sdk v23.4.0, Apache 2.0 with the LLVM exception (FR-060)
+- [x] T005 Write `calls.c` and `area.c` in `UnitTest/Fixtures/Debugger/LlvmMos/` per research.md R-011, add `calls` to the script (`-o calls.sys calls.c area.c`), and build it; confirm in the ELF's symbol table that the `noinline` functions are separate functions (FR-060a)
+- [x] T006 [P] Copy `handoff/cc65/bounce.c`, `bounce.bin` (headerless, load address $0803), and `bounce.dbg` to `UnitTest/Fixtures/Debugger/Cc65C/`, with a `README.md` containing the build command `cl65 -t apple2 -g -O` and cc65 2.19
+- [x] T007 Scenario test in `ScenarioTests/CDebugFixtureTests.cpp` that opens each new fixture and checks that no llvm-mos ELF contains an absolute path
 - [ ] T008 Delete `handoff/` once T004 to T007 are committed
 
 ## Phase 2: Foundational (readers all stories depend on)
