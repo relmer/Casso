@@ -1,29 +1,10 @@
 #pragma once
 
 #include "Debugger/CDebug/CRegisterMap.h"
+#include "Debugger/CDebug/CValue.h"
 #include "Debugger/CallRegisters.h"
 
 class CDebugInfo;
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  CByteTarget
-//
-//  Where one byte of a C value is written: a memory address, or a hardware
-//  register (A, X, Y, or P).
-//
-////////////////////////////////////////////////////////////////////////////////
-
-struct CByteTarget
-{
-    bool           isRegister = false;
-    Word           address    = 0;
-    CRegisterKind  reg        = CRegisterKind::Unmapped;
-};
 
 
 

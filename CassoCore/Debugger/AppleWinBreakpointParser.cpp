@@ -281,7 +281,7 @@ bool AppleWinBreakpointParser::TryParseIfClause (Tokens & tokens, DebugCommand &
         return false;
     }
 
-    hr = DebugExpressionEvaluator::Parse (expression, command.expression, error, syntax);
+    hr = DebugExpressionEvaluator::ParseCondition (expression, command.expression, error, syntax);
     return SUCCEEDED (hr);
 }
 

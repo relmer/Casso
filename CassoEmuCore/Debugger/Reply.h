@@ -998,9 +998,12 @@ struct StopEvent
     int                      sourceLine = 0;
 
     //  The IF expression of the breakpoint or watchpoint that stopped the
-    //  machine, and its value at the hit. An empty condition means none.
+    //  machine, and its value at the hit. An empty condition means none. A
+    //  C condition that couldn't be evaluated stops the machine, with the
+    //  reason in conditionError and no value.
     std::string              condition;
     std::optional<int32_t>   conditionValue;
+    std::string              conditionError;
 
     //  Present when a reverse execution command moved the machine through its
     //  history: how the command ended. The reason is Step.

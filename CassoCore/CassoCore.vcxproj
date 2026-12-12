@@ -157,6 +157,8 @@
     <ClCompile Include="Debugger\LineTable.cpp" />
     <ClCompile Include="Debugger\CDebug\ByteCursor.cpp" />
     <ClCompile Include="Debugger\CDebug\CDebugInfo.cpp" />
+    <ClCompile Include="Debugger\CDebug\CExpressionEvaluator.cpp" />
+    <ClCompile Include="Debugger\CDebug\CExpressionParser.cpp" />
     <ClCompile Include="Debugger\CDebug\CRegisterMap.cpp" />
     <ClCompile Include="Debugger\CDebug\CTypeFormatter.cpp" />
     <ClCompile Include="Debugger\CDebug\DwarfAbbrev.cpp" />
@@ -265,6 +267,10 @@
     <ClInclude Include="Debugger\LineTable.h" />
     <ClInclude Include="Debugger\CDebug\ByteCursor.h" />
     <ClInclude Include="Debugger\CDebug\CDebugInfo.h" />
+    <ClInclude Include="Debugger\CDebug\CExpressionEvaluator.h" />
+    <ClInclude Include="Debugger\CDebug\CExpressionParser.h" />
+    <ClInclude Include="Debugger\CDebug\CValue.h" />
+    <ClInclude Include="Debugger\CDebug\ICExpressionContext.h" />
     <ClInclude Include="Debugger\CDebug\CLocation.h" />
     <ClInclude Include="Debugger\CDebug\CRegisterMap.h" />
     <ClInclude Include="Debugger\CDebug\CTypeFormatter.h" />

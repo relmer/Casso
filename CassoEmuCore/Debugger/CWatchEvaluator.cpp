@@ -3,6 +3,8 @@
 #include "Debugger/CWatchEvaluator.h"
 #include "Debugger/CWatchContext.h"
 #include "Debugger/CDebug/CDebugInfo.h"
+#include "Debugger/CDebug/CExpressionEvaluator.h"
+#include "Debugger/CDebug/CExpressionParser.h"
 
 
 
@@ -14,10 +16,15 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-CWatchEvaluator::CWatchEvaluator (std::shared_ptr<const CDebugInfo> info, CWatchContext & context, CTypeFormatter::SymbolLookup lookup) :
+CWatchEvaluator::CWatchEvaluator (
+    std::shared_ptr<const CDebugInfo>   info,
+    CWatchContext                     & context,
+    CTypeFormatter::SymbolLookup        lookup,
+    SymbolResolver                      resolve) :
     m_info    (std::move (info)),
     m_context (context),
-    m_lookup  (std::move (lookup))
+    m_lookup  (std::move (lookup)),
+    m_resolve (std::move (resolve))
 {
 }
 
@@ -47,7 +54,7 @@ std::vector<CWatchRow> CWatchEvaluator::GetFrameRows()
 
     for (int variable : m_info->GetVariablesInScopeAt (pc, call))
     {
-        Value                    value;
+        CValue                   value;
         const std::string      & name = m_info->variables[variable].name;
 
 
@@ -71,56 +78,27 @@ std::vector<CWatchRow> CWatchEvaluator::GetFrameRows()
 //
 //  CWatchEvaluator::Evaluate
 //
-//  The path's steps apply first, then its leading `*`s, as C binds them.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<CWatchRow> CWatchEvaluator::Evaluate (const std::string & text)
 {
-    Path                    path;
-    Value                   value;
+    CExpression             expression;
+    CExpressionEvaluator    evaluator (*m_info, *this);
+    CValue                  value;
     std::string             error;
-    std::string             sofar;
     std::vector<CWatchRow>  rows;
-    int                     variable = -1;
+    HRESULT                 hr        = S_OK;
 
 
 
-    if (!TryParsePath (text, path))
+    hr = CExpressionParser::Parse (text, m_info.get(), expression, error);
+
+    if (FAILED (hr) || !evaluator.TryEvaluate (expression, value, error))
     {
-        return { MakeErrorRow (text, std::format ("'{}' isn't a C variable", text)) };
+        return { MakeErrorRow (text, error) };
     }
 
-    variable = FindVariable (path);
-
-    if (variable < 0 || !TryReadVariable (variable, value))
-    {
-        return { MakeErrorRow (text, std::format ("'{}' isn't in scope here", path.name)) };
-    }
-
-    sofar = path.name;
-
-    for (const PathStep & step : path.steps)
-    {
-        if (!TryApplyStep (step, value, error))
-        {
-            return { MakeErrorRow (text, error.empty() ? std::format ("'{}' has no member '{}'", sofar, step.member) : error) };
-        }
-
-        sofar += step.kind == PathStep::Kind::Member ? "." + step.member
-               : step.kind == PathStep::Kind::Arrow  ? "->" + step.member
-               :                                       std::format ("[{}]", step.index);
-    }
-
-    for (int i = 0; i < path.derefs; i++)
-    {
-        if (!TryDeref (value, error))
-        {
-            return { MakeErrorRow (text, error) };
-        }
-    }
-
-    AddRows (text, text, value, 0, rows);
+    AddValueRows (text, value, rows);
     return rows;
 }
 
@@ -130,27 +108,45 @@ std::vector<CWatchRow> CWatchEvaluator::Evaluate (const std::string & text)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CWatchEvaluator::IsCPath
+//  CWatchEvaluator::EvaluateNumber
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CWatchEvaluator::IsCPath (const CDebugInfo & info, const std::string & text)
+HRESULT CWatchEvaluator::EvaluateNumber (const std::string & text, int64_t & number, std::string & error)
 {
-    Path  path;
+    HRESULT                hr          = S_OK;
+    CExpression            expression;
+    CExpressionEvaluator   evaluator (*m_info, *this);
+    CValue                 value;
+    bool                   isEvaluated = false;
 
 
 
-    if (!TryParsePath (text, path))
-    {
-        return false;
-    }
+    number = 0;
 
-    if (!path.file.empty())
-    {
-        return info.FindGlobal (path.file, path.name) >= 0;
-    }
+    hr = CExpressionParser::Parse (text, m_info.get(), expression, error);
+    CHR (hr);
 
-    return std::ranges::any_of (info.variables, [&path] (const CVariable & variable) { return variable.name == path.name; });
+    isEvaluated = evaluator.TryEvaluate (expression, value, error) && evaluator.TryGetNumber (value, number, error);
+    CBR (isEvaluated);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CWatchEvaluator::IsCExpression
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CWatchEvaluator::IsCExpression (const CDebugInfo & info, const std::string & text)
+{
+    return CExpressionParser::HasCVariable (info, text);
 }
 
 
@@ -318,116 +314,6 @@ bool CWatchEvaluator::TryMakeEdit (const CWatchRow                             &
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CWatchEvaluator::TryParsePath
-//
-//  `[*...]name{.member|->member|[n]}`, with `name` optionally `file::name`.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool CWatchEvaluator::TryParsePath (const std::string & text, Path & path)
-{
-    constexpr std::string_view  kFileChars  = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_./\\-";
-    std::string_view            rest        = text;
-    size_t                      separator   = 0;
-    auto                        isIdStart   = [] (char ch) { return std::isalpha ((unsigned char) ch) || ch == '_'; };
-    auto                        takeId      = [&] (std::string & out)
-    {
-        size_t  length = 0;
-
-        while (length < rest.size() && (isIdStart (rest[length]) || std::isdigit ((unsigned char) rest[length])))
-        {
-            length++;
-        }
-
-        out = std::string (rest.substr (0, length));
-        rest.remove_prefix (length);
-        return length > 0 && isIdStart (out[0]);
-    };
-
-
-
-    path = Path();
-
-    while (!rest.empty() && std::isspace ((unsigned char) rest.front())) { rest.remove_prefix (1); }
-    while (!rest.empty() && std::isspace ((unsigned char) rest.back()))  { rest.remove_suffix (1); }
-
-    while (rest.starts_with ("*"))
-    {
-        path.derefs++;
-        rest.remove_prefix (1);
-    }
-
-    separator = rest.find ("::");
-
-    if (separator != std::string_view::npos)
-    {
-        path.file = std::string (rest.substr (0, separator));
-
-        if (path.file.empty() || path.file.find_first_not_of (kFileChars) != std::string::npos)
-        {
-            return false;
-        }
-
-        rest.remove_prefix (separator + 2);
-    }
-
-    if (!takeId (path.name))
-    {
-        return false;
-    }
-
-    while (!rest.empty())
-    {
-        PathStep  step;
-        size_t    close = 0;
-
-        if (rest.starts_with ("."))
-        {
-            step.kind = PathStep::Kind::Member;
-            rest.remove_prefix (1);
-        }
-        else if (rest.starts_with ("->"))
-        {
-            step.kind = PathStep::Kind::Arrow;
-            rest.remove_prefix (2);
-        }
-        else if (rest.starts_with ("["))
-        {
-            close = rest.find (']');
-
-            if (close == std::string_view::npos ||
-                std::from_chars (rest.data() + 1, rest.data() + close, step.index).ptr != rest.data() + close || close == 1)
-            {
-                return false;
-            }
-
-            step.kind = PathStep::Kind::Index;
-            rest.remove_prefix (close + 1);
-            path.steps.push_back (step);
-            continue;
-        }
-        else
-        {
-            return false;
-        }
-
-        if (!takeId (step.member))
-        {
-            return false;
-        }
-
-        path.steps.push_back (step);
-    }
-
-    return true;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  CWatchEvaluator::FindVariable
 //
 //  A name is looked for in the innermost scope at the PC first: the inlined
@@ -437,7 +323,7 @@ bool CWatchEvaluator::TryParsePath (const std::string & text, Path & path)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int CWatchEvaluator::FindVariable (const Path & path) const
+int CWatchEvaluator::FindVariable (const std::string & file, const std::string & name) const
 {
     uint32_t          pc    = m_context.GetFrame().pc;
     std::vector<int>  chain = GetFrameChain();
@@ -445,9 +331,9 @@ int CWatchEvaluator::FindVariable (const Path & path) const
 
 
 
-    if (!path.file.empty())
+    if (!file.empty())
     {
-        return m_info->FindGlobal (path.file, path.name);
+        return m_info->FindGlobal (file, name);
     }
 
     scopes.push_back (-1);
@@ -458,14 +344,14 @@ int CWatchEvaluator::FindVariable (const Path & path) const
 
         for (auto it = variables.rbegin(); it != variables.rend(); ++it)
         {
-            if (m_info->variables[*it].name == path.name)
+            if (m_info->variables[*it].name == name)
             {
                 return *it;
             }
         }
     }
 
-    return m_info->FindGlobal (path.name);
+    return m_info->FindGlobal (name);
 }
 
 
@@ -507,7 +393,7 @@ std::vector<int> CWatchEvaluator::GetFrameChain() const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CWatchEvaluator::TryReadVariable (int variable, Value & value)
+bool CWatchEvaluator::TryReadVariable (int variable, CValue & value)
 {
     HRESULT            hr   = S_OK;
     const CVariable  & v    = m_info->variables[variable];
@@ -515,7 +401,7 @@ bool CWatchEvaluator::TryReadVariable (int variable, Value & value)
 
 
 
-    value      = Value();
+    value      = CValue();
     value.type = v.type;
 
     hr = m_context.Read (v.location, size, value.bytes);
@@ -533,87 +419,73 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CWatchEvaluator::TryApplyStep
-//
-//  `error` is left empty for a member that doesn't exist, and the caller
-//  writes the message with the path that has no such member.
+//  CWatchEvaluator::TryReadMemory
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CWatchEvaluator::TryApplyStep (const PathStep & step, Value & value, std::string & error)
+bool CWatchEvaluator::TryReadMemory (Word address, Byte & value) const
 {
-    int            underlying  = -1;
-    uint32_t       count       = 0;
-    uint32_t       elementSize = 0;
-    Word           address     = 0;
-    const CType  * type        = nullptr;
+    return m_context.TryReadMemory (address, value);
+}
 
 
 
-    error.clear();
 
-    if (step.kind == PathStep::Kind::Arrow && !TryDeref (value, error))
-    {
-        return false;
-    }
 
-    underlying = CTypeFormatter::GetUnderlyingType (*m_info, value.type);
-    type       = underlying >= 0 ? &m_info->types[underlying] : nullptr;
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CWatchEvaluator::TryGetRegister
+//
+////////////////////////////////////////////////////////////////////////////////
 
-    if (step.kind != PathStep::Kind::Index)
-    {
-        if (type == nullptr || (type->kind != CType::Kind::Struct && type->kind != CType::Kind::Union))
-        {
-            return false;
-        }
+bool CWatchEvaluator::TryGetRegister (const std::string & name, Word & value) const
+{
+    return m_context.TryGetCpuRegister (name, value);
+}
 
-        for (const CMember & member : type->members)
-        {
-            if (member.name == step.member)
-            {
-                value = GetMember (value, member);
-                return true;
-            }
-        }
 
-        return false;
-    }
 
-    if (type != nullptr && type->kind == CType::Kind::Array && type->dimensions.size() == 1)
-    {
-        elementSize = CTypeFormatter::GetElementSize (*m_info, underlying, count);
 
-        if (count != 0 && step.index >= count)
-        {
-            error = std::format ("Index {} is past the end of the array.", step.index);
-            return false;
-        }
 
-        value = GetElement (value, step.index, elementSize, type->target);
-        return true;
-    }
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CWatchEvaluator::TryReadRegister
+//
+////////////////////////////////////////////////////////////////////////////////
 
-    if (type != nullptr && type->kind == CType::Kind::Pointer)
-    {
-        error = CTypeFormatter::GetMissingText (value.bytes);
+bool CWatchEvaluator::TryReadRegister (const CRegister & reg, uint32_t & value) const
+{
+    return m_context.TryReadRegister (reg, value);
+}
 
-        if (!error.empty())
-        {
-            return false;
-        }
 
-        if (value.bytes.bytes.size() < sizeof (Word))
-        {
-            return false;
-        }
 
-        address = (Word) (value.bytes.bytes[0] | (value.bytes.bytes[1] << kBitsPerByte));
-        address = (Word) (address + step.index * CTypeFormatter::GetSize (*m_info, type->target));
-        return TryReadMemory (address, type->target, value, error);
-    }
 
-    error = "Only an array or a pointer can be indexed.";
-    return false;
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CWatchEvaluator::TryResolveSymbol
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CWatchEvaluator::TryResolveSymbol (const std::string & name, Word & address) const
+{
+    return m_resolve != nullptr && m_resolve (name, address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CWatchEvaluator::IsInCCode
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CWatchEvaluator::IsInCCode() const
+{
+    return m_info->FindFunctionAt (m_context.GetFrame().pc) >= 0;
 }
 
 
@@ -626,7 +498,7 @@ bool CWatchEvaluator::TryApplyStep (const PathStep & step, Value & value, std::s
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CWatchEvaluator::TryDeref (Value & value, std::string & error)
+bool CWatchEvaluator::TryDeref (CValue & value, std::string & error)
 {
     int       underlying = CTypeFormatter::GetUnderlyingType (*m_info, value.type);
     int       target     = -1;
@@ -656,7 +528,7 @@ bool CWatchEvaluator::TryDeref (Value & value, std::string & error)
         return false;
     }
 
-    return TryReadMemory (address, target, value, error);
+    return TryReadValueAt (address, target, value, error);
 }
 
 
@@ -665,18 +537,18 @@ bool CWatchEvaluator::TryDeref (Value & value, std::string & error)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CWatchEvaluator::TryReadMemory
+//  CWatchEvaluator::TryReadValueAt
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CWatchEvaluator::TryReadMemory (Word address, int type, Value & value, std::string & error)
+bool CWatchEvaluator::TryReadValueAt (Word address, int type, CValue & value, std::string & error)
 {
     uint32_t  size = CTypeFormatter::GetSize (*m_info, type);
     Byte      byte = 0;
 
 
 
-    value      = Value();
+    value      = CValue();
     value.type = type;
 
     for (uint32_t i = 0; i < size; i++)
@@ -709,11 +581,11 @@ bool CWatchEvaluator::TryReadMemory (Word address, int type, Value & value, std:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-CWatchEvaluator::Value CWatchEvaluator::GetMember (const Value & value, const CMember & member) const
+CValue CWatchEvaluator::GetMember (const CValue & value, const CMember & member) const
 {
     uint32_t  size = member.bitSize != 0 ? (member.bitOffset + member.bitSize + kBitsPerByte - 1) / kBitsPerByte
                                          : CTypeFormatter::GetSize (*m_info, member.type);
-    Value     part;
+    CValue    part;
 
 
 
@@ -743,9 +615,9 @@ CWatchEvaluator::Value CWatchEvaluator::GetMember (const Value & value, const CM
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-CWatchEvaluator::Value CWatchEvaluator::GetElement (const Value & value, uint32_t index, uint32_t elementSize, int elementType) const
+CValue CWatchEvaluator::GetElement (const CValue & value, uint32_t index, uint32_t elementSize, int elementType) const
 {
-    Value     part;
+    CValue    part;
     uint32_t  first = index * elementSize;
 
 
@@ -770,11 +642,134 @@ CWatchEvaluator::Value CWatchEvaluator::GetElement (const Value & value, uint32_
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CWatchEvaluator::AddValueRows
+//
+//  A typed value has its members, elements, or target under it. A computed
+//  pointer does too when the program has a pointer type to its target. A
+//  computed number, and an array indexed in some of its dimensions, are one
+//  row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CWatchEvaluator::AddValueRows (const std::string & text, const CValue & value, std::vector<CWatchRow> & rows)
+{
+    CExpressionEvaluator  evaluator (*m_info, *this);
+    CValue                typed;
+    CWatchRow             row;
+
+
+
+    if (value.kind == CValue::Kind::Typed && value.skippedDimensions == 0)
+    {
+        AddRows (text, text, value, 0, rows);
+        return;
+    }
+
+    if (value.kind == CValue::Kind::Pointer)
+    {
+        for (size_t i = 0; i < m_info->types.size(); i++)
+        {
+            if (m_info->types[i].kind != CType::Kind::Pointer || m_info->types[i].target != value.type)
+            {
+                continue;
+            }
+
+            typed.type         = (int) i;
+            typed.bytes.bytes  = { (Byte) value.number, (Byte) (value.number >> kBitsPerByte) };
+            typed.bytes.states = { CByteState::Available, CByteState::Available };
+            AddRows (text, text, typed, 0, rows);
+            return;
+        }
+    }
+
+    row.path     = text;
+    row.name     = text;
+    row.typeName = evaluator.GetTypeName (value);
+    row.value    = value.kind == CValue::Kind::Integer ? std::to_string (value.number)
+                 : value.kind == CValue::Kind::Pointer ? std::format ("${:04X}", (Word) value.number)
+                 :                                       FormatPartialArray (value);
+    rows.push_back (row);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CWatchEvaluator::FormatPartialArray
+//
+//  An array indexed in some of its dimensions: its elements in braces, a
+//  few of them, each formatted by its type when no dimension is left.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string CWatchEvaluator::FormatPartialArray (const CValue & value) const
+{
+    constexpr uint32_t   kMaxItems   = 8;
+    int                  underlying  = CTypeFormatter::GetUnderlyingType (*m_info, value.type);
+    const CType        & type        = m_info->types[underlying];
+    uint32_t             count       = type.dimensions[value.skippedDimensions];
+    uint32_t             elementSize = CTypeFormatter::GetSize (*m_info, type.target);
+    bool                 isLast      = value.skippedDimensions + 1 == type.dimensions.size();
+    std::string          text        = "{";
+
+
+
+    for (size_t i = value.skippedDimensions + 1; i < type.dimensions.size(); i++)
+    {
+        elementSize *= type.dimensions[i];
+    }
+
+    for (uint32_t i = 0; i < count && i < kMaxItems; i++)
+    {
+        CValue  element = GetElement (value, i, elementSize, type.target);
+
+        text += (i == 0 ? "" : ", ") + (isLast ? CTypeFormatter::FormatValue (*m_info, type.target, element.bytes, m_lookup) : std::string ("{...}"));
+    }
+
+    return text + (count > kMaxItems ? ", ...}" : "}");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CWatchEvaluator::IsSimplePath
+//
+//  A path a member or index can follow without parentheses: names,
+//  members, arrows, and indexes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CWatchEvaluator::IsSimplePath (const std::string & path)
+{
+    std::string  rest = path;
+    size_t       at   = 0;
+
+
+
+    while ((at = rest.find ("->")) != std::string::npos)
+    {
+        rest.erase (at, 2);
+    }
+
+    return !rest.empty() && rest.find_first_not_of ("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.[]:$") == std::string::npos;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CWatchEvaluator::AddRows
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CWatchEvaluator::AddRows (const std::string & path, const std::string & name, const Value & value, int depth, std::vector<CWatchRow> & rows)
+void CWatchEvaluator::AddRows (const std::string & path, const std::string & name, const CValue & value, int depth, std::vector<CWatchRow> & rows)
 {
     rows.push_back (MakeRow (path, name, value, depth));
 
@@ -798,14 +793,14 @@ void CWatchEvaluator::AddRows (const std::string & path, const std::string & nam
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CWatchEvaluator::AddChildRows (const std::string & path, const Value & value, int depth, std::vector<CWatchRow> & rows)
+void CWatchEvaluator::AddChildRows (const std::string & path, const CValue & value, int depth, std::vector<CWatchRow> & rows)
 {
     int            underlying  = CTypeFormatter::GetUnderlyingType (*m_info, value.type);
     const CType  & type        = m_info->types[underlying];
-    std::string    base        = path.starts_with ("*") ? "(" + path + ")" : path;
+    std::string    base        = IsSimplePath (path) ? path : "(" + path + ")";
     uint32_t       count       = 0;
     uint32_t       elementSize = 0;
-    Value          target      = value;
+    CValue         target      = value;
     std::string    error;
     int            targetType  = -1;
 
@@ -873,7 +868,7 @@ void CWatchEvaluator::AddChildRows (const std::string & path, const Value & valu
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-CWatchRow CWatchEvaluator::MakeRow (const std::string & path, const std::string & name, const Value & value, int depth) const
+CWatchRow CWatchEvaluator::MakeRow (const std::string & path, const std::string & name, const CValue & value, int depth) const
 {
     CWatchRow  row;
     CMember    bits       = { .type = value.type, .bitOffset = value.bitOffset, .bitSize = value.bitSize };

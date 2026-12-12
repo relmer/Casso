@@ -46,7 +46,7 @@ std::string BreakpointDefinitionCheck::GetError (const BreakpointDefinition & de
         return error;
     }
 
-    if (!command.expression.postfix.empty())
+    if (!command.expression.IsEmpty())
     {
         hr = ConditionContext::Validate (command.expression, context, isWatch || isValue, isValue || (isWatch && command.text != "BEFORE"), error);
 

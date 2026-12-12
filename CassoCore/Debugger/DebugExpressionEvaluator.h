@@ -88,7 +88,8 @@ struct ExpressionToken
 //
 //  A parsed expression in postfix order. Registers, memory and symbols are
 //  read when it is evaluated, so a breakpoint condition parsed once sees the
-//  machine as it is at each evaluation.
+//  machine as it is at each evaluation. `isC` marks a condition only C's
+//  grammar reads, which has no postfix and is evaluated from its text.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -96,6 +97,9 @@ struct Expression
 {
     std::string                   text;
     std::vector<ExpressionToken>  postfix;
+    bool                          isC = false;
+
+    bool  IsEmpty() const { return postfix.empty() && !isC; }
 };
 
 
@@ -140,6 +144,10 @@ public:
                                       int32_t                       & value,
                                       std::string                   & error,
                                       EvaluationMode                  mode = EvaluationMode::Evaluate);
+    static HRESULT  ParseCondition   (const std::string             & text,
+                                      Expression                    & expression,
+                                      std::string                   & error,
+                                      NumberSyntax                    syntax = NumberSyntax::AppleWin);
     static HRESULT  ParseAndEvaluate (const std::string             & text,
                                       const IDebugExpressionContext & context,
                                       int32_t                       & value,

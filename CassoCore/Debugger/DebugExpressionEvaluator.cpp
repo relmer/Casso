@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/DebugExpressionEvaluator.h"
+#include "Debugger/CDebug/CExpressionParser.h"
 
 #include "Debugger/IDebugExpressionContext.h"
 
@@ -119,6 +120,50 @@ Error:
         expression.postfix.clear();
     }
 
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugExpressionEvaluator::ParseCondition
+//
+//  A breakpoint's IF expression: this grammar's, or C's when only C's reads
+//  it, such as `b->y == 23`. Which one evaluates it is decided at the stop,
+//  by whether a name in it is a C variable of the loaded program. A text
+//  neither reads has this grammar's error.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DebugExpressionEvaluator::ParseCondition (
+    const std::string  & text,
+    Expression         & expression,
+    std::string        & error,
+    NumberSyntax         syntax)
+{
+    HRESULT      hr       = S_OK;
+    CExpression  cExpression;
+    std::string  cError;
+
+
+
+    hr = Parse (text, expression, error, syntax);
+
+    if (FAILED (hr))
+    {
+        hr = CExpressionParser::Parse (text, nullptr, cExpression, cError);
+        CHR (hr);
+
+        error.clear();
+        expression      = Expression();
+        expression.text = text;
+        expression.isC  = true;
+    }
+
+Error:
     return hr;
 }
 

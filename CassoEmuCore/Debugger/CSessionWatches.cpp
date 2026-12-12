@@ -16,17 +16,17 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CSessionWatches::IsCPath
+//  CSessionWatches::IsCExpression
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CSessionWatches::IsCPath (const DebugSession & session, const std::string & text)
+bool CSessionWatches::IsCExpression (const DebugSession & session, const std::string & text)
 {
     std::shared_ptr<const CDebugInfo>  info = session.GetFiles().GetCDebugInfo();
 
 
 
-    return info != nullptr && CWatchEvaluator::IsCPath (*info, text);
+    return info != nullptr && CWatchEvaluator::IsCExpression (*info, text);
 }
 
 
@@ -57,7 +57,7 @@ std::vector<CWatchRow> CSessionWatches::GetFrameRows (DebugSession & session, co
         return {};
     }
 
-    return RunWith (session, info, frame, [] (CWatchEvaluator & evaluator) { return evaluator.GetFrameRows(); });
+    return RunWith (session, session.GetTarget(), info, frame, [] (CWatchEvaluator & evaluator) { return evaluator.GetFrameRows(); });
 }
 
 
@@ -144,7 +144,7 @@ std::vector<CWatchRow> CSessionWatches::Run (DebugSession & session, const Body 
         return {};
     }
 
-    return RunWith (session, info, std::nullopt, body);
+    return RunWith (session, session.GetTarget(), info, std::nullopt, body);
 }
 
 
@@ -158,12 +158,12 @@ std::vector<CWatchRow> CSessionWatches::Run (DebugSession & session, const Body 
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<CWatchRow> CSessionWatches::RunWith (
-    DebugSession                              & session,
+    const DebugSession                        & session,
+    IDebugTarget                              & target,
     const std::shared_ptr<const CDebugInfo>   & info,
     const std::optional<CWatchFrame>          & chosen,
     const Body                                & body)
 {
-    IDebugTarget     & target    = session.GetTarget();
     CWatchFrame        frame     = chosen.value_or (CWatchFrame { target.GetRegisters().pc, CWatchContext::ReadSoftStackPointer (target, info->registerMap) });
     CWatchContext      context     (target, *info, frame);
     CWatchEvaluator    evaluator   (info, context, [&session] (Word address, std::string & name)
@@ -171,11 +171,56 @@ std::vector<CWatchRow> CSessionWatches::RunWith (
         SymbolTableId  table = SymbolTableId::Main;
 
         return session.GetSymbols().TryFindName (address, name, table);
+    },
+    [&session] (const std::string & name, Word & address)
+    {
+        return session.TryResolveSymbol (name, address);
     });
 
 
 
     return body (evaluator);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CSessionWatches::EvaluateNumber
+//
+//  The value is cut to 32 bits, as 035's conditions are.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CSessionWatches::EvaluateNumber (
+    const DebugSession  & session,
+    IDebugTarget        & target,
+    const std::string   & text,
+    int32_t             & value,
+    std::string         & error)
+{
+    HRESULT                            hr     = S_OK;
+    std::shared_ptr<const CDebugInfo>  info   = session.GetFiles().GetCDebugInfo();
+    int64_t                            number = 0;
+
+
+
+    value = 0;
+    CBRAEx (info, E_UNEXPECTED);
+
+    RunWith (session, target, info, std::nullopt, [&] (CWatchEvaluator & evaluator)
+    {
+        hr = evaluator.EvaluateNumber (text, number, error);
+        return std::vector<CWatchRow>();
+    });
+    CHR (hr);
+
+    value = (int32_t) number;
+
+Error:
+    return hr;
 }
 
 

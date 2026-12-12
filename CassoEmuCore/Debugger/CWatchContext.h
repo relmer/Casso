@@ -38,6 +38,10 @@ public:
     const CWatchFrame   & GetFrame       () const { return m_frame; }
     const CDebugInfo    & GetInfo        () const { return m_info; }
 
+    //  A, X, Y, and P as the frame has them, S as the machine has it now, and
+    //  the frame's PC.
+    bool  TryGetCpuRegister (const std::string & name, Word & value) const;
+
     //  RS0 as the zero page has it now.
     static Word  ReadSoftStackPointer (const IDebugTarget & target, const CRegisterMap & map);
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Debugger/CDebug/CTypeFormatter.h"
+#include "Debugger/CDebug/ICExpressionContext.h"
 #include "Debugger/CWatchRow.h"
 
 class CDebugInfo;
@@ -15,30 +16,35 @@ class CWatchContext;
 //  CWatchEvaluator
 //
 //  C watches of one frame: the parameters and locals in scope at its PC, and
-//  a typed variable path (`b`, `b->x`, `digits[2]`, `*p`, `area.c::count`).
-//  Each comes back as rows: the value, then its members, elements, or
-//  pointer target under it, a few levels down.
+//  C expressions (`b->x + b->dx`, `digits[2]`, `*p`, `area.c::count`). Each
+//  comes back as rows: the value, then its members, elements, or pointer
+//  target under it, a few levels down. The frame is the context the
+//  expressions are evaluated in.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class CWatchEvaluator
+class CWatchEvaluator : public ICExpressionContext
 {
 public:
+    using SymbolResolver = std::function<bool (const std::string & name, Word & address)>;
+
     static constexpr const char  * kpszConstantEdit = "This value is a constant in the optimized code, so it can't be edited.";
 
-    CWatchEvaluator (std::shared_ptr<const CDebugInfo> info, CWatchContext & context, CTypeFormatter::SymbolLookup lookup);
+    CWatchEvaluator (std::shared_ptr<const CDebugInfo> info, CWatchContext & context, CTypeFormatter::SymbolLookup lookup, SymbolResolver resolve = nullptr);
 
     //  The innermost scope's parameters and locals at the frame's PC: an
     //  inlined call's when the PC is in one, else the function's.
     std::vector<CWatchRow>  GetFrameRows ();
 
-    //  The rows of a typed path, or one error row for a name that isn't in
-    //  scope or a member that doesn't exist.
+    //  The rows of a C expression, or one error row with the reason it
+    //  doesn't evaluate.
     std::vector<CWatchRow>  Evaluate     (const std::string & text);
 
-    //  Whether the text is a path whose variable is a C variable anywhere in
-    //  the program.
-    static bool  IsCPath (const CDebugInfo & info, const std::string & text);
+    //  A C expression's value as a number, for a condition.
+    HRESULT  EvaluateNumber (const std::string & text, int64_t & number, std::string & error);
+
+    //  Whether a name in the text is a C variable anywhere in the program.
+    static bool  IsCExpression (const CDebugInfo & info, const std::string & text);
 
     //  A global's or file static's name, as `file.c::name` when another
     //  global or file static has the same name.
@@ -55,56 +61,37 @@ public:
                               std::vector<std::pair<CByteTarget, Byte>>      & writes,
                               std::string                                    & error);
 
+    // ICExpressionContext
+    int   FindVariable     (const std::string & file, const std::string & name) const override;
+    bool  TryReadVariable  (int variable, CValue & value) override;
+    bool  TryReadMemory    (Word address, Byte & value) const override;
+    bool  TryGetRegister   (const std::string & name, Word & value) const override;
+    bool  TryReadRegister  (const CRegister & reg, uint32_t & value) const override;
+    bool  TryResolveSymbol (const std::string & name, Word & address) const override;
+    bool  IsInCCode        () const override;
+
 private:
-    //  A value being evaluated: its type, bytes, a target for each byte
-    //  that has one, and the bits of a bit field within the bytes.
-    struct Value
-    {
-        int                                       type      = -1;
-        CValueBytes                               bytes;
-        std::vector<std::optional<CByteTarget>>   targets;
-        uint32_t                                  bitOffset = 0;
-        uint32_t                                  bitSize   = 0;
-    };
-
-    //  One step of a path after its variable.
-    struct PathStep
-    {
-        enum class Kind { Member, Arrow, Index };
-
-        Kind         kind  = Kind::Member;
-        std::string  member;
-        uint32_t     index = 0;
-    };
-
-    struct Path
-    {
-        int                    derefs = 0;
-        std::string            file;
-        std::string            name;
-        std::vector<PathStep>  steps;
-    };
-
     static constexpr int       kMaxDepth    = 3;
     static constexpr uint32_t  kMaxElements = 64;
     static constexpr int       kBitsPerByte = 8;
 
-    static bool  TryParsePath    (const std::string & text, Path & path);
-    int          FindVariable    (const Path & path) const;
-    bool         TryReadVariable (int variable, Value & value);
-    bool         TryApplyStep    (const PathStep & step, Value & value, std::string & error);
-    bool         TryDeref        (Value & value, std::string & error);
-    bool         TryReadMemory   (Word address, int type, Value & value, std::string & error);
-    Value        GetMember       (const Value & value, const CMember & member) const;
-    Value        GetElement      (const Value & value, uint32_t index, uint32_t elementSize, int elementType) const;
-    void         AddRows         (const std::string & path, const std::string & name, const Value & value, int depth, std::vector<CWatchRow> & rows);
-    void         AddChildRows    (const std::string & path, const Value & value, int depth, std::vector<CWatchRow> & rows);
-    CWatchRow    MakeRow         (const std::string & path, const std::string & name, const Value & value, int depth) const;
-    CWatchRow    MakeErrorRow    (const std::string & text, const std::string & error) const;
+    bool         TryDeref           (CValue & value, std::string & error);
+    bool         TryReadValueAt     (Word address, int type, CValue & value, std::string & error);
+    CValue       GetMember          (const CValue & value, const CMember & member) const;
+    CValue       GetElement         (const CValue & value, uint32_t index, uint32_t elementSize, int elementType) const;
+    void         AddValueRows       (const std::string & text, const CValue & value, std::vector<CWatchRow> & rows);
+    void         AddRows            (const std::string & path, const std::string & name, const CValue & value, int depth, std::vector<CWatchRow> & rows);
+    void         AddChildRows       (const std::string & path, const CValue & value, int depth, std::vector<CWatchRow> & rows);
+    CWatchRow    MakeRow            (const std::string & path, const std::string & name, const CValue & value, int depth) const;
+    CWatchRow    MakeErrorRow       (const std::string & text, const std::string & error) const;
+    std::string  FormatPartialArray (const CValue & value) const;
+
+    static bool  IsSimplePath    (const std::string & path);
 
     std::vector<int>  GetFrameChain() const;
 
     std::shared_ptr<const CDebugInfo>  m_info;
     CWatchContext                    & m_context;
     CTypeFormatter::SymbolLookup       m_lookup;
+    SymbolResolver                     m_resolve;
 };

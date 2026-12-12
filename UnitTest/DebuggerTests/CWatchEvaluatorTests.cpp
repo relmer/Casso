@@ -213,9 +213,55 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("a.c::count"), CWatchEvaluator::GetGlobalName (*rig.info, rig.info->FindGlobal ("a.c", "count")));
             Assert::AreEqual (std::string ("b.c::count"), CWatchEvaluator::GetGlobalName (*rig.info, rig.info->FindGlobal ("b.c", "count")));
             Assert::AreEqual (std::string ("bounces"),    CWatchEvaluator::GetGlobalName (*rig.info, rig.info->FindGlobal ("bounces")));
-            Assert::IsTrue   (CWatchEvaluator::IsCPath (*rig.info, "b.c::count"));
-            Assert::IsTrue   (CWatchEvaluator::IsCPath (*rig.info, "b->dx"));
-            Assert::IsFalse  (CWatchEvaluator::IsCPath (*rig.info, "COUT"));
+            Assert::IsTrue   (CWatchEvaluator::IsCExpression (*rig.info, "b.c::count"));
+            Assert::IsTrue   (CWatchEvaluator::IsCExpression (*rig.info, "b->dx"));
+            Assert::IsFalse  (CWatchEvaluator::IsCExpression (*rig.info, "COUT"));
+        }
+
+
+
+        //  Text with a C variable in it reads as C, with C's numbers; other
+        //  text is left to 035's evaluator.
+        TEST_METHOD (ExpressionsReadWithCRules)
+        {
+            Rig                     rig;
+            std::vector<CWatchRow>  rows = Evaluate (rig, "b + 0");
+
+
+
+            Assert::AreEqual (std::string ("4"),            Evaluate (rig, "b->x + b->dx")[0].value);
+            Assert::AreEqual (std::string ("int"),          Evaluate (rig, "b->x + b->dx")[0].typeName);
+            Assert::AreEqual (std::string ("17"),           Evaluate (rig, "bounces + 10")[0].value, L"10 is decimal");
+            Assert::AreEqual (std::string ("1"),            Evaluate (rig, "bounces > 6")[0].value);
+            Assert::AreEqual (std::string ("49157"),        Evaluate (rig, "b->x + $C000")[0].value);
+            Assert::AreEqual (std::string ("unsigned int"), Evaluate (rig, "b->x + $C000")[0].typeName);
+            Assert::AreEqual (std::string ("$0FF0"),        rows[0].value);
+            Assert::AreEqual (std::string ("3"),            FindRow (rows, "(b + 0)->y").value, L"a computed pointer keeps its child rows");
+            Assert::IsTrue   (CWatchEvaluator::IsCExpression (*rig.info, "bounces > 10"));
+            Assert::IsFalse  (CWatchEvaluator::IsCExpression (*rig.info, "10 + 5"));
+            Assert::IsFalse  (CWatchEvaluator::IsCExpression (*rig.info, "$C000.b"));
+        }
+
+
+
+        TEST_METHOD (OutOfScopeVariableIsAnError)
+        {
+            Rig                     rig;
+            CWatchContext           context (rig.target, *rig.info, { kPc + 0x200, 0x9000 });
+            CWatchEvaluator         evaluator (rig.info, context, nullptr, [] (const std::string & name, Word & address) { address = 0x1234; return name == "COUT"; });
+            int64_t                 number = 0;
+            std::string             error;
+
+
+
+            Assert::AreEqual (std::string ("'pos' isn't in scope here"), evaluator.Evaluate ("pos.x + 1")[0].value);
+            Assert::IsTrue   (evaluator.Evaluate ("pos.x + 1")[0].isError);
+            Assert::AreEqual (E_FAIL, evaluator.EvaluateNumber ("b->y == 3", number, error));
+            Assert::AreEqual (std::string ("'b' isn't in scope here"), error);
+            Assert::AreEqual (S_OK,   evaluator.EvaluateNumber ("bounces == 7", number, error));
+            Assert::AreEqual ((int64_t) 1, number);
+            Assert::AreEqual (S_OK,   evaluator.EvaluateNumber ("COUT + bounces", number, error));
+            Assert::AreEqual ((int64_t) 0x123B, number);
         }
 
 

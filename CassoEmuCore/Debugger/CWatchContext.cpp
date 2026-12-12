@@ -58,6 +58,50 @@ bool CWatchContext::TryReadRegister (const CRegister & reg, uint32_t & value) co
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CWatchContext::TryGetCpuRegister
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CWatchContext::TryGetCpuRegister (const std::string & name, Word & value) const
+{
+    static constexpr std::pair<const char *, CRegisterKind>  kRegisters[] =
+    {
+        { "A", CRegisterKind::A }, { "X", CRegisterKind::X }, { "Y", CRegisterKind::Y }, { "P", CRegisterKind::P },
+    };
+    uint32_t                                                 read = 0;
+
+
+
+    if (name == "PC")
+    {
+        value = (Word) m_frame.pc;
+        return true;
+    }
+
+    if (name == "S")
+    {
+        value = m_target.GetRegisters().sp;
+        return true;
+    }
+
+    for (const auto & [spelling, kind] : kRegisters)
+    {
+        if (name == spelling && TryReadRegister (CRegister { .kind = kind }, read))
+        {
+            value = (Word) read;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CWatchContext::TryReadLiveRegister
 //
 ////////////////////////////////////////////////////////////////////////////////

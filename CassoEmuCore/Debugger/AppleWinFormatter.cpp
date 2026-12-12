@@ -250,12 +250,18 @@ std::string AppleWinFormatter::JoinDiskReport (const StopEvent & stop)
 //
 //  AppleWinFormatter::FormatCondition
 //
-//  The IF expression that let the stop through and its value, or nothing.
+//  The IF expression that let the stop through and its value, or the
+//  reason it couldn't be evaluated, or nothing.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string AppleWinFormatter::FormatCondition (const StopEvent & stop)
 {
+    if (!stop.condition.empty() && !stop.conditionError.empty())
+    {
+        return std::format (", IF {} can't be evaluated: {}", stop.condition, stop.conditionError);
+    }
+
     if (stop.condition.empty() || !stop.conditionValue.has_value())
     {
         return std::string();

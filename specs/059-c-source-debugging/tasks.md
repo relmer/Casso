@@ -84,13 +84,13 @@ dependency on an unfinished task.
 
 **Independent test**: a fixed list of expressions at fixed stops matches values from memory.
 
-- [ ] T046 [P] [US3] Unit tests for `CExpressionParser` in `UnitTest/DebuggerTests/CDebug/CExpressionParserTests.cpp`: grammar and precedence from contracts/user-facing.md, decimal, octal (`0nnn`), `0x`, and `$` numbers, a variable called `$1` read before the hex number, `@` registers, casts to program types, errors for calls and assignments with the contract's text
-- [ ] T047 [US3] Implement `CExpressionParser` in `CassoCore/Debugger/CDebug/CExpressionParser.h/.cpp`
-- [ ] T048 [P] [US3] Unit tests for `CExpressionEvaluator` in `UnitTest/DebuggerTests/CDebug/CExpressionEvaluatorTests.cpp`: integer promotions to a 16-bit `int`, signed compare, pointer arithmetic by element size, `->`, indexing in two dimensions, enum and bit field operands, `&` of a register variable as an error, each error text from the contract
-- [ ] T049 [US3] Implement `CExpressionEvaluator` returning `CValue` in `CassoCore/Debugger/CDebug/CExpressionEvaluator.h/.cpp`
-- [ ] T050 [US3] Choose the evaluator per FR-034 and apply the name order from FR-031 in `CassoEmuCore/Debugger/WatchTable.cpp` and the condition path in `CassoCore/Debugger/ConditionContext.cpp`; unit tests that 035's expression tests pass, that `bounces > 10` is decimal and `10 + 5` is 035's hex, that `b->x + $C000` mixes both, and that a C variable out of scope is an error (FR-035)
-- [ ] T051 [US3] Stop with the reason in the console when a condition cannot evaluate (FR-032), in `CassoEmuCore/Debugger/BreakpointTable.cpp`; unit test in `UnitTest/DebuggerTests/BreakpointTableTests.cpp`
-- [ ] T052 [US3] Scenario test: condition `b->y == 23 && b->dy > 0` on a line in `step` stops only when true
+- [x] T046 [P] [US3] Unit tests for `CExpressionParser` in `UnitTest/DebuggerTests/CDebug/CExpressionParserTests.cpp`: grammar and precedence from contracts/user-facing.md, decimal, octal (`0nnn`), `0x`, and `$` numbers, a variable called `$1` read before the hex number, `@` registers, casts to program types, errors for calls and assignments with the contract's text
+- [x] T047 [US3] Implement `CExpressionParser` in `CassoCore/Debugger/CDebug/CExpressionParser.h/.cpp`
+- [x] T048 [P] [US3] Unit tests for `CExpressionEvaluator` in `UnitTest/DebuggerTests/CDebug/CExpressionEvaluatorTests.cpp`: integer promotions to a 16-bit `int`, signed compare, pointer arithmetic by element size, `->`, indexing in two dimensions, enum and bit field operands, `&` of a register variable as an error, each error text from the contract
+- [x] T049 [US3] Implement `CExpressionEvaluator` returning `CValue` in `CassoCore/Debugger/CDebug/CExpressionEvaluator.h/.cpp`
+- [x] T050 [US3] Choose the evaluator per FR-034 and apply the name order from FR-031 in `CassoEmuCore/Debugger/WatchTable.cpp` and the condition path in `CassoCore/Debugger/ConditionContext.cpp`; unit tests that 035's expression tests pass, that `bounces > 10` is decimal and `10 + 5` is 035's hex, that `b->x + $C000` mixes both, and that a C variable out of scope is an error (FR-035)
+- [x] T051 [US3] Stop with the reason in the console when a condition cannot evaluate (FR-032), in `CassoEmuCore/Debugger/BreakpointTable.cpp`; unit test in `UnitTest/DebuggerTests/BreakpointTableTests.cpp`
+- [x] T052 [US3] Scenario test: condition `b->y == 23 && b->dy > 0` on a line in `step` stops only when true
 
 ## Phase 6: User Story 4 - llvm-mos registers and soft stack (P2)
 
@@ -132,6 +132,8 @@ dependency on an unfinished task.
 - [ ] T067 Run quickstart.md end to end on a Debug build
 - [ ] T069 Unit tests for `WatchEdits::GetCEditActions`, the `Kind::C` path in `CassoEmuCore/Debugger/Handlers/WatchHandlers.cpp`, and the Watches pane's C row and Locals building
 - [ ] T070 Expand and collapse C watch rows with the Right and Left arrow keys as well as Enter, and Tab through the Watches pane's C rows, Locals, and edits on screen
+- [ ] T071 Accept a C condition in the breakpoint definition dialog while C debug info is loaded: check it with the C parser and the program's globals instead of 035's evaluator
+- [ ] T072 Scenario test with `calls.sys.elf`: a condition on a struct member in `move` (for example `p->x == 15`) stops only when true, with the values checked at the stop
 - [ ] T068 Add the CHANGELOG entry, then run `scripts/CheckStyle.ps1 -Mode Tree`, the full unit tests, and the debugger scenario tests before the merge into 035
 
 ## Dependencies

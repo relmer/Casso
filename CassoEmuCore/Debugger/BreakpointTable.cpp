@@ -665,6 +665,7 @@ bool BreakpointTable::TryMatchBasic (const std::function<bool (const Breakpoint 
         hitId = entry.id;
         isHit = true;
         m_lastConditionValue.reset();
+        m_lastConditionError.clear();
     }
 
     return isHit;
@@ -930,6 +931,7 @@ bool BreakpointTable::TryMatchBeforeInstruction (
     bool                    isAddressPass  = m_addressBits[pc];
     bool                    isHit          = false;
     std::optional<int32_t>  conditionValue;
+    std::string             conditionError;
 
 
 
@@ -947,7 +949,7 @@ bool BreakpointTable::TryMatchBeforeInstruction (
                 continue;
             }
 
-            if (TryMatchEntry (entry, entry.resolved, pc, opcode, context, conditionValue))
+            if (TryMatchEntry (entry, entry.resolved, pc, opcode, context, conditionValue, conditionError))
             {
                 ++entry.hits;
                 NoteLog (entry, context);
@@ -959,6 +961,7 @@ bool BreakpointTable::TryMatchBeforeInstruction (
 
                 hitId                = entry.id;
                 m_lastConditionValue = conditionValue;
+                m_lastConditionError = conditionError;
                 isHit                = true;
             }
         }
@@ -1002,6 +1005,7 @@ bool BreakpointTable::TryMatchInterrupt (const IDebugExpressionContext & context
         hitId = entry.id;
         isHit = true;
         m_lastConditionValue.reset();
+        m_lastConditionError.clear();
     }
 
     return isHit;
@@ -1076,6 +1080,7 @@ bool BreakpointTable::IsStopBefore (
     const std::map<int, Word>     * routines) const
 {
     std::optional<int32_t>  conditionValue;
+    std::string             conditionError;
 
 
 
@@ -1089,7 +1094,7 @@ bool BreakpointTable::IsStopBefore (
 
 
 
-        if (entry.enabled && entry.stops && !isDiskEvent && TryMatchEntry (entry, routine, pc, opcode, context, conditionValue))
+        if (entry.enabled && entry.stops && !isDiskEvent && TryMatchEntry (entry, routine, pc, opcode, context, conditionValue, conditionError))
         {
             return true;
         }
@@ -1154,7 +1159,8 @@ bool BreakpointTable::TryMatchEntry (
     Word                            pc,
     std::optional<Byte>             opcode,
     const IDebugExpressionContext & context,
-    std::optional<int32_t>        & conditionValue) const
+    std::optional<int32_t>        & conditionValue,
+    std::string                   & conditionError) const
 {
     int32_t      value = 0;
     std::string  error;
@@ -1163,17 +1169,18 @@ bool BreakpointTable::TryMatchEntry (
 
 
     conditionValue.reset();
+    conditionError.clear();
 
     switch (entry.kind)
     {
     case BreakpointKind::Address:
         return pc >= entry.first && pc <= entry.last &&
-               ConditionContext::IsMet (entry.condition, context, std::nullopt, std::nullopt, conditionValue);
+               ConditionContext::IsMet (entry.condition, context, std::nullopt, std::nullopt, conditionValue, conditionError);
 
     case BreakpointKind::Opcode:
     case BreakpointKind::Brk:
         return opcode.has_value() && *opcode == entry.opcode &&
-               ConditionContext::IsMet (entry.condition, context, std::nullopt, std::nullopt, conditionValue);
+               ConditionContext::IsMet (entry.condition, context, std::nullopt, std::nullopt, conditionValue, conditionError);
 
     case BreakpointKind::Register:
         hr = DebugExpressionEvaluator::Evaluate (entry.condition, context, value, error);
@@ -1181,7 +1188,7 @@ bool BreakpointTable::TryMatchEntry (
 
     case BreakpointKind::Disk:
         return entry.IsDiskCall() && routine == pc && DiskCallVector::IsRequestMatch (*entry.disk, context) &&
-               ConditionContext::IsMet (entry.condition, context, std::nullopt, std::nullopt, conditionValue);
+               ConditionContext::IsMet (entry.condition, context, std::nullopt, std::nullopt, conditionValue, conditionError);
 
     default:
         return false;

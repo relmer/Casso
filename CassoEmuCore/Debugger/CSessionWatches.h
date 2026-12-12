@@ -7,6 +7,7 @@ struct CFrame;
 struct CallStackData;
 class CWatchEvaluator;
 class DebugSession;
+class IDebugTarget;
 
 
 
@@ -25,8 +26,8 @@ class DebugSession;
 class CSessionWatches
 {
 public:
-    //  Whether the text is a C variable path of the loaded program.
-    static bool  IsCPath (const DebugSession & session, const std::string & text);
+    //  Whether a name in the text is a C variable of the loaded program.
+    static bool  IsCExpression (const DebugSession & session, const std::string & text);
 
     //  The parameters and locals in scope while the PC is in C code with
     //  debug info; none otherwise.
@@ -39,6 +40,9 @@ public:
 
     static std::vector<CWatchRow>  Evaluate (DebugSession & session, const std::string & text);
 
+    //  A C expression's value at the innermost frame, for a condition.
+    static HRESULT  EvaluateNumber (const DebugSession & session, IDebugTarget & target, const std::string & text, int32_t & value, std::string & error);
+
     //  The source view's tip text for each variable in scope at the PC and
     //  each global, by the name the source has.
     static std::map<std::string, std::string>  GetTips (DebugSession & session);
@@ -47,5 +51,5 @@ private:
     using Body = std::function<std::vector<CWatchRow> (CWatchEvaluator & evaluator)>;
 
     static std::vector<CWatchRow>  Run     (DebugSession & session, const Body & body);
-    static std::vector<CWatchRow>  RunWith (DebugSession & session, const std::shared_ptr<const CDebugInfo> & info, const std::optional<CWatchFrame> & frame, const Body & body);
+    static std::vector<CWatchRow>  RunWith (const DebugSession & session, IDebugTarget & target, const std::shared_ptr<const CDebugInfo> & info, const std::optional<CWatchFrame> & frame, const Body & body);
 };

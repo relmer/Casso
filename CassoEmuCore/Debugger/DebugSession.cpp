@@ -4,6 +4,7 @@
 
 #include "Disassembler.h"
 #include "Debugger/AppleWinFormatter.h"
+#include "Debugger/CSessionWatches.h"
 #include "Debugger/CommandModeHelp.h"
 #include "Debugger/CommandModeNames.h"
 #include "Debugger/DiskCallVector.h"
@@ -1124,6 +1125,38 @@ bool DebugSession::TryGetFlagMask (const std::string & name, Byte & mask)
     }
 
     return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::IsCExpression
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::IsCExpression (const std::string & text) const
+{
+    return CSessionWatches::IsCExpression (*this, text);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::EvaluateC
+//
+//  At the innermost frame, at the live PC.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DebugSession::EvaluateC (const std::string & text, int32_t & value, std::string & error) const
+{
+    return CSessionWatches::EvaluateNumber (*this, m_target, text, value, error);
 }
 
 

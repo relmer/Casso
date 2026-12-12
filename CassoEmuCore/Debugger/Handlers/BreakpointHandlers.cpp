@@ -598,7 +598,7 @@ bool BreakpointHandlers::TryValidateCondition (
 
 
 
-    if (condition.postfix.empty())
+    if (condition.IsEmpty())
     {
         return true;
     }

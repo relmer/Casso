@@ -5,6 +5,7 @@
 #include "HResultAssert.h"
 #include "TestMachine.h"
 #include "Core/TextEncoding.h"
+#include "Debugger/AppleWinFormatter.h"
 #include "Debugger/BinaryImageReader.h"
 #include "Debugger/CDebug/CDebugInfo.h"
 #include "Debugger/CDebug/CTypeFormatter.h"
@@ -18,6 +19,7 @@
 #include "Debugger/CSessionWatches.h"
 #include "Debugger/CallStackHistory.h"
 #include "Debugger/DebugSession.h"
+#include "Debugger/Handlers/BreakpointHandlers.h"
 #include "Debugger/Handlers/ExecutionHandlers.h"
 #include "Debugger/IDebugNotificationSink.h"
 #include "Debugger/MachineDebugTarget.h"
@@ -455,6 +457,15 @@ public:
     }
 
 
+    //  The last stop a session reported.
+    struct StopRecordingSink : NullDebugNotificationSink
+    {
+        StopEvent  last;
+
+        void  OnStopped (const StopEvent & stop) override { last = stop; }
+    };
+
+
     //  A debug session over a machine running an llvm-mos program from its
     //  ELF, run synchronously and stepped by source line, with the call
     //  record on from the entry point. With history, history recording starts
@@ -465,9 +476,10 @@ public:
         TestMachine                           machine  { "Apple2eEnhanced" };
         MachineDebugTarget                    target   { machine };
         SynchronousRunDriver                  driver   { machine, target.GetRunHook() };
-        NullDebugNotificationSink             sink;
+        StopRecordingSink                     sink;
         DebugSession                          session  { target, sink, RunState::Paused };
         ExecutionHandlers                     execution;
+        BreakpointHandlers                    breakpoints;
         std::shared_ptr<const CDebugInfo>     info;
         std::unique_ptr<ReverseController>    controller;
         std::unique_ptr<InlineWorkQueue>      queue;
@@ -504,6 +516,7 @@ public:
             machine.GetCpu()->SetPC (*image.entry);
             target.SetRunDriver (&driver);
             session.AddHandler (&execution);
+            session.AddHandler (&breakpoints);
             session.GetFiles().SetDebugFile (std::move (file), L"C:\\Work\\" + TextEncoding::NarrowToWide (name));
 
             if (hasHistory)
@@ -933,5 +946,85 @@ public:
         s.Run ("RTS");
         Assert::AreEqual (std::string ("sumTo"), s.GetFrames()[0].name);
         Assert::AreEqual (kSumToCallLine, s.GetFrames()[0].line);
+    }
+
+
+    //  The statements of a line of the inlined `step`, lowest address
+    //  first.
+    static std::vector<uint32_t> FindStepStatements (const CSession & s, uint32_t line)
+    {
+        std::vector<uint32_t>  found;
+
+        for (const CLineRow & row : s.info->lines)
+        {
+            std::vector<int>  chain = s.info->GetInlineChainAt (row.address);
+
+            if (row.line == line && row.isStatement && !row.isEndSequence &&
+                std::ranges::any_of (chain, [&s] (int call) { return s.info->functions[s.info->inlinedCalls[call].function].name == "step"; }))
+            {
+                found.push_back (row.address);
+            }
+        }
+
+        std::ranges::sort (found);
+        return found;
+    }
+
+
+    static std::string ReadWatch (CSession & s, const std::string & text)
+    {
+        std::vector<CWatchRow>  rows = CSessionWatches::Evaluate (s.session, text);
+
+        Assert::IsFalse (rows.empty(), TextEncoding::NarrowToWide (text).c_str());
+        Assert::IsFalse (rows[0].isError, TextEncoding::NarrowToWide (text + ": " + rows[0].value).c_str());
+        return rows[0].value;
+    }
+
+
+    //  A breakpoint on the line of the inlined `step` that turns the ball
+    //  around at the top or the bottom. `b` is optimized out everywhere in
+    //  `step`'s code, so the conditions read the global `bounces`. A C
+    //  condition's numbers are decimal: `bounces >= 10` stops first with
+    //  `bounces` from 10 to 15, where 035's hex would need 16. A condition
+    //  that can't be evaluated stops at the next pass, with the reason in
+    //  the console.
+    TEST_METHOD (CConditionStopsOnlyWhenTrue)
+    {
+        static constexpr uint32_t  kTurnYLine  = 47;
+        static constexpr int       kThreshold  = 10;
+        static constexpr int       kHexTen     = 0x10;
+        CSession                   s ("bounce.sys.elf");
+        std::vector<uint32_t>      candidates  = FindStepStatements (s, kTurnYLine);
+        uint32_t                   at          = 0;
+        int                        bounces     = 0;
+        std::string                console;
+
+
+
+        Assert::IsFalse (candidates.empty(), L"step's line that turns the ball around has a statement");
+        at = candidates[0];
+
+        s.Run (std::format ("BP {:04X}", at));
+        s.Run ("G");
+        Assert::AreEqual (at, s.GetPc(), L"the unconditional breakpoint stopped");
+        Assert::IsTrue   (std::stoi (ReadWatch (s, "bounces")) < kThreshold, L"the first turn comes before 10 bounces");
+        Assert::AreEqual (std::string ("0"), ReadWatch (s, "bounces >= 10"));
+
+        s.Run ("BPC *");
+        s.Run (std::format ("BP {:04X} IF bounces >= 10", at));
+        s.Run ("G");
+        bounces = std::stoi (ReadWatch (s, "bounces"));
+        Assert::AreEqual (at, s.GetPc(), L"the conditional breakpoint stopped");
+        Assert::IsTrue   (bounces >= kThreshold && bounces < kHexTen, std::format (L"bounces {} is read as decimal", bounces).c_str());
+        Assert::AreEqual (std::string ("1"), ReadWatch (s, "bounces >= 10"));
+        Assert::IsTrue   (s.sink.last.conditionError.empty());
+
+        s.Run ("BPC *");
+        s.Run (std::format ("BP {:04X} IF b->y == 23 && b->dy > 0", at));
+        s.Run ("G");
+        console = AppleWinFormatter::FormatStop (s.sink.last);
+        Assert::AreEqual (at, s.GetPc(), L"a condition that can't be evaluated stops");
+        Assert::AreEqual (std::string ("optimized out"), s.sink.last.conditionError);
+        Assert::IsTrue   (console.find ("IF b->y == 23 && b->dy > 0 can't be evaluated: optimized out") != std::string::npos, TextEncoding::NarrowToWide (console).c_str());
     }
 };

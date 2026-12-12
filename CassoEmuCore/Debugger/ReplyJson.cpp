@@ -164,6 +164,11 @@ std::string ReplyJson::WriteStopped (const StopEvent & stop, std::optional<int64
         members.emplace_back ("conditionValue", MakeNumber (*stop.conditionValue));
     }
 
+    if (!stop.conditionError.empty())
+    {
+        members.emplace_back ("conditionError", MakeString (stop.conditionError));
+    }
+
     if (stop.sourceLine > 0)
     {
         Members  source;

@@ -289,9 +289,9 @@ bool WatchHandlers::TryResolveTyped (DebugSession & session, const std::string &
     trimmed.erase (0, std::min (trimmed.size(), trimmed.find_first_not_of (" \t")));
     trimmed.erase (trimmed.find_last_not_of (" \t") + 1);
 
-    //  A C variable comes before everything else, since a member called b or
-    //  w is not a width.
-    if (CSessionWatches::IsCPath (session, trimmed))
+    //  Text with a C variable in it comes before everything else, since a
+    //  member called b or w is not a width.
+    if (CSessionWatches::IsCExpression (session, trimmed))
     {
         item.kind       = WatchItem::Kind::C;
         item.expression = trimmed;

@@ -193,6 +193,10 @@ public:
     //  reported, when the entry had one.
     const std::optional<int32_t> &  GetLastConditionValue () const { return m_lastConditionValue; }
 
+    //  Why the IF expression of the last stop couldn't be evaluated; empty
+    //  when it was.
+    const std::string &             GetLastConditionError () const { return m_lastConditionError; }
+
 private:
     static constexpr size_t  kAddressCount = 0x10000;
     static constexpr Byte    kBrkOpcode    = 0x00;
@@ -200,7 +204,7 @@ private:
     int   Add                (Breakpoint entry);
     void  RebuildAddressBits ();
     bool  TryMatchEntry    (const Breakpoint & entry, std::optional<Word> routine, Word pc, std::optional<Byte> opcode,
-                            const IDebugExpressionContext & context, std::optional<int32_t> & conditionValue) const;
+                            const IDebugExpressionContext & context, std::optional<int32_t> & conditionValue, std::string & conditionError) const;
 
     int                     & m_nextId;
     std::vector<Breakpoint>   m_entries;
@@ -209,4 +213,5 @@ private:
     void  NoteLog (const Breakpoint & entry, const IDebugExpressionContext & context);
     std::vector<bool>         m_addressBits = std::vector<bool> (kAddressCount, false);
     std::optional<int32_t>    m_lastConditionValue;
+    std::string               m_lastConditionError;
 };
