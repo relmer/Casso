@@ -541,6 +541,7 @@
     <ClCompile Include="EmuTests\PlatterCellsTests.cpp" />
     <ClCompile Include="EmuTests\PlatterGeometryTests.cpp" />
     <ClCompile Include="EmuTests\PlatterViewTests.cpp" />
+    <ClCompile Include="EmuTests\NibblesViewTests.cpp" />
     <ClCompile Include="EmuTests\InspectorComponentTests.cpp" />
     <ClCompile Include="EmuTests\InspectorCommandSetTests.cpp" />
     <ClCompile Include="EmuTests\InspectorWindowLayoutTests.cpp" />
