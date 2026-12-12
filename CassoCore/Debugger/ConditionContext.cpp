@@ -56,7 +56,9 @@ bool ConditionContext::IsMet (
 //  ConditionContext::IsMet
 //
 //  A condition with a C variable in it is evaluated as C. One that fails
-//  is met, so the program stops with the reason in error.
+//  is met, so the program stops with the reason in error. A condition that
+//  only C's grammar accepts, with no C variable of the loaded program in it,
+//  is not met, as a classic condition that fails is not.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -83,7 +85,12 @@ bool ConditionContext::IsMet (
         return true;
     }
 
-    isC = condition.isC || inner.IsCExpression (condition.text);
+    isC = inner.IsCExpression (condition.text);
+
+    if (condition.isC && !isC)
+    {
+        return false;
+    }
 
     if (isC)
     {

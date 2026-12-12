@@ -281,7 +281,7 @@ HRESULT CSessionWatches::EvaluateNumber (
 
 
     value = 0;
-    CBRAEx (info, E_UNEXPECTED);
+    CBRF (info, error = "No C program is loaded.");
 
     RunWith (session, target, info, std::nullopt, [&] (CWatchEvaluator & evaluator)
     {
