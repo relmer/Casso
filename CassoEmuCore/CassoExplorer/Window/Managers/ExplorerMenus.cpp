@@ -49,7 +49,8 @@ ExplorerMenus::ExplorerMenus (ExplorerContext & context)
 //  Start reading the commands installed apps add and New's choices. Once
 //  the window is started, each menu reads Settings' Context menu page from
 //  the registry; before then, and in a test with no window, the menus take
-//  the page's defaults.
+//  the page's defaults. With no window to post to, nothing is read: a test
+//  doesn't spend time reading the PC's packages and handlers.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -57,8 +58,11 @@ void ExplorerMenus::StartPackagedCommands (HWND hwnd, UINT message, UINT assocMe
 {
     m_commandsStarted = hwnd != nullptr;
 
-    m_shellMenuHandlers.Start (hwnd, message);
-    m_packagedCommands.Start (hwnd, assocMessage);
+    if (m_commandsStarted)
+    {
+        m_shellMenuHandlers.Start (hwnd, message);
+        m_packagedCommands.Start (hwnd, assocMessage);
+    }
 }
 
 
