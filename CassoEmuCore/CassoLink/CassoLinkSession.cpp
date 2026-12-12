@@ -365,6 +365,27 @@ std::shared_ptr<LinkOperation> CassoLinkSession::RunSiderReport (LinkOperation::
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkSession::RunDriveTest
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<LinkOperation> CassoLinkSession::RunDriveTest (int drive, LinkOperation::HostWorkFn work)
+{
+    std::shared_ptr<LinkOperation>  operation = std::make_shared<LinkOperation>();
+
+
+
+    operation->hostWork = std::move (work);
+
+    return Queue (LinkOperationKind::DriveTest, drive, FilePath(), operation);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkSession::ReadBlockDevice
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1271,6 +1292,7 @@ std::string CassoLinkSession::DescribeOperation (const LinkOperation & operation
                                                        : operation.devicesFound == 1 ? std::string ("Found 1 block device")
                                                                                      : std::format ("Found {} block devices", operation.devicesFound); break;
         case LinkOperationKind::SiderReport:     text = finished ? "Wrote a Sider report" : "Writing a Sider report";                     break;
+        case LinkOperationKind::DriveTest:       text = std::format ("{} {}", finished ? "Tested" : "Testing", drive);                     break;
         default:                                 text = "Working";                                                                          break;
     }
 
@@ -1437,8 +1459,9 @@ HRESULT CassoLinkSession::Execute (LinkOperation & operation)
 
 
 
-    //  A Sider report's requests are reads alone, made by the report.
-    if (operation.kind == LinkOperationKind::SiderReport)
+    //  A Sider report's requests are reads alone, made by the report, and a
+    //  drive test's are the drive test module's.
+    if (operation.kind == LinkOperationKind::SiderReport || operation.kind == LinkOperationKind::DriveTest)
     {
         CBRAEx (hasWork, E_INVALIDARG);
 

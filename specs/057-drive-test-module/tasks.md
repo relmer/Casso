@@ -43,14 +43,14 @@ Commit at least once per phase. Every module change updates
 
 **Goal**: A live RPM gauge and 60-second strip chart, accurate to ±0.5 RPM.
 
-**Independent test**: WOZ fixtures of 51,200 and 50,000 bits a track read as 293.0 and 300.0 ± 0.5 RPM.
+**Independent test**: WOZ fixtures of 52,243 and 51,024 bits a track read as 293.0 and 300.0 ± 0.5 RPM.
 
-- [ ] T019 [US1] In `DriveTest.s`, add `CMDDTSPEED`: with interrupts off, count cycles from one pass of sector 0's address field to the next with a loop that reads the latch every 32 cycles or less; send `CMDDTSPEEDR` (revolutions, 3-byte cycle total) about once a second through `dtsend`; end with status 4 ("no disk") when no address field is found within 2 revolutions; stop on Cancel or 2 seconds with no byte from the PC, and turn the motor off (R2, FR-011, FR-012, C3)
-- [ ] T020 [P] [US1] Add `DriveSpeedTest` and `DriveSpeedRun` (readings over the last 60 seconds, RPM from cycles with `TrackMeasures::kCyclesPerMs`) in `CassoEmuCore/CassoLink/Diagnostics/DriveSpeedTest.h` and `.cpp`
-- [ ] T021 [P] [US1] Add `DxuiStripChart` in `Dxui/Widgets/DxuiStripChart.h` and `.cpp`, drawn only when a value is added
+- [X] T019 [US1] In `DriveTest.s`, add `CMDDTSPEED`: with interrupts off, count cycles from one pass of sector 0's address field to the next with a loop that reads the latch every 32 cycles or less; send `CMDDTSPEEDR` (revolutions, 3-byte cycle total) about once a second through `dtsend`; end with status 4 ("no disk") when no address field is found within 2 revolutions; stop on Cancel or 2 seconds with no byte from the PC, and turn the motor off (R2, FR-011, FR-012, C3)
+- [X] T020 [P] [US1] Add `DriveSpeedTest` and `DriveSpeedRun` (readings over the last 60 seconds, RPM from cycles with `TrackMeasures::kCyclesPerMs`) in `CassoEmuCore/CassoLink/Diagnostics/DriveSpeedTest.h` and `.cpp`
+- [X] T021 [P] [US1] Add `DxuiStripChart` in `Dxui/Widgets/DxuiStripChart.h` and `.cpp`, drawn only when a value is added
 - [ ] T022 [US1] Add the speed section to `DriveTestPage`: gauge with the 299 to 301 RPM band, strip chart, Start and Stop, and the message for no disk or an unformatted disk
-- [ ] T023 [P] [US1] Unit tests for the RPM math and the 60-second window in `UnitTest/CassoLink/Diagnostics/DriveSpeedTestTests.cpp`
-- [ ] T024 [P] [US1] Add WOZ fixtures of 51,200 and 50,000 bits a track in `UnitTest/Fixtures/CassoLink/DriveTest/`
+- [X] T023 [P] [US1] Unit tests for the RPM math and the 60-second window in `UnitTest/CassoLink/Diagnostics/DriveSpeedTestTests.cpp`
+- [X] T024 [P] [US1] Add WOZ fixtures of 52,243 and 51,024 bits a track in `UnitTest/Fixtures/CassoLink/DriveTest/`
 - [ ] T025 [US1] Scenario test, time-limited, in `ScenarioTests/CassoLinkDriveTestTests.cpp`: both fixtures read within 0.5 RPM, the first reading arrives within 3 seconds, and the motor is off after Stop (SC-001)
 
 ## Phase 4: User Story 2, format and verify (P2)

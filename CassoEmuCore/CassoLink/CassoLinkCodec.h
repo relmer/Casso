@@ -256,6 +256,11 @@ public:
     static constexpr Byte    kDriveTestResults       = 0x86;
     static constexpr Byte    kDriveTestPage          = 0x87;
 
+    //  The PC's keepalive for a running speed test: one byte, outside any
+    //  packet, after each speed reading. The test stops after about 2
+    //  seconds without one.
+    static constexpr Byte    kDriveTestAck           = 0x88;
+
     //  The block module's Eject, a Read blocks request with a count of 0, and
     //  its Wait for a disk or a key: a count of units, each unit's slot and
     //  unit, then the lines. Its reply is Key, the key pressed or the place
@@ -375,6 +380,7 @@ public:
         { kDriveTestScanReading,  "CMDDTSCANR"   },
         { kDriveTestResults,      "CMDDTRESULTS" },
         { kDriveTestPage,         "CMDDTPAGE"    },
+        { kDriveTestAck,          "CMDDTACK"     },
     };
 
     static HRESULT   Encode            (Byte command, std::span<const Byte> payload, std::vector<Byte> & out);

@@ -305,6 +305,7 @@
     <ClCompile Include="CassoLink\Host\BlockStrideTuner.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiagnosticCatalog.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiagnosticReport.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\DriveSpeedTest.cpp" />
     <ClCompile Include="CassoLink\Host\CassoLinkAdtProServer.cpp" />
     <ClCompile Include="CassoLink\Host\CassoLinkVirtualDrives.cpp" />
     <ClCompile Include="CassoLink\CassoLinkProDosDisk.cpp" />
@@ -2440,6 +2441,7 @@
     <ClInclude Include="CassoLink\Host\BlockStrideTuner.h" />
     <ClInclude Include="CassoLink\Diagnostics\DiagnosticCatalog.h" />
     <ClInclude Include="CassoLink\Diagnostics\DiagnosticReport.h" />
+    <ClInclude Include="CassoLink\Diagnostics\DriveSpeedTest.h" />
     <ClInclude Include="CassoLink\Diagnostics\IAppleDiagnostic.h" />
     <ClInclude Include="CassoLink\Host\CassoLinkAdtProServer.h" />
     <ClInclude Include="CassoLink\Host\CassoLinkVirtualDrives.h" />

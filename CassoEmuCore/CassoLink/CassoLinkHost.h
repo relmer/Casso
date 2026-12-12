@@ -642,6 +642,7 @@ private:
     void     BeginDriveTest    ();
     void     EndDriveTest      ();
     void     WaitForDriveTest  ();
+    HRESULT  SendDriveTestAck  ();
 
     HRESULT  ServeReady        (const CassoLinkPacket & packet);
     HRESULT  ServeVirtualBlock (const CassoLinkPacket & packet);

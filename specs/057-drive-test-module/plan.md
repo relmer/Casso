@@ -50,7 +50,9 @@ downloaded to the Apple
 **Constraints**: The module fits `$5000-$8FFF` with its results area. Every
 timing loop is cycle-counted with interrupts off. `MemoryMap.md` is updated
 in the same change as the module. Clean-room: no code or data from commercial
-utilities (FR-013).
+utilities (FR-013). The program's floppy routines use buffers in the module
+area, so the module reads the drive with its code and calls only the
+program's motor and seek routines (research.md R2).
 
 **Scale/Scope**: One module and its commands, four PC test classes and the
 catalog, one Casso Explorer page, two Dxui controls.

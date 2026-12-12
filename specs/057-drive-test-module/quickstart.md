@@ -15,8 +15,8 @@ speed math, and the quarter-track findings. The scenario tests run
 
 | Image | Result |
 |---|---|
-| A track of 51,200 bits | Speed reads 293.0 ± 0.5 RPM |
-| A track of 50,000 bits | Speed reads 300.0 ± 0.5 RPM |
+| A track of 52,243 bits | Speed reads 293.0 ± 0.5 RPM |
+| A track of 51,024 bits | Speed reads 300.0 ± 0.5 RPM |
 | Faults on chosen tracks and sectors | Format and verify reports each one, with its kind, and no others (SC-005) |
 | Data on whole tracks only | The scan's strongest positions are the whole tracks |
 | Data on track + 0.25 | That track is flagged as off-center |

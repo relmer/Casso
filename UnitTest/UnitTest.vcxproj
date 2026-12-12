@@ -158,6 +158,7 @@
     <ClCompile Include="CassoExplorer\LinkWizardRoutesTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkWizardTests.cpp" />
     <ClCompile Include="Dxui\DxuiProgressBarTests.cpp" />
+    <ClCompile Include="Dxui\DxuiStripChartTests.cpp" />
     <ClCompile Include="Dxui\DxuiWizardTests.cpp" />
     <ClCompile Include="CassoExplorer\DiskMessageTextTests.cpp" />
     <ClCompile Include="CassoExplorer\HostFolderReaderTests.cpp" />
@@ -666,6 +667,7 @@
     <ClCompile Include="CassoLink\LinkSpeedTests.cpp" />
     <ClCompile Include="CassoLink\BlockStrideTunerTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiagnosticReportTests.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\DriveSpeedTestTests.cpp" />
     <ClCompile Include="CassoLink\DriveProbeTests.cpp" />
     <ClCompile Include="CassoLink\CaptureProgramTests.cpp" />
     <ClCompile Include="CassoLink\ProgramDriveTests.cpp" />

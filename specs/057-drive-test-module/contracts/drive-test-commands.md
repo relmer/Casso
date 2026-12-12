@@ -7,12 +7,30 @@ as every link operation does.
 
 | Command | Request | Replies |
 |---|---|---|
-| `CMDDTSPEED` | drive | `CMDDTSPEEDR` about once a second: revolutions timed (byte), total cycles (3 bytes, low first). Runs until Cancel, or until 2 seconds with no byte from the PC. |
+| `CMDDTSPEED` | drive | `CMDDTSPEEDR` about once a second: revolutions timed (byte), total cycles (3 bytes, low first). Runs until Cancel, or until 2 readings pass with no keepalive from the PC. |
 | `CMDDTVERIFY` | drive, first track, last track, pass, pattern (0 track identity, 1 dense, 2 sparse, 3 random; bit 7 set for the neighbor-track check) | After each track, `CMDDTTRACK`: track, then its 16 result bytes. Then Status. |
 | `CMDDTSCAN` | drive, first position, last position | After each group of 4 positions, `CMDDTSCANR`: first position, then 4 bytes for each position. Then Status. |
 | `CMDDTRESULTS` | none | The results area as page packets (`CMDDTPAGE`, sequence number, 256 bytes, CRC-16), then Status. |
 
 Cancel is taken between tracks or positions.
+
+## Speed test keepalive
+
+The PC sends `CMDDTACK` after each `CMDDTSPEEDR` ($88), one raw byte
+outside any packet, since the 6551 has room for one byte only. Any other
+byte from the PC is Cancel. The Apple checks for a byte after each reading.
+When 2 readings pass with no keepalive, as when the PC is gone, the test
+stops with Status `DTCANCELED`. The host's Cancel gate is unaffected: the
+keepalive goes out with `Send`, not `SendPacket`, and none goes out once
+Cancel is requested. A Cancel that arrives while the keepalive is in
+the 6551 can be overrun; the test then stops within about 2
+seconds, because no more keepalives come.
+
+A run with no reading ends with Status: index 0 when no nibble came from the
+drive (no disk), index 1 when nibbles came but sector 0's address field
+never passed (unformatted). Status maps to the program's errors as follows:
+the test's statuses 0, 1, and 2 to `ERRNONE`, 3 to `ERRPROTECT`, 4 to
+`ERRNOTFND`, and 5 to `ERRDRIVE`.
 
 `CMDDTVERIFY` checks write protection first and ends with Status error
 `ERRPROT` without writing. The PC sends it only after the user confirms.

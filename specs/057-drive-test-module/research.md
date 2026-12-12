@@ -34,6 +34,23 @@ command sends `$A5` on each pass and the PC times the bytes, so USB serial
 jitter of a few ms limits it to about ±1 RPM a reading. It also can't work
 offline (FR-018).
 
+**Timing as built**: A nibble is in the latch about 8 cycles plus 4 for each
+trailing zero bit (Sather, table 9.5), so a search must poll every 7 cycles
+and can't also count its polls. Each revolution is timed instead as an exact
+delay loop of 32-cycle units, ending a margin before sector 0 is due, and a
+search whose length is counted in nibbles: 32 cycles each and 40 for a sync
+byte. A revolution is 32 x delay units + 32 x nibbles + 8 x sync bytes + 401
+fixed cycles. The nibble count is an estimate, good to about 0.1 RPM.
+
+**Keepalive**: The PC sends one raw byte after each reading, `CMDDTACK`.
+After 2 readings with no keepalive the Apple stops, so a PC that is gone
+doesn't result in the motor running on.
+
+**Buffers**: The program's floppy routines use buffers at `-`,
+which is the module area. The module calls only the program's motor and seek
+routines, never those that touch `RAWBUF`, `FSTREAM`, `WSLOTS`, or
+`ENCBUF`. The module reads the drive with its code, into buffers after its
+code and results area.
 **Alternatives considered**: Time drive with averaging over many
 revolutions. It is within ±0.5 RPM only with readings several seconds apart,
 which is too slow for adjusting the trimpot (SC-002).
@@ -166,7 +183,7 @@ screen (FR-018).
 link, against WOZ images:
 
 - Speed: a WOZ track's bit count sets the emulated revolution time, at 4
-  cycles a bit. Tracks of 51,200 and 50,000 bits read as 293 and 300 RPM. No
+  cycles a bit. Tracks of 52,243 and 51,024 bits read as 293 and 300 RPM. No
   emulator change is needed.
 - Format and verify: a WOZ disk with a sector's data checksum, address field,
   or whole sector removed on chosen tracks, using the existing

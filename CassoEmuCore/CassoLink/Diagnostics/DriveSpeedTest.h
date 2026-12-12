@@ -1,0 +1,109 @@
+#pragma once
+
+#include "Pch.h"
+
+#include "CassoLink/Diagnostics/IAppleDiagnostic.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SpeedReading
+//
+//  One CMDDTSPEEDR reading: the time since the run started, in
+//  milliseconds, and the drive's speed in revolutions a minute.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct SpeedReading
+{
+    int64_t  timeMs = 0;
+    double   rpm    = 0.0;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSpeedTest
+//
+//  The drive speed test. The Apple times revolutions in CPU cycles and sends
+//  CMDDTSPEEDR about once a second: a byte with the revolutions timed, then
+//  3 bytes with their total cycles, low byte first. DecodeReading converts a
+//  payload to RPM with TrackMeasures::kCyclesPerMs. The test stores nothing
+//  after the results header, and writes nothing to the disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class DriveSpeedTest : public IAppleDiagnostic
+{
+public:
+    static constexpr Byte    kTestId             = 1;
+    static constexpr Byte    kModuleId           = 6;
+    static constexpr size_t  kReadingPayloadSize = 4;
+    static constexpr size_t  kResultsHeaderSize  = 8;
+    static constexpr Byte    kMaxStatus          = 5;
+    static constexpr double  kMsPerMinute        = 60000.0;
+
+    Byte         GetTestId      () const override { return kTestId; }
+    std::string  GetDisplayName () const override { return "Drive speed"; }
+    Byte         GetModuleId    () const override { return kModuleId; }
+    bool         WritesToDisk   () const override { return false; }
+
+    HRESULT      Decode         (std::span<const Byte> results, DiagnosticReport & outReport) const override;
+
+    static HRESULT  DecodeReading (std::span<const Byte> payload, double & outRpm);
+
+private:
+    static constexpr size_t  kOffsetTestId   = 0;
+    static constexpr size_t  kOffsetStatus   = 1;
+    static constexpr size_t  kOffsetSlot     = 2;
+    static constexpr size_t  kOffsetDrive    = 3;
+    static constexpr size_t  kOffsetCycles   = 1;
+    static constexpr int     kBitsPerByte    = 8;
+    static constexpr int     kCycleByteCount = 3;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSpeedRun
+//
+//  The readings of one run over the last kWindowMs, with the latest, lowest,
+//  highest, and mean RPM among them. The caller passes each reading's time,
+//  so no clock is read here. A reading is dropped once a newer one is more
+//  than kWindowMs after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class DriveSpeedRun
+{
+public:
+    static constexpr int64_t  kWindowMs = 60000;
+
+    struct Summary
+    {
+        double  latest = 0.0;
+        double  min    = 0.0;
+        double  max    = 0.0;
+        double  mean   = 0.0;
+    };
+
+    void  Add   (int64_t timeMs, double rpm);
+    void  Clear ();
+
+    bool  IsEmpty       () const { return m_readings.empty(); }
+    bool  TryGetSummary (Summary & outSummary) const;
+
+    const std::deque<SpeedReading> &  GetReadings() const { return m_readings; }
+
+private:
+    std::deque<SpeedReading>  m_readings;
+};

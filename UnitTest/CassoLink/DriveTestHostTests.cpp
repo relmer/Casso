@@ -126,6 +126,43 @@ public:
     }
 
 
+    TEST_METHOD (RunDriveTest_AcknowledgesEachSpeedReading)
+    {
+        Rig                           rig;
+        std::vector<CassoLinkPacket>  replies;
+        CassoLinkStatus               status;
+        const Byte                    request[] = { 1 };
+        const std::vector<Byte>       reading   = { 4, 0x10, 0x74, 0x0C };
+
+
+
+        rig.apple.driveTestSpeedReadings = { reading, reading, reading };
+
+        AssertSucceeded (rig.host->RunDriveTest (CassoLinkCodec::kDriveTestSpeed, request, [&replies] (const CassoLinkPacket & packet) { replies.push_back (packet); }, status));
+
+        Assert::AreEqual<size_t> (3, replies.size(),               L"each reading passed on");
+        Assert::AreEqual<int> (CassoLinkCodec::kDriveTestSpeedReading, replies[0].command);
+        Assert::AreEqual<int> (3, rig.apple.driveTestAcks.load(), L"a keepalive after each reading");
+    }
+
+
+    TEST_METHOD (RunDriveTest_AfterCancel_SendsNoKeepalive)
+    {
+        Rig                           rig;
+        CassoLinkStatus               status;
+        const Byte                    request[] = { 1 };
+        const std::vector<Byte>       reading   = { 4, 0x10, 0x74, 0x0C };
+
+
+
+        rig.apple.driveTestSpeedReadings = { reading, reading };
+
+        AssertSucceeded (rig.host->RunDriveTest (CassoLinkCodec::kDriveTestSpeed, request, [&rig] (const CassoLinkPacket &) { rig.host->Cancel(); }, status));
+
+        Assert::AreEqual<int> (1, rig.apple.driveTestAcks.load(), L"the first reading's keepalive went before the Cancel");
+    }
+
+
     TEST_METHOD (ReadDriveTestResults_ReturnsEveryPage)
     {
         Rig                rig;

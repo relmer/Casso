@@ -13,8 +13,10 @@
 //  CassoLinkHost::RunDriveTest
 //
 //  The Apple sends nothing but the test's packets and its Status once it has
-//  the request, and takes nothing but Cancel, so the request is sent once:
-//  a lost request is the caller's to send again.
+//  the request, and takes nothing but Cancel and the speed test's keepalive,
+//  so the request is sent once: a lost request is the caller's to send
+//  again. Each speed reading is acknowledged with the keepalive until Cancel
+//  is requested; the Apple stops about 2 seconds after the last one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -24,6 +26,7 @@ HRESULT CassoLinkHost::RunDriveTest (Byte command, std::span<const Byte> request
     std::vector<Byte>  module;
     CassoLinkPacket    packet;
     bool               isReply = false;
+    bool               isSpeed = false;
 
 
 
@@ -59,6 +62,14 @@ HRESULT CassoLinkHost::RunDriveTest (Byte command, std::span<const Byte> request
                || packet.command == CassoLinkCodec::kDriveTestTrack
                || packet.command == CassoLinkCodec::kDriveTestScanReading;
         CBREx (isReply, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        isSpeed = packet.command == CassoLinkCodec::kDriveTestSpeedReading;
+
+        if (isSpeed && !m_cancelRequested)
+        {
+            hr = SendDriveTestAck();
+            CHR (hr);
+        }
 
         if (reply)
         {
@@ -148,6 +159,40 @@ Error:
 HRESULT CassoLinkHost::BuildDriveTestModule (std::vector<Byte> & outModule) const
 {
     return LinkProgram::BuildDriveTestModule (outModule, m_programChip, m_faultProgram);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkHost::SendDriveTestAck
+//
+//  The keepalive is one byte outside any packet, which the Apple's 6551 has
+//  room for while the test reads the drive. Like Cancel, it is sent past the gate
+//  on every other packet during a test, since it goes through Send and not
+//  SendPacket.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::SendDriveTestAck()
+{
+    HRESULT     hr     = S_OK;
+    const Byte  ack[]  = { CassoLinkCodec::kDriveTestAck };
+
+
+
+    if (m_trace)
+    {
+        m_trace (true, "Drive test keepalive");
+    }
+
+    hr = Send (ack);
+    CHR (hr);
+
+Error:
+    return hr;
 }
 
 

@@ -142,13 +142,17 @@ public:
     //  The drive test module's results area, sent for Send results while
     //  that module is loaded, with page damagedPage's CRC wrong when it is
     //  0 or more. A test's request is answered with each of driveTestTracks
-    //  as a track's results; then, while holdDriveTest is set, the Apple
+    //  as a track's results, then each of driveTestSpeedReadings as a speed
+    //  reading, with driveTestAcks counting the keepalives that follow
+    //  them; then, while holdDriveTest is set, the Apple
     //  takes packets as a running test does, records each one's command in
     //  heardDuringTest, and stops at a Cancel. Then the Status.
     std::vector<Byte>                 driveTestResults = std::vector<Byte> (CassoLinkHost::kDriveTestResultsPages * CassoLinkCodec::kPageSize, 0);
     std::atomic<int>                  damagedPage      { -1 };
     std::atomic<int>                  resultsRequests  { 0 };
     std::vector<std::vector<Byte>>    driveTestTracks;
+    std::vector<std::vector<Byte>>    driveTestSpeedReadings;
+    std::atomic<int>                  driveTestAcks    { 0 };
     std::atomic<bool>                 holdDriveTest    { false };
     std::atomic<bool>                 driveTestHeld    { false };
     std::vector<Byte>                 heardDuringTest;
@@ -686,14 +690,56 @@ private:
         SendPacket (line, CassoLinkCodec::kStatus, { 0, 1, 0, (Byte) CassoLinkHost::kDriveTestResultsPages, 0 });
     }
 
-    //  A drive test: each track's results, then the hold, then the Status.
+    //  A byte outside any packet, as the keepalive is; false on a timeout.
+    static bool  ReceiveRaw (std::stop_token stop, Line & line, Byte & outByte, DWORD timeoutMs)
+    {
+        Byte      chunk[4096];
+        size_t    got   = 0;
+        uint64_t  until = line.stream.GetTickMs() + timeoutMs;
+
+        while (!stop.stop_requested() && line.stream.GetTickMs() < until)
+        {
+            if (!line.buffer.empty())
+            {
+                outByte = line.buffer.front();
+                line.buffer.erase (line.buffer.begin());
+                return true;
+            }
+
+            HRESULT  read = line.stream.Read (chunk, sizeof (chunk), 20, got);
+
+            if (FAILED (read) || (got == 0 && line.stream.IsClosed()))
+            {
+                return false;
+            }
+
+            line.buffer.insert (line.buffer.end(), chunk, chunk + got);
+        }
+
+        return false;
+    }
+
+    //  A drive test: each track's results, then each speed reading with the
+    //  byte that follows it counted when it is the keepalive, then the wait on driveTestHeld,
+    //  then the Status.
     void  RunDriveTest (std::stop_token stop, Line & line)
     {
         CassoLinkPacket  packet;
+        Byte             ack = 0;
 
         for (const std::vector<Byte> & track : driveTestTracks)
         {
             SendPacket (line, CassoLinkCodec::kDriveTestTrack, track);
+        }
+
+        for (const std::vector<Byte> & reading : driveTestSpeedReadings)
+        {
+            SendPacket (line, CassoLinkCodec::kDriveTestSpeedReading, reading);
+
+            if (ReceiveRaw (stop, line, ack, 2000) && ack == CassoLinkCodec::kDriveTestAck)
+            {
+                driveTestAcks++;
+            }
         }
 
         driveTestHeld = holdDriveTest.load();
@@ -719,7 +765,7 @@ private:
         }
 
         driveTestHeld = false;
-        SendPacket (line, CassoLinkCodec::kStatus, { 0, 1, 0, (Byte) driveTestTracks.size(), 0 });
+        SendPacket (line, CassoLinkCodec::kStatus, { 0, 1, 0, (Byte) (driveTestTracks.size() + driveTestSpeedReadings.size()), 0 });
     }
 
     //  Load module: its id and version, a chunk at its offset, or the check.

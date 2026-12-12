@@ -197,6 +197,7 @@ using ComPtr = Microsoft::WRL::ComPtr<T>;
 #include "Widgets/DxuiHudNotice.h"
 #include "Widgets/DxuiOrbitControl.h"
 #include "Widgets/DxuiProgressBar.h"
+#include "Widgets/DxuiStripChart.h"
 #include "Widgets/DxuiWalkthrough.h"
 #include "Window/DxuiDragDropTarget.h"
 #include "Window/DxuiDragDropSource.h"

@@ -1,0 +1,184 @@
+#include "Pch.h"
+
+#include "CassoLink/Diagnostics/DriveSpeedTest.h"
+#include "CassoLink/Diagnostics/DiagnosticReport.h"
+#include "CassoLink/Session/TrackMeasures.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSpeedTest::DecodeReading
+//
+//  RPM = revolutions * 60000 * kCyclesPerMs / cycles. A payload that isn't
+//  4 bytes, or has no revolutions or no cycles, is ERROR_INVALID_DATA.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveSpeedTest::DecodeReading (std::span<const Byte> payload, double & outRpm)
+{
+    HRESULT   hr          = S_OK;
+    bool      isWholeSize = payload.size() == kReadingPayloadSize;
+    uint32_t  cycles      = 0;
+    Byte      revolutions = 0;
+
+
+
+    outRpm = 0.0;
+
+    CBREx (isWholeSize, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    revolutions = payload[0];
+
+    for (int at = kCycleByteCount - 1; at >= 0; at--)
+    {
+        cycles = (cycles << kBitsPerByte) | payload[kOffsetCycles + (size_t) at];
+    }
+
+    CBREx (revolutions != 0, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (cycles      != 0, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    outRpm = (double) revolutions * kMsPerMinute * TrackMeasures::kCyclesPerMs / (double) cycles;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSpeedTest::Decode
+//
+//  The results header only. ERROR_INVALID_DATA for a header that is short,
+//  has another test's id, or has a status that isn't defined. The slot and
+//  drive are copied when they are in range.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveSpeedTest::Decode (std::span<const Byte> results, DiagnosticReport & outReport) const
+{
+    HRESULT  hr          = S_OK;
+    bool     hasHeader   = results.size() >= kResultsHeaderSize;
+    bool     isSpeed     = false;
+    bool     statusKnown = false;
+    bool     slotValid   = false;
+    bool     driveValid  = false;
+
+
+
+    CBREx (hasHeader, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    isSpeed     = results[kOffsetTestId] == kTestId;
+    statusKnown = results[kOffsetStatus] <= kMaxStatus;
+    slotValid   = results[kOffsetSlot]  >= DriveUnderTest::kMinSlot  && results[kOffsetSlot]  <= DriveUnderTest::kMaxSlot;
+    driveValid  = results[kOffsetDrive] >= DriveUnderTest::kMinDrive && results[kOffsetDrive] <= DriveUnderTest::kMaxDrive;
+
+    CBREx (isSpeed,     HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (statusKnown, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    outReport.testId = kTestId;
+    outReport.status = (DiagnosticStatus) results[kOffsetStatus];
+    outReport.results.assign (results.begin(), results.end());
+
+    if (slotValid)
+    {
+        outReport.drive.slot = results[kOffsetSlot];
+    }
+
+    if (driveValid)
+    {
+        outReport.drive.drive = results[kOffsetDrive];
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSpeedRun::Add
+//
+//  Appends the reading, then drops each reading more than kWindowMs older
+//  than it. A time earlier than the latest reading's is treated as equal to
+//  it, so the readings never run backward.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveSpeedRun::Add (int64_t timeMs, double rpm)
+{
+    if (!m_readings.empty() && timeMs < m_readings.back().timeMs)
+    {
+        timeMs = m_readings.back().timeMs;
+    }
+
+    m_readings.push_back (SpeedReading { timeMs, rpm });
+
+    while (m_readings.front().timeMs < timeMs - kWindowMs)
+    {
+        m_readings.pop_front();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSpeedRun::Clear
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveSpeedRun::Clear()
+{
+    m_readings.clear();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSpeedRun::TryGetSummary
+//
+//  False, with the summary zeroed, when there are no readings.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveSpeedRun::TryGetSummary (Summary & outSummary) const
+{
+    bool    hasReadings = !m_readings.empty();
+    double  total       = 0.0;
+
+
+
+    outSummary = Summary {};
+
+    if (hasReadings)
+    {
+        outSummary.latest = m_readings.back().rpm;
+        outSummary.min    = m_readings.front().rpm;
+        outSummary.max    = m_readings.front().rpm;
+
+        for (const SpeedReading & reading : m_readings)
+        {
+            outSummary.min = std::min (outSummary.min, reading.rpm);
+            outSummary.max = std::max (outSummary.max, reading.rpm);
+            total         += reading.rpm;
+        }
+
+        outSummary.mean = total / (double) m_readings.size();
+    }
+
+    return hasReadings;
+}

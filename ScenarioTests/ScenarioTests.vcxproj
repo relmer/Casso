@@ -223,6 +223,7 @@
     <ClCompile Include="CassoLinkVirtualDriveTests.cpp" />
     <ClCompile Include="CaptureCardDosTests.cpp" />
     <ClCompile Include="CaptureProgramScenarioTests.cpp" />
+    <ClCompile Include="CassoLinkDriveTestFixtureTests.cpp" />
     <ClCompile Include="CassoLinkCaptureTests.cpp" />
     <ClCompile Include="CassoLinkHardwareTests.cpp" />
     <ClCompile Include="VisiCalcTests.cpp" />

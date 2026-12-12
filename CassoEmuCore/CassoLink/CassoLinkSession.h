@@ -192,6 +192,9 @@ public:
     //  A Sider report's work, run on the session's thread with its host.
     std::shared_ptr<LinkOperation>  RunSiderReport (LinkOperation::HostWorkFn work);
 
+    //  A drive test on a drive, run the same way; Cancel stops it.
+    std::shared_ptr<LinkOperation>  RunDriveTest (int drive, LinkOperation::HostWorkFn work);
+
     //  The devices the last list found, by drive from kFirstDrive; any thread.
     std::vector<CassoLinkBlockDevice>  GetBlockDevices () const { return m_blockDevices.GetDevices(); }
 
