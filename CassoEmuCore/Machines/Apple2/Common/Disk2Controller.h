@@ -221,6 +221,9 @@ private:
     void  CatchUpToCpu          ();
     void  AdvanceEngine         (uint32_t cycles);
 
+    // How far the energized phases move a head at a quarter track.
+    static int  GetPull (uint8_t phases, int quarterTrack);
+
     // Offers the idle callback a turn, at most once per emulated frame.
     void   PumpIdleCallback (uint32_t cpuCycles);
 
@@ -228,18 +231,11 @@ private:
     Word                 m_ioStart;
     Word                 m_ioEnd;
 
-    // The phase lines are per controller; the stepper cog and the head are
-    // per drive. A phase change moves only the selected drive's head, so an
-    // unselected drive's head stays where it was.
+    // The phase lines are per controller; the head is per drive. A phase
+    // change moves only the selected drive's head, so an unselected drive's
+    // head stays where it was.
     uint8_t              m_phases                    = 0;
-    int                  m_phase[kDriveCount]        = { 0, 0 };
     int                  m_quarterTrack[kDriveCount] = { 0, 0 };
-
-    // While two adjacent phases are on, the head is a quarter track from the
-    // older phase's detent toward the newer one: the older phase, and +1 or
-    // -1 for the direction, 0 when only one phase pulls the head.
-    int                  m_straddleFrom[kDriveCount] = { 0, 0 };
-    int                  m_straddleDir[kDriveCount]  = { 0, 0 };
 
     bool                 m_motorOn      = false;
 

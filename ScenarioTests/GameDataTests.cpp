@@ -256,6 +256,61 @@ public:
     }
 
 
+    //  Wizardry I's boot disk, raw-captured from the owner's //c, passes its
+    //  copy protection: the boot code finds sector 0 on a track, steps the
+    //  head one track without settling, and counts disk bytes to sector 0
+    //  there. A failed check ends in the ROM's BRK handler at $FA40; a passed
+    //  one reaches the title.
+    TEST_METHOD (WizardryI_RawCapture_PassesItsTrackCheck)
+    {
+        constexpr int       kSamples    = 400;
+        constexpr Word      kBreakFirst = 0xFA40;
+        constexpr Word      kBreakEnd   = 0xFA60;
+        TestMachine         machine ("Apple2c");
+        std::vector<Byte>   boot        = GuestSession::FindTestDisk ("wizardry1-boot-capture.woz");
+        int                 i           = 0;
+        Word                pc          = 0;
+
+
+
+        if (boot.empty())
+        {
+            Logger::WriteMessage ("SKIPPED: wizardry1-boot-capture.woz is not in the test disks folder\n");
+            return;
+        }
+
+        machine.PowerCycle();
+        AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "wizardry1-boot-capture.woz", DiskFormat::Woz, boot));
+        machine.GetDiskStore().GetImage (6, 0)->SetUserWriteProtected (true);
+        machine.RunCycles (60'000'000ULL);
+
+        for (i = 0; i < kSamples; i++)
+        {
+            machine.RunCycles (997);
+            pc = machine.GetCpu()->GetPC();
+            Assert::IsTrue (pc < kBreakFirst || pc >= kBreakEnd, L"in the BRK handler after a failed track check");
+        }
+
+        TypeToWizardry (machine, " ");
+
+        //  The //c shows the menu in 80 columns, a space between letters.
+        if (!RunUntilScreenShows (machine, "S ) T A R T   G A M E", 200'000'000ULL))
+        {
+            std::vector<std::string>  rows;
+
+            GuestSession::CollectRows (machine, rows);
+            Logger::WriteMessage (std::format ("PC ${:04X}\n", machine.GetCpu()->GetPC()).c_str());
+
+            for (const std::string & row : rows)
+            {
+                Logger::WriteMessage ((row + "\n").c_str());
+            }
+
+            Assert::Fail (L"the menu after the title");
+        }
+    }
+
+
     //  Wizardry I run in Casso: booted from its write-protected boot disk,
     //  which its startup code requires, with a character created in the
     //  Training Grounds and saved to the scenario disk. The decoded

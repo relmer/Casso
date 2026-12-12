@@ -830,50 +830,30 @@ Byte Disk2Controller::HandleReadDispatch()
 //
 //  HandlePhase
 //
-//  Update the phase mask, walk the head toward the newly-energized phase,
-//  clamp to legal range, then push the resulting quarter-track index into
-//  the active drive's engine.
+//  Update the phase mask, move the selected drive's head to where the
+//  energized phases pull it, clamp to legal range, then push the resulting
+//  quarter-track index into the active drive's engine.
+//
+//  The head follows the magnets that are on (UTAIIe ch. 9, Sather p. 9-12).
+//  Phase p's magnets sit at the quarter tracks where qt mod 8 is 2p. With
+//  one phase on, the head rests on that phase's track. With two adjacent
+//  phases on, it rests on the quarter track between them, the only way to a
+//  quarter track. A phase turned off can move the head as well as one
+//  turned on: a DOS seek turns the next phase on before it turns the last
+//  one off, so the head stops on the quarter track between, and the last
+//  one going off finishes the half-track step. A fast seek with three
+//  phases on centers the head on the middle one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disk2Controller::HandlePhase (int phase, bool on)
 {
-    // Stepper model ported clean-room from apple2js (MIT), disk2.ts
-    // setPhase + PHASE_DELTA. UTAIIe ch. 9 / Sather p. 9-12.
-    //
-    // Each drive's cog tracks its last-energized phase magnet (m_phase), NOT
-    // a position-derived magnet index. On each phase-ON event the selected
-    // drive's head moves PHASE_DELTA[m_phase][phase] half-tracks (= *2 quarter-tracks)
-    // toward the newly-energized magnet, then remembers the new phase.
-    // Phase-OFF events do not move the head, except while two adjacent
-    // phases are on, below.
-    //
-    // A DOS step turns the next phase on and then the last one off, so the
-    // head passes the odd quarter track between them and ends on a whole-
-    // or half-track detent (quarter-track index even). It stays on an odd
-    // quarter track only while both phases are on. The previous position-derived model
-    // (`(m_quarterTrack / 2) & 3`) could not distinguish qt N from qt N+1
-    // and would leave the head stuck one quarter-track off a real track,
-    // serving unformatted noise on narrow-band protected disks.
-    static constexpr int  kPhaseDelta[kPhaseCount][kPhaseCount] =
-    {
-        {  0,  1,  2, -1 },
-        { -1,  0,  1,  2 },
-        { -2, -1,  0,  1 },
-        {  1, -2, -1,  0 },
-    };
-
-
-
     int   & quarterTrack = m_quarterTrack[m_activeDrive];
-    int   & cogPhase     = m_phase[m_activeDrive];
-    int   & straddleFrom = m_straddleFrom[m_activeDrive];
-    int   & straddleDir  = m_straddleDir[m_activeDrive];
     int     prevQt       = quarterTrack;
     int     qtDelta      = 0;
     int     postRaw      = prevQt;
-    int     halfDelta    = 0;
-    bool    isAdjacent   = false;
+
+
 
     if (on)
     {
@@ -884,54 +864,9 @@ void Disk2Controller::HandlePhase (int phase, bool on)
         m_phases = static_cast<uint8_t> (m_phases & ~(1 << phase));
     }
 
-    //  Two adjacent phases on pull the head to the quarter track between
-    //  their detents. When one of them turns off, the head goes the rest of
-    //  the way to the other. When a third phase turns on while two are on,
-    //  the head first goes the rest of the way to the newer of the two.
-    if (on)
-    {
-        qtDelta     = straddleDir;
-        straddleDir = 0;
-        halfDelta   = kPhaseDelta[cogPhase][phase];
-        isAdjacent  = (halfDelta == 1 || halfDelta == -1) && (m_phases & (1 << cogPhase)) != 0;
-
-        if (isAdjacent)
-        {
-            qtDelta     += halfDelta;
-            straddleFrom = cogPhase;
-            straddleDir  = halfDelta;
-        }
-        else
-        {
-            qtDelta += halfDelta * 2;
-        }
-
-        cogPhase = phase;
-    }
-    else if (straddleDir != 0 && phase == straddleFrom)
-    {
-        qtDelta     = straddleDir;
-        straddleDir = 0;
-    }
-    else if (straddleDir != 0 && phase == cogPhase)
-    {
-        qtDelta     = -straddleDir;
-        cogPhase    = straddleFrom;
-        straddleDir = 0;
-    }
-
+    qtDelta      = GetPull (m_phases, prevQt);
     postRaw      = prevQt + qtDelta;
-    quarterTrack += qtDelta;
-
-    if (quarterTrack < 0)
-    {
-        quarterTrack = 0;
-    }
-
-    if (quarterTrack > kMaxQuarterTrack)
-    {
-        quarterTrack = kMaxQuarterTrack;
-    }
+    quarterTrack = std::clamp (postRaw, 0, kMaxQuarterTrack);
 
     m_engine[m_activeDrive].SetCurrentTrack (quarterTrack);
 
@@ -980,6 +915,59 @@ void Disk2Controller::HandlePhase (int phase, bool on)
             m_eventSink->OnHeadStep (prevQt, quarterTrack);
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetPull
+//
+//  How far, in quarter tracks, the energized phases move a head at
+//  quarterTrack: the average of each phase's distance to its nearest
+//  magnet, rounded to the nearest quarter track. A phase four quarter tracks
+//  away, directly opposite, is left out, since it pulls neither way. With
+//  none on, or with two opposite ones, the head doesn't move.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int Disk2Controller::GetPull (uint8_t phases, int quarterTrack)
+{
+    constexpr int  kMagnetCycle = kPhaseCount * 2;
+    constexpr int  kOpposite    = kMagnetCycle / 2;
+    int            sum          = 0;
+    int            count        = 0;
+    int            distance     = 0;
+    int            phase        = 0;
+
+
+
+    for (phase = 0; phase < kPhaseCount; phase++)
+    {
+        if ((phases & (1 << phase)) == 0)
+        {
+            continue;
+        }
+
+        distance = ((phase * 2 - quarterTrack) % kMagnetCycle + kMagnetCycle) % kMagnetCycle;
+
+        if (distance == kOpposite)
+        {
+            continue;
+        }
+
+        sum += (distance > kOpposite) ? distance - kMagnetCycle : distance;
+        count++;
+    }
+
+    if (count == 0)
+    {
+        return 0;
+    }
+
+    return (2 * sum + ((sum >= 0) ? count : -count)) / (2 * count);
 }
 
 
@@ -1550,10 +1538,7 @@ void Disk2Controller::Reset()
 
     for (i = 0; i < kDriveCount; i++)
     {
-        m_phase[i]        = 0;
         m_quarterTrack[i] = 0;
-        m_straddleFrom[i] = 0;
-        m_straddleDir[i]  = 0;
 
         m_engine[i].Reset();
         m_engine[i].SetDiskImage (m_activeDisk[i]);

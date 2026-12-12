@@ -308,6 +308,150 @@ namespace Disk2ControllerEventTests
         }
 
 
+        TEST_METHOD (PhaseChange_threePhasesOn_centersTheHeadOnTheMiddlePhase)
+        {
+            Disk2Controller  ctrl (6);
+
+
+
+            // Phases 0 and 1 on: qt 1. Phase 2 on as well: qt 2, phase 1's.
+            ctrl.Write (0xC0E1, 0x00);
+            ctrl.Write (0xC0E3, 0x00);
+            Assert::AreEqual (1, ctrl.GetQuarterTrack());
+            ctrl.Write (0xC0E5, 0x00);
+            Assert::AreEqual (2, ctrl.GetQuarterTrack());
+
+            // Phase 0 off: between phases 1 and 2. Phase 1 off: phase 2's.
+            ctrl.Write (0xC0E0, 0x00);
+            Assert::AreEqual (3, ctrl.GetQuarterTrack());
+            ctrl.Write (0xC0E2, 0x00);
+            Assert::AreEqual (4, ctrl.GetQuarterTrack());
+        }
+
+
+        TEST_METHOD (PhaseChange_overlappedFastSeek_endsOnTheTargetTrack)
+        {
+            Disk2Controller  ctrl (6);
+            int              step = 0;
+            int              on   = 0;
+            int              off  = 0;
+
+
+
+            // Each half-track step turns the next phase on while two are on,
+            // then turns the oldest off, so three phases are on at once.
+            ctrl.Write (0xC0E1, 0x00);
+
+            for (step = 1; step <= 20; step++)
+            {
+                on  = step % 4;
+                off = (step + 2) % 4;
+
+                ctrl.Write (static_cast<Word> (0xC0E1 + on * 2), 0x00);
+                ctrl.Write (static_cast<Word> (0xC0E0 + off * 2), 0x00);
+                Assert::AreEqual (step * 2 - 1, ctrl.GetQuarterTrack());
+            }
+
+            // Phase 3, the older of the two still on, goes off: track 10.
+            ctrl.Write (static_cast<Word> (0xC0E0 + (19 % 4) * 2), 0x00);
+            Assert::AreEqual (40, ctrl.GetQuarterTrack());
+        }
+
+
+        TEST_METHOD (PhaseChange_outwardStep_passesTheQuarterTrackBetween)
+        {
+            Disk2Controller  ctrl (6);
+
+
+
+            // Step in to qt 4, phase 2's.
+            ctrl.Write (0xC0E3, 0x00);
+            ctrl.Write (0xC0E5, 0x00);
+            ctrl.Write (0xC0E2, 0x00);
+            Assert::AreEqual (4, ctrl.GetQuarterTrack());
+
+            // Phase 1 on: qt 3. Phase 2 off: qt 2.
+            ctrl.Write (0xC0E3, 0x00);
+            Assert::AreEqual (3, ctrl.GetQuarterTrack());
+            ctrl.Write (0xC0E4, 0x00);
+            Assert::AreEqual (2, ctrl.GetQuarterTrack());
+        }
+
+
+        TEST_METHOD (PhaseChange_repeatedOn_leavesTheHeadBetweenPhases)
+        {
+            Disk2Controller  ctrl (6);
+
+
+
+            ctrl.Write (0xC0E3, 0x00);
+            ctrl.Write (0xC0E5, 0x00);
+            Assert::AreEqual (3, ctrl.GetQuarterTrack());
+
+            ctrl.Write (0xC0E5, 0x00);
+            ctrl.Write (0xC0E3, 0x00);
+            Assert::AreEqual (3, ctrl.GetQuarterTrack());
+        }
+
+
+        TEST_METHOD (PhaseChange_oppositePhaseAlone_doesNotMoveTheHead)
+        {
+            Disk2Controller  ctrl (6);
+
+
+
+            // Phase 2 on at qt 0 is four quarter tracks away either way.
+            ctrl.Write (0xC0E5, 0x00);
+            Assert::AreEqual (0, ctrl.GetQuarterTrack());
+        }
+
+
+        TEST_METHOD (PhaseChange_betweenPhasesAtTrack0_bumpsAndStays)
+        {
+            RecordingEventSink   sink;
+
+
+
+            Disk2Controller      ctrl (6);
+
+            ctrl.SetEventSink (&sink);
+
+            // Phases 0 and 3 on at qt 0 pull outward, past the stop.
+            ctrl.Write (0xC0E1, 0x00);
+            ctrl.Write (0xC0E7, 0x00);
+            Assert::AreEqual (0, ctrl.GetQuarterTrack());
+
+            ctrl.Write (0xC0E0, 0x00);
+            Assert::AreEqual (0, ctrl.GetQuarterTrack());
+
+            Assert::AreEqual (0, sink.CountOf (RecordingEventSink::Event::HeadStep));
+            Assert::AreEqual (2, sink.CountOf (RecordingEventSink::Event::HeadBump));
+        }
+
+
+        TEST_METHOD (PhaseChange_pastTheLastQuarterTrack_bumpsAndStays)
+        {
+            RecordingEventSink   sink;
+            int                  step = 0;
+
+
+
+            Disk2Controller      ctrl (6);
+
+            ctrl.SetEventSink (&sink);
+            ctrl.Write        (0xC0E1, 0x00);
+
+            for (step = 1; step <= 71; step++)
+            {
+                ctrl.Write (static_cast<Word> (0xC0E1 + (step % 4) * 2), 0x00);
+                ctrl.Write (static_cast<Word> (0xC0E0 + ((step + 3) % 4) * 2), 0x00);
+            }
+
+            Assert::AreEqual (Disk2Controller::kMaxQuarterTrack, ctrl.GetQuarterTrack());
+            Assert::IsTrue   (sink.CountOf (RecordingEventSink::Event::HeadBump) > 0);
+        }
+
+
         TEST_METHOD (PhaseChange_oneQuarterStep_firesHeadStepWithPrevAndNewQt)
         {
             RecordingEventSink   sink;
