@@ -6,12 +6,14 @@
 #include "Devices/Disk/IDiskImage.h"
 #include "Shell/FloppyMedium.h"
 
+class DiskImage;
 class DiskImageStore;
 class IDiskFileIo;
 class MountDiagnosis;
 struct MachineConfig;
 struct MachineParts;
 class Sony35Drive;
+struct TrackCopy;
 
 
 
@@ -133,20 +135,27 @@ private:
     //  13-sector disk, the 16-sector ROM for any other, when both are set.
     void  MatchDisk2Rom();
 
+    //  ThirteenSectorCodec::IsThirteenSectorBoot, with track 0's answer
+    //  cached until its contents change. A state load replaces every track,
+    //  so the contents are compared, not the track's generation.
+    bool  IsThirteenSectorBoot (const DiskImage & image);
+
     //  Whether a replay copy is the one a drive has mounted.
     static bool  IsSameReplayMedia (const ReplayBlockMedia & a, const ReplayBlockMedia & b);
 
-    MachineParts                  & m_parts;
-    MachineConfig                 & m_config;
-    DiskImageStore                & m_diskStore;
-    std::unique_ptr<IDiskFileIo>    m_hostBlockFileIo;
-    IDiskFileIo                   * m_blockFileIo        = nullptr;
-    WriteProtectProbe               m_blockProbe;
-    std::vector<std::wstring>       m_blockMediaProblems;
-    std::string                     m_stockImageFolder;
-    HardDiskReturnListener          m_hardDiskReturnListener;
-    std::vector<Byte>               m_disk2Rom16;
-    std::vector<Byte>               m_disk2Rom13;
-    class RomDevice               * m_disk2RomDevice     = nullptr;
-    bool                            m_isDisk2Rom13       = false;
+    MachineParts                      & m_parts;
+    MachineConfig                     & m_config;
+    DiskImageStore                    & m_diskStore;
+    std::unique_ptr<IDiskFileIo>        m_hostBlockFileIo;
+    IDiskFileIo                       * m_blockFileIo        = nullptr;
+    WriteProtectProbe                   m_blockProbe;
+    std::vector<std::wstring>           m_blockMediaProblems;
+    std::string                         m_stockImageFolder;
+    HardDiskReturnListener              m_hardDiskReturnListener;
+    std::vector<Byte>                   m_disk2Rom16;
+    std::vector<Byte>                   m_disk2Rom13;
+    class RomDevice                   * m_disk2RomDevice     = nullptr;
+    bool                                m_isDisk2Rom13       = false;
+    std::shared_ptr<const TrackCopy>    m_bootTrack;
+    bool                                m_isBootTrack13      = false;
 };
