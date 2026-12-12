@@ -2,7 +2,6 @@
 
 #include "../../EhmTestHelper.h"
 #include "../../UiTests/InMemoryFileSystem.h"
-#include "CassoLink/Diagnostics/DiagnosticCatalog.h"
 #include "CassoLink/Diagnostics/DiagnosticReport.h"
 #include "Core/TextEncoding.h"
 
@@ -14,39 +13,10 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  FakeDiagnostic
-//
-//  An IAppleDiagnostic with the id and name it is given.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-class FakeDiagnostic : public IAppleDiagnostic
-{
-public:
-    FakeDiagnostic (Byte testId, std::string name) : m_testId (testId), m_name (std::move (name)) {}
-
-    Byte         GetTestId     () const override { return m_testId; }
-    std::string  GetDisplayName() const override { return m_name; }
-    Byte         GetModuleId   () const override { return 6; }
-    bool         WritesToDisk  () const override { return false; }
-
-    HRESULT      Decode         (std::span<const Byte>, DiagnosticReport &) const override { return S_OK; }
-
-private:
-    Byte         m_testId;
-    std::string  m_name;
-};
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  DiagnosticReportTests
 //
 //  The saved report: JSON through an in-memory file system, the values that
-//  are rejected, and the catalog of tests.
+//  are rejected.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -307,60 +277,6 @@ public:
         Assert::IsFalse (DiagnosticReport::IsValidTimestamp ("2026-12-11 09:30:15Z"));
         Assert::IsFalse (DiagnosticReport::IsValidTimestamp ("2026-12-1AT09:30:15Z"));
         Assert::IsFalse (DiagnosticReport::IsValidTimestamp (""));
-    }
-
-
-
-    TEST_METHOD (Catalog_AddThenFindById)
-    {
-        DiagnosticCatalog  catalog;
-
-
-
-        Assert::AreEqual (S_OK, catalog.Add (std::make_shared<FakeDiagnostic> (1, "Speed")));
-        Assert::AreEqual (S_OK, catalog.Add (std::make_shared<FakeDiagnostic> (2, "Format and verify")));
-
-        Assert::AreEqual<size_t> (2, catalog.GetAll().size());
-        Assert::AreEqual (std::string ("Speed"), catalog.GetAll()[0]->GetDisplayName(), L"order of adding");
-
-        IAppleDiagnostic *  found = catalog.FindByTestId (2);
-
-        Assert::IsNotNull (found);
-        Assert::AreEqual (std::string ("Format and verify"), found->GetDisplayName());
-        Assert::IsNull (catalog.FindByTestId (3));
-    }
-
-
-
-    TEST_METHOD (Catalog_DuplicateId_IsRejected)
-    {
-        DiagnosticCatalog  catalog;
-
-
-
-        Assert::AreEqual (S_OK, catalog.Add (std::make_shared<FakeDiagnostic> (1, "Speed")));
-        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_ALREADY_EXISTS), catalog.Add (std::make_shared<FakeDiagnostic> (1, "Other")));
-        Assert::AreEqual<size_t> (1, catalog.GetAll().size());
-        Assert::AreEqual (std::string ("Speed"), catalog.FindByTestId (1)->GetDisplayName());
-    }
-
-
-
-    TEST_METHOD (Catalog_NullTest_Asserts)
-    {
-        DiagnosticCatalog  catalog;
-        HRESULT            hr = S_OK;
-
-
-
-        {
-            UnitTestHelpers::ExpectedEhmAssert  expect;
-
-            hr = catalog.Add (nullptr);
-        }
-
-        Assert::AreEqual (HRESULT (E_INVALIDARG), hr);
-        Assert::AreEqual<size_t> (0, catalog.GetAll().size());
     }
 };
 

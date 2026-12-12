@@ -4,11 +4,14 @@
 #include "FixtureProvider.h"
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/CassoLinkHost.h"
+#include "CassoLink/LinkProgram.h"
 #include "CassoLink/ProgramRig.h"
+#include "CassoLink/SteppedByteStream.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
 #include "CassoLink/Diagnostics/QuarterTrackScan.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
 #include "CassoLink/Diagnostics/TrackVerifyTest.h"
+#include "Core/MachineConfig.h"
 #include "Devices/Disk/DiskFieldFormat.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/Inspector/FieldLocator.h"
@@ -28,7 +31,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  The drive test module run in an emulated //c over the link, through the
 //  real host, against the WOZ fixtures in UnitTest/Fixtures/CassoLink/
-//  DriveTest. A WOZ track's bit count sets the revolution time at 4 cycles
+//  DriveTest; and on a //e with a Super Serial Card and a Disk II card. The
+//  line is also dropped partway through a test and the PC connects again. A WOZ track's bit count sets the revolution time at 4 cycles
 //  a bit, so the 52,243-bit disk turns at 293.0 RPM and the 51,024-bit disk
 //  at 300.0 RPM.
 //
@@ -688,5 +692,337 @@ public:
         }
 
         Assert::AreEqual<size_t> ((size_t) TrackVerifyTest::kSectorsPerTrack, sectors.size(), L"every sector's address and data field");
+    }
+
+
+    static constexpr int       kDropLastTrack     = 4;
+    static constexpr int       kDropAfterTracks   = 2;
+    static constexpr int       kDropLastPosition  = 11;
+    static constexpr int       kDropAfterGroups   = 1;
+    static constexpr size_t    kDropAfterReadings = 2;
+    static constexpr uint64_t  kFinishCycles      = 400'000'000;   // about 6.5 minutes of the //c's time
+    static constexpr double    kMotorOffMs        = 4500.0;        // the keepalive in flight, 2 seconds of readings with none, and the drive's 1-second motor-off delay
+    static constexpr Byte      kStatusComplete    = 1;
+    static constexpr Byte      kStatusNoDrive     = 5;
+    static constexpr size_t    kStatusOffset      = 1;
+
+
+    //  Runs the machine with nothing on the line, a frame at a time, until
+    //  the drive's motor is off, up to `mostCycles`. Returns the cycles run.
+    static uint64_t  RunUntilMotorOff (ProgramRig & rig, uint64_t mostCycles)
+    {
+        uint64_t  spent = 0;
+
+
+
+        while (rig.machine.GetRefs().diskController->IsMotorOn() && spent < mostCycles)
+        {
+            rig.machine.RunCycles (SteppedByteStream::kStepCycles);
+            spent += SteppedByteStream::kStepCycles;
+        }
+
+        return spent;
+    }
+
+
+    //  The module's results area, read through a host on the line as it is.
+    static void  ReadResultsArea (ProgramRig & rig, std::vector<Byte> & outArea)
+    {
+        CassoLinkStatus  status;
+        Byte             id      = 0;
+        Byte             version = 0;
+
+
+
+        rig.stream->CloseAfter (rig.stream->GetCycles() + kMostCycles);
+
+        AssertSucceeded (rig.host->QueryModule (id, version));
+        Assert::AreEqual<int> (LinkProgram::kDriveTestModuleId,      id,      L"the drive test module is loaded");
+        Assert::AreEqual<int> (LinkProgram::kDriveTestModuleVersion, version, L"its version");
+
+        AssertSucceeded (rig.host->ReadDriveTestResults (outArea, status));
+        Assert::AreEqual<int> (0, status.error, L"the results are sent");
+    }
+
+
+    //  Runs `command` with `request`, and drops the line once `dropAfter`
+    //  replies have arrived: the PC's end closes at the next step. Each reply
+    //  is passed to `reply`.
+    static void  RunAndDrop (ProgramRig & rig, Byte command, std::span<const Byte> request, size_t dropAfter, const std::function<void (const CassoLinkPacket &)> & reply = nullptr)
+    {
+        CassoLinkStatus  status;
+        size_t           replies = 0;
+        HRESULT          hr      = S_OK;
+
+
+
+        rig.stream->CloseAfter (rig.stream->GetCycles() + kFinishCycles);
+
+        hr = rig.host->RunDriveTest (command, request, [&] (const CassoLinkPacket & packet)
+        {
+            replies++;
+
+            if (reply)
+            {
+                reply (packet);
+            }
+
+            if (replies == dropAfter)
+            {
+                rig.stream->CloseAfter (rig.stream->GetCycles());
+            }
+        }, status);
+
+        Logger::WriteMessage (std::format ("dropped after {} replies: hr {:08X}\n", replies, (uint32_t) hr).c_str());
+
+        Assert::IsTrue (FAILED (hr), L"the run ends with the line");
+        Assert::AreEqual (dropAfter, replies, L"the line drops partway through");
+    }
+
+
+    //  Runs `command` with `request` to its Status on a rig with the fixture,
+    //  then reads the results area.
+    static void  RunToEnd (ProgramRig & rig, Byte command, std::span<const Byte> request, std::vector<Byte> & outArea)
+    {
+        CassoLinkStatus  status;
+
+
+
+        rig.stream->CloseAfter (rig.stream->GetCycles() + kFinishCycles);
+
+        AssertSucceeded (rig.host->RunDriveTest (command, request, nullptr, status));
+        Assert::AreEqual<int> (0, status.error, L"the Status has no error");
+
+        ReadResultsArea (rig, outArea);
+    }
+
+
+    //  The results area of a run whose line drops partway through, read after
+    //  the Apple finishes and the PC connects again, matches the area of the
+    //  same run with no drop.
+    static void  AssertDroppedRunMatches (Byte command, std::span<const Byte> request, size_t dropAfter)
+    {
+        std::vector<Byte>  whole;
+        std::vector<Byte>  dropped;
+        uint64_t           spent = 0;
+
+
+
+        {
+            ProgramRig  rig (std::vector<Byte> {});
+
+
+
+            MountFixture (rig, kNormalFixture);
+            RunToEnd (rig, command, request, whole);
+        }
+
+        {
+            ProgramRig  rig (std::vector<Byte> {});
+
+
+
+            MountFixture (rig, kNormalFixture);
+            RunAndDrop (rig, command, request, dropAfter);
+
+            spent = RunUntilMotorOff (rig, kFinishCycles);
+            Logger::WriteMessage (std::format ("the Apple finished {:.0f} ms after the drop\n", (double) spent / CassoLinkHost::kCpuCyclesPerMs).c_str());
+            Assert::IsFalse (rig.machine.GetRefs().diskController->IsMotorOn(), L"the Apple finishes the test with no PC");
+
+            rig.Reconnect();
+            ReadResultsArea (rig, dropped);
+        }
+
+        Assert::AreEqual<int> (kStatusComplete, whole[kStatusOffset],   L"the whole run completes");
+        Assert::AreEqual<int> (kStatusComplete, dropped[kStatusOffset], L"the dropped run completes");
+        Assert::IsTrue (whole == dropped, L"the dropped run's results match the whole run's");
+    }
+
+
+    TEST_METHOD (Verify_LineDrops_AppleFinishes_ResultsMatchOnReconnect)
+    {
+        const Byte  request[] = { 1, 0, (Byte) kDropLastTrack, 1, kPatternIdentity };
+
+
+
+        AssertDroppedRunMatches (CassoLinkCodec::kDriveTestVerify, request, kDropAfterTracks);
+    }
+
+
+    TEST_METHOD (Scan_LineDrops_AppleFinishes_ResultsMatchOnReconnect)
+    {
+        const Byte  request[] = { 1, 0, (Byte) kDropLastPosition };
+
+
+
+        AssertDroppedRunMatches (CassoLinkCodec::kDriveTestScan, request, kDropAfterGroups);
+    }
+
+
+    //  The speed test stops once 2 readings go with no keepalive, about 2
+    //  seconds after the last keepalive, which arrives after the drop. The
+    //  motor goes off after the drive's 1-second motor-off delay.
+    TEST_METHOD (Speed_LineDrops_MotorOffWithinSeconds)
+    {
+        ProgramRig         rig (std::vector<Byte> {});
+        const Byte         request[] = { 1 };
+        uint64_t           spent     = 0;
+        double             spentMs   = 0.0;
+        std::vector<Byte>  area;
+
+
+
+        MountFixture (rig, kNormalFixture);
+        RunAndDrop (rig, CassoLinkCodec::kDriveTestSpeed, request, kDropAfterReadings);
+
+        spent   = RunUntilMotorOff (rig, kFinishCycles);
+        spentMs = (double) spent / CassoLinkHost::kCpuCyclesPerMs;
+
+        Logger::WriteMessage (std::format ("the motor was off {:.0f} ms after the drop\n", spentMs).c_str());
+        Assert::IsFalse (rig.machine.GetRefs().diskController->IsMotorOn(), L"the motor is off");
+        Assert::IsTrue (spentMs <= kMotorOffMs, std::format (L"the motor was off {:.0f} ms after the drop", spentMs).c_str());
+
+        rig.Reconnect();
+        ReadResultsArea (rig, area);
+        Assert::AreEqual<int> (DriveSpeedTest::kTestId, area[0], L"the area is the speed test's");
+    }
+
+
+    //  A disk read over the link after a drive test, with no reconnect: every
+    //  sector of track 0 reads, and the Status has no error.
+    static void  AssertDiskReads (ProgramRig & rig)
+    {
+        std::vector<Byte>  data;
+        std::vector<bool>  read;
+        CassoLinkStatus    status;
+        std::vector<Byte>  sectors;
+
+
+
+        for (int sector = 0; sector < TrackVerifyTest::kSectorsPerTrack; sector++)
+        {
+            sectors.push_back ((Byte) sector);
+        }
+
+        rig.stream->CloseAfter (rig.stream->GetCycles() + kMostCycles);
+
+        AssertSucceeded (rig.host->ReadSectors (1, 0, sectors, data, read, status));
+        Assert::AreEqual<int> (0, status.error, L"the read's Status has no error");
+        Assert::IsTrue (std::all_of (read.begin(), read.end(), [] (bool each) { return each; }), L"every sector is read");
+    }
+
+
+    TEST_METHOD (DiskRead_Works_AfterEachWayATestEnds)
+    {
+        ProgramRig         rig (std::vector<Byte> {});
+        SpeedResult        speed;
+        VerifyRun          protectedRun;
+        std::vector<Byte>  area;
+        const Byte         scanRequest[] = { 1, 0, 3 };
+
+
+
+        MountFixture (rig, kNormalFixture);
+
+        //  Canceled.
+        RunSpeed (rig, kNormalFixture, speed);
+        AssertDiskReads (rig);
+
+        //  Complete.
+        RunToEnd (rig, CassoLinkCodec::kDriveTestScan, scanRequest, area);
+        AssertDiskReads (rig);
+
+        //  Failed: a write-protected disk.
+        rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0)->SetWriteProtected (true);
+        RunVerify (rig, 0, 0, kPatternIdentity, protectedRun);
+        Assert::AreEqual<int> (CassoLinkHost::kErrorWriteProtected, protectedRun.status.error, L"the verify fails");
+        AssertDiskReads (rig);
+    }
+
+
+    //  A //e with the Super Serial Card in slot 2, turned on with no
+    //  firmware: the shim drives its 6551. Slot 6's Disk II card is as
+    //  shipped, or taken out.
+    static constexpr int  kSerialSlot = 2;
+
+    static void  ConfigureIIe (MachineConfig & config, bool hasDiskCard)
+    {
+        for (SlotConfig & slot : config.slots)
+        {
+            if (slot.device == kpszSuperSerialCardDevice)
+            {
+                slot.slot    = kSerialSlot;
+                slot.enabled = true;
+                slot.ports.clear();
+            }
+        }
+
+        std::erase_if (config.slots, [hasDiskCard] (const SlotConfig & slot) { return (slot.slot == kSerialSlot && slot.device != kpszSuperSerialCardDevice) ||
+                                                                                       (!hasDiskCard && slot.slot == ProgramRig::kSlot); });
+    }
+
+
+    static constexpr int  kMachineLastTrack    = 2;
+    static constexpr int  kMachineLastPosition = 7;
+
+
+    //  Speed, verify, and scan on the rig's drive 1, each to its end.
+    static void  RunEachTest (ProgramRig & rig)
+    {
+        VerifyRun          verify;
+        std::vector<Byte>  area;
+        const Byte         scanRequest[] = { 1, 0, (Byte) kMachineLastPosition };
+
+
+
+        MountFixture (rig, kNormalFixture);
+        AssertSpeed  (rig, kNormalFixture, kNormalRpm);
+
+        RunVerify (rig, 0, kMachineLastTrack, kPatternIdentity, verify);
+        AssertEveryTrackPasses (verify, 0, kMachineLastTrack);
+
+        RunToEnd (rig, CassoLinkCodec::kDriveTestScan, scanRequest, area);
+        Assert::AreEqual<int> (QuarterTrackScan::kTestId, area[0],             L"the area is the scan's");
+        Assert::AreEqual<int> (kStatusComplete,           area[kStatusOffset], L"the scan completes");
+        Assert::AreEqual<int> (ProgramRig::kSlot,         area[2],             L"the slot");
+    }
+
+
+    TEST_METHOD (Apple2e_DiskIICard_RunsEachTest)
+    {
+        ProgramRig  rig ("Apple2e", [] (MachineConfig & config) { ConfigureIIe (config, true); }, kSerialSlot);
+
+
+
+        RunEachTest (rig);
+    }
+
+
+    TEST_METHOD (Apple2c_Iwm_RunsEachTest)
+    {
+        ProgramRig  rig (std::vector<Byte> {});
+
+
+
+        RunEachTest (rig);
+    }
+
+
+    TEST_METHOD (Apple2e_NoController_EndsWithStatus5)
+    {
+        ProgramRig         rig ("Apple2e", [] (MachineConfig & config) { ConfigureIIe (config, false); }, kSerialSlot);
+        CassoLinkStatus    status;
+        std::vector<Byte>  area;
+        const Byte         request[] = { 1 };
+
+
+
+        rig.stream->CloseAfter (rig.stream->GetCycles() + kMostCycles);
+
+        AssertSucceeded (rig.host->RunDriveTest (CassoLinkCodec::kDriveTestSpeed, request, nullptr, status));
+        Assert::AreEqual<int> (CassoLinkHost::kErrorDrive, status.error, L"the Status is no drive");
+
+        ReadResultsArea (rig, area);
+        Assert::AreEqual<int> (kStatusNoDrive, area[kStatusOffset], L"the results area's status is 5");
     }
 };

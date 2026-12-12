@@ -2,11 +2,14 @@
 
 #include "Pch.h"
 
+#include "CassoLink/Diagnostics/DiagnosticReport.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
 #include "CassoLink/Diagnostics/QuarterTrackScan.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
 #include "CassoLink/Diagnostics/TrackVerifyTest.h"
 
+class IFileSystem;
+struct CassoLinkClient;
 struct CassoLinkStatus;
 
 
@@ -66,10 +69,11 @@ enum class DriveTestKind
 //  verify's options and its grid of sector results, the scan's positions and
 //  findings, the capture's position and image, and the text for each. One
 //  test runs at a time. The page's controls are the drive picker, the speed
-//  test's Start and Stop, the verify's passes, pattern, neighbor check,
-//  Verify, and Stop, the scan's Scan, Stop, and heat map, then the capture's
-//  track, quarter, Capture, and Save, in that order; IsStopAvailable is true
-//  for those that can take focus.
+//  test's Start, Stop, and Save report, the verify's passes, pattern,
+//  neighbor check, Verify, Stop, and Save report, the scan's Scan, Stop,
+//  Save report, and heat map, then the capture's track, quarter, Capture,
+//  and Save, in that order; IsStopAvailable is true for those that can take
+//  focus.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -88,8 +92,8 @@ public:
     static constexpr int                 kMaxFailureLines = 12;
     static constexpr int                 kMaxFindingLines = 8;
 
-    enum class Stop { DrivePicker, Start, Stop, Passes, Pattern, NeighborCheck, Verify, VerifyStop, Scan, ScanStop, HeatMap,
-                      CaptureTrack, CaptureQuarter, Capture, CaptureSave, Count };
+    enum class Stop { DrivePicker, Start, Stop, SpeedReport, Passes, Pattern, NeighborCheck, Verify, VerifyStop, VerifyReport,
+                      Scan, ScanStop, ScanReport, HeatMap, CaptureTrack, CaptureQuarter, Capture, CaptureSave, Count };
 
     //  The drives Ready's drive map reports, bit 0 drive 1 and bit 1 drive 2.
     //  The pick stays on its drive while the drive is in the map.
@@ -210,6 +214,32 @@ public:
     std::wstring  GetCaptureStateText () const;
     std::wstring  GetCaptureFileName  () const;
 
+    //  The results area of the Apple's last test, as Send results returns
+    //  it. SetResultsArea stores the area of a run that ended, for its
+    //  report. ApplyStoredResults takes the area read when the link
+    //  connects, and displays a verify's or a scan's as a completed run. It
+    //  returns false for an area already applied, one for another test, or
+    //  while a test runs.
+    void  SetResultsArea     (const std::vector<Byte> & area);
+    bool  ApplyStoredResults (const std::vector<Byte> & area);
+
+    //  The drive's controller, for the report: an IWM for slot 6 of a //c
+    //  or a IIgs, by the ROM bytes in the client's Ready, and a Disk II
+    //  otherwise.
+    void                    SetController     (DriveController controller) { m_controller = controller; }
+    static DriveController  GetControllerType (const CassoLinkClient & client, Byte slot);
+
+    //  A report of a test's last run: the date, as ISO 8601 UTC, the slot,
+    //  drive, and drive type, the status, a summary, and the results area.
+    //  CanSaveReport is true once a run of that test has ended with a
+    //  results area and no test runs.
+    bool          CanSaveReport     (DriveTestKind kind) const;
+    HRESULT       BuildReport       (DriveTestKind kind, const std::string & timestamp, DiagnosticReport & outReport) const;
+    HRESULT       SaveReport        (DriveTestKind kind, const std::string & timestamp, IFileSystem & fs, const std::wstring & path) const;
+    std::wstring  GetReportFileName (DriveTestKind kind) const;
+
+    static std::string  FormatTimestamp (const SYSTEMTIME & utc);
+
     //  The stop Tab moves to from `focused` (Stop::Count for none), or
     //  Stop::Count past the first or last; and the first or last stop for a
     //  Tab into the page.
@@ -218,10 +248,17 @@ public:
     bool  IsStopAvailable (Stop stop) const;
 
 private:
-    void  ResetSectors    ();
-    int   GetScannedCount () const;
+    void                       ResetSectors    ();
+    int                        GetScannedCount () const;
+    const std::vector<Byte>  & GetArea         (DriveTestKind kind) const;
+    std::vector<Byte>        * FindArea        (Byte testId);
 
     std::vector<int>                 m_drives;
+    std::vector<Byte>                m_speedArea;
+    std::vector<Byte>                m_verifyArea;
+    std::vector<Byte>                m_scanArea;
+    std::vector<Byte>                m_lastStored;
+    DriveController                  m_controller       = DriveController::DiskII;
     DriveSpeedRun                    m_run;
     std::vector<VerifySector>        m_sectors;
     std::vector<QuarterTrackSample>  m_samples          = std::vector<QuarterTrackSample> ((size_t) QuarterTrackScan::kPositionCount);

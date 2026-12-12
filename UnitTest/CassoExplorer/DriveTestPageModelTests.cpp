@@ -3,7 +3,10 @@
 #include "CassoExplorer/Model/DriveTestPageModel.h"
 #include "CassoExplorer/Window/DriveSpeedGauge.h"
 #include "CassoExplorer/Window/DriveVerifyGrid.h"
+#include "CassoLink/CassoLinkClient.h"
 #include "CassoLink/CassoLinkHost.h"
+#include "CassoLink/Diagnostics/DiagnosticReport.h"
+#include "../UiTests/InMemoryFileSystem.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -18,8 +21,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  The drive test page's model alone: its drives from a drive map, the
 //  speed test's states and their text, the Status messages, the verify's
 //  options, sector results, and text, and the order Tab moves through the
-//  controls. Also the feed between the link's thread and the window's, the
-//  gauge's scale, and the verify grid.
+//  controls, each test's report, and the results read on connect. Also the
+//  feed between the link's thread and the window's, the gauge's scale, and
+//  the verify grid.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -831,5 +835,294 @@ public:
         Assert::IsTrue  (feed.TryTakeEnd (hr, status));
         Assert::AreEqual (3, feed.TakeCapture().position);
         Assert::AreEqual (0, feed.TakeCapture().position, L"taken once");
+    }
+
+
+    static constexpr Byte             kSlot5        = 5;
+    static constexpr Byte             kSlot6        = 6;
+    static constexpr Byte             kDrive1       = 1;
+    static constexpr Byte             kComplete     = 1;
+    static constexpr Byte             kRunning      = 0;
+    static constexpr int              kFailedTrack  = 5;
+    static constexpr int              kFailedSector = 3;
+    static constexpr const char     * kTimestamp    = "2026-12-11T10:20:30Z";
+    static constexpr const wchar_t  * kReportPath   = L"C:\\Reports\\drive.cassodiag";
+
+    //  A results area for `testId` with its header: the status, slot 6, and
+    //  drive 1. A verify's has every sector passed but kFailedSector of
+    //  kFailedTrack, missing once; a scan's has every position read.
+    static std::vector<Byte>  MakeArea (Byte testId, Byte status = kComplete)
+    {
+        std::vector<Byte>  area;
+        size_t             size = DriveSpeedTest::kResultsHeaderSize;
+
+
+
+        if (testId == TrackVerifyTest::kTestId)
+        {
+            size = TrackVerifyTest::kResultsAreaSize;
+        }
+        else if (testId == QuarterTrackScan::kTestId)
+        {
+            size = QuarterTrackScan::kResultsAreaFullSize;
+        }
+
+        area.assign (size, 0);
+        area[0] = testId;
+        area[1] = status;
+        area[2] = kSlot6;
+        area[3] = kDrive1;
+        area[4] = 1;
+
+        if (testId == TrackVerifyTest::kTestId)
+        {
+            area[TrackVerifyTest::kResultsHeaderSize + kFailedTrack * TrackVerifyTest::kSectorsPerTrack + kFailedSector]                                  = (Byte) VerifyResult::Missing;
+            area[TrackVerifyTest::kResultsHeaderSize + TrackVerifyTest::kSectorCount + kFailedTrack * TrackVerifyTest::kSectorsPerTrack + kFailedSector] = 1;
+        }
+
+        if (testId == QuarterTrackScan::kTestId)
+        {
+            for (size_t at = QuarterTrackScan::kResultsHeaderSize; at < size; at += QuarterTrackScan::kBytesPerPosition)
+            {
+                area[at]     = (Byte) QuarterTrackScan::kFullNibbleUnits;
+                area[at + 1] = (Byte) QuarterTrackScan::kFullPrologues;
+                area[at + 2] = (Byte) QuarterTrackScan::kFullGoodFields;
+            }
+        }
+
+        return area;
+    }
+
+
+    TEST_METHOD (Report_SavesTheDateSlotDriveTypeAndResults)
+    {
+        DriveTestPageModel  model;
+        InMemoryFileSystem  fs;
+        DiagnosticReport    loaded;
+        std::vector<Byte>   area = MakeArea (TrackVerifyTest::kTestId);
+        HRESULT             hr   = S_OK;
+
+
+
+        model.SetDriveMap    (kBothDrives);
+        model.SetController  (DriveController::Iwm);
+        model.SetResultsArea (area);
+
+        Assert::IsTrue (model.CanSaveReport (DriveTestKind::Verify));
+        hr = model.SaveReport (DriveTestKind::Verify, kTimestamp, fs, kReportPath);
+        Assert::IsTrue (SUCCEEDED (hr), L"saving the report");
+        hr = loaded.Load (fs, kReportPath);
+        Assert::IsTrue (SUCCEEDED (hr), L"loading the report");
+
+        Assert::AreEqual (std::string (kTimestamp), loaded.timestamp);
+        Assert::AreEqual<int> (TrackVerifyTest::kTestId, loaded.testId);
+        Assert::AreEqual<int> (kSlot6,  loaded.drive.slot);
+        Assert::AreEqual<int> (kDrive1, loaded.drive.drive);
+        Assert::IsTrue (loaded.drive.controller == DriveController::Iwm, L"the drive type");
+        Assert::IsTrue (loaded.status == DiagnosticStatus::Complete);
+        Assert::IsTrue (loaded.results == area, L"the results area");
+        Assert::IsFalse (loaded.summary.empty(), L"the verify's summary");
+    }
+
+
+    TEST_METHOD (Report_Speed_SummarizesTheReadings)
+    {
+        DriveTestPageModel  model = MakeRunning();
+        DiagnosticReport    report;
+        HRESULT             hr    = S_OK;
+
+
+
+        model.AddReading (1000, 301.0);
+        model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
+        model.SetResultsArea (MakeArea (DriveSpeedTest::kTestId));
+
+        hr = model.BuildReport (DriveTestKind::Speed, kTimestamp, report);
+        Assert::IsTrue (SUCCEEDED (hr));
+        Assert::IsTrue (report.summary.find ("mean 300.5") != std::string::npos, L"the readings' mean");
+        Assert::IsTrue (report.drive.controller == DriveController::DiskII, L"a Disk II unless set");
+    }
+
+
+    TEST_METHOD (Report_NotAvailable_WithNoAreaOrWhileATestRuns)
+    {
+        DriveTestPageModel  model;
+        DiagnosticReport    report;
+        HRESULT             hr = S_OK;
+
+
+
+        model.SetDriveMap (kBothDrives);
+        Assert::IsFalse (model.CanSaveReport (DriveTestKind::Scan), L"no run yet");
+        hr = model.BuildReport (DriveTestKind::Scan, kTimestamp, report);
+        Assert::IsTrue  (FAILED (hr));
+        Assert::IsFalse (model.IsStopAvailable (Stop::ScanReport));
+
+        model.SetResultsArea (MakeArea (QuarterTrackScan::kTestId));
+        Assert::IsTrue (model.CanSaveReport (DriveTestKind::Scan));
+        Assert::IsTrue (model.IsStopAvailable (Stop::ScanReport));
+        Assert::IsFalse (model.CanSaveReport (DriveTestKind::Verify), L"each test has a separate area");
+
+        model.Start();
+        Assert::IsFalse (model.CanSaveReport (DriveTestKind::Scan), L"not while a test runs");
+    }
+
+
+    TEST_METHOD (Report_FileName_HasTheDriveAndTheTest)
+    {
+        DriveTestPageModel  model;
+
+
+
+        model.SetResultsArea (MakeArea (TrackVerifyTest::kTestId));
+        Assert::AreEqual (std::wstring (L"Drive 1 verify.cassodiag"), model.GetReportFileName (DriveTestKind::Verify));
+    }
+
+
+    TEST_METHOD (Report_TabWalk_ReachesSaveReportAfterStop)
+    {
+        DriveTestPageModel  model = MakeRunning();
+
+
+
+        model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
+        model.SetResultsArea (MakeArea (DriveSpeedTest::kTestId));
+
+        Assert::IsTrue (model.GetTabStop (Stop::Start, false)       == Stop::SpeedReport, L"Stop is disabled once the run ends");
+        Assert::IsTrue (model.GetTabStop (Stop::SpeedReport, true)  == Stop::Start);
+        Assert::IsTrue (model.GetTabStop (Stop::SpeedReport, false) == Stop::Passes);
+    }
+
+
+    TEST_METHOD (FormatTimestamp_IsIso8601Utc)
+    {
+        SYSTEMTIME  utc = {};
+
+
+
+        utc.wYear   = 2026;
+        utc.wMonth  = 12;
+        utc.wDay    = 11;
+        utc.wHour   = 10;
+        utc.wMinute = 20;
+        utc.wSecond = 30;
+
+        Assert::AreEqual (std::string (kTimestamp), DriveTestPageModel::FormatTimestamp (utc));
+        Assert::IsTrue (DiagnosticReport::IsValidTimestamp (DriveTestPageModel::FormatTimestamp (utc)));
+    }
+
+
+    TEST_METHOD (GetControllerType_IwmOnlyForSlot6OfAIIcOrAIIgs)
+    {
+        CassoLinkClient  iic;
+        CassoLinkClient  iigs;
+        CassoLinkClient  iie;
+        CassoLinkClient  shim;
+
+
+
+        iic.hasRomId  = true;
+        iic.romId     = { 0x06, 0x00, 0x00, 0x00, 0x00 };
+        iigs.hasRomId = true;
+        iigs.romId    = { 0x06, 0xE0, 0x00, 0x00, 0x01 };
+        iie.hasRomId  = true;
+        iie.romId     = { 0x06, 0xE0, 0x00, 0x00, 0x00 };
+
+        Assert::IsTrue (DriveTestPageModel::GetControllerType (iic,  kSlot6) == DriveController::Iwm);
+        Assert::IsTrue (DriveTestPageModel::GetControllerType (iigs, kSlot6) == DriveController::Iwm);
+        Assert::IsTrue (DriveTestPageModel::GetControllerType (iie,  kSlot6) == DriveController::DiskII);
+        Assert::IsTrue (DriveTestPageModel::GetControllerType (iic,  kSlot5) == DriveController::DiskII, L"a card in another slot");
+        Assert::IsTrue (DriveTestPageModel::GetControllerType (shim, kSlot6) == DriveController::DiskII, L"no ROM bytes");
+    }
+
+
+    TEST_METHOD (StoredResults_Verify_ShownAsACompletedRun_Once)
+    {
+        DriveTestPageModel  model;
+        std::vector<Byte>   area = MakeArea (TrackVerifyTest::kTestId);
+        VerifyTotals        totals;
+
+
+
+        model.SetDriveMap (kBothDrives);
+
+        Assert::IsTrue (model.ApplyStoredResults (area));
+        Assert::IsTrue (model.GetKind()  == DriveTestKind::Verify);
+        Assert::IsTrue (model.GetState() == DriveTestState::Complete);
+        Assert::IsTrue (model.CanSaveReport (DriveTestKind::Verify));
+
+        TrackVerifyTest::ComputeTotals (model.GetSectors(), totals);
+        Assert::AreEqual (TrackVerifyTest::kSectorCount - 1, totals.sectorsPassed);
+        Assert::AreEqual (1, totals.missing);
+        Assert::IsTrue (model.GetFailureListText().find (L"Track 5, sector 3: missing") == 0);
+
+        Assert::IsFalse (model.ApplyStoredResults (area), L"the same area again");
+    }
+
+
+    TEST_METHOD (StoredResults_Scan_ShownAsACompletedRun)
+    {
+        DriveTestPageModel  model;
+
+
+
+        model.SetDriveMap (kBothDrives);
+
+        Assert::IsTrue (model.ApplyStoredResults (MakeArea (QuarterTrackScan::kTestId)));
+        Assert::IsTrue (model.GetKind()  == DriveTestKind::Scan);
+        Assert::IsTrue (model.GetState() == DriveTestState::Complete);
+        Assert::IsTrue (std::all_of (model.GetScanSamples().begin(), model.GetScanSamples().end(), [] (const QuarterTrackSample & sample) { return sample.isScanned; }));
+        Assert::AreEqual (std::wstring (L"The scan ended."), model.GetScanStateText());
+    }
+
+
+    TEST_METHOD (StoredResults_NotShown_WhileRunning_ForSpeed_OrUnfinished)
+    {
+        DriveTestPageModel  model = MakeRunning();
+
+
+
+        Assert::IsFalse (model.ApplyStoredResults (MakeArea (TrackVerifyTest::kTestId)), L"a test runs");
+
+        model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
+        Assert::IsFalse (model.ApplyStoredResults (MakeArea (TrackVerifyTest::kTestId, kRunning)), L"the Apple didn't finish it");
+        Assert::IsFalse (model.ApplyStoredResults (MakeArea (DriveSpeedTest::kTestId)),            L"a speed test has no readings to display");
+        Assert::IsTrue  (model.CanSaveReport (DriveTestKind::Speed),                                L"its area is stored for the report");
+        Assert::IsTrue  (model.GetKind() == DriveTestKind::Speed);
+    }
+
+
+    //  A run that ended since the connect isn't replaced by the area read on
+    //  that connect.
+    TEST_METHOD (StoredResults_SameAreaAfterALaterRun_IsNotShownAgain)
+    {
+        DriveTestPageModel  model;
+        std::vector<Byte>   stored = MakeArea (TrackVerifyTest::kTestId);
+        std::vector<Byte>   later  = MakeArea (TrackVerifyTest::kTestId, (Byte) DiagnosticStatus::Canceled);
+
+
+
+        model.SetDriveMap (kBothDrives);
+        Assert::IsTrue (model.ApplyStoredResults (stored));
+
+        model.StartVerify();
+        model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
+        model.SetResultsArea (later);
+
+        Assert::IsFalse (model.ApplyStoredResults (stored));
+        Assert::IsTrue (model.GetSectors()[(size_t) (kFailedTrack * TrackVerifyTest::kSectorsPerTrack + kFailedSector)].result == VerifyResult::NotTested, L"the later run's grid");
+    }
+
+
+    TEST_METHOD (Feed_Results_AreTakenOnce)
+    {
+        DriveSpeedFeed  feed;
+
+
+
+        feed.SetResults (MakeArea (DriveSpeedTest::kTestId));
+
+        Assert::AreEqual (DriveSpeedTest::kResultsHeaderSize, feed.TakeResults().size());
+        Assert::IsTrue (feed.TakeResults().empty(), L"taken once");
     }
 };

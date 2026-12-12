@@ -48,10 +48,13 @@ public:
     void  AddTrack   (const VerifyTrack & track);
     void  AddSamples (const std::vector<QuarterTrackSample> & samples);
     void  SetCapture (const TrackCaptureResult & capture);
+    void  SetResults (const std::vector<Byte> & area);
     void  Finish     (HRESULT hr, const CassoLinkStatus & status);
 
-    //  The capture's image, moved out.
-    TrackCaptureResult  TakeCapture();
+    //  The capture's image, and the results area read after the run, moved
+    //  out; an empty area when none was read.
+    TrackCaptureResult  TakeCapture ();
+    std::vector<Byte>   TakeResults ();
 
     //  The readings added since the last take, oldest first.
     std::vector<SpeedReading>        TakeReadings ();
@@ -68,6 +71,7 @@ private:
     std::vector<VerifyTrack>         m_tracks;
     std::vector<QuarterTrackSample>  m_samples;
     TrackCaptureResult               m_capture;
+    std::vector<Byte>                m_results;
     CassoLinkStatus                  m_status;
     HRESULT                          m_hr         = S_OK;
     bool                             m_isFinished = false;

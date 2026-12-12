@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/DriveTestPageModel.h"
+#include "CassoLink/CassoLinkClient.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "Core/TextEncoding.h"
 
@@ -364,22 +365,25 @@ bool DriveTestPageModel::IsStopAvailable (Stop stop) const
 
     switch (stop)
     {
-        case Stop::DrivePicker:    isAvailable = CanPick();       break;
-        case Stop::Start:          isAvailable = CanStart();      break;
-        case Stop::Stop:           isAvailable = CanStopSpeed();  break;
-        case Stop::Passes:         isAvailable = CanSetOptions(); break;
-        case Stop::Pattern:        isAvailable = CanSetOptions(); break;
-        case Stop::NeighborCheck:  isAvailable = CanSetOptions(); break;
-        case Stop::Verify:         isAvailable = CanStart();      break;
-        case Stop::VerifyStop:     isAvailable = CanStopVerify(); break;
-        case Stop::Scan:           isAvailable = CanStart();      break;
-        case Stop::ScanStop:       isAvailable = CanStopScan();   break;
-        case Stop::HeatMap:        isAvailable = true;            break;
-        case Stop::CaptureTrack:   isAvailable = CanSetOptions(); break;
-        case Stop::CaptureQuarter: isAvailable = CanSetOptions(); break;
-        case Stop::Capture:        isAvailable = CanStart();      break;
-        case Stop::CaptureSave:    isAvailable = CanSave();       break;
-        case Stop::Count:          isAvailable = false;           break;
+        case Stop::DrivePicker:    isAvailable = CanPick();                            break;
+        case Stop::Start:          isAvailable = CanStart();                           break;
+        case Stop::Stop:           isAvailable = CanStopSpeed();                       break;
+        case Stop::SpeedReport:    isAvailable = CanSaveReport (DriveTestKind::Speed);  break;
+        case Stop::Passes:         isAvailable = CanSetOptions();                      break;
+        case Stop::Pattern:        isAvailable = CanSetOptions();                      break;
+        case Stop::NeighborCheck:  isAvailable = CanSetOptions();                      break;
+        case Stop::Verify:         isAvailable = CanStart();                           break;
+        case Stop::VerifyStop:     isAvailable = CanStopVerify();                      break;
+        case Stop::VerifyReport:   isAvailable = CanSaveReport (DriveTestKind::Verify); break;
+        case Stop::Scan:           isAvailable = CanStart();                           break;
+        case Stop::ScanStop:       isAvailable = CanStopScan();                        break;
+        case Stop::ScanReport:     isAvailable = CanSaveReport (DriveTestKind::Scan);   break;
+        case Stop::HeatMap:        isAvailable = true;                                 break;
+        case Stop::CaptureTrack:   isAvailable = CanSetOptions();                      break;
+        case Stop::CaptureQuarter: isAvailable = CanSetOptions();                      break;
+        case Stop::Capture:        isAvailable = CanStart();                           break;
+        case Stop::CaptureSave:    isAvailable = CanSave();                            break;
+        case Stop::Count:          isAvailable = false;                                break;
     }
 
     return isAvailable;
@@ -1278,6 +1282,366 @@ std::wstring DriveTestPageModel::GetCaptureStateText() const
 std::wstring DriveTestPageModel::GetCaptureFileName() const
 {
     return std::format (L"Track {}.woz", GetPositionText (m_capture.position));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::FindArea
+//
+//  The stored area for a test id, or null for an id that isn't a drive test's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<Byte> * DriveTestPageModel::FindArea (Byte testId)
+{
+    std::vector<Byte>  * area = nullptr;
+
+
+
+    switch (testId)
+    {
+        case DriveSpeedTest::kTestId:   area = &m_speedArea;  break;
+        case TrackVerifyTest::kTestId:  area = &m_verifyArea; break;
+        case QuarterTrackScan::kTestId: area = &m_scanArea;   break;
+        default:                        area = nullptr;       break;
+    }
+
+    return area;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetArea
+//
+//  A capture's area is empty.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const std::vector<Byte> & DriveTestPageModel::GetArea (DriveTestKind kind) const
+{
+    static const std::vector<Byte>  kNone;
+
+
+
+    switch (kind)
+    {
+        case DriveTestKind::Speed:  return m_speedArea;
+        case DriveTestKind::Verify: return m_verifyArea;
+        case DriveTestKind::Scan:   return m_scanArea;
+        default:                    return kNone;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::SetResultsArea
+//
+//  An area for a test id that isn't a drive test's is dropped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPageModel::SetResultsArea (const std::vector<Byte> & area)
+{
+    std::vector<Byte>  * kept = area.empty() ? nullptr : FindArea (area[0]);
+
+
+
+    if (kept != nullptr)
+    {
+        *kept = area;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::ApplyStoredResults
+//
+//  The Apple finishes a verify or a scan when the link drops, and stores its
+//  results. The area read on connect replaces the section's results, and
+//  the run ends with the area's status. A speed test's area has no
+//  readings, so it is stored for the report and the page displays nothing
+//  new. An area with the status Running is from a test the Apple didn't
+//  finish, and is dropped. The session stores the area it read until the
+//  next connect, so each area is applied once: the same area again is
+//  dropped, and a run that ended since then isn't replaced by it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestPageModel::ApplyStoredResults (const std::vector<Byte> & area)
+{
+    HRESULT                          hr       = S_OK;
+    std::vector<Byte>              * kept     = nullptr;
+    std::vector<VerifySector>        sectors;
+    std::vector<QuarterTrackSample>  samples;
+    QuarterTrackSample               reread;
+    bool                             isActive = IsActive();
+    bool                             hasEnd   = area.size() >= DriveSpeedTest::kResultsHeaderSize;
+    bool                             isNew    = false;
+    bool                             isSpeed  = false;
+    bool                             isShown  = false;
+    DiagnosticStatus                 status   = DiagnosticStatus::Running;
+
+
+
+    CBR (!isActive);
+    CBR (hasEnd);
+
+    isNew = area != m_lastStored;
+    CBR (isNew);
+
+    m_lastStored = area;
+
+    kept   = FindArea (area[0]);
+    status = (DiagnosticStatus) area[1];
+    hasEnd = status != DiagnosticStatus::Running && status <= DiagnosticStatus::NoDrive;
+    CBR (kept != nullptr);
+    CBR (hasEnd);
+
+    isNew = *kept != area;
+    CBR (isNew);
+
+    isSpeed = kept == &m_speedArea;
+
+    if (isSpeed)
+    {
+        *kept = area;
+    }
+
+    CBR (!isSpeed);
+
+    if (kept == &m_verifyArea)
+    {
+        hr = TrackVerifyTest::DecodeSectors (area, sectors);
+        CHR (hr);
+
+        m_sectors = std::move (sectors);
+        m_kind    = DriveTestKind::Verify;
+    }
+    else
+    {
+        hr = QuarterTrackScan::DecodeSamples (area, samples, reread);
+        CHR (hr);
+
+        m_samples = std::move (samples);
+        m_reread  = reread;
+        m_kind    = DriveTestKind::Scan;
+    }
+
+    *kept = area;
+    m_failure.clear();
+    m_isStopping = false;
+
+    switch (status)
+    {
+        case DiagnosticStatus::Complete:
+            m_state = DriveTestState::Complete;
+            break;
+
+        case DiagnosticStatus::Canceled:
+            m_state = DriveTestState::Canceled;
+            break;
+
+        case DiagnosticStatus::WriteProtected:
+            Fail (L"The disk is write-protected, so nothing was written. Use a disk whose notch is uncovered.");
+            break;
+
+        case DiagnosticStatus::NoDisk:
+            Fail (L"No disk in the drive");
+            break;
+
+        default:
+            Fail (L"No Disk II controller or IWM was found in the drive's slot.");
+            break;
+    }
+
+    isShown = true;
+
+Error:
+    return isShown;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetControllerType
+//
+//  The module finds an IWM the same way: slot 6, on a //c by $06 at $FBB3
+//  and $00 at $FBC0, or on a IIgs.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveController DriveTestPageModel::GetControllerType (const CassoLinkClient & client, Byte slot)
+{
+    static constexpr Byte    kDiskSlot   = 6;
+    static constexpr size_t  kFbb3       = 0;
+    static constexpr size_t  kFbc0       = 1;
+    static constexpr size_t  kIIgsFlag   = 4;
+    static constexpr Byte    kIIcFbb3    = 0x06;
+    static constexpr Byte    kIIcFbc0    = 0x00;
+
+
+
+    bool  isIIc  = client.hasRomId && client.romId[kFbb3] == kIIcFbb3 && client.romId[kFbc0] == kIIcFbc0;
+    bool  isIIgs = client.hasRomId && client.romId[kIIgsFlag] != 0;
+
+
+
+    return (slot == kDiskSlot && (isIIc || isIIgs)) ? DriveController::Iwm : DriveController::DiskII;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::CanSaveReport
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestPageModel::CanSaveReport (DriveTestKind kind) const
+{
+    return !IsActive() && GetArea (kind).size() >= DriveSpeedTest::kResultsHeaderSize;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::BuildReport
+//
+//  The test's decoder reads the area's header and data; the speed test's
+//  area has only the header, so its summary is the readings' lowest,
+//  highest, and mean.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveTestPageModel::BuildReport (DriveTestKind kind, const std::string & timestamp, DiagnosticReport & outReport) const
+{
+    HRESULT                    hr      = S_OK;
+    const std::vector<Byte>  & area    = GetArea (kind);
+    bool                       hasArea = area.size() >= DriveSpeedTest::kResultsHeaderSize;
+
+
+
+    outReport = DiagnosticReport {};
+
+    CBREx (hasArea, HRESULT_FROM_WIN32 (ERROR_NO_DATA));
+
+    switch (kind)
+    {
+        case DriveTestKind::Speed:  hr = DriveSpeedTest().Decode   (area, outReport); break;
+        case DriveTestKind::Verify: hr = TrackVerifyTest().Decode  (area, outReport); break;
+        default:                    hr = QuarterTrackScan().Decode (area, outReport); break;
+    }
+
+    CHR (hr);
+
+    outReport.timestamp        = timestamp;
+    outReport.drive.controller = m_controller;
+
+    if (kind == DriveTestKind::Speed)
+    {
+        outReport.summary = TextEncoding::WideToUtf8 (GetSummaryText());
+    }
+
+    hr = outReport.Validate();
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::SaveReport
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveTestPageModel::SaveReport (DriveTestKind kind, const std::string & timestamp, IFileSystem & fs, const std::wstring & path) const
+{
+    HRESULT           hr = S_OK;
+    DiagnosticReport  report;
+
+
+
+    hr = BuildReport (kind, timestamp, report);
+    CHR (hr);
+
+    hr = report.Save (fs, path);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetReportFileName
+//
+//  The drive from the area's header, such as "Drive 1 verify.cassodiag".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetReportFileName (DriveTestKind kind) const
+{
+    static constexpr size_t  kOffsetDrive = 3;
+
+
+
+    const std::vector<Byte>  & area  = GetArea (kind);
+    int                        drive = area.size() > kOffsetDrive ? area[kOffsetDrive] : GetSelectedDrive();
+    const wchar_t            * test  = kind == DriveTestKind::Speed ? L"speed" : kind == DriveTestKind::Verify ? L"verify" : L"scan";
+
+
+
+    return std::format (L"Drive {} {}{}", drive, test, TextEncoding::Utf8ToWide (DiagnosticReport::kExtension));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::FormatTimestamp
+//
+//  ISO 8601 in UTC, the form DiagnosticReport uses: YYYY-MM-DDTHH:MM:SSZ.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DriveTestPageModel::FormatTimestamp (const SYSTEMTIME & utc)
+{
+    return std::format ("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z", utc.wYear, utc.wMonth, utc.wDay, utc.wHour, utc.wMinute, utc.wSecond);
 }
 
 

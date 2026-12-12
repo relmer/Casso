@@ -58,60 +58,66 @@ DriveTestPage::~DriveTestPage() = default;
 
 void DriveTestPage::Create()
 {
-    m_driveLabel = m_context.window.CreateChild<DxuiLabel>();
+    m_panel = m_context.window.CreateChild<DxuiScrollPanel>();
+    m_panel->SetLineStepPx (m_context.scaler.ToPx (kLabelHeightDip));
+
+    m_driveLabel = m_panel->CreateChild<DxuiLabel>();
     m_driveLabel->SetText     (L"Drive");
     m_driveLabel->SetTextRole (DxuiTextRole::Body);
 
-    m_drives = m_context.window.CreateChild<DxuiSegmentedControl>();
+    m_drives = m_panel->CreateChild<DxuiSegmentedControl>();
     m_drives->SetOnChange ([this] (int index)
     {
         GetRun().model.SelectIndex (index);
         ApplyModel();
     });
 
-    m_speedHeading = m_context.window.CreateChild<DxuiLabel>();
+    m_speedHeading = m_panel->CreateChild<DxuiLabel>();
     m_speedHeading->SetText        (L"Speed");
     m_speedHeading->SetTextRole    (DxuiTextRole::Heading);
     m_speedHeading->SetFontSizeDip (kHeadingFontDip);
     m_speedHeading->SetFontWeight  (DxuiFontWeight::SemiBold);
 
-    m_rpm = m_context.window.CreateChild<DxuiLabel>();
+    m_rpm = m_panel->CreateChild<DxuiLabel>();
     m_rpm->SetTextRole    (DxuiTextRole::Body);
     m_rpm->SetFontSizeDip (kRpmFontDip);
 
-    m_gauge = m_context.window.CreateChild<DriveSpeedGauge>();
+    m_gauge = m_panel->CreateChild<DriveSpeedGauge>();
     m_gauge->SetRange      (DriveTestPageModel::kGaugeLowRpm, DriveTestPageModel::kGaugeHighRpm);
     m_gauge->SetTargetBand (DriveTestPageModel::kTargetLowRpm, DriveTestPageModel::kTargetHighRpm);
 
-    m_chart = m_context.window.CreateChild<DxuiStripChart>();
+    m_chart = m_panel->CreateChild<DxuiStripChart>();
     m_chart->SetWindowMs   (DriveSpeedRun::kWindowMs);
     m_chart->SetValueRange (DriveTestPageModel::kGaugeLowRpm, DriveTestPageModel::kGaugeHighRpm);
     m_chart->SetTargetBand (DriveTestPageModel::kTargetLowRpm, DriveTestPageModel::kTargetHighRpm);
 
-    m_start = m_context.window.CreateChild<DxuiButton> (L"Start");
+    m_start = m_panel->CreateChild<DxuiButton> (L"Start");
     m_start->SetVariant (DxuiButton::Variant::Primary);
     m_start->SetOnClick ([this]() { Start(); });
 
-    m_stop = m_context.window.CreateChild<DxuiButton> (L"Stop");
+    m_stop = m_panel->CreateChild<DxuiButton> (L"Stop");
     m_stop->SetOnClick ([this]() { StopTest(); });
 
-    m_state = m_context.window.CreateChild<DxuiLabel>();
+    m_speedReport = m_panel->CreateChild<DxuiButton> (L"Save report...");
+    m_speedReport->SetOnClick ([this]() { SaveReport (DriveTestKind::Speed); });
+
+    m_state = m_panel->CreateChild<DxuiLabel>();
     m_state->SetTextRole (DxuiTextRole::Body);
 
-    m_summary = m_context.window.CreateChild<DxuiLabel>();
+    m_summary = m_panel->CreateChild<DxuiLabel>();
     m_summary->SetTextRole (DxuiTextRole::Muted);
 
-    m_verifyHeading = m_context.window.CreateChild<DxuiLabel>();
+    m_verifyHeading = m_panel->CreateChild<DxuiLabel>();
     m_verifyHeading->SetText        (L"Format and verify");
     m_verifyHeading->SetTextRole    (DxuiTextRole::Heading);
     m_verifyHeading->SetFontSizeDip (kHeadingFontDip);
     m_verifyHeading->SetFontWeight  (DxuiFontWeight::SemiBold);
 
-    m_passesLabel = m_context.window.CreateChild<DxuiLabel>();
+    m_passesLabel = m_panel->CreateChild<DxuiLabel>();
     m_passesLabel->SetText     (L"Passes");
     m_passesLabel->SetTextRole (DxuiTextRole::Body);
 
-    m_passes = m_context.window.CreateChild<DxuiSegmentedControl>();
+    m_passes = m_panel->CreateChild<DxuiSegmentedControl>();
     m_passes->SetSegments (DriveTestPageModel::GetPassLabels());
     m_passes->SetOnChange ([this] (int index)
     {
@@ -119,11 +125,11 @@ void DriveTestPage::Create()
         ApplyModel();
     });
 
-    m_patternLabel = m_context.window.CreateChild<DxuiLabel>();
+    m_patternLabel = m_panel->CreateChild<DxuiLabel>();
     m_patternLabel->SetText     (L"Pattern");
     m_patternLabel->SetTextRole (DxuiTextRole::Body);
 
-    m_pattern = m_context.window.CreateChild<DxuiSegmentedControl>();
+    m_pattern = m_panel->CreateChild<DxuiSegmentedControl>();
     m_pattern->SetSegments (DriveTestPageModel::GetPatternLabels());
     m_pattern->SetOnChange ([this] (int index)
     {
@@ -131,29 +137,32 @@ void DriveTestPage::Create()
         ApplyModel();
     });
 
-    m_neighbor = m_context.window.CreateChild<DxuiCheckbox> (L"Check neighboring tracks for damage");
+    m_neighbor = m_panel->CreateChild<DxuiCheckbox> (L"Check neighboring tracks for damage");
     m_neighbor->SetOnChange ([this] (bool checked)
     {
         GetRun().model.SetNeighborCheck (checked);
         ApplyModel();
     });
 
-    m_grid = m_context.window.CreateChild<DriveVerifyGrid>();
+    m_grid = m_panel->CreateChild<DriveVerifyGrid>();
 
-    m_verifySummary = m_context.window.CreateChild<DxuiLabel>();
+    m_verifySummary = m_panel->CreateChild<DxuiLabel>();
     m_verifySummary->SetTextRole (DxuiTextRole::Body);
 
-    m_verify = m_context.window.CreateChild<DxuiButton> (L"Verify");
+    m_verify = m_panel->CreateChild<DxuiButton> (L"Verify");
     m_verify->SetVariant (DxuiButton::Variant::Primary);
     m_verify->SetOnClick ([this]() { StartVerify(); });
 
-    m_verifyStop = m_context.window.CreateChild<DxuiButton> (L"Stop");
+    m_verifyStop = m_panel->CreateChild<DxuiButton> (L"Stop");
     m_verifyStop->SetOnClick ([this]() { StopTest(); });
 
-    m_verifyState = m_context.window.CreateChild<DxuiLabel>();
+    m_verifyReport = m_panel->CreateChild<DxuiButton> (L"Save report...");
+    m_verifyReport->SetOnClick ([this]() { SaveReport (DriveTestKind::Verify); });
+
+    m_verifyState = m_panel->CreateChild<DxuiLabel>();
     m_verifyState->SetTextRole (DxuiTextRole::Body);
 
-    m_failures = m_context.window.CreateChild<DxuiLabel>();
+    m_failures = m_panel->CreateChild<DxuiLabel>();
     m_failures->SetTextRole (DxuiTextRole::Body);
 
     CreateScanAndCapture();
@@ -176,23 +185,26 @@ void DriveTestPage::Create()
 
 void DriveTestPage::CreateScanAndCapture()
 {
-    m_scanHeading = m_context.window.CreateChild<DxuiLabel>();
+    m_scanHeading = m_panel->CreateChild<DxuiLabel>();
     m_scanHeading->SetText        (L"Quarter-track scan");
     m_scanHeading->SetTextRole    (DxuiTextRole::Heading);
     m_scanHeading->SetFontSizeDip (kHeadingFontDip);
     m_scanHeading->SetFontWeight  (DxuiFontWeight::SemiBold);
 
-    m_scan = m_context.window.CreateChild<DxuiButton> (L"Scan");
+    m_scan = m_panel->CreateChild<DxuiButton> (L"Scan");
     m_scan->SetVariant (DxuiButton::Variant::Primary);
     m_scan->SetOnClick ([this]() { StartScan(); });
 
-    m_scanStop = m_context.window.CreateChild<DxuiButton> (L"Stop");
+    m_scanStop = m_panel->CreateChild<DxuiButton> (L"Stop");
     m_scanStop->SetOnClick ([this]() { StopTest(); });
 
-    m_scanState = m_context.window.CreateChild<DxuiLabel>();
+    m_scanReport = m_panel->CreateChild<DxuiButton> (L"Save report...");
+    m_scanReport->SetOnClick ([this]() { SaveReport (DriveTestKind::Scan); });
+
+    m_scanState = m_panel->CreateChild<DxuiLabel>();
     m_scanState->SetTextRole (DxuiTextRole::Body);
 
-    m_heatMap = m_context.window.CreateChild<DxuiHeatMap>();
+    m_heatMap = m_panel->CreateChild<DxuiHeatMap>();
     m_heatMap->SetGrid (QuarterTrackScan::kPositionsPerTrack, QuarterTrackScan::kTrackCount);
     m_heatMap->SetOnSelect ([this] (int row, int col)
     {
@@ -201,23 +213,23 @@ void DriveTestPage::CreateScanAndCapture()
         m_context.window.Invalidate();
     });
 
-    m_readout = m_context.window.CreateChild<DxuiLabel>();
+    m_readout = m_panel->CreateChild<DxuiLabel>();
     m_readout->SetTextRole (DxuiTextRole::Body);
 
-    m_findings = m_context.window.CreateChild<DxuiLabel>();
+    m_findings = m_panel->CreateChild<DxuiLabel>();
     m_findings->SetTextRole (DxuiTextRole::Body);
 
-    m_captureHeading = m_context.window.CreateChild<DxuiLabel>();
+    m_captureHeading = m_panel->CreateChild<DxuiLabel>();
     m_captureHeading->SetText        (L"Raw track capture");
     m_captureHeading->SetTextRole    (DxuiTextRole::Heading);
     m_captureHeading->SetFontSizeDip (kHeadingFontDip);
     m_captureHeading->SetFontWeight  (DxuiFontWeight::SemiBold);
 
-    m_trackLabel = m_context.window.CreateChild<DxuiLabel>();
+    m_trackLabel = m_panel->CreateChild<DxuiLabel>();
     m_trackLabel->SetText     (L"Position");
     m_trackLabel->SetTextRole (DxuiTextRole::Body);
 
-    m_captureTrack = m_context.window.CreateChild<DxuiComboBox>();
+    m_captureTrack = m_panel->CreateChild<DxuiComboBox>();
     m_captureTrack->SetPopupHost (m_context.window.GetPopupHost());
     m_captureTrack->SetItems     (DriveTestPageModel::GetTrackLabels());
     m_captureTrack->SetSelect    ([this] (int index)
@@ -226,7 +238,7 @@ void DriveTestPage::CreateScanAndCapture()
         ApplyModel();
     });
 
-    m_captureQuarter = m_context.window.CreateChild<DxuiSegmentedControl>();
+    m_captureQuarter = m_panel->CreateChild<DxuiSegmentedControl>();
     m_captureQuarter->SetSegments (DriveTestPageModel::GetQuarterLabels());
     m_captureQuarter->SetOnChange ([this] (int index)
     {
@@ -234,14 +246,14 @@ void DriveTestPage::CreateScanAndCapture()
         ApplyModel();
     });
 
-    m_capture = m_context.window.CreateChild<DxuiButton> (L"Capture");
+    m_capture = m_panel->CreateChild<DxuiButton> (L"Capture");
     m_capture->SetVariant (DxuiButton::Variant::Primary);
     m_capture->SetOnClick ([this]() { StartCapture(); });
 
-    m_captureSave = m_context.window.CreateChild<DxuiButton> (L"Save...");
+    m_captureSave = m_panel->CreateChild<DxuiButton> (L"Save...");
     m_captureSave->SetOnClick ([this]() { SaveCapture(); });
 
-    m_captureState = m_context.window.CreateChild<DxuiLabel>();
+    m_captureState = m_panel->CreateChild<DxuiLabel>();
     m_captureState->SetTextRole (DxuiTextRole::Body);
 }
 
@@ -254,7 +266,9 @@ void DriveTestPage::CreateScanAndCapture()
 //  DriveTestPage::Layout
 //
 //  One column, no wider than kPageWidthDip: the drive picker, then each
-//  test's section under the last.
+//  test's section under the last, placed in the scroll panel as they sit
+//  scrolled to the top. The panel scrolls them when they run past the
+//  pane, with its scrollbar in the strip at the pane's right edge.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -263,7 +277,8 @@ void DriveTestPage::Layout (const RECT & content)
     const DxuiDpiScaler  & scaler  = m_context.scaler;
     int                    pad     = scaler.ToPx (kPaddingDip);
     int                    left    = content.left + pad;
-    int                    right   = (std::max) (left, (std::min) ((int) content.right - pad, left + scaler.ToPx (kPageWidthDip)));
+    int                    barW    = scaler.ToPx (DxuiScrollPanel::kScrollbarWidthDip);
+    int                    right   = (std::max) (left, (std::min) ((int) content.right - pad - barW, left + scaler.ToPx (kPageWidthDip)));
     int                    top     = content.top + pad;
     int                    labelW  = scaler.ToPx (kDriveLabelWidthDip);
     int                    pickerH = scaler.ToPx (kButtonHeightDip);
@@ -272,14 +287,16 @@ void DriveTestPage::Layout (const RECT & content)
 
     m_content = content;
 
-    m_driveLabel->Layout (RECT { left, top, left + labelW, top + pickerH }, scaler);
-    m_drives->Layout     (RECT { left + labelW, top, left + labelW + scaler.ToPx (kPickerWidthDip), top + pickerH }, scaler);
+    m_panel->PlaceChild (*m_driveLabel, RECT { left, top, left + labelW, top + pickerH });
+    m_panel->PlaceChild (*m_drives,     RECT { left + labelW, top, left + labelW + scaler.ToPx (kPickerWidthDip), top + pickerH });
     top += pickerH + scaler.ToPx (kSectionGapDip);
 
     top = LayoutSpeed   (left, right, top);
     top = LayoutVerify  (left, right, top);
     top = LayoutScan    (left, right, top);
     top = LayoutCapture (left, right, top);
+
+    m_panel->Layout (content, scaler);
 }
 
 
@@ -301,29 +318,31 @@ int DriveTestPage::LayoutSpeed (int left, int right, int top)
     int                    labelH  = scaler.ToPx (kLabelHeightDip);
     int                    buttonW = scaler.ToPx (kButtonWidthDip);
     int                    buttonH = scaler.ToPx (kButtonHeightDip);
+    int                    reportW = scaler.ToPx (kReportWidthDip);
 
 
 
-    m_speedHeading->Layout (RECT { left, top, right, top + scaler.ToPx (kHeadingHeightDip) }, scaler);
+    m_panel->PlaceChild (*m_speedHeading, RECT { left, top, right, top + scaler.ToPx (kHeadingHeightDip) });
     top += scaler.ToPx (kHeadingHeightDip) + gap;
 
-    m_rpm->Layout (RECT { left, top, right, top + scaler.ToPx (kRpmHeightDip) }, scaler);
+    m_panel->PlaceChild (*m_rpm, RECT { left, top, right, top + scaler.ToPx (kRpmHeightDip) });
     top += scaler.ToPx (kRpmHeightDip) + gap;
 
-    m_gauge->Layout (RECT { left, top, right, top + scaler.ToPx (kGaugeHeightDip) }, scaler);
+    m_panel->PlaceChild (*m_gauge, RECT { left, top, right, top + scaler.ToPx (kGaugeHeightDip) });
     top += scaler.ToPx (kGaugeHeightDip) + gap;
 
-    m_chart->Layout (RECT { left, top, right, top + scaler.ToPx (kChartHeightDip) }, scaler);
+    m_panel->PlaceChild (*m_chart, RECT { left, top, right, top + scaler.ToPx (kChartHeightDip) });
     top += scaler.ToPx (kChartHeightDip) + gap;
 
-    m_summary->Layout (RECT { left, top, right, top + labelH }, scaler);
+    m_panel->PlaceChild (*m_summary, RECT { left, top, right, top + labelH });
     top += labelH + gap;
 
-    m_start->Layout (RECT { left, top, left + buttonW, top + buttonH }, scaler);
-    m_stop->Layout  (RECT { left + buttonW + gap, top, left + 2 * buttonW + gap, top + buttonH }, scaler);
+    m_panel->PlaceChild (*m_start,       RECT { left, top, left + buttonW, top + buttonH });
+    m_panel->PlaceChild (*m_stop,        RECT { left + buttonW + gap, top, left + 2 * buttonW + gap, top + buttonH });
+    m_panel->PlaceChild (*m_speedReport, RECT { left + 2 * (buttonW + gap), top, left + 2 * (buttonW + gap) + reportW, top + buttonH });
     top += buttonH + gap;
 
-    m_state->Layout (RECT { left, top, right, top + labelH }, scaler);
+    m_panel->PlaceChild (*m_state, RECT { left, top, right, top + labelH });
     top += labelH + scaler.ToPx (kSectionGapDip);
 
     return top;
@@ -351,37 +370,39 @@ int DriveTestPage::LayoutVerify (int left, int right, int top)
     int                    labelW  = scaler.ToPx (kOptionLabelWidthDip);
     int                    buttonW = scaler.ToPx (kButtonWidthDip);
     int                    buttonH = scaler.ToPx (kButtonHeightDip);
+    int                    reportW = scaler.ToPx (kReportWidthDip);
 
 
 
-    m_verifyHeading->Layout (RECT { left, top, right, top + scaler.ToPx (kHeadingHeightDip) }, scaler);
+    m_panel->PlaceChild (*m_verifyHeading, RECT { left, top, right, top + scaler.ToPx (kHeadingHeightDip) });
     top += scaler.ToPx (kHeadingHeightDip) + gap;
 
-    m_passesLabel->Layout (RECT { left, top, left + labelW, top + buttonH }, scaler);
-    m_passes->Layout      (RECT { left + labelW, top, left + labelW + scaler.ToPx (kPassPickerWidthDip), top + buttonH }, scaler);
+    m_panel->PlaceChild (*m_passesLabel, RECT { left, top, left + labelW, top + buttonH });
+    m_panel->PlaceChild (*m_passes,      RECT { left + labelW, top, left + labelW + scaler.ToPx (kPassPickerWidthDip), top + buttonH });
     top += buttonH + gap;
 
-    m_patternLabel->Layout (RECT { left, top, left + labelW, top + buttonH }, scaler);
-    m_pattern->Layout      (RECT { left + labelW, top, left + labelW + scaler.ToPx (kPatternWidthDip), top + buttonH }, scaler);
+    m_panel->PlaceChild (*m_patternLabel, RECT { left, top, left + labelW, top + buttonH });
+    m_panel->PlaceChild (*m_pattern,      RECT { left + labelW, top, left + labelW + scaler.ToPx (kPatternWidthDip), top + buttonH });
     top += buttonH + gap;
 
-    m_neighbor->Layout (RECT { left, top, left + scaler.ToPx (kCheckboxWidthDip), top + buttonH }, scaler);
+    m_panel->PlaceChild (*m_neighbor, RECT { left, top, left + scaler.ToPx (kCheckboxWidthDip), top + buttonH });
     top += buttonH + gap;
 
-    m_verify->Layout     (RECT { left, top, left + buttonW, top + buttonH }, scaler);
-    m_verifyStop->Layout (RECT { left + buttonW + gap, top, left + 2 * buttonW + gap, top + buttonH }, scaler);
+    m_panel->PlaceChild (*m_verify,       RECT { left, top, left + buttonW, top + buttonH });
+    m_panel->PlaceChild (*m_verifyStop,   RECT { left + buttonW + gap, top, left + 2 * buttonW + gap, top + buttonH });
+    m_panel->PlaceChild (*m_verifyReport, RECT { left + 2 * (buttonW + gap), top, left + 2 * (buttonW + gap) + reportW, top + buttonH });
     top += buttonH + gap;
 
-    m_verifyState->Layout (RECT { left, top, right, top + labelH }, scaler);
+    m_panel->PlaceChild (*m_verifyState, RECT { left, top, right, top + labelH });
     top += labelH + gap;
 
-    m_grid->Layout (RECT { left, top, right, top + scaler.ToPx (kGridHeightDip) }, scaler);
+    m_panel->PlaceChild (*m_grid, RECT { left, top, right, top + scaler.ToPx (kGridHeightDip) });
     top += scaler.ToPx (kGridHeightDip) + gap;
 
-    m_verifySummary->Layout (RECT { left, top, right, top + labelH }, scaler);
+    m_panel->PlaceChild (*m_verifySummary, RECT { left, top, right, top + labelH });
     top += labelH + gap;
 
-    m_failures->Layout (RECT { left, top, right, top + (DriveTestPageModel::kMaxFailureLines + 1) * labelH }, scaler);
+    m_panel->PlaceChild (*m_failures, RECT { left, top, right, top + (DriveTestPageModel::kMaxFailureLines + 1) * labelH });
     top += (DriveTestPageModel::kMaxFailureLines + 1) * labelH + scaler.ToPx (kSectionGapDip);
 
     return top;
@@ -408,27 +429,29 @@ int DriveTestPage::LayoutScan (int left, int right, int top)
     int                    labelH   = scaler.ToPx (kLabelHeightDip);
     int                    buttonW  = scaler.ToPx (kButtonWidthDip);
     int                    buttonH  = scaler.ToPx (kButtonHeightDip);
+    int                    reportW  = scaler.ToPx (kReportWidthDip);
     int                    findingH = (DriveTestPageModel::kMaxFindingLines + 1) * labelH;
 
 
 
-    m_scanHeading->Layout (RECT { left, top, right, top + scaler.ToPx (kHeadingHeightDip) }, scaler);
+    m_panel->PlaceChild (*m_scanHeading, RECT { left, top, right, top + scaler.ToPx (kHeadingHeightDip) });
     top += scaler.ToPx (kHeadingHeightDip) + gap;
 
-    m_scan->Layout     (RECT { left, top, left + buttonW, top + buttonH }, scaler);
-    m_scanStop->Layout (RECT { left + buttonW + gap, top, left + 2 * buttonW + gap, top + buttonH }, scaler);
+    m_panel->PlaceChild (*m_scan,       RECT { left, top, left + buttonW, top + buttonH });
+    m_panel->PlaceChild (*m_scanStop,   RECT { left + buttonW + gap, top, left + 2 * buttonW + gap, top + buttonH });
+    m_panel->PlaceChild (*m_scanReport, RECT { left + 2 * (buttonW + gap), top, left + 2 * (buttonW + gap) + reportW, top + buttonH });
     top += buttonH + gap;
 
-    m_scanState->Layout (RECT { left, top, right, top + labelH }, scaler);
+    m_panel->PlaceChild (*m_scanState, RECT { left, top, right, top + labelH });
     top += labelH + gap;
 
-    m_heatMap->Layout (RECT { left, top, right, top + scaler.ToPx (kHeatMapHeightDip) }, scaler);
+    m_panel->PlaceChild (*m_heatMap, RECT { left, top, right, top + scaler.ToPx (kHeatMapHeightDip) });
     top += scaler.ToPx (kHeatMapHeightDip) + gap;
 
-    m_readout->Layout (RECT { left, top, right, top + labelH }, scaler);
+    m_panel->PlaceChild (*m_readout, RECT { left, top, right, top + labelH });
     top += labelH + gap;
 
-    m_findings->Layout (RECT { left, top, right, top + findingH }, scaler);
+    m_panel->PlaceChild (*m_findings, RECT { left, top, right, top + findingH });
     top += findingH + scaler.ToPx (kSectionGapDip);
 
     return top;
@@ -458,19 +481,19 @@ int DriveTestPage::LayoutCapture (int left, int right, int top)
 
 
 
-    m_captureHeading->Layout (RECT { left, top, right, top + scaler.ToPx (kHeadingHeightDip) }, scaler);
+    m_panel->PlaceChild (*m_captureHeading, RECT { left, top, right, top + scaler.ToPx (kHeadingHeightDip) });
     top += scaler.ToPx (kHeadingHeightDip) + gap;
 
-    m_trackLabel->Layout     (RECT { left, top, left + labelW, top + buttonH }, scaler);
-    m_captureTrack->Layout   (RECT { left + labelW, top, left + labelW + trackW, top + buttonH }, scaler);
-    m_captureQuarter->Layout (RECT { left + labelW + trackW + gap, top, left + labelW + trackW + gap + scaler.ToPx (kQuarterWidthDip), top + buttonH }, scaler);
+    m_panel->PlaceChild (*m_trackLabel,     RECT { left, top, left + labelW, top + buttonH });
+    m_panel->PlaceChild (*m_captureTrack,   RECT { left + labelW, top, left + labelW + trackW, top + buttonH });
+    m_panel->PlaceChild (*m_captureQuarter, RECT { left + labelW + trackW + gap, top, left + labelW + trackW + gap + scaler.ToPx (kQuarterWidthDip), top + buttonH });
     top += buttonH + gap;
 
-    m_capture->Layout     (RECT { left, top, left + buttonW, top + buttonH }, scaler);
-    m_captureSave->Layout (RECT { left + buttonW + gap, top, left + 2 * buttonW + gap, top + buttonH }, scaler);
+    m_panel->PlaceChild (*m_capture,     RECT { left, top, left + buttonW, top + buttonH });
+    m_panel->PlaceChild (*m_captureSave, RECT { left + buttonW + gap, top, left + 2 * buttonW + gap, top + buttonH });
     top += buttonH + gap;
 
-    m_captureState->Layout (RECT { left, top, right, top + labelH }, scaler);
+    m_panel->PlaceChild (*m_captureState, RECT { left, top, right, top + labelH });
     top += labelH + scaler.ToPx (kSectionGapDip);
 
     return top;
@@ -531,6 +554,11 @@ void DriveTestPage::Update (const std::wstring & linkId, bool visible)
 
         session = (m_context.app.links != nullptr) ? m_context.app.links->GetSession (m_link) : nullptr;
         GetRun().model.SetDriveMap (session != nullptr ? session->GetDriveMap() : (Byte) 0);
+
+        if (session != nullptr)
+        {
+            GetRun().model.SetController (DriveTestPageModel::GetControllerType (session->GetClient(), (Byte) slot));
+        }
     }
 
     SetVisible (visible && !m_link.empty());
@@ -547,19 +575,30 @@ void DriveTestPage::Update (const std::wstring & linkId, bool visible)
 //
 //  Every Apple's run takes its feed, so a run ends while another Apple's
 //  page is shown; the shown Apple's readings go on the chart as well, and
-//  its verified tracks on the grid.
+//  its verified tracks on the grid. The results the session read on connect
+//  go to each run with no feed, so the page displays a verify or a scan the
+//  Apple finished while the link was down, as it ended.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DriveTestPage::Refresh()
 {
-    HRESULT          hr = S_OK;
-    CassoLinkStatus  status;
+    HRESULT             hr      = S_OK;
+    CassoLinkStatus     status;
+    CassoLinkSession  * session = nullptr;
+    std::vector<Byte>   stored;
 
 
 
     for (auto & [name, run] : m_runs)
     {
+        session = (m_context.app.links != nullptr) ? m_context.app.links->GetSession (name) : nullptr;
+
+        if (run.feed == nullptr && session != nullptr && session->TryGetDriveTestResults (stored))
+        {
+            run.model.ApplyStoredResults (stored);
+        }
+
         if (run.feed == nullptr)
         {
             continue;
@@ -594,6 +633,7 @@ void DriveTestPage::Refresh()
         else
         {
             run.model.Finish (hr, status);
+            run.model.SetResultsArea (run.feed->TakeResults());
         }
 
         run.feed.reset();
@@ -629,11 +669,11 @@ DriveTestPage::Run & DriveTestPage::GetRun()
 
 void DriveTestPage::SetVisible (bool visible)
 {
-    IDxuiControl  * controls[] = { m_driveLabel, m_drives, m_speedHeading, m_rpm, m_gauge, m_chart, m_start, m_stop, m_state, m_summary,
-                                   m_verifyHeading, m_passesLabel, m_passes, m_patternLabel, m_pattern, m_neighbor, m_verify, m_verifyStop,
-                                   m_verifyState, m_grid, m_verifySummary, m_failures, m_scanHeading, m_scan, m_scanStop, m_scanState,
-                                   m_heatMap, m_readout, m_findings, m_captureHeading, m_trackLabel, m_captureTrack, m_captureQuarter,
-                                   m_capture, m_captureSave, m_captureState };
+    IDxuiControl  * controls[] = { m_panel, m_driveLabel, m_drives, m_speedHeading, m_rpm, m_gauge, m_chart, m_start, m_stop, m_speedReport,
+                                   m_state, m_summary, m_verifyHeading, m_passesLabel, m_passes, m_patternLabel, m_pattern, m_neighbor,
+                                   m_verify, m_verifyStop, m_verifyReport, m_verifyState, m_grid, m_verifySummary, m_failures, m_scanHeading,
+                                   m_scan, m_scanStop, m_scanReport, m_scanState, m_heatMap, m_readout, m_findings, m_captureHeading,
+                                   m_trackLabel, m_captureTrack, m_captureQuarter, m_capture, m_captureSave, m_captureState };
 
 
 
@@ -709,8 +749,9 @@ void DriveTestPage::ApplyModel()
         m_gauge->ClearValue();
     }
 
-    m_start->SetEnabled (model.CanStart());
-    m_stop->SetEnabled  (model.CanStopSpeed());
+    m_start->SetEnabled       (model.CanStart());
+    m_stop->SetEnabled        (model.CanStopSpeed());
+    m_speedReport->SetEnabled (model.CanSaveReport (DriveTestKind::Speed));
 
     m_passes->SetSelected  (model.GetPassIndex());
     m_pattern->SetSelected (model.GetPattern());
@@ -728,8 +769,9 @@ void DriveTestPage::ApplyModel()
     m_neighbor->SetChecked (model.IsNeighborCheck());
     m_neighbor->SetEnabled (model.CanSetOptions());
 
-    m_verify->SetEnabled     (model.CanStart());
-    m_verifyStop->SetEnabled (model.CanStopVerify());
+    m_verify->SetEnabled       (model.CanStart());
+    m_verifyStop->SetEnabled   (model.CanStopVerify());
+    m_verifyReport->SetEnabled (model.CanSaveReport (DriveTestKind::Verify));
 
     m_grid->SetSectors (model.GetSectors());
 
@@ -784,8 +826,9 @@ void DriveTestPage::ApplyScan()
 
     m_heatMap->SetSelectedCell (DriveTestPageModel::GetPositionRow (selected), DriveTestPageModel::GetPositionColumn (selected));
 
-    m_scan->SetEnabled     (model.CanStart());
-    m_scanStop->SetEnabled (model.CanStopScan());
+    m_scan->SetEnabled       (model.CanStart());
+    m_scanStop->SetEnabled   (model.CanStopScan());
+    m_scanReport->SetEnabled (model.CanSaveReport (DriveTestKind::Scan));
 
     m_scanState->SetText     (model.GetScanStateText());
     m_scanState->SetTextRole (model.GetKind() == DriveTestKind::Scan && model.GetState() == DriveTestState::Failed ? DxuiTextRole::Error : DxuiTextRole::Body);
@@ -1073,6 +1116,55 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestPage::SaveReport
+//
+//  The test's last run, with the date it was saved, goes where the user
+//  picks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPage::SaveReport (DriveTestKind kind)
+{
+    HRESULT                  hr     = S_OK;
+    Run                    & run    = GetRun();
+    FileDialogSpec           spec;
+    std::filesystem::path    picked;
+    bool                     chosen = false;
+    SYSTEMTIME               now    = {};
+
+
+
+    BAIL_OUT_IF (!run.model.CanSaveReport (kind), S_OK);
+
+    spec.filters          = { FileDialogFilter { L"Casso diagnostic reports", L"*.cassodiag" } };
+    spec.defaultExtension = L"cassodiag";
+    spec.defaultFileName  = run.model.GetReportFileName (kind);
+    spec.title            = L"Save drive test report";
+
+    hr = m_context.dialogs.PickFileToSave (m_context.window.GetHwnd(), spec, picked, chosen);
+    CHR (hr);
+    BAIL_OUT_IF (!chosen, S_OK);
+
+    GetSystemTime (&now);
+
+    hr = run.model.SaveReport (kind, DriveTestPageModel::FormatTimestamp (now), m_context.browser.GetFileSystem(), picked.wstring());
+    CHR (hr);
+
+Error:
+    if (FAILED (hr))
+    {
+        DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, L"The report couldn't be saved.", L"Save drive test report", MB_OK | MB_ICONERROR);
+    }
+
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestPage::StopTest
 //
 //  The session's Cancel reaches the Apple between readings.
@@ -1143,6 +1235,7 @@ HRESULT DriveTestPage::RunSpeedTest (CassoLinkHost & host, int drive, DriveSpeed
         }
     }, status);
 
+    ReadResults (host, hr, feed);
     feed.Finish (hr, status);
     report (0);
 
@@ -1201,6 +1294,7 @@ HRESULT DriveTestPage::RunVerifyTest (CassoLinkHost & host, int drive, int passe
         isDone = FAILED (hr) || status.error != CassoLinkHost::kErrorNone || (isCanceled && isCanceled());
     }
 
+    ReadResults (host, hr, feed);
     feed.Finish (hr, status);
     report (0);
 
@@ -1247,10 +1341,45 @@ HRESULT DriveTestPage::RunScanTest (CassoLinkHost & host, int drive, DriveSpeedF
         }
     }, status);
 
+    ReadResults (host, hr, feed);
     feed.Finish (hr, status);
     report (0);
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::ReadResults
+//
+//  The results area of a run that ended with a Status, for its report. A
+//  run that ended with the link has no area, and a failed read doesn't set
+//  one, so Save report stays disabled.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPage::ReadResults (CassoLinkHost & host, HRESULT hrRun, DriveSpeedFeed & feed)
+{
+    HRESULT            hr       = S_OK;
+    std::vector<Byte>  area;
+    CassoLinkStatus    status;
+    bool               hasEnded = SUCCEEDED (hrRun) || hrRun == HRESULT_FROM_WIN32 (ERROR_CANCELLED);
+
+
+
+    BAIL_OUT_IF (!hasEnded, S_OK);
+
+    hr = host.ReadDriveTestResults (area, status);
+    CHR (hr);
+
+    feed.SetResults (area);
+
+Error:
+    return;
 }
 
 
@@ -1343,8 +1472,9 @@ bool DriveTestPage::HandleKey (const DxuiKeyEvent & ev)
     bool                  isBack    = ev.vk == VK_LEFT || ev.vk == VK_UP;
     bool                  isArrow   = isBack || ev.vk == VK_RIGHT || ev.vk == VK_DOWN;
     bool                  isPicker  = m_focused == Stop::DrivePicker || m_focused == Stop::Passes || m_focused == Stop::Pattern || m_focused == Stop::CaptureQuarter;
-    bool                  isButton  = m_focused == Stop::Start || m_focused == Stop::Stop || m_focused == Stop::Verify || m_focused == Stop::VerifyStop ||
-                                      m_focused == Stop::Scan || m_focused == Stop::ScanStop || m_focused == Stop::Capture || m_focused == Stop::CaptureSave;
+    bool                  isButton  = m_focused == Stop::Start || m_focused == Stop::Stop || m_focused == Stop::SpeedReport || m_focused == Stop::Verify ||
+                                      m_focused == Stop::VerifyStop || m_focused == Stop::VerifyReport || m_focused == Stop::Scan || m_focused == Stop::ScanStop ||
+                                      m_focused == Stop::ScanReport || m_focused == Stop::Capture || m_focused == Stop::CaptureSave;
     bool                  isHandled = false;
     Stop                  next      = Stop::Count;
 
@@ -1385,10 +1515,7 @@ bool DriveTestPage::HandleKey (const DxuiKeyEvent & ev)
     {
         next = model.GetTabStop (m_focused, isBack);
 
-        if ((m_focused == Stop::Start   || m_focused == Stop::Stop)        && (next == Stop::Start   || next == Stop::Stop) ||
-            (m_focused == Stop::Verify  || m_focused == Stop::VerifyStop)  && (next == Stop::Verify  || next == Stop::VerifyStop) ||
-            (m_focused == Stop::Scan    || m_focused == Stop::ScanStop)    && (next == Stop::Scan    || next == Stop::ScanStop) ||
-            (m_focused == Stop::Capture || m_focused == Stop::CaptureSave) && (next == Stop::Capture || next == Stop::CaptureSave))
+        if (next != Stop::Count && GetButtonRow (m_focused) == GetButtonRow (next))
         {
             FocusStop (next);
         }
@@ -1452,13 +1579,16 @@ IDxuiControl * DriveTestPage::GetFocusedControl() const
     {
         case Stop::DrivePicker:    control = m_drives;         break;
         case Stop::Stop:           control = m_stop;           break;
+        case Stop::SpeedReport:    control = m_speedReport;    break;
         case Stop::Passes:         control = m_passes;         break;
         case Stop::Pattern:        control = m_pattern;        break;
         case Stop::NeighborCheck:  control = m_neighbor;       break;
         case Stop::Verify:         control = m_verify;         break;
         case Stop::VerifyStop:     control = m_verifyStop;     break;
+        case Stop::VerifyReport:   control = m_verifyReport;   break;
         case Stop::Scan:           control = m_scan;           break;
         case Stop::ScanStop:       control = m_scanStop;       break;
+        case Stop::ScanReport:     control = m_scanReport;     break;
         case Stop::HeatMap:        control = m_heatMap;        break;
         case Stop::CaptureTrack:   control = m_captureTrack;   break;
         case Stop::CaptureQuarter: control = m_captureQuarter; break;
@@ -1478,7 +1608,8 @@ IDxuiControl * DriveTestPage::GetFocusedControl() const
 //
 //  DriveTestPage::FocusStop
 //
-//  Stop::Count takes focus off every control.
+//  Stop::Count takes focus off every control. The focused control is
+//  scrolled into view.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1486,7 +1617,7 @@ void DriveTestPage::FocusStop (Stop stop)
 {
     m_focused = stop;
 
-    for (DxuiButton * button : { m_start, m_stop, m_verify, m_verifyStop, m_scan, m_scanStop, m_capture, m_captureSave })
+    for (DxuiButton * button : { m_start, m_stop, m_speedReport, m_verify, m_verifyStop, m_verifyReport, m_scan, m_scanStop, m_scanReport, m_capture, m_captureSave })
     {
         button->SetFocusCueVisible (true);
     }
@@ -1494,20 +1625,80 @@ void DriveTestPage::FocusStop (Stop stop)
     m_drives->SetFocused         (stop == Stop::DrivePicker);
     m_start->SetFocused          (stop == Stop::Start);
     m_stop->SetFocused           (stop == Stop::Stop);
+    m_speedReport->SetFocused    (stop == Stop::SpeedReport);
     m_passes->SetFocused         (stop == Stop::Passes);
     m_pattern->SetFocused        (stop == Stop::Pattern);
     m_neighbor->SetFocused       (stop == Stop::NeighborCheck);
     m_verify->SetFocused         (stop == Stop::Verify);
     m_verifyStop->SetFocused     (stop == Stop::VerifyStop);
+    m_verifyReport->SetFocused   (stop == Stop::VerifyReport);
     m_scan->SetFocused           (stop == Stop::Scan);
     m_scanStop->SetFocused       (stop == Stop::ScanStop);
+    m_scanReport->SetFocused     (stop == Stop::ScanReport);
     m_heatMap->OnFocusChanged    (stop == Stop::HeatMap);
     m_captureTrack->SetFocused   (stop == Stop::CaptureTrack);
     m_captureQuarter->SetFocused (stop == Stop::CaptureQuarter);
     m_capture->SetFocused        (stop == Stop::Capture);
     m_captureSave->SetFocused    (stop == Stop::CaptureSave);
 
+    if (stop != Stop::Count)
+    {
+        m_panel->RevealDescendant (*GetFocusedControl());
+    }
+
     m_context.window.Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::GetButtonRow
+//
+//  The row of buttons a stop is in, for the arrow keys, as the row's first
+//  button; Stop::Count for a stop that isn't a button.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveTestPage::Stop DriveTestPage::GetButtonRow (Stop stop)
+{
+    Stop  row = Stop::Count;
+
+
+
+    switch (stop)
+    {
+        case Stop::Start:
+        case Stop::Stop:
+        case Stop::SpeedReport:
+            row = Stop::Start;
+            break;
+
+        case Stop::Verify:
+        case Stop::VerifyStop:
+        case Stop::VerifyReport:
+            row = Stop::Verify;
+            break;
+
+        case Stop::Scan:
+        case Stop::ScanStop:
+        case Stop::ScanReport:
+            row = Stop::Scan;
+            break;
+
+        case Stop::Capture:
+        case Stop::CaptureSave:
+            row = Stop::Capture;
+            break;
+
+        default:
+            row = Stop::Count;
+            break;
+    }
+
+    return row;
 }
 
 
@@ -1530,14 +1721,17 @@ void DriveTestPage::ClickStop (Stop stop)
 
     switch (stop)
     {
-        case Stop::Start:       m_start->Click();       break;
-        case Stop::Stop:        m_stop->Click();        break;
-        case Stop::Verify:      m_verify->Click();      break;
-        case Stop::VerifyStop:  m_verifyStop->Click();  break;
-        case Stop::Scan:        m_scan->Click();        break;
-        case Stop::ScanStop:    m_scanStop->Click();    break;
-        case Stop::Capture:     m_capture->Click();     break;
-        case Stop::CaptureSave: m_captureSave->Click(); break;
+        case Stop::Start:        m_start->Click();        break;
+        case Stop::Stop:         m_stop->Click();         break;
+        case Stop::SpeedReport:  m_speedReport->Click();  break;
+        case Stop::Verify:       m_verify->Click();       break;
+        case Stop::VerifyStop:   m_verifyStop->Click();   break;
+        case Stop::VerifyReport: m_verifyReport->Click(); break;
+        case Stop::Scan:         m_scan->Click();         break;
+        case Stop::ScanStop:     m_scanStop->Click();     break;
+        case Stop::ScanReport:   m_scanReport->Click();   break;
+        case Stop::Capture:      m_capture->Click();      break;
+        case Stop::CaptureSave:  m_captureSave->Click();  break;
 
         case Stop::NeighborCheck:
             model.SetNeighborCheck (!model.IsNeighborCheck());

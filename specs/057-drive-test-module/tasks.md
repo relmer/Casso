@@ -93,17 +93,17 @@ Commit at least once per phase. Every module change updates
 
 ## Phase 7: Dropped link and later diagnostics
 
-- [ ] T045 Scenario test in `ScenarioTests/CassoLinkDriveTestTests.cpp`: drop the link during a verify and a scan, reconnect, and check the results match an uninterrupted run (FR-012); drop it during a speed test and check the motor is off
-- [ ] T046 Scenario tests, time-limited, that run US1 to US3 on three machines: a //e with a Disk II controller in slot 6, a //c through its IWM, and a IIgs through its IWM. A slot with no controller ends with status 5 (FR-002, C1)
-- [ ] T047 Scenario test: a second copy of Casso Explorer that connects to the same Apple during a test fails to connect, because of CassoLink's single-connection check, and the test finishes. If CassoLink has no such check, record the gap in research.md (C6)
-- [ ] T048 Scenario test: after each test ends, fails, or is canceled, a disk read over CassoLink works without reconnecting (SC-006)
-- [ ] T049 Add Save report to `DriveTestPage` for each test, through `DiagnosticReport` (FR-014)
-- [ ] T050 Add a unit test that registers a fake second diagnostic in `DiagnosticCatalog` and checks the page lists it with no change to the drive test classes (FR-017), in `UnitTest/CassoLink/Diagnostics/DiagnosticCatalogTests.cpp`
+- [X] T045 Scenario test in `ScenarioTests/CassoLinkDriveTestTests.cpp`: drop the link during a verify and a scan, reconnect, and check the results match an uninterrupted run (FR-012); drop it during a speed test and check the motor is off
+- [X] T046 Scenario tests, time-limited, that run US1 to US3 on three machines: a //e with a Disk II controller in slot 6, a //c through its IWM, and a IIgs through its IWM. A slot with no controller ends with status 5 (FR-002, C1)
+- [X] T047 Scenario test: a second copy of Casso Explorer that connects to the same Apple during a test fails to connect, because of CassoLink's single-connection check, and the test finishes. If CassoLink has no such check, record the gap in research.md (C6)
+- [X] T048 Scenario test: after each test ends, fails, or is canceled, a disk read over CassoLink works without reconnecting (SC-006)
+- [X] T049 Add Save report to `DriveTestPage` for each test, through `DiagnosticReport` (FR-014)
+- [X] T050 Add a unit test that registers a fake second diagnostic in `DiagnosticCatalog` and checks it is listed, found, and decoded with no change to the drive test classes (FR-017). The page lists the four drive tests directly; a later diagnostic such as a memory test gets its own page, in `UnitTest/CassoLink/Diagnostics/DiagnosticCatalogTests.cpp`
 
 ## Phase 8: Polish
 
 - [ ] T051 Tab through every control on `DriveTestPage` in each state, in the emulator (FR-015)
-- [ ] T052 Run `scripts/CheckStyle.ps1 -Mode Tree` and fix every finding. Check that `DriveTest.s` cites only Apple's documentation and Sather's *Understanding the Apple IIe* for its hardware facts (FR-013, C7)
+- [X] T052 Run `scripts/CheckStyle.ps1 -Mode Tree` and fix every finding. Check that `DriveTest.s` cites only Apple's documentation and Sather's *Understanding the Apple IIe* for its hardware facts (FR-013, C7)
 - [ ] T053 Run the quickstart on the owner's //c: speed, format and verify on a scratch disk, and a scan of a commercial disk. Time a speed adjustment from 295 to inside 299 to 301 RPM with the page alone, which must take under 5 minutes (SC-002, C9)
 - [ ] T054 Add the drive test to `CHANGELOG.md` and `README.md`
 

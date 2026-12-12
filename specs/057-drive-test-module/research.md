@@ -148,6 +148,41 @@ already gives up on a stuck transmitter.
 **Risk to check in tasks**: a send on the W5100 build with the socket closed
 must not wait. The serial builds write to the 6551 and go on.
 
+**Finding (a second connection during a test, C6)**: CassoLink has no
+single-connection check. Neither the session nor the program stores whether
+a PC is connected, so nothing in CassoLink stops a second copy of Casso
+Explorer from connecting to an Apple that is running a test. What stops it
+today is the transport:
+
+- A serial port: `Win32ComPort` opens the port with no sharing, so a second
+  copy on the same PC fails to open it, and the connector reports the port
+  as in use by another program. A second PC on the same cable isn't possible.
+- A Wi-Fi modem connection listens on a TCP port; a second copy that listens
+  on the same port fails with WSAEADDRINUSE, reported as the port being in
+  use.
+- A TCP serial connection to an emulator's socket and an Uthernet link have
+  no such guard on the PC: whether a second connection is refused depends on
+  the far end. The W5100's socket takes one connection at a time, so a
+  second PC is refused while the first is connected; not run.
+
+Since no CassoLink check exists, there is no scenario test of one. A test of
+the two transport guards would test Windows, not CassoLink. If a second copy
+did connect to the Apple during a test, its requests would arrive as the bytes
+the test takes between readings: the first byte of any packet is taken as
+Cancel. Closing that gap needs a connection token in Ready that the program
+stores until the PC that set it disconnects.
+
+**Finding (a IIgs's speed)**: The module needs the IIgs at 1 MHz: the speed
+test counts CPU cycles, and the verify's write loop and the reads count
+cycles per bit. It doesn't set the speed itself. A serial build's shim clears
+bit 7 of the speed register, $C036, in its startup part, and the W5100
+build's program does the same (gsslow). Both store the speed found in the
+shim's byte at $3A43, and the program puts it back when CassoLink ends. A
+test therefore runs at 1 MHz on a IIgs however it was set before. Casso
+doesn't emulate a IIgs, so the drive test hasn't run on one: the scenario
+tests cover a //e's Disk II card and a //c's IWM, and a IIgs needs
+`CassoLinkIIgsTests`' external emulators or hardware.
+
 ## R6. Raw track capture
 
 **Decision**: Reuse the capture module and `CassoLinkCaptureStream` to read a

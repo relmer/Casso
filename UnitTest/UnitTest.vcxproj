@@ -668,6 +668,7 @@
     <ClCompile Include="CassoLink\LinkSpeedTests.cpp" />
     <ClCompile Include="CassoLink\BlockStrideTunerTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiagnosticReportTests.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\DiagnosticCatalogTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DriveSpeedTestTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveTestPageModelTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TrackVerifyTestTests.cpp" />
@@ -822,6 +823,7 @@
     <ClInclude Include="CassoExplorer\FakeExplorerWindow.h" />
     <ClInclude Include="CassoLink\DatagramRecordingStream.h" />
     <ClInclude Include="CassoLink\InvalidAfterCloseByteStream.h" />
+    <ClInclude Include="CassoLink\Diagnostics\FakeDiagnostic.h" />
     <ClInclude Include="CassoExplorer\BrowserPartsFixture.h" />
     <ClInclude Include="CassoExplorer\CassoExplorerBrowserTestHost.h" />
     <ClInclude Include="CassoExplorer\FakeRecycleBin.h" />
