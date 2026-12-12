@@ -335,6 +335,39 @@ public:
     }
 
 
+    //  The control for the captures: each source image passes the boot check
+    //  the captures are held to.
+    TEST_METHOD (TheSourceImages_PassTheBootCheck)
+    {
+        static constexpr const wchar_t *  kNames[] =
+        {
+            L"HardHatMack.woz",
+            L"AppleStellarInvaders.woz",
+            L"Choplifter.woz",
+            L"RockysBoots.woz",
+            L"Karateka.woz",
+            L"LodeRunner.woz",
+            L"The Print Shop Color side A.woz",
+            L"Where in the World is Carmen Sandiego side A.woz",
+        };
+
+
+
+        for (const wchar_t * name : kNames)
+        {
+            std::vector<Byte>          source = GuestSession::FindGameImage (name);
+            BootReport                 report;
+            std::string                machine;
+            std::vector<std::string>   missing;
+
+            Assert::IsFalse (source.empty(), (std::wstring (name) + L" is in the game images").c_str());
+            AssertSucceeded (BootCheck::Run (source, DiskFormat::Woz, "Apple //e enhanced", {}, BuildFromFixtures, report, machine, missing));
+            Logger::WriteMessage (std::format ("{}: boot {}\n", TextEncoding::WideToUtf8 (name), BootProbe::GetVerdictName (report.verdict)).c_str());
+            Assert::IsTrue (report.verdict == BootVerdict::Booted, (std::wstring (name) + L": the source boots").c_str());
+        }
+    }
+
+
     //  Karateka, Lode Runner, The Print Shop, and Carmen Sandiego, each
     //  captured from the angle the read starts at with no delay.
     TEST_METHOD (MoreProtectedDisks_AreCaptured_AndBoot)
