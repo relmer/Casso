@@ -231,15 +231,35 @@ for ($i = 0; $i -lt $shardCount; $i++) {
         Attempts   = 1
         Stalled    = $false
         LastLength = -1
+        LastCpu    = 0.0
         LastChange = Get-Date
     }
 }
 
 #
-#  A test host that dies leaves its vstest.console waiting forever, so a
-#  shard that stops writing output is stopped and run once more. A stall is
-#  reported, so a flaky host does not pass unnoticed.
+#  When a test host dies or hangs, its vstest.console never exits. A shard
+#  with no new output whose test process uses no CPU is stopped and run once
+#  more. A long test with no output uses the CPU, so it is not stopped. A
+#  stall is reported, so a flaky host does not pass unnoticed.
 #
+function Get-ShardCpuSeconds ($process)
+{
+    #  Native tests run inside vstest.console itself; a managed run adds a
+    #  test host under it.
+    $process.Refresh()
+    $seconds = $process.TotalProcessorTime.TotalSeconds
+
+    foreach ($child in @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($process.Id)" -ErrorAction SilentlyContinue)) {
+        $testHost = Get-Process -Id $child.ProcessId -ErrorAction SilentlyContinue
+
+        if ($testHost) {
+            $seconds += $testHost.TotalProcessorTime.TotalSeconds
+        }
+    }
+
+    return $seconds
+}
+
 while (@($processes | Where-Object { -not $_.Process.HasExited }).Count -gt 0) {
     Start-Sleep -Seconds 5
 
@@ -249,8 +269,12 @@ while (@($processes | Where-Object { -not $_.Process.HasExited }).Count -gt 0) {
         }
 
         $length = (Get-Item $p.Log -ErrorAction SilentlyContinue).Length
+        $cpu    = Get-ShardCpuSeconds $p.Process
+        $isBusy = ($cpu - $p.LastCpu) -ge 0.5
 
-        if ($length -ne $p.LastLength) {
+        $p.LastCpu = $cpu
+
+        if ($length -ne $p.LastLength -or $isBusy) {
             $p.LastLength = $length
             $p.LastChange = Get-Date
             continue
@@ -261,7 +285,7 @@ while (@($processes | Where-Object { -not $_.Process.HasExited }).Count -gt 0) {
         }
 
         $lastLine = @(Get-Content $p.Log -Tail 1)
-        Write-Host ("Shard {0} wrote nothing for {1} s (attempt {2}). Last output: {3}" -f $p.Index, $StallSeconds, $p.Attempts, $lastLine) -ForegroundColor Yellow
+        Write-Host ("Shard {0} wrote nothing and used no CPU for {1} s (attempt {2}). Last output: {3}" -f $p.Index, $StallSeconds, $p.Attempts, ($lastLine -join '')) -ForegroundColor Yellow
         $p.Process.Kill($true)
         $p.Process.WaitForExit()
 
@@ -273,6 +297,7 @@ while (@($processes | Where-Object { -not $_.Process.HasExited }).Count -gt 0) {
         $p.Attempts++
         $p.Process    = Start-Shard $p.Index $p.Filter
         $p.LastLength = -1
+        $p.LastCpu    = 0.0
         $p.LastChange = Get-Date
     }
 }
