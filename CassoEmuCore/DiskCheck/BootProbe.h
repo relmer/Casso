@@ -76,6 +76,7 @@ public:
         int       slices        = 120;
         int       settledSlices = 20;
         int       bootedSlices  = 60;
+        bool      isBackground  = false;
     };
 
     //  One slice's sample.
