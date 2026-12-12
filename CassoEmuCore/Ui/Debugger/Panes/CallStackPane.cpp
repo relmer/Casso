@@ -44,22 +44,7 @@ void CallStackPane::Configure()
 
     m_list->SetActivateOnDoubleClick (true);
 
-    m_list->SetOnActivateRow ([this] (int row)
-    {
-        if (row < 0 || row >= (int) m_rows.size())
-        {
-            return;
-        }
-
-        if (m_rows[(size_t) row].basicLine.has_value())
-        {
-            m_showBasicLine (*m_rows[(size_t) row].basicLine);
-        }
-        else
-        {
-            m_showCode (m_rows[(size_t) row].address);
-        }
-    });
+    m_list->SetOnActivateRow ([this] (int row) { ActivateRow (row); });
 
     m_modeButton->SetLabel   (GetModeLabel (m_mechanism));
     m_modeButton->SetOnClick ([this]
@@ -76,6 +61,71 @@ void CallStackPane::Configure()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CallStackPane::SetCFrameActions
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CallStackPane::SetCFrameActions (SelectFrameFn selectFrame, ShowSourceFn showSource)
+{
+    m_selectCFrame = std::move (selectFrame);
+    m_showSource   = std::move (showSource);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallStackPane::ActivateRow
+//
+//  A C frame in code with no line shows its address in the disassembly.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CallStackPane::ActivateRow (int row)
+{
+    const Row  * chosen = nullptr;
+
+
+
+    if (row < 0 || row >= (int) m_rows.size())
+    {
+        return;
+    }
+
+    chosen = &m_rows[(size_t) row];
+
+    if (chosen->cFrame.has_value())
+    {
+        if (m_selectCFrame)
+        {
+            m_selectCFrame (*chosen->cFrame);
+        }
+
+        if (chosen->sourceFile >= 0 && m_showSource)
+        {
+            m_showSource (chosen->sourceFile, chosen->sourceLine);
+            return;
+        }
+    }
+
+    if (chosen->basicLine.has_value())
+    {
+        m_showBasicLine (*chosen->basicLine);
+    }
+    else
+    {
+        m_showCode (chosen->address);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CallStackPane::Apply
 //
 //  The columns fit the frames shown whenever they change, as the machine
@@ -83,15 +133,20 @@ void CallStackPane::Configure()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CallStackPane::Apply (const CallStackData & data, const std::vector<BasicFrame> & basicFrames)
+void CallStackPane::Apply (
+    const CallStackData             & data,
+    const std::vector<BasicFrame>   & basicFrames,
+    const std::vector<CFrame>       & cFrames)
 {
     std::vector<std::vector<DxuiListView::Cell>>  cells;
-    std::vector<Row>                              rows    = GetBasicRows (basicFrames);
+    std::vector<Row>                              rows    = GetCRows (cFrames);
+    std::vector<Row>                              basic   = GetBasicRows (basicFrames);
     std::vector<Row>                              machine = GetRows (data);
     bool                                          changed = false;
 
 
 
+    rows.insert (rows.end(), basic.begin(), basic.end());
     rows.insert (rows.end(), machine.begin(), machine.end());
     changed = !IsSameText (rows, m_rows);
 
@@ -218,6 +273,47 @@ std::vector<CallStackPane::Row> CallStackPane::GetBasicRows (const std::vector<B
                       : TextEncoding::NarrowToWide (std::format ("FOR {} TO {} STEP {}", frame.variable, frame.limit, frame.step));
         row.foundBy   = L"BASIC stack";
         row.basicLine = frame.line;
+        rows.push_back (row);
+    }
+
+    return rows;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallStackPane::GetCRows
+//
+//  A C frame's file and line, its function, and whether the compiler inlined
+//  it. A frame in code with no C function has its address and no function.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<CallStackPane::Row> CallStackPane::GetCRows (const std::vector<CFrame> & frames)
+{
+    std::vector<Row>  rows;
+
+
+
+    for (size_t i = 0; i < frames.size(); i++)
+    {
+        const CFrame  & frame = frames[i];
+        Row             row;
+
+
+
+        row.site       = (frame.file >= 0)
+                       ? std::format (L"{}, line {}", std::filesystem::path (TextEncoding::Utf8ToWide (frame.path)).filename().wstring(), frame.line)
+                       : std::format (L"${:04X}", frame.pc);
+        row.routine    = frame.name.empty() ? std::wstring (L"no C function") : TextEncoding::Utf8ToWide (frame.name);
+        row.foundBy    = frame.isInlined ? L"C, inlined" : L"C";
+        row.address    = (Word) frame.pc;
+        row.cFrame     = i;
+        row.sourceFile = frame.file;
+        row.sourceLine = (int) frame.line;
         rows.push_back (row);
     }
 

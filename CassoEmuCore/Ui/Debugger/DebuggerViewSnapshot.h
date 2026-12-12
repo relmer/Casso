@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Debugger/CFrameUnwinder.h"
 #include "Debugger/DataBlockTable.h"
 #include "Debugger/DebugFile.h"
 #include "Debugger/DebugMemoryImage.h"
@@ -418,7 +419,11 @@ struct DebuggerViewSnapshot
     //  While the PC is in C code with llvm-mos debug info: the frame's
     //  parameters and locals with their members, elements, and targets, and
     //  the source view's tip for each variable name in scope.
+    //  The C frames of the call stack, innermost first, and the one whose
+    //  locals cLocals has.
     std::vector<CWatchRow>                cLocals;
+    std::vector<CFrame>                   cFrames;
+    size_t                                cFrame = 0;
     std::map<std::string, std::string>    cTips;
     std::optional<SourceState>            source;
     TraceState                            trace;

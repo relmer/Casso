@@ -27,7 +27,7 @@ public:
     void  BuildAutoWatches (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
 
     //  The C frame's parameters and locals, and the source view's tips.
-    void  BuildCWatches    (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
+    void  BuildCWatches    (DebugSession & session, size_t frame, DebuggerViewSnapshot & snapshot) const;
 
 private:
     static bool  IsSameRegisters (const Cpu6502Registers & left, const Cpu6502Registers & right);

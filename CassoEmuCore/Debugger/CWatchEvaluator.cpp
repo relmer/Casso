@@ -34,7 +34,7 @@ CWatchEvaluator::CWatchEvaluator (std::shared_ptr<const CDebugInfo> info, CWatch
 std::vector<CWatchRow> CWatchEvaluator::GetFrameRows()
 {
     uint32_t                pc     = m_context.GetFrame().pc;
-    std::vector<int>        chain  = m_info->GetInlineChainAt (pc);
+    std::vector<int>        chain  = GetFrameChain();
     int                     call   = chain.empty() ? -1 : chain.back();
     std::vector<CWatchRow>  rows;
 
@@ -440,7 +440,7 @@ bool CWatchEvaluator::TryParsePath (const std::string & text, Path & path)
 int CWatchEvaluator::FindVariable (const Path & path) const
 {
     uint32_t          pc    = m_context.GetFrame().pc;
-    std::vector<int>  chain = m_info->GetInlineChainAt (pc);
+    std::vector<int>  chain = GetFrameChain();
     std::vector<int>  scopes (chain.rbegin(), chain.rend());
 
 
@@ -466,6 +466,35 @@ int CWatchEvaluator::FindVariable (const Path & path) const
     }
 
     return m_info->FindGlobal (path.name);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CWatchEvaluator::GetFrameChain
+//
+//  The inlined calls containing the frame's PC that the frame is inside,
+//  outermost first: all of them for the innermost frame, fewer for a frame
+//  that an inlined call was made from.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<int> CWatchEvaluator::GetFrameChain() const
+{
+    std::vector<int>  chain = m_info->GetInlineChainAt (m_context.GetFrame().pc);
+    int               depth = m_context.GetFrame().inlineDepth;
+
+
+
+    if (depth >= 0 && depth < (int) chain.size())
+    {
+        chain.resize ((size_t) depth);
+    }
+
+    return chain;
 }
 
 

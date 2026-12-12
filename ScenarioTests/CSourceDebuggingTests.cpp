@@ -14,7 +14,17 @@
 #include "Debugger/CWatchContext.h"
 #include "Debugger/CWatchEvaluator.h"
 #include "Debugger/CDebug/ICLocationContext.h"
+#include "Debugger/CFrameUnwinder.h"
+#include "Debugger/CSessionWatches.h"
+#include "Debugger/CallStackHistory.h"
+#include "Debugger/DebugSession.h"
+#include "Debugger/Handlers/ExecutionHandlers.h"
+#include "Debugger/IDebugNotificationSink.h"
 #include "Debugger/MachineDebugTarget.h"
+#include "Debugger/Reverse/ReverseController.h"
+#include "Debugger/SynchronousRunDriver.h"
+#include "EmuTests/InlineWorkQueue.h"
+#include "Shell/ScratchCallReplayer.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -442,5 +452,486 @@ public:
         Logger::WriteMessage (std::format ("{} stops, {} member values\n", stops, withValue).c_str());
         Assert::IsTrue (stops > 0, L"main has statements to stop at");
         Assert::IsTrue (withValue > 0, L"some member of b has a value");
+    }
+
+
+    //  A debug session over a machine running an llvm-mos program from its
+    //  ELF, run synchronously and stepped by source line, with the call
+    //  record on from the entry point. With history, history recording starts
+    //  from the entry point too, and the call record is rebuilt from it after
+    //  a move, on a scratch machine whose jobs run when Drain is called.
+    struct CSession
+    {
+        TestMachine                           machine  { "Apple2eEnhanced" };
+        MachineDebugTarget                    target   { machine };
+        SynchronousRunDriver                  driver   { machine, target.GetRunHook() };
+        NullDebugNotificationSink             sink;
+        DebugSession                          session  { target, sink, RunState::Paused };
+        ExecutionHandlers                     execution;
+        std::shared_ptr<const CDebugInfo>     info;
+        std::unique_ptr<ReverseController>    controller;
+        std::unique_ptr<InlineWorkQueue>      queue;
+        std::unique_ptr<ScratchCallReplayer>  replayer;
+        std::unique_ptr<CallStackHistory>     history;
+
+        explicit CSession (const std::string & name, bool hasHistory = false)
+        {
+            FixtureProvider           fixtures;
+            std::vector<Byte>         bytes;
+            BinaryImage               image;
+            DebugFile                 file;
+            std::vector<std::string>  notes;
+            std::string               error;
+            ReverseSettings           settings;
+
+            AssertSucceeded (fixtures.OpenFixture ("Debugger/LlvmMos/" + name, bytes), L"the ELF fixture is missing");
+            AssertSucceeded (BinaryImageReader::Read (bytes, std::nullopt, std::nullopt, image, error), TextEncoding::NarrowToWide (error).c_str());
+            AssertSucceeded (ElfDebugFileBuilder::Build (bytes, name, file, notes, error), TextEncoding::NarrowToWide (error).c_str());
+            info = file.cDebugInfo;
+
+            machine.PowerCycle();
+            GuestSession::StartFromPowerOn (machine);
+            machine.GetRunner().RunCycles (kSettleCycles);
+
+            for (const BinarySegment & segment : image.segments)
+            {
+                for (size_t i = 0; i < segment.bytes.size(); i++)
+                {
+                    machine.GetMemoryBus().WriteByte ((Word) (segment.address + i), segment.bytes[i]);
+                }
+            }
+
+            machine.GetCpu()->SetPC (*image.entry);
+            target.SetRunDriver (&driver);
+            session.AddHandler (&execution);
+            session.GetFiles().SetDebugFile (std::move (file), L"C:\\Work\\" + TextEncoding::NarrowToWide (name));
+
+            if (hasHistory)
+            {
+                controller = std::make_unique<ReverseController> (machine);
+                queue      = std::make_unique<InlineWorkQueue>();
+                replayer   = std::make_unique<ScratchCallReplayer>();
+                history    = std::make_unique<CallStackHistory> (machine, session);
+
+                settings.keyframes.intervalCycles = KeyframeSettings::kFrameCycles * kFramesPerKeyframe;
+                AssertSucceeded (controller->Start (settings), L"Start");
+
+                replayer->SetWorkQueue (queue.get());
+                replayer->SetMachine   (machine.GetConfig(), machine.GetCurrentMachineName());
+                history->Attach        (controller.get(), replayer.get());
+            }
+
+            session.GetCallRecords().SetRecording (true);
+            Run ("SRC ON");
+        }
+
+        ~CSession()
+        {
+            if (history != nullptr)
+            {
+                history->Attach (nullptr, nullptr);
+            }
+        }
+
+        void  Run (const std::string & line)
+        {
+            Reply  reply = session.ExecuteLine (line);
+
+            Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status, TextEncoding::NarrowToWide (line + ": " + reply.error.label).c_str());
+        }
+
+        uint32_t  GetPc()
+        {
+            return target.GetRegisters().pc;
+        }
+
+        //  Runs to an address the given number of times.
+        void  RunTo (uint32_t address, int times = 1)
+        {
+            for (int i = 0; i < times; i++)
+            {
+                Run (std::format ("G {:04X}", address));
+                Assert::AreEqual (address, GetPc(), L"the run stopped at its address");
+            }
+        }
+
+        std::vector<CFrame>  GetFrames()
+        {
+            return CSessionWatches::GetFrames (session, session.GetCallStack());
+        }
+
+        std::vector<CWatchRow>  GetRows (const CFrame & frame)
+        {
+            return CSessionWatches::GetFrameRows (session, CFrameUnwinder::GetWatchFrame (frame));
+        }
+
+        //  Moves the machine through history to a position, and waits for the
+        //  call record rebuilt there.
+        void  SeekTo (uint64_t position)
+        {
+            ReverseResult  result;
+            int            rounds = 0;
+
+            history->OnMoving();
+            AssertSucceeded (controller->GetSeeker().SeekToPosition (position, result), L"SeekToPosition");
+            history->OnMoved (false);
+            history->Service();
+
+            do
+            {
+                queue->WaitAll();
+                history->Service();
+            }
+            while (history->IsRebuilding() && ++rounds < kDrainLimit);
+
+            Assert::IsFalse (history->IsRebuilding(), L"the rebuild finished");
+        }
+
+        //  The lowest address of a statement on a line of the function.
+        uint32_t  FindStatement (std::string_view function, uint32_t line) const
+        {
+            uint32_t  found = UINT32_MAX;
+
+            for (const CLineRow & row : info->lines)
+            {
+                int  at = info->FindFunctionAt (row.address);
+
+                if (row.line == line && row.isStatement && !row.isEndSequence && at >= 0 && info->functions[at].name == function)
+                {
+                    found = (std::min) (found, row.address);
+                }
+            }
+
+            Assert::AreNotEqual (UINT32_MAX, found, L"the line has a statement");
+            return found;
+        }
+    };
+
+    static constexpr uint64_t  kFramesPerKeyframe = 10;
+    static constexpr int       kDrainLimit        = 16;
+    static constexpr int       kMaxLoopStops      = 5000;
+    static constexpr uint32_t  kDrawStarLine      = 97;
+    static constexpr uint32_t  kSumToFirstLine    = 68;
+    static constexpr uint32_t  kSumToCallLine     = 76;
+    static constexpr uint32_t  kMoveCallLine      = 115;
+    static constexpr int       kThirdCall         = 3;
+    static constexpr const char * kpszMainLoopSteps = "Debugger/LlvmMos/main-loop-steps.txt";
+
+
+    //  A stop as the reference list has it: the PC, the file and line, and
+    //  the frames innermost first, an inlined one marked with `*`.
+    static std::string DescribeStop (const CDebugInfo & info, uint32_t pc, const std::vector<CFrame> & frames)
+    {
+        int          file = -1;
+        uint32_t     line = 0;
+        std::string  text;
+
+        CFrameUnwinder::TryFindLine (info, pc, file, line);
+        text = std::format ("${:04X} {}:{}", pc, file >= 0 ? std::filesystem::path (info.files[file]).filename().string() : std::string ("?"), line);
+
+        for (size_t i = 0; i < frames.size(); i++)
+        {
+            text += (i == 0 ? " " : " < ") + frames[i].name + (frames[i].isInlined ? "*" : "");
+        }
+
+        return text;
+    }
+
+
+    //  The row containing the address: a statement, its line, and how many
+    //  inlined calls contain it. False for an address with no line.
+    static bool TryFindRow (const CDebugInfo & info, uint32_t pc, const CLineRow * & found)
+    {
+        for (size_t i = 0; i + 1 < info.lines.size(); i++)
+        {
+            if (!info.lines[i].isEndSequence && info.lines[i].line != 0 && pc >= info.lines[i].address && pc < info.lines[i + 1].address)
+            {
+                found = &info.lines[i];
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
+    //  The first statement of the main loop: draw's call with '*', inlined.
+    static bool IsLoopStart (const CDebugInfo & info, uint32_t pc)
+    {
+        const CLineRow  * row = nullptr;
+
+        if (!TryFindRow (info, pc, row) || !row->isStatement)
+        {
+            return false;
+        }
+
+        for (int call : info.GetInlineChainAt (pc))
+        {
+            if (info.inlinedCalls[call].callLine == kDrawStarLine)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
+    //  The stops of one trip around bounce's main loop, worked out from the
+    //  DWARF line table and inline entries alone: from the loop's first
+    //  statement, one instruction at a time, a stop at each statement row
+    //  whose line differs from the last stop's or that more inlined calls
+    //  contain, until the loop's first statement comes around again.
+    static std::vector<std::string> BuildMainLoopSteps (Bounce & bounce)
+    {
+        std::vector<std::string>  stops;
+        uint32_t                  start     = 0;
+        int                       lastFile  = -1;
+        uint32_t                  lastLine  = 0;
+        size_t                    lastDepth = 0;
+
+        Assert::IsTrue (bounce.TryRunTo ([&] (uint32_t pc) { return IsLoopStart (*bounce.info, pc); }), L"the program runs to its loop");
+        start = bounce.GetPc();
+
+        for (uint64_t n = 0; n < kMaxInstructions && (n == 0 || bounce.GetPc() != start); n++)
+        {
+            uint32_t          pc    = bounce.GetPc();
+            const CLineRow  * row   = nullptr;
+            size_t            depth = bounce.info->GetInlineChainAt (pc).size();
+
+            if (TryFindRow (*bounce.info, pc, row) && row->isStatement &&
+                (n == 0 || row->file != lastFile || row->line != lastLine || depth > lastDepth))
+            {
+                stops.push_back (DescribeStop (*bounce.info, pc, CFrameUnwinder::Unwind (*bounce.info, pc, bounce.GetSoftStackPointer(), {})));
+                lastFile  = row->file;
+                lastLine  = row->line;
+                lastDepth = depth;
+            }
+
+            bounce.machine.GetCpu()->StepOne();
+        }
+
+        return stops;
+    }
+
+
+    //  Writes the reference list of the main loop's stops into the fixtures.
+    TEST_METHOD (OnDemand_WriteMainLoopSteps)
+    {
+        Bounce                    bounce;
+        std::vector<std::string>  stops = BuildMainLoopSteps (bounce);
+        std::filesystem::path     root  = std::filesystem::path (__FILE__).parent_path().parent_path() / "UnitTest" / "Fixtures";
+        std::ofstream             out (root / kpszMainLoopSteps, std::ios::binary);
+
+        Assert::IsTrue (stops.size() > 1, L"the loop has statements");
+
+        for (const std::string & stop : stops)
+        {
+            out << stop << "\n";
+        }
+    }
+
+
+    //  From the main loop's first statement, steps into go around the loop
+    //  once and stop where the reference list does, with the same frames,
+    //  inlined calls included.
+    TEST_METHOD (MainLoopStepsMatchTheReferenceList)
+    {
+        FixtureProvider           fixtures;
+        std::vector<Byte>         bytes;
+        std::vector<std::string>  expected;
+        std::string               text;
+        std::istringstream        lines;
+        std::string               line;
+        CSession                  stepped ("bounce.sys.elf");
+        uint32_t                  start   = 0;
+
+        AssertSucceeded (fixtures.OpenFixture (kpszMainLoopSteps, bytes), L"the reference list is missing");
+        text.assign (bytes.begin(), bytes.end());
+        lines.str (text);
+
+        while (std::getline (lines, line))
+        {
+            if (!line.empty())
+            {
+                expected.push_back (line);
+            }
+        }
+
+        Assert::IsTrue (expected.size() > 1, L"the reference list has stops");
+
+        for (uint32_t pc = 0; pc <= 0xFFFF && start == 0; pc++)
+        {
+            start = (expected[0].starts_with (std::format ("${:04X} ", pc))) ? pc : 0;
+        }
+
+        stepped.RunTo (start);
+
+        for (size_t i = 0; i < expected.size(); i++)
+        {
+            std::string  actual = DescribeStop (*stepped.info, stepped.GetPc(), stepped.GetFrames());
+
+            Assert::AreEqual (expected[i], actual, std::format (L"stop {}", i).c_str());
+            stepped.Run ("T");
+        }
+
+        Assert::AreEqual (start, stepped.GetPc(), L"around the loop once");
+    }
+
+
+    //  A uint8_t row's value as it reads with the given byte.
+    static std::string FormatByte (const CDebugInfo & info, const CWatchRow & row, Byte value)
+    {
+        return CTypeFormatter::FormatValue (info, row.type, { { value }, { CByteState::Available } }, nullptr);
+    }
+
+
+    static const CWatchRow & FindRow (const std::vector<CWatchRow> & rows, const std::string & path)
+    {
+        auto  found = std::ranges::find_if (rows, [&path] (const CWatchRow & row) { return row.path == path; });
+
+        Assert::IsTrue (found != rows.end(), TextEncoding::NarrowToWide (path).c_str());
+        return *found;
+    }
+
+
+    static void LogFrames (CSession & s, const std::vector<CFrame> & frames)
+    {
+        for (const CFrame & frame : frames)
+        {
+            Logger::WriteMessage (std::format ("frame {} pc ${:04X} line {} rs0 {}\n", frame.name, frame.pc, frame.line,
+                                               frame.softStackPointer.has_value() ? std::format ("${:04X}", *frame.softStackPointer) : std::string ("none")).c_str());
+
+            for (const CWatchRow & row : s.GetRows (frame))
+            {
+                Logger::WriteMessage (std::format ("    {} = {}\n", row.path, row.value).c_str());
+            }
+        }
+    }
+
+
+    //  Stopped at the first statement of sumTo's third call, sumTo (0) called
+    //  by sumTo (1): one frame for each call, each reading separate soft stack
+    //  slots, and main, whose `round` is 1. Returns the frames.
+    static std::vector<CFrame> CheckThirdCall (CSession & s)
+    {
+        std::vector<CFrame>     frames = s.GetFrames();
+        std::vector<CWatchRow>  outer;
+        std::vector<CWatchRow>  inner;
+
+        LogFrames (s, frames);
+
+        Assert::IsTrue   (frames.size() >= 3, L"two calls of sumTo and main");
+        Assert::AreEqual (std::string ("sumTo"), frames[0].name);
+        Assert::AreEqual (std::string ("sumTo"), frames[1].name);
+        Assert::AreEqual (std::string ("main"),  frames.back().name);
+        Assert::AreEqual (kSumToCallLine,        frames[1].line, L"the outer call's line is its call of itself");
+        Assert::IsTrue   (frames[1].softStackPointer.has_value() && frames[0].softStackPointer.has_value());
+        Assert::AreNotEqual (*frames[0].softStackPointer, *frames[1].softStackPointer, L"each call has a separate soft stack frame");
+
+        outer = s.GetRows (frames[1]);
+        Assert::AreEqual (FormatByte (*s.info, FindRow (outer, "pad[0]"), 1), FindRow (outer, "pad[0]").value, L"the outer call's n");
+        Assert::AreEqual (FormatByte (*s.info, FindRow (outer, "pad[1]"), 2), FindRow (outer, "pad[1]").value);
+
+        s.Run ("P");
+        s.Run ("P");
+
+        inner = s.GetRows (s.GetFrames()[0]);
+        outer = s.GetRows (s.GetFrames()[1]);
+        Assert::AreEqual (FormatByte (*s.info, FindRow (inner, "pad[0]"), 0), FindRow (inner, "pad[0]").value, L"the inner call's n, in a separate slot");
+        Assert::AreEqual (FormatByte (*s.info, FindRow (inner, "pad[1]"), 1), FindRow (inner, "pad[1]").value);
+        Assert::AreEqual (FormatByte (*s.info, FindRow (outer, "pad[0]"), 1), FindRow (outer, "pad[0]").value, L"the outer call's slot is as it was");
+
+        return frames;
+    }
+
+
+    //  main's `round`, in an RC register at its call of sumTo, read in its
+    //  frame from the registers the call stored.
+    static void CheckCallersRound (CSession & s, const std::vector<CFrame> & frames)
+    {
+        std::vector<CWatchRow>        rows       = s.GetRows (frames.back());
+        const CWatchRow             & round      = FindRow (rows, "round");
+        const CLocationExpression   * expression = nullptr;
+
+        for (int index : s.info->GetVariablesInScopeAt (frames.back().pc))
+        {
+            if (s.info->variables[index].name == "round")
+            {
+                expression = DwarfLocation::FindExpression (s.info->variables[index].location, frames.back().pc);
+            }
+        }
+
+        Assert::IsNotNull (expression, L"round has a location at the call");
+        Assert::IsTrue    (expression->pieces.size() == 1 && expression->pieces[0].kind == CPieceKind::Register, L"round is in a register at the call");
+        Assert::AreEqual  (FormatByte (*s.info, round, 1), round.value, L"main's round");
+    }
+
+
+    //  The third call of the recursive sumTo, its frames and their locals; a
+    //  step out to its caller; and a step over a call in main.
+    TEST_METHOD (CallsFramesStepOverAndStepOut)
+    {
+        CSession             s ("calls.sys.elf");
+        std::vector<CFrame>  frames;
+        std::vector<CFrame>  after;
+        uint32_t             moveCall = s.FindStatement ("main", kMoveCallLine);
+        uint16_t             count    = 0;
+
+        s.RunTo (s.FindStatement ("sumTo", kSumToFirstLine), kThirdCall);
+        frames = CheckThirdCall (s);
+        CheckCallersRound (s, frames);
+
+        s.Run ("RTS");
+        after = s.GetFrames();
+        LogFrames (s, after);
+        Assert::AreEqual (std::string ("sumTo"), after[0].name, L"back in the outer call");
+        Assert::AreEqual (frames.size() - 1, after.size(), L"one frame fewer");
+        Assert::AreEqual (kSumToCallLine, after[0].line);
+
+        s.RunTo (moveCall);
+        count = (uint16_t) std::stoi (CSessionWatches::Evaluate (s.session, "count")[0].value);
+        s.Run ("P");
+        after = s.GetFrames();
+        Assert::AreEqual (std::string ("main"), after.back().name);
+        Assert::AreNotEqual (kMoveCallLine, after[0].line, L"past the call of move");
+        Assert::IsTrue (after[0].name != "move", L"not inside move");
+        Assert::AreEqual ((uint16_t) (count + 1), (uint16_t) std::stoi (CSessionWatches::Evaluate (s.session, "count")[0].value), L"move ran");
+    }
+
+
+    //  The same third call, after a move back through history
+    //  after the program ran on: the call record rebuilt from history has
+    //  the same frames, RS0s, and locals, and a step out stops where it did.
+    TEST_METHOD (CallsFramesAtAPastPoint)
+    {
+        CSession             s ("calls.sys.elf", true);
+        uint32_t             first    = s.FindStatement ("sumTo", kSumToFirstLine);
+        uint64_t             position = 0;
+        std::vector<CFrame>  live;
+        std::vector<CFrame>  past;
+
+        s.RunTo (first, kThirdCall);
+        position = s.machine.GetRunner().GetPosition();
+        live     = s.GetFrames();
+
+        s.RunTo (first, kThirdCall);
+        s.SeekTo (position);
+
+        Assert::AreEqual (first, s.GetPc(), L"back at the third call");
+        past = CheckThirdCall (s);
+        Assert::AreEqual (live.size(), past.size());
+
+        for (size_t i = 0; i < live.size(); i++)
+        {
+            Assert::AreEqual (live[i].name, past[i].name);
+            Assert::IsTrue   (live[i].softStackPointer == past[i].softStackPointer, std::format (L"frame {}'s RS0", i).c_str());
+        }
+
+        CheckCallersRound (s, past);
+
+        s.Run ("RTS");
+        Assert::AreEqual (std::string ("sumTo"), s.GetFrames()[0].name);
+        Assert::AreEqual (kSumToCallLine, s.GetFrames()[0].line);
     }
 };

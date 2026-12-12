@@ -266,7 +266,10 @@
     <ClCompile Include="DebuggerTests\CommGraphTests.cpp" />
     <ClCompile Include="DebuggerTests\BreakpointTableTests.cpp" />
     <ClCompile Include="DebuggerTests\WatchpointTableTests.cpp" />
+    <ClCompile Include="DebuggerTests\CFrameUnwinderTests.cpp" />
+    <ClCompile Include="DebuggerTests\CallStackCFrameTests.cpp" />
     <ClCompile Include="DebuggerTests\CWatchContextTests.cpp" />
+    <ClCompile Include="DebuggerTests\RunStopHookSourceStepTests.cpp" />
     <ClCompile Include="DebuggerTests\CWatchEvaluatorTests.cpp" />
     <ClCompile Include="DebuggerTests\CWatchTipTextTests.cpp" />
     <ClCompile Include="DebuggerTests\WatchTableTests.cpp" />

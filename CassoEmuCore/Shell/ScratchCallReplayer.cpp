@@ -528,6 +528,7 @@ HRESULT ScratchCallReplayer::Start (const CallStackRebuildJob & job)
 
     machine->GetHostInput().GetJournal().LoadRecords (job.inputsFrom, job.inputs);
 
+    m_softStackAddress = job.softStackAddress;
     AttachRecorder();
 
 Error:
@@ -964,6 +965,8 @@ void ScratchCallReplayer::AttachRecorder()
 
     m_recorder.SetPeek  ([this] (Word address) { return PeekByte (address); });
     m_recorder.SetClock ([machine] { return machine->GetCpu()->GetHistoryCycles(); });
+    m_recorder.SetSoftStackLocator ([this] { return m_softStackAddress; });
+    m_recorder.SetRegisterReader   ([machine] { return machine->GetCpu()->GetCpu6502()->GetRegisters(); });
 
     m_recorder.SetWriterLocator ([this, machine]
     {

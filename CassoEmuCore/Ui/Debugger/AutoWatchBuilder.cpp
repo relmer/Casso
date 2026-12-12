@@ -4,6 +4,7 @@
 #include "Ui/Debugger/CodeAnnotations.h"
 #include "Ui/Debugger/InstructionLookup.h"
 
+#include "Debugger/CFrameUnwinder.h"
 #include "Debugger/CSessionWatches.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/Handlers/DataDirectiveHandlers.h"
@@ -111,15 +112,19 @@ void AutoWatchBuilder::BuildAutoWatches (DebugSession & session, DebuggerViewSna
 //
 //  AutoWatchBuilder::BuildCWatches
 //
-//  While the PC is in C code with llvm-mos debug info, the innermost scope's
-//  parameters and locals, read at the live PC and RS0. Outer frames come
-//  with the call stack's C frames.
+//  With llvm-mos debug info: the C frames of the call stack, and the
+//  parameters and locals of the one selected, the innermost unless the Call
+//  stack pane selected another. The source view's tips are the innermost
+//  frame's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void AutoWatchBuilder::BuildCWatches (DebugSession & session, DebuggerViewSnapshot & snapshot) const
+void AutoWatchBuilder::BuildCWatches (DebugSession & session, size_t frame, DebuggerViewSnapshot & snapshot) const
 {
-    snapshot.cLocals = CSessionWatches::GetFrameRows (session);
+    snapshot.cFrames = CSessionWatches::GetFrames (session, snapshot.callStack);
+    snapshot.cFrame  = (frame < snapshot.cFrames.size()) ? frame : 0;
+    snapshot.cLocals = snapshot.cFrames.empty() ? CSessionWatches::GetFrameRows (session)
+                                                : CSessionWatches::GetFrameRows (session, CFrameUnwinder::GetWatchFrame (snapshot.cFrames[snapshot.cFrame]));
     snapshot.cTips   = CSessionWatches::GetTips (session);
 }
 

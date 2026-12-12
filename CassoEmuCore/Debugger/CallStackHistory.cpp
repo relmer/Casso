@@ -300,7 +300,8 @@ HRESULT CallStackHistory::MakeJob (
     count = keyframes->GetArena().GetCount();
     BAIL_OUT_IF (count == 0, S_OK);
 
-    outJob.isContinued = isContinued;
+    outJob.isContinued      = isContinued;
+    outJob.softStackAddress = m_session.GetFiles().GetSoftStackAddress();
 
     if (isContinued)
     {

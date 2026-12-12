@@ -117,6 +117,9 @@ public:
     //  The BASIC panes: while one is visible each snapshot includes the
     //  Applesoft program; with none visible the program is not read.
     void                 SetBasicShown   (bool isVisible) { m_isBasicShown = isVisible; }
+
+    //  The C frame whose locals Watches has, until the machine moves.
+    void                 SetCFrame       (size_t frame)   { m_cFrame = frame; }
     bool                 IsBasicShown    () const     { return m_isBasicShown; }
 
     //  The Applesoft program and, while paused, its values, for the BASIC
@@ -169,6 +172,11 @@ private:
     std::optional<uint64_t>  m_traceTop;
     bool                     m_isTraceShown = true;
     bool                     m_isBasicShown = false;
+
+    //  The selected C frame, and the cycle count it was selected at: a
+    //  snapshot at another cycle selects the innermost again.
+    mutable size_t           m_cFrame       = 0;
+    mutable uint64_t         m_cFrameCycle  = 0;
 
     //  The symbols as last read, and the symbol revision they were read at.
     mutable std::shared_ptr<const DebuggerViewSnapshot::SymbolsState>  m_symbols;

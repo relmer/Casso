@@ -15,6 +15,7 @@
 #include "Debugger/MonitorFormatter.h"
 #include "Debugger/MonitorRun.h"
 #include "Debugger/RomSymbols.h"
+#include "Debugger/RunStopHook.h"
 #include "Debugger/WinDbgFormatter.h"
 
 
@@ -48,6 +49,7 @@ DebugSession::DebugSession (IDebugTarget & target, IDebugNotificationSink & sink
     m_watchpoints.SetTarget           (&m_target);
     m_diskMonitor.SetNotice           ([this] (const std::string & line) { m_sink.OnDiskNotice (line); });
     m_watchpoints.SetVectorWriteSink  ([this] { ResolveDiskCalls(); });
+    m_callRecords.SetSoftStackLocator ([this] { return m_files.GetSoftStackAddress(); });
     RefreshHookFilter();
     LoadRomSymbols();
 }
@@ -1482,7 +1484,7 @@ void DebugSession::FillRunRequest (
 
     m_runNotice.clear();
 
-    if (request.kind == RunKind::StepOut)
+    if (request.kind == RunKind::StepOut && !RunStopHook::IsInlineStepOut (request, m_target.GetRegisters().pc))
     {
         m_callRecords.SetStepOutFrame (request, m_runNotice);
 

@@ -691,6 +691,21 @@ void ShellDebugger::SetDebuggerBasicShown (bool isVisible)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetDebuggerCFrame
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugger::SetDebuggerCFrame (size_t frame)
+{
+    m_cpuManager.PostCommand (IDM_DEBUG_VIEW, [frame] (IDebugCommandTarget & target) { target.SetDebugCFrame (frame); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SetBeamOverlayOn
 //
 //  UI thread. The CPU thread is asked to draw the picture again, since a

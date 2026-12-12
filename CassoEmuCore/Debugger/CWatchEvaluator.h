@@ -102,6 +102,8 @@ private:
     CWatchRow    MakeRow         (const std::string & path, const std::string & name, const Value & value, int depth) const;
     CWatchRow    MakeErrorRow    (const std::string & text, const std::string & error) const;
 
+    std::vector<int>  GetFrameChain() const;
+
     std::shared_ptr<const CDebugInfo>  m_info;
     CWatchContext                    & m_context;
     CTypeFormatter::SymbolLookup       m_lookup;

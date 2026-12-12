@@ -410,6 +410,7 @@
     <ClCompile Include="Debugger\BreakpointTable.cpp" />
     <ClCompile Include="Debugger\WatchpointTable.cpp" />
     <ClCompile Include="Debugger\CSessionWatches.cpp" />
+    <ClCompile Include="Debugger\CFrameUnwinder.cpp" />
     <ClCompile Include="Debugger\CWatchContext.cpp" />
     <ClCompile Include="Debugger\CWatchEvaluator.cpp" />
     <ClCompile Include="Debugger\CWatchTipText.cpp" />
@@ -2356,6 +2357,8 @@
     <ClInclude Include="Debugger\BreakpointTable.h" />
     <ClInclude Include="Debugger\WatchpointTable.h" />
     <ClInclude Include="Debugger\CSessionWatches.h" />
+    <ClInclude Include="Debugger\CFrameUnwinder.h" />
+    <ClInclude Include="Debugger\CallRegisters.h" />
     <ClInclude Include="Debugger\CWatchContext.h" />
     <ClInclude Include="Debugger\CWatchEvaluator.h" />
     <ClInclude Include="Debugger\CWatchRow.h" />

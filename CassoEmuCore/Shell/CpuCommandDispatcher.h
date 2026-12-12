@@ -86,6 +86,10 @@ public:
     //  snapshot includes the Applesoft program.
     virtual void     SetDebugBasicShown       (bool isVisible)                                  { (void) isVisible; }
 
+    //  The C frame whose locals each snapshot's Watches has, by its index
+    //  among the C frames; 0, the innermost, again once the machine moves.
+    virtual void     SetDebugCFrame           (size_t frame)                                    { (void) frame; }
+
     //  The heat map pane's options, and its Reset, which zeroes what the
     //  map has counted.
     virtual void     SetDebugHeatMapOptions   (const HeatMapOptions & options)                  { (void) options; }

@@ -46,6 +46,7 @@ public:
     void  SetHeatMapOptions   (const HeatMapOptions & options);
     void  SetHeatMapHover     (std::optional<Word> address);
     void  SetBasicShown       (bool isVisible);
+    void  SetCFrame           (size_t frame);
 
 private:
     static bool  IsCodeView   (int view);

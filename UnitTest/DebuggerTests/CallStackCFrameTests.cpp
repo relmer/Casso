@@ -1,0 +1,87 @@
+#include "Pch.h"
+
+#include "Ui/Debugger/Panes/CallStackPane.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallStackCFrameTests
+//
+//  The Call stack pane's C frames: a row each, inlined frames marked, ahead
+//  of the machine's frames, and what activating one does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+namespace DebuggerTests
+{
+    TEST_CLASS (CallStackCFrameTests)
+    {
+    public:
+
+        static std::vector<CFrame> MakeFrames()
+        {
+            return { { .pc = 0x1024, .function = 2, .inlineDepth = 1, .isInlined = true, .file = 0, .line = 41, .name = "put",  .path = "C:/src/demo.c" },
+                     { .pc = 0x1024, .function = 0, .inlineDepth = 0,                    .file = 0, .line = 12, .name = "main", .path = "C:/src/demo.c" },
+                     { .pc = 0x3000 } };
+        }
+
+
+        TEST_METHOD (ACFrameRowHasItsLineFunctionAndWhetherItIsInlined)
+        {
+            std::vector<CallStackPane::Row>  rows = CallStackPane::GetCRows (MakeFrames());
+
+            Assert::AreEqual ((size_t) 3, rows.size());
+
+            Assert::AreEqual (std::wstring (L"demo.c, line 41"), rows[0].site);
+            Assert::AreEqual (std::wstring (L"put"),             rows[0].routine);
+            Assert::AreEqual (std::wstring (L"C, inlined"),      rows[0].foundBy);
+
+            Assert::AreEqual (std::wstring (L"demo.c, line 12"), rows[1].site);
+            Assert::AreEqual (std::wstring (L"main"),            rows[1].routine);
+            Assert::AreEqual (std::wstring (L"C"),               rows[1].foundBy);
+
+            Assert::AreEqual (std::wstring (L"$3000"),           rows[2].site, L"code with no line has its address");
+            Assert::AreEqual (std::wstring (L"no C function"),   rows[2].routine);
+
+            for (size_t i = 0; i < rows.size(); i++)
+            {
+                Assert::IsTrue (rows[i].cFrame == i);
+            }
+        }
+
+
+        //  Activating a C frame selects it for Watches and opens its line;
+        //  one with no line opens its address in the disassembly.
+        TEST_METHOD (ActivatingACFrameSelectsItAndShowsItsLine)
+        {
+            DxuiListView           list;
+            DxuiButton             button;
+            std::optional<Word>    shownCode;
+            std::optional<size_t>  selected;
+            std::pair<int, int>    shownLine = { -1, 0 };
+            CallStackPane          pane (&list, &button, [] (const DebuggerActionBuilder &) {}, [&shownCode] (Word address) { shownCode = address; }, [] (Word) {});
+
+            pane.SetCFrameActions ([&selected] (size_t frame) { selected = frame; },
+                                   [&shownLine] (int file, int line) { shownLine = { file, line }; });
+            pane.Configure();
+            pane.Apply ({}, {}, MakeFrames());
+
+            Assert::AreEqual ((size_t) 3, pane.GetShownRows().size(), L"the C frames come first");
+
+            pane.ActivateRow (1);
+            Assert::IsTrue   (selected == (size_t) 1, L"main is selected");
+            Assert::AreEqual (0,  shownLine.first);
+            Assert::AreEqual (12, shownLine.second, L"main's line opens");
+            Assert::IsFalse  (shownCode.has_value());
+
+            pane.ActivateRow (2);
+            Assert::IsTrue (selected == (size_t) 2);
+            Assert::IsTrue (shownCode == (Word) 0x3000, L"no line, so the address opens in the disassembly");
+        }
+    };
+}

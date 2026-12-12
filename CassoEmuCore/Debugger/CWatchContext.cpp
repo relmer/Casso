@@ -32,11 +32,37 @@ CWatchContext::CWatchContext (IDebugTarget & target, const CDebugInfo & info, CW
 //
 //  RS0 is the frame's soft stack pointer, and while it is 0, before
 //  `main`'s prologue sets it up, nothing relative to it can be read. The
-//  other RC and RS registers are in zero page.
+//  other RC and RS registers are in zero page. A caller's frame reads the
+//  rest from the registers its call stored.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool CWatchContext::TryReadRegister (const CRegister & reg, uint32_t & value) const
+{
+    bool  isRs0  = reg.kind == CRegisterKind::Rs && reg.index == 0;
+    bool  isRead = (m_frame.isOuter && !isRs0) ? TryReadCallRegister (reg, value) : TryReadLiveRegister (reg, value);
+
+
+
+    if (isRead && reg.isBit)
+    {
+        value = (value >> reg.bit) & 1;
+    }
+
+    return isRead;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CWatchContext::TryReadLiveRegister
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CWatchContext::TryReadLiveRegister (const CRegister & reg, uint32_t & value) const
 {
     Cpu6502Registers  registers = m_target.GetRegisters();
     Word              address   = 0;
@@ -73,11 +99,6 @@ bool CWatchContext::TryReadRegister (const CRegister & reg, uint32_t & value) co
         default:
             isRead = false;
             break;
-    }
-
-    if (isRead && reg.isBit)
-    {
-        value = (value >> reg.bit) & 1;
     }
 
     return isRead;
@@ -134,6 +155,61 @@ bool CWatchContext::TryGetFrameBase (uint32_t & value) const
 
 Error:
     return SUCCEEDED (hr) && isAvailable;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CWatchContext::TryReadCallRegister
+//
+//  A caller's A, X, Y, P, and RC registers, as its call stored them; not
+//  available without them, or past the RC registers stored.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CWatchContext::TryReadCallRegister (const CRegister & reg, uint32_t & value) const
+{
+    const std::optional<CallRegisters>  & stored = m_frame.registers;
+    size_t                                rc     = (reg.kind == CRegisterKind::Rs) ? reg.index * 2 : reg.index;
+
+
+
+    if (!stored.has_value())
+    {
+        return false;
+    }
+
+    switch (reg.kind)
+    {
+        case CRegisterKind::A: value = stored->a; return true;
+        case CRegisterKind::X: value = stored->x; return true;
+        case CRegisterKind::Y: value = stored->y; return true;
+        case CRegisterKind::P: value = stored->p; return true;
+
+        case CRegisterKind::Rc:
+            if (rc >= CallRegisters::kRcCount)
+            {
+                return false;
+            }
+
+            value = stored->rc[rc];
+            return true;
+
+        case CRegisterKind::Rs:
+            if (rc + 1 >= CallRegisters::kRcCount)
+            {
+                return false;
+            }
+
+            value = (uint32_t) (stored->rc[rc] | (stored->rc[rc + 1] << kBitsPerByte));
+            return true;
+
+        default:
+            return false;
+    }
 }
 
 

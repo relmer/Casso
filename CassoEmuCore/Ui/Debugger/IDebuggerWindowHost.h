@@ -96,6 +96,10 @@ public:
     //  the snapshots only while one is.
     virtual void  SetDebuggerBasicShown   (bool isVisible)                 { (void) isVisible; }
 
+    //  The C frame selected in the Call stack pane, by its index among the
+    //  snapshot's C frames: Watches shows its locals.
+    virtual void  SetDebuggerCFrame       (size_t frame)                   { (void) frame; }
+
     //  A memory window's Go to text, resolved on the CPU thread; the window
     //  acts on it when a snapshot carries the answer.
     virtual void  GoToDebuggerMemory      (int window, const std::string & text) = 0;

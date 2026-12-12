@@ -3,6 +3,8 @@
 #include "Debugger/CWatchRow.h"
 
 class CDebugInfo;
+struct CFrame;
+struct CallStackData;
 class CWatchEvaluator;
 class DebugSession;
 
@@ -15,7 +17,8 @@ class DebugSession;
 //  CSessionWatches
 //
 //  C watches of a debug session's stopped machine: the loaded llvm-mos debug
-//  info read through the innermost frame, at the live PC and RS0.
+//  info read through the innermost frame, at the live PC and RS0, or through
+//  a frame of the call stack.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -28,6 +31,11 @@ public:
     //  The parameters and locals in scope while the PC is in C code with
     //  debug info; none otherwise.
     static std::vector<CWatchRow>  GetFrameRows (DebugSession & session);
+    static std::vector<CWatchRow>  GetFrameRows (DebugSession & session, const CWatchFrame & frame);
+
+    //  The C frames of the call stack, innermost first; none without debug
+    //  info or without a frame in C code.
+    static std::vector<CFrame>     GetFrames    (DebugSession & session, const CallStackData & calls);
 
     static std::vector<CWatchRow>  Evaluate (DebugSession & session, const std::string & text);
 
@@ -39,5 +47,5 @@ private:
     using Body = std::function<std::vector<CWatchRow> (CWatchEvaluator & evaluator)>;
 
     static std::vector<CWatchRow>  Run     (DebugSession & session, const Body & body);
-    static std::vector<CWatchRow>  RunWith (DebugSession & session, const std::shared_ptr<const CDebugInfo> & info, const Body & body);
+    static std::vector<CWatchRow>  RunWith (DebugSession & session, const std::shared_ptr<const CDebugInfo> & info, const std::optional<CWatchFrame> & frame, const Body & body);
 };

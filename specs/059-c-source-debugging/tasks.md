@@ -69,14 +69,14 @@ dependency on an unfinished task.
 
 **Independent test**: one iteration of the demo's main loop matches the reference list.
 
-- [ ] T038 [US2] Add `CallStackFrame::softStackPointer` (`std::optional<Word>`), set to RS0 at each JSR while llvm-mos info is loaded, in `CassoEmuCore/Debugger/CallStack.h/.cpp` and `CallRecordKeeper.cpp`, with history rebuilds filling it (R-002); unit tests in `UnitTest/DebuggerTests/CallStackTests.cpp`
-- [ ] T039 [P] [US2] Unit tests for `CFrameUnwinder` in `UnitTest/DebuggerTests/CFrameUnwinderTests.cpp`: inline chain at one PC, caller RS0 from the frame, scope and line of an outer frame from its call site, recursion with separate slots, an outer frame's register variable from a mock history and "not available" without one, a walked frame with no RS0, a frame in code with no line
-- [ ] T040 [US2] Implement `CFrameUnwinder` in `CassoEmuCore/Debugger/CFrameUnwinder.h/.cpp`: `CFrame` list per data-model.md (FR-021, FR-023)
-- [ ] T041 [US2] Show C frames, inlined frames marked, in the Call stack pane, and switch Watches and the source view on frame selection (FR-024). Unit test the core frame row builder and frame selection
-- [ ] T042 [US2] End source steps only at `isStatement` positions, and handle into, over, and out across inline depth at one address, in `CassoEmuCore/Debugger/RunStopHook.cpp` (FR-020, FR-022); unit tests in a new `UnitTest/DebuggerTests/RunStopHookSourceStepTests.cpp`, with a step from code that has no line
-- [ ] T043 [US2] Build the reference stop list for one iteration of `main`'s loop from the demo's line table and inline entries, in `UnitTest/Fixtures/Debugger/LlvmMos/main-loop-steps.txt`, and a scenario test that steps it (SC-002)
-- [ ] T044 [US2] Scenario test with `calls.sys.elf`: stop in the recursive function at its third call, check one frame per call with that frame's locals, a caller's register variable, step over a call, and step out to the caller
-- [ ] T045 [US2] Check variables, call stack, and statement steps at a past point in history in `ScenarioTests/CSourceDebuggingTests.cpp`
+- [x] T038 [US2] Add `CallStackFrame::softStackPointer` (`std::optional<Word>`), set to RS0 at each JSR while llvm-mos info is loaded, in `CassoEmuCore/Debugger/CallStack.h/.cpp` and `CallRecordKeeper.cpp`, with history rebuilds filling it (R-002); unit tests in `UnitTest/DebuggerTests/CallStackTests.cpp`
+- [x] T039 [P] [US2] Unit tests for `CFrameUnwinder` in `UnitTest/DebuggerTests/CFrameUnwinderTests.cpp`: inline chain at one PC, caller RS0 from the frame, scope and line of an outer frame from its call site, recursion with separate slots, an outer frame's register variable from a mock history and "not available" without one, a walked frame with no RS0, a frame in code with no line
+- [x] T040 [US2] Implement `CFrameUnwinder` in `CassoEmuCore/Debugger/CFrameUnwinder.h/.cpp`: `CFrame` list per data-model.md (FR-021, FR-023)
+- [x] T041 [US2] Show C frames, inlined frames marked, in the Call stack pane, and switch Watches and the source view on frame selection (FR-024). Unit test the core frame row builder and frame selection
+- [x] T042 [US2] End source steps only at `isStatement` positions, and handle into, over, and out across inline depth at one address, in `CassoEmuCore/Debugger/RunStopHook.cpp` (FR-020, FR-022); unit tests in a new `UnitTest/DebuggerTests/RunStopHookSourceStepTests.cpp`, with a step from code that has no line
+- [x] T043 [US2] Build the reference stop list for one iteration of `main`'s loop from the demo's line table and inline entries, in `UnitTest/Fixtures/Debugger/LlvmMos/main-loop-steps.txt`, and a scenario test that steps it (SC-002)
+- [x] T044 [US2] Scenario test with `calls.sys.elf`: stop in the recursive function at its third call, check one frame per call with that frame's locals, a caller's register variable, step over a call, and step out to the caller
+- [x] T045 [US2] Check variables, call stack, and statement steps at a past point in history in `ScenarioTests/CSourceDebuggingTests.cpp`
 
 ## Phase 5: User Story 3 - C expressions in watches and conditions (P2)
 

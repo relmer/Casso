@@ -54,8 +54,10 @@ public:
     HRESULT  Write (const std::vector<CByteTarget> & targets, std::span<const Byte> bytes);
 
 private:
-    void  AddPieceTargets    (const CLocationPiece & piece, uint32_t size, std::vector<std::optional<CByteTarget>> & out) const;
-    bool  TryGetPieceAddress (const CLocationPiece & piece, uint32_t & address) const;
+    bool  TryReadLiveRegister (const CRegister & reg, uint32_t & value) const;
+    bool  TryReadCallRegister (const CRegister & reg, uint32_t & value) const;
+    void  AddPieceTargets     (const CLocationPiece & piece, uint32_t size, std::vector<std::optional<CByteTarget>> & out) const;
+    bool  TryGetPieceAddress  (const CLocationPiece & piece, uint32_t & address) const;
 
     static constexpr uint32_t  kAddressMask = 0xFFFF;
     static constexpr int       kBitsPerByte = 8;

@@ -97,6 +97,7 @@ struct CallStackRebuildJob
     std::vector<ReplayDisk>            disks;
     std::vector<ReplayBlockMedia>      blockMedia;
     std::vector<CallRecordCopy>        copyAt;
+    std::optional<Word>                softStackAddress;     // RC0's address while llvm-mos debug info is loaded
 };
 
 

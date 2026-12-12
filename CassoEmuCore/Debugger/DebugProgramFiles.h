@@ -88,6 +88,9 @@ public:
     std::shared_ptr<const CDebugInfo>   GetCDebugInfo  () const { return m_debugFile.cDebugInfo; }
     std::vector<std::string>            TakeNotices    ();
 
+    //  RC0's address while the debug file has llvm-mos C info.
+    std::optional<Word>                 GetSoftStackAddress () const;
+
     void                                      SetDebugFileLines       (std::vector<ProgramCheck::Entry> entries) { m_debugFileLines = std::move (entries); }
     const std::vector<ProgramCheck::Entry> &  GetDebugFileLines       () const { return m_debugFileLines; }
     std::set<std::pair<int, int>>             GetUnmatchedSourceLines () const;

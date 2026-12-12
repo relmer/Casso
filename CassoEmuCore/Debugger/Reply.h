@@ -2,6 +2,7 @@
 
 #include "I6502DebugInfo.h"
 #include "Debugger/Basic/ApplesoftProgram.h"
+#include "Debugger/CallRegisters.h"
 #include "Debugger/CWatchRow.h"
 #include "Debugger/DebugCommand.h"
 #include "Debugger/Reverse/ReverseOutcome.h"
@@ -560,23 +561,27 @@ enum class CallSiteState
 // source is a key for the memory mapped at the call site when the call was
 // made (CallRecordKeeper::GetSourceKey), 0 where not known; site is whether
 // the call is in memory now, and siteSymbol the call site as the nearest
-// symbol and an offset, as main_loop+6.
+// symbol and an offset, as main_loop+6. softStackPointer is llvm-mos's RS0
+// as the call was made, and registers the registers then, on a recorded
+// frame while llvm-mos debug info is loaded.
 struct CallStackFrame
 {
-    Word            callSite    = 0;
-    Word            target      = 0;
-    CallFrameKind   kind        = CallFrameKind::Call;
-    CallProvenance  provenance  = CallProvenance::Recorded;
-    Byte            stackLevel  = 0;
-    uint64_t        cycle       = 0;        // the cycle count the call began at; recorded frames only
-    bool            isVerified  = true;
-    bool            isRewritten = false;
-    bool            hasRisen    = false;    // the stack pointer has since been above where the call left it; recorded frames only
-    uint16_t        source      = 0;
-    CallSiteState   site        = CallSiteState::Present;
-    std::string     symbol;
-    std::string     siteSymbol;
-    std::string     note;
+    Word                          callSite    = 0;
+    Word                          target      = 0;
+    CallFrameKind                 kind        = CallFrameKind::Call;
+    CallProvenance                provenance  = CallProvenance::Recorded;
+    Byte                          stackLevel  = 0;
+    uint64_t                      cycle       = 0;        // the cycle count the call began at; recorded frames only
+    bool                          isVerified  = true;
+    bool                          isRewritten = false;
+    bool                          hasRisen    = false;    // the stack pointer has since been above where the call left it; recorded frames only
+    uint16_t                      source      = 0;
+    CallSiteState                 site        = CallSiteState::Present;
+    std::string                   symbol;
+    std::string                   siteSymbol;
+    std::string                   note;
+    std::optional<Word>           softStackPointer;
+    std::optional<CallRegisters>  registers;
 };
 
 // The instruction that broke the chain, and its opcode.

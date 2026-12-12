@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Core/TextEncoding.h"
+#include "Debugger/CDebug/CDebugInfo.h"
 #include "Debugger/DebugCommand.h"
 #include "Debugger/DebugProgramFiles.h"
 #include "Debugger/IDebugTarget.h"
@@ -743,4 +744,24 @@ void DebugProgramFiles::InstallView (const DebugSessionView & view)
         m_debugFileData  = view.files->data;
         m_filesRevision  = view.filesRevision;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugProgramFiles::GetSoftStackAddress
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<Word> DebugProgramFiles::GetSoftStackAddress() const
+{
+    if (m_debugFile.cDebugInfo == nullptr)
+    {
+        return std::nullopt;
+    }
+
+    return m_debugFile.cDebugInfo->registerMap.GetRc0();
 }

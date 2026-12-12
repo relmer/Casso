@@ -2,10 +2,13 @@
 
 #include "Debugger/CSessionWatches.h"
 #include "Debugger/CDebug/CDebugInfo.h"
+#include "Debugger/CFrameUnwinder.h"
 #include "Debugger/CWatchContext.h"
 #include "Debugger/CWatchEvaluator.h"
 #include "Debugger/CWatchTipText.h"
 #include "Debugger/DebugSession.h"
+#include "Debugger/IDebugTarget.h"
+#include "Debugger/Reply.h"
 
 
 
@@ -39,6 +42,67 @@ bool CSessionWatches::IsCPath (const DebugSession & session, const std::string &
 std::vector<CWatchRow> CSessionWatches::GetFrameRows (DebugSession & session)
 {
     return Run (session, [] (CWatchEvaluator & evaluator) { return evaluator.GetFrameRows(); });
+}
+
+
+
+std::vector<CWatchRow> CSessionWatches::GetFrameRows (DebugSession & session, const CWatchFrame & frame)
+{
+    std::shared_ptr<const CDebugInfo>  info = session.GetFiles().GetCDebugInfo();
+
+
+
+    if (info == nullptr)
+    {
+        return {};
+    }
+
+    return RunWith (session, info, frame, [] (CWatchEvaluator & evaluator) { return evaluator.GetFrameRows(); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CSessionWatches::GetFrames
+//
+//  The call stack's frames, recorded or walked, give the callers. Code with
+//  no C function and no C caller, such as a ROM routine, has no C frames.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<CFrame> CSessionWatches::GetFrames (DebugSession & session, const CallStackData & calls)
+{
+    std::shared_ptr<const CDebugInfo>    info   = session.GetFiles().GetCDebugInfo();
+    std::vector<CallStackFrame>          callers;
+    std::vector<CFrame>                  frames;
+    IDebugTarget                       & target = session.GetTarget();
+
+
+
+    if (info == nullptr)
+    {
+        return frames;
+    }
+
+    for (const CallStackRow & row : calls.rows)
+    {
+        if (row.frame.has_value())
+        {
+            callers.push_back (*row.frame);
+        }
+    }
+
+    frames = CFrameUnwinder::Unwind (*info, target.GetRegisters().pc, CWatchContext::ReadSoftStackPointer (target, info->registerMap), callers);
+
+    if (std::ranges::none_of (frames, [] (const CFrame & frame) { return frame.function >= 0; }))
+    {
+        frames.clear();
+    }
+
+    return frames;
 }
 
 
@@ -80,7 +144,7 @@ std::vector<CWatchRow> CSessionWatches::Run (DebugSession & session, const Body 
         return {};
     }
 
-    return RunWith (session, info, body);
+    return RunWith (session, info, std::nullopt, body);
 }
 
 
@@ -93,10 +157,14 @@ std::vector<CWatchRow> CSessionWatches::Run (DebugSession & session, const Body 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<CWatchRow> CSessionWatches::RunWith (DebugSession & session, const std::shared_ptr<const CDebugInfo> & info, const Body & body)
+std::vector<CWatchRow> CSessionWatches::RunWith (
+    DebugSession                              & session,
+    const std::shared_ptr<const CDebugInfo>   & info,
+    const std::optional<CWatchFrame>          & chosen,
+    const Body                                & body)
 {
     IDebugTarget     & target    = session.GetTarget();
-    CWatchFrame        frame     = { target.GetRegisters().pc, CWatchContext::ReadSoftStackPointer (target, info->registerMap) };
+    CWatchFrame        frame     = chosen.value_or (CWatchFrame { target.GetRegisters().pc, CWatchContext::ReadSoftStackPointer (target, info->registerMap) });
     CWatchContext      context     (target, *info, frame);
     CWatchEvaluator    evaluator   (info, context, [&session] (Word address, std::string & name)
     {

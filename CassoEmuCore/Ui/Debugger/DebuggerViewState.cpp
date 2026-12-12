@@ -219,7 +219,13 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     if (isPaused)
     {
         m_autoWatches.BuildAutoWatches (session, snapshot);
-        m_autoWatches.BuildCWatches (session, snapshot);
+        if (session.GetTarget().GetCycleCount() != m_cFrameCycle)
+        {
+            m_cFrame      = 0;
+            m_cFrameCycle = session.GetTarget().GetCycleCount();
+        }
+
+        m_autoWatches.BuildCWatches (session, m_cFrame, snapshot);
     }
 
     BuildSource (session, snapshot);
