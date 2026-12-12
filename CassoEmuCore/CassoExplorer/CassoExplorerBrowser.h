@@ -312,9 +312,9 @@ public:
     static constexpr const wchar_t *  s_kHostTreeKey = L"hosttree:";
 
     //  Quick access as the shell keeps it, read again after a pin changes.
-    bool  IsPinnedToQuickAccess (const std::wstring & folder) const { return m_tree.IsPinnedFolder (folder); }
+    bool  IsPinnedToQuickAccess   (const std::wstring & folder) const { return m_tree.IsPinnedFolder (folder); }
     bool  IsFrequentInQuickAccess (const std::wstring & folder) const { return m_tree.IsFrequentFolder (folder); }
-    void  RefreshShellRoots     ()                                  { m_tree.RefreshShellRoots(); }
+    void  RefreshShellRoots       ()                                  { m_tree.RefreshShellRoots(); }
 
     //  Which hidden items the tree and the list show, and whether compressed
     //  items are colored. The next listing follows them.
