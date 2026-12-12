@@ -717,8 +717,8 @@ void DxuiTextViewPainter::PaintPicture (IDxuiTextRenderer & text, const IDxuiThe
 //  DxuiTextViewPainter::PaintGutterBand
 //
 //  The band's fill fades into the rows above and below, to the midpoint
-//  color at each edge, on the row's first and last lines. An edge next to a row
-//  without a band fill is flat.
+//  color at each edge, on the row's first and last lines. At an edge next to
+//  a row without a band fill, or the end of the text, it fades out to clear.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -732,8 +732,9 @@ void DxuiTextViewPainter::PaintGutterBand (IDxuiPainter & painter, int lineIndex
     bool                       isLast = (size_t) lineIndex + 1 >= lines.size() || lines[(size_t) lineIndex + 1].row != line.row;
     uint32_t                   above  = (line.first && line.row > 0) ? rows[(size_t) line.row - 1].gutterFill : 0;
     uint32_t                   below  = (isLast && (size_t) line.row + 1 < rows.size()) ? rows[(size_t) line.row + 1].gutterFill : 0;
-    uint32_t                   top    = (above != 0) ? DxuiColor::Mix (above, fill, 0.5f) : fill;
-    uint32_t                   bottom = (below != 0) ? DxuiColor::Mix (fill, below, 0.5f) : fill;
+    uint32_t                   clear  = fill & 0x00FFFFFFu;
+    uint32_t                   top    = !line.first ? fill : (above != 0) ? DxuiColor::Mix (above, fill, 0.5f) : clear;
+    uint32_t                   bottom = !isLast     ? fill : (below != 0) ? DxuiColor::Mix (fill, below, 0.5f) : clear;
     float                      x      = (float) (m_viewport.bounds.left + scaler.ToPx (m_viewport.bandLeftDip));
     float                      width  = (float) scaler.ToPx (m_viewport.bandWidthDip);
     float                      half   = height / 2.0f;

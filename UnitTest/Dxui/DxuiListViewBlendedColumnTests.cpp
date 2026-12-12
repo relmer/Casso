@@ -15,8 +15,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  DxuiListViewBlendedColumnTests
 //
 //  A blended column's cell fill fades into the fills above and below it,
-//  to the midpoint color at each edge. An edge next to a row without a
-//  fill is flat, and a column that isn't blended fills each cell flat.
+//  to the midpoint color at each edge. At an edge next to a row without a
+//  fill, or the end of the list, it fades out to clear. A column that isn't
+//  blended fills each cell flat.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -82,7 +83,7 @@ public:
 
         Assert::AreEqual ((size_t) 4, gradients.size(), L"a top and a bottom half for each filled cell");
 
-        Assert::AreEqual (kRed,   gradients[0].argb,       L"the first row's top, with nothing above");
+        Assert::AreEqual (kRed & 0x00FFFFFFu, gradients[0].argb, L"the first row's top fades out, with nothing above");
         Assert::AreEqual (kRed,   gradients[0].argbSecond);
         Assert::AreEqual (kRed,   gradients[1].argb);
         Assert::AreEqual (middle, gradients[1].argbSecond, L"the first row's bottom");
@@ -90,7 +91,7 @@ public:
         Assert::AreEqual (middle, gradients[2].argb,       L"the second row's top");
         Assert::AreEqual (kBlue,  gradients[2].argbSecond);
         Assert::AreEqual (kBlue,  gradients[3].argb);
-        Assert::AreEqual (kBlue,  gradients[3].argbSecond, L"flat next to the row without a fill");
+        Assert::AreEqual (kBlue & 0x00FFFFFFu, gradients[3].argbSecond, L"fades out next to the row without a fill");
 
         Assert::AreEqual (gradients[1].y + gradients[1].height, gradients[2].y, 0.01f, L"the halves touch at the row line");
     }
