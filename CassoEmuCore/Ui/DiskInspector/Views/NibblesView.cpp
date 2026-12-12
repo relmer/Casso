@@ -68,7 +68,7 @@ void NibblesView::Rebuild() const
         m_builtOpen    = open;
         m_builtForB    = m_context.trackB;
         m_lines.clear();
-        m_sections = (track != nullptr && m_context.analysis != nullptr) ? NibbleSections::Build (*m_context.analysis, m_context.model->GetQuarterTrack()) : vector<NibbleSection>();
+        m_sections = (quarter >= 0 && m_context.analysis != nullptr) ? NibbleSections::Build (*m_context.analysis, quarter) : vector<NibbleSection>();
 
         for (int s = 0; s < static_cast<int> (m_sections.size()); s++)
         {
