@@ -3,7 +3,10 @@
 #include "Ui/Debugger/DebuggerViewState.h"
 #include "Ui/Debugger/CodeAnnotations.h"
 #include "Ui/Debugger/InstructionLookup.h"
+#include "Ui/Debugger/SoftRegisterRows.h"
 
+#include "Debugger/CDebug/CDebugInfo.h"
+#include "Debugger/CSoftRegisters.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/Source/SourcePathList.h"
 #include "Debugger/ReplyJson.h"
@@ -139,6 +142,7 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     snapshot.registers.push_back ({ std::string (kCyclesRegister), std::format ("{}", session.GetTarget().GetCycleCount()) });
     snapshot.registers.push_back ({ std::string (kTripRegister),   std::format ("{}", session.GetTripCycles (session.GetTarget().GetCycleCount())) });
     snapshot.registers.push_back ({ std::string (kLastBranchRegister), std::string() });
+    AddSoftRegisters (session, snapshot);
 
     {
         Word  from = 0;
@@ -252,6 +256,32 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     }
 
     return snapshot;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerViewState::AddSoftRegisters
+//
+//  RC0-RC31 and RS0-RS15 after the other registers, while llvm-mos debug
+//  info is loaded and the zero page can be read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerViewState::AddSoftRegisters (DebugSession & session, DebuggerViewSnapshot & snapshot)
+{
+    std::shared_ptr<const CDebugInfo>  info  = session.GetFiles().GetCDebugInfo();
+    CSoftRegisters::Bytes              bytes = {};
+
+
+
+    if (info != nullptr && CSoftRegisters::TryRead (session.GetTarget(), info->registerMap, bytes))
+    {
+        SoftRegisterRows::AddRows (bytes, snapshot.registers);
+    }
 }
 
 

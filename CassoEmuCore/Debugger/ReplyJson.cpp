@@ -194,6 +194,11 @@ std::string ReplyJson::WriteStopped (const StopEvent & stop, std::optional<int64
         members.emplace_back ("notes", JsonValue (std::move (notes)));
     }
 
+    if (!stop.frames.empty())
+    {
+        members.emplace_back ("frames", MakeStopFrames (stop.frames));
+    }
+
     members.emplace_back ("cycles",    MakeNumber ((int64_t) stop.cycles));
     members.emplace_back ("registers", MakeRegisters (stop.registers));
     return WriteLine (std::move (members));
@@ -542,6 +547,69 @@ JsonValue ReplyJson::MakeRegisters (const Cpu6502Registers & r)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReplyJson::AddSoftRegisters
+//
+//  rc has each RC register by its name, and rs each RS register, the word
+//  over a pair of RC bytes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ReplyJson::AddSoftRegisters (const CSoftRegisters::Bytes & bytes, Members & members)
+{
+    Members  rc;
+    Members  rs;
+
+
+
+    for (size_t i = 0; i < CSoftRegisters::kRcCount; i++)
+    {
+        rc.emplace_back (std::format ("RC{}", i), MakeNumber (bytes[i]));
+    }
+
+    for (size_t i = 0; i < CSoftRegisters::kRsCount; i++)
+    {
+        rs.emplace_back (std::format ("RS{}", i), MakeNumber (CSoftRegisters::GetPair (bytes, i)));
+    }
+
+    members.emplace_back ("rc", JsonValue (std::move (rc)));
+    members.emplace_back ("rs", JsonValue (std::move (rs)));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReplyJson::MakeStopFrames
+//
+//  The C frames of a stop, innermost first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue ReplyJson::MakeStopFrames (const std::vector<StopFrame> & frames)
+{
+    std::vector<JsonValue>  array;
+
+
+
+    for (const StopFrame & frame : frames)
+    {
+        array.push_back (JsonValue (Members { { "function", MakeString (frame.function) },
+                                              { "file",     MakeString (frame.file) },
+                                              { "line",     MakeNumber (frame.line) },
+                                              { "inlined",  JsonValue (frame.isInlined) } }));
+    }
+
+    return JsonValue (std::move (array));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReplyJson::MakeData
 //
 //  One object per data kind, identified by "kind".
@@ -570,6 +638,12 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
 
         members.insert (members.begin(), { "kind", MakeString ("registers") });
         members.emplace_back ("flags", JsonValue (std::move (flags)));
+
+        if (v->softRegisters.has_value())
+        {
+            AddSoftRegisters (*v->softRegisters, members);
+        }
+
         return JsonValue (std::move (members));
     }
 

@@ -17,10 +17,13 @@
 #include "Debugger/CDebug/ICLocationContext.h"
 #include "Debugger/CFrameUnwinder.h"
 #include "Debugger/CSessionWatches.h"
+#include "Debugger/CSoftRegisters.h"
+#include "Debugger/CSoftStackRows.h"
 #include "Debugger/CallStackHistory.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
 #include "Debugger/Handlers/ExecutionHandlers.h"
+#include "Debugger/Handlers/RegisterHandlers.h"
 #include "Debugger/IDebugNotificationSink.h"
 #include "Debugger/MachineDebugTarget.h"
 #include "Debugger/Reverse/ReverseController.h"
@@ -480,6 +483,7 @@ public:
         DebugSession                          session  { target, sink, RunState::Paused };
         ExecutionHandlers                     execution;
         BreakpointHandlers                    breakpoints;
+        RegisterHandlers                      registers;
         std::shared_ptr<const CDebugInfo>     info;
         std::unique_ptr<ReverseController>    controller;
         std::unique_ptr<InlineWorkQueue>      queue;
@@ -517,6 +521,7 @@ public:
             target.SetRunDriver (&driver);
             session.AddHandler (&execution);
             session.AddHandler (&breakpoints);
+            session.AddHandler (&registers);
             session.GetFiles().SetDebugFile (std::move (file), L"C:\\Work\\" + TextEncoding::NarrowToWide (name));
 
             if (hasHistory)
@@ -1026,5 +1031,69 @@ public:
         Assert::AreEqual (at, s.GetPc(), L"a condition that can't be evaluated stops");
         Assert::AreEqual (std::string ("optimized out"), s.sink.last.conditionError);
         Assert::IsTrue   (console.find ("IF b->y == 23 && b->dy > 0 can't be evaluated: optimized out") != std::string::npos, TextEncoding::NarrowToWide (console).c_str());
+    }
+
+
+    //  Stopped in the third call of the recursive sumTo: the Soft stack has a
+    //  heading for each C frame and rows of the bytes memory has, and RC0-RC31
+    //  and RS0-RS15 read what the zero page has.
+    TEST_METHOD (SoftStackRowsAndRegistersMatchMemory)
+    {
+        CSession                     s ("calls.sys.elf");
+        std::vector<CFrame>          frames;
+        std::vector<CSoftStackLine>  lines;
+        Reply                        reply;
+        size_t                       headings = 0;
+        size_t                       rows     = 0;
+        Word                         rc0      = s.info->registerMap.GetRc0();
+
+        s.RunTo (s.FindStatement ("sumTo", kSumToFirstLine), kThirdCall);
+
+        frames = s.GetFrames();
+        lines  = CSessionWatches::GetSoftStack (s.session, frames);
+
+        Assert::IsFalse (lines.empty());
+
+        for (const CSoftStackLine & line : lines)
+        {
+            if (line.isHeading)
+            {
+                headings++;
+                continue;
+            }
+
+            Byte  first = 0;
+
+            Assert::IsTrue (s.session.TryPeek (line.address, first));
+            Assert::IsTrue (line.bytes.starts_with (std::format ("{:02X}", first)), L"a row begins with the byte memory has");
+            rows++;
+        }
+
+        Assert::IsTrue   (headings >= 3, L"two calls of sumTo and main");
+        Assert::IsTrue   (rows > 0);
+        Assert::AreEqual (std::string ("sumTo"), lines[0].heading);
+
+        reply = s.session.ExecuteLine ("R");
+
+        Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status, TextEncoding::NarrowToWide (reply.error.label + ": " + reply.error.detail).c_str());
+        Assert::IsTrue (std::holds_alternative<RegistersData> (reply.data));
+
+        const RegistersData & data = std::get<RegistersData> (reply.data);
+
+        Assert::IsTrue (data.softRegisters.has_value());
+
+        for (size_t i = 0; i < CSoftRegisters::kRcCount; i++)
+        {
+            Byte  value = 0;
+
+            Assert::IsTrue   (s.session.TryPeek ((Word) (rc0 + i), value));
+            Assert::AreEqual (value, data.softRegisters->at (i), std::format (L"RC{}", i).c_str());
+        }
+
+        Word  rs0 = 0;
+
+        Assert::IsTrue   (s.session.TryGetRegister ("RS0", rs0));
+        Assert::AreEqual (CSoftRegisters::GetPair (*data.softRegisters, 0), rs0);
+        Assert::AreEqual (*frames[0].softStackPointer, rs0, L"RS0 is the innermost frame's soft stack pointer");
     }
 };

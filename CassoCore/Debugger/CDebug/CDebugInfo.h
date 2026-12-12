@@ -227,6 +227,10 @@ public:
     std::vector<std::string>       skippedItems;
     CRegisterMap                   registerMap;
 
+    //  The soft stack's top: the `__stack` symbol, absent from an image
+    //  without it.
+    std::optional<Word>            softStackTop;
+
     //  The function whose code contains the PC, or -1.
     int  FindFunctionAt (uint32_t pc) const;
 

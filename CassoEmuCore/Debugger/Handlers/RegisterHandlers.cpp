@@ -2,6 +2,8 @@
 
 #include "Debugger/Handlers/RegisterHandlers.h"
 
+#include "Debugger/CDebug/CDebugInfo.h"
+#include "Debugger/CSoftRegisters.h"
 #include "Debugger/DebugSession.h"
 
 
@@ -22,8 +24,8 @@ bool RegisterHandlers::TryExecute (DebugSession & session, const DebugCommand & 
 
     switch (command.verb)
     {
-    case DebugVerb::ShowRegisters: ShowRegisters (target, command.text, reply);   return true;
-    case DebugVerb::SetRegister:   SetRegister   (target, command, reply);        return true;
+    case DebugVerb::ShowRegisters: ShowRegisters (session, command.text, reply);  return true;
+    case DebugVerb::SetRegister:   SetRegister   (session, command, reply);       return true;
     case DebugVerb::SetFlag:       ChangeFlag    (target, command, true,  reply); return true;
     case DebugVerb::ClearFlag:     ChangeFlag    (target, command, false, reply); return true;
     case DebugVerb::PopStack:      Pop           (target, false, reply);          return true;
@@ -73,9 +75,18 @@ StackData RegisterHandlers::MakeStackData (IDebugTarget & target)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void RegisterHandlers::ShowRegisters (IDebugTarget & target, const std::string & only, Reply & reply)
+void RegisterHandlers::ShowRegisters (DebugSession & session, const std::string & only, Reply & reply)
 {
-    reply.data = RegistersData { target.GetRegisters(), only };
+    RegistersData  data = { session.GetTarget().GetRegisters(), only };
+
+
+
+    if (only.empty())
+    {
+        AddSoftRegisters (session, data);
+    }
+
+    reply.data = std::move (data);
 }
 
 
@@ -88,20 +99,29 @@ void RegisterHandlers::ShowRegisters (IDebugTarget & target, const std::string &
 //
 //  A, X, Y and P take a byte. S takes a byte, or a stack address $0100-$01FF
 //  whose low byte is the pointer. PC takes a word. The reply shows the
-//  registers as they now are.
+//  registers as they now are. RC0-RC31 and RS0-RS15 are registers while
+//  llvm-mos debug info is loaded.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void RegisterHandlers::SetRegister (IDebugTarget & target, const DebugCommand & command, Reply & reply)
+void RegisterHandlers::SetRegister (DebugSession & session, const DebugCommand & command, Reply & reply)
 {
     static constexpr Word  kStackLast = 0x01FF;
+    IDebugTarget         & target     = session.GetTarget();
     Cpu6502Registers       registers  = target.GetRegisters();
+    CRegister              soft;
     Word                   value      = command.a1;
     bool                   isStack    = command.text == "S";
     bool                   isByte     = command.text != "PC";
     bool                   isStackAddress = isStack && value >= kStackPage && value <= kStackLast;
 
 
+
+    if (CRegisterMap::TryParseName (command.text, soft))
+    {
+        SetSoftRegister (session, soft, command, reply);
+        return;
+    }
 
     if (isByte && value > kMaxByte && !isStackAddress)
     {
@@ -126,6 +146,82 @@ void RegisterHandlers::SetRegister (IDebugTarget & target, const DebugCommand & 
 
     target.SetRegisters (registers);
     reply.data = RegistersData { registers };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RegisterHandlers::SetSoftRegister
+//
+//  An RC register takes a byte and an RS register a word, written to the zero
+//  page. Without llvm-mos debug info they are not registers.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RegisterHandlers::SetSoftRegister (DebugSession & session, const CRegister & reg, const DebugCommand & command, Reply & reply)
+{
+    std::shared_ptr<const CDebugInfo>  info      = session.GetFiles().GetCDebugInfo();
+    bool                               isWord    = reg.kind == CRegisterKind::Rs;
+    RegistersData                      data;
+    Word                               address   = 0;
+    bool                               isWritten = false;
+
+
+
+    if (info == nullptr)
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments",
+                        std::format ("{} is not a register. The registers are A, X, Y, P, S, and PC.", command.text));
+        return;
+    }
+
+    if (!isWord && command.a1 > kMaxByte)
+    {
+        reply.SetError (CommandStatus::Error, "value out of range", std::format ("{} takes a byte, $00-$FF.", command.text));
+        return;
+    }
+
+    info->registerMap.TryGetAddress (reg, address);
+    isWritten = CSoftRegisters::TryWriteRegister (session.GetTarget(), info->registerMap, reg, command.a1);
+
+    if (!isWritten)
+    {
+        reply.SetError (CommandStatus::Error, "write failed", std::format ("{} is at ${:04X}, which can't be written.", command.text, address));
+        return;
+    }
+
+    data.registers = session.GetTarget().GetRegisters();
+    AddSoftRegisters (session, data);
+    reply.data = std::move (data);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RegisterHandlers::AddSoftRegisters
+//
+//  RC0-RC31 as they are, while llvm-mos debug info is loaded and the zero
+//  page can be read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RegisterHandlers::AddSoftRegisters (DebugSession & session, RegistersData & data)
+{
+    std::shared_ptr<const CDebugInfo>  info  = session.GetFiles().GetCDebugInfo();
+    CSoftRegisters::Bytes              bytes = {};
+
+
+
+    if (info != nullptr && CSoftRegisters::TryRead (session.GetTarget(), info->registerMap, bytes))
+    {
+        data.softRegisters = bytes;
+    }
 }
 
 

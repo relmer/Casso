@@ -59,12 +59,13 @@ void ElfDebugFileBuilder::Build (
     DebugFile                 & out,
     std::vector<std::string>  & notes)
 {
-    auto         info     = std::make_shared<CDebugInfo>();
-    std::string  error;
-    HRESULT      hr       = S_OK;
-    bool         hasUnits = false;
-    std::string  skipped;
-    bool         hasRc0   = false;
+    auto               info     = std::make_shared<CDebugInfo>();
+    std::string        error;
+    HRESULT            hr       = S_OK;
+    bool               hasUnits = false;
+    std::string        skipped;
+    bool               hasRc0   = false;
+    const ElfSymbol  * stack    = nullptr;
 
 
 
@@ -83,6 +84,13 @@ void ElfDebugFileBuilder::Build (
 
     hasRc0 = info->registerMap.TrySetRc0FromElf (elf);
     IGNORE_RETURN_VALUE (hasRc0, false);
+
+    stack = elf.FindSymbol ("__stack");
+
+    if (stack != nullptr && stack->value < kAddressSpace)
+    {
+        info->softStackTop = (Word) stack->value;
+    }
 
     AddFiles (*info, out);
     AddLines (*info, out);

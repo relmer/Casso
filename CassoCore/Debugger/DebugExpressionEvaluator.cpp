@@ -2,6 +2,7 @@
 
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/CDebug/CExpressionParser.h"
+#include "Debugger/CDebug/CRegisterMap.h"
 
 #include "Debugger/IDebugExpressionContext.h"
 
@@ -673,8 +674,13 @@ bool DebugExpressionEvaluator::TryParseNumber (
 
 bool DebugExpressionEvaluator::IsRegisterName (const std::string & upperName)
 {
+    CRegister  soft;
+
+
+
     return upperName == "A" || upperName == "X" || upperName == "Y" ||
-           upperName == "P" || upperName == "S" || upperName == "PC";
+           upperName == "P" || upperName == "S" || upperName == "PC" ||
+           CRegisterMap::TryParseName (upperName, soft);
 }
 
 

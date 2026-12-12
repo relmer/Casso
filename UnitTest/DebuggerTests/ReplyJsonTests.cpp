@@ -553,5 +553,109 @@ namespace DebuggerTests
             reply.text    = { "line one\nline two" };
             ParseRecord (ReplyJson::WriteReply (reply, 1));
         }
+
+
+
+        //  rc and rs have each register by its name, RS as the word over a
+        //  pair of RC bytes.
+        TEST_METHOD (Registers_HaveRcAndRsMapsWhileTheyAreRead)
+        {
+            RegistersData         data;
+            CSoftRegisters::Bytes bytes = {};
+            JsonValue             root;
+            int                   value = 0;
+
+
+
+            for (size_t i = 0; i < bytes.size(); i++)
+            {
+                bytes[i] = (Byte) (0x10 + i);
+            }
+
+            data.registers     = { 0x0300, 0x41, 0x01, 0x02, 0xFD, 0x30 };
+            data.softRegisters = bytes;
+            root               = ParseRecord (ReplyJson::WriteReply (MakeOk (data), 3));
+
+            const JsonValue & body = GetObjectMember (root, "data");
+            const JsonValue & rc   = GetObjectMember (body, "rc");
+            const JsonValue & rs   = GetObjectMember (body, "rs");
+
+            Assert::AreEqual ((size_t) 32, rc.GetObjectEntries().size());
+            Assert::AreEqual ((size_t) 16, rs.GetObjectEntries().size());
+            Assert::AreEqual (S_OK, rc.GetInt ("RC0",  value));
+            Assert::AreEqual (0x10, value);
+            Assert::AreEqual (S_OK, rc.GetInt ("RC31", value));
+            Assert::AreEqual (0x2F, value);
+            Assert::AreEqual (S_OK, rs.GetInt ("RS0",  value));
+            Assert::AreEqual (0x1110, value, L"RC1:RC0");
+            Assert::AreEqual (S_OK, rs.GetInt ("RS15", value));
+            Assert::AreEqual (0x2F2E, value, L"RC31:RC30");
+            Assert::AreEqual (S_OK, body.GetInt ("pc", value), L"the CPU registers are there too");
+        }
+
+
+
+        TEST_METHOD (Registers_HaveNoRcOrRsWithoutThem)
+        {
+            RegistersData      data;
+            JsonValue          root;
+            const JsonValue  * member = nullptr;
+
+
+
+            data.registers = { 0x0300, 0x41, 0x01, 0x02, 0xFD, 0x30 };
+            root           = ParseRecord (ReplyJson::WriteReply (MakeOk (data), 3));
+
+            Assert::IsFalse (GetObjectMember (root, "data").HasObject ("rc", member));
+            Assert::IsFalse (GetObjectMember (root, "data").HasObject ("rs", member));
+        }
+
+
+
+        TEST_METHOD (Stopped_HasTheCFramesInnermostFirst)
+        {
+            StopEvent    stop;
+            JsonValue    root;
+            std::string  text;
+            int          line      = 0;
+            bool         isInlined = false;
+
+
+
+            stop.reason = StopReason::Breakpoint;
+            stop.pc     = 0x2100;
+            stop.frames = { { "step", "bounce.c", 47, true }, { "main", "bounce.c", 112, false } };
+            root        = ParseRecord (ReplyJson::WriteStopped (stop, std::nullopt));
+
+            const JsonValue & frames = GetArrayMember (root, "frames");
+
+            Assert::AreEqual ((size_t) 2, frames.GetArraySize());
+            Assert::AreEqual (S_OK, frames.GetArrayElement (0).GetString ("function", text));
+            Assert::AreEqual (std::string ("step"), text);
+            Assert::AreEqual (S_OK, frames.GetArrayElement (0).GetString ("file", text));
+            Assert::AreEqual (std::string ("bounce.c"), text);
+            Assert::AreEqual (S_OK, frames.GetArrayElement (0).GetInt ("line", line));
+            Assert::AreEqual (47, line);
+            Assert::AreEqual (S_OK, frames.GetArrayElement (0).GetBool ("inlined", isInlined));
+            Assert::IsTrue  (isInlined);
+            Assert::AreEqual (S_OK, frames.GetArrayElement (1).GetBool ("inlined", isInlined));
+            Assert::IsFalse (isInlined);
+        }
+
+
+
+        TEST_METHOD (Stopped_HasNoFramesWithoutCFrames)
+        {
+            StopEvent          stop;
+            JsonValue          root;
+            const JsonValue  * member = nullptr;
+
+
+
+            stop.reason = StopReason::Pause;
+            root        = ParseRecord (ReplyJson::WriteStopped (stop, std::nullopt));
+
+            Assert::IsFalse (root.HasArray ("frames", member));
+        }
     };
 }

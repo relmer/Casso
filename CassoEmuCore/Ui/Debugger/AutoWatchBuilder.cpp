@@ -126,6 +126,8 @@ void AutoWatchBuilder::BuildCWatches (DebugSession & session, size_t frame, Debu
     snapshot.cLocals = snapshot.cFrames.empty() ? CSessionWatches::GetFrameRows (session)
                                                 : CSessionWatches::GetFrameRows (session, CFrameUnwinder::GetWatchFrame (snapshot.cFrames[snapshot.cFrame]));
     snapshot.cTips   = CSessionWatches::GetTips (session);
+
+    snapshot.softStack = CSessionWatches::GetSoftStack (session, snapshot.cFrames);
 }
 
 

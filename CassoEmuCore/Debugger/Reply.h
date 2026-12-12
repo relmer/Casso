@@ -3,6 +3,7 @@
 #include "I6502DebugInfo.h"
 #include "Debugger/Basic/ApplesoftProgram.h"
 #include "Debugger/CallRegisters.h"
+#include "Debugger/CSoftRegisters.h"
 #include "Debugger/CWatchRow.h"
 #include "Debugger/DebugCommand.h"
 #include "Debugger/Reverse/ReverseOutcome.h"
@@ -117,6 +118,10 @@ struct RegistersData
     //  One register to show, as WinDbg's `r a` asks for: A, X, Y, S, PC or P.
     //  Empty for all of them.
     std::string       only;
+
+    //  RC0-RC31 as the zero page has them, while llvm-mos debug info is
+    //  loaded.
+    std::optional<CSoftRegisters::Bytes>  softRegisters;
 };
 
 struct MemoryRow
@@ -983,6 +988,14 @@ struct BasicStopReport
     bool                 isBasicStop = false;     // the Applesoft entry or step made the stop, not another beside it
 };
 
+struct StopFrame
+{
+    std::string  function;
+    std::string  file;
+    uint32_t     line      = 0;
+    bool         isInlined = false;
+};
+
 struct StopEvent
 {
     StopReason               reason    = StopReason::Pause;
@@ -996,6 +1009,10 @@ struct StopEvent
     //  it: the innermost, when macros nest. An empty file means none.
     std::string              sourceFile;
     int                      sourceLine = 0;
+
+    //  The C frames at pc, innermost first, while llvm-mos debug info is
+    //  loaded and pc is in C code.
+    std::vector<StopFrame>   frames;
 
     //  The IF expression of the breakpoint or watchpoint that stopped the
     //  machine, and its value at the hit. An empty condition means none. A

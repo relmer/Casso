@@ -4,6 +4,8 @@
 
 class CDebugInfo;
 struct CFrame;
+struct CSoftStackLine;
+struct StopFrame;
 struct CallStackData;
 class CWatchEvaluator;
 class DebugSession;
@@ -37,6 +39,13 @@ public:
     //  The C frames of the call stack, innermost first; none without debug
     //  info or without a frame in C code.
     static std::vector<CFrame>     GetFrames    (DebugSession & session, const CallStackData & calls);
+
+    //  The same frames as a stop reports them, innermost first: the function,
+    //  its file, and the line. Frames in no function are left out.
+    static std::vector<StopFrame>  GetStopFrames (DebugSession & session);
+
+    //  The Stack pane's Soft stack section for the frames of the call stack.
+    static std::vector<CSoftStackLine>  GetSoftStack (DebugSession & session, const std::vector<CFrame> & frames);
 
     static std::vector<CWatchRow>  Evaluate (DebugSession & session, const std::string & text);
 

@@ -74,9 +74,15 @@ public:
     static constexpr uint32_t  kFlagBitV         = 6;
     static constexpr uint32_t  kFlagBitN         = 7;
     static constexpr Word      kDefaultRc0       = 0;
+    static constexpr uint32_t  kNamedRcCount     = 32;
+    static constexpr uint32_t  kNamedRsCount     = kNamedRcCount / 2;
 
     static CRegister  GetRegister (uint32_t dwarfNumber);
     static uint32_t   GetSize     (const CRegister & reg);
+
+    //  The register an upper-case name specifies: RC0 to RC31, or RS0 to RS15.
+    //  Returns false for any other text.
+    static bool       TryParseName (std::string_view name, CRegister & reg);
 
     //  RC0's address from the `__rc0` symbol. Returns false, and sets RC0
     //  to $00, for an image without the symbol.

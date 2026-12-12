@@ -3,6 +3,7 @@
 #include "Debugger/CSessionWatches.h"
 #include "Debugger/CDebug/CDebugInfo.h"
 #include "Debugger/CFrameUnwinder.h"
+#include "Debugger/CSoftStackRows.h"
 #include "Debugger/CWatchContext.h"
 #include "Debugger/CWatchEvaluator.h"
 #include "Debugger/CWatchTipText.h"
@@ -103,6 +104,78 @@ std::vector<CFrame> CSessionWatches::GetFrames (DebugSession & session, const Ca
     }
 
     return frames;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CSessionWatches::GetStopFrames
+//
+//  Read only while llvm-mos debug info is loaded, so a session without it
+//  does not walk the call stack at a stop.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<StopFrame> CSessionWatches::GetStopFrames (DebugSession & session)
+{
+    std::vector<StopFrame>  stopFrames;
+    std::vector<CFrame>     frames;
+
+
+
+    if (session.GetFiles().GetCDebugInfo() == nullptr)
+    {
+        return stopFrames;
+    }
+
+    frames = GetFrames (session, session.GetCallStack());
+
+    for (const CFrame & frame : frames)
+    {
+        if (frame.function >= 0)
+        {
+            stopFrames.push_back ({ frame.name, frame.path, frame.line, frame.isInlined });
+        }
+    }
+
+    return stopFrames;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CSessionWatches::GetSoftStack
+//
+//  Each frame's variables name its bytes: the scalar rows of the frame's
+//  locals that are in consecutive memory.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<CSoftStackLine> CSessionWatches::GetSoftStack (DebugSession & session, const std::vector<CFrame> & frames)
+{
+    std::shared_ptr<const CDebugInfo>         info   = session.GetFiles().GetCDebugInfo();
+    std::vector<std::vector<CSoftStackSlot>>  slots;
+    IDebugTarget                            & target = session.GetTarget();
+
+
+
+    if (info == nullptr)
+    {
+        return {};
+    }
+
+    for (const CFrame & frame : frames)
+    {
+        slots.push_back (CSoftStackRows::GetSlots (GetFrameRows (session, CFrameUnwinder::GetWatchFrame (frame))));
+    }
+
+    return CSoftStackRows::Build (frames, slots, info->softStackTop, [&target] (Word address, Byte & value) { return target.TryPeek (address, value); });
 }
 
 

@@ -48,6 +48,7 @@ namespace DebuggerTests
             b.AddSymbol ("main",  0x2003, 6, kSymbolFunction, kBindGlobal, kTextSection);
             b.AddSymbol ("ball",  0x0300, 4, kSymbolObject,   kBindGlobal, kTextSection);
             b.AddSymbol ("__rc0", 0x0002, 0, 0,               kBindGlobal);
+            b.AddSymbol ("__stack", 0xBF00, 0, 0,             kBindGlobal);
         }
 
         static std::vector<Byte> MakeImage (const std::string & sourceName)
@@ -193,6 +194,19 @@ namespace DebuggerTests
         }
 
 
+        TEST_METHOD (TheSoftStackTopIsTheStackSymbol)
+        {
+            std::vector<std::string>  notes;
+            DebugFile                 file = BuildFile (MakeImage ("bounce.c"), notes);
+
+
+
+            Assert::IsNotNull (file.cDebugInfo.get());
+            Assert::IsTrue    (file.cDebugInfo->softStackTop.has_value());
+            Assert::AreEqual  ((Word) 0xBF00, *file.cDebugInfo->softStackTop);
+        }
+
+
         TEST_METHOD (SymbolsComeFromTheSymbolTable)
         {
             std::vector<std::string>  notes;
@@ -222,7 +236,7 @@ namespace DebuggerTests
 
             Assert::IsTrue   (file.cDebugInfo == nullptr);
             Assert::IsTrue   (file.lines.empty());
-            Assert::AreEqual ((size_t) 3, file.symbols.size());
+            Assert::AreEqual ((size_t) 4, file.symbols.size());
             Assert::AreEqual ((size_t) 1, notes.size());
             Assert::AreEqual (std::string ("bounce.sys.elf has no DWARF 5 debug info, so only its symbols are loaded. Build with -g for C debugging."), notes[0]);
         }

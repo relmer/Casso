@@ -148,5 +148,42 @@ namespace DebuggerTests
             Assert::IsFalse  (map.TrySetRc0FromElf (bare));
             Assert::AreEqual ((Word) 0, map.GetRc0());
         }
+
+
+
+        TEST_METHOD (RegisterNamesSpecifyRcAndRs)
+        {
+            CRegister  reg;
+
+
+
+            Assert::IsTrue   (CRegisterMap::TryParseName ("RC0", reg));
+            Assert::IsTrue   (reg.kind == CRegisterKind::Rc && reg.index == 0);
+
+            Assert::IsTrue   (CRegisterMap::TryParseName ("RC31", reg));
+            Assert::AreEqual ((uint32_t) 31, reg.index);
+
+            Assert::IsTrue   (CRegisterMap::TryParseName ("RS15", reg));
+            Assert::IsTrue   (reg.kind == CRegisterKind::Rs);
+            Assert::AreEqual ((uint32_t) 15, reg.index);
+        }
+
+
+
+        TEST_METHOD (OtherTextIsNotARegisterName)
+        {
+            CRegister  reg;
+
+
+
+            Assert::IsFalse (CRegisterMap::TryParseName ("RC32", reg),  L"one past RC31");
+            Assert::IsFalse (CRegisterMap::TryParseName ("RS16", reg),  L"one past RS15");
+            Assert::IsFalse (CRegisterMap::TryParseName ("RC",   reg),  L"no number");
+            Assert::IsFalse (CRegisterMap::TryParseName ("RC04", reg),  L"a leading zero");
+            Assert::IsFalse (CRegisterMap::TryParseName ("RC4x", reg),  L"trailing text");
+            Assert::IsFalse (CRegisterMap::TryParseName ("rc4",  reg),  L"lower case");
+            Assert::IsFalse (CRegisterMap::TryParseName ("PC",   reg));
+            Assert::IsFalse (CRegisterMap::TryParseName ("",     reg));
+        }
     };
 }

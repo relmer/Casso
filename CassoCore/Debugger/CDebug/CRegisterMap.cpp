@@ -87,6 +87,42 @@ uint32_t CRegisterMap::GetSize (const CRegister & reg)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TryParseName
+//
+//  RC0-RC31 and RS0-RS15, spelled in upper case with no leading zero.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CRegisterMap::TryParseName (std::string_view name, CRegister & reg)
+{
+    bool              isRs    = name.starts_with ("RS");
+    bool              isRc    = name.starts_with ("RC");
+    std::string_view  digits  = (isRs || isRc) ? name.substr (2) : std::string_view();
+    uint32_t          index   = 0;
+    uint32_t          limit   = isRs ? kNamedRsCount : kNamedRcCount;
+    bool              isValid = false;
+
+
+
+    isValid = !digits.empty() && (digits.size() == 1 || digits[0] != '0') &&
+              std::from_chars (digits.data(), digits.data() + digits.size(), index).ptr == digits.data() + digits.size() &&
+              index < limit;
+
+    if (isValid)
+    {
+        reg.kind  = isRs ? CRegisterKind::Rs : CRegisterKind::Rc;
+        reg.index = index;
+    }
+
+    return isValid;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TrySetRc0FromElf
 //
 ////////////////////////////////////////////////////////////////////////////////

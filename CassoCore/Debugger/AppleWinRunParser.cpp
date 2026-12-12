@@ -4,6 +4,7 @@
 #include "Debugger/AppleWinMemoryParser.h"
 #include "Debugger/AppleWinRunParser.h"
 #include "Debugger/AppleWinViewParser.h"
+#include "Debugger/CDebug/CRegisterMap.h"
 
 #include "Debugger/AppleWinBreakpointParser.h"
 #include "Debugger/AppleWinText.h"
@@ -113,6 +114,8 @@ bool AppleWinRunParser::TryParseRunArguments (const AppleWinArguments & args, De
 //  AppleWinRunParser::TryParseRegisterArguments
 //
 //  R alone shows the registers. `R A 41`, `R A=41` and `R PC = FA62` set one.
+//  RC0-RC31 and RS0-RS15 are accepted too; the session takes them only while
+//  llvm-mos debug info is loaded.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -123,6 +126,7 @@ bool AppleWinRunParser::TryParseRegisterArguments (const AppleWinArguments & arg
     size_t       split  = 0;
     std::string  name;
     std::string  value;
+    CRegister    soft;
 
 
 
@@ -142,7 +146,7 @@ bool AppleWinRunParser::TryParseRegisterArguments (const AppleWinArguments & arg
         return false;
     }
 
-    if (std::find (std::begin (kRegisters), std::end (kRegisters), name) == std::end (kRegisters))
+    if (std::find (std::begin (kRegisters), std::end (kRegisters), name) == std::end (kRegisters) && !CRegisterMap::TryParseName (name, soft))
     {
         error = std::format ("{} is not a register. The registers are A, X, Y, P, S, and PC.", name);
         return false;

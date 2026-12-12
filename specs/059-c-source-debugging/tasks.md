@@ -98,11 +98,11 @@ dependency on an unfinished task.
 
 **Independent test**: shown values match zero page and memory.
 
-- [ ] T053 [P] [US4] Add RC0-RC31 and RS0-RS15 rows, RS0 labeled "RS0 (soft stack pointer)", editable, only while llvm-mos info is loaded, in `CassoEmuCore/Ui/Debugger/RegisterHistory.cpp` and the Registers pane (FR-040). Unit test the rows in `UnitTest/DebuggerTests/RegisterHistoryTests.cpp`
-- [ ] T054 [P] [US4] Accept `RC0`-`RC31` and `RS0`-`RS15` as registers in expressions and conditions through `CWatchContext` and `ConditionContext` (FR-042), with unit tests
-- [ ] T055 [US4] Add the "Soft stack" section under the hardware stack in `CassoEmuCore/Ui/Debugger/StackHistory.cpp` and the Stack pane: one heading per frame, rows of address, bytes, and variable, to the top at `__stack` (FR-041); unit test of the row builder
-- [ ] T056 [US4] Add `rc` and `rs` to the MCP `registers` reply, and `frames` to the stop reply, in `CassoEmuCore/Debugger/ReplyJson.cpp` and `CassoEmuCore/Cli/McpTools.cpp`, with unit tests of the reply text
-- [ ] T057 [US4] Scenario test with `calls.sys.elf` stopped in the recursive function: the Soft stack rows and the RC and RS values match memory
+- [x] T053 [P] [US4] Add RC0-RC31 and RS0-RS15 rows, RS0 labeled "RS0 (soft stack pointer)", editable, only while llvm-mos info is loaded, in `CassoEmuCore/Ui/Debugger/RegisterHistory.cpp` and the Registers pane (FR-040). Unit test the rows in `UnitTest/DebuggerTests/RegisterHistoryTests.cpp`
+- [x] T054 [P] [US4] Accept `RC0`-`RC31` and `RS0`-`RS15` as registers in expressions and conditions through `CWatchContext` and `ConditionContext` (FR-042), with unit tests
+- [x] T055 [US4] Add the "Soft stack" section under the hardware stack in `CassoEmuCore/Ui/Debugger/StackHistory.cpp` and the Stack pane: one heading per frame, rows of address, bytes, and variable, to the top at `__stack` (FR-041); unit test of the row builder
+- [x] T056 [US4] Add `rc` and `rs` to the MCP `registers` reply, and `frames` to the stop reply, in `CassoEmuCore/Debugger/ReplyJson.cpp` and `CassoEmuCore/Cli/McpTools.cpp`, with unit tests of the reply text
+- [x] T057 [US4] Scenario test with `calls.sys.elf` stopped in the recursive function: the Soft stack rows and the RC and RS values match memory
 
 ## Phase 7: User Story 5 - cc65 notice (P3)
 
@@ -134,6 +134,7 @@ dependency on an unfinished task.
 - [ ] T070 Expand and collapse C watch rows with the Right and Left arrow keys as well as Enter, and Tab through the Watches pane's C rows, Locals, and edits on screen
 - [ ] T071 Accept a C condition in the breakpoint definition dialog while C debug info is loaded: check it with the C parser and the program's globals instead of 035's evaluator
 - [ ] T072 Scenario test with `calls.sys.elf`: a condition on a struct member in `move` (for example `p->x == 15`) stops only when true, with the values checked at the stop
+- [ ] T073 Make `CSoftStackRowsTests` and `SoftRegisterRowsTests` assert the row count before indexing, so an empty result fails the test instead of aborting the test host
 - [ ] T068 Add the CHANGELOG entry, then run `scripts/CheckStyle.ps1 -Mode Tree`, the full unit tests, and the debugger scenario tests before the merge into 035
 
 ## Dependencies

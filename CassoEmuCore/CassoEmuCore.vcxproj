@@ -411,6 +411,9 @@
     <ClCompile Include="Debugger\WatchpointTable.cpp" />
     <ClCompile Include="Debugger\CSessionWatches.cpp" />
     <ClCompile Include="Debugger\CFrameUnwinder.cpp" />
+    <ClCompile Include="Debugger\CSoftRegisters.cpp" />
+    <ClCompile Include="Debugger\CSoftStackRows.cpp" />
+    <ClCompile Include="Ui\Debugger\SoftRegisterRows.cpp" />
     <ClCompile Include="Debugger\CWatchContext.cpp" />
     <ClCompile Include="Debugger\CWatchEvaluator.cpp" />
     <ClCompile Include="Debugger\CWatchTipText.cpp" />
@@ -2358,6 +2361,9 @@
     <ClInclude Include="Debugger\WatchpointTable.h" />
     <ClInclude Include="Debugger\CSessionWatches.h" />
     <ClInclude Include="Debugger\CFrameUnwinder.h" />
+    <ClInclude Include="Debugger\CSoftRegisters.h" />
+    <ClInclude Include="Debugger\CSoftStackRows.h" />
+    <ClInclude Include="Ui\Debugger\SoftRegisterRows.h" />
     <ClInclude Include="Debugger\CallRegisters.h" />
     <ClInclude Include="Debugger\CWatchContext.h" />
     <ClInclude Include="Debugger\CWatchEvaluator.h" />

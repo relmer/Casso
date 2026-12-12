@@ -3,6 +3,7 @@
 #include "Ui/Debugger/Panes/BreakpointsPane.h"
 #include "Ui/Debugger/RunActions.h"
 
+#include "Debugger/CDebug/CDebugInfo.h"
 #include "Debugger/CommandModeNames.h"
 #include "Debugger/DebugHandlerSet.h"
 #include "Debugger/DebuggerController.h"
@@ -564,6 +565,29 @@ namespace DebuggerViewStateTests
             Assert::AreEqual (std::string ("N......C"), snapshot.flags);
         }
 
+
+
+        TEST_METHOD (CRegistersAreRowsWhileCDebugInfoIsLoaded)
+        {
+            MachineRig                   rig;
+            DebuggerViewSnapshot         snapshot;
+            DebugFile                    file;
+            std::shared_ptr<CDebugInfo>  info = std::make_shared<CDebugInfo>();
+
+
+
+            info->registerMap.SetRc0 (0x80);
+            file.cDebugInfo = info;
+            rig.controller.GetSession().GetFiles().SetDebugFile (std::move (file), L"C:\\Work\\calls.sys.elf");
+
+            snapshot = rig.view.Build (rig.controller.GetSession());
+
+            Assert::AreEqual ((size_t) (9 + 32 + 16), snapshot.registers.size());
+            Assert::AreEqual (std::string ("RC0"), snapshot.registers[9].name);
+            Assert::AreEqual (std::string ("RS0"), snapshot.registers[41].name);
+            Assert::AreEqual (std::string ("RS0 (soft stack pointer)"), snapshot.registers[41].label);
+            Assert::IsTrue   (snapshot.registers[9].label.empty());
+        }
 
 
         TEST_METHOD (MemoryRowsCarryTheirRegion)

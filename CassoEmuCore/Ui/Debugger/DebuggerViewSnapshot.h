@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Debugger/CFrameUnwinder.h"
+#include "Debugger/CSoftStackRows.h"
 #include "Debugger/DataBlockTable.h"
 #include "Debugger/DebugFile.h"
 #include "Debugger/DebugMemoryImage.h"
@@ -96,10 +97,12 @@ struct DebuggerViewSnapshot
         DataOrigin   dataOrigin    = DataOrigin::None;
     };
 
+    //  `label` is what the pane shows in place of `name`, when it has one.
     struct RegisterRow
     {
         std::string  name;
         std::string  value;
+        std::string  label;
     };
 
     //  Where the video beam is: the scanline, and the cycle within it.
@@ -425,6 +428,10 @@ struct DebuggerViewSnapshot
     std::vector<CFrame>                   cFrames;
     size_t                                cFrame = 0;
     std::map<std::string, std::string>    cTips;
+
+    //  The Stack pane's Soft stack section, in the same cases: a heading for
+    //  each C frame and the bytes of its soft stack frame.
+    std::vector<CSoftStackLine>           softStack;
     std::optional<SourceState>            source;
     TraceState                            trace;
     TraceFindState                        traceFind;      // the trace pane's find over history

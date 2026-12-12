@@ -4,7 +4,9 @@
 
 #include "Disassembler.h"
 #include "Debugger/AppleWinFormatter.h"
+#include "Debugger/CDebug/CDebugInfo.h"
 #include "Debugger/CSessionWatches.h"
+#include "Debugger/CSoftRegisters.h"
 #include "Debugger/CommandModeHelp.h"
 #include "Debugger/CommandModeNames.h"
 #include "Debugger/DiskCallVector.h"
@@ -686,6 +688,7 @@ void DebugSession::OnUserPaused()
     stop.pc        = stop.registers.pc;
 
     m_files.TryGetSourceLine (stop.pc, stop.sourceFile, stop.sourceLine);
+    stop.frames = CSessionWatches::GetStopFrames (*this);
     m_sink.OnStopped (stop);
 }
 
@@ -821,6 +824,7 @@ void DebugSession::OnStopped (const StopEvent & stop)
         m_instructionObserver->OnRunStopped (*this, event);
     }
 
+    event.frames = CSessionWatches::GetStopFrames (*this);
     m_sink.OnStopped (event);
 }
 
@@ -982,12 +986,15 @@ void DebugSession::ResolveDiskCalls()
 //
 //  DebugSession::TryGetRegister
 //
+//  RC0-RC31 and RS0-RS15 are registers while llvm-mos debug info is loaded.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DebugSession::TryGetRegister (const std::string & name, Word & value) const
 {
-    Cpu6502Registers  registers = m_target.GetRegisters();
-    bool              isKnown   = true;
+    Cpu6502Registers                   registers = m_target.GetRegisters();
+    std::shared_ptr<const CDebugInfo>  info      = m_files.GetCDebugInfo();
+    bool                               isKnown   = true;
 
 
 
@@ -997,7 +1004,7 @@ bool DebugSession::TryGetRegister (const std::string & name, Word & value) const
     else if (name == "P")  { value = registers.p;  }
     else if (name == "S")  { value = registers.sp; }
     else if (name == "PC") { value = registers.pc; }
-    else                   { isKnown = false;     }
+    else                   { isKnown = info != nullptr && CSoftRegisters::TryReadNamed (m_target, info->registerMap, name, value); }
 
     return isKnown;
 }
