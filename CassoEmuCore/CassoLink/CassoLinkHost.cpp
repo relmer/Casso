@@ -1492,8 +1492,10 @@ void CassoLinkHost::ReadClient (const CassoLinkPacket & packet)
 //
 //  Waits for Ready from the current program, loading it first if the Ready
 //  is from another version. Other packets, and damage between them, are
-//  passed over. A wait that lasts the notice time is reported to the wait
-//  observer, as is its end.
+//  passed over. A Ready with more bytes already received behind it is out of
+//  date, so those bytes are read too and the newest Ready is used. A wait
+//  that lasts the notice time is reported to the wait observer, as is its
+//  end.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1502,6 +1504,7 @@ HRESULT CassoLinkHost::AwaitReady()
     HRESULT          hr       = S_OK;
     CassoLinkPacket  packet;
     bool             current  = false;
+    bool             newest   = false;
     bool             noticed  = false;
     DWORD            whole    = m_adtProServer.m_operationTimeoutMs;
     DWORD            timeout  = whole;
@@ -1528,10 +1531,21 @@ HRESULT CassoLinkHost::AwaitReady()
         CHR (hr);
     }
 
-    while (!current)
+    //  A client that runs faster than real time sends several Readies during a
+    //  short pause here. A request sent on the oldest one is followed by the
+    //  newer ones and reads as lost, so after a current Ready, whatever else
+    //  has already arrived is read without waiting.
+    while (!newest)
     {
-        timeout = !canWatch ? whole : noticed ? whole - m_waitNoticeMs : m_waitNoticeMs;
+        timeout = current ? 0 : !canWatch ? whole : noticed ? whole - m_waitNoticeMs : m_waitNoticeMs;
         hr      = ReadPacket (timeout, packet);
+
+        if (hr == HRESULT_FROM_WIN32 (ERROR_TIMEOUT) && current)
+        {
+            hr     = S_OK;
+            newest = true;
+            continue;
+        }
 
         if (hr == HRESULT_FROM_WIN32 (ERROR_TIMEOUT) && canWatch && !noticed)
         {

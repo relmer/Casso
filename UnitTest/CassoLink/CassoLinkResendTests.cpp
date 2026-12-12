@@ -249,6 +249,33 @@ public:
 
 
 
+    //  Readies sent while the host was busy wait in a row: the request goes
+    //  out on the newest one, and the older ones are not read as the Apple
+    //  idle with the request lost.
+    TEST_METHOD (QueuedReadies_TheRequestIsSentOnce)
+    {
+        Apple                 apple;
+        CassoLinkStatus       status;
+        std::future<HRESULT>  krunching;
+
+
+
+        apple.SendReady();
+        apple.SendReady();
+        apple.SendReady();
+
+        krunching = std::async (std::launch::async, [&] () { return apple.host->Krunch (1, 0x1234, nullptr, status); });
+
+        Assert::AreEqual<int> (CassoLinkCodec::kKrunch, apple.ReceivePacket().command);
+        apple.SendPacket (CassoLinkCodec::kKrunchProgress, { 0, 0 });
+        apple.SendStatus (0);
+
+        Assert::AreEqual (S_OK, krunching.get());
+        Assert::IsTrue (apple.activity.empty(), L"not sent again");
+    }
+
+
+
     //  Two Readies after progress are a Status lost on the line: the Apple
     //  took the request, and a second krunch would run against a directory
     //  that has changed, so it is not sent again.
