@@ -160,6 +160,7 @@
     <ClCompile Include="Debugger\CDebug\CExpressionEvaluator.cpp" />
     <ClCompile Include="Debugger\CDebug\CExpressionParser.cpp" />
     <ClCompile Include="Debugger\CDebug\CRegisterMap.cpp" />
+    <ClCompile Include="Debugger\CDebug\Cc65Notice.cpp" />
     <ClCompile Include="Debugger\CDebug\CTypeFormatter.cpp" />
     <ClCompile Include="Debugger\CDebug\DwarfAbbrev.cpp" />
     <ClCompile Include="Debugger\CDebug\DwarfInfoReader.cpp" />
@@ -273,6 +274,7 @@
     <ClInclude Include="Debugger\CDebug\ICExpressionContext.h" />
     <ClInclude Include="Debugger\CDebug\CLocation.h" />
     <ClInclude Include="Debugger\CDebug\CRegisterMap.h" />
+    <ClInclude Include="Debugger\CDebug\Cc65Notice.h" />
     <ClInclude Include="Debugger\CDebug\CTypeFormatter.h" />
     <ClInclude Include="Debugger\CDebug\DwarfAbbrev.h" />
     <ClInclude Include="Debugger\CDebug\DwarfConstants.h" />

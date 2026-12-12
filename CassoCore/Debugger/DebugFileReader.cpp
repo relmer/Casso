@@ -534,6 +534,12 @@ void DebugFileReader::ReadRecord (std::string_view keyword, const Fields & field
     {
         file.modules.push_back ({ GetInt (fields, "id", 0), GetString (fields, "name"), GetInt (fields, "file", -1) });
     }
+    else if (keyword == "csym")
+    {
+        //  The record is counted, not read: the file's own `info` count is not
+        //  trusted, and nothing here uses a C symbol's type or location.
+        file.hasCSymbols = true;
+    }
 }
 
 

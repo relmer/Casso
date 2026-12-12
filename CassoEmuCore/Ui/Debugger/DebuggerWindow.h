@@ -98,6 +98,7 @@ class DisassemblyGroup;
 class SourceDocumentGroup;
 class SourceDocumentPane;
 class MemoryPane;
+class Cc65NoticeInfobar;
 class TracePaneController;
 
 
@@ -771,6 +772,11 @@ private:
 
     //  The console, on the pane list.
     ConsolePane                           * m_consolePane = nullptr;
+
+    //  The infobar under the menu bar for a cc65 debug file with C symbols.
+    std::unique_ptr<Cc65NoticeInfobar>      m_cc65Notice;
+    void                                    ApplyCc65Notice      ();
+    void                                    OnCc65NoticeChanged  ();
 
     //  The window's parts the find widgets reach (IFindWidgetHost).
     IDxuiFindTarget      * GetFindView      (const std::wstring & pane) const override;

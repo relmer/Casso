@@ -14,6 +14,8 @@
 #include "Ui/Debugger/ReverseBudget.h"
 #include "Ui/UiCommandTypes.h"
 
+class ICc65NoticePrefs;
+
 
 
 
@@ -160,6 +162,10 @@ public:
     virtual void            SetDebuggerSkipNoticeShown (bool isShown)   { (void) isShown; }
     virtual int             GetDebuggerTextZoomPercent ()               { return 100; }
     virtual void            SetDebuggerTextZoomPercent (int percent)    { (void) percent; }
+
+    //  The preferences behind the cc65 notice infobar. A host that keeps no
+    //  preferences, as a test's is, has none, and no infobar is shown.
+    virtual ICc65NoticePrefs  * GetCc65NoticePrefs ()                       { return nullptr; }
 
     //  Whether the CPU thread is replaying history to reach a point in it
     //  right now, which no snapshot can report since none is built until it

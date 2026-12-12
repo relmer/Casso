@@ -196,6 +196,9 @@ struct DebuggerViewSnapshot
         std::string                   programKey;
         std::vector<DebugSourceFile>  files;
 
+        //  A cc65 debug file with C symbols, which the notice infobar is for.
+        bool                          hasCSymbols  = false;
+
         //  The line at PC: the outermost, which the pane shows, and the
         //  innermost, which is the macro body line when depth is above 0.
         int                           fileId       = -1;

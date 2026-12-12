@@ -1,0 +1,330 @@
+#include "Pch.h"
+
+#include "Core/TextEncoding.h"
+#include "Debugger/CDebug/Cc65Notice.h"
+#include "DebuggerTests/MockCc65NoticePrefs.h"
+#include "Ui/Debugger/Cc65NoticeInfobar.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Cc65NoticeInfobarTests
+//
+//  The infobar's decision to show, once per full path unless turned off,
+//  against a mock preferences store; and its two buttons' place in the tab
+//  order and their activation by key, against a bare panel and focus manager.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+namespace DebuggerTests
+{
+    TEST_CLASS (Cc65NoticeInfobarTests)
+    {
+    public:
+
+        static constexpr const wchar_t *  kpszPathA = L"C:\\Work\\a\\prog.dbg";
+        static constexpr const wchar_t *  kpszPathB = L"C:\\Work\\b\\other.dbg";
+
+
+        //  The panel, the infobar in it, and a focus manager over the panel.
+        struct Rig
+        {
+            DxuiPanel            panel;
+            MockCc65NoticePrefs  prefs;
+            int                  changedCount = 0;
+            Cc65NoticeInfobar    bar { panel, [this] { changedCount++; } };
+            DxuiFocusManager     focus;
+            DxuiDpiScaler        scaler;
+
+            Rig()
+            {
+                focus.SetRowEpsilonDip (32.0f);
+                focus.Attach (&panel);
+            }
+
+            int  Place()
+            {
+                return bar.Place (RECT { 0, 0, 1200, 600 }, scaler);
+            }
+
+            void  Retab()
+            {
+                focus.Rebuild();
+            }
+
+            bool  PressKey (WPARAM vk)
+            {
+                DxuiKeyEvent    ev;
+                IDxuiControl  * focused = focus.GetFocusedControl();
+
+
+
+                ev.kind = DxuiKeyEventKind::Down;
+                ev.vk   = vk;
+
+                Assert::IsNotNull (focused, L"a control has the focus");
+                return focused->OnKey (ev);
+            }
+        };
+
+
+
+        TEST_METHOD (ShouldShow_AFirstPathIsDue_ARepeatIsNot)
+        {
+            MockCc65NoticePrefs  prefs;
+            std::string          path = "C:\\Work\\prog.dbg";
+
+
+
+            Assert::IsTrue (Cc65NoticeInfobar::ShouldShow (prefs, path));
+
+            prefs.AddCc65NoticeShownPath (path);
+
+            Assert::IsFalse (Cc65NoticeInfobar::ShouldShow (prefs, path), L"the same path is not shown twice");
+            Assert::IsTrue  (Cc65NoticeInfobar::ShouldShow (prefs, "C:\\Work\\other.dbg"), L"another path is due");
+        }
+
+
+
+        TEST_METHOD (ShouldShow_NothingIsDueOnceTheInfobarIsTurnedOff)
+        {
+            MockCc65NoticePrefs  prefs;
+
+
+
+            prefs.isHidden = true;
+
+            Assert::IsFalse (Cc65NoticeInfobar::ShouldShow (prefs, "C:\\Work\\prog.dbg"));
+        }
+
+
+
+        TEST_METHOD (Apply_ShowsTheInfobarOnceForAPath)
+        {
+            Rig  rig;
+
+
+
+            Assert::IsTrue  (rig.bar.Apply (&rig.prefs, kpszPathA, true), L"a new file with C symbols shows it");
+            Assert::IsTrue  (rig.bar.IsShown());
+            Assert::AreEqual ((size_t) 1, rig.prefs.shownPaths.size());
+            Assert::AreEqual (TextEncoding::WideToUtf8 (kpszPathA), rig.prefs.shownPaths.at (0), L"the full path is recorded");
+
+            Assert::IsTrue  (rig.bar.Apply (&rig.prefs, L"", false), L"unloading takes it down");
+            Assert::IsFalse (rig.bar.IsShown());
+
+            Assert::IsFalse (rig.bar.Apply (&rig.prefs, kpszPathA, true), L"the path was shown already");
+            Assert::IsFalse (rig.bar.IsShown());
+            Assert::AreEqual (1, rig.prefs.addCount, L"the path was recorded once");
+        }
+
+
+
+        TEST_METHOD (Apply_TheSameFileInTwoFoldersIsTwoPaths)
+        {
+            Rig  rig;
+
+
+
+            rig.bar.Apply (&rig.prefs, kpszPathA, true);
+            rig.bar.Apply (&rig.prefs, L"", false);
+
+            Assert::IsTrue (rig.bar.Apply (&rig.prefs, L"C:\\Other\\prog.dbg", true));
+            Assert::AreEqual ((size_t) 2, rig.prefs.shownPaths.size());
+        }
+
+
+
+        TEST_METHOD (Apply_ADebugFileWithoutCSymbolsHasNoInfobar)
+        {
+            Rig  rig;
+
+
+
+            Assert::IsFalse (rig.bar.Apply (&rig.prefs, kpszPathA, false));
+            Assert::IsFalse (rig.bar.IsShown());
+            Assert::AreEqual ((size_t) 0, rig.prefs.shownPaths.size(), L"no path is recorded for it");
+        }
+
+
+
+        TEST_METHOD (Apply_AHostWithNoPreferencesHasNoInfobar)
+        {
+            Rig  rig;
+
+
+
+            Assert::IsFalse (rig.bar.Apply (nullptr, kpszPathA, true));
+            Assert::IsFalse (rig.bar.IsShown());
+        }
+
+
+
+        TEST_METHOD (Apply_TheTextHasTheFileNameWithoutFolders)
+        {
+            Rig  rig;
+
+
+
+            rig.bar.Apply (&rig.prefs, kpszPathA, true);
+
+            Assert::AreEqual (TextEncoding::Utf8ToWide (Cc65Notice::GetText ("prog.dbg")), rig.bar.GetBar()->GetText());
+        }
+
+
+
+        TEST_METHOD (Apply_ANewPathReplacesTheShownText)
+        {
+            Rig  rig;
+
+
+
+            rig.bar.Apply (&rig.prefs, kpszPathA, true);
+
+            Assert::IsFalse (rig.bar.Apply (&rig.prefs, kpszPathB, true), L"visible before and after");
+            Assert::IsTrue  (rig.bar.IsShown());
+            Assert::AreEqual (TextEncoding::Utf8ToWide (Cc65Notice::GetText ("other.dbg")), rig.bar.GetBar()->GetText());
+        }
+
+
+
+        TEST_METHOD (DontShowAgain_TurnsTheInfobarOffForEveryFile)
+        {
+            Rig  rig;
+
+
+
+            rig.bar.Apply (&rig.prefs, kpszPathA, true);
+            rig.bar.GetHideButton()->Click();
+
+            Assert::IsTrue  (rig.prefs.isHidden);
+            Assert::IsFalse (rig.bar.IsShown());
+            Assert::AreEqual (1, rig.changedCount, L"the window lays out again");
+
+            rig.bar.Apply (&rig.prefs, L"", false);
+
+            Assert::IsFalse (rig.bar.Apply (&rig.prefs, kpszPathB, true), L"another file's infobar stays off");
+            Assert::IsFalse (rig.bar.IsShown());
+        }
+
+
+
+        TEST_METHOD (Close_TakesTheInfobarDownForThisPathOnly)
+        {
+            Rig  rig;
+
+
+
+            rig.bar.Apply (&rig.prefs, kpszPathA, true);
+            rig.bar.GetCloseButton()->Click();
+
+            Assert::IsFalse (rig.prefs.isHidden, L"closing is not Don't show again");
+            Assert::IsFalse (rig.bar.IsShown());
+            Assert::AreEqual (1, rig.changedCount);
+
+            rig.bar.Apply (&rig.prefs, L"", false);
+
+            Assert::IsFalse (rig.bar.Apply (&rig.prefs, kpszPathA, true), L"the closed file is not shown again");
+            Assert::IsTrue  (rig.bar.Apply (&rig.prefs, kpszPathB, true), L"another file is");
+        }
+
+
+
+        TEST_METHOD (Place_TheInfobarTakesABandAndTheButtonsSitAtItsTrailingEdge)
+        {
+            Rig   rig;
+            RECT  hide  = {};
+            RECT  close = {};
+
+
+
+            Assert::AreEqual (0, rig.Place(), L"no band while it is down");
+
+            rig.bar.Apply (&rig.prefs, kpszPathA, true);
+
+            Assert::IsTrue (rig.Place() > 0, L"a band while it is up");
+
+            hide  = rig.bar.GetHideButton()->GetBounds();
+            close = rig.bar.GetCloseButton()->GetBounds();
+
+            Assert::IsTrue (hide.right <= close.left,     L"Don't show again is before the close button");
+            Assert::IsTrue (close.right <= 1200,          L"the close button is inside the window");
+            Assert::IsTrue (hide.left >= 0,               L"so is Don't show again");
+            Assert::IsTrue (hide.bottom > hide.top,       L"Don't show again has a size");
+        }
+
+
+
+        TEST_METHOD (Tab_VisitsDontShowAgainThenClose_AndOnlyWhileTheInfobarIsUp)
+        {
+            Rig  rig;
+
+
+
+            rig.Retab();
+            Assert::AreEqual ((size_t) 0, rig.focus.GetTabOrderCount(), L"a down infobar has no stops");
+
+            rig.bar.Apply (&rig.prefs, kpszPathA, true);
+            rig.Place();
+            rig.Retab();
+
+            Assert::AreEqual ((size_t) 2, rig.focus.GetTabOrderCount());
+            Assert::AreEqual (static_cast<void *> (rig.bar.GetHideButton()),  static_cast<void *> (rig.focus.GetTabOrderAt (0)));
+            Assert::AreEqual (static_cast<void *> (rig.bar.GetCloseButton()), static_cast<void *> (rig.focus.GetTabOrderAt (1)));
+
+            Assert::IsTrue   (rig.focus.HandleKey (DxuiFocusKey::Tab));
+            Assert::AreEqual (static_cast<void *> (rig.bar.GetHideButton()), static_cast<void *> (rig.focus.GetFocusedControl()));
+            Assert::IsTrue   (rig.focus.HandleKey (DxuiFocusKey::Tab));
+            Assert::AreEqual (static_cast<void *> (rig.bar.GetCloseButton()), static_cast<void *> (rig.focus.GetFocusedControl()));
+            Assert::IsTrue   (rig.focus.HandleKey (DxuiFocusKey::ShiftTab));
+            Assert::AreEqual (static_cast<void *> (rig.bar.GetHideButton()), static_cast<void *> (rig.focus.GetFocusedControl()));
+
+            rig.bar.GetCloseButton()->Click();
+            rig.Retab();
+
+            Assert::AreEqual ((size_t) 0, rig.focus.GetTabOrderCount(), L"the stops go with the infobar");
+        }
+
+
+
+        TEST_METHOD (Enter_ActivatesTheFocusedDontShowAgain)
+        {
+            Rig  rig;
+
+
+
+            rig.bar.Apply (&rig.prefs, kpszPathA, true);
+            rig.Place();
+            rig.Retab();
+            rig.focus.HandleKey (DxuiFocusKey::Tab);
+
+            Assert::IsTrue  (rig.PressKey (VK_RETURN));
+            Assert::IsTrue  (rig.prefs.isHidden);
+            Assert::IsFalse (rig.bar.IsShown());
+        }
+
+
+
+        TEST_METHOD (Space_ActivatesTheFocusedCloseButton)
+        {
+            Rig  rig;
+
+
+
+            rig.bar.Apply (&rig.prefs, kpszPathA, true);
+            rig.Place();
+            rig.Retab();
+            rig.focus.HandleKey (DxuiFocusKey::Tab);
+            rig.focus.HandleKey (DxuiFocusKey::Tab);
+
+            Assert::IsTrue  (rig.PressKey (VK_SPACE));
+            Assert::IsFalse (rig.prefs.isHidden);
+            Assert::IsFalse (rig.bar.IsShown());
+        }
+    };
+}

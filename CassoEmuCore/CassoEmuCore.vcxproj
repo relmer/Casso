@@ -414,6 +414,8 @@
     <ClCompile Include="Debugger\CSoftRegisters.cpp" />
     <ClCompile Include="Debugger\CSoftStackRows.cpp" />
     <ClCompile Include="Ui\Debugger\SoftRegisterRows.cpp" />
+    <ClCompile Include="Ui\Debugger\Cc65NoticeInfobar.cpp" />
+    <ClCompile Include="Ui\Debugger\DebuggerWindowNotice.cpp" />
     <ClCompile Include="Debugger\CWatchContext.cpp" />
     <ClCompile Include="Debugger\CWatchEvaluator.cpp" />
     <ClCompile Include="Debugger\CWatchTipText.cpp" />
@@ -2364,6 +2366,8 @@
     <ClInclude Include="Debugger\CSoftRegisters.h" />
     <ClInclude Include="Debugger\CSoftStackRows.h" />
     <ClInclude Include="Ui\Debugger\SoftRegisterRows.h" />
+    <ClInclude Include="Ui\Debugger\Cc65NoticeInfobar.h" />
+    <ClInclude Include="Ui\Debugger\ICc65NoticePrefs.h" />
     <ClInclude Include="Debugger\CallRegisters.h" />
     <ClInclude Include="Debugger\CWatchContext.h" />
     <ClInclude Include="Debugger\CWatchEvaluator.h" />

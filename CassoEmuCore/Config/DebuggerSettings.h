@@ -120,6 +120,12 @@ struct DebuggerSettings
     // when a menu adds it; the notice's check box turns it off.
     bool         skipNoticeShown          = true;
 
+    // The cc65 debug files whose notice infobar was shown, by full path, and
+    // whether the infobar's "Don't show again" button turned it off for every
+    // file.
+    std::vector<std::string>  cc65NoticeShownPaths;
+    bool                      isCc65NoticeHidden   = false;
+
     // Which of the debugger's optional views were open, so a restart brings
     // them back where they were: disassembly views 2 to 4 and the one
     // following the PC, memory windows 2 to 4, and device panels. The layout

@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Ui/Debugger/ICc65NoticePrefs.h"
 #include "Ui/Debugger/IDebuggerWindowHost.h"
 
 class CpuManager;
@@ -27,7 +28,7 @@ struct SourceLookup;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class ShellDebuggerPrefs
+class ShellDebuggerPrefs : public ICc65NoticePrefs
 {
 public:
     ShellDebuggerPrefs (IDebuggerHost & host, CpuManager & cpuManager, DebuggerSettings & settings, std::mutex & projectMutex) :
@@ -75,6 +76,11 @@ public:
     void            SetDebuggerWindowState           (const std::string & name, const std::string & text);
     bool            TryGetDebuggerPlacement          (RECT & rectPx);
     void            SetDebuggerPlacement             (const RECT & rectPx);
+
+    bool            IsCc65NoticeHidden               () override;
+    void            SetCc65NoticeHidden              (bool isHidden) override;
+    bool            HasCc65NoticeBeenShown           (const std::string & fullPath) override;
+    void            AddCc65NoticeShownPath           (const std::string & fullPath) override;
 
     SourceLookup  FindDebuggerSource         (const DebugSourceFile & record, const std::wstring & debugFilePath,
                                               const std::string & programKey);

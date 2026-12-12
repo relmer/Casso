@@ -246,6 +246,7 @@ public:
     bool                                  IsDebuggerSkipNoticeShown        () override { return m_prefs.IsDebuggerSkipNoticeShown(); }
     void                                  SetDebuggerSkipNoticeShown       (bool isShown) override { m_prefs.SetDebuggerSkipNoticeShown (isShown); }
     int                                   GetDebuggerTextZoomPercent       () override { return m_prefs.GetDebuggerTextZoomPercent(); }
+    ICc65NoticePrefs                    * GetCc65NoticePrefs               () override { return &m_prefs; }
     void                                  SetDebuggerTextZoomPercent       (int percent) override { m_prefs.SetDebuggerTextZoomPercent (percent); }
     std::string                           GetDebuggerDisassemblyOptions    () override { return m_prefs.GetDebuggerDisassemblyOptions(); }
     void                                  SetDebuggerDisassemblyOptions    (const std::string & text) override { m_prefs.SetDebuggerDisassemblyOptions (text); }

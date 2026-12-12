@@ -704,6 +704,7 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
     state.debugFilePath = session.GetFiles().GetDebugFilePath();
     state.programKey    = session.GetFiles().GetDebugFileKey();
     state.files         = file.files;
+    state.hasCSymbols   = file.hasCSymbols;
     state.stepBySource  = session.GetFiles().IsStepBySource();
     state.lineAddresses = m_lineAddresses;
     state.lineRanges    = m_lineRanges;

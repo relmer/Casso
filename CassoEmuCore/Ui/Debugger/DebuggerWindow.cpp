@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/DebuggerWindow.h"
+#include "Ui/Debugger/Cc65NoticeInfobar.h"
 #include "Ui/Debugger/OpenViewsText.h"
 #include "Ui/Debugger/RunActions.h"
 #include "Ui/Debugger/SessionActions.h"
@@ -233,6 +234,7 @@ void DebuggerWindow::OnCreate()
     m_menuBar           = CreateChild<DxuiMenuBar>   ();
     m_commandBar        = CreateChild<DxuiToolbar>   ();
     m_timelineBar       = CreateChild<DxuiToolbar>   ();
+    m_cc65Notice        = std::make_unique<Cc65NoticeInfobar> (*this, [this] { OnCc65NoticeChanged(); });
     CreateStatusBar();
 
     CreatePanes();
@@ -910,6 +912,10 @@ void DebuggerWindow::LayoutWidgets()
 
     rowY += menuH;
 
+    //  The cc65 notice, when it is up, takes a band across the top, and
+    //  everything below it moves down.
+    rowY += m_cc65Notice->Place (RECT { 0, rowY, width, height }, m_scaler);
+
     //  The command bar takes a band along the edge it is docked to, sharing
     //  it with the dock site's auto-hide tabs, and the panes fill the rest;
     //  floating, the panes have the whole area.
@@ -1466,6 +1472,7 @@ void DebuggerWindow::ApplySnapshot()
 
     ApplyUndoHistories();
     m_sources->Apply();
+    ApplyCc65Notice();
     UpdateLiveTrace();
     KeepOpenViews();
     ShowPendingPane();

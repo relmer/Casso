@@ -526,6 +526,32 @@ public:
     }
 
 
+    TEST_METHOD (Cc65NoticePrefs_DefaultToNothingShownAndRoundTrip)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     saved;
+        GlobalUserPrefs     loaded;
+        HRESULT             hr;
+
+        Assert::IsTrue  (saved.debugger.cc65NoticeShownPaths.empty());
+        Assert::IsFalse (saved.debugger.isCc65NoticeHidden);
+
+        saved.debugger.cc65NoticeShownPaths = { "C:\\Work\\a\\prog.dbg", "C:\\Work\\b\\prog.dbg" };
+        saved.debugger.isCc65NoticeHidden   = true;
+
+        hr = saved.Save (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        hr = loaded.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        Assert::AreEqual ((size_t) 2, loaded.debugger.cc65NoticeShownPaths.size());
+        Assert::AreEqual (string ("C:\\Work\\a\\prog.dbg"), loaded.debugger.cc65NoticeShownPaths.at (0));
+        Assert::AreEqual (string ("C:\\Work\\b\\prog.dbg"), loaded.debugger.cc65NoticeShownPaths.at (1));
+        Assert::IsTrue   (loaded.debugger.isCc65NoticeHidden);
+    }
+
+
     //  Two Casso instances: one the user moves, one they do not. A save from
     //  the instance that was never moved -- prefs are written for all sorts
     //  of reasons -- must leave the other's placement alone.

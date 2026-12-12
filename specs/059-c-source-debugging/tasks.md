@@ -110,11 +110,11 @@ dependency on an unfinished task.
 
 **Independent test**: infobar once per path, console and MCP line every time.
 
-- [ ] T058 [P] [US5] Count `csym` records and set `DebugFile::hasCSymbols` in `CassoCore/Debugger/DebugFileReader.cpp`; unit test with debug file text built in the test, with and without `csym` lines
-- [ ] T059 [P] [US5] Implement `Cc65Notice::GetText (std::string_view fileName)` with the exact wording in contracts/user-facing.md in `CassoCore/Debugger/CDebug/Cc65Notice.h/.cpp`; unit test that compares the full string
-- [ ] T060 [US5] Add the notice line to the console and MCP replies to a load in `CassoEmuCore/Debugger/DebugProgramFiles.cpp` (FR-051)
-- [ ] T061 [US5] Add the user prefs `Debugger.Cc65NoticeShownPaths` and `Debugger.Cc65NoticeHidden`, and the infobar with "Don't show again", in `CassoEmuCore/Ui/Debugger/Cc65NoticeInfobar.h/.cpp` (FR-050); unit tests for the once-per-path decision with a mock prefs store
-- [ ] T062 [US5] Scenario test that loads `Cc65C/bounce.dbg` and checks the reply line; check keyboard access to the infobar's buttons with Tab; run 035's cc65 source debugging tests to confirm FR-052
+- [x] T058 [P] [US5] Count `csym` records and set `DebugFile::hasCSymbols` in `CassoCore/Debugger/DebugFileReader.cpp`; unit test with debug file text built in the test, with and without `csym` lines
+- [x] T059 [P] [US5] Implement `Cc65Notice::GetText (std::string_view fileName)` with the exact wording in contracts/user-facing.md in `CassoCore/Debugger/CDebug/Cc65Notice.h/.cpp`; unit test that compares the full string
+- [x] T060 [US5] Add the notice line to the console and MCP replies to a load in `CassoEmuCore/Debugger/DebugProgramFiles.cpp` (FR-051)
+- [x] T061 [US5] Add the user prefs `Debugger.Cc65NoticeShownPaths` and `Debugger.Cc65NoticeHidden`, and the infobar with "Don't show again", in `CassoEmuCore/Ui/Debugger/Cc65NoticeInfobar.h/.cpp` (FR-050); unit tests for the once-per-path decision with a mock prefs store
+- [x] T062 [US5] Scenario test that loads `Cc65C/bounce.dbg` and checks the reply line; check keyboard access to the infobar's buttons with Tab; run 035's cc65 source debugging tests to confirm FR-052
 
 ## Phase 8: User Story 6 - Rebuild the fixtures (P3)
 

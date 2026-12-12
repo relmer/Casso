@@ -4,6 +4,7 @@
 
 #include "ApplesoftTokenizer.h"
 #include "Config/IFileSystem.h"
+#include "Debugger/CDebug/Cc65Notice.h"
 #include "Debugger/CDebug/CDebugInfo.h"
 #include "Debugger/CDebug/ElfDebugFileBuilder.h"
 #include "Debugger/CDebug/ElfImage.h"
@@ -487,8 +488,9 @@ void SymbolHandlers::LoadDebugFile (DebugSession & session, SymbolTableId table,
 {
     DebugFile                                file;
     std::string                              error;
-    size_t                                   loaded = 0;
-    size_t                                   lines  = 0;
+    size_t                                   loaded      = 0;
+    size_t                                   lines       = 0;
+    bool                                     hasCSymbols = false;
     std::vector<std::string>                 message;
     std::map<int, std::vector<std::string>>  sources;
     size_t       slash  = name.find_last_of ("/\\");
@@ -523,7 +525,8 @@ void SymbolHandlers::LoadDebugFile (DebugSession & session, SymbolTableId table,
         }
     }
 
-    lines = file.lines.size();
+    lines       = file.lines.size();
+    hasCSymbols = file.hasCSymbols;
     session.GetFiles().SetDebugFile (std::move (file), session.GetHostFiles().ResolvePath (name), Sha1::ComputeTextHex (content));
     session.GetFiles().SetDebugFileTable (table);
 
@@ -553,6 +556,11 @@ void SymbolHandlers::LoadDebugFile (DebugSession & session, SymbolTableId table,
                                     loaded, Utils::GetSingularOrPluralForm ((long long) loaded, "symbol", "symbols"), ReplyJson::GetSymbolTableName (table), lines, Utils::GetSingularOrPluralForm ((long long) lines, "line", "lines"), session.GetHostFiles().GetPathEcho (name, "from", reply)));
     AddRegisterNameNote (session, table, message);
     BreakpointHandlers::FollowSymbols (session, message);
+
+    if (hasCSymbols)
+    {
+        message.push_back (Cc65Notice::GetText (base));
+    }
 
     reply.data = MessageData { message };
 }

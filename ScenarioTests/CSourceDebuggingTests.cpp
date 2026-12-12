@@ -7,6 +7,7 @@
 #include "Core/TextEncoding.h"
 #include "Debugger/AppleWinFormatter.h"
 #include "Debugger/BinaryImageReader.h"
+#include "Debugger/CDebug/Cc65Notice.h"
 #include "Debugger/CDebug/CDebugInfo.h"
 #include "Debugger/CDebug/CTypeFormatter.h"
 #include "Debugger/CDebug/DwarfLocation.h"
@@ -24,12 +25,16 @@
 #include "Debugger/Handlers/BreakpointHandlers.h"
 #include "Debugger/Handlers/ExecutionHandlers.h"
 #include "Debugger/Handlers/RegisterHandlers.h"
+#include "Debugger/Handlers/SymbolHandlers.h"
 #include "Debugger/IDebugNotificationSink.h"
 #include "Debugger/MachineDebugTarget.h"
 #include "Debugger/Reverse/ReverseController.h"
 #include "Debugger/SynchronousRunDriver.h"
+#include "DebuggerTests/MockCc65NoticePrefs.h"
 #include "EmuTests/InlineWorkQueue.h"
 #include "Shell/ScratchCallReplayer.h"
+#include "Ui/Debugger/Cc65NoticeInfobar.h"
+#include "UiTests/InMemoryFileSystem.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -1095,5 +1100,74 @@ public:
         Assert::IsTrue   (s.session.TryGetRegister ("RS0", rs0));
         Assert::AreEqual (CSoftRegisters::GetPair (*data.softRegisters, 0), rs0);
         Assert::AreEqual (*frames[0].softStackPointer, rs0, L"RS0 is the innermost frame's soft stack pointer");
+    }
+
+
+    //  The cc65 build of the demo: its debug file, with csym records, loaded
+    //  by the console's own command. The reply ends with the notice, the
+    //  infobar for the loaded file is due once and has its two buttons in the
+    //  tab order, and the file still gives source lines.
+    TEST_METHOD (Cc65BounceDebugFileLoadsWithTheNoticeAndSourceLines)
+    {
+        FixtureProvider      fixtures;
+        TestMachine          machine      { "Apple2eEnhanced" };
+        MachineDebugTarget   target       { machine };
+        StopRecordingSink    sink;
+        InMemoryFileSystem   files;
+        DebugSession         session      { target, sink, RunState::Paused };
+        SymbolHandlers       handlers;
+        std::vector<Byte>    bytes;
+        Reply                reply;
+        MockCc65NoticePrefs  prefs;
+        DxuiPanel            panel;
+        int                  changedCount = 0;
+        Cc65NoticeInfobar    infobar      { panel, [&changedCount] { changedCount++; } };
+        DxuiFocusManager     focus;
+        DxuiDpiScaler        scaler;
+        std::wstring         path         = L"C:\\Work\\bounce.dbg";
+
+
+
+        AssertSucceeded (fixtures.OpenFixture ("Debugger/Cc65C/bounce.dbg", bytes), L"the debug file fixture is missing");
+        Assert::IsFalse (bytes.empty(), L"the debug file fixture has bytes");
+
+        session.AddHandler (&handlers);
+        session.GetHostFiles().SetFileSystem (&files);
+        session.GetHostFiles().SetCurrentDirectory (L"C:\\Work");
+        files.WriteAllText (path, std::string ((const char *) bytes.data(), bytes.size()));
+
+        reply = session.ExecuteLine ("SYMUSER LOAD \"bounce.dbg\"");
+        session.FormatReply (reply);
+
+        Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status, TextEncoding::NarrowToWide (reply.error.label + ", " + reply.error.detail).c_str());
+        Assert::IsTrue   (reply.text.size() >= 2, L"the load line, then the notice");
+        Assert::IsTrue   (reply.text.front().starts_with ("Loaded "), L"the load line first");
+        Assert::AreEqual (Cc65Notice::GetText ("bounce.dbg"), reply.text.back(), L"the notice is the last line");
+
+        Assert::IsTrue (session.GetFiles().HasDebugFile());
+        Assert::IsTrue (session.GetFiles().GetDebugFile().hasCSymbols, L"bounce.dbg has csym records");
+        Assert::IsTrue (session.GetFiles().HasSourceLines(),           L"source lines still load");
+
+        //  The same load again has the notice again, as every load does.
+        reply = session.ExecuteLine ("SYMUSER LOAD \"bounce.dbg\"");
+        session.FormatReply (reply);
+        Assert::AreEqual (Cc65Notice::GetText ("bounce.dbg"), reply.text.back(), L"the notice comes with every load");
+
+        //  The infobar for that file: due once, with Don't show again and the
+        //  close button reachable by Tab, in that order.
+        focus.SetRowEpsilonDip (32.0f);
+        focus.Attach (&panel);
+
+        Assert::IsTrue  (infobar.Apply (&prefs, path, session.GetFiles().GetDebugFile().hasCSymbols));
+        Assert::IsTrue  (infobar.Apply (&prefs, L"", false), L"unloading takes it down");
+        Assert::IsFalse (infobar.Apply (&prefs, path, true), L"the same path is not due again");
+        Assert::IsTrue  (infobar.Apply (&prefs, L"C:\\Other\\bounce.dbg", true), L"another path is");
+
+        infobar.Place (RECT { 0, 0, 1200, 600 }, scaler);
+        focus.Rebuild();
+
+        Assert::AreEqual ((size_t) 2, focus.GetTabOrderCount(), L"two buttons in the tab order");
+        Assert::AreEqual (static_cast<void *> (infobar.GetHideButton()),  static_cast<void *> (focus.GetTabOrderAt (0)));
+        Assert::AreEqual (static_cast<void *> (infobar.GetCloseButton()), static_cast<void *> (focus.GetTabOrderAt (1)));
     }
 };

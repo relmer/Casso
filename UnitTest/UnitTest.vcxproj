@@ -235,6 +235,8 @@
     <ClCompile Include="DebuggerTests\CDebug\CExpressionEvaluatorTests.cpp" />
     <ClCompile Include="DebuggerTests\CDebug\CExpressionParserTests.cpp" />
     <ClCompile Include="DebuggerTests\CDebug\CRegisterMapTests.cpp" />
+    <ClCompile Include="DebuggerTests\CDebug\Cc65NoticeTests.cpp" />
+    <ClCompile Include="DebuggerTests\Cc65NoticeInfobarTests.cpp" />
     <ClCompile Include="DebuggerTests\CDebug\CTypeFormatterTests.cpp" />
     <ClCompile Include="DebuggerTests\CDebug\DwarfImageBuilder.cpp" />
     <ClCompile Include="DebuggerTests\CDebug\DwarfImageBuilderTests.cpp" />
