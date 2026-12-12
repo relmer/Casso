@@ -510,6 +510,7 @@ const std::string * ExplorerMenus::GetMenuSvg (const wchar_t * name)
             { L"casso.about",     kAboutSvg     },
             { L"casso.lock",      kLockSvg      },
             { L"casso.unlock",    kUnlockSvg    },
+            { L"casso.cassowary", kCassowarySvg },
         };
 
         for (const auto & [artName, art] : s_kArt)
@@ -518,6 +519,15 @@ const std::string * ExplorerMenus::GetMenuSvg (const wchar_t * name)
             {
                 svg = ApplyIconPalette (art, dark);
             }
+        }
+
+        //  The cassowary with the slash over it.
+        if (wcscmp (name, L"casso.cassowary.remove") == 0)
+        {
+            std::string  slashed = kCassowarySvg;
+
+            slashed.erase (slashed.size() - strlen ("</svg>"));
+            svg = ApplyIconPalette (slashed + kRemoveSlashSvg, dark);
         }
     }
     else
@@ -705,7 +715,7 @@ void ExplorerMenus::AddPinMenuCommand (std::vector<DxuiPopupMenuItem> & items, c
             m_context.browser.RefreshShellRoots();
             m_context.treePane.RefreshTree();
         });
-        m_menuCommands.back()->menuSvg = GetMenuSvg (L"windows.unpinfromhome");
+        m_menuCommands.back()->menuSvg = GetMenuSvg (L"windows.close");
     }
 }
 
