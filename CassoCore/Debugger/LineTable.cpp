@@ -27,7 +27,8 @@ void LineTable::Clear()
 //  LineTable::Build
 //
 //  A span's first address is its segment's start plus its own. Positions at an
-//  address are sorted by depth, so the invocation comes before the body.
+//  address are sorted with a compiler's line first, then by depth, so the
+//  invocation comes before the body.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -78,10 +79,24 @@ void LineTable::Build (const DebugFile & file)
         }
     }
 
+    //  A compiler's line, such as a C line from cc65, comes before the line of
+    //  the assembly file the compiler wrote for it, so an address resolves to
+    //  the C line.
     for (std::vector<SourcePosition> & positions : m_byAddress)
     {
         std::stable_sort (positions.begin(), positions.end(),
-                          [] (const SourcePosition & a, const SourcePosition & b) { return a.depth < b.depth; });
+                          [] (const SourcePosition & a, const SourcePosition & b)
+                          {
+                              bool  isExternalA = a.type == DebugLineType::External;
+                              bool  isExternalB = b.type == DebugLineType::External;
+
+                              if (isExternalA != isExternalB)
+                              {
+                                  return isExternalA;
+                              }
+
+                              return a.depth < b.depth;
+                          });
     }
 }
 

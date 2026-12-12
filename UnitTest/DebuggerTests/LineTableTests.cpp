@@ -76,6 +76,27 @@ namespace DebuggerTests
         }
 
 
+        //  cc65 lists each address under the C line and under a line of the
+        //  assembly file it wrote for it, in either order. The C line comes
+        //  first.
+        TEST_METHOD (AnAddressGivesItsCLineFirst)
+        {
+            LineTable  table = Build (
+                "version\tmajor=2,minor=0\n"
+                "file\tid=0,name=\"prog.s\",size=100,mtime=0,mod=0\n"
+                "file\tid=1,name=\"prog.c\",size=50,mtime=0,mod=0\n"
+                "seg\tid=0,name=\"CODE\",start=0x0300,size=2,addrsize=absolute,type=rw\n"
+                "span\tid=0,seg=0,start=0,size=2\n"
+                "line\tid=0,file=0,line=40,span=0\n"
+                "line\tid=1,file=1,line=7,type=1,span=0\n");
+
+
+
+            Assert::AreEqual (1, table.GetPositionsAt (0x0300).at (0).file);
+            Assert::AreEqual (7, table.GetPositionsAt (0x0301).at (0).line);
+        }
+
+
         TEST_METHOD (AnAddressNoLineProducedHasNone)
         {
             Assert::IsTrue (Build (s_kLines).GetPositionsAt (0x0310).empty());
