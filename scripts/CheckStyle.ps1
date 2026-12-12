@@ -115,6 +115,109 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path $PSScriptRoot -Parent
 
+# Hide-Comments, Get-EhmConditionSpan and the tree's line checks walk every
+# character or line of every source file. PowerShell loops took over four
+# minutes of a tree run, so the walks are compiled once per session.
+if (-not ('CassoStyleText' -as [type]))
+{
+    Add-Type -TypeDefinition @"
+public static class CassoStyleText
+{
+    public static string HideComments (string text)
+    {
+        var  sb    = new System.Text.StringBuilder (text.Length);
+        int  i     = 0;
+        bool inStr = false;
+        bool inChr = false;
+
+        while (i < text.Length)
+        {
+            char c    = text[i];
+            char next = (i + 1 < text.Length) ? text[i + 1] : '\0';
+            bool esc  = (i > 0) && text[i - 1] == '\\';
+
+            if (inStr)     { sb.Append (c); if (c == '"'  && !esc) { inStr = false; } i++; continue; }
+            if (inChr)     { sb.Append (c); if (c == '\'' && !esc) { inChr = false; } i++; continue; }
+            if (c == '"')  { inStr = true; sb.Append (c); i++; continue; }
+            if (c == '\'') { inChr = true; sb.Append (c); i++; continue; }
+
+            if (c == '/' && next == '/')
+            {
+                while (i < text.Length && text[i] != '\n') { sb.Append (' '); i++; }
+                continue;
+            }
+
+            if (c == '/' && next == '*')
+            {
+                while (i < text.Length)
+                {
+                    sb.Append (text[i] == '\n' ? '\n' : ' ');
+
+                    if (text[i] == '*' && i + 1 < text.Length && text[i + 1] == '/')
+                    {
+                        sb.Append (' '); i += 2; break;
+                    }
+                    i++;
+                }
+                continue;
+            }
+
+            sb.Append (c);
+            i++;
+        }
+
+        return sb.ToString();
+    }
+
+    public static System.Collections.Generic.List<int> FindLines (string[] lines, System.Text.RegularExpressions.Regex pattern, System.Text.RegularExpressions.Regex suppress)
+    {
+        var found = new System.Collections.Generic.List<int>();
+
+        for (int i = 0; i < lines.Length; i++)
+        {
+            if (pattern.IsMatch (lines[i]) && (suppress == null || !suppress.IsMatch (lines[i])))
+            {
+                found.Add (i);
+            }
+        }
+
+        return found;
+    }
+
+    public static string GetConditionSpan (string text, int openParenIndex)
+    {
+        int  depth = 0;
+        int  start = openParenIndex + 1;
+        bool inStr = false;
+        bool inChr = false;
+
+        for (int i = openParenIndex; i < text.Length; i++)
+        {
+            char c   = text[i];
+            bool esc = (i > 0) && text[i - 1] == '\\';
+
+            if      (inStr)     { if (c == '"'  && !esc) { inStr = false; } }
+            else if (inChr)     { if (c == '\'' && !esc) { inChr = false; } }
+            else if (c == '"')  { inStr = true; }
+            else if (c == '\'') { inChr = true; }
+            else if (c == '(')  { depth++; }
+            else if (c == ')')
+            {
+                depth--;
+                if (depth == 0) { return text.Substring (start, i - start); }
+            }
+            else if (c == ',' && depth == 1)
+            {
+                return text.Substring (start, i - start);
+            }
+        }
+
+        return "";
+    }
+}
+"@
+}
+
 # Every check: a regex over single lines, the file globs it applies to,
 # and paths where the pattern is legitimate. Keep patterns conservative --
 # a noisy check gets disabled, which is worse than no check.
@@ -523,6 +626,29 @@ function Get-ApplicableChecks
 
 ####################################################################
 #
+#  Get-CheckRegex
+#
+#  A check's pattern as a regex object, built once per run. PowerShell's
+#  -match is case-insensitive, so the objects are too.
+#
+####################################################################
+
+$script:checkRegexes = [System.Collections.Generic.Dictionary[string, regex]]::new()
+
+function Get-CheckRegex
+{
+    param([string]$Pattern)
+
+    if (-not $script:checkRegexes.ContainsKey($Pattern))
+    {
+        $script:checkRegexes[$Pattern] = [regex]::new($Pattern, 'IgnoreCase')
+    }
+
+    return $script:checkRegexes[$Pattern]
+}
+
+####################################################################
+#
 #  Invoke-FileChecks
 #
 #  Runs the checks that apply to one file over a set of lines.
@@ -657,50 +783,7 @@ function Hide-Comments
 {
     param([string] $Text)
 
-    $sb    = New-Object System.Text.StringBuilder $Text.Length
-    $i     = 0
-    $inStr = $false
-    $inChr = $false
-
-    while ($i -lt $Text.Length)
-    {
-        $c    = $Text[$i]
-        $next = if ($i + 1 -lt $Text.Length) { $Text[$i + 1] } else { [char]0 }
-        $prev = if ($i -gt 0) { $Text[$i - 1] } else { [char]0 }
-        $esc  = ($prev -eq '\')
-
-        if ($inStr)     { [void] $sb.Append($c); if ($c -eq '"' -and -not $esc) { $inStr = $false }; $i++; continue }
-        if ($inChr)     { [void] $sb.Append($c); if ($c -eq "'" -and -not $esc) { $inChr = $false }; $i++; continue }
-        if ($c -eq '"') { $inStr = $true; [void] $sb.Append($c); $i++; continue }
-        if ($c -eq "'") { $inChr = $true; [void] $sb.Append($c); $i++; continue }
-
-        if ($c -eq '/' -and $next -eq '/')
-        {
-            while ($i -lt $Text.Length -and $Text[$i] -ne "`n") { [void] $sb.Append(' '); $i++ }
-            continue
-        }
-
-        if ($c -eq '/' -and $next -eq '*')
-        {
-            while ($i -lt $Text.Length)
-            {
-                if ($Text[$i] -eq "`n") { [void] $sb.Append("`n") }
-                else                    { [void] $sb.Append(' ')  }
-
-                if ($Text[$i] -eq '*' -and $i + 1 -lt $Text.Length -and $Text[$i + 1] -eq '/')
-                {
-                    [void] $sb.Append(' '); $i += 2; break
-                }
-                $i++
-            }
-            continue
-        }
-
-        [void] $sb.Append($c)
-        $i++
-    }
-
-    return $sb.ToString()
+    return [CassoStyleText]::HideComments($Text)
 }
 
 
@@ -708,39 +791,8 @@ function Get-EhmConditionSpan
 {
     param([string] $Text, [int] $OpenParenIndex)
 
-    $depth = 0
-    $i     = $OpenParenIndex
-    $start = $OpenParenIndex + 1
-    $inStr = $false
-    $inChr = $false
-
-    while ($i -lt $Text.Length)
-    {
-        $c    = $Text[$i]
-        $prev = if ($i -gt 0) { $Text[$i - 1] } else { [char]0 }
-        $esc  = ($prev -eq '\')
-
-        if     ($inStr)     { if ($c -eq '"' -and -not $esc) { $inStr = $false } }
-        elseif ($inChr)     { if ($c -eq "'" -and -not $esc) { $inChr = $false } }
-        elseif ($c -eq '"') { $inStr = $true }
-        elseif ($c -eq "'") { $inChr = $true }
-        elseif ($c -eq '(') { $depth++ }
-        elseif ($c -eq ')')
-        {
-            $depth--
-            if ($depth -eq 0) { return $Text.Substring($start, $i - $start) }
-        }
-        elseif ($c -eq ',' -and $depth -eq 1)
-        {
-            return $Text.Substring($start, $i - $start)
-        }
-
-        $i++
-    }
-
-    return ''
+    return [CassoStyleText]::GetConditionSpan($Text, $OpenParenIndex)
 }
-
 function Test-EhmConditionCalls
 {
     param([string[]]$Files)
@@ -1486,15 +1538,26 @@ else
         $full = Join-Path $repoRoot $rel
         if (-not (Test-Path -LiteralPath $full)) { continue }
 
-        $raw   = @(Get-Content -LiteralPath $full)
-        $lines = [System.Collections.Generic.List[object]]::new()
+        if ($rel -like '*External/*') { continue }
 
-        for ($i = 0; $i -lt $raw.Length; $i++)
+        $applicable = Get-ApplicableChecks -Path $rel
+        if ($applicable.Count -eq 0) { continue }
+
+        $raw = [IO.File]::ReadAllLines($full)
+
+        foreach ($check in $applicable)
         {
-            $lines.Add([pscustomobject]@{ Line = $i + 1; Text = $raw[$i] })
-        }
+            $pattern  = Get-CheckRegex $check.Pattern
+            $suppress = $check.Suppress ? (Get-CheckRegex $check.Suppress) : $null
 
-        Invoke-FileChecks -Path $rel -Lines $lines -Sink $sink
+            foreach ($i in [CassoStyleText]::FindLines($raw, $pattern, $suppress))
+            {
+                $sink.Add([pscustomobject]@{
+                    Id   = $check.Id
+                    Text = "$rel`:$($i + 1) -- $($check.Message)"
+                })
+            }
+        }
     }
 }
 
