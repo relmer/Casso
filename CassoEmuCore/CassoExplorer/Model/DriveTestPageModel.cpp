@@ -2,6 +2,7 @@
 
 #include "CassoExplorer/Model/DriveTestPageModel.h"
 #include "CassoLink/CassoLinkHost.h"
+#include "Core/TextEncoding.h"
 
 
 
@@ -363,15 +364,22 @@ bool DriveTestPageModel::IsStopAvailable (Stop stop) const
 
     switch (stop)
     {
-        case Stop::DrivePicker:   isAvailable = CanPick();       break;
-        case Stop::Start:         isAvailable = CanStart();      break;
-        case Stop::Stop:          isAvailable = CanStopSpeed();  break;
-        case Stop::Passes:        isAvailable = CanSetOptions(); break;
-        case Stop::Pattern:       isAvailable = CanSetOptions(); break;
-        case Stop::NeighborCheck: isAvailable = CanSetOptions(); break;
-        case Stop::Verify:        isAvailable = CanStart();      break;
-        case Stop::VerifyStop:    isAvailable = CanStopVerify(); break;
-        case Stop::Count:         isAvailable = false;           break;
+        case Stop::DrivePicker:    isAvailable = CanPick();       break;
+        case Stop::Start:          isAvailable = CanStart();      break;
+        case Stop::Stop:           isAvailable = CanStopSpeed();  break;
+        case Stop::Passes:         isAvailable = CanSetOptions(); break;
+        case Stop::Pattern:        isAvailable = CanSetOptions(); break;
+        case Stop::NeighborCheck:  isAvailable = CanSetOptions(); break;
+        case Stop::Verify:         isAvailable = CanStart();      break;
+        case Stop::VerifyStop:     isAvailable = CanStopVerify(); break;
+        case Stop::Scan:           isAvailable = CanStart();      break;
+        case Stop::ScanStop:       isAvailable = CanStopScan();   break;
+        case Stop::HeatMap:        isAvailable = true;            break;
+        case Stop::CaptureTrack:   isAvailable = CanSetOptions(); break;
+        case Stop::CaptureQuarter: isAvailable = CanSetOptions(); break;
+        case Stop::Capture:        isAvailable = CanStart();      break;
+        case Stop::CaptureSave:    isAvailable = CanSave();       break;
+        case Stop::Count:          isAvailable = false;           break;
     }
 
     return isAvailable;
@@ -799,6 +807,479 @@ std::wstring DriveTestPageModel::GetFailureListText() const
 
     return text;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::StartScan
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPageModel::StartScan()
+{
+    if (!CanStart())
+    {
+        return;
+    }
+
+    m_samples.assign ((size_t) QuarterTrackScan::kPositionCount, QuarterTrackSample {});
+    m_reread = QuarterTrackSample {};
+    m_failure.clear();
+    m_kind       = DriveTestKind::Scan;
+    m_state      = DriveTestState::LoadingModule;
+    m_isStopping = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::AddScanSamples
+//
+//  Samples that arrive after the run ended, or for a position out of range,
+//  are dropped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPageModel::AddScanSamples (const std::vector<QuarterTrackSample> & samples)
+{
+    if (!IsActive() || m_kind != DriveTestKind::Scan)
+    {
+        return;
+    }
+
+    for (const QuarterTrackSample & sample : samples)
+    {
+        if (sample.position == QuarterTrackScan::kRereadPosition)
+        {
+            m_reread = sample;
+        }
+        else if (sample.position >= 0 && sample.position < QuarterTrackScan::kPositionCount)
+        {
+            m_samples[(size_t) sample.position] = sample;
+        }
+    }
+
+    m_state = DriveTestState::Running;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::SelectPosition
+//
+//  The selection moves while a scan runs as well. It changes only the
+//  position in the readout.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPageModel::SelectPosition (int position)
+{
+    if (position >= 0 && position < QuarterTrackScan::kPositionCount)
+    {
+        m_selectedPosition = position;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetFindings
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPageModel::GetFindings (std::vector<QuarterTrackFinding> & outFindings) const
+{
+    QuarterTrackScan::FindFindings (m_samples, m_reread, outFindings);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetScannedCount
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DriveTestPageModel::GetScannedCount() const
+{
+    return (int) std::count_if (m_samples.begin(), m_samples.end(), [] (const QuarterTrackSample & sample) { return sample.isScanned; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetPositionText
+//
+//  A position as a track with its quarter, such as "17.25".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetPositionText (int position)
+{
+    return std::format (L"{:.2f}", (double) position / QuarterTrackScan::kPositionsPerTrack);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetScanStateText
+//
+//  Once every position is read, the Apple reads track 0 again before the
+//  scan ends.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetScanStateText() const
+{
+    std::wstring  text;
+    int           scanned = GetScannedCount();
+
+
+
+    if (m_kind != DriveTestKind::Scan || m_state == DriveTestState::Idle)
+    {
+        return m_drives.empty() ? std::wstring() : std::wstring (L"The scan reads every quarter track and writes nothing to the disk.");
+    }
+
+    switch (m_state)
+    {
+        case DriveTestState::Idle:
+            break;
+
+        case DriveTestState::LoadingModule:
+            text = m_isStopping ? L"Stopping..." : L"Loading the drive test on the Apple...";
+            break;
+
+        case DriveTestState::Running:
+            text = m_isStopping                                 ? std::wstring (L"Stopping...")
+                 : scanned == QuarterTrackScan::kPositionCount ? std::wstring (L"Reading track 0 again...")
+                                                                : std::format (L"{} of {} positions read.", scanned, QuarterTrackScan::kPositionCount);
+            break;
+
+        case DriveTestState::Complete:
+            text = L"The scan ended.";
+            break;
+
+        case DriveTestState::Canceled:
+            text = L"Stopped.";
+            break;
+
+        case DriveTestState::Failed:
+            text = m_failure;
+            break;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetReadoutText
+//
+//  The selected position's counts and strength.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetReadoutText() const
+{
+    const QuarterTrackSample  & sample   = m_samples[(size_t) m_selectedPosition];
+    std::wstring                position = GetPositionText (m_selectedPosition);
+    int                         percent  = (int) std::lround (sample.strength * 100.0f);
+
+
+
+    if (!sample.isScanned)
+    {
+        return std::format (L"Track {}: not scanned", position);
+    }
+
+    if (sample.hasNoSync)
+    {
+        return std::format (L"Track {}: no address fields found", position);
+    }
+
+    return std::format (L"Track {}: {}% strength, {} address fields, {} with a good checksum", position, percent, sample.prologues, sample.goodFields);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetFindingsText
+//
+//  Empty until a scan ends; then a line for each finding, or one line when
+//  there are none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetFindingsText() const
+{
+    std::vector<QuarterTrackFinding>  findings;
+    std::wstring                      text;
+    int                               listed = 0;
+
+
+
+    if (m_kind != DriveTestKind::Scan || m_state != DriveTestState::Complete)
+    {
+        return std::wstring();
+    }
+
+    GetFindings (findings);
+
+    if (findings.empty())
+    {
+        return L"Every track is centered, and track 0 read the same at the end.";
+    }
+
+    for (const QuarterTrackFinding & finding : findings)
+    {
+        if (listed == kMaxFindingLines)
+        {
+            text += std::format (L"\nand {} more", findings.size() - (size_t) listed);
+            break;
+        }
+
+        if (!text.empty())
+        {
+            text += L"\n";
+        }
+
+        text += TextEncoding::NarrowToWide (QuarterTrackScan::GetFindingText (finding));
+        listed++;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::SelectCaptureTrack
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPageModel::SelectCaptureTrack (int track)
+{
+    if (CanSetOptions() && track >= 0 && track < QuarterTrackScan::kTrackCount)
+    {
+        m_captureTrack = track;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::SelectCaptureQuarter
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPageModel::SelectCaptureQuarter (int quarter)
+{
+    if (CanSetOptions() && quarter >= 0 && quarter < QuarterTrackScan::kPositionsPerTrack)
+    {
+        m_captureQuarter = quarter;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::StartCapture
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPageModel::StartCapture()
+{
+    if (!CanStart())
+    {
+        return;
+    }
+
+    m_capture = TrackCaptureResult {};
+    m_failure.clear();
+    m_kind       = DriveTestKind::Capture;
+    m_state      = DriveTestState::LoadingModule;
+    m_isStopping = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::FinishCapture
+//
+//  ERROR_INVALID_DATA is a read in which no revolution repeats, as an
+//  unformatted track or an empty drive reads.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPageModel::FinishCapture (HRESULT hr, const TrackCaptureResult & result)
+{
+    if (!IsActive() || m_kind != DriveTestKind::Capture)
+    {
+        return;
+    }
+
+    if (hr == HRESULT_FROM_WIN32 (ERROR_CANCELLED))
+    {
+        m_state = DriveTestState::Canceled;
+    }
+    else if (hr == HRESULT_FROM_WIN32 (ERROR_INVALID_DATA))
+    {
+        Fail (L"No repeating track was found at that position, as on an unformatted track or with no disk in the drive.");
+    }
+    else if (FAILED (hr))
+    {
+        Fail (L"The capture failed.");
+    }
+    else
+    {
+        m_capture = result;
+        m_state   = DriveTestState::Complete;
+    }
+
+    m_isStopping = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetTrackLabels
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> DriveTestPageModel::GetTrackLabels()
+{
+    std::vector<std::wstring>  labels;
+
+
+
+    for (int track = 0; track < QuarterTrackScan::kTrackCount; track++)
+    {
+        labels.push_back (std::format (L"Track {}", track));
+    }
+
+    return labels;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetQuarterLabels
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> DriveTestPageModel::GetQuarterLabels()
+{
+    return { L"+ 0", L"+ 0.25", L"+ 0.5", L"+ 0.75" };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetCaptureStateText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetCaptureStateText() const
+{
+    std::wstring  text;
+
+
+
+    if (m_kind != DriveTestKind::Capture || m_state == DriveTestState::Idle)
+    {
+        return m_drives.empty() ? std::wstring() : std::wstring (L"Capture reads one position and saves it as a WOZ image.");
+    }
+
+    switch (m_state)
+    {
+        case DriveTestState::Idle:
+            break;
+
+        case DriveTestState::LoadingModule:
+        case DriveTestState::Running:
+            text = std::format (L"Capturing track {}...", GetPositionText (GetCapturePosition()));
+            break;
+
+        case DriveTestState::Complete:
+            text = std::format (L"Track {} captured: {} nibbles, {} bits.", GetPositionText (m_capture.position), m_capture.nibbleCount, m_capture.bitCount);
+            break;
+
+        case DriveTestState::Canceled:
+            text = L"Stopped.";
+            break;
+
+        case DriveTestState::Failed:
+            text = m_failure;
+            break;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetCaptureFileName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetCaptureFileName() const
+{
+    return std::format (L"Track {}.woz", GetPositionText (m_capture.position));
+}
+
 
 
 

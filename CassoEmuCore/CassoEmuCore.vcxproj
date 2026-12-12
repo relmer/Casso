@@ -307,6 +307,7 @@
     <ClCompile Include="CassoLink\Diagnostics\DiagnosticReport.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DriveSpeedTest.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TrackVerifyTest.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\TrackCaptureTest.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\QuarterTrackScan.cpp" />
     <ClCompile Include="CassoLink\Host\CassoLinkAdtProServer.cpp" />
     <ClCompile Include="CassoLink\Host\CassoLinkVirtualDrives.cpp" />
@@ -2455,6 +2456,7 @@
     <ClInclude Include="CassoLink\Diagnostics\DiagnosticReport.h" />
     <ClInclude Include="CassoLink\Diagnostics\DriveSpeedTest.h" />
     <ClInclude Include="CassoLink\Diagnostics\TrackVerifyTest.h" />
+    <ClInclude Include="CassoLink\Diagnostics\TrackCaptureTest.h" />
     <ClInclude Include="CassoLink\Diagnostics\QuarterTrackScan.h" />
     <ClInclude Include="CassoLink\Diagnostics\IAppleDiagnostic.h" />
     <ClInclude Include="CassoLink\Host\CassoLinkAdtProServer.h" />

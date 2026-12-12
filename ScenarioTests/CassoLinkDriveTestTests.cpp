@@ -6,6 +6,8 @@
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/ProgramRig.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
+#include "CassoLink/Diagnostics/QuarterTrackScan.h"
+#include "CassoLink/Diagnostics/TrackCaptureTest.h"
 #include "CassoLink/Diagnostics/TrackVerifyTest.h"
 #include "Devices/Disk/DiskFieldFormat.h"
 #include "Devices/Disk/DiskImage.h"
@@ -440,5 +442,251 @@ public:
         RunVerify (rig, 0, 4, kPatternRandom | kNeighborCheck, run);
 
         AssertEveryTrackPasses (run, 0, 4);
+    }
+
+
+    static constexpr const char *  kWholeTracksFixture = "CassoLink/DriveTest/dos33-wholetracks.woz";
+    static constexpr const char *  kOffCenterFixture   = "CassoLink/DriveTest/dos33-offcenter.woz";
+    static constexpr int           kOffCenterTrack     = 17;
+    static constexpr int           kOffCenterQuarters  = 1;
+    static constexpr uint64_t      kScanCycles         = 400'000'000;   // about 6.5 minutes of the //c's time
+    static constexpr double        kScanLimitMs        = 300'000.0;
+
+
+    struct ScanRun
+    {
+        std::vector<QuarterTrackSample>   samples;
+        QuarterTrackSample                reread;
+        std::vector<QuarterTrackFinding>  findings;
+        std::vector<Byte>                 resultsArea;
+        double                            elapsedMs = 0.0;
+        CassoLinkStatus                   status;
+    };
+
+
+    //  Runs CMDDTSCAN over every position, collecting each CMDDTSCANR, then
+    //  reads the results area. The image is checked byte for byte against
+    //  the image before the scan.
+    static void  RunScan (ProgramRig & rig, ScanRun & outRun)
+    {
+        const Byte         request[] = { 1, 0, (Byte) (QuarterTrackScan::kPositionCount - 1) };
+        uint64_t           start     = 0;
+        HRESULT            hr        = S_OK;
+        std::vector<Byte>  before;
+        std::vector<Byte>  after;
+        CassoLinkStatus    resultsStatus;
+
+
+
+        AssertSucceeded (WozLoader::Serialize (*rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0), before));
+
+        outRun.samples.assign ((size_t) QuarterTrackScan::kPositionCount, QuarterTrackSample {});
+
+        rig.stream->CloseAfter (rig.stream->GetCycles() + kScanCycles);
+        start = rig.stream->GetCycles();
+
+        hr = rig.host->RunDriveTest (CassoLinkCodec::kDriveTestScan, request, [&] (const CassoLinkPacket & packet)
+        {
+            int                              first = 0;
+            std::vector<QuarterTrackSample>  group;
+
+
+
+            Assert::AreEqual<int> (CassoLinkCodec::kDriveTestScanReading, packet.command, L"each reply is a group of positions");
+            AssertSucceeded (QuarterTrackScan::DecodePositions (packet.payload, first, group));
+
+            for (const QuarterTrackSample & sample : group)
+            {
+                if (sample.position == QuarterTrackScan::kRereadPosition)
+                {
+                    outRun.reread = sample;
+                    continue;
+                }
+
+                outRun.samples[(size_t) sample.position] = sample;
+            }
+        }, outRun.status);
+
+        outRun.elapsedMs = (double) (rig.stream->GetCycles() - start) / CassoLinkHost::kCpuCyclesPerMs;
+
+        Logger::WriteMessage (std::format ("scan: hr {:08X}, {:.0f} ms, status error {}\n", (uint32_t) hr, outRun.elapsedMs, outRun.status.error).c_str());
+
+        for (const QuarterTrackSample & sample : outRun.samples)
+        {
+            Logger::WriteMessage (std::format ("    {:3}: units {:3} prologues {:2} fields {:2} no sync {} strength {:.2f}\n",
+                                               sample.position, sample.nibbleUnits, sample.prologues, sample.goodFields, sample.hasNoSync, sample.strength).c_str());
+        }
+
+        AssertSucceeded (hr);
+        Assert::AreEqual<int> (0, outRun.status.error, L"the Status has no error");
+
+        for (const QuarterTrackSample & sample : outRun.samples)
+        {
+            Assert::IsTrue (sample.isScanned, std::format (L"position {} is reported", sample.position).c_str());
+        }
+
+        Assert::IsTrue (outRun.reread.isScanned, L"the re-read of track 0 is reported");
+
+        QuarterTrackScan::FindFindings (outRun.samples, outRun.reread, outRun.findings);
+
+        for (const QuarterTrackFinding & finding : outRun.findings)
+        {
+            Logger::WriteMessage (std::format ("    finding: {}\n", QuarterTrackScan::GetFindingText (finding)).c_str());
+        }
+
+        AssertSucceeded (rig.host->ReadDriveTestResults (outRun.resultsArea, resultsStatus));
+
+        AssertSucceeded (WozLoader::Serialize (*rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0), after));
+        Assert::IsTrue (before == after, L"the scan writes nothing");
+    }
+
+
+    //  The results area matches the positions sent over the link.
+    static void  AssertResultsAreaMatches (const ScanRun & run)
+    {
+        std::vector<QuarterTrackSample>  samples;
+        QuarterTrackSample               reread;
+
+
+
+        AssertSucceeded (QuarterTrackScan::DecodeSamples (run.resultsArea, samples, reread));
+
+        Assert::AreEqual<size_t> (run.samples.size(), samples.size(), L"every position is in the results area");
+
+        for (size_t at = 0; at < samples.size(); at++)
+        {
+            Assert::AreEqual (run.samples[at].strength, samples[at].strength, std::format (L"position {}", at).c_str());
+        }
+
+        Assert::AreEqual (run.reread.strength, reread.strength, L"the re-read of track 0");
+    }
+
+
+    TEST_METHOD (Scan_WholeTracks_HasNoFindings_WritesNothing_InUnderFiveMinutes)
+    {
+        ProgramRig  rig (std::vector<Byte> {});
+        ScanRun     run;
+
+
+
+        MountFixture (rig, kWholeTracksFixture);
+        RunScan (rig, run);
+
+        for (int track = 0; track < QuarterTrackScan::kTrackCount; track++)
+        {
+            Assert::IsTrue (run.samples[(size_t) (track * QuarterTrackScan::kPositionsPerTrack)].strength >= QuarterTrackScan::kDataStrength,
+                            std::format (L"track {} reads as data", track).c_str());
+        }
+
+        Assert::IsTrue (run.findings.empty(), L"no findings");
+        Assert::IsTrue (run.elapsedMs < kScanLimitMs, std::format (L"the scan took {:.0f} ms", run.elapsedMs).c_str());
+
+        AssertResultsAreaMatches (run);
+
+        rig.machine.RunCycles (kSpinDownCycles);
+        Assert::IsFalse (rig.machine.GetRefs().diskController->IsMotorOn(), L"the motor is off at the end");
+    }
+
+
+    TEST_METHOD (Scan_OffCenterFixture_FlagsItsTrack_WritesNothing)
+    {
+        ProgramRig  rig (std::vector<Byte> {});
+        ScanRun     run;
+
+
+
+        MountFixture (rig, kOffCenterFixture);
+        RunScan (rig, run);
+
+        Assert::AreEqual<size_t> (1, run.findings.size(), L"one finding");
+        Assert::AreEqual<int> ((int) QuarterTrackFindingKind::OffCenterTrack, (int) run.findings[0].kind, L"an off-center track");
+        Assert::AreEqual (kOffCenterTrack,    run.findings[0].track,          L"the fixture's track");
+        Assert::AreEqual (kOffCenterQuarters, run.findings[0].offsetQuarters, L"a quarter track out");
+        Assert::IsTrue (run.elapsedMs < kScanLimitMs, std::format (L"the scan took {:.0f} ms", run.elapsedMs).c_str());
+    }
+
+
+    static constexpr int       kCaptureTrack  = 17;
+    static constexpr uint64_t  kCaptureCycles = 60'000'000;   // about a minute of the //c's time
+
+
+    //  The nibbles of a whole track's position as the latch frames them.
+    static void  FrameTrack (const DiskImage & image, int track, std::vector<Byte> & outNibbles)
+    {
+        FramedTrack  framed;
+        int          slot = image.GetMappedSlot (track * QuarterTrackScan::kPositionsPerTrack);
+
+
+
+        outNibbles.clear();
+
+        Assert::IsTrue (slot >= 0, std::format (L"track {} is mapped", track).c_str());
+        LatchFramer::Frame (*TrackCopy::MakeFromImage (image, slot), framed);
+
+        for (const auto & nibble : framed.nibbles)
+        {
+            outNibbles.push_back (nibble.value);
+        }
+    }
+
+
+    //  The capture of a whole track is the fixture's track, from wherever the
+    //  read started: the same nibbles in the same order around the track. The
+    //  WOZ it builds loads, and its track has every sector's address field.
+    TEST_METHOD (Capture_Track_MatchesTheFixturesNibbles_AndOpens)
+    {
+        ProgramRig                 rig (std::vector<Byte> {});
+        TrackCaptureResult         result;
+        DiskImage                  captured;
+        std::vector<Byte>          expected;
+        std::vector<Byte>          actual;
+        std::vector<Byte>          twice;
+        FramedTrack                framed;
+        std::vector<LocatedField>  fields;
+        std::set<int>              sectors;
+        HRESULT                    hr       = S_OK;
+        size_t                     start    = 0;
+        bool                       isFound  = false;
+
+
+
+        MountFixture (rig, kNormalFixture);
+        FrameTrack (*rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0), kCaptureTrack, expected);
+
+        rig.stream->CloseAfter (rig.stream->GetCycles() + kCaptureCycles);
+
+        hr = TrackCaptureTest::Capture (*rig.host, 1, kCaptureTrack * QuarterTrackScan::kPositionsPerTrack, result);
+        Logger::WriteMessage (std::format ("capture: hr {:08X}, {} bytes, {} nibbles, {} bits\n", (uint32_t) hr, result.woz.size(), result.nibbleCount, result.bitCount).c_str());
+        AssertSucceeded (hr);
+
+        AssertSucceeded (WozLoader::Load (result.woz, captured));
+        FrameTrack (captured, kCaptureTrack, actual);
+
+        Logger::WriteMessage (std::format ("fixture {} nibbles, capture {} nibbles\n", expected.size(), actual.size()).c_str());
+        Assert::IsFalse (expected.empty(), L"the fixture's track has nibbles");
+        Assert::AreEqual (expected.size(), actual.size(), L"as many nibbles as the fixture's track");
+
+        twice = expected;
+        twice.insert (twice.end(), expected.begin(), expected.end());
+
+        for (start = 0; start < expected.size() && !isFound; start++)
+        {
+            isFound = std::equal (actual.begin(), actual.end(), twice.begin() + (ptrdiff_t) start);
+        }
+
+        Assert::IsTrue (isFound, L"the capture is the fixture's track, rotated");
+
+        LatchFramer::Frame   (*TrackCopy::MakeFromImage (captured, captured.GetMappedSlot (kCaptureTrack * QuarterTrackScan::kPositionsPerTrack)), framed);
+        FieldLocator::Locate (framed, FieldMarks::MakeStandard(), fields);
+
+        for (const LocatedField & field : fields)
+        {
+            if (field.role == FieldRole::Address && field.pairedField >= 0)
+            {
+                sectors.insert (field.sector);
+            }
+        }
+
+        Assert::AreEqual<size_t> ((size_t) TrackVerifyTest::kSectorsPerTrack, sectors.size(), L"every sector's address and data field");
     }
 };

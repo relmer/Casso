@@ -65,6 +65,82 @@ std::vector<VerifyTrack> DriveSpeedFeed::TakeTracks()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveSpeedFeed::AddSamples
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveSpeedFeed::AddSamples (const std::vector<QuarterTrackSample> & samples)
+{
+    std::lock_guard<std::mutex>  lock (m_lock);
+
+
+
+    m_samples.insert (m_samples.end(), samples.begin(), samples.end());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSpeedFeed::TakeSamples
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<QuarterTrackSample> DriveSpeedFeed::TakeSamples()
+{
+    std::lock_guard<std::mutex>  lock (m_lock);
+
+
+
+    return std::exchange (m_samples, {});
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSpeedFeed::SetCapture
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveSpeedFeed::SetCapture (const TrackCaptureResult & capture)
+{
+    std::lock_guard<std::mutex>  lock (m_lock);
+
+
+
+    m_capture = capture;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSpeedFeed::TakeCapture
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TrackCaptureResult DriveSpeedFeed::TakeCapture()
+{
+    std::lock_guard<std::mutex>  lock (m_lock);
+
+
+
+    return std::exchange (m_capture, {});
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveSpeedFeed::Finish
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -107,15 +183,15 @@ std::vector<SpeedReading> DriveSpeedFeed::TakeReadings()
 //
 //  DriveSpeedFeed::TryTakeEnd
 //
-//  False while readings or tracks remain, so every one of a run is taken
-//  before its end.
+//  False while readings, tracks or samples remain, so every one of a run is
+//  taken before its end.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DriveSpeedFeed::TryTakeEnd (HRESULT & outHr, CassoLinkStatus & outStatus)
 {
     std::lock_guard<std::mutex>  lock (m_lock);
-    bool                         isEnd = m_isFinished && m_readings.empty() && m_tracks.empty();
+    bool                         isEnd = m_isFinished && m_readings.empty() && m_tracks.empty() && m_samples.empty();
 
 
 

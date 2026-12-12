@@ -276,21 +276,24 @@ public:
         Assert::IsTrue (model.GetEntryStop (true)                   == Stop::DrivePicker);
         Assert::IsTrue (model.GetTabStop (Stop::DrivePicker, false) == Stop::Start);
         Assert::IsTrue (model.GetTabStop (Stop::Start, false)       == Stop::Passes, L"Stop is disabled, so the walk goes on to the verify");
-        Assert::IsTrue (model.GetTabStop (Stop::Verify, false)      == Stop::Count, L"the verify's Stop is disabled, so Tab moves out of the page");
-        Assert::IsTrue (model.GetEntryStop (false)                  == Stop::Verify);
+        Assert::IsTrue (model.GetTabStop (Stop::Verify, false)      == Stop::Scan, L"the verify's Stop is disabled, so the walk goes on to the scan");
+        Assert::IsTrue (model.GetTabStop (Stop::Scan, false)        == Stop::HeatMap, L"the scan's Stop is disabled");
+        Assert::IsTrue (model.GetTabStop (Stop::Capture, false)     == Stop::Count, L"Save is disabled with no capture, so Tab moves out of the page");
+        Assert::IsTrue (model.GetEntryStop (false)                  == Stop::Capture);
         Assert::IsTrue (model.GetTabStop (Stop::DrivePicker, true)  == Stop::Count);
     }
 
 
-    TEST_METHOD (Tab_Running_GoesToStopAlone)
+    TEST_METHOD (Tab_Running_GoesToStopAndTheHeatMap)
     {
         DriveTestPageModel  model = MakeRunning();
 
 
 
         Assert::IsTrue (model.GetEntryStop (true)  == Stop::Stop);
-        Assert::IsTrue (model.GetEntryStop (false) == Stop::Stop);
-        Assert::IsTrue (model.GetTabStop (Stop::Stop, false) == Stop::Count);
+        Assert::IsTrue (model.GetEntryStop (false) == Stop::HeatMap);
+        Assert::IsTrue (model.GetTabStop (Stop::Stop, false)    == Stop::HeatMap, L"the heat map is a stop while a test runs");
+        Assert::IsTrue (model.GetTabStop (Stop::HeatMap, false) == Stop::Count);
     }
 
 
@@ -515,14 +518,15 @@ public:
     }
 
 
-    TEST_METHOD (Tab_VerifyRunning_GoesToItsStopAlone)
+    TEST_METHOD (Tab_VerifyRunning_GoesToItsStopAndTheHeatMap)
     {
         DriveTestPageModel  model = MakeVerifying();
 
 
 
         Assert::IsTrue (model.GetEntryStop (true)  == Stop::VerifyStop);
-        Assert::IsTrue (model.GetEntryStop (false) == Stop::VerifyStop);
+        Assert::IsTrue (model.GetEntryStop (false) == Stop::HeatMap);
+        Assert::IsFalse (model.IsStopAvailable (Stop::ScanStop), L"the scan's Stop is for the scan");
         Assert::IsFalse (model.IsStopAvailable (Stop::Stop), L"the speed test's Stop is for the speed test");
     }
 
@@ -580,5 +584,252 @@ public:
         Assert::IsTrue (grid.GetResult (34, 15) == VerifyResult::DataMismatch);
         Assert::IsTrue (grid.GetResult (0, 0)   == VerifyResult::NotTested);
         Assert::IsTrue (grid.GetResult (35, 0)  == VerifyResult::NotTested, L"out of range");
+    }
+
+
+    static QuarterTrackSample  MakeSample (int position, float strength)
+    {
+        QuarterTrackSample  sample;
+
+
+
+        sample.position    = position;
+        sample.nibbleUnits = QuarterTrackScan::kFullNibbleUnits;
+        sample.prologues   = QuarterTrackScan::kFullPrologues;
+        sample.goodFields  = QuarterTrackScan::kFullGoodFields;
+        sample.isScanned   = true;
+        sample.strength    = strength;
+        return sample;
+    }
+
+
+    //  Every whole track full, every other position empty, and the re-read
+    //  of track 0 full, with track `offTrack` moved to its + 0.25 position
+    //  when it is 0 or more.
+    static std::vector<QuarterTrackSample>  MakeScan (int offTrack)
+    {
+        std::vector<QuarterTrackSample>  samples;
+        int                              data = 0;
+
+
+
+        for (int position = 0; position < QuarterTrackScan::kPositionCount; position++)
+        {
+            data = position / QuarterTrackScan::kPositionsPerTrack == offTrack ? offTrack * QuarterTrackScan::kPositionsPerTrack + 1 : position - position % QuarterTrackScan::kPositionsPerTrack;
+            samples.push_back (MakeSample (position, position == data ? 1.0f : 0.0f));
+        }
+
+        samples.push_back (MakeSample (QuarterTrackScan::kRereadPosition, 1.0f));
+        return samples;
+    }
+
+
+    static DriveTestPageModel  MakeScanning()
+    {
+        DriveTestPageModel  model;
+
+
+
+        model.SetDriveMap (kBothDrives);
+        model.StartScan();
+        return model;
+    }
+
+
+    TEST_METHOD (Scan_Samples_MoveLoadingToRunning_AndSetTheirPositions)
+    {
+        DriveTestPageModel               model   = MakeScanning();
+        std::vector<QuarterTrackSample>  samples = { MakeSample (4, 1.0f), MakeSample (5, 0.0f) };
+
+
+
+        Assert::IsTrue (model.GetState() == DriveTestState::LoadingModule);
+        Assert::IsTrue (model.CanStopScan());
+        Assert::IsFalse (model.CanStopVerify());
+
+        model.AddScanSamples (samples);
+
+        Assert::IsTrue (model.GetState() == DriveTestState::Running);
+        Assert::IsTrue  (model.GetScanSamples()[4].isScanned);
+        Assert::IsTrue  (model.GetScanSamples()[5].isScanned);
+        Assert::IsFalse (model.GetScanSamples()[6].isScanned);
+        Assert::AreEqual (std::wstring (L"2 of 140 positions read."), model.GetScanStateText());
+    }
+
+
+    TEST_METHOD (Scan_AfterEveryPosition_ReadsTrack0Again)
+    {
+        DriveTestPageModel               model   = MakeScanning();
+        std::vector<QuarterTrackSample>  samples = MakeScan (-1);
+
+
+
+        samples.pop_back();
+        model.AddScanSamples (samples);
+
+        Assert::AreEqual (std::wstring (L"Reading track 0 again..."), model.GetScanStateText());
+    }
+
+
+    TEST_METHOD (Scan_Complete_ListsTheOffCenterTrack)
+    {
+        DriveTestPageModel  model = MakeScanning();
+
+
+
+        model.AddScanSamples (MakeScan (17));
+        Assert::IsTrue (model.GetFindingsText().empty(), L"no findings until the scan ends");
+
+        model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
+
+        Assert::AreEqual (std::wstring (L"Track 17 is centered at track 17.25"), model.GetFindingsText());
+    }
+
+
+    TEST_METHOD (Scan_CompleteOnACenteredDisk_SaysSo)
+    {
+        DriveTestPageModel  model = MakeScanning();
+
+
+
+        model.AddScanSamples (MakeScan (-1));
+        model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
+
+        Assert::AreEqual (std::wstring (L"Every track is centered, and track 0 read the same at the end."), model.GetFindingsText());
+    }
+
+
+    TEST_METHOD (Scan_SamplesAfterTheEnd_AreDropped)
+    {
+        DriveTestPageModel               model   = MakeScanning();
+        std::vector<QuarterTrackSample>  samples = { MakeSample (8, 1.0f) };
+
+
+
+        model.Finish (HRESULT_FROM_WIN32 (ERROR_CANCELLED), MakeStatus (CassoLinkHost::kErrorNone));
+        model.AddScanSamples (samples);
+
+        Assert::IsFalse (model.GetScanSamples()[8].isScanned);
+        Assert::AreEqual (std::wstring (L"Stopped."), model.GetScanStateText());
+    }
+
+
+    TEST_METHOD (Scan_Readout_GivesTheSelectedPositionsCounts)
+    {
+        DriveTestPageModel               model   = MakeScanning();
+        std::vector<QuarterTrackSample>  samples = { MakeSample (69, 1.0f) };
+
+
+
+        model.SelectPosition (69);
+        Assert::AreEqual (std::wstring (L"Track 17.25: not scanned"), model.GetReadoutText());
+
+        model.AddScanSamples (samples);
+        Assert::AreEqual (std::wstring (L"Track 17.25: 100% strength, 16 address fields, 16 with a good checksum"), model.GetReadoutText());
+
+        model.SelectPosition (QuarterTrackScan::kPositionCount);
+        Assert::AreEqual (69, model.GetSelectedPosition(), L"a position past the last is ignored");
+    }
+
+
+    TEST_METHOD (Scan_HeatMapCells_AreQuartersByTracks)
+    {
+        Assert::AreEqual (69, DriveTestPageModel::GetPosition (1, 17));
+        Assert::AreEqual (1,  DriveTestPageModel::GetPositionRow (69));
+        Assert::AreEqual (17, DriveTestPageModel::GetPositionColumn (69));
+    }
+
+
+    TEST_METHOD (Tab_Scanning_GoesToTheScansStopAndTheHeatMap)
+    {
+        DriveTestPageModel  model = MakeScanning();
+
+
+
+        Assert::IsTrue (model.GetEntryStop (true)                == Stop::ScanStop);
+        Assert::IsTrue (model.GetTabStop (Stop::ScanStop, false) == Stop::HeatMap);
+        Assert::IsFalse (model.IsStopAvailable (Stop::CaptureTrack), L"the capture's options are fixed while a test runs");
+    }
+
+
+    TEST_METHOD (Capture_Position_IsTheTrackAndQuarter)
+    {
+        DriveTestPageModel  model;
+
+
+
+        model.SetDriveMap (kBothDrives);
+        model.SelectCaptureTrack   (17);
+        model.SelectCaptureQuarter (1);
+        Assert::AreEqual (69, model.GetCapturePosition());
+
+        model.SelectCaptureTrack   (QuarterTrackScan::kTrackCount);
+        model.SelectCaptureQuarter (QuarterTrackScan::kPositionsPerTrack);
+        Assert::AreEqual (69, model.GetCapturePosition(), L"out of range is ignored");
+    }
+
+
+    TEST_METHOD (Capture_Finish_KeepsTheImage_AndEnablesSave)
+    {
+        DriveTestPageModel  model;
+        TrackCaptureResult  result;
+
+
+
+        model.SetDriveMap (kBothDrives);
+        model.StartCapture();
+        Assert::IsFalse (model.CanSave());
+        Assert::IsFalse (model.IsStopAvailable (Stop::CaptureSave));
+
+        result.position    = 68;
+        result.woz         = { 'W', 'O', 'Z', '2' };
+        result.nibbleCount = 6400;
+        result.bitCount    = 51024;
+        model.FinishCapture (S_OK, result);
+
+        Assert::IsTrue (model.GetState() == DriveTestState::Complete);
+        Assert::IsTrue (model.CanSave());
+        Assert::IsTrue (model.IsStopAvailable (Stop::CaptureSave));
+        Assert::AreEqual (std::wstring (L"Track 17.00 captured: 6400 nibbles, 51024 bits."), model.GetCaptureStateText());
+        Assert::AreEqual (std::wstring (L"Track 17.00.woz"), model.GetCaptureFileName());
+    }
+
+
+    TEST_METHOD (Capture_NoRevolution_FailsWithAMessage)
+    {
+        DriveTestPageModel  model;
+
+
+
+        model.SetDriveMap (kBothDrives);
+        model.StartCapture();
+        model.FinishCapture (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), TrackCaptureResult {});
+
+        Assert::IsTrue (model.GetState() == DriveTestState::Failed);
+        Assert::IsFalse (model.CanSave());
+        Assert::IsTrue (model.GetCaptureStateText().find (L"No repeating track") == 0);
+    }
+
+
+    TEST_METHOD (Feed_SamplesAndCapture_AreTakenBeforeTheEnd)
+    {
+        DriveSpeedFeed                   feed;
+        std::vector<QuarterTrackSample>  samples = { MakeSample (0, 1.0f) };
+        TrackCaptureResult               capture;
+        HRESULT                          hr      = S_OK;
+        CassoLinkStatus                  status;
+
+
+
+        capture.position = 3;
+        feed.AddSamples (samples);
+        feed.SetCapture (capture);
+        feed.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
+
+        Assert::IsFalse (feed.TryTakeEnd (hr, status), L"a sample is waiting");
+        Assert::AreEqual ((size_t) 1, feed.TakeSamples().size());
+        Assert::IsTrue  (feed.TryTakeEnd (hr, status));
+        Assert::AreEqual (3, feed.TakeCapture().position);
+        Assert::AreEqual (0, feed.TakeCapture().position, L"taken once");
     }
 };

@@ -75,21 +75,21 @@ Commit at least once per phase. Every module change updates
 
 **Independent test**: A WOZ with data on track + 0.25 flags that track.
 
-- [ ] T035 [US3] In `DriveTest.s`, add `CMDDTSCAN` (drive, first position, last position): at each position read one revolution and count valid nibbles divided by 32, `D5 AA 96` prologues, and good address fields, with a flags byte; odd positions use the capture module's two-phase method; end by stepping back to track 0 and reading it again; send `CMDDTSCANR` every 4 positions; turn the motor off on end, failure, or Cancel (R4, FR-011)
+- [X] T035 [US3] In `DriveTest.s`, add `CMDDTSCAN` (drive, first position, last position): at each position read one revolution and count valid nibbles divided by 32, `D5 AA 96` prologues, and good address fields, with a flags byte; odd positions use the capture module's two-phase method; end by stepping back to track 0 and reading it again; send `CMDDTSCANR` every 4 positions; turn the motor off on end, failure, or Cancel (R4, FR-011)
 - [X] T036 [P] [US3] Add `QuarterTrackScan` with `QuarterTrackSample` (strength 0 to 1) and `QuarterTrackFinding` (off-center track, track 0 mismatch) in `CassoEmuCore/CassoLink/Diagnostics/QuarterTrackScan.h` and `.cpp`
 - [X] T037 [P] [US3] Add `DxuiHeatMap` in `Dxui/Widgets/DxuiHeatMap.h` and `.cpp`
-- [ ] T038 [US3] Add the scan section to `DriveTestPage`: the heat map and the list of findings
+- [X] T038 [US3] Add the scan section to `DriveTestPage`: the heat map and the list of findings
 - [X] T039 [P] [US3] Unit tests for strength and findings in `UnitTest/CassoLink/Diagnostics/QuarterTrackScanTests.cpp`
 - [X] T040 [P] [US3] Add WOZ fixtures with data on whole tracks only and with one track on + 0.25, in `UnitTest/Fixtures/CassoLink/DriveTest/`
-- [ ] T041 [US3] Scenario tests in `ScenarioTests/CassoLinkDriveTestTests.cpp`: the whole-track fixture has no findings, the + 0.25 fixture flags its track, the disk image after the scan matches the image before it (FR-007), and the scan finishes in under 5 minutes (SC-004)
+- [X] T041 [US3] Scenario tests in `ScenarioTests/CassoLinkDriveTestTests.cpp`: the whole-track fixture has no findings, the + 0.25 fixture flags its track, the disk image after the scan matches the image before it (FR-007), and the scan finishes in under 5 minutes (SC-004)
 
 ## Phase 6: User Story 4, capture a raw track (P4)
 
 **Goal**: One position saved as a WOZ that Casso's disk tools open.
 
-- [ ] T042 [P] [US4] Add `TrackCaptureTest`, which runs the capture module at a position and builds a version 2 WOZ with that one track through the existing WOZ writer, in `CassoEmuCore/CassoLink/Diagnostics/TrackCaptureTest.h` and `.cpp`
-- [ ] T043 [US4] Add the capture section to `DriveTestPage`: a track and quarter picker, Capture, and Save
-- [ ] T044 [US4] Scenario test in `ScenarioTests/CassoLinkDriveTestTests.cpp`: a captured track matches the fixture's nibbles for that track and opens in Casso's disk tools
+- [X] T042 [P] [US4] Add `TrackCaptureTest`, which runs the capture module at a position and builds a version 2 WOZ with that one track through the existing WOZ writer, in `CassoEmuCore/CassoLink/Diagnostics/TrackCaptureTest.h` and `.cpp`
+- [X] T043 [US4] Add the capture section to `DriveTestPage`: a track and quarter picker, Capture, and Save
+- [X] T044 [US4] Scenario test in `ScenarioTests/CassoLinkDriveTestTests.cpp`: a captured track matches the fixture's nibbles for that track and opens in Casso's disk tools
 
 ## Phase 7: Dropped link and later diagnostics
 

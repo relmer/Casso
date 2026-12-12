@@ -1,7 +1,9 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/DriveTestPage.h"
+#include "CassoExplorer/CassoExplorerBrowser.h"
 #include "CassoExplorer/Model/CassoLinkConnections.h"
+#include "CassoExplorer/Model/DiskOperations.h"
 #include "CassoExplorer/Model/DriveSpeedFeed.h"
 #include "CassoExplorer/Model/TreeModel.h"
 #include "CassoExplorer/Window/DriveSpeedGauge.h"
@@ -11,7 +13,11 @@
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/CassoLinkSession.h"
+#include "CassoLink/Diagnostics/QuarterTrackScan.h"
+#include "CassoLink/Diagnostics/TrackCaptureTest.h"
 #include "Core/TextEncoding.h"
+#include "Devices/Disk/IDiskFileIo.h"
+#include "Seams/IHostDialogs.h"
 
 
 
@@ -150,7 +156,93 @@ void DriveTestPage::Create()
     m_failures = m_context.window.CreateChild<DxuiLabel>();
     m_failures->SetTextRole (DxuiTextRole::Body);
 
+    CreateScanAndCapture();
+
     SetVisible (false);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::CreateScanAndCapture
+//
+//  The scan's and the capture's controls. A cell picked in the heat map
+//  sets the readout.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPage::CreateScanAndCapture()
+{
+    m_scanHeading = m_context.window.CreateChild<DxuiLabel>();
+    m_scanHeading->SetText        (L"Quarter-track scan");
+    m_scanHeading->SetTextRole    (DxuiTextRole::Heading);
+    m_scanHeading->SetFontSizeDip (kHeadingFontDip);
+    m_scanHeading->SetFontWeight  (DxuiFontWeight::SemiBold);
+
+    m_scan = m_context.window.CreateChild<DxuiButton> (L"Scan");
+    m_scan->SetVariant (DxuiButton::Variant::Primary);
+    m_scan->SetOnClick ([this]() { StartScan(); });
+
+    m_scanStop = m_context.window.CreateChild<DxuiButton> (L"Stop");
+    m_scanStop->SetOnClick ([this]() { StopTest(); });
+
+    m_scanState = m_context.window.CreateChild<DxuiLabel>();
+    m_scanState->SetTextRole (DxuiTextRole::Body);
+
+    m_heatMap = m_context.window.CreateChild<DxuiHeatMap>();
+    m_heatMap->SetGrid (QuarterTrackScan::kPositionsPerTrack, QuarterTrackScan::kTrackCount);
+    m_heatMap->SetOnSelect ([this] (int row, int col)
+    {
+        GetRun().model.SelectPosition (DriveTestPageModel::GetPosition (row, col));
+        m_readout->SetText (GetRun().model.GetReadoutText());
+        m_context.window.Invalidate();
+    });
+
+    m_readout = m_context.window.CreateChild<DxuiLabel>();
+    m_readout->SetTextRole (DxuiTextRole::Body);
+
+    m_findings = m_context.window.CreateChild<DxuiLabel>();
+    m_findings->SetTextRole (DxuiTextRole::Body);
+
+    m_captureHeading = m_context.window.CreateChild<DxuiLabel>();
+    m_captureHeading->SetText        (L"Raw track capture");
+    m_captureHeading->SetTextRole    (DxuiTextRole::Heading);
+    m_captureHeading->SetFontSizeDip (kHeadingFontDip);
+    m_captureHeading->SetFontWeight  (DxuiFontWeight::SemiBold);
+
+    m_trackLabel = m_context.window.CreateChild<DxuiLabel>();
+    m_trackLabel->SetText     (L"Position");
+    m_trackLabel->SetTextRole (DxuiTextRole::Body);
+
+    m_captureTrack = m_context.window.CreateChild<DxuiComboBox>();
+    m_captureTrack->SetPopupHost (m_context.window.GetPopupHost());
+    m_captureTrack->SetItems     (DriveTestPageModel::GetTrackLabels());
+    m_captureTrack->SetSelect    ([this] (int index)
+    {
+        GetRun().model.SelectCaptureTrack (index);
+        ApplyModel();
+    });
+
+    m_captureQuarter = m_context.window.CreateChild<DxuiSegmentedControl>();
+    m_captureQuarter->SetSegments (DriveTestPageModel::GetQuarterLabels());
+    m_captureQuarter->SetOnChange ([this] (int index)
+    {
+        GetRun().model.SelectCaptureQuarter (index);
+        ApplyModel();
+    });
+
+    m_capture = m_context.window.CreateChild<DxuiButton> (L"Capture");
+    m_capture->SetVariant (DxuiButton::Variant::Primary);
+    m_capture->SetOnClick ([this]() { StartCapture(); });
+
+    m_captureSave = m_context.window.CreateChild<DxuiButton> (L"Save...");
+    m_captureSave->SetOnClick ([this]() { SaveCapture(); });
+
+    m_captureState = m_context.window.CreateChild<DxuiLabel>();
+    m_captureState->SetTextRole (DxuiTextRole::Body);
 }
 
 
@@ -184,8 +276,10 @@ void DriveTestPage::Layout (const RECT & content)
     m_drives->Layout     (RECT { left + labelW, top, left + labelW + scaler.ToPx (kPickerWidthDip), top + pickerH }, scaler);
     top += pickerH + scaler.ToPx (kSectionGapDip);
 
-    top = LayoutSpeed  (left, right, top);
-    top = LayoutVerify (left, right, top);
+    top = LayoutSpeed   (left, right, top);
+    top = LayoutVerify  (left, right, top);
+    top = LayoutScan    (left, right, top);
+    top = LayoutCapture (left, right, top);
 }
 
 
@@ -299,6 +393,95 @@ int DriveTestPage::LayoutVerify (int left, int right, int top)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestPage::LayoutScan
+//
+//  The scan section from `top` down; returns where the next section goes.
+//  The findings have room for kMaxFindingLines lines and the count of the
+//  rest.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DriveTestPage::LayoutScan (int left, int right, int top)
+{
+    const DxuiDpiScaler  & scaler   = m_context.scaler;
+    int                    gap      = scaler.ToPx (kRowGapDip);
+    int                    labelH   = scaler.ToPx (kLabelHeightDip);
+    int                    buttonW  = scaler.ToPx (kButtonWidthDip);
+    int                    buttonH  = scaler.ToPx (kButtonHeightDip);
+    int                    findingH = (DriveTestPageModel::kMaxFindingLines + 1) * labelH;
+
+
+
+    m_scanHeading->Layout (RECT { left, top, right, top + scaler.ToPx (kHeadingHeightDip) }, scaler);
+    top += scaler.ToPx (kHeadingHeightDip) + gap;
+
+    m_scan->Layout     (RECT { left, top, left + buttonW, top + buttonH }, scaler);
+    m_scanStop->Layout (RECT { left + buttonW + gap, top, left + 2 * buttonW + gap, top + buttonH }, scaler);
+    top += buttonH + gap;
+
+    m_scanState->Layout (RECT { left, top, right, top + labelH }, scaler);
+    top += labelH + gap;
+
+    m_heatMap->Layout (RECT { left, top, right, top + scaler.ToPx (kHeatMapHeightDip) }, scaler);
+    top += scaler.ToPx (kHeatMapHeightDip) + gap;
+
+    m_readout->Layout (RECT { left, top, right, top + labelH }, scaler);
+    top += labelH + gap;
+
+    m_findings->Layout (RECT { left, top, right, top + findingH }, scaler);
+    top += findingH + scaler.ToPx (kSectionGapDip);
+
+    return top;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::LayoutCapture
+//
+//  The capture section from `top` down; returns where it ends.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DriveTestPage::LayoutCapture (int left, int right, int top)
+{
+    const DxuiDpiScaler  & scaler  = m_context.scaler;
+    int                    gap     = scaler.ToPx (kRowGapDip);
+    int                    labelH  = scaler.ToPx (kLabelHeightDip);
+    int                    labelW  = scaler.ToPx (kOptionLabelWidthDip);
+    int                    buttonW = scaler.ToPx (kButtonWidthDip);
+    int                    buttonH = scaler.ToPx (kButtonHeightDip);
+    int                    trackW  = scaler.ToPx (kTrackPickerWidthDip);
+
+
+
+    m_captureHeading->Layout (RECT { left, top, right, top + scaler.ToPx (kHeadingHeightDip) }, scaler);
+    top += scaler.ToPx (kHeadingHeightDip) + gap;
+
+    m_trackLabel->Layout     (RECT { left, top, left + labelW, top + buttonH }, scaler);
+    m_captureTrack->Layout   (RECT { left + labelW, top, left + labelW + trackW, top + buttonH }, scaler);
+    m_captureQuarter->Layout (RECT { left + labelW + trackW + gap, top, left + labelW + trackW + gap + scaler.ToPx (kQuarterWidthDip), top + buttonH }, scaler);
+    top += buttonH + gap;
+
+    m_capture->Layout     (RECT { left, top, left + buttonW, top + buttonH }, scaler);
+    m_captureSave->Layout (RECT { left + buttonW + gap, top, left + 2 * buttonW + gap, top + buttonH }, scaler);
+    top += buttonH + gap;
+
+    m_captureState->Layout (RECT { left, top, right, top + labelH }, scaler);
+    top += labelH + scaler.ToPx (kSectionGapDip);
+
+    return top;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestPage::Hide
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -387,6 +570,8 @@ void DriveTestPage::Refresh()
             run.model.AddTrackResults (track.pass, track.track, track.results);
         }
 
+        run.model.AddScanSamples (run.feed->TakeSamples());
+
         for (const SpeedReading & reading : run.feed->TakeReadings())
         {
             run.model.AddReading (reading.timeMs, reading.rpm);
@@ -397,11 +582,21 @@ void DriveTestPage::Refresh()
             }
         }
 
-        if (run.feed->TryTakeEnd (hr, status))
+        if (!run.feed->TryTakeEnd (hr, status))
+        {
+            continue;
+        }
+
+        if (run.model.GetKind() == DriveTestKind::Capture)
+        {
+            run.model.FinishCapture (hr, run.feed->TakeCapture());
+        }
+        else
         {
             run.model.Finish (hr, status);
-            run.feed.reset();
         }
+
+        run.feed.reset();
     }
 
     ApplyModel();
@@ -436,7 +631,9 @@ void DriveTestPage::SetVisible (bool visible)
 {
     IDxuiControl  * controls[] = { m_driveLabel, m_drives, m_speedHeading, m_rpm, m_gauge, m_chart, m_start, m_stop, m_state, m_summary,
                                    m_verifyHeading, m_passesLabel, m_passes, m_patternLabel, m_pattern, m_neighbor, m_verify, m_verifyStop,
-                                   m_verifyState, m_grid, m_verifySummary, m_failures };
+                                   m_verifyState, m_grid, m_verifySummary, m_failures, m_scanHeading, m_scan, m_scanStop, m_scanState,
+                                   m_heatMap, m_readout, m_findings, m_captureHeading, m_trackLabel, m_captureTrack, m_captureQuarter,
+                                   m_capture, m_captureSave, m_captureState };
 
 
 
@@ -541,6 +738,8 @@ void DriveTestPage::ApplyModel()
     m_verifySummary->SetText   (model.GetVerifySummaryText());
     m_failures->SetText        (model.GetFailureListText());
 
+    ApplyScan();
+
     if (m_focused != Stop::Count && !model.IsStopAvailable (m_focused))
     {
         next = model.GetTabStop (m_focused, false);
@@ -548,6 +747,66 @@ void DriveTestPage::ApplyModel()
     }
 
     m_context.window.Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::ApplyScan
+//
+//  The scan's and the capture's controls set from the page's Apple's model:
+//  each scanned position's strength in the heat map, and no value for one
+//  not scanned.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPage::ApplyScan()
+{
+    const DriveTestPageModel  & model    = GetRun().model;
+    int                         selected = model.GetSelectedPosition();
+
+
+
+    for (const QuarterTrackSample & sample : model.GetScanSamples())
+    {
+        if (sample.isScanned)
+        {
+            m_heatMap->SetValue (DriveTestPageModel::GetPositionRow (sample.position), DriveTestPageModel::GetPositionColumn (sample.position), sample.strength);
+        }
+        else
+        {
+            m_heatMap->ClearValue (DriveTestPageModel::GetPositionRow (sample.position), DriveTestPageModel::GetPositionColumn (sample.position));
+        }
+    }
+
+    m_heatMap->SetSelectedCell (DriveTestPageModel::GetPositionRow (selected), DriveTestPageModel::GetPositionColumn (selected));
+
+    m_scan->SetEnabled     (model.CanStart());
+    m_scanStop->SetEnabled (model.CanStopScan());
+
+    m_scanState->SetText     (model.GetScanStateText());
+    m_scanState->SetTextRole (model.GetKind() == DriveTestKind::Scan && model.GetState() == DriveTestState::Failed ? DxuiTextRole::Error : DxuiTextRole::Body);
+    m_readout->SetText       (model.GetReadoutText());
+    m_findings->SetText      (model.GetFindingsText());
+
+    m_captureTrack->SetSelected (model.GetCaptureTrack());
+    m_captureTrack->SetEnabled  (model.CanSetOptions());
+
+    m_captureQuarter->SetSelected (model.GetCaptureQuarter());
+
+    for (int index = 0; index < QuarterTrackScan::kPositionsPerTrack; index++)
+    {
+        m_captureQuarter->SetSegmentEnabled (index, model.CanSetOptions() || index == model.GetCaptureQuarter());
+    }
+
+    m_capture->SetEnabled     (model.CanStart());
+    m_captureSave->SetEnabled (model.CanSave());
+
+    m_captureState->SetText     (model.GetCaptureStateText());
+    m_captureState->SetTextRole (model.GetKind() == DriveTestKind::Capture && model.GetState() == DriveTestState::Failed ? DxuiTextRole::Error : DxuiTextRole::Body);
 }
 
 
@@ -651,6 +910,160 @@ void DriveTestPage::StartVerify()
 
 Error:
     ApplyModel();
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::StartScan
+//
+//  The scan writes nothing, so it starts with no confirmation.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPage::StartScan()
+{
+    Run                            & run   = GetRun();
+    int                              drive = run.model.GetSelectedDrive();
+    std::shared_ptr<DriveSpeedFeed>  feed  = std::make_shared<DriveSpeedFeed>();
+
+
+
+    if (!run.model.CanStart() || m_context.app.links == nullptr)
+    {
+        return;
+    }
+
+    run.model.StartScan();
+    run.feed = feed;
+
+    SubmitRun ([drive, feed] (CassoLinkHost & host, const std::function<void (int)> & report, const std::function<bool()> &)
+    {
+        return RunScanTest (host, drive, *feed, report);
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::StartCapture
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPage::StartCapture()
+{
+    Run                            & run      = GetRun();
+    int                              drive    = run.model.GetSelectedDrive();
+    int                              position = run.model.GetCapturePosition();
+    std::shared_ptr<DriveSpeedFeed>  feed     = std::make_shared<DriveSpeedFeed>();
+
+
+
+    if (!run.model.CanStart() || m_context.app.links == nullptr)
+    {
+        return;
+    }
+
+    run.model.StartCapture();
+    run.feed = feed;
+
+    SubmitRun ([drive, position, feed] (CassoLinkHost & host, const std::function<void (int)> & report, const std::function<bool()> &)
+    {
+        return RunCaptureTest (host, drive, position, *feed, report);
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::SubmitRun
+//
+//  The run's work goes to the link's thread through the session's queue, for
+//  the drive picked. Its completion has no message: the section's state line
+//  has how the run ended.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPage::SubmitRun (const std::function<HRESULT (CassoLinkHost & host, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)> & work)
+{
+    HRESULT   hr    = S_OK;
+    Run     & run   = GetRun();
+    int       drive = run.model.GetSelectedDrive();
+
+
+
+    hr = m_context.app.links->Submit (m_link, [drive, work] (CassoLinkSession & session)
+    {
+        return session.RunDriveTest (drive, [work] (CassoLinkHost & host, LinkOperation &, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)
+        {
+            return work (host, report, isCanceled);
+        });
+    },
+    m_guard.Guard ([] (const LinkOperation &) { return std::wstring(); }));
+
+    if (FAILED (hr))
+    {
+        run.model.Fail (L"The drive test couldn't be started.");
+        run.feed.reset();
+    }
+
+    ApplyModel();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::SaveCapture
+//
+//  The image goes where the user picks, through the image picker, as the
+//  link's disk images do.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPage::SaveCapture()
+{
+    HRESULT                  hr     = S_OK;
+    Run                    & run    = GetRun();
+    FileDialogSpec           spec;
+    std::filesystem::path    picked;
+    bool                     chosen = false;
+
+
+
+    BAIL_OUT_IF (!run.model.CanSave(), S_OK);
+
+    spec.filters          = { FileDialogFilter { L"WOZ disk images", L"*.woz" } };
+    spec.defaultExtension = L"woz";
+    spec.defaultFileName  = run.model.GetCaptureFileName();
+    spec.title            = L"Save captured track";
+    spec.content          = FileDialogContent::Images;
+
+    hr = m_context.dialogs.PickFileToSave (m_context.window.GetHwnd(), spec, picked, chosen);
+    CHR (hr);
+    BAIL_OUT_IF (!chosen, S_OK);
+
+    hr = m_context.browser.GetOperations().GetFileIo().WriteAllBytes (TextEncoding::WideToNarrow (picked.wstring()), run.model.GetCapture().woz);
+    CHR (hr);
+
+Error:
+    if (FAILED (hr))
+    {
+        DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, L"The captured track couldn't be saved.", L"Save captured track", MB_OK | MB_ICONERROR);
+    }
+
     return;
 }
 
@@ -800,6 +1213,79 @@ HRESULT DriveTestPage::RunVerifyTest (CassoLinkHost & host, int drive, int passe
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestPage::RunScanTest
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveTestPage::RunScanTest (CassoLinkHost & host, int drive, DriveSpeedFeed & feed, const std::function<void (int percent)> & report)
+{
+    HRESULT          hr        = S_OK;
+    CassoLinkStatus  status;
+    const Byte       request[] = { (Byte) drive, 0, (Byte) (QuarterTrackScan::kPositionCount - 1) };
+
+
+
+    hr = host.RunDriveTest (CassoLinkCodec::kDriveTestScan, request, [&feed, &report] (const CassoLinkPacket & packet)
+    {
+        HRESULT                          hrGroup = S_OK;
+        int                              first   = 0;
+        std::vector<QuarterTrackSample>  samples;
+
+
+
+        if (packet.command != CassoLinkCodec::kDriveTestScanReading)
+        {
+            return;
+        }
+
+        hrGroup = QuarterTrackScan::DecodePositions (packet.payload, first, samples);
+
+        if (SUCCEEDED (hrGroup))
+        {
+            feed.AddSamples (samples);
+            report (0);
+        }
+    }, status);
+
+    feed.Finish (hr, status);
+    report (0);
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::RunCaptureTest
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveTestPage::RunCaptureTest (CassoLinkHost & host, int drive, int position, DriveSpeedFeed & feed, const std::function<void (int percent)> & report)
+{
+    HRESULT             hr     = S_OK;
+    TrackCaptureResult  result;
+    CassoLinkStatus     status;
+
+
+
+    hr = TrackCaptureTest::Capture (host, (Byte) drive, position, result);
+
+    feed.SetCapture (result);
+    feed.Finish (hr, status);
+    report (0);
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestPage::HandleFocusEntered
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -856,14 +1342,32 @@ bool DriveTestPage::HandleKey (const DxuiKeyEvent & ev)
     DriveTestPageModel  & model     = GetRun().model;
     bool                  isBack    = ev.vk == VK_LEFT || ev.vk == VK_UP;
     bool                  isArrow   = isBack || ev.vk == VK_RIGHT || ev.vk == VK_DOWN;
-    bool                  isPicker  = m_focused == Stop::DrivePicker || m_focused == Stop::Passes || m_focused == Stop::Pattern;
-    bool                  isButton  = m_focused == Stop::Start || m_focused == Stop::Stop || m_focused == Stop::Verify || m_focused == Stop::VerifyStop;
+    bool                  isPicker  = m_focused == Stop::DrivePicker || m_focused == Stop::Passes || m_focused == Stop::Pattern || m_focused == Stop::CaptureQuarter;
+    bool                  isButton  = m_focused == Stop::Start || m_focused == Stop::Stop || m_focused == Stop::Verify || m_focused == Stop::VerifyStop ||
+                                      m_focused == Stop::Scan || m_focused == Stop::ScanStop || m_focused == Stop::Capture || m_focused == Stop::CaptureSave;
     bool                  isHandled = false;
     Stop                  next      = Stop::Count;
 
 
 
-    if (!m_isVisible || m_focused == Stop::Count || ev.kind != DxuiKeyEventKind::Down || ev.ctrl || ev.alt)
+    if (!m_isVisible || m_focused == Stop::Count)
+    {
+        return false;
+    }
+
+    //  The heat map takes Ctrl+Home and Ctrl+End, and the track list its
+    //  keys whether up or down.
+    if (m_focused == Stop::HeatMap)
+    {
+        return m_heatMap->OnKey (ev);
+    }
+
+    if (m_focused == Stop::CaptureTrack)
+    {
+        return m_captureTrack->OnKey (ev);
+    }
+
+    if (ev.kind != DxuiKeyEventKind::Down || ev.ctrl || ev.alt)
     {
         return false;
     }
@@ -881,8 +1385,10 @@ bool DriveTestPage::HandleKey (const DxuiKeyEvent & ev)
     {
         next = model.GetTabStop (m_focused, isBack);
 
-        if ((m_focused == Stop::Start  || m_focused == Stop::Stop)       && (next == Stop::Start  || next == Stop::Stop) ||
-            (m_focused == Stop::Verify || m_focused == Stop::VerifyStop) && (next == Stop::Verify || next == Stop::VerifyStop))
+        if ((m_focused == Stop::Start   || m_focused == Stop::Stop)        && (next == Stop::Start   || next == Stop::Stop) ||
+            (m_focused == Stop::Verify  || m_focused == Stop::VerifyStop)  && (next == Stop::Verify  || next == Stop::VerifyStop) ||
+            (m_focused == Stop::Scan    || m_focused == Stop::ScanStop)    && (next == Stop::Scan    || next == Stop::ScanStop) ||
+            (m_focused == Stop::Capture || m_focused == Stop::CaptureSave) && (next == Stop::Capture || next == Stop::CaptureSave))
         {
             FocusStop (next);
         }
@@ -914,10 +1420,11 @@ bool DriveTestPage::MovePick (bool isBack)
 
     switch (m_focused)
     {
-        case Stop::DrivePicker: model.SelectIndex     (model.GetSelectedIndex() + step); break;
-        case Stop::Passes:      model.SelectPassIndex (model.GetPassIndex() + step);     break;
-        case Stop::Pattern:     model.SelectPattern   (model.GetPattern() + step);       break;
-        default:                return false;
+        case Stop::DrivePicker:    model.SelectIndex          (model.GetSelectedIndex() + step);  break;
+        case Stop::Passes:         model.SelectPassIndex      (model.GetPassIndex() + step);      break;
+        case Stop::Pattern:        model.SelectPattern        (model.GetPattern() + step);        break;
+        case Stop::CaptureQuarter: model.SelectCaptureQuarter (model.GetCaptureQuarter() + step); break;
+        default:                   return false;
     }
 
     ApplyModel();
@@ -943,14 +1450,21 @@ IDxuiControl * DriveTestPage::GetFocusedControl() const
 
     switch (m_focused)
     {
-        case Stop::DrivePicker:   control = m_drives;     break;
-        case Stop::Stop:          control = m_stop;       break;
-        case Stop::Passes:        control = m_passes;     break;
-        case Stop::Pattern:       control = m_pattern;    break;
-        case Stop::NeighborCheck: control = m_neighbor;   break;
-        case Stop::Verify:        control = m_verify;     break;
-        case Stop::VerifyStop:    control = m_verifyStop; break;
-        default:                  control = m_start;      break;
+        case Stop::DrivePicker:    control = m_drives;         break;
+        case Stop::Stop:           control = m_stop;           break;
+        case Stop::Passes:         control = m_passes;         break;
+        case Stop::Pattern:        control = m_pattern;        break;
+        case Stop::NeighborCheck:  control = m_neighbor;       break;
+        case Stop::Verify:         control = m_verify;         break;
+        case Stop::VerifyStop:     control = m_verifyStop;     break;
+        case Stop::Scan:           control = m_scan;           break;
+        case Stop::ScanStop:       control = m_scanStop;       break;
+        case Stop::HeatMap:        control = m_heatMap;        break;
+        case Stop::CaptureTrack:   control = m_captureTrack;   break;
+        case Stop::CaptureQuarter: control = m_captureQuarter; break;
+        case Stop::Capture:        control = m_capture;        break;
+        case Stop::CaptureSave:    control = m_captureSave;    break;
+        default:                   control = m_start;          break;
     }
 
     return control;
@@ -972,19 +1486,26 @@ void DriveTestPage::FocusStop (Stop stop)
 {
     m_focused = stop;
 
-    for (DxuiButton * button : { m_start, m_stop, m_verify, m_verifyStop })
+    for (DxuiButton * button : { m_start, m_stop, m_verify, m_verifyStop, m_scan, m_scanStop, m_capture, m_captureSave })
     {
         button->SetFocusCueVisible (true);
     }
 
-    m_drives->SetFocused     (stop == Stop::DrivePicker);
-    m_start->SetFocused      (stop == Stop::Start);
-    m_stop->SetFocused       (stop == Stop::Stop);
-    m_passes->SetFocused     (stop == Stop::Passes);
-    m_pattern->SetFocused    (stop == Stop::Pattern);
-    m_neighbor->SetFocused   (stop == Stop::NeighborCheck);
-    m_verify->SetFocused     (stop == Stop::Verify);
-    m_verifyStop->SetFocused (stop == Stop::VerifyStop);
+    m_drives->SetFocused         (stop == Stop::DrivePicker);
+    m_start->SetFocused          (stop == Stop::Start);
+    m_stop->SetFocused           (stop == Stop::Stop);
+    m_passes->SetFocused         (stop == Stop::Passes);
+    m_pattern->SetFocused        (stop == Stop::Pattern);
+    m_neighbor->SetFocused       (stop == Stop::NeighborCheck);
+    m_verify->SetFocused         (stop == Stop::Verify);
+    m_verifyStop->SetFocused     (stop == Stop::VerifyStop);
+    m_scan->SetFocused           (stop == Stop::Scan);
+    m_scanStop->SetFocused       (stop == Stop::ScanStop);
+    m_heatMap->OnFocusChanged    (stop == Stop::HeatMap);
+    m_captureTrack->SetFocused   (stop == Stop::CaptureTrack);
+    m_captureQuarter->SetFocused (stop == Stop::CaptureQuarter);
+    m_capture->SetFocused        (stop == Stop::Capture);
+    m_captureSave->SetFocused    (stop == Stop::CaptureSave);
 
     m_context.window.Invalidate();
 }
@@ -1009,10 +1530,14 @@ void DriveTestPage::ClickStop (Stop stop)
 
     switch (stop)
     {
-        case Stop::Start:      m_start->Click();      break;
-        case Stop::Stop:       m_stop->Click();       break;
-        case Stop::Verify:     m_verify->Click();     break;
-        case Stop::VerifyStop: m_verifyStop->Click(); break;
+        case Stop::Start:       m_start->Click();       break;
+        case Stop::Stop:        m_stop->Click();        break;
+        case Stop::Verify:      m_verify->Click();      break;
+        case Stop::VerifyStop:  m_verifyStop->Click();  break;
+        case Stop::Scan:        m_scan->Click();        break;
+        case Stop::ScanStop:    m_scanStop->Click();    break;
+        case Stop::Capture:     m_capture->Click();     break;
+        case Stop::CaptureSave: m_captureSave->Click(); break;
 
         case Stop::NeighborCheck:
             model.SetNeighborCheck (!model.IsNeighborCheck());

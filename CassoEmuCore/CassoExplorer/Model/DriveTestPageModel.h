@@ -3,6 +3,8 @@
 #include "Pch.h"
 
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
+#include "CassoLink/Diagnostics/QuarterTrackScan.h"
+#include "CassoLink/Diagnostics/TrackCaptureTest.h"
 #include "CassoLink/Diagnostics/TrackVerifyTest.h"
 
 struct CassoLinkStatus;
@@ -38,7 +40,8 @@ enum class DriveTestState
 //
 //  DriveTestKind
 //
-//  The test a run is: the speed test, or format and verify.
+//  The test a run is: the speed test, format and verify, the quarter-track
+//  scan, or a raw track capture.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -46,6 +49,8 @@ enum class DriveTestKind
 {
     Speed,
     Verify,
+    Scan,
+    Capture,
 };
 
 
@@ -58,11 +63,13 @@ enum class DriveTestKind
 //
 //  The drive test page's state for one linked Apple: its 5.25-inch drives,
 //  the drive picked, the state of the run, the speed test's readings, the
-//  verify's options and its grid of sector results, and the text for each.
-//  One test runs at a time. The page's controls are the drive picker, the
-//  speed test's Start and Stop, then the verify's passes, pattern, neighbor
-//  check, Verify, and Stop, in that order; IsStopAvailable is true for those
-//  that can take focus.
+//  verify's options and its grid of sector results, the scan's positions and
+//  findings, the capture's position and image, and the text for each. One
+//  test runs at a time. The page's controls are the drive picker, the speed
+//  test's Start and Stop, the verify's passes, pattern, neighbor check,
+//  Verify, and Stop, the scan's Scan, Stop, and heat map, then the capture's
+//  track, quarter, Capture, and Save, in that order; IsStopAvailable is true
+//  for those that can take focus.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -79,8 +86,10 @@ public:
     static constexpr int                 kFirstTrack      = 0;
     static constexpr int                 kLastTrack       = TrackVerifyTest::kTrackCount - 1;
     static constexpr int                 kMaxFailureLines = 12;
+    static constexpr int                 kMaxFindingLines = 8;
 
-    enum class Stop { DrivePicker, Start, Stop, Passes, Pattern, NeighborCheck, Verify, VerifyStop, Count };
+    enum class Stop { DrivePicker, Start, Stop, Passes, Pattern, NeighborCheck, Verify, VerifyStop, Scan, ScanStop, HeatMap,
+                      CaptureTrack, CaptureQuarter, Capture, CaptureSave, Count };
 
     //  The drives Ready's drive map reports, bit 0 drive 1 and bit 1 drive 2.
     //  The pick stays on its drive while the drive is in the map.
@@ -95,6 +104,8 @@ public:
     bool  CanStop       () const { return IsActive() && !m_isStopping; }
     bool  CanStopSpeed  () const { return CanStop() && m_kind == DriveTestKind::Speed; }
     bool  CanStopVerify () const { return CanStop() && m_kind == DriveTestKind::Verify; }
+    bool  CanStopScan   () const { return CanStop() && m_kind == DriveTestKind::Scan; }
+    bool  CanSave       () const { return !IsActive() && !m_capture.woz.empty(); }
     bool  CanPick       () const { return !IsActive() && m_drives.size() > 1; }
     bool  CanSetOptions () const { return !IsActive(); }
 
@@ -156,6 +167,49 @@ public:
 
     static std::wstring  GetResultText (VerifyResult result);
 
+    //  StartScan clears every position; each group of positions moves
+    //  Loading module to Running and sets them, with position 140 the
+    //  re-read of track 0. The heat map's rows are the quarters, its columns
+    //  the tracks, and its selected cell is the position in the readout.
+    void  StartScan      ();
+    void  AddScanSamples (const std::vector<QuarterTrackSample> & samples);
+    void  SelectPosition (int position);
+
+    const std::vector<QuarterTrackSample>  &  GetScanSamples      () const { return m_samples; }
+    int                                       GetSelectedPosition () const { return m_selectedPosition; }
+    void                                      GetFindings         (std::vector<QuarterTrackFinding> & outFindings) const;
+
+    static int  GetPosition       (int row, int col) { return col * QuarterTrackScan::kPositionsPerTrack + row; }
+    static int  GetPositionRow    (int position)     { return position % QuarterTrackScan::kPositionsPerTrack; }
+    static int  GetPositionColumn (int position)     { return position / QuarterTrackScan::kPositionsPerTrack; }
+
+    //  The scan's text: its state, the selected position's counts, and a
+    //  line for each finding, up to kMaxFindingLines.
+    std::wstring  GetScanStateText () const;
+    std::wstring  GetReadoutText   () const;
+    std::wstring  GetFindingsText  () const;
+
+    static std::wstring  GetPositionText (int position);
+
+    //  The capture's position, as a track and a quarter, which change only
+    //  while no test runs. StartCapture clears the last image; FinishCapture
+    //  ends the run with the host's result and the image it built.
+    void  SelectCaptureTrack   (int track);
+    void  SelectCaptureQuarter (int quarter);
+    void  StartCapture         ();
+    void  FinishCapture        (HRESULT hr, const TrackCaptureResult & result);
+
+    int                          GetCaptureTrack    () const { return m_captureTrack; }
+    int                          GetCaptureQuarter  () const { return m_captureQuarter; }
+    int                          GetCapturePosition () const { return m_captureTrack * QuarterTrackScan::kPositionsPerTrack + m_captureQuarter; }
+    const TrackCaptureResult  &  GetCapture         () const { return m_capture; }
+
+    static std::vector<std::wstring>  GetTrackLabels   ();
+    static std::vector<std::wstring>  GetQuarterLabels ();
+
+    std::wstring  GetCaptureStateText () const;
+    std::wstring  GetCaptureFileName  () const;
+
     //  The stop Tab moves to from `focused` (Stop::Count for none), or
     //  Stop::Count past the first or last; and the first or last stop for a
     //  Tab into the page.
@@ -164,19 +218,26 @@ public:
     bool  IsStopAvailable (Stop stop) const;
 
 private:
-    void  ResetSectors();
+    void  ResetSectors    ();
+    int   GetScannedCount () const;
 
-    std::vector<int>           m_drives;
-    DriveSpeedRun              m_run;
-    std::vector<VerifySector>  m_sectors;
-    std::wstring               m_failure;
-    DriveTestState             m_state           = DriveTestState::Idle;
-    DriveTestKind              m_kind            = DriveTestKind::Speed;
-    int                        m_selected        = -1;
-    int                        m_passIndex       = 0;
-    int                        m_pattern         = 0;
-    int                        m_pass            = 0;
-    int                        m_track           = -1;
-    bool                       m_isNeighborCheck = false;
-    bool                       m_isStopping      = false;
+    std::vector<int>                 m_drives;
+    DriveSpeedRun                    m_run;
+    std::vector<VerifySector>        m_sectors;
+    std::vector<QuarterTrackSample>  m_samples          = std::vector<QuarterTrackSample> ((size_t) QuarterTrackScan::kPositionCount);
+    QuarterTrackSample               m_reread;
+    TrackCaptureResult               m_capture;
+    std::wstring                     m_failure;
+    DriveTestState                   m_state            = DriveTestState::Idle;
+    DriveTestKind                    m_kind             = DriveTestKind::Speed;
+    int                              m_selected         = -1;
+    int                              m_passIndex        = 0;
+    int                              m_pattern          = 0;
+    int                              m_pass             = 0;
+    int                              m_track            = -1;
+    int                              m_selectedPosition = 0;
+    int                              m_captureTrack     = 0;
+    int                              m_captureQuarter   = 0;
+    bool                             m_isNeighborCheck  = false;
+    bool                             m_isStopping       = false;
 };

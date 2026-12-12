@@ -671,6 +671,7 @@
     <ClCompile Include="CassoLink\Diagnostics\DriveSpeedTestTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveTestPageModelTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TrackVerifyTestTests.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\TrackCaptureTestTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\QuarterTrackScanTests.cpp" />
     <ClCompile Include="CassoLink\DriveProbeTests.cpp" />
     <ClCompile Include="CassoLink\CaptureProgramTests.cpp" />

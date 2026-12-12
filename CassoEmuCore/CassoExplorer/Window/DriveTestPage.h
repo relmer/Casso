@@ -10,6 +10,7 @@ class CassoLinkHost;
 class DriveSpeedFeed;
 class DriveSpeedGauge;
 class DriveVerifyGrid;
+class DxuiHeatMap;
 class DxuiStripChart;
 
 
@@ -27,13 +28,18 @@ class DxuiStripChart;
 //  section under it has the passes, the pattern, the neighbor-track check,
 //  Verify and Stop, the grid of sectors, the sectors passed, and the list of
 //  failures. Verify opens a confirmation first, with Cancel as the default
-//  button, and nothing is sent to the Apple until the user confirms. A run on one
-//  Apple goes on while the page is switched to another.
+//  button, and nothing is sent to the Apple until the user confirms. The
+//  scan section has Scan and Stop, its state, a heat map of the positions,
+//  a quarter track a row and a track a column, the selected position's
+//  counts, and the findings. The capture section has a track and quarter
+//  picker, Capture, Save, and its state. A run on one Apple goes on while
+//  the page is switched to another.
 //
 //  Each control is a stop inside the preview pane, in
 //  DriveTestPageModel's order: Tab moves between those that are visible and
 //  enabled, Enter and Space click a button or toggle the check box, and the
-//  arrow keys move a picker's selection or between the buttons.
+//  arrow keys move a picker's selection or between the buttons. The heat
+//  map and the track list take their keys while they have focus.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -61,6 +67,9 @@ public:
     static constexpr int    kPatternWidthDip     = 400;
     static constexpr int    kCheckboxWidthDip    = 320;
     static constexpr int    kGridHeightDip       = 160;
+    static constexpr int    kHeatMapHeightDip    = 88;
+    static constexpr int    kTrackPickerWidthDip = 140;
+    static constexpr int    kQuarterWidthDip     = 320;
     static constexpr float  kRpmFontDip          = 28.0f;
     static constexpr float  kHeadingFontDip      = 15.0f;
 
@@ -91,6 +100,14 @@ public:
     //  pass, a Status with an error, or Cancel.
     static HRESULT  RunVerifyTest (CassoLinkHost & host, int drive, int passes, Byte pattern, DriveSpeedFeed & feed, const std::function<void (int percent)> & report, const std::function<bool()> & isCanceled);
 
+    //  The scan's work on the link's thread: a CMDDTSCAN of every position,
+    //  each group's samples added to the feed, until the Status that ends it.
+    static HRESULT  RunScanTest (CassoLinkHost & host, int drive, DriveSpeedFeed & feed, const std::function<void (int percent)> & report);
+
+    //  The capture's work on the link's thread: the position captured and
+    //  its image put in the feed.
+    static HRESULT  RunCaptureTest (CassoLinkHost & host, int drive, int position, DriveSpeedFeed & feed, const std::function<void (int percent)> & report);
+
 private:
     struct Run
     {
@@ -100,17 +117,25 @@ private:
 
     using Stop = DriveTestPageModel::Stop;
 
-    Run  & GetRun       ();
-    void   SetVisible   (bool visible);
-    void   ApplyModel   ();
-    void   Start        ();
-    void   StopTest     ();
-    void   StartVerify  ();
-    void   FocusStop    (Stop stop);
-    void   ClickStop    (Stop stop);
-    int    LayoutSpeed  (int left, int right, int top);
-    int    LayoutVerify (int left, int right, int top);
-    bool   MovePick     (bool isBack);
+    Run  & GetRun               ();
+    void   SetVisible           (bool visible);
+    void   ApplyModel           ();
+    void   Start                ();
+    void   StopTest             ();
+    void   CreateScanAndCapture ();
+    void   StartVerify          ();
+    void   StartScan            ();
+    void   StartCapture         ();
+    void   SaveCapture          ();
+    void   SubmitRun            (const std::function<HRESULT (CassoLinkHost & host, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)> & work);
+    void   ApplyScan            ();
+    void   FocusStop            (Stop stop);
+    void   ClickStop            (Stop stop);
+    int    LayoutSpeed          (int left, int right, int top);
+    int    LayoutVerify         (int left, int right, int top);
+    int    LayoutScan           (int left, int right, int top);
+    int    LayoutCapture        (int left, int right, int top);
+    bool   MovePick             (bool isBack);
 
     std::map<std::string, Run>   m_runs;
     std::string                  m_link;
@@ -119,26 +144,40 @@ private:
     Stop                         m_focused      = Stop::Count;
     bool                         m_isVisible    = false;
 
-    DxuiLabel             * m_driveLabel    = nullptr;
-    DxuiSegmentedControl  * m_drives        = nullptr;
-    DxuiLabel             * m_speedHeading  = nullptr;
-    DxuiLabel             * m_rpm           = nullptr;
-    DriveSpeedGauge       * m_gauge         = nullptr;
-    DxuiStripChart        * m_chart         = nullptr;
-    DxuiButton            * m_start         = nullptr;
-    DxuiButton            * m_stop          = nullptr;
-    DxuiLabel             * m_state         = nullptr;
-    DxuiLabel             * m_summary       = nullptr;
-    DxuiLabel             * m_verifyHeading = nullptr;
-    DxuiLabel             * m_passesLabel   = nullptr;
-    DxuiSegmentedControl  * m_passes        = nullptr;
-    DxuiLabel             * m_patternLabel  = nullptr;
-    DxuiSegmentedControl  * m_pattern       = nullptr;
-    DxuiCheckbox          * m_neighbor      = nullptr;
-    DxuiButton            * m_verify        = nullptr;
-    DxuiButton            * m_verifyStop    = nullptr;
-    DriveVerifyGrid       * m_grid          = nullptr;
-    DxuiLabel             * m_verifySummary = nullptr;
-    DxuiLabel             * m_failures      = nullptr;
-    DxuiLabel             * m_verifyState   = nullptr;
+    DxuiLabel             * m_driveLabel     = nullptr;
+    DxuiSegmentedControl  * m_drives         = nullptr;
+    DxuiLabel             * m_speedHeading   = nullptr;
+    DxuiLabel             * m_rpm            = nullptr;
+    DriveSpeedGauge       * m_gauge          = nullptr;
+    DxuiStripChart        * m_chart          = nullptr;
+    DxuiButton            * m_start          = nullptr;
+    DxuiButton            * m_stop           = nullptr;
+    DxuiLabel             * m_state          = nullptr;
+    DxuiLabel             * m_summary        = nullptr;
+    DxuiLabel             * m_verifyHeading  = nullptr;
+    DxuiLabel             * m_passesLabel    = nullptr;
+    DxuiSegmentedControl  * m_passes         = nullptr;
+    DxuiLabel             * m_patternLabel   = nullptr;
+    DxuiSegmentedControl  * m_pattern        = nullptr;
+    DxuiCheckbox          * m_neighbor       = nullptr;
+    DxuiButton            * m_verify         = nullptr;
+    DxuiButton            * m_verifyStop     = nullptr;
+    DriveVerifyGrid       * m_grid           = nullptr;
+    DxuiLabel             * m_verifySummary  = nullptr;
+    DxuiLabel             * m_failures       = nullptr;
+    DxuiLabel             * m_verifyState    = nullptr;
+    DxuiLabel             * m_scanHeading    = nullptr;
+    DxuiButton            * m_scan           = nullptr;
+    DxuiButton            * m_scanStop       = nullptr;
+    DxuiLabel             * m_scanState      = nullptr;
+    DxuiHeatMap           * m_heatMap        = nullptr;
+    DxuiLabel             * m_readout        = nullptr;
+    DxuiLabel             * m_findings       = nullptr;
+    DxuiLabel             * m_captureHeading = nullptr;
+    DxuiLabel             * m_trackLabel     = nullptr;
+    DxuiComboBox          * m_captureTrack   = nullptr;
+    DxuiSegmentedControl  * m_captureQuarter = nullptr;
+    DxuiButton            * m_capture        = nullptr;
+    DxuiButton            * m_captureSave    = nullptr;
+    DxuiLabel             * m_captureState   = nullptr;
 };

@@ -85,13 +85,15 @@ DSDUMMY    = 4                  ; dssum's offset of the sums a sync pass adds to
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
-        .byte 3
+        .byte 4
         .byte CMDDTRESULTS
         .word dtres
         .byte CMDDTSPEED
         .word dtspeed
         .byte CMDDTVERIFY
         .word dtverify
+        .byte CMDDTSCAN
+        .word dtscan
 
 ; Zero page the program doesn't use.
 dtptr    = $50                  ; and $51: a page of the results area, or a slot's page
@@ -106,6 +108,10 @@ dstl     = $5B                  ; dsany: its wait, low byte
 dsth     = $5C                  ; and high byte
 vp       = $5D                  ; and $5E: the verify's stream, a sector's raw nibbles, or results
 vq       = $5F                  ; and $60: a second pointer, to the failure counts
+qnl      = $61                  ; qread: the valid nibbles, low byte
+qnh      = $62                  ; and high byte
+qtl      = $63                  ; and every nibble counted, low byte
+qlim     = $64                  ; and the 256s of them left to read
 
 ; Format and verify (dtverify).
 DTVERIFYID = 2                  ; its test id
@@ -119,6 +125,15 @@ VDATALIM   = 32                 ; the nibbles after an address field that the da
 VNBR       = $80                ; the pattern byte's bit for the neighbor-track check
 VRO        = $40                ; and for read only: no write, and no comparison of the data
 SECSPAN    = 344                ; a sector's raw nibbles in DTSTRM, 343 rounded up
+
+; The quarter-track scan (dtscan).
+DTSCANID   = 3                  ; its test id
+QPOS       = 140                ; the positions, 0 to 139; entry 140 is the re-read of track 0
+QGROUP     = 4                  ; positions in each CMDDTSCANR
+QREADLIM   = 24                 ; qread's nibbles, in 256s: 6,144, and the fields' about a revolution
+QSETTLE    = 25                 ; ms for the arm to settle between two phases
+QNOSYNC    = 1                  ; the flags' bit for a position with no prologue
+QUNITSHIFT = 5                  ; the valid nibbles are stored divided by 32
 
 ; dtres: Send results.
 dtres:  lda #0
@@ -1298,6 +1313,282 @@ vstnext: iny
         inc dtarea+DTDONE+1
 vstdone: rts
 
+; ---------------------------------------------------------------------------
+; The quarter-track scan
+; ---------------------------------------------------------------------------
+
+; Scan (CMDDTSCAN), with the drive, the first position and the last, each 0
+; to 139: about a revolution read at each position (qread), and its counts
+; stored at DTDATA plus 4 times the position (qstore): the valid nibbles
+; divided by 32, the D5 AA 96 prologues, the address fields with a good
+; checksum, and the flags. Bit 0 of the flags is set when no prologue was
+; found, which includes a position where no nibble came from the drive, so a
+; position scanned is never 4 zeros, which are a position not scanned.
+; Nothing is written to the disk.
+;
+; A position is a quarter track. The arm goes to an even one, a half track,
+; with the program's stepto; for an odd one, to the half track before it,
+; then both that half track's phase and the next one's are turned on while
+; the read runs, which puts the arm between them (Sather, Understanding
+; the Apple IIe, chapter 9). They are turned off after the read.
+;
+; CMDDTSCANR goes out after each group of 4 positions and after the last:
+; the group's first position, then 4 bytes a position. Cancel is taken
+; between positions, after the group read so far is sent. After the last
+; position the arm steps back to track 0 and reads it again, for entry 140,
+; sent as a CMDDTSCANR of position 140 alone. A read of track 0 that
+; differs from the first is the arm slipping on the way.
+;
+; With no nibble from the drive at track 0 the scan ends with status 4 before
+; it reads a position.
+dtscan: lda #DTSCANID
+        jsr dtbegin
+        lda p_PKTBUF+2
+        cmp #QPOS
+        bcc dqlast
+        lda #QPOS-1
+dqlast: sta qlast
+        lda p_PKTBUF+1
+        cmp qlast
+        bcc dqfirst
+        lda qlast
+dqfirst: sta qpos
+        sta qgfirst
+        lda #0
+        sta qgcount
+        jsr vrtab
+        jsr p_motoron
+        lda #0
+        sta p_track
+        jsr p_seek
+        ldx p_diskx
+        jsr dsany
+        bcc dqloop
+        lda #0
+        sta p_index
+        lda #DTNODISK
+        jmp dtend
+dqloop: lda qpos
+        jsr qgo
+        jsr qread
+        jsr qoff
+        lda qpos
+        jsr qstore
+        inc dtarea+DTDONE
+        bne dqcount
+        inc dtarea+DTDONE+1
+dqcount: inc qgcount
+        lda qpos
+        cmp qlast
+        beq dqback
+        lda qgcount
+        cmp #QGROUP
+        bne dqpoll
+        jsr qsend
+dqpoll: jsr dtpoll
+        bcs dqcancel
+        inc qpos
+        jmp dqloop
+dqback: jsr qsend
+        lda #0
+        jsr qgo
+        jsr qread
+        lda #QPOS
+        sta qgfirst
+        jsr qstore
+        lda #1
+        sta qgcount
+        jsr qsend
+        lda #DTOK
+        jmp dtend
+dqcancel: lda qgcount
+        beq dqcdone
+        jsr qsend
+dqcdone: lda #DTCANCELED
+        jmp dtend
+
+; qgo: the arm to position A. The position's low bit is stored in qodd for
+; qoff.
+qgo:    sta qodd
+        lsr a
+        sta p_target
+        jsr p_stepto
+        lda qodd
+        and #1
+        sta qodd
+        beq qgdone
+        lda #p_PHASEON-p_PHASEOFF
+        jsr qphases
+        lda #QSETTLE
+        jmp p_delayms
+qgdone: rts
+
+; qoff: for an odd position, both of its phases off. The arm is left between
+; the half tracks, and the next step is from the half track before it.
+qoff:   lda qodd
+        beq qgdone
+        lda #0
+
+; qphases: the half track's phase and the next one's, each at PHASEOFF plus
+; A: off for 0, on for PHASEON less PHASEOFF.
+qphases: sta qphase
+        ldx p_drive
+        lda p_curhalf-1,x
+        jsr qphase1
+        ldx p_drive
+        lda p_curhalf-1,x
+        clc
+        adc #1
+qphase1: and #3
+        asl a
+        ora p_diskx
+        ora qphase
+        tax
+        lda p_PHASEOFF,x
+        rts
+
+; qread: the position under the head read, with interrupts off, for
+; QREADLIM * 256 nibbles outside its address fields, about a revolution. The
+; valid 6-and-2 nibbles go to qunits, divided by 32; the prologues to qpro;
+; the address fields with a good checksum to qgood; and QNOSYNC to qflags
+; when qpro is 0. No nibble from the drive in about 0.1 seconds (dsany) is
+; a read with no counts.
+;
+; A nibble is in the latch about 8 cycles, and 4 more for each zero bit
+; after it (Sather, table 9.5), and the next comes 32 cycles after it.
+; From one read to the next is 30 cycles for a valid nibble and 28 for one
+; that isn't, so the next is never missed and a sync byte isn't read twice.
+qread:  lda #0
+        sta qnl
+        sta qnh
+        sta qtl
+        sta qpro
+        sta qgood
+        lda #QREADLIM
+        sta qlim
+        php
+        sei
+        ldx p_diskx
+        jsr dsany
+        bcc qrc                 ; with the first nibble
+        jmp qrend
+qrw:    lda p_Q6L,x             ; 4
+        bpl qrw                 ; 2
+qrc:    tay                     ; 2
+        lda DTRTAB,y            ; 4, DTRTAB is on a page's start
+        bmi qrinv               ; 2 / 3
+        inc qnl                 ; 5
+        bne qrtot               ; 3
+        inc qnh
+qrtot:  inc qtl                 ; 5
+        bne qrw                 ; 3
+        dec qlim
+        bne qrw
+        beq qrend               ; always
+qrinv:  cpy #$D5                ; 2
+        bne qrtot               ; 3
+qrd5:   lda p_Q6L,x
+        bpl qrd5
+        cmp #$AA
+        bne qrc
+qr96:   lda p_Q6L,x
+        bpl qr96
+        cmp #$96
+        bne qrc
+        inc qpro
+        ldy #0
+qra1:   lda p_Q6L,x             ; volume, track, sector and checksum, 4 and 4
+        bpl qra1
+        sec
+        rol a
+        sta qtmp
+qra2:   lda p_Q6L,x
+        bpl qra2
+        and qtmp
+        sta vaddr,y
+        iny
+        cpy #4
+        bne qra1
+        lda vaddr
+        eor vaddr+1
+        eor vaddr+2
+        eor vaddr+3
+        bne qrw
+        inc qgood
+        jmp qrw
+qrend:  plp
+        lda qnl
+        ldy #QUNITSHIFT
+qrshr:  lsr qnh
+        ror a
+        dey
+        bne qrshr
+        sta qunits
+        lda #0
+        ldy qpro
+        bne qrflags
+        lda #QNOSYNC
+qrflags: sta qflags
+        rts
+
+; qaddr: vp at position A's 4 bytes in the results area.
+qaddr:  ldy #0
+        sty vp+1
+        asl a
+        rol vp+1
+        asl a
+        rol vp+1
+        clc
+        adc #<(dtarea+DTDATA)
+        sta vp
+        lda vp+1
+        adc #>(dtarea+DTDATA)
+        sta vp+1
+        rts
+
+; qstore: qread's counts stored for position A.
+qstore: jsr qaddr
+        ldy #0
+        lda qunits
+        sta (vp),y
+        iny
+        lda qpro
+        sta (vp),y
+        iny
+        lda qgood
+        sta (vp),y
+        iny
+        lda qflags
+        sta (vp),y
+        rts
+
+; qsend: the qgcount positions from qgfirst sent as CMDDTSCANR, and the next
+; group started after qpos.
+qsend:  lda qgfirst
+        sta dtpkt
+        jsr qaddr
+        lda qgcount
+        asl a
+        asl a
+        tax
+        ldy #0
+qscopy: lda (vp),y
+        sta dtpkt+1,y
+        iny
+        dex
+        bne qscopy
+        iny
+        tya
+        tax
+        lda #CMDDTSCANR
+        jsr dtsend
+        lda #0
+        sta qgcount
+        ldx qpos
+        inx
+        stx qgfirst
+        rts
+
 ; dtpoll: C set with the byte in A when the PC sent one, read as the
 ; program's pollcancel reads it; C clear when none is waiting.
 dtpoll:
@@ -1736,6 +2027,17 @@ vres:    .ds 16                 ; vclass: each sector's result
 vfirst:  .ds 16                 ; the results of a track's first read, for the neighbor check
 vslo:    .ds 16                 ; vslot: each sector's place in DTSTRM, low byte
 vshi:    .ds 16                 ; and high byte
+qpos:    .byte 0                ; dtscan: the position being read
+qlast:   .byte 0                ; and the last
+qgfirst: .byte 0                ; qsend: the group's first position
+qgcount: .byte 0                ; and its positions read
+qodd:    .byte 0                ; qgo: 1 for an odd position, for qoff
+qphase:  .byte 0                ; qphases: 0 off, or PHASEON less PHASEOFF
+qunits:  .byte 0                ; qread: the valid nibbles divided by 32
+qpro:    .byte 0                ; and the prologues
+qgood:   .byte 0                ; and the address fields with a good checksum
+qflags:  .byte 0                ; and the flags
+qtmp:    .byte 0                ; an address field's odd bits
 
 ; The results area, at a page's start, so each page packet is one page.
          .align 256
