@@ -19,9 +19,18 @@
 
 .PARAMETER Scenario
     Also fetch what the scenario suite needs.
+
+.PARAMETER Filter
+    The run's test filter. The scenario ROMs and stock disks are fetched
+    either way, since nearly every scenario class boots a guest. The
+    CiderPress, Asimov and network files are fetched only when the filter
+    matches a class listed for them in TestFixtures.json. A filter with
+    operators, or no filter, fetches all of them.
 #>
 param(
-    [switch]$Scenario
+    [switch]$Scenario,
+
+    [string]$Filter = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -30,12 +39,35 @@ $fetches = @(
     , @('FetchRoms.ps1', @('-Fixtures'))
 )
 
+#  Whether a fetch script's files are needed by the run. A bare word matches
+#  as a substring of the fully qualified name, so it applies when it is part
+#  of a listed class or a listed class is part of it.
+function Test-FixtureNeeded ($Script)
+{
+    if (-not $Filter -or $Filter -match '[~=!&|()]') {
+        return $true
+    }
+
+    $classes = @((Get-Content (Join-Path $PSScriptRoot 'TestFixtures.json') -Raw | ConvertFrom-Json).$Script)
+
+    foreach ($class in $classes) {
+        if ($class -like "*$Filter*" -or $Filter -like "*$class*") {
+            return $true
+        }
+    }
+
+    return $false
+}
+
 if ($Scenario) {
-    $fetches += , @('FetchRoms.ps1',                 @())
-    $fetches += , @('FetchCiderPressTestFiles.ps1',  @())
-    $fetches += , @('FetchAsimovSamples.ps1',        @())
-    $fetches += , @('FetchStockDisks.ps1',           @())
-    $fetches += , @('FetchNetworkDisks.ps1',         @())
+    $fetches += , @('FetchRoms.ps1',   @())
+    $fetches += , @('FetchStockDisks.ps1', @())
+
+    foreach ($script in 'FetchCiderPressTestFiles.ps1', 'FetchAsimovSamples.ps1', 'FetchNetworkDisks.ps1') {
+        if (Test-FixtureNeeded $script) {
+            $fetches += , @($script, @())
+        }
+    }
 }
 
 foreach ($fetch in $fetches) {

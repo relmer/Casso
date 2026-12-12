@@ -217,7 +217,7 @@ if ($Build) {
 #  The ROMs, disks and test files are not in the repository. Fetch what this
 #  checkout lacks before anything runs, so a missing file fails here with the
 #  script that could not fetch it, not as a run of unrelated test failures.
-& pwsh -NoProfile -File (Join-Path $PSScriptRoot 'EnsureTestFixtures.ps1') @($Scenario ? '-Scenario' : @())
+& pwsh -NoProfile -File (Join-Path $PSScriptRoot 'EnsureTestFixtures.ps1') @($Scenario ? @('-Scenario', '-Filter', $Filter) : @())
 if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
