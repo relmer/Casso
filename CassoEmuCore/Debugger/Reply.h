@@ -2,6 +2,7 @@
 
 #include "I6502DebugInfo.h"
 #include "Debugger/Basic/ApplesoftProgram.h"
+#include "Debugger/CWatchRow.h"
 #include "Debugger/DebugCommand.h"
 #include "Debugger/Reverse/ReverseOutcome.h"
 #include "Debugger/RoutineProfile.h"
@@ -230,6 +231,7 @@ struct WatchEntry
     bool                        isValueEditable = true;
     bool                        isRegister      = false;   // a register watch, whose value is the register's
     std::string                 error;      // why a typed watch has no value
+    std::vector<CWatchRow>      cRows;      // a C watch's value, then its members, elements, or target
 };
 
 struct WatchListData

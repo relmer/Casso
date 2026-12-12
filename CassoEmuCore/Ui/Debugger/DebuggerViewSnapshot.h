@@ -162,6 +162,9 @@ struct DebuggerViewSnapshot
         bool         isValueEditable = true;
         std::string  error;
         bool         isRegister      = false;
+
+        //  A C watch's value, then its members, elements, or target.
+        std::vector<CWatchRow>  cRows;
     };
 
     //  One thing the instruction at the PC, or the one just executed, reads or
@@ -411,6 +414,12 @@ struct DebuggerViewSnapshot
     std::vector<DataBlockEntry>           dataBlocks;
     std::vector<StepFilterEntry>          stepFilters;
     std::vector<AutoWatchLine>            autoWatches;
+
+    //  While the PC is in C code with llvm-mos debug info: the frame's
+    //  parameters and locals with their members, elements, and targets, and
+    //  the source view's tip for each variable name in scope.
+    std::vector<CWatchRow>                cLocals;
+    std::map<std::string, std::string>    cTips;
     std::optional<SourceState>            source;
     TraceState                            trace;
     TraceFindState                        traceFind;      // the trace pane's find over history

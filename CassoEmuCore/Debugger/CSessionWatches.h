@@ -1,0 +1,43 @@
+#pragma once
+
+#include "Debugger/CWatchRow.h"
+
+class CDebugInfo;
+class CWatchEvaluator;
+class DebugSession;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CSessionWatches
+//
+//  C watches of a debug session's stopped machine: the loaded llvm-mos debug
+//  info read through the innermost frame, at the live PC and RS0.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class CSessionWatches
+{
+public:
+    //  Whether the text is a C variable path of the loaded program.
+    static bool  IsCPath (const DebugSession & session, const std::string & text);
+
+    //  The parameters and locals in scope while the PC is in C code with
+    //  debug info; none otherwise.
+    static std::vector<CWatchRow>  GetFrameRows (DebugSession & session);
+
+    static std::vector<CWatchRow>  Evaluate (DebugSession & session, const std::string & text);
+
+    //  The source view's tip text for each variable in scope at the PC and
+    //  each global, by the name the source has.
+    static std::map<std::string, std::string>  GetTips (DebugSession & session);
+
+private:
+    using Body = std::function<std::vector<CWatchRow> (CWatchEvaluator & evaluator)>;
+
+    static std::vector<CWatchRow>  Run     (DebugSession & session, const Body & body);
+    static std::vector<CWatchRow>  RunWith (DebugSession & session, const std::shared_ptr<const CDebugInfo> & info, const Body & body);
+};

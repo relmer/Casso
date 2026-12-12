@@ -233,6 +233,7 @@
     <ClCompile Include="DebuggerTests\DataMarkingTests.cpp" />
     <ClCompile Include="DebuggerTests\CDebug\CDebugInfoTests.cpp" />
     <ClCompile Include="DebuggerTests\CDebug\CRegisterMapTests.cpp" />
+    <ClCompile Include="DebuggerTests\CDebug\CTypeFormatterTests.cpp" />
     <ClCompile Include="DebuggerTests\CDebug\DwarfImageBuilder.cpp" />
     <ClCompile Include="DebuggerTests\CDebug\DwarfImageBuilderTests.cpp" />
     <ClCompile Include="DebuggerTests\CDebug\DwarfLineProgramTests.cpp" />
@@ -265,6 +266,9 @@
     <ClCompile Include="DebuggerTests\CommGraphTests.cpp" />
     <ClCompile Include="DebuggerTests\BreakpointTableTests.cpp" />
     <ClCompile Include="DebuggerTests\WatchpointTableTests.cpp" />
+    <ClCompile Include="DebuggerTests\CWatchContextTests.cpp" />
+    <ClCompile Include="DebuggerTests\CWatchEvaluatorTests.cpp" />
+    <ClCompile Include="DebuggerTests\CWatchTipTextTests.cpp" />
     <ClCompile Include="DebuggerTests\WatchTableTests.cpp" />
     <ClCompile Include="DebuggerTests\DebugSessionTests.cpp" />
     <ClCompile Include="DebuggerTests\DiskBreakSpecTextTests.cpp" />

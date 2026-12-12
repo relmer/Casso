@@ -4,6 +4,7 @@
 #include "Ui/Debugger/CodeAnnotations.h"
 #include "Ui/Debugger/InstructionLookup.h"
 
+#include "Debugger/CSessionWatches.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/Handlers/DataDirectiveHandlers.h"
 
@@ -100,6 +101,26 @@ void AutoWatchBuilder::BuildAutoWatches (DebugSession & session, DebuggerViewSna
     {
         AddAutoWatches (session, *m_lastStop.previous, now, true, snapshot.autoWatches);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AutoWatchBuilder::BuildCWatches
+//
+//  While the PC is in C code with llvm-mos debug info, the innermost scope's
+//  parameters and locals, read at the live PC and RS0. Outer frames come
+//  with the call stack's C frames.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AutoWatchBuilder::BuildCWatches (DebugSession & session, DebuggerViewSnapshot & snapshot) const
+{
+    snapshot.cLocals = CSessionWatches::GetFrameRows (session);
+    snapshot.cTips   = CSessionWatches::GetTips (session);
 }
 
 

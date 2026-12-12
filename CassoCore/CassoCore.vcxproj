@@ -158,6 +158,7 @@
     <ClCompile Include="Debugger\CDebug\ByteCursor.cpp" />
     <ClCompile Include="Debugger\CDebug\CDebugInfo.cpp" />
     <ClCompile Include="Debugger\CDebug\CRegisterMap.cpp" />
+    <ClCompile Include="Debugger\CDebug\CTypeFormatter.cpp" />
     <ClCompile Include="Debugger\CDebug\DwarfAbbrev.cpp" />
     <ClCompile Include="Debugger\CDebug\DwarfInfoReader.cpp" />
     <ClCompile Include="Debugger\CDebug\ElfDebugFileBuilder.cpp" />
@@ -266,6 +267,7 @@
     <ClInclude Include="Debugger\CDebug\CDebugInfo.h" />
     <ClInclude Include="Debugger\CDebug\CLocation.h" />
     <ClInclude Include="Debugger\CDebug\CRegisterMap.h" />
+    <ClInclude Include="Debugger\CDebug\CTypeFormatter.h" />
     <ClInclude Include="Debugger\CDebug\DwarfAbbrev.h" />
     <ClInclude Include="Debugger\CDebug\DwarfConstants.h" />
     <ClInclude Include="Debugger\CDebug\DwarfInfoReader.h" />

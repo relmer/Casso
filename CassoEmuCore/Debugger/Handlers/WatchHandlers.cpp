@@ -4,6 +4,8 @@
 
 #include "Config/IFileSystem.h"
 #include "Debugger/AppleWinArgumentForms.h"
+#include "Debugger/CSessionWatches.h"
+#include "Debugger/CWatchEvaluator.h"
 #include "Debugger/Basic/ApplesoftProgram.h"
 #include "Debugger/Basic/BasicStopMonitor.h"
 #include "Debugger/DebugExpressionEvaluator.h"
@@ -286,6 +288,16 @@ bool WatchHandlers::TryResolveTyped (DebugSession & session, const std::string &
 
     trimmed.erase (0, std::min (trimmed.size(), trimmed.find_first_not_of (" \t")));
     trimmed.erase (trimmed.find_last_not_of (" \t") + 1);
+
+    //  A C variable comes before everything else, since a member called b or
+    //  w is not a width.
+    if (CSessionWatches::IsCPath (session, trimmed))
+    {
+        item.kind       = WatchItem::Kind::C;
+        item.expression = trimmed;
+        return true;
+    }
+
     width   = WatchItem::SplitWidth (trimmed, trimmed);
     suffix  = (width == 1) ? ".b" : (width == 2) ? ".w" : (width == WatchItem::kTextWidth) ? ".s" : "";
     upper   = trimmed;
@@ -370,7 +382,8 @@ bool WatchHandlers::TryResolveTyped (DebugSession & session, const std::string &
 //  the byte or the word at the address, the symbol or the expression's
 //  value, which edits as that byte or word, and `.s` reads the text there.
 //  A symbol not loaded, or an expression that does not evaluate, has why as
-//  its error.
+//  its error. A C watch's value is its first row's, and its rows go with it;
+//  a value with no location, or a name out of scope, has why as its error.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -409,6 +422,27 @@ void WatchHandlers::ReadTyped (DebugSession & session, const WatchItem & item, W
 
 
     entry.isValueEditable = item.kind == WatchItem::Kind::Symbol;
+
+    if (item.kind == WatchItem::Kind::C)
+    {
+        entry.cRows = CSessionWatches::Evaluate (session, item.expression);
+
+        if (!entry.cRows.empty())
+        {
+            entry.isValueEditable = CWatchEvaluator::IsValueEditable (entry.cRows[0]);
+
+            if (entry.cRows[0].isError)
+            {
+                entry.error = entry.cRows[0].value;
+            }
+            else
+            {
+                entry.valueText = entry.cRows[0].value;
+            }
+        }
+
+        return;
+    }
 
     switch (item.kind)
     {

@@ -225,6 +225,7 @@ public:
     std::vector<CVariable>         variables;
     std::vector<CLineRow>          lines;
     std::vector<std::string>       skippedItems;
+    CRegisterMap                   registerMap;
 
     //  The function whose code contains the PC, or -1.
     int  FindFunctionAt (uint32_t pc) const;

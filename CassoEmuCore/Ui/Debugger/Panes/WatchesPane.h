@@ -3,6 +3,7 @@
 #include "Ui/Debugger/Panes/BasicPanes.h"
 #include "Ui/Debugger/Panes/UndoListPanes.h"
 #include "Ui/Debugger/WatchHistory.h"
+#include "Debugger/CWatchRow.h"
 
 class MemoryWindowGroup;
 
@@ -73,8 +74,9 @@ private:
     //  the user's own: an automatic row has its index into the snapshot and a
     //  manual one its watch id. A BASIC variable listed under its heading or
     //  as an automatic watch is a BasicItem. The grid's own last row adds a
-    //  watch, and has no entry.
-    enum class RowKind { Heading, Automatic, Manual, ZeroPage, BasicHeading, BasicItem };
+    //  watch, and has no entry. A C row, a C local or a member, element, or
+    //  target under a C value, has its index into m_cRows.
+    enum class RowKind { Heading, Automatic, Manual, ZeroPage, BasicHeading, BasicItem, CRow };
 
     struct Row
     {
@@ -87,9 +89,10 @@ private:
     //  watches in another order.
     struct Edit
     {
-        Row          what;
-        std::string  autoKey;
-        bool         isOpen = false;
+        Row                       what;
+        std::string               autoKey;
+        bool                      isOpen  = false;
+        std::optional<CWatchRow>  cRow;   // the C value the edit began on
     };
 
     static constexpr int  kEditMaxChars     = 64;
@@ -102,6 +105,16 @@ private:
     DxuiListView::Cell               MakeTypeCell   (const std::wstring & text) const;
     static bool                      IsInRom        (Word pc);
     void                             ApplyRows      (const DebuggerViewSnapshot & snapshot);
+
+    //  C rows from `first` on, each listed while every row above it at a
+    //  lesser depth is expanded; `key` starts each row's expansion key. A
+    //  press on a row's triangle, or Enter on the row, expands or collapses
+    //  it.
+    void                             AddCRows       (const std::vector<CWatchRow> & cRows, size_t first, const std::string & key,
+                                                     std::vector<DxuiEditableGrid::GridRow> & rows);
+    std::wstring                     GetCName       (const CWatchRow & row, const std::string & key) const;
+    bool                             TryToggleC     (int row, bool isMouse, int column);
+    const CWatchRow                * FindManualC    (int id, std::string & key) const;
 
     //  The selected rows a user can remove: the watches and the zero-page
     //  pointers. Delete, the bar's Delete and the menu's Remove remove every
@@ -152,4 +165,7 @@ private:
     Edit                           m_edit;
     bool                           m_isBasicVariablesExpanded = false;
     BasicAutoWatches               m_basicAutos;
+    std::vector<CWatchRow>         m_cRows;
+    std::vector<std::string>       m_cKeys;
+    std::set<std::string>          m_cExpanded;
 };

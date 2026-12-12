@@ -1,0 +1,85 @@
+#pragma once
+
+#include "Debugger/CDebug/CLocation.h"
+
+class CDebugInfo;
+struct CMember;
+struct CType;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CTypeFormatter
+//
+//  C types and values formatted for the debugger: integers signed or
+//  unsigned by type, `char` as its code and the character, pointers as
+//  `$hhhh` and the symbol there, enums by enumerator, structs, unions, and
+//  arrays as a summary of their members, and a type the reader does not
+//  decode as its raw bytes. Also the reverse, for an edit: the bytes of a
+//  value typed as text.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class CTypeFormatter
+{
+public:
+    using SymbolLookup = std::function<bool (Word address, std::string & name)>;
+
+    static constexpr const char  * kpszOptimizedOut = "optimized out";
+    static constexpr const char  * kpszNotAvailable = "not available";
+
+    //  The type under any typedef, const, and volatile; -1 for void.
+    static int          GetUnderlyingType (const CDebugInfo & info, int type);
+    static std::string  GetTypeName       (const CDebugInfo & info, int type);
+    static uint32_t     GetSize           (const CDebugInfo & info, int type);
+
+    //  The size of one element of an array, all dimensions after the first
+    //  included, and the first dimension's count (0 when not given).
+    static uint32_t     GetElementSize    (const CDebugInfo & info, int arrayType, uint32_t & count);
+
+    //  A struct, union, array, or pointer to a type with a size: what the
+    //  watch pane can expand.
+    static bool         IsExpandable      (const CDebugInfo & info, int type);
+
+    //  "optimized out" or "not available" when any byte is, for a value that
+    //  is not a struct, union, or array; empty when every byte is there.
+    static std::string  GetMissingText    (const CValueBytes & value);
+
+    static std::string  FormatValue       (const CDebugInfo & info, int type, const CValueBytes & value, const SymbolLookup & lookup);
+
+    //  A bit field's value from the bytes of its storage, which start at
+    //  the member's byte offset.
+    static std::string  FormatBitField    (const CDebugInfo & info, const CMember & member, const CValueBytes & storage);
+    static uint64_t     GetBits           (std::span<const Byte> storage, uint32_t bitOffset, uint32_t bitSize);
+    static void         SetBits           (std::span<Byte> storage, uint32_t bitOffset, uint32_t bitSize, uint64_t value);
+
+    //  The bytes of a value typed for a scalar type: a decimal, `0x` or `$`
+    //  hex number, a character in single quotes, an enumerator, or true or
+    //  false. Fails with the reason for any other text, or for a number
+    //  that does not fit.
+    static bool         TryParseValue     (const CDebugInfo & info, int type, const std::string & text, std::vector<Byte> & bytes, std::string & error);
+    static bool         TryParseInteger   (const CDebugInfo & info, int type, const std::string & text, int64_t & value, std::string & error);
+
+private:
+    static constexpr size_t    kMaxSummaryItems = 8;
+    static constexpr int       kBitsPerByte     = 8;
+    static constexpr uint32_t  kMaxIntegerBytes = sizeof (uint64_t);
+    static constexpr char      kFirstPrintable  = 0x20;
+    static constexpr char      kLastPrintable   = 0x7E;
+    static constexpr uint32_t  kPointerSize     = sizeof (Word);
+
+    static uint64_t     GetUnsigned       (std::span<const Byte> bytes);
+    static int64_t      SignExtend        (uint64_t value, uint32_t bitCount);
+    static bool         IsSignedType      (const CDebugInfo & info, int type);
+    static std::string  FormatScalar      (const CDebugInfo & info, int type, uint64_t raw, uint32_t bitCount, const SymbolLookup & lookup);
+    static std::string  FormatCharacter   (int64_t code);
+    static std::string  FormatRawBytes    (const CValueBytes & value);
+    static std::string  FormatAggregate   (const CDebugInfo & info, const CType & type, const CValueBytes & value, const SymbolLookup & lookup);
+    static std::string  FormatArray       (const CDebugInfo & info, int arrayType, const CValueBytes & value, const SymbolLookup & lookup);
+    static CValueBytes  Slice             (const CValueBytes & value, uint32_t offset, uint32_t size);
+    static std::string  GetDeclaratorName (const CDebugInfo & info, int type, const std::string & inner);
+    static std::string  GetParameterList  (const CDebugInfo & info, const CType & function);
+};

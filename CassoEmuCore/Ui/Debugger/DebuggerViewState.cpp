@@ -219,6 +219,7 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     if (isPaused)
     {
         m_autoWatches.BuildAutoWatches (session, snapshot);
+        m_autoWatches.BuildCWatches (session, snapshot);
     }
 
     BuildSource (session, snapshot);
@@ -274,7 +275,7 @@ void DebuggerViewState::BuildWatches (DebugSession & session, DebuggerViewSnapsh
                            :                               std::string ("--");
 
         snapshot.watches.push_back ({ entry.id, entry.address, value, entry.enabled, entry.basicName, entry.expression,
-                                      entry.isValueEditable, entry.error, entry.isRegister });
+                                      entry.isValueEditable, entry.error, entry.isRegister, entry.cRows });
     }
 
     for (const WatchEntry & entry : pointers.entries)

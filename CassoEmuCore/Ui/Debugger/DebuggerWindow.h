@@ -675,6 +675,7 @@ private:
     static bool  MarkImmediate         (bool isFound, DxuiTip & tip);
     bool         TryGetBranchTip       (POINT clientPx, DxuiTip & tip) const;
     bool         TryGetSourceSymbolTip (const SourceDocumentPane & document, POINT clientPx, DxuiTip & tip);
+    bool         TryGetCVariableTip    (const SourceDocumentPane & document, POINT clientPx, DxuiTip & tip) const;
     bool         TryGetGraphicTip      (POINT clientPx, DxuiTip & tip) const;
 
     //  The anchor of a tip that follows the pointer: the pointer's own pixel.

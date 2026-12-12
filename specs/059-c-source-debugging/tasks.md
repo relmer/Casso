@@ -53,15 +53,15 @@ dependency on an unfinished task.
 
 **Independent test**: break in `step`, compare every value to memory and registers.
 
-- [ ] T029 [P] [US1] Unit tests for `CTypeFormatter` in `UnitTest/DebuggerTests/CDebug/CTypeFormatterTests.cpp`: signed and unsigned 8 and 16 bit, `char` as character and code, pointer as `$hhhh` with symbol, function pointer with the function's name, enum by enumerator and by number when none matches, bit fields, struct, union, and array summaries, Unsupported as raw bytes
-- [ ] T030 [US1] Implement `CTypeFormatter` in `CassoCore/Debugger/CDebug/CTypeFormatter.h/.cpp`
-- [ ] T031 [P] [US1] Unit tests for `CWatchContext` in `UnitTest/DebuggerTests/CWatchContextTests.cpp` with a mock memory and registers: read and write a value in A, X, RCn, zero page, and an RS0-relative slot; a struct with one member "optimized out" and the others read; a constant piece read and not writable; "optimized out" with no location; "not available" for an unmapped register and when RS0 is zero before `main`'s prologue
-- [ ] T032 [US1] Implement `CWatchContext` in `CassoEmuCore/Debugger/CWatchContext.h/.cpp`: frame (PC, RS0), registers, side-effect-free peek, and writes to a location's register and memory pieces
-- [ ] T033 [US1] Add `WatchItem::Kind::C` and its evaluation and edit path in `CassoEmuCore/Debugger/WatchTable.h/.cpp`, with child rows for struct and union members, array elements, and pointer targets, and the contract's message for a value with no location (FR-011, FR-012, FR-014)
-- [ ] T034 [US1] List the selected frame's parameters and in-scope locals as automatic watches in `CassoEmuCore/Ui/Debugger/AutoWatchBuilder.cpp` while the PC is in C code with DWARF info (FR-010)
-- [ ] T035 [US1] Add globals and file statics as watches by name, file-qualified as `file.c::name` when two files use the same name, in `CassoEmuCore/Debugger/WatchTable.cpp` (FR-013); unit test with two statics of one name
-- [ ] T036 [US1] Show a C variable's value as a tip on hover in the source view in `CassoEmuCore/Ui/Debugger/` source document code (FR-015). Factor the tip text into a core builder and unit test it
-- [ ] T037 [US1] Scenario test in `ScenarioTests/CSourceDebuggingTests.cpp`: stop at every statement of `step` for one call and check each parameter and local against memory and registers, or "optimized out"; check the members of `b` in `main` one by one (SC-001)
+- [x] T029 [P] [US1] Unit tests for `CTypeFormatter` in `UnitTest/DebuggerTests/CDebug/CTypeFormatterTests.cpp`: signed and unsigned 8 and 16 bit, `char` as character and code, pointer as `$hhhh` with symbol, function pointer with the function's name, enum by enumerator and by number when none matches, bit fields, struct, union, and array summaries, Unsupported as raw bytes
+- [x] T030 [US1] Implement `CTypeFormatter` in `CassoCore/Debugger/CDebug/CTypeFormatter.h/.cpp`
+- [x] T031 [P] [US1] Unit tests for `CWatchContext` in `UnitTest/DebuggerTests/CWatchContextTests.cpp` with a mock memory and registers: read and write a value in A, X, RCn, zero page, and an RS0-relative slot; a struct with one member "optimized out" and the others read; a constant piece read and not writable; "optimized out" with no location; "not available" for an unmapped register and when RS0 is zero before `main`'s prologue
+- [x] T032 [US1] Implement `CWatchContext` in `CassoEmuCore/Debugger/CWatchContext.h/.cpp`: frame (PC, RS0), registers, side-effect-free peek, and writes to a location's register and memory pieces
+- [x] T033 [US1] Add `WatchItem::Kind::C` and its evaluation and edit path in `CassoEmuCore/Debugger/WatchTable.h/.cpp`, with child rows for struct and union members, array elements, and pointer targets, and the contract's message for a value with no location (FR-011, FR-012, FR-014)
+- [x] T034 [US1] List the selected frame's parameters and in-scope locals as automatic watches in `CassoEmuCore/Ui/Debugger/AutoWatchBuilder.cpp` while the PC is in C code with DWARF info (FR-010)
+- [x] T035 [US1] Add globals and file statics as watches by name, file-qualified as `file.c::name` when two files use the same name, in `CassoEmuCore/Debugger/WatchTable.cpp` (FR-013); unit test with two statics of one name
+- [x] T036 [US1] Show a C variable's value as a tip on hover in the source view in `CassoEmuCore/Ui/Debugger/` source document code (FR-015). Factor the tip text into a core builder and unit test it
+- [x] T037 [US1] Scenario test in `ScenarioTests/CSourceDebuggingTests.cpp`: stop at every statement of `step` for one call and check each parameter and local against memory and registers, or "optimized out"; check the members of `b` in `main` one by one (SC-001)
 
 ## Phase 4: User Story 2 - Step by C statement through inlined code (P1)
 
@@ -130,6 +130,8 @@ dependency on an unfinished task.
 - [ ] T065 [P] Add the console help for loading an ELF in `CassoCore/Debugger/CassoCommandReference.cpp`
 - [ ] T066 Measure the ELF load time and a stop with C watches open against SC-003 (load under 1 second; a stop with 20 C watches under 50 ms) in a scenario test
 - [ ] T067 Run quickstart.md end to end on a Debug build
+- [ ] T069 Unit tests for `WatchEdits::GetCEditActions`, the `Kind::C` path in `CassoEmuCore/Debugger/Handlers/WatchHandlers.cpp`, and the Watches pane's C row and Locals building
+- [ ] T070 Expand and collapse C watch rows with the Right and Left arrow keys as well as Enter, and Tab through the Watches pane's C rows, Locals, and edits on screen
 - [ ] T068 Add the CHANGELOG entry, then run `scripts/CheckStyle.ps1 -Mode Tree`, the full unit tests, and the debugger scenario tests before the merge into 035
 
 ## Dependencies

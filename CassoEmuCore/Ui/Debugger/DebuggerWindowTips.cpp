@@ -673,7 +673,8 @@ void DebuggerWindow::ConfigureTips()
         {
             document.GetView()->SetTipFn ([this, &document] (POINT clientPx, DxuiTip & tip)
             {
-                return MarkImmediate (TryGetBranchTip (clientPx, tip) || document.TryGetHeatTip (clientPx, tip) || TryGetSourceSymbolTip (document, clientPx, tip), tip);
+                return MarkImmediate (TryGetBranchTip (clientPx, tip) || document.TryGetHeatTip (clientPx, tip) || TryGetCVariableTip (document, clientPx, tip) ||
+                                      TryGetSourceSymbolTip (document, clientPx, tip), tip);
             });
         }
     }
@@ -785,6 +786,46 @@ bool DebuggerWindow::TryGetSourceSymbolTip (const SourceDocumentPane & document,
     tip             = DxuiTip();
     tip.anchor      = anchor;
     tip.text        = std::move (text);
+    tip.isMonospace = true;
+    tip.placement   = DxuiTip::Placement::AtPointer;
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::TryGetCVariableTip
+//
+//  Over a C variable's name in a source document, at a stop in C code, its
+//  value and what is in it, as the snapshot has it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerWindow::TryGetCVariableTip (const SourceDocumentPane & document, POINT clientPx, DxuiTip & tip) const
+{
+    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
+    std::string                   word;
+
+
+
+    if (snapshot == nullptr || snapshot->cTips.empty() || !document.IsShown())
+    {
+        return false;
+    }
+
+    word = TextEncoding::WideToNarrow (document.GetModel().GetWordAt (clientPx));
+
+    if (!snapshot->cTips.contains (word))
+    {
+        return false;
+    }
+
+    tip             = DxuiTip();
+    tip.anchor      = RECT { clientPx.x, clientPx.y, clientPx.x + 1, clientPx.y + 1 };
+    tip.text        = TextEncoding::NarrowToWide (snapshot->cTips.at (word));
     tip.isMonospace = true;
     tip.placement   = DxuiTip::Placement::AtPointer;
     return true;

@@ -64,6 +64,7 @@ void ElfDebugFileBuilder::Build (
     HRESULT      hr       = S_OK;
     bool         hasUnits = false;
     std::string  skipped;
+    bool         hasRc0   = false;
 
 
 
@@ -79,6 +80,9 @@ void ElfDebugFileBuilder::Build (
         notes.push_back (std::format ("{} has no DWARF 5 debug info, so only its symbols are loaded. Build with -g for C debugging.", fileName));
         return;
     }
+
+    hasRc0 = info->registerMap.TrySetRc0FromElf (elf);
+    IGNORE_RETURN_VALUE (hasRc0, false);
 
     AddFiles (*info, out);
     AddLines (*info, out);
