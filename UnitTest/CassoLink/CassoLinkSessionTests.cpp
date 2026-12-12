@@ -8,6 +8,7 @@
 #include "CassoLink/CassoLinkSession.h"
 #include "CassoLink/LinkBootstrap.h"
 #include "CassoLink/LinkFault.h"
+#include "CassoLink/LinkProgram.h"
 #include "CassoLink/Session/LinkImageSource.h"
 #include "CassoLink/Session/TrackMeasures.h"
 #include "Core/TextEncoding.h"
@@ -2521,5 +2522,58 @@ public:
         rig.apple.Attach (rig.factory.GetUnansweredEnd());
         Assert::IsTrue (rig.sink.WaitForState (LinkState::Ready), L"connected with no request made");
         Assert::AreEqual (1, rig.factory.connections.load(), L"on the line opened first");
+    }
+
+
+
+    //  An Apple that connects with the drive test module loaded ran a test
+    //  while the link was down: its results area is read before anything
+    //  else.
+    TEST_METHOD (Connect_WithTheDriveTestModuleLoaded_ReadsItsResults)
+    {
+        Rig                rig;
+        std::vector<Byte>  results;
+        bool               isRead = false;
+
+
+
+        for (size_t i = 0; i < rig.apple.driveTestResults.size(); i++)
+        {
+            rig.apple.driveTestResults[i] = (Byte) (i * 7);
+        }
+
+        rig.apple.SetLoadedModule (LinkProgram::kDriveTestModuleId, LinkProgram::kDriveTestModuleVersion);
+        rig.Start();
+
+        Assert::IsTrue (rig.sink.WaitForState (LinkState::Ready));
+
+        rig.Finish (rig.session->CheckLinkDisk (1));
+
+        isRead = rig.session->TryGetDriveTestResults (results);
+        Assert::IsTrue (isRead, L"the results were read on connect");
+        Assert::IsTrue (results == rig.apple.driveTestResults, L"as the Apple has them");
+        Assert::AreEqual (1, rig.apple.resultsRequests.load(), L"once");
+    }
+
+
+
+    //  With another module, or none, nothing is asked for.
+    TEST_METHOD (Connect_WithNoDriveTestModule_DoesNotAskForResults)
+    {
+        Rig                rig;
+        std::vector<Byte>  results;
+        bool               isRead = false;
+
+
+
+        rig.Start();
+
+        Assert::IsTrue (rig.sink.WaitForState (LinkState::Ready));
+
+        rig.Finish (rig.session->CheckLinkDisk (1));
+
+        isRead = rig.session->TryGetDriveTestResults (results);
+        Assert::IsFalse (isRead, L"no results");
+        Assert::AreEqual (0, rig.apple.resultsRequests.load(), L"no Send results request");
     }
 };

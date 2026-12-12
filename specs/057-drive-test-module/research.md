@@ -115,6 +115,19 @@ results before loading anything else.
 test and sends the results on reconnect. Speed readings aren't stored: the
 speed test stops when the link is silent for two seconds.
 
+**Finding (W5100 send with the socket closed)**: Read from Shim.s and
+Program.s, not run on hardware. With the socket not established, the
+program's flush drops the buffer and returns at once. With a half-open
+connection, where the PC left without a reset, the socket stays established
+and flush waits for SEND_OK until the chip's retransmission timeout closes
+the socket. The shim sets no RTR or RCR, so the chip's defaults apply, and
+that wait can run many seconds. So `dtsend` doesn't call flush on the
+W5100: it starts a SEND and returns without waiting, and drops the packet
+when the socket isn't established or the previous SEND hasn't completed.
+At the end of a test the module waits for the last SEND or a closed socket
+before the program sends its Status. On serial, the program's byte send
+already gives up on a stuck transmitter.
+
 **Risk to check in tasks**: a send on the W5100 build with the socket closed
 must not wait. The serial builds write to the 6551 and go on.
 

@@ -48,6 +48,15 @@ request. A module's buffers follow its code in the area.
 The modules and their ids: 1 capture, 2 block, 3 13-sector, 4 raw write,
 5 Sider, 6 drive test.
 
+The drive test module's results area, `dtarea`, is the five pages after its
+code, starting on a page boundary. It is part of the module's image, so it
+is zeros when the module is loaded, and Send results sends it a page at a
+time. Its first 8 bytes are the header every diagnostics module uses: the
+test, its status, the slot, the drive, the pass, the pattern, and the tracks
+or positions done. The test's data follows. `DriveTest.s` lists the fields.
+The program's own disk reads and writes use the same area for their
+buffers, so they clear `modok` and the results with it.
+
 ## The overlay area, `$4400-$46FF`
 
 768 bytes, for code loaded by the PC that must stay loaded alongside a module:

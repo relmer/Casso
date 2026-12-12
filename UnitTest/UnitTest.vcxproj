@@ -656,6 +656,7 @@
     <ClCompile Include="CassoLink\KrunchProgramTests.cpp" />
     <ClCompile Include="CassoLink\ModuleProgramTests.cpp" />
     <ClCompile Include="CassoLink\SiderReportTests.cpp" />
+    <ClCompile Include="CassoLink\DriveTestHostTests.cpp" />
     <ClCompile Include="CassoLink\ModuleFitTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DriveTestModuleTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkBlockTransferTests.cpp" />
@@ -664,6 +665,7 @@
     <ClCompile Include="CassoLink\BlockRunReadTests.cpp" />
     <ClCompile Include="CassoLink\LinkSpeedTests.cpp" />
     <ClCompile Include="CassoLink\BlockStrideTunerTests.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\DiagnosticReportTests.cpp" />
     <ClCompile Include="CassoLink\DriveProbeTests.cpp" />
     <ClCompile Include="CassoLink\CaptureProgramTests.cpp" />
     <ClCompile Include="CassoLink\ProgramDriveTests.cpp" />

@@ -3,6 +3,7 @@
 #include "CassoLink/CassoLinkSession.h"
 #include "Core/TextEncoding.h"
 #include "CassoLink/LinkFault.h"
+#include "CassoLink/LinkProgram.h"
 #include "CassoLink/Session/LinkImageSource.h"
 #include "Devices/Disk/IDiskFileIo.h"
 #include "Machines/Apple2/Common/Dos33Skeleton.h"
@@ -862,6 +863,7 @@ void CassoLinkSession::Run (std::stop_token stop)
     bool                            server  = m_settings.IsAdtProServer();
     std::shared_ptr<LinkOperation>  operation;
     BOOL                            raised  = FALSE;
+    bool                            checked = false;
 
 
 
@@ -910,8 +912,16 @@ void CassoLinkSession::Run (std::stop_token stop)
             //  when it is.
             m_connector.ServeUntilRetry (stop);
 
-            hr = stop.stop_requested() ? S_OK : m_connector.ConnectOrBootstrap (stop);
+            hr      = stop.stop_requested() ? S_OK : m_connector.ConnectOrBootstrap (stop);
+            checked = false;
             continue;
+        }
+
+        //  Once a connection, before any queued operation reads a disk.
+        if (!checked)
+        {
+            ReadDriveTestResults();
+            checked = true;
         }
 
         {
@@ -1861,6 +1871,76 @@ void CassoLinkSession::Report (LinkOperation & operation, int progress)
     {
         m_sink.OnProgress (running);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkSession::ReadDriveTestResults
+//
+//  The Apple's module is asked for first, as the results are read only from
+//  the drive test module. A cassette's round trips take seconds, and the
+//  Apple /// has no drive test module, so neither is asked. A failure leaves
+//  the results as they were; the link goes on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkSession::ReadDriveTestResults()
+{
+    HRESULT            hr       = S_OK;
+    Byte               id       = 0;
+    Byte               version  = 0;
+    std::vector<Byte>  results;
+    CassoLinkStatus    status;
+    bool               skipped  = m_settings.transport == LinkTransport::Cassette || m_host->GetClient().isSos;
+    bool               isModule = false;
+
+
+
+    BAIL_OUT_IF (skipped, S_OK);
+
+    hr = m_host->QueryModule (id, version);
+    CHR (hr);
+
+    isModule = id == LinkProgram::kDriveTestModuleId && version == LinkProgram::kDriveTestModuleVersion;
+    BAIL_OUT_IF (!isModule, S_OK);
+
+    hr = m_host->ReadDriveTestResults (results, status);
+    CHR (hr);
+
+    {
+        std::lock_guard<std::mutex>  lock (m_driveTestLock);
+
+        m_driveTestResults = std::move (results);
+    }
+
+    m_sink.OnActivity ("Read the drive test's results from the Apple");
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkSession::TryGetDriveTestResults
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkSession::TryGetDriveTestResults (std::vector<Byte> & outResults) const
+{
+    std::lock_guard<std::mutex>  lock (m_driveTestLock);
+
+
+
+    outResults = m_driveTestResults;
+    return !outResults.empty();
 }
 
 

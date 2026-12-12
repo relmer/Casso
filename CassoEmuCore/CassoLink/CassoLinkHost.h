@@ -540,6 +540,23 @@ public:
     HRESULT  SiderProbe                (Byte part, Byte slot, Byte page, std::array<Byte, kSiderPageBytes> & outPage);
     HRESULT  BuildSiderModule          (std::vector<Byte> & outModule) const;
 
+    //  The drive test module's requests (DriveTest.s). RunDriveTest loads
+    //  the module when the program has another, or none, sends a test's
+    //  request, and passes each packet before the Status to `reply`: a speed
+    //  reading, a track's results or a scan's readings. While it runs, a
+    //  packet from any other thread waits until the Status arrives, except
+    //  Cancel. ReadDriveTestResults reads the results area of the module
+    //  loaded, which must be the drive test module: kDriveTestResultsPages
+    //  pages, each checked against its CRC.
+    static constexpr size_t  kDriveTestResultsPages = 5;
+
+    using DriveTestReplyFn = std::function<void (const CassoLinkPacket & packet)>;
+
+    HRESULT  RunDriveTest              (Byte command, std::span<const Byte> request, const DriveTestReplyFn & reply, CassoLinkStatus & outStatus);
+    HRESULT  ReadDriveTestResults      (std::vector<Byte> & outResults, CassoLinkStatus & outStatus);
+    HRESULT  BuildDriveTestModule      (std::vector<Byte> & outModule) const;
+    bool     IsDriveTestRunning        () const { return m_driveTestRunning; }
+
     //  The block module's requests (Block.s), which must be loaded: each
     //  block device and SmartPort unit the Apple has; `count` blocks read
     //  from `first`, 512 bytes each in outData, as far as the Status's count
@@ -618,6 +635,13 @@ private:
     //  A request whose stream the Apple requests with an Acknowledge, and
     //  again with a NAK, then a Status.
     HRESULT  SendStreamRequest (Byte command, std::span<const Byte> request, std::span<const Byte> stream, const std::string & item, CassoLinkStatus & outStatus, size_t pieceBytes = 0);
+
+    //  A drive test's run on this thread, from before its request to its
+    //  Status. WaitForDriveTest returns at once on that thread, and on any
+    //  other waits until the run ends.
+    void     BeginDriveTest    ();
+    void     EndDriveTest      ();
+    void     WaitForDriveTest  ();
 
     HRESULT  ServeReady        (const CassoLinkPacket & packet);
     HRESULT  ServeVirtualBlock (const CassoLinkPacket & packet);
@@ -717,25 +741,29 @@ private:
     Byte                            m_barDrive        = 0;
     Byte                            m_progressEnd     = 0;
     std::function<void (bool)>      m_waitObserver;
-    std::array<bool, 2>             m_writeProtected  = { false, false };
-    DWORD                           m_waitNoticeMs    = kWaitNoticeMs;
-    bool                            m_quiet           = false;
-    TraceFn                         m_trace;
-    VirtualFn                       m_virtualServed;
-    std::string                     m_tracedReady;     // text of the last Ready traced
-    bool                            m_faultProgram    = false;
-    bool                            m_ignoreFreeCard  = false;
-    bool                            m_cardCapture     = false;   // the capture module loaded is the build for a language card
-    bool                            m_blockCrc        = true;
-    BlockStrideTuner                m_strideTuner;
-    LinkByteFault                   m_pcFault;
-    std::optional<LinkFault>        m_appleFault;
-    int                             m_requests        = 0;   // requests sent since the Apple's fault was armed
-    bool                            m_textForm        = false;   // each byte as two characters
-    int                             m_textNibble      = -1;      // the high nibble received, or -1
-    bool                            m_datagramReplies = false;
-    std::vector<Byte>               m_pendingReply;              // the reply sent since the last read, when replies are datagrams
-    Byte                            m_packetNumber    = CassoLinkCodec::kFirstAdtProPacketNumber;
+    std::array<bool, 2>       m_writeProtected   = { false, false };
+    DWORD                     m_waitNoticeMs     = kWaitNoticeMs;
+    bool                      m_quiet            = false;
+    TraceFn                   m_trace;
+    VirtualFn                 m_virtualServed;
+    std::string               m_tracedReady;   // text of the last Ready traced
+    bool                      m_faultProgram     = false;
+    bool                      m_ignoreFreeCard   = false;
+    bool                      m_cardCapture      = false;   // the capture module loaded is the build for a language card
+    bool                      m_blockCrc         = true;
+    BlockStrideTuner          m_strideTuner;
+    LinkByteFault             m_pcFault;
+    std::optional<LinkFault>  m_appleFault;
+    int                       m_requests         = 0;   // requests sent since the Apple's fault was armed
+    bool                      m_textForm         = false;   // each byte as two characters
+    int                       m_textNibble       = -1;   // the high nibble received, or -1
+    bool                      m_datagramReplies  = false;
+    std::vector<Byte>         m_pendingReply;   // the reply sent since the last read, when replies are datagrams
+    Byte                      m_packetNumber     = CassoLinkCodec::kFirstAdtProPacketNumber;
+    std::atomic<bool>         m_driveTestRunning { false };
+    std::thread::id           m_driveTestThread;   // the thread running the drive test, under m_driveTestLock
+    std::mutex                m_driveTestLock;
+    std::condition_variable   m_driveTestEnded;
 
     //  The host's parts, each with the state it uses.
     friend class           CassoLinkAdtProServer;

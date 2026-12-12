@@ -155,10 +155,16 @@ HRESULT CassoLinkHost::ReadPacket (DWORD timeoutMs, CassoLinkPacket & outPacket)
     size_t     consumed = 0;
     bool       complete = false;
     bool       filled   = false;
-    ULONGLONG  deadline = m_stream->GetTickMs() + timeoutMs;
+    ULONGLONG  deadline = 0;
     ULONGLONG  now      = 0;
 
 
+
+    //  Another thread's read waits for a running drive test's Status, which
+    //  the drive test's thread reads.
+    WaitForDriveTest();
+
+    deadline = m_stream->GetTickMs() + timeoutMs;
 
     for (;;)
     {
@@ -1509,6 +1515,10 @@ HRESULT CassoLinkHost::AwaitReady()
 
 
 
+    //  Another thread's operation starts after a running drive test's
+    //  Status, so the test's Cancel and replies are left alone.
+    WaitForDriveTest();
+
     m_cancelRequested = false;
 
     //  A canceled operation ended on the client's Ready, which is the reply
@@ -1862,6 +1872,13 @@ HRESULT CassoLinkHost::SendPacket (Byte command, std::span<const Byte> payload)
     std::vector<Byte>  encoded;
 
 
+
+    //  While a drive test runs, the Apple takes nothing but Cancel; another
+    //  thread's packet is sent once the test's Status arrives.
+    if (command != CassoLinkCodec::kCancel)
+    {
+        WaitForDriveTest();
+    }
 
     hr = CassoLinkCodec::Encode (command, payload, encoded);
     CHR (hr);

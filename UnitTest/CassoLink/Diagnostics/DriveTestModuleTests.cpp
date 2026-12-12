@@ -1,7 +1,11 @@
 #include "Pch.h"
 
 #include "../../EhmTestHelper.h"
+#include "../ProgramRig.h"
+#include "CassoLink/CassoLinkCodec.h"
+#include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/LinkProgram.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -60,6 +64,37 @@ public:
 
         Assert::AreEqual<HRESULT> (HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED), hr);
         Assert::IsTrue (module.empty(), L"no bytes for the Apple /// build");
+    }
+
+
+    //  The module loaded into the program on an emulated //c: Send results
+    //  sends the results area, zeros before any test, as its pages, each
+    //  with its CRC, and then a Status with no error.
+    TEST_METHOD (SendResults_OnTheProgram_SendsEveryPageAndAStatus)
+    {
+        ProgramRig         rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
+        std::vector<Byte>  module;
+        std::vector<Byte>  results;
+        CassoLinkStatus    status;
+        Byte               id      = 0;
+        Byte               version = 0;
+
+
+
+        AssertSucceeded (rig.host->BuildDriveTestModule (module));
+        AssertSucceeded (rig.host->EnsureModule (module));
+        AssertSucceeded (rig.host->QueryModule (id, version));
+        Assert::AreEqual<int> (LinkProgram::kDriveTestModuleId, id, L"the module loaded");
+
+        AssertSucceeded (rig.host->ReadDriveTestResults (results, status));
+
+        Assert::AreEqual<size_t> (CassoLinkHost::kDriveTestResultsPages * CassoLinkCodec::kPageSize, results.size());
+        Assert::IsTrue (std::all_of (results.begin(), results.end(), [] (Byte b) { return b == 0; }), L"no test has run");
+        Assert::AreEqual<int> (0, status.error, L"the Status has no error");
+        Assert::AreEqual<int> ((int) CassoLinkHost::kDriveTestResultsPages, status.done, L"its count is the pages sent");
+
+        AssertSucceeded (rig.host->QueryModule (id, version));
+        Assert::AreEqual<int> (LinkProgram::kDriveTestModuleId, id, L"the module stays loaded");
     }
 
 
