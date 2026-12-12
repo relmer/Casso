@@ -519,6 +519,21 @@ public:
 
 
 
+    //  A machine for the boot check, built from the test fixture ROMs.
+    static HRESULT  BuildFromFixtures (const std::string & machineId, BootCheck::Built & outBuilt, std::string & outError)
+    {
+        std::shared_ptr<TestMachine>  machine = std::make_shared<TestMachine> (machineId);
+
+
+
+        outError.clear();
+
+        outBuilt.builder = &machine->GetBuilder();
+        outBuilt.host    = machine;
+
+        return S_OK;
+    }
+
     //  An emulated //c booted from the image, or from its sectors as a plain
     //  image, with the text screen and a hash of each hi-res page logged
     //  every s_kBootStep cycles, so a protected disk's two boots can be
@@ -530,9 +545,12 @@ public:
 
 
 
+        //  A protected disk's track 0 needn't be standard sectors, so the WOZ
+        //  is mounted with no check that its boot sector decodes.
         if (fromWoz)
         {
-            GuestSession::MountWoz (machine, woz, sectors);
+            AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "boot.woz", DiskFormat::Woz, woz));
+            machine.PowerCycle();
         }
         else
         {
@@ -636,6 +654,15 @@ public:
 
         AssertSucceeded (VolumeImage::Load (result.woz, "emulated.woz", sectors, report));
         LogBoot ("the emulated capture", result.woz, sectors, true);
+
+        {
+            BootReport                 boot;
+            std::string                machineId;
+            std::vector<std::string>   missing;
+
+            AssertSucceeded (BootCheck::Run (result.woz, DiskFormat::Woz, "Apple //e enhanced", {}, BuildFromFixtures, boot, machineId, missing));
+            Assert::IsTrue  (boot.verdict == BootVerdict::Booted, L"the capture boots");
+        }
     }
 
     //  The time from a marker to a read that waited on it, measured without a

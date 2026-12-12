@@ -335,6 +335,17 @@ public:
     }
 
 
+    //  Karateka, Lode Runner, The Print Shop, and Carmen Sandiego, each
+    //  captured from the angle the read starts at with no delay.
+    TEST_METHOD (MoreProtectedDisks_AreCaptured_AndBoot)
+    {
+        AssertCapturedAndBoots (L"Karateka.woz");
+        AssertCapturedAndBoots (L"LodeRunner.woz");
+        AssertCapturedAndBoots (L"The Print Shop Color side A.woz");
+        AssertCapturedAndBoots (L"Where in the World is Carmen Sandiego side A.woz");
+    }
+
+
     //  Karateka's track 0 is 4-and-4 data whose timing bytes are followed by
     //  zero bits; with 12 reads, these seeds timed a few of them wrong. Lode
     //  Runner's track 27 has stretches with no flux, and from these angles
