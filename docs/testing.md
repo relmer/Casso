@@ -172,6 +172,8 @@ any `ERROR: AddressSanitizer` line in the output even when vstest exits 0.
 **What changes in these builds.** `/RTC` is off in Debug, because it is
 incompatible with AddressSanitizer.
 
+**Shard balance.** `RunTestShards.ps1` deals classes to shards longest first by the per-test seconds of the last passing run, saved in `%TEMP%\CassoTestTimes\<Dll>-<Config>.csv`. Without a record it balances by test count. A filtered run does not replace the record.
+
 **Cost and when to run it.** Measured 2026-11-30 on one machine, the unit
 suite in 12 shards:
 
