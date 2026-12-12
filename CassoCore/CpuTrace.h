@@ -16,9 +16,7 @@ class Microcode;
 //  A circular trace of the instructions a CPU ran, for post-mortem
 //  debugging and the debugger's HISTORY. Turned on at run time and
 //  allocated only then, so it costs one predicted branch per step while
-//  off, in every build config (the --trace switch). In Debug a small
-//  look-back ring is on from construction, so the illegal-opcode dump works
-//  without --trace.
+//  off, in every build config (the --trace switch).
 //
 //  The trace's on state is one of the CPU's fetch observers, so turning it
 //  on or off sets the observers' flag the fetch path tests.
@@ -59,8 +57,6 @@ public:
     static constexpr Byte    kIntrNone = 0;
     static constexpr Byte    kIntrIrq  = 1;
     static constexpr Byte    kIntrNmi  = 2;
-
-    static constexpr size_t  kDefaultLookback = 256;
 
     CpuTrace (CpuFetchObservers & observers, const Microcode * instructionSet);
 
@@ -132,10 +128,6 @@ public:
     HRESULT   DumpToFile (const std::wstring                              & path,
                           const std::string                               & preamble,
                           const std::function<void (uint64_t, uint64_t)>  & onProgress) const;
-
-    // The newest entries, newest first, to the debugger output, after an
-    // illegal opcode.
-    void      DumpRecent (Byte faultOpcode, Word faultPC) const;
 
 private:
     const char  * GetName (Byte opcode) const;
