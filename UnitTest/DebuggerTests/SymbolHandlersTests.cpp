@@ -151,7 +151,7 @@ namespace DebuggerTests
                 "sym\tid=0,name=\"start\",addrsize=absolute,scope=0,val=0x0300,seg=0,type=lab\n"
                 "scope\tid=0,name=\"\",mod=0\n");
 
-            Assert::AreEqual (std::string ("Loaded 1 symbols into user and 1 source lines from C:\\Work\\prog.dbg."),
+            Assert::AreEqual (std::string ("Loaded 1 symbol into user and 1 source line from C:\\Work\\prog.dbg."),
                               rig.RunOk ("SYMUSER LOAD \"prog.dbg\"").text.at (0));
             Assert::IsTrue   (rig.session.GetFiles().HasDebugFile());
             Assert::AreEqual (4, rig.session.GetFiles().GetLineTable().GetPositionsAt (0x0302).at (0).line);

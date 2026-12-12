@@ -14,6 +14,7 @@
 #include "Debugger/TraceLookahead.h"
 #include "Core/IParallelRunner.h"
 #include "Machines/Apple2/Common/VideoTiming.h"
+#include "Utils.h"
 
 
 
@@ -832,7 +833,7 @@ std::vector<std::string> DebuggerViewState::DescribeSymbolSources (const SymbolT
 
         if (origins.empty())
         {
-            lines.push_back (std::format ("Built-in {} table, {} symbols{}", name, count, off));
+            lines.push_back (std::format ("Built-in {} table, {} {}{}", name, count, Utils::GetSingularOrPluralForm ((long long) count, "symbol", "symbols"), off));
             continue;
         }
 

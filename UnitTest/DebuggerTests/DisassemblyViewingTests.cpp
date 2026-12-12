@@ -224,9 +224,9 @@ namespace DisassemblyViewingTests
             tip     = DisassemblyOptions::GetSymbolsTip (sources);
 
             Assert::AreEqual ((size_t) 2, sources.size());
-            Assert::AreEqual (std::string ("Built-in MAIN table, 1 symbols"), sources[0]);
+            Assert::AreEqual (std::string ("Built-in MAIN table, 1 symbol"), sources[0]);
             Assert::AreEqual (std::string ("game.sym, in the USER table"),     sources[1]);
-            Assert::AreEqual (std::wstring (L"Show symbol names\nSymbols loaded from:\nBuilt-in MAIN table, 1 symbols\ngame.sym, in the USER table"), tip);
+            Assert::AreEqual (std::wstring (L"Show symbol names\nSymbols loaded from:\nBuilt-in MAIN table, 1 symbol\ngame.sym, in the USER table"), tip);
 
             symbols.Clear (SymbolTableId::User);
             Assert::IsTrue (symbols.GetOrigins (SymbolTableId::User).empty(), L"clearing a table forgets its file");

@@ -16,6 +16,7 @@
 #include "Debugger/Handlers/BreakpointHandlers.h"
 #include "Debugger/ReplyJson.h"
 #include "Sha1.h"
+#include "Utils.h"
 
 
 
@@ -370,7 +371,7 @@ void SymbolHandlers::Load (DebugSession & session, const DebugCommand & command,
     session.GetFiles().NoteSymbolLoad (table, session.GetHostFiles().ResolvePath (name), offset);
     session.SetLabelCheck (table);
 
-    lines.push_back (std::format ("Loaded {} symbols into {}{}.", loaded, ReplyJson::GetSymbolTableName (table), session.GetHostFiles().GetPathEcho (name, "from", reply)));
+    lines.push_back (std::format ("Loaded {} {} into {}{}.", loaded, Utils::GetSingularOrPluralForm ((long long) loaded, "symbol", "symbols"), ReplyJson::GetSymbolTableName (table), session.GetHostFiles().GetPathEcho (name, "from", reply)));
     AddRegisterNameNote (session, table, lines);
     BreakpointHandlers::FollowSymbols (session, lines);
 
@@ -442,10 +443,10 @@ void SymbolHandlers::LoadElf (DebugSession & session, SymbolTableId table, const
         session.GetSymbols().Add (table, symbol.name, (Word) symbol.value, symbol.type == "equ", (Word) symbol.size);
     }
 
-    message.push_back (std::format ("Loaded {} {} symbols{}.",
-                                    file.symbols.size(), ReplyJson::GetSymbolTableName (table),
+    message.push_back (std::format ("Loaded {} {} {}{}.",
+                                    file.symbols.size(), ReplyJson::GetSymbolTableName (table), Utils::GetSingularOrPluralForm ((long long) file.symbols.size(), "symbol", "symbols"),
                                     session.GetHostFiles().GetPathEcho (name, "from", reply)));
-    message.push_back (std::format ("Loaded debug info for {} C functions in {} source files.", functions, sources));
+    message.push_back (std::format ("Loaded debug info for {} C {} in {} source {}.", functions, Utils::GetSingularOrPluralForm ((long long) functions, "function", "functions"), sources, Utils::GetSingularOrPluralForm ((long long) sources, "file", "files")));
 
     session.GetFiles().SetDebugFile (std::move (file), session.GetHostFiles().ResolvePath (name), Sha1::ComputeTextHex (content));
     session.GetFiles().SetDebugFileTable (table);
@@ -548,8 +549,8 @@ void SymbolHandlers::LoadDebugFile (DebugSession & session, SymbolTableId table,
     session.GetFiles().SetDebugFileLines (ProgramCheck::GetDebugFileLineEntries (session.GetFiles().GetDebugFile(), sources));
     session.GetFiles().SetDebugFileData (DebugFileData::GetBlocks (session.GetFiles().GetDebugFile(), sources));
 
-    message.push_back (std::format ("Loaded {} symbols into {} and {} source lines{}.",
-                                    loaded, ReplyJson::GetSymbolTableName (table), lines, session.GetHostFiles().GetPathEcho (name, "from", reply)));
+    message.push_back (std::format ("Loaded {} {} into {} and {} source {}{}.",
+                                    loaded, Utils::GetSingularOrPluralForm ((long long) loaded, "symbol", "symbols"), ReplyJson::GetSymbolTableName (table), lines, Utils::GetSingularOrPluralForm ((long long) lines, "line", "lines"), session.GetHostFiles().GetPathEcho (name, "from", reply)));
     AddRegisterNameNote (session, table, message);
     BreakpointHandlers::FollowSymbols (session, message);
 
@@ -816,7 +817,7 @@ void SymbolHandlers::Save (DebugSession & session, const DebugCommand & command,
         return;
     }
 
-    reply.data = MessageData { { std::format ("Saved {} symbols from {}{}.", session.GetSymbols().GetCount (table), ReplyJson::GetSymbolTableName (table), session.GetHostFiles().GetPathEcho (name, "to", reply)) } };
+    reply.data = MessageData { { std::format ("Saved {} {} from {}{}.", session.GetSymbols().GetCount (table), Utils::GetSingularOrPluralForm ((long long) session.GetSymbols().GetCount (table), "symbol", "symbols"), ReplyJson::GetSymbolTableName (table), session.GetHostFiles().GetPathEcho (name, "to", reply)) } };
 }
 
 

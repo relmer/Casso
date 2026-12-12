@@ -11,6 +11,7 @@
 #include "Debugger/DebugSession.h"
 #include "Debugger/MemoryMap.h"
 #include "Sha1.h"
+#include "Utils.h"
 #include "Core/AppleSingleCodec.h"
 #include "Ui/Debugger/DroppedFiles.h"
 
@@ -888,7 +889,7 @@ void MemoryHandlers::LoadBasic (DebugSession & session, const DebugCommand & com
         }
     }
 
-    reply.data = MessageData { { std::format ("Loaded {} lines, {} bytes, as the BASIC program{}.", lines, bytes.size(), session.GetHostFiles().GetPathEcho (name, "from", reply)) } };
+    reply.data = MessageData { { std::format ("Loaded {} {}, {} {}, as the BASIC program{}.", lines, Utils::GetSingularOrPluralForm ((long long) lines, "line", "lines"), bytes.size(), Utils::GetSingularOrPluralForm ((long long) bytes.size(), "byte", "bytes"), session.GetHostFiles().GetPathEcho (name, "from", reply)) } };
 }
 
 
