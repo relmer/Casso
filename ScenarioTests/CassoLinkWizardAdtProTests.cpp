@@ -5,6 +5,7 @@
 #include "FakeDiskFileIo.h"
 #include "FixtureProvider.h"
 #include "KeystrokeInjector.h"
+#include "MachineTime.h"
 #include "TestMachine.h"
 #include "TextScreenScraper.h"
 #include "CassoExplorer/Actions/ActionsLinkDisk.h"
@@ -84,7 +85,6 @@ public:
     static constexpr const char *  kServerIp       = "SERVER IP ADDR";
     static constexpr const char *  kConfigureDhcp  = "CONFIGURE DHCP";
     static constexpr DWORD         kReadyMs        = 2 * 60 * 1000;
-    static constexpr DWORD         kPollMs         = 100;
     static constexpr Byte          kKeyUp          = 0x0B;
     static constexpr Byte          kKeyDown        = 0x0A;
     static constexpr Byte          kKeyRight       = 0x15;
@@ -1001,21 +1001,6 @@ public:
     }
 
 
-    //  Polls until `done` or `timeoutMs` pass.
-    static bool  WaitUntil (const std::function<bool()> & done, DWORD timeoutMs)
-    {
-        auto  deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds (timeoutMs);
-
-
-
-        while (!done() && std::chrono::steady_clock::now() < deadline)
-        {
-            std::this_thread::sleep_for (std::chrono::milliseconds (kPollMs));
-        }
-
-        return done();
-    }
-
 
     //  An offer's outcome: the offered image, drive 2's disk, the progress
     //  and screen at the end, a script step's failure, and the latest bytes
@@ -1107,7 +1092,7 @@ public:
             AssertSucceeded (connections.Start (settings.name));
             AssertSucceeded (connections.OfferDisk (settings.name, TextEncoding::WideToNarrow (fileName), run.offered));
 
-            run.isDone = WaitUntil ([&] ()
+            run.isDone = MachineTime::WaitUntil (machine, [&] ()
             {
                 LinkOfferProgress  progress = connections.GetOfferProgress (settings.name);
 

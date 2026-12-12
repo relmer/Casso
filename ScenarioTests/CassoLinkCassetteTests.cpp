@@ -7,6 +7,7 @@
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/SectorInterleave.h"
 #include "KeystrokeInjector.h"
+#include "MachineTime.h"
 #include "TestMachine.h"
 #include "TextScreenScraper.h"
 #include "CassoLink/EmulatedCassetteAudio.h"
@@ -54,7 +55,8 @@ TEST_CLASS (CassoLinkCassetteScenarioTests)
 public:
 
     //  A factory whose cassette link is the machine's cassette port, over the
-    //  stream a cassette connection opens; it has no other line.
+    //  stream a cassette connection opens; it has no other line. Its time is
+    //  the machine's, as the stream's is the audio it hears.
     class CassetteFactory : public IByteStreamFactory
     {
     public:
@@ -70,6 +72,16 @@ public:
             m_audio   = std::make_shared<EmulatedCassetteAudio> (m_machine);
             outStream = std::make_unique<DualCassetteByteStream> (m_audio);
             return S_OK;
+        }
+
+        uint64_t  GetTickMs() override
+        {
+            return MachineTime::GetMs (m_machine);
+        }
+
+        void  WaitIdle (std::condition_variable_any &, std::unique_lock<std::mutex> & lock, std::stop_token stop, DWORD ms, const std::function<bool()> & isReady) override
+        {
+            MachineTime::RunIdle (m_machine, lock, stop, ms, isReady);
         }
 
     private:
