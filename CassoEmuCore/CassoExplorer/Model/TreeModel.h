@@ -222,6 +222,7 @@ public:
     void  SetHostFetch       (HostFetch fetch)         { m_hostFetch = std::move (fetch); }
     void  RefreshShellRoots  ();
     bool  IsPinnedFolder     (const std::wstring & path) const;
+    bool  IsFrequentFolder   (const std::wstring & path) const;
 
     //  The roots the navigation pane's own menu shows or hides, as
     //  Explorer's does; all folders adds the Recycle Bin. A root with no

@@ -34,6 +34,7 @@ public:
     HRESULT         ListDesktopFolders     (std::vector<IShellItemVerbs::ShellFolderItem> & outFolders);
     HRESULT         ListDesktopNamespace   (std::vector<IShellItemVerbs::ShellFolderItem> & outFolders);
     HRESULT         SetPinnedToQuickAccess (HWND owner, const std::wstring & folder, bool pinned);
+    HRESULT         RemoveFromQuickAccess  (HWND owner, const std::wstring & folder);
     bool            IsArchive              (const std::wstring & path);
     static HRESULT  ReadShellFolder        (const std::wstring & id, std::vector<IShellItemVerbs::ShellFolderItem> & outItems);
 
@@ -78,6 +79,8 @@ public:
 
 private:
     friend class Win32ShellItemVerbs;
+
+    HRESULT  InvokeQuickAccessVerb (HWND owner, const std::wstring & folder, const char * verb, bool onFolderMenu);
 
     Win32ShellItemVerbs  & m_verbs;
 };

@@ -670,6 +670,26 @@ bool TreeModel::IsPinnedFolder (const std::wstring & path) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TreeModel::IsFrequentFolder
+//
+//  In Quick access without a pin.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TreeModel::IsFrequentFolder (const std::wstring & path) const
+{
+    return std::any_of (m_pinned.begin(), m_pinned.end(), [&path] (const IShellItemVerbs::ShellFolderItem & folder)
+    {
+        return !folder.isPinned && _wcsicmp (folder.path.c_str(), path.c_str()) == 0;
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TreeModel::MakeShellNode
 //
 ////////////////////////////////////////////////////////////////////////////////
