@@ -657,6 +657,7 @@
     <ClCompile Include="CassoLink\ModuleProgramTests.cpp" />
     <ClCompile Include="CassoLink\SiderReportTests.cpp" />
     <ClCompile Include="CassoLink\ModuleFitTests.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\DriveTestModuleTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkBlockTransferTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkVirtualDrivesTests.cpp" />
     <ClCompile Include="CassoLink\CaptureCardTests.cpp" />

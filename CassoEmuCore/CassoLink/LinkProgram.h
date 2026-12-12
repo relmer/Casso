@@ -163,6 +163,10 @@ public:
     static constexpr Byte    kSiderModuleId      = 5;
     static constexpr Byte    kSiderModuleVersion = 1;
 
+    //  The drive test module's id and version in its header (DriveTest.s).
+    static constexpr Byte    kDriveTestModuleId      = 6;
+    static constexpr Byte    kDriveTestModuleVersion = 1;
+
     //  The capture module's id and version in its header (Capture.s), which
     //  selects how the PC decodes its marks. The build for a language card
     //  has the same id and kCaptureCardVersion; its reads are
@@ -235,6 +239,8 @@ public:
     static HRESULT      BuildRawWriteModule       (std::vector<Byte> & outModule, LinkChip chip = LinkChip::Acia, bool faults = false);
     //  ERROR_NOT_SUPPORTED for LinkChip::Sos, whose build has no Sider module.
     static HRESULT      BuildSiderModule          (std::vector<Byte> & outModule, LinkChip chip = LinkChip::Acia, bool faults = false);
+    //  ERROR_NOT_SUPPORTED for LinkChip::Sos, whose build has no drive test module.
+    static HRESULT      BuildDriveTestModule      (std::vector<Byte> & outModule, LinkChip chip = LinkChip::Acia, bool faults = false);
 
     //  The CassoLink ProDOS disk's CASSOLINK file, loaded and run at
     //  kInstallerAddress: the installer, then the driver as assembled at
@@ -315,6 +321,7 @@ public:
     static std::string  GetThirteenSectorModuleSource ();
     static std::string  GetRawWriteModuleSource       ();
     static std::string  GetSiderModuleSource          ();
+    static std::string  GetDriveTestModuleSource      ();
     static std::string  GetVirtualDriveSource         ();
     static std::string  GetSosInterpSource            ();
 

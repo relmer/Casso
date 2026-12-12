@@ -36,6 +36,9 @@
     <CassoAppleSource Include="$(MSBuildThisFileDirectory)Modules\Sider.s">
       <Symbol>s_kSiderModuleSource</Symbol>
     </CassoAppleSource>
+    <CassoAppleSource Include="$(MSBuildThisFileDirectory)Modules\DriveTest.s">
+      <Symbol>s_kDriveTestModuleSource</Symbol>
+    </CassoAppleSource>
     <CassoAppleSource Include="$(MSBuildThisFileDirectory)Modules\RawWrite.s">
       <Symbol>s_kRawWriteModuleSource</Symbol>
     </CassoAppleSource>

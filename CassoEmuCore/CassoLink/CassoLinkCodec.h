@@ -245,6 +245,17 @@ public:
     //  reply is one packet with the same code, as sendpage builds it.
     static constexpr Byte    kSiderProbe       = 0xFE;
 
+    //  The drive test module's requests and replies (DriveTest.s). Their
+    //  bytes are below the other commands', which use $C1 to $FE.
+    static constexpr Byte    kDriveTestSpeed         = 0x80;
+    static constexpr Byte    kDriveTestSpeedReading  = 0x81;
+    static constexpr Byte    kDriveTestVerify        = 0x82;
+    static constexpr Byte    kDriveTestTrack         = 0x83;
+    static constexpr Byte    kDriveTestScan          = 0x84;
+    static constexpr Byte    kDriveTestScanReading   = 0x85;
+    static constexpr Byte    kDriveTestResults       = 0x86;
+    static constexpr Byte    kDriveTestPage          = 0x87;
+
     //  The block module's Eject, a Read blocks request with a count of 0, and
     //  its Wait for a disk or a key: a count of units, each unit's slot and
     //  unit, then the lines. Its reply is Key, the key pressed or the place
@@ -356,6 +367,14 @@ public:
         { kThirteenData,  "CMDSEC13"    },
         { kVirtualBlock,  "CMDVBLOCK"   },
         { kSiderProbe,    "CMDSIDER"    },
+        { kDriveTestSpeed,        "CMDDTSPEED"   },
+        { kDriveTestSpeedReading, "CMDDTSPEEDR"  },
+        { kDriveTestVerify,       "CMDDTVERIFY"  },
+        { kDriveTestTrack,        "CMDDTTRACK"   },
+        { kDriveTestScan,         "CMDDTSCAN"    },
+        { kDriveTestScanReading,  "CMDDTSCANR"   },
+        { kDriveTestResults,      "CMDDTRESULTS" },
+        { kDriveTestPage,         "CMDDTPAGE"    },
     };
 
     static HRESULT   Encode            (Byte command, std::span<const Byte> payload, std::vector<Byte> & out);

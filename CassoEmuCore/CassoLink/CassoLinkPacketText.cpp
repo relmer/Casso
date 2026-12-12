@@ -119,6 +119,30 @@ std::string CassoLinkPacketText::Describe (Byte command, std::span<const Byte> p
         case CassoLinkCodec::kDriveNote:
             return (size >= 1) ? std::format ("Drive note for D{}: {}", payload[0], GetText (payload.subspan (1))) : std::string ("Drive note");
 
+        case CassoLinkCodec::kDriveTestSpeed:
+            return (size >= 1) ? std::format ("Drive test speed: drive {}", payload[0]) : std::string ("Drive test speed");
+
+        case CassoLinkCodec::kDriveTestSpeedReading:
+            return (size >= 4) ? std::format ("Drive test speed reading: {} revolutions, {} cycles", payload[0], payload[1] | (payload[2] << 8) | (payload[3] << 16)) : std::string ("Drive test speed reading");
+
+        case CassoLinkCodec::kDriveTestVerify:
+            return (size >= 5) ? std::format ("Drive test verify: drive {}, tracks {} to {}, pass {}, pattern ${:02X}", payload[0], payload[1], payload[2], payload[3], payload[4]) : std::string ("Drive test verify");
+
+        case CassoLinkCodec::kDriveTestTrack:
+            return (size >= 1) ? std::format ("Drive test track: track {}, {} bytes", payload[0], size - 1) : std::string ("Drive test track");
+
+        case CassoLinkCodec::kDriveTestScan:
+            return (size >= 3) ? std::format ("Drive test scan: drive {}, positions {} to {}", payload[0], payload[1], payload[2]) : std::string ("Drive test scan");
+
+        case CassoLinkCodec::kDriveTestScanReading:
+            return (size >= 1) ? std::format ("Drive test scan reading: from position {}, {} bytes", payload[0], size - 1) : std::string ("Drive test scan reading");
+
+        case CassoLinkCodec::kDriveTestResults:
+            return "Drive test results";
+
+        case CassoLinkCodec::kDriveTestPage:
+            return (size >= 1) ? std::format ("Drive test page {}, {} bytes", payload[0], size) : std::string ("Drive test page");
+
         case CassoLinkCodec::kLog:
             return (size >= 2) ? std::format ("History line at {:02}:{:02}: {}", payload[0], payload[1], GetText (payload.subspan (2))) : std::string ("History line");
 

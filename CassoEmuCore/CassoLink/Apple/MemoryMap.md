@@ -45,6 +45,9 @@ loaded at a time. The area is also the disk buffers, so a floppy read or
 write clears `modok`, and the PC loads the module again before its next
 request. A module's buffers follow its code in the area.
 
+The modules and their ids: 1 capture, 2 block, 3 13-sector, 4 raw write,
+5 Sider, 6 drive test.
+
 ## The overlay area, `$4400-$46FF`
 
 768 bytes, for code loaded by the PC that must stay loaded alongside a module:

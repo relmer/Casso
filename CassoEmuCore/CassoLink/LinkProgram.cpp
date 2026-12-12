@@ -17,6 +17,7 @@
 #include "RawWrite.s.h"
 #include "ThirteenSector.s.h"
 #include "Sider.s.h"
+#include "DriveTest.s.h"
 #include "VirtualDrive.s.h"
 #include "SosInterp.s.h"
 #include "NetStack.s.h"
@@ -802,6 +803,49 @@ HRESULT LinkProgram::BuildSiderModule (std::vector<Byte> & outModule, LinkChip c
     CBREx (chip != LinkChip::Sos, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
 
     hr = AssembleModule (GetSiderModuleSource(), outModule, errors, chip, faults);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::GetDriveTestModuleSource
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string LinkProgram::GetDriveTestModuleSource()
+{
+    return std::string (reinterpret_cast<const char *> (s_kDriveTestModuleSource), sizeof (s_kDriveTestModuleSource) - 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::BuildDriveTestModule
+//
+//  The SOS build doesn't load modules, so it has no drive test module.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT LinkProgram::BuildDriveTestModule (std::vector<Byte> & outModule, LinkChip chip, bool faults)
+{
+    HRESULT      hr = S_OK;
+    std::string  errors;
+
+
+
+    CBREx (chip != LinkChip::Sos, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
+
+    hr = AssembleModule (GetDriveTestModuleSource(), outModule, errors, chip, faults);
     CHR (hr);
 
 Error:
