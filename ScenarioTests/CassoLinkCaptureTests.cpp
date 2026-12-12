@@ -254,10 +254,17 @@ public:
 
         for (int quarter = 0; quarter <= CassoLinkCapture::kLastPosition; quarter += 4)
         {
-            bool  hasData = !GetBits (original, quarter).empty();
+            std::vector<uint8_t>  fromSource = GetBits (original, quarter);
+            std::vector<uint8_t>  got        = GetBits (captured, quarter);
+            bool                  hasData    = !fromSource.empty();
 
             outTracks += hasData ? 1 : 0;
-            outFound  += (hasData && !GetBits (captured, quarter).empty()) ? 1 : 0;
+            outFound  += (hasData && !got.empty()) ? 1 : 0;
+
+            if (hasData && !got.empty() && !IsRotationOf (got, fromSource))
+            {
+                Logger::WriteMessage (std::format ("  track {}: source {} bits, capture {} bits, not a rotation\n", quarter / 4, fromSource.size(), got.size()).c_str());
+            }
         }
 
         AssertSucceeded (BootCheck::Run (result.woz, DiskFormat::Woz, "Apple //e enhanced", {}, BuildFromFixtures, report, machine, missing));
