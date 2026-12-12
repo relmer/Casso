@@ -26,6 +26,7 @@
 #include "Debugger/Handlers/ExecutionHandlers.h"
 #include "Debugger/Handlers/RegisterHandlers.h"
 #include "Debugger/Handlers/SymbolHandlers.h"
+#include "Debugger/Handlers/WatchHandlers.h"
 #include "Debugger/IDebugNotificationSink.h"
 #include "Debugger/MachineDebugTarget.h"
 #include "Debugger/Reverse/ReverseController.h"
@@ -33,6 +34,7 @@
 #include "DebuggerTests/MockCc65NoticePrefs.h"
 #include "EmuTests/InlineWorkQueue.h"
 #include "Shell/ScratchCallReplayer.h"
+#include "Ui/Debugger/AutoWatchBuilder.h"
 #include "Ui/Debugger/Cc65NoticeInfobar.h"
 #include "UiTests/InMemoryFileSystem.h"
 
@@ -489,6 +491,7 @@ public:
         ExecutionHandlers                     execution;
         BreakpointHandlers                    breakpoints;
         RegisterHandlers                      registers;
+        WatchHandlers                         watches;
         std::shared_ptr<const CDebugInfo>     info;
         std::unique_ptr<ReverseController>    controller;
         std::unique_ptr<InlineWorkQueue>      queue;
@@ -527,6 +530,7 @@ public:
             session.AddHandler (&execution);
             session.AddHandler (&breakpoints);
             session.AddHandler (&registers);
+            session.AddHandler (&watches);
             session.GetFiles().SetDebugFile (std::move (file), L"C:\\Work\\" + TextEncoding::NarrowToWide (name));
 
             if (hasHistory)
@@ -1170,4 +1174,130 @@ public:
         Assert::AreEqual (static_cast<void *> (infobar.GetHideButton()),  static_cast<void *> (focus.GetTabOrderAt (0)));
         Assert::AreEqual (static_cast<void *> (infobar.GetCloseButton()), static_cast<void *> (focus.GetTabOrderAt (1)));
     }
-};
+
+
+    //  The milliseconds a call takes.
+    static double MeasureMilliseconds (const std::function<void()> & body)
+    {
+        std::chrono::steady_clock::time_point  start = std::chrono::steady_clock::now();
+
+        body();
+
+        return std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - start).count();
+    }
+
+
+    static constexpr double    kMaxLoadMilliseconds = 1000.0;
+    static constexpr double    kMaxStopMilliseconds = 50.0;
+    static constexpr int       kWatchCount          = 20;
+    static constexpr int       kStopSamples         = 5;
+    static constexpr uint32_t  kTurnLine            = 47;
+
+
+    //  The demo's ELF reads into an image and its C debug info in well under
+    //  a second, and after a stop, the watch list of twenty C watches and the
+    //  frame's Locals, Soft stack, and tips are rebuilt in under 50
+    //  milliseconds. The median of several stops is the time.
+    TEST_METHOD (TheDemoLoadsInUnderASecondAndAStopWithTwentyCWatchesUpdatesInUnderFiftyMilliseconds)
+    {
+        static constexpr const char * kpszWatches[] = { "bounces", "bounces + 1", "rowBase[3]", "bounces > 3", "rowBase[23] * 2" };
+        FixtureProvider           fixtures;
+        std::vector<Byte>         bytes;
+        BinaryImage               image;
+        DebugFile                 file;
+        std::vector<std::string>  notes;
+        std::string               error;
+        double                    loadMs  = 0.0;
+        std::vector<double>       stopMs;
+
+
+
+        AssertSucceeded (fixtures.OpenFixture ("Debugger/LlvmMos/bounce.sys.elf", bytes), L"the ELF fixture is missing");
+
+        loadMs = MeasureMilliseconds ([&]
+        {
+            AssertSucceeded (BinaryImageReader::Read (bytes, std::nullopt, std::nullopt, image, error), TextEncoding::NarrowToWide (error).c_str());
+            AssertSucceeded (ElfDebugFileBuilder::Build (bytes, "bounce.sys.elf", file, notes, error), TextEncoding::NarrowToWide (error).c_str());
+        });
+
+        Logger::WriteMessage (std::format ("ELF load: {:.1f} ms\n", loadMs).c_str());
+        Assert::IsNotNull (file.cDebugInfo.get(), L"the ELF has C debug info");
+        Assert::IsTrue    (loadMs < kMaxLoadMilliseconds, std::format (L"the load took {:.1f} ms", loadMs).c_str());
+
+        CSession  s ("bounce.sys.elf");
+
+        for (int i = 0; i < kWatchCount; i++)
+        {
+            s.Run (std::format ("W EXPR {}", kpszWatches[i % std::size (kpszWatches)]));
+        }
+
+        s.Run (std::format ("BP {:04X}", FindStepStatements (s, kTurnLine)[0]));
+
+        for (int sample = 0; sample < kStopSamples; sample++)
+        {
+            Reply                  list;
+            DebuggerViewSnapshot   snapshot;
+            double                 elapsed = 0.0;
+
+            s.Run ("G");
+
+            elapsed = MeasureMilliseconds ([&]
+            {
+                list               = s.session.ExecuteLine ("WL");
+                snapshot.callStack = s.session.GetCallStack();
+                AutoWatchBuilder().BuildCWatches (s.session, 0, snapshot);
+            });
+
+            Assert::AreEqual ((int) CommandStatus::Ok, (int) list.status, L"WL");
+            Assert::AreEqual ((size_t) kWatchCount, std::get<WatchListData> (list.data).entries.size(), L"every watch is listed");
+
+            for (const WatchEntry & entry : std::get<WatchListData> (list.data).entries)
+            {
+                Assert::IsFalse (entry.cRows.empty(), TextEncoding::NarrowToWide (entry.expression).c_str());
+                Assert::IsFalse (entry.cRows[0].isError, TextEncoding::NarrowToWide (entry.expression + ": " + entry.cRows[0].value).c_str());
+            }
+
+            Assert::IsFalse (snapshot.cFrames.empty(), L"the frame's rows were built");
+            stopMs.push_back (elapsed);
+            Logger::WriteMessage (std::format ("stop {}: {:.2f} ms\n", sample, elapsed).c_str());
+        }
+
+        std::ranges::sort (stopMs);
+        Logger::WriteMessage (std::format ("median stop: {:.2f} ms\n", stopMs[stopMs.size() / 2]).c_str());
+        Assert::IsTrue (stopMs[stopMs.size() / 2] < kMaxStopMilliseconds, std::format (L"the median stop took {:.2f} ms", stopMs[stopMs.size() / 2]).c_str());
+    }
+
+
+    //  Breakpoints on a line of `move`. With no condition the first call
+    //  stops. With `p->x == 15`, only
+    //  the fifth call stops, and the values read there are the ones the
+    //  condition tested.
+    TEST_METHOD (AConditionOnAStructMemberInMoveStopsOnlyWhenTrue)
+    {
+        static constexpr uint32_t  kStoreYLine   = 60;
+        static constexpr int       kFirstX       = 11;
+        static constexpr int       kTargetX      = 15;
+        static constexpr int       kTargetY      = 6;
+        static constexpr int       kCallsBefore  = 4;
+        CSession                   s ("calls.sys.elf");
+        uint32_t                   at            = s.FindStatement ("move", kStoreYLine);
+
+
+
+        s.Run (std::format ("BP {:04X}", at));
+        s.Run ("G");
+        Assert::AreEqual (at, s.GetPc(), L"the unconditional breakpoint stopped");
+        Assert::AreEqual (std::to_string (kFirstX), ReadWatch (s, "p->x"), L"on the first call p->x is not 15");
+        Assert::AreEqual (std::string ("0"), ReadWatch (s, "p->x == 15"));
+
+        s.Run ("BPC *");
+        s.Run (std::format ("BP {:04X} IF p->x == {}", at, kTargetX));
+        s.Run ("G");
+
+        Assert::AreEqual (at, s.GetPc(), L"the conditional breakpoint stopped");
+        Assert::IsTrue   (s.sink.last.conditionError.empty(), TextEncoding::NarrowToWide (s.sink.last.conditionError).c_str());
+        Assert::AreEqual (std::to_string (kTargetX), ReadWatch (s, "p->x"), L"stopped with p->x as tested");
+        Assert::AreEqual (std::to_string (kTargetY), ReadWatch (s, "p->y"));
+        Assert::AreEqual (std::string ("1"), ReadWatch (s, "p->x == 15"));
+        Assert::AreEqual (std::to_string (kCallsBefore), ReadWatch (s, "count"), L"it stopped on the fifth call, not an earlier one");
+    }};

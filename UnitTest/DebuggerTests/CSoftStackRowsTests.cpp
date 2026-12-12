@@ -110,6 +110,7 @@ namespace DebuggerTests
 
 
 
+            Assert::IsFalse (lines.empty(), L"the frames have lines");
             Assert::IsTrue (lines[0].isHeading && lines[0].heading == "sumTo");
 
             for (size_t i = 1; i < lines.size() && !lines[i].isHeading; i++)
@@ -149,6 +150,7 @@ namespace DebuggerTests
             slots[0] = { { "c", kMainRs0 + 2, 1 } };
             lines    = Build (frames, slots);
 
+            Assert::IsTrue   (lines.size() > 3, L"two headings and the rows of main");
             Assert::IsTrue   (lines[0].isHeading && lines[1].isHeading, L"both headings come before any row");
             Assert::AreEqual (std::string ("c"), lines[3].variable, L"the inlined call's variable labels main's row");
         }
@@ -184,6 +186,7 @@ namespace DebuggerTests
             slots[0] = { { "high", kMainRs0 + 4, 1 }, { "low", kMainRs0, 1 } };
             lines    = Build (frames, slots);
 
+            Assert::IsTrue   (lines.size() > 3, L"a heading and a row for each slot");
             Assert::AreEqual (std::string ("low"),  lines[1].variable);
             Assert::AreEqual (std::string ("high"), lines[3].variable);
         }
@@ -200,6 +203,7 @@ namespace DebuggerTests
             slots[0] = { { "word", kMainRs0, 2 }, { "flag", kMainRs0 + 1, 1 } };
             lines    = Build (frames, slots);
 
+            Assert::IsTrue   (lines.size() > 2, L"a heading, word, and the bytes after it");
             Assert::AreEqual (std::string ("word"), lines[1].variable);
             Assert::AreEqual (std::string(),        lines[2].variable, L"the bytes after word are unlabeled");
         }
@@ -212,6 +216,7 @@ namespace DebuggerTests
 
 
 
+            Assert::IsTrue   (lines.size() > 1, L"a heading and a row");
             Assert::AreEqual (std::string ("E0 E1 E2 ?? E4 E5 E6 E7"), lines[1].bytes);
         }
 
@@ -273,6 +278,7 @@ namespace DebuggerTests
 
 
 
+            Assert::IsFalse  (lines.empty(), L"the frame has lines");
             Assert::AreEqual (std::string ("..."), lines.back().bytes);
 
             for (const CSoftStackLine & line : lines)

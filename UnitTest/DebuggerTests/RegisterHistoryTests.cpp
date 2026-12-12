@@ -234,6 +234,7 @@ namespace RegisterHistoryTests
 
             SoftRegisterRows::AddRows (MakeBytes(), rows);
 
+            Assert::AreEqual (CSoftRegisters::kRcCount + CSoftRegisters::kRsCount, rows.size(), L"RC0-RC31 and RS0-RS15");
             Assert::AreEqual (std::string ("A4"),   rows[4].value,  L"RC4");
             Assert::AreEqual (std::string ("A1A0"), rows[32].value, L"RS0 is RC1:RC0");
             Assert::AreEqual (std::string ("ABAA"), rows[37].value, L"RS5 is RC11:RC10");
@@ -248,6 +249,7 @@ namespace RegisterHistoryTests
 
             SoftRegisterRows::AddRows (MakeBytes(), rows);
 
+            Assert::AreEqual (CSoftRegisters::kRcCount + CSoftRegisters::kRsCount, rows.size(), L"RC0-RC31 and RS0-RS15");
             Assert::AreEqual (std::string ("RS0 (soft stack pointer)"), rows[32].label);
             Assert::AreEqual (std::string(), rows[0].label);
             Assert::AreEqual (std::string(), rows[33].label);
@@ -262,7 +264,7 @@ namespace RegisterHistoryTests
 
             SoftRegisterRows::AddRows (MakeBytes(), rows);
 
-            Assert::AreEqual ((size_t) 49, rows.size());
+            Assert::AreEqual (CSoftRegisters::kRcCount + CSoftRegisters::kRsCount + 1, rows.size());
             Assert::AreEqual (std::string ("A"),   rows[0].name);
             Assert::AreEqual (std::string ("RC0"), rows[1].name);
         }

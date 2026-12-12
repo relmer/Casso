@@ -122,19 +122,25 @@ dependency on an unfinished task.
 
 **Independent test**: the rebuild matches the checked-in files byte for byte.
 
-- [ ] T063 [US6] Run `scripts/BuildCFixtures.ps1` from a second checkout in another folder, with the SDK folder removed first, and confirm in `git status` that every llvm-mos fixture matches (SC-005); record the result in this file
+- [x] T063 [US6] Run `scripts/BuildCFixtures.ps1` from a second checkout in another folder, with the SDK folder removed first, and confirm in `git status` that every llvm-mos fixture matches (SC-005); record the result in this file
+
+  Result: with `llvm-mos-sdk-23.4.0` moved aside, the script downloaded the SDK again and built from a second checkout in another folder. `bounce.sys` (SHA-256 `40AF50CD...8B52`) and `calls.sys` (`5178A496...0335`) matched byte for byte. The first run differed in both ELF files: they contain an MD5 of each source, and the second checkout had CRLF line endings in the `.c` files where the first had LF. The script now converts the copied sources to LF. After that, the rebuilt `bounce.sys.elf` (`E46E53D7...2522`) and `calls.sys.elf` (`36EB2287...59D7`) matched the checked-in files, and `git status` was clean for `UnitTest/Fixtures/Debugger/LlvmMos`.
+
 
 ## Phase 9: Polish
 
 - [ ] T064 [P] Document C debugging in `docs/Debugger-Reference.md` and add a C section to `docs/Debugger-Tutorial.md`: llvm-mos build command, loading an ELF, C watches, decimal numbers in C expressions, RC and RS, the soft stack, tail calls, cc65 limits
 - [ ] T065 [P] Add the console help for loading an ELF in `CassoCore/Debugger/CassoCommandReference.cpp`
-- [ ] T066 Measure the ELF load time and a stop with C watches open against SC-003 (load under 1 second; a stop with 20 C watches under 50 ms) in a scenario test
+- [x] T066 Measure the ELF load time and a stop with C watches open against SC-003 (load under 1 second; a stop with 20 C watches under 50 ms) in a scenario test
+
+  Measured in a Debug build: the ELF reads in 1.6 ms. The watch list of 20 C watches and the frame rows after a stop take about 1.5 ms (median of five stops).
+
 - [ ] T067 Run quickstart.md end to end on a Debug build
-- [ ] T069 Unit tests for `WatchEdits::GetCEditActions`, the `Kind::C` path in `CassoEmuCore/Debugger/Handlers/WatchHandlers.cpp`, and the Watches pane's C row and Locals building
+- [x] T069 Unit tests for `WatchEdits::GetCEditActions`, the `Kind::C` path in `CassoEmuCore/Debugger/Handlers/WatchHandlers.cpp`, and the Watches pane's C row and Locals building
 - [ ] T070 Expand and collapse C watch rows with the Right and Left arrow keys as well as Enter, and Tab through the Watches pane's C rows, Locals, and edits on screen
 - [ ] T071 Accept a C condition in the breakpoint definition dialog while C debug info is loaded: check it with the C parser and the program's globals instead of 035's evaluator
-- [ ] T072 Scenario test with `calls.sys.elf`: a condition on a struct member in `move` (for example `p->x == 15`) stops only when true, with the values checked at the stop
-- [ ] T073 Make `CSoftStackRowsTests` and `SoftRegisterRowsTests` assert the row count before indexing, so an empty result fails the test instead of aborting the test host
+- [x] T072 Scenario test with `calls.sys.elf`: a condition on a struct member in `move` (for example `p->x == 15`) stops only when true, with the values checked at the stop
+- [x] T073 Make `CSoftStackRowsTests` and `SoftRegisterRowsTests` assert the row count before indexing, so an empty result fails the test instead of aborting the test host
 - [ ] T068 Add the CHANGELOG entry, then run `scripts/CheckStyle.ps1 -Mode Tree`, the full unit tests, and the debugger scenario tests before the merge into 035
 
 ## Dependencies

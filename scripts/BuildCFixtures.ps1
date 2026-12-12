@@ -171,7 +171,10 @@ function Build-Program
     {
         foreach ($source in $Program.Sources)
         {
-            Copy-Item -Path (Join-Path $fixtureDir $source) -Destination $build
+            # The ELF contains an MD5 of each source, so the bytes must be the
+            # same whether the checkout converted line endings or not.
+            $text = (Get-Content -Raw -Path (Join-Path $fixtureDir $source)) -replace "`r`n", "`n"
+            [IO.File]::WriteAllText((Join-Path $build $source), $text, (New-Object Text.UTF8Encoding $false))
         }
 
         $buildFull = (Resolve-Path $build).Path

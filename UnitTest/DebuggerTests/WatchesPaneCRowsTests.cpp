@@ -1,0 +1,354 @@
+#include "Pch.h"
+
+#include "CaptureTests/FakeHostDialogs.h"
+#include "Core/UnicodeSymbols.h"
+#include "Ui/Chrome/CassoTheme.h"
+#include "Ui/Debugger/DebuggerLayout.h"
+#include "Ui/Debugger/DebuggerWindow.h"
+
+#include "CppUnitTest.h"
+#include "Ui/Debugger/Panes/WatchesPane.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPaneCRowsTests
+//
+//  The Watches pane's C rows: the Locals heading and the rows under it, a C
+//  watch's rows below the watch, and the triangle and indent of each row
+//  that expands, from snapshots built in the test.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+namespace WatchesPaneCRowsTests
+{
+    class CRowsHost : public IDebuggerWindowHost
+    {
+    public:
+        void  RunDebuggerCommand      (const std::string &)                      override {}
+        void  PauseDebugger           ()                                         override {}
+        void  SetDebuggerCodeLines    (int, int)                                 override {}
+        void  SetDebuggerCodeAddress  (std::optional<Word>, int)                 override {}
+        void  SetDebuggerCodeTop      (Word, int)                                override {}
+        void  SetDebuggerFollowView   (int)                                      override {}
+        void  CloseDebuggerCodeView   (int)                                      override {}
+        void  SetDebuggerMemoryWindow (int, std::optional<Word>)                 override {}
+        void  SetDebuggerTraceTop     (std::optional<uint64_t>)                  override {}
+        void  GoToDebuggerMemory      (int, const std::string &)                 override {}
+        void  ScrollDebuggerCode      (int, int)                                 override {}
+        void  OnDebuggerWindowClosed  ()                                         override {}
+        void  SetDebuggerKeyScheme    (const std::string &)                      override {}
+        void  SetDebuggerLayout       (const std::string &)                      override {}
+        void  SetDebuggerOpenViews    (const std::string &)                      override {}
+        void  SetDebuggerPlacement    (const RECT &)                             override {}
+
+        void  RunDebuggerCommandInMode (const std::string &, CommandMode) override {}
+        void  RunDebuggerAction       (const DebuggerAction &)            override {}
+
+        bool  TakeDebuggerUpdate (std::shared_ptr<const DebuggerViewSnapshot> &, std::vector<std::string> &) override { return false; }
+        bool  TryGetDebuggerPlacement (RECT &)                                   override { return false; }
+
+        IHostDialogs &  GetHostDialogs()         noexcept override { return m_dialogs; }
+        std::string     GetDebuggerKeyScheme()            override { return {}; }
+        std::string     GetDebuggerLayout()               override { return {}; }
+        std::string     GetDebuggerOpenViews()            override { return {}; }
+
+        SourceLookup  FindDebuggerSource         (const DebugSourceFile &, const std::wstring &, const std::string &)                     override { return {}; }
+        SourceLookup  MatchDroppedDebuggerSource (const std::vector<DebugSourceFile> &, const std::wstring &, const std::string &, int &) override { return {}; }
+
+    private:
+        FakeHostDialogs  m_dialogs;
+    };
+
+
+
+
+
+    class CRowsWindow : public DebuggerWindow
+    {
+    public:
+        CRowsWindow (const CassoTheme & theme, IDebuggerWindowHost & host)
+        {
+            m_look.SetTheme (&theme);
+            m_host = &host;
+        }
+
+        using DebuggerWindow::OnCreate;
+        using DebuggerWindow::Layout;
+        using DebuggerWindow::GetWatchesPane;
+        using DebuggerWindow::TakeSnapshot;
+    };
+
+
+
+
+
+    TEST_CLASS (WatchesPaneCRowsTests)
+    {
+    public:
+
+        static constexpr int  kPaneWidth      = 1100;
+        static constexpr int  kPaneHeight     = 840;
+        static constexpr int  kSpacesPerLevel = 2;
+        static constexpr int  kIdCell         = 1;
+        static constexpr int  kNameCell       = 2;
+        static constexpr int  kValueCell      = 3;
+        static constexpr int  kTypeCell       = 4;
+
+
+        static CWatchRow MakeRow (const char * name, const char * typeName, const char * value, int depth, bool isExpandable)
+        {
+            CWatchRow  row;
+
+
+
+            row.path         = name;
+            row.name         = name;
+            row.typeName     = typeName;
+            row.value        = value;
+            row.depth        = depth;
+            row.isExpandable = isExpandable;
+            return row;
+        }
+
+
+        //  The window over a snapshot, laid out at 96 dpi.
+        struct Rig
+        {
+            CassoTheme                             theme    = CassoTheme::MakeSkeuomorphic();
+            CRowsHost                              host;
+            CRowsWindow                            window   { theme, host };
+            DxuiDpiScaler                          scaler;
+            std::shared_ptr<DebuggerViewSnapshot>  snapshot = std::make_shared<DebuggerViewSnapshot>();
+
+            void  Apply()
+            {
+                scaler.SetDpi (96);
+                window.OnCreate();
+                window.Layout (RECT { 0, 0, kPaneWidth, kPaneHeight }, scaler);
+                window.TakeSnapshot (snapshot);
+            }
+
+            DxuiEditableGrid *  GetGrid()
+            {
+                return static_cast<DxuiEditableGrid *> (window.GetWatchesPane().GetList());
+            }
+
+            std::wstring  GetText (int row, int column)
+            {
+                return GetGrid()->GetCellsOfRow (row)[(size_t) column].text;
+            }
+
+            //  A double-click on a row's ID cell, which has nothing to edit,
+            //  so the row is activated rather than edited. The columns have the
+            //  widths a paint sets.
+            void  DoubleClick (int row)
+            {
+                RECT                 cell  = {};
+                DxuiMouseEvent       click;
+                DxuiEditableGrid   * grid  = GetGrid();
+
+
+
+                grid->SetGridColumns ({ { { L"ID",    60,  false, DxuiTextHAlign::Left }, false, false },
+                                        { { L"Watch", 200, false, DxuiTextHAlign::Left }, true,  true  },
+                                        { { L"Value", 120, false, DxuiTextHAlign::Left }, true,  false },
+                                        { { L"Type",  100, true,  DxuiTextHAlign::Left }, false, false } });
+
+                Assert::IsTrue (grid->GetCellTextRectPx (row, kIdCell, cell), L"the row's ID cell is in view");
+
+                click.button      = DxuiMouseButton::Left;
+                click.positionDip = { grid->GetBounds().left + (cell.left + cell.right) / 2, grid->GetBounds().top + (cell.top + cell.bottom) / 2 };
+
+                for (int press = 0; press < 2; press++)
+                {
+                    click.kind = DxuiMouseEventKind::Down;
+                    (void) grid->OnMouse (click);
+                    click.kind = DxuiMouseEventKind::Up;
+                    (void) grid->OnMouse (click);
+                }
+            }
+
+            //  The list row whose Watch cell has the text, or -1.
+            int  FindRow (const std::wstring & name)
+            {
+                for (int row = 0; row < GetGrid()->GetDataRowCount(); row++)
+                {
+                    if (GetText (row, kNameCell) == name)
+                    {
+                        return row;
+                    }
+                }
+
+                return -1;
+            }
+        };
+
+        static std::wstring  GetClosed (const wchar_t * name, int depth = 0)
+        {
+            return std::wstring ((size_t) (depth * kSpacesPerLevel), L' ') + s_kpszSmallTriangleRight + L" " + name;
+        }
+
+
+        static std::wstring  GetOpen (const wchar_t * name, int depth = 0)
+        {
+            return std::wstring ((size_t) (depth * kSpacesPerLevel), L' ') + s_kpszSmallTriangleDown + L" " + name;
+        }
+
+
+        static std::wstring  GetLeaf (const wchar_t * name, int depth = 0)
+        {
+            return std::wstring ((size_t) (depth * kSpacesPerLevel), L' ') + L"  " + name;
+        }
+
+
+        //  A frame's locals are listed under a Locals heading, a value that
+        //  expands is closed with its members out of sight, and a scalar has
+        //  a blank where the triangle would be.
+        TEST_METHOD (LocalsAreListedUnderAHeadingAndExpandableOnesStartClosed)
+        {
+            Rig  rig;
+
+
+
+            rig.snapshot->cLocals = { MakeRow ("b",     "ball *", "$0FF0", 0, true),
+                                      MakeRow ("x",     "uint8_t", "5",    1, false),
+                                      MakeRow ("y",     "uint8_t", "3",    1, false),
+                                      MakeRow ("count", "uint8_t", "7",    0, false) };
+            rig.Apply();
+
+            Assert::AreEqual (std::wstring (L"Locals"), rig.GetText (0, 1), L"the heading is first");
+            Assert::AreEqual (4, rig.GetGrid()->GetRowCount(), L"the heading, b, count, and the add row");
+            Assert::AreEqual (GetClosed (L"b"),    rig.GetText (1, kNameCell));
+            Assert::AreEqual (GetLeaf   (L"count"), rig.GetText (2, kNameCell), L"the members of b are hidden");
+            Assert::AreEqual (std::wstring (L"$0FF0"), rig.GetText (1, kValueCell));
+            Assert::AreEqual (std::wstring (L"ball *"), rig.GetText (1, kTypeCell));
+            Assert::AreEqual (std::wstring (L"7"),      rig.GetText (2, kValueCell));
+        }
+
+
+        //  A frame with no locals has no Locals heading.
+        TEST_METHOD (NoLocalsHaveNoHeading)
+        {
+            Rig  rig;
+
+
+
+            rig.Apply();
+
+            Assert::AreEqual (1, rig.GetGrid()->GetRowCount(), L"only the add row");
+        }
+
+
+        //  Activating a row that expands opens it: its members are listed under
+        //  it, indented a level, and activating it again closes it.
+        TEST_METHOD (ActivatingAnExpandableRowOpensAndClosesIt)
+        {
+            Rig  rig;
+            int  row = 0;
+
+
+
+            rig.snapshot->cLocals = { MakeRow ("b",     "ball *", "$0FF0", 0, true),
+                                      MakeRow ("x",     "uint8_t", "5",    1, false),
+                                      MakeRow ("count", "uint8_t", "7",    0, false) };
+            rig.Apply();
+
+            row = rig.FindRow (GetClosed (L"b"));
+            Assert::IsTrue (row >= 0, L"b is listed closed");
+
+            rig.DoubleClick (row);
+
+            Assert::AreEqual (GetOpen (L"b"), rig.GetText (row, kNameCell), L"b is open");
+            Assert::AreEqual (GetLeaf (L"x", 1), rig.GetText (row + 1, kNameCell), L"its member, one level in");
+            Assert::AreEqual (GetLeaf (L"count"), rig.GetText (row + 2, kNameCell));
+
+            rig.DoubleClick (row);
+
+            Assert::AreEqual (GetClosed (L"b"), rig.GetText (row, kNameCell), L"b is closed again");
+            Assert::AreEqual (GetLeaf (L"count"), rig.GetText (row + 1, kNameCell), L"the member is hidden");
+        }
+
+
+        //  A row whose value could not be read has why as its value, in the
+        //  error color.
+        TEST_METHOD (AnErrorRowsValueIsInTheErrorColor)
+        {
+            Rig       rig;
+            CWatchRow bad = MakeRow ("pos", "point", "optimized out", 0, false);
+
+
+
+            bad.isError = true;
+            rig.snapshot->cLocals = { bad, MakeRow ("count", "uint8_t", "7", 0, false) };
+            rig.Apply();
+
+            Assert::AreEqual (std::wstring (L"optimized out"), rig.GetText (1, kValueCell));
+            Assert::AreEqual (rig.theme.ErrorForeground(), rig.GetGrid()->GetCellsOfRow (1)[kValueCell].argb);
+            Assert::AreNotEqual (rig.theme.ErrorForeground(), rig.GetGrid()->GetCellsOfRow (2)[kValueCell].argb, L"a value is not");
+        }
+
+
+        //  A C watch is one row with its ID, the first C row's name
+        //  and type, and the value as text; what is under a value that
+        //  expands is listed after it only when it is open.
+        TEST_METHOD (ACWatchIsOneRowWithItsMembersUnderItOnceOpen)
+        {
+            Rig                               rig;
+            DebuggerViewSnapshot::WatchLine   watch;
+            int                               row = 0;
+
+
+
+            watch.id         = 4;
+            watch.expression = "pos";
+            watch.value      = "{...}";
+            watch.enabled    = true;
+            watch.cRows      = { MakeRow ("pos", "point", "{...}", 0, true),
+                                 MakeRow ("x",   "uint8_t", "10",  1, false),
+                                 MakeRow ("y",   "uint8_t", "11",  1, false) };
+            rig.snapshot->watches = { watch };
+            rig.Apply();
+
+            row = rig.FindRow (GetClosed (L"pos"));
+            Assert::IsTrue   (row >= 0, L"the watch's name has a triangle");
+            Assert::AreEqual (std::wstring (L"4"),     rig.GetText (row, kIdCell));
+            Assert::AreEqual (std::wstring (L"point"), rig.GetText (row, kTypeCell), L"the C type");
+            Assert::AreEqual (2, rig.GetGrid()->GetRowCount(), L"the watch and the add row");
+
+            rig.DoubleClick (row);
+
+            Assert::AreEqual (GetOpen (L"pos"), rig.GetText (row, kNameCell));
+            Assert::AreEqual (4, rig.GetGrid()->GetRowCount(), L"the members join the watch");
+            Assert::AreEqual (GetLeaf (L"x", 1), rig.GetText (row + 1, kNameCell));
+            Assert::AreEqual (std::wstring (L"11"), rig.GetText (row + 2, kValueCell));
+        }
+
+
+        //  A C watch that is a scalar has no triangle and no rows under it.
+        TEST_METHOD (AScalarCWatchHasNoMembers)
+        {
+            Rig                               rig;
+            DebuggerViewSnapshot::WatchLine   watch;
+
+
+
+            watch.id         = 0;
+            watch.expression = "bounces";
+            watch.value      = "7";
+            watch.enabled    = true;
+            watch.cRows      = { MakeRow ("bounces", "unsigned int", "7", 0, false) };
+            rig.snapshot->watches = { watch };
+            rig.Apply();
+
+            Assert::AreEqual (2, rig.GetGrid()->GetRowCount(), L"the watch and the add row");
+            Assert::AreEqual (GetLeaf (L"bounces"), rig.GetText (0, kNameCell));
+            Assert::AreEqual (std::wstring (L"unsigned int"), rig.GetText (0, kTypeCell));
+        }
+    };
+}
