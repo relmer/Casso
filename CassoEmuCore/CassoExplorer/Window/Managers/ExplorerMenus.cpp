@@ -693,6 +693,20 @@ void ExplorerMenus::AddPinMenuCommand (std::vector<DxuiPopupMenuItem> & items, c
         m_context.treePane.RefreshTree();
     });
     m_menuCommands.back()->menuSvg = GetMenuSvg (pinned ? L"windows.unpinfromhome" : L"windows.pintohome");
+
+    //  A frequent folder can also be taken out of Quick access.
+    if (m_context.browser.IsFrequentInQuickAccess (folder))
+    {
+        AddMenuCommand (items, L"Remove from &Quick access", [this, folder]()
+        {
+            HRESULT  hr = m_context.shellVerbs.RemoveFromQuickAccess (m_context.window.GetHwnd(), folder);
+
+            IGNORE_RETURN_VALUE (hr, S_OK);
+            m_context.browser.RefreshShellRoots();
+            m_context.treePane.RefreshTree();
+        });
+        m_menuCommands.back()->menuSvg = GetMenuSvg (L"windows.unpinfromhome");
+    }
 }
 
 
