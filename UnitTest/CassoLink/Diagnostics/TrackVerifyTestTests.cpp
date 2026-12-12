@@ -1,0 +1,436 @@
+#include "Pch.h"
+
+#include "../../EhmTestHelper.h"
+#include "CassoLink/Diagnostics/DiagnosticReport.h"
+#include "CassoLink/Diagnostics/TrackVerifyTest.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TrackVerifyTestTests
+//
+//  The CMDDTTRACK payload, the 35 by 16 results and failure counts of the
+//  results area, the totals, the cap of 255, sectors not yet tested, and
+//  input that is malformed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (TrackVerifyTestTests)
+{
+public:
+    static constexpr Byte  kNotTested      = 0xFF;
+    static constexpr Byte  kStatusComplete = 1;
+    static constexpr Byte  kSlot6          = 6;
+    static constexpr Byte  kDrive2         = 2;
+    static constexpr Byte  kPatternRandom  = 3;
+    static constexpr Byte  kNeighborBit    = 0x80;
+    static constexpr int   kResultsOffset  = 8;
+    static constexpr int   kCountsOffset   = 8 + 560;
+
+
+    static std::vector<Byte>  MakeArea (Byte fill)
+    {
+        std::vector<Byte>  area (TrackVerifyTest::kResultsAreaSize, 0);
+
+
+
+        area[0] = TrackVerifyTest::kTestId;
+        area[1] = kStatusComplete;
+        area[2] = kSlot6;
+        area[3] = kDrive2;
+        area[4] = 1;
+
+        std::fill (area.begin() + kResultsOffset, area.begin() + kCountsOffset, fill);
+
+        return area;
+    }
+
+
+    static void  SetSector (std::vector<Byte> & area, int track, int sector, Byte result, Byte failures)
+    {
+        area[(size_t) (kResultsOffset + track * 16 + sector)] = result;
+        area[(size_t) (kCountsOffset  + track * 16 + sector)] = failures;
+    }
+
+
+    static std::vector<Byte>  MakeTrackPayload (Byte track, Byte fill)
+    {
+        std::vector<Byte>  payload (17, fill);
+
+
+
+        payload[0] = track;
+
+        return payload;
+    }
+
+
+    TEST_METHOD (Identity_IsTheVerifyTestOnTheDriveTestModule)
+    {
+        TrackVerifyTest  test;
+
+
+
+        Assert::AreEqual<int> (2, test.GetTestId());
+        Assert::AreEqual<int> (6, test.GetModuleId());
+        Assert::IsTrue (test.WritesToDisk());
+        Assert::IsFalse (test.GetDisplayName().empty());
+    }
+
+
+    TEST_METHOD (DecodeTrack_ReturnsTheTrackAndEachSectorsResult)
+    {
+        std::vector<Byte>                                payload = MakeTrackPayload (12, 0);
+        int                                              track   = -1;
+        std::array<VerifyResult, 16>                     results;
+
+
+
+        for (size_t at = 0; at < 6; at++)
+        {
+            payload[1 + at] = (Byte) at;
+        }
+
+        payload[16] = kNotTested;
+
+        Assert::AreEqual (S_OK, TrackVerifyTest::DecodeTrack (payload, track, results));
+        Assert::AreEqual (12, track);
+        Assert::IsTrue (results[0]  == VerifyResult::Pass);
+        Assert::IsTrue (results[1]  == VerifyResult::Missing);
+        Assert::IsTrue (results[2]  == VerifyResult::BadAddressChecksum);
+        Assert::IsTrue (results[3]  == VerifyResult::BadDataChecksum);
+        Assert::IsTrue (results[4]  == VerifyResult::DataMismatch);
+        Assert::IsTrue (results[5]  == VerifyResult::NeighborDamage);
+        Assert::IsTrue (results[6]  == VerifyResult::Pass);
+        Assert::IsTrue (results[15] == VerifyResult::NotTested);
+    }
+
+
+    TEST_METHOD (DecodeTrack_AcceptsTheFirstAndLastTrack)
+    {
+        std::vector<Byte>             first   = MakeTrackPayload (0,  0);
+        std::vector<Byte>             last    = MakeTrackPayload (34, 0);
+        int                           track   = -1;
+        std::array<VerifyResult, 16>  results;
+
+
+
+        Assert::AreEqual (S_OK, TrackVerifyTest::DecodeTrack (first, track, results));
+        Assert::AreEqual (0, track);
+
+        Assert::AreEqual (S_OK, TrackVerifyTest::DecodeTrack (last, track, results));
+        Assert::AreEqual (34, track);
+    }
+
+
+    TEST_METHOD (DecodeTrack_ReturnsInvalidDataForTheWrongSizeAnUnknownResultOrATrackPastTheLast)
+    {
+        std::vector<Byte>             empty;
+        std::vector<Byte>             tooShort   = std::vector<Byte> (16, 0);
+        std::vector<Byte>             tooLong    = std::vector<Byte> (18, 0);
+        std::vector<Byte>             badResult  = MakeTrackPayload (3, 0);
+        std::vector<Byte>             pastLast   = MakeTrackPayload (35, 0);
+        int                           track      = 99;
+        std::array<VerifyResult, 16>  results;
+
+
+
+        badResult[9] = 6;
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), TrackVerifyTest::DecodeTrack (empty,     track, results));
+        Assert::AreEqual (0, track, L"the track is cleared on failure");
+        Assert::IsTrue (results[0] == VerifyResult::NotTested, L"the results are cleared on failure");
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), TrackVerifyTest::DecodeTrack (tooShort,  track, results));
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), TrackVerifyTest::DecodeTrack (tooLong,   track, results));
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), TrackVerifyTest::DecodeTrack (badResult, track, results));
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), TrackVerifyTest::DecodeTrack (pastLast,  track, results));
+    }
+
+
+    TEST_METHOD (DecodeSectors_ReturnsEveryTrackAndSectorInOrder)
+    {
+        std::vector<Byte>          area = MakeArea (0);
+        std::vector<SectorResult>  sectors;
+
+
+
+        SetSector (area, 5,  3,  1, 2);
+        SetSector (area, 12, 7,  2, 3);
+        SetSector (area, 20, 11, 3, 4);
+
+        Assert::AreEqual (S_OK, TrackVerifyTest::DecodeSectors (area, sectors));
+        Assert::AreEqual<size_t> (560, sectors.size());
+
+        Assert::AreEqual (0, sectors[0].track);
+        Assert::AreEqual (0, sectors[0].sector);
+        Assert::AreEqual (34, sectors[559].track);
+        Assert::AreEqual (15, sectors[559].sector);
+
+        Assert::AreEqual (5, sectors[5 * 16 + 3].track);
+        Assert::AreEqual (3, sectors[5 * 16 + 3].sector);
+        Assert::IsTrue (sectors[5 * 16 + 3].result == VerifyResult::Missing);
+        Assert::AreEqual (2, sectors[5 * 16 + 3].failures);
+
+        Assert::IsTrue (sectors[12 * 16 + 7].result == VerifyResult::BadAddressChecksum);
+        Assert::AreEqual (3, sectors[12 * 16 + 7].failures);
+
+        Assert::IsTrue (sectors[20 * 16 + 11].result == VerifyResult::BadDataChecksum);
+        Assert::AreEqual (4, sectors[20 * 16 + 11].failures);
+    }
+
+
+    TEST_METHOD (DecodeSectors_ReadsEachKindOfResult)
+    {
+        std::vector<Byte>          area = MakeArea (0);
+        std::vector<SectorResult>  sectors;
+
+
+
+        for (Byte kind = 0; kind <= 5; kind++)
+        {
+            SetSector (area, 0, kind, kind, 0);
+        }
+
+        Assert::AreEqual (S_OK, TrackVerifyTest::DecodeSectors (area, sectors));
+        Assert::IsTrue (sectors[0].result == VerifyResult::Pass);
+        Assert::IsTrue (sectors[1].result == VerifyResult::Missing);
+        Assert::IsTrue (sectors[2].result == VerifyResult::BadAddressChecksum);
+        Assert::IsTrue (sectors[3].result == VerifyResult::BadDataChecksum);
+        Assert::IsTrue (sectors[4].result == VerifyResult::DataMismatch);
+        Assert::IsTrue (sectors[5].result == VerifyResult::NeighborDamage);
+    }
+
+
+    TEST_METHOD (UntestedSectors_AreNotPassesOrFailures)
+    {
+        std::vector<Byte>          area = MakeArea (kNotTested);
+        std::vector<SectorResult>  sectors;
+        VerifyTotals               totals;
+
+
+
+        SetSector (area, 0, 0, 0, 0);
+        SetSector (area, 0, 1, 0, 0);
+        SetSector (area, 0, 2, 1, 1);
+
+        Assert::AreEqual (S_OK, TrackVerifyTest::DecodeSectors (area, sectors));
+        Assert::IsTrue (sectors[3].result == VerifyResult::NotTested);
+        Assert::IsFalse (TrackVerifyTest::IsFailure (sectors[3].result));
+
+        TrackVerifyTest::ComputeTotals (sectors, totals);
+
+        Assert::AreEqual (2,   totals.sectorsPassed);
+        Assert::AreEqual (3,   totals.sectorsTested);
+        Assert::AreEqual (557, totals.sectorsNotTested);
+        Assert::AreEqual (1,   totals.missing);
+        Assert::AreEqual (1,   totals.totalFailures);
+    }
+
+
+    TEST_METHOD (Totals_CountEachKindOnceByItsLatestResult)
+    {
+        std::vector<Byte>          area = MakeArea (0);
+        std::vector<SectorResult>  sectors;
+        VerifyTotals               totals;
+
+
+
+        SetSector (area, 1, 0, 1, 1);
+        SetSector (area, 1, 1, 2, 1);
+        SetSector (area, 1, 2, 2, 1);
+        SetSector (area, 1, 3, 3, 1);
+        SetSector (area, 1, 4, 3, 1);
+        SetSector (area, 1, 5, 3, 1);
+        SetSector (area, 1, 6, 4, 1);
+        SetSector (area, 1, 7, 5, 1);
+
+        Assert::AreEqual (S_OK, TrackVerifyTest::DecodeSectors (area, sectors));
+
+        TrackVerifyTest::ComputeTotals (sectors, totals);
+
+        Assert::AreEqual (552, totals.sectorsPassed);
+        Assert::AreEqual (560, totals.sectorsTested);
+        Assert::AreEqual (0,   totals.sectorsNotTested);
+        Assert::AreEqual (1,   totals.missing);
+        Assert::AreEqual (2,   totals.badAddressChecksum);
+        Assert::AreEqual (3,   totals.badDataChecksum);
+        Assert::AreEqual (1,   totals.dataMismatch);
+        Assert::AreEqual (1,   totals.neighborDamage);
+        Assert::AreEqual (8,   totals.totalFailures);
+    }
+
+
+    TEST_METHOD (Totals_AddFailuresAcrossPassesEvenForASectorThatNowPasses)
+    {
+        std::vector<Byte>          area = MakeArea (0);
+        std::vector<SectorResult>  sectors;
+        VerifyTotals               totals;
+
+
+
+        SetSector (area, 7, 2, 0, 3);
+        SetSector (area, 7, 3, 1, 5);
+
+        Assert::AreEqual (S_OK, TrackVerifyTest::DecodeSectors (area, sectors));
+
+        TrackVerifyTest::ComputeTotals (sectors, totals);
+
+        Assert::AreEqual (559, totals.sectorsPassed, L"the sector with earlier failures passes now");
+        Assert::AreEqual (8,   totals.totalFailures);
+    }
+
+
+    TEST_METHOD (FailureCount_Of255IsTheCapAndTotalsAddItAsIs)
+    {
+        std::vector<Byte>          area = MakeArea (0);
+        std::vector<SectorResult>  sectors;
+        VerifyTotals               totals;
+
+
+
+        SetSector (area, 0, 0, 1, 255);
+        SetSector (area, 0, 1, 1, 255);
+
+        Assert::AreEqual (S_OK, TrackVerifyTest::DecodeSectors (area, sectors));
+        Assert::AreEqual (255, sectors[0].failures);
+
+        TrackVerifyTest::ComputeTotals (sectors, totals);
+
+        Assert::AreEqual (510, totals.totalFailures);
+    }
+
+
+    TEST_METHOD (Totals_ClampACountPastTheCap)
+    {
+        std::vector<SectorResult>  sectors (1);
+        VerifyTotals               totals;
+
+
+
+        sectors[0].result   = VerifyResult::Missing;
+        sectors[0].failures = 1000;
+
+        TrackVerifyTest::ComputeTotals (sectors, totals);
+
+        Assert::AreEqual (255, totals.totalFailures);
+    }
+
+
+    TEST_METHOD (Totals_OfNoSectorsAreZero)
+    {
+        std::vector<SectorResult>  sectors;
+        VerifyTotals               totals;
+
+
+
+        totals.sectorsPassed = 9;
+
+        TrackVerifyTest::ComputeTotals (sectors, totals);
+
+        Assert::AreEqual (0, totals.sectorsPassed);
+        Assert::AreEqual (0, totals.sectorsTested);
+        Assert::AreEqual (0, totals.totalFailures);
+    }
+
+
+    TEST_METHOD (IsFailure_IsTrueForEveryResultButPassAndNotTested)
+    {
+        Assert::IsFalse (TrackVerifyTest::IsFailure (VerifyResult::Pass));
+        Assert::IsFalse (TrackVerifyTest::IsFailure (VerifyResult::NotTested));
+        Assert::IsTrue  (TrackVerifyTest::IsFailure (VerifyResult::Missing));
+        Assert::IsTrue  (TrackVerifyTest::IsFailure (VerifyResult::BadAddressChecksum));
+        Assert::IsTrue  (TrackVerifyTest::IsFailure (VerifyResult::BadDataChecksum));
+        Assert::IsTrue  (TrackVerifyTest::IsFailure (VerifyResult::DataMismatch));
+        Assert::IsTrue  (TrackVerifyTest::IsFailure (VerifyResult::NeighborDamage));
+    }
+
+
+    TEST_METHOD (Decode_FillsTheReportAndItsSummary)
+    {
+        TrackVerifyTest    test;
+        DiagnosticReport   report;
+        std::vector<Byte>  area = MakeArea (0);
+
+
+
+        SetSector (area, 5, 3, 1, 1);
+
+        Assert::AreEqual (S_OK, test.Decode (area, report));
+        Assert::AreEqual<int> (2,       report.testId);
+        Assert::AreEqual<int> (kSlot6,  report.drive.slot);
+        Assert::AreEqual<int> (kDrive2, report.drive.drive);
+        Assert::IsTrue (report.status == DiagnosticStatus::Complete);
+        Assert::IsTrue (report.results == area, L"the results are the whole area");
+        Assert::AreEqual<std::string> ("559 of 560 sectors passed", report.summary);
+    }
+
+
+    TEST_METHOD (Decode_AcceptsEachPatternAndTheNeighborCheckBit)
+    {
+        TrackVerifyTest    test;
+        DiagnosticReport   report;
+        std::vector<Byte>  area = MakeArea (0);
+
+
+
+        for (Byte pattern = 0; pattern <= kPatternRandom; pattern++)
+        {
+            area[5] = pattern;
+            Assert::AreEqual (S_OK, test.Decode (area, report));
+
+            area[5] = (Byte) (pattern | kNeighborBit);
+            Assert::AreEqual (S_OK, test.Decode (area, report));
+        }
+    }
+
+
+    TEST_METHOD (Decode_ReturnsInvalidDataForMalformedAreas)
+    {
+        TrackVerifyTest    test;
+        DiagnosticReport   report;
+        std::vector<Byte>  good         = MakeArea (0);
+        std::vector<Byte>  empty;
+        std::vector<Byte>  headerOnly   (good.begin(), good.begin() + 8);
+        std::vector<Byte>  oneByteShort (good.begin(), good.end() - 1);
+        std::vector<Byte>  speedId      = good;
+        std::vector<Byte>  badStatus    = good;
+        std::vector<Byte>  badPattern   = good;
+        std::vector<Byte>  badResult    = good;
+
+
+
+        speedId[0]   = 1;
+        badStatus[1] = 6;
+        badPattern[5] = 4;
+        badResult[kResultsOffset + 100] = 6;
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), test.Decode (empty,        report));
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), test.Decode (headerOnly,   report));
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), test.Decode (oneByteShort, report));
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), test.Decode (speedId,      report));
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), test.Decode (badStatus,    report));
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), test.Decode (badPattern,   report));
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), test.Decode (badResult,    report));
+        Assert::AreEqual<int> (0, report.testId, L"a malformed area doesn't change the report");
+    }
+
+
+    TEST_METHOD (DecodeSectors_IgnoresBytesAfterTheArrays)
+    {
+        std::vector<Byte>          area = MakeArea (0);
+        std::vector<SectorResult>  sectors;
+
+
+
+        area.push_back (0xEE);
+
+        Assert::AreEqual (S_OK, TrackVerifyTest::DecodeSectors (area, sectors));
+        Assert::AreEqual<size_t> (560, sectors.size());
+    }
+};

@@ -124,7 +124,8 @@ struct PreviewContent
     //  Variables is a VAR file's Applesoft variables.
     //  Document is styled paragraphs, and Grid headings and rows, from a
     //  format FileFormatTable decodes.
-    enum class Kind { Listing, Text, Picture, Hex, Catalog, Details, Error, Shell, Variables, Document, Grid };
+    //  DriveTest is the drive test page for the linked Apple in driveTestLink.
+    enum class Kind { Listing, Text, Picture, Hex, Catalog, Details, Error, Shell, Variables, Document, Grid, DriveTest };
 
     Kind                       kind   = Kind::Hex;
     std::vector<std::wstring>  lines;
@@ -189,6 +190,9 @@ struct PreviewContent
     //  A hex preview of a file on the host, which the window reads from the
     //  file as it draws rather than from `bytes`.
     std::wstring               hostPath;
+
+    //  A drive test page's Apple, as its link id.
+    std::wstring               driveTestLink;
 
     //  Set for an Integer BASIC listing, whose lines are laid out differently
     //  from Applesoft's.

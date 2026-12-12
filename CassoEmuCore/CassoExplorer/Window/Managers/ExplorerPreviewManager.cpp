@@ -456,6 +456,7 @@ void ExplorerPreviewManager::FillContent()
     bool                    program  = preview.kind == PreviewContent::Kind::Listing && !preview.bytes.empty();
     bool                    forms    = picture && m_context.browser.GetPreviewer().GetMonitorChoice().CanTogglePictureColor();
     bool                    shell    = preview.kind == PreviewContent::Kind::Shell;
+    bool                    test     = preview.kind == PreviewContent::Kind::DriveTest;
     bool                    woz      = !preview.wozPath.empty();
     bool                    random   = preview.recordLength > 0;
     bool                    sets     = preview.charset != Charset::Default;
@@ -607,8 +608,9 @@ void ExplorerPreviewManager::FillContent()
 
     m_picture.SetVisible (visible && (picture || (shell && m_shell.IsPicture())));
     m_listing.SetVisible (visible && columns);
-    m_text.SetVisible    (visible && !picture && !shell && !error && !hex && !columns);
+    m_text.SetVisible    (visible && !picture && !shell && !error && !hex && !columns && !test);
     m_hex.SetVisible     (visible && hex);
+    m_driveTest.Update   (preview.driveTestLink, visible && test);
 
     //  The status bar's zoom is visible only for the views it applies to.
     m_context.statusBar.Fill();
@@ -769,7 +771,7 @@ bool ExplorerPreviewManager::IsKnownPreview (const PreviewContent & preview)
 
     return preview.kind == Kind::Listing || preview.kind == Kind::Text    || preview.kind == Kind::Catalog
         || preview.kind == Kind::Details || preview.kind == Kind::Shell   || preview.kind == Kind::Variables || preview.executable
-        || preview.kind == Kind::Document || preview.kind == Kind::Grid
+        || preview.kind == Kind::Document || preview.kind == Kind::Grid    || preview.kind == Kind::DriveTest
         || (preview.kind == Kind::Picture && !preview.bgra.empty());
 }
 
@@ -1102,15 +1104,41 @@ bool ExplorerPreviewManager::HandleShortcutKey (const DxuiKeyEvent & ev)
 
 bool ExplorerPreviewManager::HandleKey (const DxuiKeyEvent & ev)
 {
-    bool  handled = m_hex.IsShowing()  ? m_hex.HandleKey (ev)
-                  : m_text.IsShowing() ? m_text.HandleKey (ev)
-                                       : m_listing.HandleKey (ev);
+    bool  handled = m_driveTest.IsShowing() ? m_driveTest.HandleKey (ev)
+                  : m_hex.IsShowing()       ? m_hex.HandleKey (ev)
+                  : m_text.IsShowing()      ? m_text.HandleKey (ev)
+                                            : m_listing.HandleKey (ev);
 
 
 
     m_context.statusBar.Fill();
 
     return handled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerPreviewManager::HandleFocusEntered
+//
+//  A Tab into the pane starts at the drive test page's first or last
+//  control, or at the hex view's first or last column.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerPreviewManager::HandleFocusEntered (bool forward)
+{
+    if (m_driveTest.IsShowing())
+    {
+        m_driveTest.HandleFocusEntered (forward);
+    }
+    else
+    {
+        m_hex.HandleFocusEntered (forward);
+    }
 }
 
 
@@ -1399,9 +1427,10 @@ std::vector<DxuiPopupMenuItem> ExplorerPreviewManager::GetScrollbarMenu (const D
 
 IDxuiControl * ExplorerPreviewManager::GetFocusedControl() const
 {
-    return m_hex.IsShowing()  ? (IDxuiControl *) m_hex.GetView()
-         : m_text.IsShowing() ? m_text.GetControl()
-                              : (IDxuiControl *) m_listing.GetList();
+    return m_driveTest.IsShowing() ? m_driveTest.GetFocusedControl()
+         : m_hex.IsShowing()       ? (IDxuiControl *) m_hex.GetView()
+         : m_text.IsShowing()      ? m_text.GetControl()
+                                   : (IDxuiControl *) m_listing.GetList();
 }
 
 

@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/CassoExplorerCommands.h"
+#include "CassoExplorer/Window/DriveTestPage.h"
 #include "CassoExplorer/Window/Panes/ExplorerPane.h"
 #include "CassoExplorer/Window/Panes/Preview/PreviewFindBar.h"
 #include "CassoExplorer/Window/Panes/Preview/PreviewHexView.h"
@@ -114,6 +115,7 @@ public:
     PreviewShellView                & GetShell               ()            { return m_shell; }
     PreviewFindBar                  & GetFind                ()            { return m_find; }
     PreviewDiskThumbnail            & GetThumbnail           ()            { return m_thumbnail; }
+    DriveTestPage                   & GetDriveTest           ()            { return m_driveTest; }
     const DxuiSegmentedControl      & GetSections            () const      { return *m_sections; }
 
     //  The preview over the whole tab, below the tab strip, and its steps to
@@ -133,8 +135,8 @@ public:
 
     bool                            HandleMessageMouse    (const DxuiMouseEvent & ev);
     bool                            HandleShortcutKey     (const DxuiKeyEvent & ev);
-    bool                            HandleTabKey          (const DxuiKeyEvent & ev) { return m_hex.HandleTabKey (ev); }
-    void                            HandleFocusEntered    (bool forward)            { m_hex.HandleFocusEntered (forward); }
+    bool                            HandleTabKey          (const DxuiKeyEvent & ev) { return m_driveTest.IsShowing() ? m_driveTest.HandleTabKey (ev) : m_hex.HandleTabKey (ev); }
+    void                            HandleFocusEntered    (bool forward);
     bool                            HandleKey             (const DxuiKeyEvent & ev);
     void                            HandleFocusChanged    (ExplorerPane focus);
 
@@ -146,8 +148,9 @@ private:
     PreviewTextView                 m_text          { *this, m_context };
     PreviewShellView                m_shell         { *this, m_context };
     PreviewFindBar                  m_find          { *this, m_context };
+    DriveTestPage                   m_driveTest     { *this, m_context };
     PreviewDiskThumbnail            m_thumbnail     { m_context };
-    std::array<PreviewView *, 5>    m_views         { &m_listing, &m_picture, &m_hex, &m_text, &m_shell };   // in creation order, which is drawing order
+    std::array<PreviewView *, 6>    m_views         { &m_listing, &m_picture, &m_hex, &m_text, &m_shell, &m_driveTest };   // in creation order, which is drawing order
     DxuiSelectableText            * m_message       = nullptr;
     DxuiTextView                  * m_summary       = nullptr;   // a WOZ image's details, above its catalog
     DxuiSegmentedControl          * m_sections      = nullptr;   // a disk's saved game or the disk, for a disk with a saved game

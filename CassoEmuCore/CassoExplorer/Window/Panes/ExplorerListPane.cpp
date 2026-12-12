@@ -303,6 +303,13 @@ void ExplorerListPane::ActivateRow (int row)
     {
         m_context.cassoLinkManager.EditConnection (std::string());
     }
+    else if (row >= 0 && (size_t) row < m_context.browser.GetRows().size() && m_context.browser.GetRows()[(size_t) row].cassoLinkItem == CatalogRow::CassoLinkItem::DriveTest)
+    {
+        //  A drive test opens its page in the preview pane, with focus on it.
+        m_context.preview.SetPinned (true);
+        m_context.input.SetFocusPane (ExplorerPane::Preview);
+        m_context.preview.HandleFocusEntered (true);
+    }
     else if (m_context.browser.GetSelectedRows().size() > 1)
     {
         //  Enter on several opens each, as Explorer's does.

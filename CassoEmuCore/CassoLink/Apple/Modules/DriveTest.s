@@ -394,7 +394,8 @@ dwsync: lda #DSSYNCLIM
 ; With the 8 field nibbles after its D5 and less half a nibble for the
 ; first nibble a search reads, which is under way when the search starts,
 ; a revolution is 32 cycles a delay unit, 32 a nibble dsfind counts, and 8
-; more for each $FF, a sync byte's two more bits, plus DSFIXED,
+; more for each $FF of the run before the field's D5, a sync byte's two
+; more bits, plus DSFIXED,
 ; 136 + 25 + 8 * 32 - 16 = 401.
 dsacc:  ldy dssel               ; 3
         clc                     ; 2
@@ -448,7 +449,7 @@ dwcal:  clc
         bcc dwend               ; always
 
 ; dstimed: dstotal = the revolutions times (32 dsdn + DSFIXED), plus 32 for
-; each nibble counted and 8 more for each $FF.
+; each nibble counted and 8 more for each sync byte.
 dstimed: lda #0
         sta dstotal+2
         lda dsdn
@@ -650,24 +651,26 @@ ddloop: lda dsdl                ; 3
 ; nibbles of volume and track, and the sector's two, AA AA, returning with C
 ; clear right after the read of its last nibble. dsn counts every nibble read
 ; before the field's D5, the D5, and those of a field that wasn't sector 0's;
-; dsff those of them that are $FF. C is set when dsany doesn't read a nibble, with
-; dsn 0, and when dslim * 256 nibbles pass with no such field.
+; dsff the run of $FF just before the D5. C is set when dsany doesn't read a
+; nibble, with dsn 0, and when dslim * 256 nibbles pass with no such field.
 ;
 ; A nibble is in the latch about 8 cycles, and 4 more for each zero bit after
 ; it (Sather, Understanding the Apple IIe, table 9.5), and the next comes 32
 ; cycles after it, so the latch is polled every 7 cycles, and a nibble's
-; handling reads the latch again 10 to 29 cycles after the read that found
+; handling reads the latch again 10 to 30 cycles after the read that found
 ; it: never the same nibble twice and never past the next. A loop that also
 ; counted its polls couldn't poll that often, so the time from a search's
 ; first poll to the field is counted in nibbles, 32 cycles each and 40 for
-; a sync byte (dsacc).
+; a sync byte (dsacc). Only the run of $FF just before the field is taken
+; as sync bytes. A $FF elsewhere is often a data nibble or a gap byte
+; written with no zero bits after it, 32 cycles.
 ;
 ; From its entry to its first poll, in dsany: 33 cycles.
-dsfind: lda #0                  ; 2
-        sta dsn                 ; 3
-        sta dsn+1               ; 3
-        sta dsff                ; 3
-        sta dsff+1              ; 3
+dsfind: ldy #0                  ; 2, and Y is 0 through the search
+        sty dsn                 ; 3
+        sty dsn+1               ; 3
+        sty dsff                ; 3
+        sty dsff+1              ; 3
         ldx p_diskx             ; 3
         jsr dsany               ; 6, and 10 in dsany to its first poll
         bcc dfgot
@@ -676,20 +679,22 @@ dfnext: lda p_Q6L,x             ; 4
         bpl dfnext              ; 2 once a nibble is in the latch
 dfgot:  inc dsn                 ; 5
         beq dfwrap              ; 2
-dfcls:  cmp #$FF                ; 2
+dfcls:  cmp #$D5                ; 2
+        beq dff1                ; 2
+        cmp #$FF                ; 2
         beq dfsync              ; 2
-        cmp #$D5                ; 2
-        bne dfnext              ; 3: 22 cycles from read to read
-        jmp dff1
-dfsync: inc dsff                ; 5: 26 cycles from read to read
+        sty dsff                ; 3, only the run of $FF just before
+        sty dsff+1              ; 3  the field counts
+        bne dfnext              ; 3, always: 30 cycles from read to read
+dfsync: inc dsff                ; 5: 30 cycles from read to read
         bne dfnext
         inc dsff+1
         jmp dfnext
 dfwrap: inc dsn+1               ; every 256 nibbles, the limit
-        ldy dsn+1
-        cpy dslim
-        bcc dfcls
-        rts                     ; C set
+        dec dslim
+        bne dfcls
+        sec
+        rts
 
 dff1:   lda p_Q6L,x             ; AA
         bpl dff1
@@ -730,15 +735,14 @@ dff8:   lda p_Q6L,x             ; 4, the read of the field's last nibble
         clc                     ; 2
         rts                     ; 6: 18 from the read
 
-dfm1:   ldy #1                  ; a field that isn't sector 0's: its nibbles
+dfm1:   lda #1                  ; a field that isn't sector 0's: its nibbles
         bne dfadd               ; after the D5 counted, then the search goes on
-dfm2:   ldy #2
+dfm2:   lda #2
         bne dfadd
-dfm7:   ldy #7
+dfm7:   lda #7
         bne dfadd
-dfm8:   ldy #8
-dfadd:  tya
-        clc
+dfm8:   lda #8
+dfadd:  clc
         adc dsn
         sta dsn
         bcc dfadded

@@ -903,6 +903,12 @@ std::shared_ptr<const DxuiIconImage> BrowserCells::GetRowIcon (const CatalogRow 
         return icons.GetForKind (IShellIcons::Kind::DiskImage);
     }
 
+    //  A linked Apple's drive test has the floppy of the drives it tests.
+    if (row.cassoLinkItem == CatalogRow::CassoLinkItem::DriveTest)
+    {
+        return icons.GetForKind (IShellIcons::Kind::DiskImage);
+    }
+
     //  A linked Apple has the apple, as does the row that adds one.
     if (!link.empty() || row.cassoLinkItem == CatalogRow::CassoLinkItem::AddMachine)
     {

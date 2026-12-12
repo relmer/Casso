@@ -306,6 +306,7 @@
     <ClCompile Include="CassoLink\Diagnostics\DiagnosticCatalog.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiagnosticReport.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DriveSpeedTest.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\TrackVerifyTest.cpp" />
     <ClCompile Include="CassoLink\Host\CassoLinkAdtProServer.cpp" />
     <ClCompile Include="CassoLink\Host\CassoLinkVirtualDrives.cpp" />
     <ClCompile Include="CassoLink\CassoLinkProDosDisk.cpp" />
@@ -599,6 +600,10 @@
     <ClCompile Include="CassoExplorer\Window\Panes\ExplorerListBars.cpp" />
     <ClCompile Include="CassoExplorer\Window\Panes\CassoLinkConnectPicture.cpp" />
     <ClCompile Include="CassoExplorer\Window\Panes\CassoLinkEmptyState.cpp" />
+    <ClCompile Include="CassoExplorer\Window\DriveTestPage.cpp" />
+    <ClCompile Include="CassoExplorer\Window\DriveSpeedGauge.cpp" />
+    <ClCompile Include="CassoExplorer\Model\DriveTestPageModel.cpp" />
+    <ClCompile Include="CassoExplorer\Model\DriveSpeedFeed.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerListMenus.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerPickerMenus.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerMenus.cpp" />
@@ -2029,6 +2034,10 @@
     <ClInclude Include="CassoExplorer\Window\Panes\ExplorerListBars.h" />
     <ClInclude Include="CassoExplorer\Window\Panes\CassoLinkConnectPicture.h" />
     <ClInclude Include="CassoExplorer\Window\Panes\CassoLinkEmptyState.h" />
+    <ClInclude Include="CassoExplorer\Window\DriveTestPage.h" />
+    <ClInclude Include="CassoExplorer\Window\DriveSpeedGauge.h" />
+    <ClInclude Include="CassoExplorer\Model\DriveTestPageModel.h" />
+    <ClInclude Include="CassoExplorer\Model\DriveSpeedFeed.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerListMenus.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerPickerMenus.h" />
     <ClInclude Include="CassoExplorer\Window\Panes\ExplorerPane.h" />
@@ -2442,6 +2451,7 @@
     <ClInclude Include="CassoLink\Diagnostics\DiagnosticCatalog.h" />
     <ClInclude Include="CassoLink\Diagnostics\DiagnosticReport.h" />
     <ClInclude Include="CassoLink\Diagnostics\DriveSpeedTest.h" />
+    <ClInclude Include="CassoLink\Diagnostics\TrackVerifyTest.h" />
     <ClInclude Include="CassoLink\Diagnostics\IAppleDiagnostic.h" />
     <ClInclude Include="CassoLink\Host\CassoLinkAdtProServer.h" />
     <ClInclude Include="CassoLink\Host\CassoLinkVirtualDrives.h" />

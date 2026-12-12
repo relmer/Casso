@@ -93,6 +93,15 @@ bool CassoLinkPreviewer::PreviewAppleDrive (const CatalogRow & row)
 
 void CassoLinkPreviewer::PreviewCassoLinkItem (const CatalogRow & row)
 {
+    //  A drive test is the drive test page, for the Apple its path has.
+    if (row.cassoLinkItem == CatalogRow::CassoLinkItem::DriveTest)
+    {
+        m_previewParts.preview               = PreviewContent();
+        m_previewParts.preview.kind          = PreviewContent::Kind::DriveTest;
+        m_previewParts.preview.driveTestLink = row.hostPath;
+        return;
+    }
+
     if (row.cassoLinkItem != CatalogRow::CassoLinkItem::AddMachine)
     {
         return;

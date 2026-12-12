@@ -705,6 +705,13 @@ HRESULT BrowserLoader::LoadRoot (const std::wstring & id)
         }
     }
 
+    //  A linked Apple that replies has its drive test after its drives.
+    if (m_parts.sources.links != nullptr && TreeModel::TryParseLinkId (id, link, slot, drive) && drive == 0
+        && std::any_of (m_parts.list.rootChildren.begin(), m_parts.list.rootChildren.end(), [] (const TreeNode & node) { return node.kind == TreeNode::Kind::AppleDrive; }))
+    {
+        AddDriveTestItem (id);
+    }
+
     if (id == TreeModel::kCassoLinkRootId)
     {
         std::erase_if (m_parts.list.rows, [this] (const CatalogRow & row)
@@ -988,6 +995,34 @@ void BrowserLoader::AddCassoLinkItems()
     m_parts.list.rows.back().cassoLinkItem = CatalogRow::CassoLinkItem::AddMachine;
     m_parts.list.rows.back().isDirectory   = true;            // no size, and listed with the machines
     m_parts.list.rows.back().typeText.clear();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BrowserLoader::AddDriveTestItem
+//
+//  A linked Apple's drive test. Its path is the Apple's link id, so the
+//  preview has the Apple to test.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BrowserLoader::AddDriveTestItem (const std::wstring & linkId)
+{
+    FileSystemEntry  test;
+
+
+
+    test.name = L"Drive test";
+    m_parts.list.rows.push_back (CatalogModel::FromHostEntry (test, false, m_parts.list.rootChildren.size() + m_parts.list.rows.size()));
+    m_parts.list.rows.back().cassoLinkItem = CatalogRow::CassoLinkItem::DriveTest;
+    m_parts.list.rows.back().hostPath      = linkId;
+    m_parts.list.rows.back().isDirectory   = true;            // no size, and listed with the drives
+    m_parts.list.rows.back().typeText      = L"Drive diagnostics";
+    m_parts.list.rows.back().shellOrder    = (int) m_parts.list.rootChildren.size() + 1;
 }
 
 

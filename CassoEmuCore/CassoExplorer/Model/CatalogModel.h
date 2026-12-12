@@ -153,8 +153,9 @@ struct CatalogRow
 
     //  An item CassoLink's root lists that is not on the disk until it is
     //  opened or dragged: its boot disk, or its help, with hostPath where it
-    //  is written; or the row that adds a machine, which is no file at all.
-    enum class CassoLinkItem { None, AddMachine };
+    //  is written; the row that adds a machine, which is no file at all; or
+    //  a linked Apple's drive test, with the Apple's link id as hostPath.
+    enum class CassoLinkItem { None, AddMachine, DriveTest };
 
     CassoLinkItem  cassoLinkItem = CassoLinkItem::None;
 

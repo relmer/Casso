@@ -668,6 +668,8 @@
     <ClCompile Include="CassoLink\BlockStrideTunerTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiagnosticReportTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DriveSpeedTestTests.cpp" />
+    <ClCompile Include="CassoExplorer\DriveTestPageModelTests.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\TrackVerifyTestTests.cpp" />
     <ClCompile Include="CassoLink\DriveProbeTests.cpp" />
     <ClCompile Include="CassoLink\CaptureProgramTests.cpp" />
     <ClCompile Include="CassoLink\ProgramDriveTests.cpp" />

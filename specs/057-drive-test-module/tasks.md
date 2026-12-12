@@ -34,7 +34,7 @@ Commit at least once per phase. Every module change updates
 - [ ] T012 [P] Add `DiagnosticCatalog`, the list of `IAppleDiagnostic` tests, in `CassoEmuCore/CassoLink/Diagnostics/DiagnosticCatalog.h` and `.cpp`
 - [X] T013 Add the requests and replies for the commands in contracts/drive-test-commands.md to `CassoEmuCore/CassoLink/CassoLinkHost.h` and `.cpp`, with module loading through `CMDMODULE` as for the Sider probe
 - [X] T014 On connect, when Ready reports module id 6, request `CMDDTRESULTS` before anything else loads, in `CassoEmuCore/CassoLink/CassoLinkSession.cpp`
-- [ ] T015 Add the "Drive test" item under each connected Apple, and display an empty drive test page for it, in `CassoEmuCore/CassoExplorer/Browser/Preview/CassoLinkPreviewer.cpp` and new `CassoEmuCore/CassoExplorer/Window/DriveTestPage.h` and `.cpp`. The page has a drive picker filled from Ready's drive map, with drive type 5.25-inch
+- [X] T015 Add the "Drive test" item under each connected Apple, and display an empty drive test page for it, in `CassoEmuCore/CassoExplorer/Browser/Preview/CassoLinkPreviewer.cpp` and new `CassoEmuCore/CassoExplorer/Window/DriveTestPage.h` and `.cpp`. The page has a drive picker filled from Ready's drive map, with drive type 5.25-inch
 - [X] T016 In `DriveTest.s`, check the selected slot for a Disk II controller or an IWM before any test, and end with status 5 ("no drive") when it has neither. Use the controller's documented signature bytes, and the IWM path on a //c or IIgs (C1, C4)
 - [X] T017 While a drive test runs, `CassoLinkHost` sends nothing to the Apple but Cancel; Idle, Label, Log, and block requests wait until the Status arrives (FR-010, C2)
 - [ ] T018 [P] Unit tests for `DiagnosticReport` JSON round trip, in memory through the `IFileSystem` fake with no file I/O, and `DiagnosticCatalog`, in `UnitTest/CassoLink/Diagnostics/DiagnosticReportTests.cpp`
@@ -48,10 +48,10 @@ Commit at least once per phase. Every module change updates
 - [X] T019 [US1] In `DriveTest.s`, add `CMDDTSPEED`: with interrupts off, count cycles from one pass of sector 0's address field to the next with a loop that reads the latch every 32 cycles or less; send `CMDDTSPEEDR` (revolutions, 3-byte cycle total) about once a second through `dtsend`; end with status 4 ("no disk") when no address field is found within 2 revolutions; stop on Cancel or 2 seconds with no byte from the PC, and turn the motor off (R2, FR-011, FR-012, C3)
 - [X] T020 [P] [US1] Add `DriveSpeedTest` and `DriveSpeedRun` (readings over the last 60 seconds, RPM from cycles with `TrackMeasures::kCyclesPerMs`) in `CassoEmuCore/CassoLink/Diagnostics/DriveSpeedTest.h` and `.cpp`
 - [X] T021 [P] [US1] Add `DxuiStripChart` in `Dxui/Widgets/DxuiStripChart.h` and `.cpp`, drawn only when a value is added
-- [ ] T022 [US1] Add the speed section to `DriveTestPage`: gauge with the 299 to 301 RPM band, strip chart, Start and Stop, and the message for no disk or an unformatted disk
+- [X] T022 [US1] Add the speed section to `DriveTestPage`: gauge with the 299 to 301 RPM band, strip chart, Start and Stop, and the message for no disk or an unformatted disk
 - [X] T023 [P] [US1] Unit tests for the RPM math and the 60-second window in `UnitTest/CassoLink/Diagnostics/DriveSpeedTestTests.cpp`
 - [X] T024 [P] [US1] Add WOZ fixtures of 52,243 and 51,024 bits a track in `UnitTest/Fixtures/CassoLink/DriveTest/`
-- [ ] T025 [US1] Scenario test, time-limited, in `ScenarioTests/CassoLinkDriveTestTests.cpp`: both fixtures read within 0.5 RPM, the first reading arrives within 3 seconds, and the motor is off after Stop (SC-001)
+- [X] T025 [US1] Scenario test, time-limited, in `ScenarioTests/CassoLinkDriveTestTests.cpp`: both fixtures read within 0.5 RPM, the first reading arrives within 3 seconds, and the motor is off after Stop (SC-001)
 
 ## Phase 4: User Story 2, format and verify (P2)
 
@@ -62,11 +62,11 @@ Commit at least once per phase. Every module change updates
 - [ ] T026 [US2] In `DriveTest.s`, add `CMDDTVERIFY` (drive, first track, last track, pass): check write protection first and end with `ERRPROT`; for each track, format with `p_` routines, write a pattern computed from track, sector, and pass, read each sector back, and store one byte a sector (0 pass, 1 missing, 2 bad address checksum, 3 bad data checksum, 4 data mismatch, `$FF` not tested) plus a capped failure count; send `CMDDTTRACK` after each track; take Cancel between tracks; turn the motor off on end, failure, or Cancel (R3, FR-011)
 - [ ] T027 [US2] In `DriveTest.s`, add the patterns of research R3a: work backward from the six-bit values on the disk to the sector's data with a running XOR, for dense (`$3F`, written as `$FF`), sparse (values written as two-zero-pair disk bytes), random (16-bit LFSR seeded by track, sector, and pass), and track identity; take the pattern byte from `CMDDTVERIFY` and store it in the results header at offset 5 (FR-006a)
 - [ ] T028 [US2] In `DriveTest.s`, add the neighbor-track check when bit 7 of the pattern byte is set: after track N passes and N+1 is written, read N again and store result 5, neighbor damage, for a sector that fails only then (FR-006b)
-- [ ] T029 [P] [US2] Add `TrackVerifyTest` with `SectorResult` and the decoder, totaling failures across passes, in `CassoEmuCore/CassoLink/Diagnostics/TrackVerifyTest.h` and `.cpp`
+- [X] T029 [P] [US2] Add `TrackVerifyTest` with `SectorResult` and the decoder, totaling failures across passes, in `CassoEmuCore/CassoLink/Diagnostics/TrackVerifyTest.h` and `.cpp`
 - [ ] T030 [US2] Add the verify section to `DriveTestPage`: the grid, a passes count, a pattern picker with track identity as the default, a neighbor-track check box off by default, and a confirmation whose default button is Cancel; nothing is sent until the user confirms (FR-004)
 - [ ] T031 [US2] Add the summary of passed sectors and the list of failures to `DriveTestPage`
-- [ ] T032 [P] [US2] Unit tests for the decoder and the totals in `UnitTest/CassoLink/Diagnostics/TrackVerifyTestTests.cpp`
-- [ ] T033 [P] [US2] Add a WOZ fixture with a missing sector, a bad address checksum, and a bad data checksum on chosen tracks, built with `DiskFieldFormat`, in `UnitTest/Fixtures/CassoLink/DriveTest/`
+- [X] T032 [P] [US2] Unit tests for the decoder and the totals in `UnitTest/CassoLink/Diagnostics/TrackVerifyTestTests.cpp`
+- [X] T033 [P] [US2] Add a WOZ fixture with a missing sector, a bad address checksum, and a bad data checksum on chosen tracks, built with `DiskFieldFormat`, in `UnitTest/Fixtures/CassoLink/DriveTest/`
 - [ ] T034 [US2] Scenario tests in `ScenarioTests/CassoLinkDriveTestTests.cpp`: a clean disk passes, the fault fixture reports exactly its faults (SC-005), a write-protected disk ends before writing, each pattern's track in the WOZ has the disk bytes of research R3a and reads back, the neighbor-track check passes on a clean disk, and a pass finishes in under 3 minutes of emulated time (SC-003)
 
 ## Phase 5: User Story 3, quarter-track scan (P3)

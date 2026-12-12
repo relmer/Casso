@@ -1777,6 +1777,9 @@ void CassoLinkManager::RefreshCassoLinkViews()
         }
     }
 
+    //  A drive test's readings arrive with each report.
+    m_context.preview.GetDriveTest().Refresh();
+
     m_context.window.Invalidate();
 }
 

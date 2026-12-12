@@ -158,7 +158,7 @@ bool BrowserRowPaths::TryGetRowPath (const Listing & listing, int row, std::wstr
     if (listing.rows[row].cassoLinkItem != CatalogRow::CassoLinkItem::None)
     {
         outPath = listing.rows[row].hostPath;
-        found   = listing.rows[row].cassoLinkItem != CatalogRow::CassoLinkItem::AddMachine;
+        found   = listing.rows[row].cassoLinkItem != CatalogRow::CassoLinkItem::AddMachine && listing.rows[row].cassoLinkItem != CatalogRow::CassoLinkItem::DriveTest;
     }
     else if (listing.isVolume)
     {
