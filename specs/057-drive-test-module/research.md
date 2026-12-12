@@ -160,10 +160,18 @@ today is the transport:
 - A Wi-Fi modem connection listens on a TCP port; a second copy that listens
   on the same port fails with WSAEADDRINUSE, reported as the port being in
   use.
-- A TCP serial connection to an emulator's socket and an Uthernet link have
-  no such guard on the PC: whether a second connection is refused depends on
-  the far end. The W5100's socket takes one connection at a time, so a
-  second PC is refused while the first is connected; not run.
+- An Uthernet link has no guard on the PC. The program listens on socket 0
+  only and doesn't listen again while it is established, so a second PC's
+  connection gets no listener and fails; inferred from the W5100's design,
+  not run. The program also stops its UDP announcement while a PC is
+  connected, so a second copy can't find the Apple, only connect by address.
+- An emulated machine's link is a `Win32TcpStream` listener with a backlog of
+  1 that serves one client at a time. A second client's connect succeeds and
+  waits in the backlog; its bytes are queued, not refused. When the first
+  client disconnects, the second is accepted and its queued bytes reach the
+  guest at once. A stale Cancel or request can reach the Apple this way.
+- Casso Explorer runs as one process and forwards a second launch to it, so a
+  second Casso Explorer window shares the first one's links.
 
 Since no CassoLink check exists, there is no scenario test of one. A test of
 the two transport guards would test Windows, not CassoLink. If a second copy
