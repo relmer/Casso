@@ -170,10 +170,11 @@ struct ExplorerWindowPartsRig
     }
 
     //  Polls `isDone`, with the window's message for loaded icons before each
-    //  poll, for up to kWaitMs: the icons are loaded on other threads.
+    //  poll, for up to kWaitMs: the icons are loaded on other threads. The
+    //  limit allows for a loaded machine, such as the merge gate under ASan.
     static bool  WaitFor (ExplorerWindowPartsRig & rig, const std::function<bool()> & isDone)
     {
-        static constexpr int  kWaitMs  = 5000;
+        static constexpr int  kWaitMs  = 30000;
         static constexpr int  kPollMs  = 10;
         auto                  deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds (kWaitMs);
         bool                  done     = isDone();
