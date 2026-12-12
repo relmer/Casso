@@ -313,6 +313,7 @@ public:
 
     //  Quick access as the shell keeps it, read again after a pin changes.
     bool  IsPinnedToQuickAccess (const std::wstring & folder) const { return m_tree.IsPinnedFolder (folder); }
+    bool  IsFrequentInQuickAccess (const std::wstring & folder) const { return m_tree.IsFrequentFolder (folder); }
     void  RefreshShellRoots     ()                                  { m_tree.RefreshShellRoots(); }
 
     //  Which hidden items the tree and the list show, and whether compressed
