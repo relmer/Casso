@@ -289,8 +289,8 @@ Casso commands:
     BASICVARS                 List the Applesoft program's variables and arrays with their values
     SRC [ON|OFF|CLEAR]        Show the source line at PC, step by source lines, or unload the debug file
   Display and panels
-    PANEL [LIST|[OPEN|CLOSE] name [OPEN|CLOSE]]
-                              List the device panels, or open or close one
+    PANEL [LIST|SHOW name|[OPEN|CLOSE] name [OPEN|CLOSE]]
+                              List the device panels, print one, or open or close one
     SCREEN                    Show the text screen as displayed
     SCREENSHOT [file]         Save the machine's picture as a PNG file
     VIDEOLOG [CLEAR|LIST [n]|SAVE [file]]
@@ -575,8 +575,8 @@ Casso commands:
     /PAGEUP                   Move the code pane up a page
     /PAGEUP256                Move the code pane back $100 bytes
     /PAGEUP4K                 Move the code pane back $1000 bytes
-    /PANEL [LIST|[OPEN|CLOSE] name [OPEN|CLOSE]]
-                              List the device panels, or open or close one
+    /PANEL [LIST|SHOW name|[OPEN|CLOSE] name [OPEN|CLOSE]]
+                              List the device panels, print one, or open or close one
     /RET                      Move the code pane to the return address
     /SCREEN                   Show the text screen as displayed
     /SCREENSHOT [file]        Save the machine's picture as a PNG file
@@ -826,8 +826,8 @@ Casso commands:
     TAPE [INFO|INSERT file|PLAY|STOP|REWIND|EJECT]
                               Report the cassette deck, or insert, start, stop, rewind or eject a tape
   Display and panels
-    PANEL [LIST|[OPEN|CLOSE] name [OPEN|CLOSE]]
-                              List the device panels, or open or close one
+    PANEL [LIST|SHOW name|[OPEN|CLOSE] name [OPEN|CLOSE]]
+                              List the device panels, print one, or open or close one
     SCREEN                    Show the text screen as displayed
     SCREENSHOT [file]         Save the machine's picture as a PNG file
     VIDEOINFO                 Show the video scanner's position
@@ -1090,8 +1090,8 @@ Casso commands:
     !TAPE [INFO|INSERT file|PLAY|STOP|REWIND|EJECT]
                               Report the cassette deck, or insert, start, stop, rewind or eject a tape
   Display and panels
-    !PANEL [LIST|[OPEN|CLOSE] name [OPEN|CLOSE]]
-                              List the device panels, or open or close one
+    !PANEL [LIST|SHOW name|[OPEN|CLOSE] name [OPEN|CLOSE]]
+                              List the device panels, print one, or open or close one
     !SCREEN                   Show the text screen as displayed
     !SCREENSHOT [file]        Save the machine's picture as a PNG file
     !VIDEOINFO                Show the video scanner's position
@@ -1377,8 +1377,8 @@ Casso commands:
     PAGEUP                    Move the code pane up a page
     PAGEUP256                 Move the code pane back $100 bytes
     PAGEUP4K                  Move the code pane back $1000 bytes
-    PANEL [LIST|[OPEN|CLOSE] name [OPEN|CLOSE]]
-                              List the device panels, or open or close one
+    PANEL [LIST|SHOW name|[OPEN|CLOSE] name [OPEN|CLOSE]]
+                              List the device panels, print one, or open or close one
     RET                       Move the code pane to the return address
     SCREEN                    Show the text screen as displayed
     SCREENSHOT [file]         Save the machine's picture as a PNG file

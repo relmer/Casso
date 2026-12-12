@@ -95,6 +95,7 @@ namespace DebuggerTests
             DebugVerb::FindHistory,
             DebugVerb::OpenPanel,
             DebugVerb::ClosePanel,
+            DebugVerb::ShowPanel,
             DebugVerb::Trace,
             DebugVerb::Examine,
             DebugVerb::Deposit,

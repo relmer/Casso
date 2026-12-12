@@ -78,6 +78,7 @@ private:
     static void  FormatCallStack      (const CallStackData      & data, Lines & lines);
     static void  FormatBasicVariables (const BasicVariablesData & data, Lines & lines);
     static void  FormatBasicStack     (const BasicStackData     & data, Lines & lines);
+    static void  FormatPanel          (const PanelData          & data, Lines & lines);
 
     static std::string  FormatCallFrame (const CallStackFrame & frame);
     static void         FormatTrace     (const TraceData          & data, Lines & lines);

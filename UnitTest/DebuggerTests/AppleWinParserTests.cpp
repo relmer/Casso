@@ -70,6 +70,19 @@ namespace DebuggerTests
         }
 
 
+        //  PANEL SHOW prints a panel; its name may contain a space.
+        TEST_METHOD (Panel_Show_PrintsAPanel)
+        {
+            AppleWinParseResult  show = ParseOk ("panel show Disk II");
+
+
+
+            Assert::AreEqual ((int) DebugVerb::ShowPanel, (int) show.command.verb);
+            Assert::AreEqual (std::string ("Disk II"),    show.command.text);
+            ParseFails ("PANEL SHOW", ParseStatus::Invalid);
+        }
+
+
         //  A panel's title can hold a space, and FindProvider matches titles,
         //  so every word after the verb is the name.
         TEST_METHOD (Panel_NameWithSpace_IsOneName)

@@ -361,6 +361,7 @@ void AppleWinFormatter::FormatData (const ReplyData & data, Lines & lines)
         lines.push_back ("File: " + v->file);
     }
     else if (auto * v = std::get_if<TextScreenData>     (&data)) { lines.insert (lines.end(), v->rows.begin(), v->rows.end()); }
+    else if (auto * v = std::get_if<PanelData>          (&data)) { FormatPanel (*v, lines); }
     else if (auto * v = std::get_if<ScreenshotData>     (&data)) { lines.push_back (std::format ("Saved a {}x{} screenshot to {}", v->width, v->height, v->path)); }
     else if (auto * v = std::get_if<CallStackModeData>  (&data)) { lines.push_back (std::format ("Call stack: {}", CallStack::GetMechanismName (v->mechanism))); }
     else if (auto * v = std::get_if<MessageData>        (&data)) { lines.insert (lines.end(), v->lines.begin(), v->lines.end()); }
@@ -1142,6 +1143,46 @@ void AppleWinFormatter::FormatBasicStack (const BasicStackData & data, Lines & l
         lines.push_back ((frame.kind == BasicFrameKind::Gosub)
                          ? std::format ("GOSUB in line {}", frame.line)
                          : std::format ("FOR {} TO {} STEP {} in line {}", frame.variable, frame.limit, frame.step, frame.line));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleWinFormatter::FormatPanel
+//
+//  The panel's title, then each group's title over its rows, with the values
+//  lined up past the group's longest label.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleWinFormatter::FormatPanel (const PanelData & data, Lines & lines)
+{
+    lines.push_back (data.title);
+
+    for (const PanelGroup & group : data.groups)
+    {
+        size_t  width = 0;
+
+
+
+        for (const PanelRow & row : group.rows)
+        {
+            width = std::max (width, row.label.size());
+        }
+
+        if (!group.title.empty())
+        {
+            lines.push_back ("  " + group.title);
+        }
+
+        for (const PanelRow & row : group.rows)
+        {
+            lines.push_back (std::format ("    {:<{}}  {}", row.label, width, row.value));
+        }
     }
 }
 

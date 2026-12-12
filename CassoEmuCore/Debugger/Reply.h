@@ -667,6 +667,28 @@ struct TextScreenData
     std::vector<std::string>  rows;
 };
 
+// PANEL SHOW: a device panel's rows, by group. A row's value ends with its
+// set bits, in parentheses.
+struct PanelRow
+{
+    std::string  label;
+    std::string  value;
+    std::string  tip;
+};
+
+struct PanelGroup
+{
+    std::string            title;
+    std::vector<PanelRow>  rows;
+};
+
+struct PanelData
+{
+    std::string              id;
+    std::string              title;
+    std::vector<PanelGroup>  groups;
+};
+
 // SCREENSHOT: the PNG file the machine's picture was saved to, and its size.
 struct ScreenshotData
 {
@@ -716,6 +738,7 @@ using ReplyData = std::variant<MessageData,
                                BasicStackData,
                                ProjectData,
                                TextScreenData,
+                               PanelData,
                                ScreenshotData,
                                BreakpointMessagesData>;
 

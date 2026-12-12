@@ -266,6 +266,7 @@ enum class DebugVerb
     ListPanels,
     OpenPanel,
     ClosePanel,
+    ShowPanel,
     ShowOutputFormat,
     SetOutputFormat,
 

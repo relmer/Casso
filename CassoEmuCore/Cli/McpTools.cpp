@@ -97,6 +97,9 @@ const McpTools::Tool McpTools::s_kTools[] =
     { "read_screen", "Read the text screen as displayed.",
       R"({"type":"object","properties":{}})", &McpTools::ReadScreen },
 
+    { "read_panel", "Read a device panel's rows, such as the Mockingboard's or the Disk II's, as they are now. With no panel, list the machine's panels.",
+      R"({"type":"object","properties":{"panel":{"type":"string","description":"A panel's id or title, from the list"}}})", &McpTools::ReadPanel },
+
     { "screenshot", "Take a screenshot of the machine's picture, as a PNG image.",
       R"({"type":"object","properties":{}})", &McpTools::Screenshot },
 
@@ -1561,6 +1564,25 @@ void McpTools::EjectDisk (const JsonValue & arguments, McpToolResult & result)
 void McpTools::ReadScreen (const JsonValue &, McpToolResult & result)
 {
     RunLine ("SCREEN", result);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  McpTools::ReadPanel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void McpTools::ReadPanel (const JsonValue & arguments, McpToolResult & result)
+{
+    std::string  panel = GetString (arguments, "panel");
+
+
+
+    RunLine (panel.empty() ? std::string ("PANEL LIST") : "PANEL SHOW " + panel, result);
 }
 
 

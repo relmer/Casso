@@ -691,6 +691,11 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
                                     { "rows",    JsonValue (std::move (rows)) } });
     }
 
+    if (auto * v = std::get_if<PanelData> (&data))
+    {
+        return MakePanel (*v);
+    }
+
     if (auto * v = std::get_if<ScreenshotData> (&data))
     {
         return JsonValue (Members { { "kind",   MakeString ("screenshot") },
@@ -814,6 +819,46 @@ JsonValue ReplyJson::MakeStepFilter (const StepFilterData & data)
     }
 
     return JsonValue (Members { { "kind", MakeString ("stepFilter") }, { "entries", JsonValue (std::move (entries)) } });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReplyJson::MakePanel
+//
+//  A tip that is absent is an empty string.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue ReplyJson::MakePanel (const PanelData & data)
+{
+    std::vector<JsonValue>  groups;
+
+
+
+    for (const PanelGroup & group : data.groups)
+    {
+        std::vector<JsonValue>  rows;
+
+
+
+        for (const PanelRow & row : group.rows)
+        {
+            rows.push_back (JsonValue (Members { { "label", MakeString (row.label) },
+                                                 { "value", MakeString (row.value) },
+                                                 { "tip",   MakeString (row.tip) } }));
+        }
+
+        groups.push_back (JsonValue (Members { { "title", MakeString (group.title) }, { "rows", JsonValue (std::move (rows)) } }));
+    }
+
+    return JsonValue (Members { { "kind",   MakeString ("panel") },
+                                { "id",     MakeString (data.id) },
+                                { "title",  MakeString (data.title) },
+                                { "groups", JsonValue (std::move (groups)) } });
 }
 
 

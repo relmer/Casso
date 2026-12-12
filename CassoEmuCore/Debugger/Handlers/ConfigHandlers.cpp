@@ -12,6 +12,8 @@
 #include "Debugger/CommandModeNames.h"
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/DebugSession.h"
+#include "Debugger/DiagnosticsSnapshot.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "Debugger/IMachineControl.h"
 #include "Debugger/ITapeControl.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
@@ -56,9 +58,12 @@ bool ConfigHandlers::TryExecute (DebugSession & session, const DebugCommand & co
 
     case DebugVerb::ShowMessageOfTheDay:  MessageOfTheDay (session, reply);          return true;
 
-    //  Device panels are the window's; the window runs PANEL itself, so any
-    //  PANEL that reaches here came from batch or the pipe.
-    case DebugVerb::ListPanels:
+    //  The window runs PANEL LIST, OPEN and CLOSE itself, so one handled
+    //  here came from batch or the pipe. Listing and printing a panel work
+    //  without the window; opening and closing one don't.
+    case DebugVerb::ListPanels:           ListPanels      (session, reply);          return true;
+    case DebugVerb::ShowPanel:            ShowPanel       (session, command, reply); return true;
+
     case DebugVerb::OpenPanel:
     case DebugVerb::ClosePanel:
         reply.SetError (CommandStatus::NotAvailable, "command not available", "PANEL is available only in the debugger window.");
@@ -1156,4 +1161,108 @@ void ConfigHandlers::Output (DebugSession & session, const DebugCommand & comman
     }
 
     reply.data = MessageData { { "Output: " + CommandModeNames::GetUpperName (session.GetOutputFormat()) } };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConfigHandlers::ListPanels
+//
+//  Each panel's id, then its title.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ConfigHandlers::ListPanels (DebugSession & session, Reply & reply)
+{
+    constexpr int                              kIdWidth  = 14;
+    std::vector<const IDiagnosticsProvider *>  providers = session.GetTarget().GetDiagnosticsProviders();
+    MessageData                                message;
+
+
+
+    for (const IDiagnosticsProvider * provider : providers)
+    {
+        message.lines.push_back (std::format ("{:<{}}{}", provider->GetDiagnosticsId(), kIdWidth, provider->GetDiagnosticsTitle()));
+    }
+
+    if (providers.empty())
+    {
+        message.lines.push_back ("This machine has no device panels.");
+    }
+
+    reply.data = std::move (message);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConfigHandlers::ShowPanel
+//
+//  The panel's rows as they are now, whether or not it is open in the
+//  window. The set bits of a row of bits follow its value, in parentheses.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ConfigHandlers::ShowPanel (DebugSession & session, const DebugCommand & command, Reply & reply)
+{
+    std::vector<const IDiagnosticsProvider *>  providers = session.GetTarget().GetDiagnosticsProviders();
+    const IDiagnosticsProvider               * provider  = IDiagnosticsProvider::Find (providers, command.text);
+    DiagnosticsSnapshot                        snapshot;
+    PanelData                                  panel;
+
+
+
+    if (provider == nullptr)
+    {
+        reply.SetError (CommandStatus::Error, "no such panel",
+                        std::format ("This machine has no {} panel. Use PANEL LIST to list the ones it has.", command.text));
+        return;
+    }
+
+    snapshot.id     = provider->GetDiagnosticsId();
+    snapshot.device = provider->GetDiagnosticsTitle();
+    provider->GetDiagnostics (snapshot);
+
+    panel.id    = snapshot.id;
+    panel.title = snapshot.device;
+
+    for (const DiagnosticsGroup & group : snapshot.groups)
+    {
+        PanelGroup  out { group.title, {} };
+
+
+
+        for (const DiagnosticsRow & row : group.rows)
+        {
+            std::string  value = row.value;
+            std::string  set;
+
+
+
+            for (const DiagnosticsBit & bit : row.bits)
+            {
+                if (bit.set)
+                {
+                    set += (set.empty() ? "" : " ") + bit.name;
+                }
+            }
+
+            if (!set.empty())
+            {
+                value += (value.empty() ? "(" : " (") + set + ")";
+            }
+
+            out.rows.push_back ({ row.label, value, row.tip });
+        }
+
+        panel.groups.push_back (std::move (out));
+    }
+
+    reply.data = std::move (panel);
 }
