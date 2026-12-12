@@ -5,6 +5,7 @@
 #include "CassoExplorer/Model/DriveSpeedFeed.h"
 #include "CassoExplorer/Model/TreeModel.h"
 #include "CassoExplorer/Window/DriveSpeedGauge.h"
+#include "CassoExplorer/Window/DriveVerifyGrid.h"
 #include "CassoExplorer/Window/ExplorerContext.h"
 #include "CassoExplorer/Window/IExplorerWindow.h"
 #include "CassoLink/CassoLinkCodec.h"
@@ -94,6 +95,61 @@ void DriveTestPage::Create()
     m_summary = m_context.window.CreateChild<DxuiLabel>();
     m_summary->SetTextRole (DxuiTextRole::Muted);
 
+    m_verifyHeading = m_context.window.CreateChild<DxuiLabel>();
+    m_verifyHeading->SetText        (L"Format and verify");
+    m_verifyHeading->SetTextRole    (DxuiTextRole::Heading);
+    m_verifyHeading->SetFontSizeDip (kHeadingFontDip);
+    m_verifyHeading->SetFontWeight  (DxuiFontWeight::SemiBold);
+
+    m_passesLabel = m_context.window.CreateChild<DxuiLabel>();
+    m_passesLabel->SetText     (L"Passes");
+    m_passesLabel->SetTextRole (DxuiTextRole::Body);
+
+    m_passes = m_context.window.CreateChild<DxuiSegmentedControl>();
+    m_passes->SetSegments (DriveTestPageModel::GetPassLabels());
+    m_passes->SetOnChange ([this] (int index)
+    {
+        GetRun().model.SelectPassIndex (index);
+        ApplyModel();
+    });
+
+    m_patternLabel = m_context.window.CreateChild<DxuiLabel>();
+    m_patternLabel->SetText     (L"Pattern");
+    m_patternLabel->SetTextRole (DxuiTextRole::Body);
+
+    m_pattern = m_context.window.CreateChild<DxuiSegmentedControl>();
+    m_pattern->SetSegments (DriveTestPageModel::GetPatternLabels());
+    m_pattern->SetOnChange ([this] (int index)
+    {
+        GetRun().model.SelectPattern (index);
+        ApplyModel();
+    });
+
+    m_neighbor = m_context.window.CreateChild<DxuiCheckbox> (L"Check neighboring tracks for damage");
+    m_neighbor->SetOnChange ([this] (bool checked)
+    {
+        GetRun().model.SetNeighborCheck (checked);
+        ApplyModel();
+    });
+
+    m_grid = m_context.window.CreateChild<DriveVerifyGrid>();
+
+    m_verifySummary = m_context.window.CreateChild<DxuiLabel>();
+    m_verifySummary->SetTextRole (DxuiTextRole::Body);
+
+    m_verify = m_context.window.CreateChild<DxuiButton> (L"Verify");
+    m_verify->SetVariant (DxuiButton::Variant::Primary);
+    m_verify->SetOnClick ([this]() { StartVerify(); });
+
+    m_verifyStop = m_context.window.CreateChild<DxuiButton> (L"Stop");
+    m_verifyStop->SetOnClick ([this]() { StopTest(); });
+
+    m_verifyState = m_context.window.CreateChild<DxuiLabel>();
+    m_verifyState->SetTextRole (DxuiTextRole::Body);
+
+    m_failures = m_context.window.CreateChild<DxuiLabel>();
+    m_failures->SetTextRole (DxuiTextRole::Body);
+
     SetVisible (false);
 }
 
@@ -128,7 +184,8 @@ void DriveTestPage::Layout (const RECT & content)
     m_drives->Layout     (RECT { left + labelW, top, left + labelW + scaler.ToPx (kPickerWidthDip), top + pickerH }, scaler);
     top += pickerH + scaler.ToPx (kSectionGapDip);
 
-    top = LayoutSpeed (left, right, top);
+    top = LayoutSpeed  (left, right, top);
+    top = LayoutVerify (left, right, top);
 }
 
 
@@ -174,6 +231,64 @@ int DriveTestPage::LayoutSpeed (int left, int right, int top)
 
     m_state->Layout (RECT { left, top, right, top + labelH }, scaler);
     top += labelH + scaler.ToPx (kSectionGapDip);
+
+    return top;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::LayoutVerify
+//
+//  The verify section from `top` down; returns where the next section goes.
+//  The failure list has room for its longest text, kMaxFailureLines lines
+//  and the count of the rest.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DriveTestPage::LayoutVerify (int left, int right, int top)
+{
+    const DxuiDpiScaler  & scaler  = m_context.scaler;
+    int                    gap     = scaler.ToPx (kRowGapDip);
+    int                    labelH  = scaler.ToPx (kLabelHeightDip);
+    int                    labelW  = scaler.ToPx (kOptionLabelWidthDip);
+    int                    buttonW = scaler.ToPx (kButtonWidthDip);
+    int                    buttonH = scaler.ToPx (kButtonHeightDip);
+
+
+
+    m_verifyHeading->Layout (RECT { left, top, right, top + scaler.ToPx (kHeadingHeightDip) }, scaler);
+    top += scaler.ToPx (kHeadingHeightDip) + gap;
+
+    m_passesLabel->Layout (RECT { left, top, left + labelW, top + buttonH }, scaler);
+    m_passes->Layout      (RECT { left + labelW, top, left + labelW + scaler.ToPx (kPassPickerWidthDip), top + buttonH }, scaler);
+    top += buttonH + gap;
+
+    m_patternLabel->Layout (RECT { left, top, left + labelW, top + buttonH }, scaler);
+    m_pattern->Layout      (RECT { left + labelW, top, left + labelW + scaler.ToPx (kPatternWidthDip), top + buttonH }, scaler);
+    top += buttonH + gap;
+
+    m_neighbor->Layout (RECT { left, top, left + scaler.ToPx (kCheckboxWidthDip), top + buttonH }, scaler);
+    top += buttonH + gap;
+
+    m_verify->Layout     (RECT { left, top, left + buttonW, top + buttonH }, scaler);
+    m_verifyStop->Layout (RECT { left + buttonW + gap, top, left + 2 * buttonW + gap, top + buttonH }, scaler);
+    top += buttonH + gap;
+
+    m_verifyState->Layout (RECT { left, top, right, top + labelH }, scaler);
+    top += labelH + gap;
+
+    m_grid->Layout (RECT { left, top, right, top + scaler.ToPx (kGridHeightDip) }, scaler);
+    top += scaler.ToPx (kGridHeightDip) + gap;
+
+    m_verifySummary->Layout (RECT { left, top, right, top + labelH }, scaler);
+    top += labelH + gap;
+
+    m_failures->Layout (RECT { left, top, right, top + (DriveTestPageModel::kMaxFailureLines + 1) * labelH }, scaler);
+    top += (DriveTestPageModel::kMaxFailureLines + 1) * labelH + scaler.ToPx (kSectionGapDip);
 
     return top;
 }
@@ -248,7 +363,8 @@ void DriveTestPage::Update (const std::wstring & linkId, bool visible)
 //  DriveTestPage::Refresh
 //
 //  Every Apple's run takes its feed, so a run ends while another Apple's
-//  page is shown; the shown Apple's readings go on the chart as well.
+//  page is shown; the shown Apple's readings go on the chart as well, and
+//  its verified tracks on the grid.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -264,6 +380,11 @@ void DriveTestPage::Refresh()
         if (run.feed == nullptr)
         {
             continue;
+        }
+
+        for (const VerifyTrack & track : run.feed->TakeTracks())
+        {
+            run.model.AddTrackResults (track.pass, track.track, track.results);
         }
 
         for (const SpeedReading & reading : run.feed->TakeReadings())
@@ -313,7 +434,9 @@ DriveTestPage::Run & DriveTestPage::GetRun()
 
 void DriveTestPage::SetVisible (bool visible)
 {
-    IDxuiControl  * controls[] = { m_driveLabel, m_drives, m_speedHeading, m_rpm, m_gauge, m_chart, m_start, m_stop, m_state, m_summary };
+    IDxuiControl  * controls[] = { m_driveLabel, m_drives, m_speedHeading, m_rpm, m_gauge, m_chart, m_start, m_stop, m_state, m_summary,
+                                   m_verifyHeading, m_passesLabel, m_passes, m_patternLabel, m_pattern, m_neighbor, m_verify, m_verifyStop,
+                                   m_verifyState, m_grid, m_verifySummary, m_failures };
 
 
 
@@ -378,7 +501,7 @@ void DriveTestPage::ApplyModel()
     m_rpm->SetText       (model.GetRpmText());
     m_summary->SetText   (model.GetSummaryText());
     m_state->SetText     (model.GetStateText());
-    m_state->SetTextRole (model.GetState() == DriveTestState::Failed ? DxuiTextRole::Error : DxuiTextRole::Body);
+    m_state->SetTextRole (model.GetKind() == DriveTestKind::Speed && model.GetState() == DriveTestState::Failed ? DxuiTextRole::Error : DxuiTextRole::Body);
 
     if (model.HasReading())
     {
@@ -390,7 +513,33 @@ void DriveTestPage::ApplyModel()
     }
 
     m_start->SetEnabled (model.CanStart());
-    m_stop->SetEnabled  (model.CanStop());
+    m_stop->SetEnabled  (model.CanStopSpeed());
+
+    m_passes->SetSelected  (model.GetPassIndex());
+    m_pattern->SetSelected (model.GetPattern());
+
+    for (int index = 0; index < (int) DriveTestPageModel::kPassChoices.size(); index++)
+    {
+        m_passes->SetSegmentEnabled (index, model.CanSetOptions() || index == model.GetPassIndex());
+    }
+
+    for (int index = 0; index < DriveTestPageModel::kPatternCount; index++)
+    {
+        m_pattern->SetSegmentEnabled (index, model.CanSetOptions() || index == model.GetPattern());
+    }
+
+    m_neighbor->SetChecked (model.IsNeighborCheck());
+    m_neighbor->SetEnabled (model.CanSetOptions());
+
+    m_verify->SetEnabled     (model.CanStart());
+    m_verifyStop->SetEnabled (model.CanStopVerify());
+
+    m_grid->SetSectors (model.GetSectors());
+
+    m_verifyState->SetText     (model.GetVerifyStateText());
+    m_verifyState->SetTextRole (model.GetKind() == DriveTestKind::Verify && model.GetState() == DriveTestState::Failed ? DxuiTextRole::Error : DxuiTextRole::Body);
+    m_verifySummary->SetText   (model.GetVerifySummaryText());
+    m_failures->SetText        (model.GetFailureListText());
 
     if (m_focused != Stop::Count && !model.IsStopAvailable (m_focused))
     {
@@ -434,6 +583,62 @@ void DriveTestPage::Start()
         return session.RunDriveTest (drive, [drive, feed] (CassoLinkHost & host, LinkOperation &, const std::function<void (int)> & report, const std::function<bool()> &)
         {
             return RunSpeedTest (host, drive, *feed, report);
+        });
+    },
+    m_guard.Guard ([] (const LinkOperation &) { return std::wstring(); }));
+
+    if (FAILED (hr))
+    {
+        run.model.Fail (L"The drive test couldn't be started.");
+        run.feed.reset();
+    }
+
+Error:
+    ApplyModel();
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::StartVerify
+//
+//  The verify erases the disk, so a confirmation opens first, with Cancel as
+//  the default button, and nothing goes to the Apple unless the user confirms. Then it
+//  runs as Start runs the speed test.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPage::StartVerify()
+{
+    HRESULT                          hr      = S_OK;
+    Run                            & run     = GetRun();
+    int                              drive   = run.model.GetSelectedDrive();
+    int                              passes  = run.model.GetPasses();
+    Byte                             pattern = run.model.GetPatternByte();
+    std::wstring                     text    = run.model.GetConfirmText();
+    std::shared_ptr<DriveSpeedFeed>  feed    = std::make_shared<DriveSpeedFeed>();
+    int                              answer  = IDCANCEL;
+
+
+
+    BAIL_OUT_IF (!run.model.CanStart() || m_context.app.links == nullptr, S_OK);
+
+    answer = DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, text.c_str(), L"Format and verify",
+                             MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2, { L"Erase and test", L"Cancel" }, 0);
+    BAIL_OUT_IF (answer != IDOK || !run.model.CanStart(), S_OK);
+
+    run.model.StartVerify();
+    run.feed = feed;
+
+    hr = m_context.app.links->Submit (m_link, [drive, passes, pattern, feed] (CassoLinkSession & session)
+    {
+        return session.RunDriveTest (drive, [drive, passes, pattern, feed] (CassoLinkHost & host, LinkOperation &, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)
+        {
+            return RunVerifyTest (host, drive, passes, pattern, *feed, report, isCanceled);
         });
     },
     m_guard.Guard ([] (const LinkOperation &) { return std::wstring(); }));
@@ -537,6 +742,64 @@ HRESULT DriveTestPage::RunSpeedTest (CassoLinkHost & host, int drive, DriveSpeed
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestPage::RunVerifyTest
+//
+//  Each pass is a CMDDTVERIFY of every track, with the pass's number, so the
+//  Apple writes a different pattern each pass and adds to its failure counts.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveTestPage::RunVerifyTest (CassoLinkHost & host, int drive, int passes, Byte pattern, DriveSpeedFeed & feed, const std::function<void (int percent)> & report, const std::function<bool()> & isCanceled)
+{
+    HRESULT          hr     = S_OK;
+    CassoLinkStatus  status;
+    bool             isDone = false;
+
+
+
+    for (int pass = 1; pass <= passes && !isDone; pass++)
+    {
+        const Byte  request[] = { (Byte) drive, (Byte) DriveTestPageModel::kFirstTrack, (Byte) DriveTestPageModel::kLastTrack, (Byte) pass, pattern };
+
+
+
+        hr = host.RunDriveTest (CassoLinkCodec::kDriveTestVerify, request, [&feed, &report, pass] (const CassoLinkPacket & packet)
+        {
+            HRESULT      hrTrack = S_OK;
+            VerifyTrack  track;
+
+
+
+            if (packet.command != CassoLinkCodec::kDriveTestTrack)
+            {
+                return;
+            }
+
+            hrTrack = TrackVerifyTest::DecodeTrack (packet.payload, track.track, track.results);
+
+            if (SUCCEEDED (hrTrack))
+            {
+                track.pass = pass;
+                feed.AddTrack (track);
+                report (0);
+            }
+        }, status);
+
+        isDone = FAILED (hr) || status.error != CassoLinkHost::kErrorNone || (isCanceled && isCanceled());
+    }
+
+    feed.Finish (hr, status);
+    report (0);
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestPage::HandleFocusEntered
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -582,9 +845,9 @@ bool DriveTestPage::HandleTabKey (const DxuiKeyEvent & ev)
 //
 //  DriveTestPage::HandleKey
 //
-//  Enter and Space click the focused button. On the picker, the arrow keys
-//  pick the drive before or after; on a button, they move to the other
-//  button when it is enabled.
+//  Enter and Space click the focused button or toggle the check box. On a
+//  picker, the arrow keys pick the choice before or after; on a button, they
+//  move to the next button of its section when it is enabled.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -593,6 +856,8 @@ bool DriveTestPage::HandleKey (const DxuiKeyEvent & ev)
     DriveTestPageModel  & model     = GetRun().model;
     bool                  isBack    = ev.vk == VK_LEFT || ev.vk == VK_UP;
     bool                  isArrow   = isBack || ev.vk == VK_RIGHT || ev.vk == VK_DOWN;
+    bool                  isPicker  = m_focused == Stop::DrivePicker || m_focused == Stop::Passes || m_focused == Stop::Pattern;
+    bool                  isButton  = m_focused == Stop::Start || m_focused == Stop::Stop || m_focused == Stop::Verify || m_focused == Stop::VerifyStop;
     bool                  isHandled = false;
     Stop                  next      = Stop::Count;
 
@@ -608,17 +873,16 @@ bool DriveTestPage::HandleKey (const DxuiKeyEvent & ev)
         ClickStop (m_focused);
         isHandled = true;
     }
-    else if (isArrow && m_focused == Stop::DrivePicker)
+    else if (isArrow && isPicker)
     {
-        model.SelectIndex (model.GetSelectedIndex() + (isBack ? -1 : 1));
-        ApplyModel();
-        isHandled = true;
+        isHandled = MovePick (isBack);
     }
-    else if (isArrow)
+    else if (isArrow && isButton)
     {
         next = model.GetTabStop (m_focused, isBack);
 
-        if (next == Stop::Start || next == Stop::Stop)
+        if ((m_focused == Stop::Start  || m_focused == Stop::Stop)       && (next == Stop::Start  || next == Stop::Stop) ||
+            (m_focused == Stop::Verify || m_focused == Stop::VerifyStop) && (next == Stop::Verify || next == Stop::VerifyStop))
         {
             FocusStop (next);
         }
@@ -635,15 +899,61 @@ bool DriveTestPage::HandleKey (const DxuiKeyEvent & ev)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestPage::MovePick
+//
+//  The focused picker's choice before or after the one picked.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestPage::MovePick (bool isBack)
+{
+    DriveTestPageModel  & model = GetRun().model;
+    int                   step  = isBack ? -1 : 1;
+
+
+
+    switch (m_focused)
+    {
+        case Stop::DrivePicker: model.SelectIndex     (model.GetSelectedIndex() + step); break;
+        case Stop::Passes:      model.SelectPassIndex (model.GetPassIndex() + step);     break;
+        case Stop::Pattern:     model.SelectPattern   (model.GetPattern() + step);       break;
+        default:                return false;
+    }
+
+    ApplyModel();
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestPage::GetFocusedControl
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 IDxuiControl * DriveTestPage::GetFocusedControl() const
 {
-    return m_focused == Stop::DrivePicker ? (IDxuiControl *) m_drives
-         : m_focused == Stop::Stop        ? (IDxuiControl *) m_stop
-                                          : (IDxuiControl *) m_start;
+    IDxuiControl  * control = m_start;
+
+
+
+    switch (m_focused)
+    {
+        case Stop::DrivePicker:   control = m_drives;     break;
+        case Stop::Stop:          control = m_stop;       break;
+        case Stop::Passes:        control = m_passes;     break;
+        case Stop::Pattern:       control = m_pattern;    break;
+        case Stop::NeighborCheck: control = m_neighbor;   break;
+        case Stop::Verify:        control = m_verify;     break;
+        case Stop::VerifyStop:    control = m_verifyStop; break;
+        default:                  control = m_start;      break;
+    }
+
+    return control;
 }
 
 
@@ -662,12 +972,19 @@ void DriveTestPage::FocusStop (Stop stop)
 {
     m_focused = stop;
 
-    m_start->SetFocusCueVisible (true);
-    m_stop->SetFocusCueVisible  (true);
+    for (DxuiButton * button : { m_start, m_stop, m_verify, m_verifyStop })
+    {
+        button->SetFocusCueVisible (true);
+    }
 
-    m_drives->SetFocused (stop == Stop::DrivePicker);
-    m_start->SetFocused  (stop == Stop::Start);
-    m_stop->SetFocused   (stop == Stop::Stop);
+    m_drives->SetFocused     (stop == Stop::DrivePicker);
+    m_start->SetFocused      (stop == Stop::Start);
+    m_stop->SetFocused       (stop == Stop::Stop);
+    m_passes->SetFocused     (stop == Stop::Passes);
+    m_pattern->SetFocused    (stop == Stop::Pattern);
+    m_neighbor->SetFocused   (stop == Stop::NeighborCheck);
+    m_verify->SetFocused     (stop == Stop::Verify);
+    m_verifyStop->SetFocused (stop == Stop::VerifyStop);
 
     m_context.window.Invalidate();
 }
@@ -680,20 +997,32 @@ void DriveTestPage::FocusStop (Stop stop)
 //
 //  DriveTestPage::ClickStop
 //
+//  A button is clicked; the check box is toggled.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DriveTestPage::ClickStop (Stop stop)
 {
-    if (stop == Stop::Start)
+    DriveTestPageModel  & model = GetRun().model;
+
+
+
+    switch (stop)
     {
-        m_start->Click();
-    }
-    else if (stop == Stop::Stop)
-    {
-        m_stop->Click();
+        case Stop::Start:      m_start->Click();      break;
+        case Stop::Stop:       m_stop->Click();       break;
+        case Stop::Verify:     m_verify->Click();     break;
+        case Stop::VerifyStop: m_verifyStop->Click(); break;
+
+        case Stop::NeighborCheck:
+            model.SetNeighborCheck (!model.IsNeighborCheck());
+            ApplyModel();
+            break;
+
+        default:
+            break;
     }
 }
-
 
 
 

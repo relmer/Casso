@@ -95,6 +95,7 @@ void DriveTestPageModel::Start()
 
     m_run.Clear();
     m_failure.clear();
+    m_kind       = DriveTestKind::Speed;
     m_state      = DriveTestState::LoadingModule;
     m_isStopping = false;
 }
@@ -182,6 +183,10 @@ void DriveTestPageModel::Finish (HRESULT hr, const CassoLinkStatus & status)
     {
         Fail (status.done == 0 ? L"No disk in the drive" : L"The disk isn't formatted");
     }
+    else if (status.error == CassoLinkHost::kErrorWriteProtected)
+    {
+        Fail (L"The disk is write-protected, so nothing was written. Use a disk whose notch is uncovered.");
+    }
     else if (status.error == CassoLinkHost::kErrorDrive)
     {
         Fail (L"No Disk II controller or IWM was found in the drive's slot.");
@@ -264,6 +269,11 @@ std::wstring DriveTestPageModel::GetStateText() const
     std::wstring  text;
 
 
+
+    if (m_kind != DriveTestKind::Speed && m_state != DriveTestState::Idle)
+    {
+        return m_drives.empty() ? L"The Apple has no 5.25-inch drive to test." : L"Put a formatted disk in the drive, then press Start.";
+    }
 
     switch (m_state)
     {
@@ -353,10 +363,15 @@ bool DriveTestPageModel::IsStopAvailable (Stop stop) const
 
     switch (stop)
     {
-        case Stop::DrivePicker: isAvailable = CanPick();  break;
-        case Stop::Start:       isAvailable = CanStart(); break;
-        case Stop::Stop:        isAvailable = CanStop();  break;
-        case Stop::Count:       isAvailable = false;      break;
+        case Stop::DrivePicker:   isAvailable = CanPick();       break;
+        case Stop::Start:         isAvailable = CanStart();      break;
+        case Stop::Stop:          isAvailable = CanStopSpeed();  break;
+        case Stop::Passes:        isAvailable = CanSetOptions(); break;
+        case Stop::Pattern:       isAvailable = CanSetOptions(); break;
+        case Stop::NeighborCheck: isAvailable = CanSetOptions(); break;
+        case Stop::Verify:        isAvailable = CanStart();      break;
+        case Stop::VerifyStop:    isAvailable = CanStopVerify(); break;
+        case Stop::Count:         isAvailable = false;           break;
     }
 
     return isAvailable;
@@ -417,6 +432,373 @@ DriveTestPageModel::Stop DriveTestPageModel::GetEntryStop (bool forward) const
     return (at >= 0 && at < (int) Stop::Count) ? (Stop) at : Stop::Count;
 }
 
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::SelectPassIndex
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPageModel::SelectPassIndex (int index)
+{
+    if (CanSetOptions() && index >= 0 && index < (int) kPassChoices.size())
+    {
+        m_passIndex = index;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::SelectPattern
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPageModel::SelectPattern (int pattern)
+{
+    if (CanSetOptions() && pattern >= 0 && pattern < kPatternCount)
+    {
+        m_pattern = pattern;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::SetNeighborCheck
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPageModel::SetNeighborCheck (bool isOn)
+{
+    if (CanSetOptions())
+    {
+        m_isNeighborCheck = isOn;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetPatternByte
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte DriveTestPageModel::GetPatternByte() const
+{
+    return (Byte) (m_pattern | (m_isNeighborCheck ? TrackVerifyTest::kNeighborCheckBit : 0));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetPassLabels
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> DriveTestPageModel::GetPassLabels()
+{
+    std::vector<std::wstring>  labels;
+
+
+
+    for (int passes : kPassChoices)
+    {
+        labels.push_back (std::format (L"{}", passes));
+    }
+
+    return labels;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetPatternLabels
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> DriveTestPageModel::GetPatternLabels()
+{
+    return { L"Track identity", L"Dense", L"Sparse", L"Random" };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::ResetSectors
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPageModel::ResetSectors()
+{
+    m_sectors.assign (TrackVerifyTest::kSectorCount, VerifySector {});
+
+    for (int index = 0; index < TrackVerifyTest::kSectorCount; index++)
+    {
+        m_sectors[(size_t) index].track  = index / TrackVerifyTest::kSectorsPerTrack;
+        m_sectors[(size_t) index].sector = index % TrackVerifyTest::kSectorsPerTrack;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::StartVerify
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPageModel::StartVerify()
+{
+    if (!CanStart())
+    {
+        return;
+    }
+
+    ResetSectors();
+    m_failure.clear();
+    m_kind       = DriveTestKind::Verify;
+    m_state      = DriveTestState::LoadingModule;
+    m_pass       = 0;
+    m_track      = -1;
+    m_isStopping = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::AddTrackResults
+//
+//  Results that arrive after the run ended, or for a track out of range, are
+//  dropped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPageModel::AddTrackResults (int pass, int track, const std::array<VerifyResult, TrackVerifyTest::kSectorsPerTrack> & results)
+{
+    VerifySector  * sector = nullptr;
+
+
+
+    if (!IsActive() || m_kind != DriveTestKind::Verify || track < 0 || track >= TrackVerifyTest::kTrackCount)
+    {
+        return;
+    }
+
+    for (int index = 0; index < TrackVerifyTest::kSectorsPerTrack; index++)
+    {
+        sector         = &m_sectors[(size_t) (track * TrackVerifyTest::kSectorsPerTrack + index)];
+        sector->result = results[(size_t) index];
+
+        if (TrackVerifyTest::IsFailure (sector->result))
+        {
+            sector->failures = (std::min) (sector->failures + 1, TrackVerifyTest::kMaxFailureCount);
+        }
+    }
+
+    m_pass  = pass;
+    m_track = track;
+    m_state = DriveTestState::Running;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetResultText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetResultText (VerifyResult result)
+{
+    std::wstring  text;
+
+
+
+    switch (result)
+    {
+        case VerifyResult::Pass:               text = L"passed";                           break;
+        case VerifyResult::Missing:            text = L"missing";                          break;
+        case VerifyResult::BadAddressChecksum: text = L"bad address checksum";             break;
+        case VerifyResult::BadDataChecksum:    text = L"bad data checksum";                break;
+        case VerifyResult::DataMismatch:       text = L"data mismatch";                    break;
+        case VerifyResult::NeighborDamage:     text = L"damaged by the neighboring track"; break;
+        case VerifyResult::NotTested:          text = L"not tested";                       break;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetVerifyStateText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetVerifyStateText() const
+{
+    std::wstring  text;
+
+
+
+    if (m_kind != DriveTestKind::Verify || m_state == DriveTestState::Idle)
+    {
+        return m_drives.empty() ? std::wstring() : std::wstring (L"Format and verify erases the disk. Use a disk you don't need.");
+    }
+
+    switch (m_state)
+    {
+        case DriveTestState::Idle:
+            break;
+
+        case DriveTestState::LoadingModule:
+            text = m_isStopping ? L"Stopping..." : L"Loading the drive test on the Apple...";
+            break;
+
+        case DriveTestState::Running:
+            text = m_isStopping ? L"Stopping..." : std::format (L"Pass {} of {}: track {} of {} verified.", m_pass, GetPasses(), m_track, kLastTrack);
+            break;
+
+        case DriveTestState::Complete:
+            text = L"The verify ended.";
+            break;
+
+        case DriveTestState::Canceled:
+            text = L"Stopped.";
+            break;
+
+        case DriveTestState::Failed:
+            text = m_failure;
+            break;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetConfirmText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetConfirmText() const
+{
+    return std::format (L"Format and verify erases every track of the disk in drive {}. Everything on it will be lost.\n\nErase the disk and test it?", GetSelectedDrive());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetVerifySummaryText
+//
+//  Empty until a sector is tested.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetVerifySummaryText() const
+{
+    VerifyTotals  totals;
+
+
+
+    TrackVerifyTest::ComputeTotals (m_sectors, totals);
+
+    if (totals.sectorsTested == 0)
+    {
+        return std::wstring();
+    }
+
+    return std::format (L"{} of {} sectors passed. {} {} across all passes.", totals.sectorsPassed, totals.sectorsTested, totals.totalFailures, totals.totalFailures == 1 ? L"failure" : L"failures");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetFailureListText
+//
+//  A line for each sector whose latest result failed, by track then sector.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetFailureListText() const
+{
+    std::wstring  text;
+    int           listed = 0;
+    int           rest   = 0;
+
+
+
+    for (const VerifySector & sector : m_sectors)
+    {
+        if (!TrackVerifyTest::IsFailure (sector.result))
+        {
+            continue;
+        }
+
+        if (listed == kMaxFailureLines)
+        {
+            rest++;
+            continue;
+        }
+
+        if (!text.empty())
+        {
+            text += L"\n";
+        }
+
+        text += std::format (L"Track {}, sector {}: {}", sector.track, sector.sector, GetResultText (sector.result));
+        listed++;
+    }
+
+    if (rest > 0)
+    {
+        text += std::format (L"\nand {} more", rest);
+    }
+
+    return text;
+}
 
 
 

@@ -2,6 +2,7 @@
 #include "CassoExplorer/Model/DriveSpeedFeed.h"
 #include "CassoExplorer/Model/DriveTestPageModel.h"
 #include "CassoExplorer/Window/DriveSpeedGauge.h"
+#include "CassoExplorer/Window/DriveVerifyGrid.h"
 #include "CassoLink/CassoLinkHost.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -15,9 +16,10 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  DriveTestPageModelTests
 //
 //  The drive test page's model alone: its drives from a drive map, the
-//  speed test's states and their text, the Status messages, and the order
-//  Tab moves through the picker, Start, and Stop. Also the feed between the
-//  link's thread and the window's, and the gauge's scale.
+//  speed test's states and their text, the Status messages, the verify's
+//  options, sector results, and text, and the order Tab moves through the
+//  controls. Also the feed between the link's thread and the window's, the
+//  gauge's scale, and the verify grid.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -273,8 +275,9 @@ public:
 
         Assert::IsTrue (model.GetEntryStop (true)                   == Stop::DrivePicker);
         Assert::IsTrue (model.GetTabStop (Stop::DrivePicker, false) == Stop::Start);
-        Assert::IsTrue (model.GetTabStop (Stop::Start, false)       == Stop::Count, L"Stop is disabled, so the walk leaves the page");
-        Assert::IsTrue (model.GetEntryStop (false)                  == Stop::Start);
+        Assert::IsTrue (model.GetTabStop (Stop::Start, false)       == Stop::Passes, L"Stop is disabled, so the walk goes on to the verify");
+        Assert::IsTrue (model.GetTabStop (Stop::Verify, false)      == Stop::Count, L"the verify's Stop is disabled, so Tab moves out of the page");
+        Assert::IsTrue (model.GetEntryStop (false)                  == Stop::Verify);
         Assert::IsTrue (model.GetTabStop (Stop::DrivePicker, true)  == Stop::Count);
     }
 
@@ -339,5 +342,243 @@ public:
         Assert::AreEqual (100.0f, gauge.GetValueX (300.0, 0.0f, 200.0f));
         Assert::AreEqual (200.0f, gauge.GetValueX (320.0, 0.0f, 200.0f));
         Assert::AreEqual (0.0f,   gauge.GetValueX (250.0, 0.0f, 200.0f));
+    }
+
+
+    static std::array<VerifyResult, TrackVerifyTest::kSectorsPerTrack>  MakeTrack (VerifyResult first = VerifyResult::Pass)
+    {
+        std::array<VerifyResult, TrackVerifyTest::kSectorsPerTrack>  results;
+
+
+
+        results.fill (VerifyResult::Pass);
+        results[0] = first;
+        return results;
+    }
+
+
+    static DriveTestPageModel  MakeVerifying()
+    {
+        DriveTestPageModel  model;
+
+
+
+        model.SetDriveMap (kBothDrives);
+        model.StartVerify();
+        return model;
+    }
+
+
+    TEST_METHOD (VerifyOptions_Default_ToTrackIdentity_OnePass_NoNeighborCheck)
+    {
+        DriveTestPageModel  model;
+
+
+
+        model.SetDriveMap (kBothDrives);
+
+        Assert::AreEqual (0,     model.GetPattern());
+        Assert::AreEqual (1,     model.GetPasses());
+        Assert::IsFalse  (model.IsNeighborCheck());
+        Assert::AreEqual<int> (0, model.GetPatternByte());
+    }
+
+
+    TEST_METHOD (PatternByte_HasThePattern_AndBit7ForTheNeighborCheck)
+    {
+        DriveTestPageModel  model;
+
+
+
+        model.SetDriveMap (kBothDrives);
+        model.SelectPattern (3);
+        model.SetNeighborCheck (true);
+        model.SelectPassIndex (4);
+
+        Assert::AreEqual<int> (0x83, model.GetPatternByte());
+        Assert::AreEqual (10, model.GetPasses());
+    }
+
+
+    TEST_METHOD (VerifyOptions_DoNotChange_WhileATestRuns)
+    {
+        DriveTestPageModel  model = MakeVerifying();
+
+
+
+        model.SelectPattern (2);
+        model.SetNeighborCheck (true);
+        model.SelectPassIndex (1);
+
+        Assert::AreEqual (0, model.GetPattern());
+        Assert::IsFalse  (model.IsNeighborCheck());
+        Assert::AreEqual (1, model.GetPasses());
+        Assert::IsFalse  (model.CanSetOptions());
+    }
+
+
+    TEST_METHOD (StartVerify_SetsEverySectorNotTested)
+    {
+        DriveTestPageModel  model = MakeVerifying();
+
+
+
+        Assert::IsTrue (model.GetKind()  == DriveTestKind::Verify);
+        Assert::IsTrue (model.GetState() == DriveTestState::LoadingModule);
+        Assert::AreEqual ((size_t) TrackVerifyTest::kSectorCount, model.GetSectors().size());
+        Assert::IsTrue (std::all_of (model.GetSectors().begin(), model.GetSectors().end(), [] (const VerifySector & s) { return s.result == VerifyResult::NotTested; }));
+        Assert::IsTrue (model.GetVerifySummaryText().empty(), L"no summary before a sector is tested");
+    }
+
+
+    TEST_METHOD (TrackResults_SetTheLatest_AndCountFailuresAcrossPasses)
+    {
+        DriveTestPageModel  model = MakeVerifying();
+        VerifySector        first;
+
+
+
+        model.AddTrackResults (1, 5, MakeTrack (VerifyResult::BadDataChecksum));
+        Assert::IsTrue (model.GetState() == DriveTestState::Running);
+
+        model.AddTrackResults (2, 5, MakeTrack (VerifyResult::Pass));
+
+        first = model.GetSectors()[5 * TrackVerifyTest::kSectorsPerTrack];
+        Assert::IsTrue   (first.result == VerifyResult::Pass, L"the latest pass passed");
+        Assert::AreEqual (1, first.failures, L"the first pass's failure is counted");
+        Assert::AreEqual (std::wstring (L"16 of 16 sectors passed. 1 failure across all passes."), model.GetVerifySummaryText());
+        Assert::IsTrue   (model.GetFailureListText().empty(), L"no sector fails on its latest pass");
+    }
+
+
+    TEST_METHOD (FailureList_HasALineForEachFailingSector_UpToItsLimit)
+    {
+        DriveTestPageModel  model = MakeVerifying();
+        std::wstring        text;
+
+
+
+        model.AddTrackResults (1, 3, MakeTrack (VerifyResult::Missing));
+        Assert::AreEqual (std::wstring (L"Track 3, sector 0: missing"), model.GetFailureListText());
+
+        for (int track = 4; track < 4 + DriveTestPageModel::kMaxFailureLines + 2; track++)
+        {
+            model.AddTrackResults (1, track, MakeTrack (VerifyResult::NeighborDamage));
+        }
+
+        text = model.GetFailureListText();
+        Assert::AreEqual ((size_t) DriveTestPageModel::kMaxFailureLines, (size_t) std::count (text.begin(), text.end(), L'\n'), L"the limit's lines, then the rest's count");
+        Assert::IsTrue (text.ends_with (L"and 3 more"));
+    }
+
+
+    TEST_METHOD (TrackResults_AfterTheEnd_OrOutOfRange_AreDropped)
+    {
+        DriveTestPageModel  model = MakeVerifying();
+
+
+
+        model.AddTrackResults (1, 35, MakeTrack (VerifyResult::Missing));
+        model.AddTrackResults (1, -1, MakeTrack (VerifyResult::Missing));
+        model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
+        model.AddTrackResults (1, 0, MakeTrack (VerifyResult::Missing));
+
+        Assert::IsTrue (model.GetFailureListText().empty());
+        Assert::IsTrue (model.GetState() == DriveTestState::Complete);
+    }
+
+
+    TEST_METHOD (WriteProtected_FailsTheVerify_WithItsMessage)
+    {
+        DriveTestPageModel  model = MakeVerifying();
+
+
+
+        model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorWriteProtected));
+
+        Assert::IsTrue (model.GetState() == DriveTestState::Failed);
+        Assert::IsTrue (model.GetVerifyStateText().find (L"write-protected") != std::wstring::npos);
+        Assert::AreEqual (std::wstring (L"Put a formatted disk in the drive, then press Start."), model.GetStateText(), L"the speed section's text is its idle text");
+    }
+
+
+    TEST_METHOD (Confirm_NamesTheDrive_AndThatTheDiskIsErased)
+    {
+        DriveTestPageModel  model;
+
+
+
+        model.SetDriveMap (kDrive2Only);
+
+        Assert::IsTrue (model.GetConfirmText().find (L"drive 2") != std::wstring::npos);
+        Assert::IsTrue (model.GetConfirmText().find (L"erases") != std::wstring::npos);
+    }
+
+
+    TEST_METHOD (Tab_VerifyRunning_GoesToItsStopAlone)
+    {
+        DriveTestPageModel  model = MakeVerifying();
+
+
+
+        Assert::IsTrue (model.GetEntryStop (true)  == Stop::VerifyStop);
+        Assert::IsTrue (model.GetEntryStop (false) == Stop::VerifyStop);
+        Assert::IsFalse (model.IsStopAvailable (Stop::Stop), L"the speed test's Stop is for the speed test");
+    }
+
+
+    TEST_METHOD (Tab_Idle_WalksTheVerifyControlsInOrder)
+    {
+        DriveTestPageModel  model;
+
+
+
+        model.SetDriveMap (kBothDrives);
+
+        Assert::IsTrue (model.GetTabStop (Stop::Passes, false)        == Stop::Pattern);
+        Assert::IsTrue (model.GetTabStop (Stop::Pattern, false)       == Stop::NeighborCheck);
+        Assert::IsTrue (model.GetTabStop (Stop::NeighborCheck, false) == Stop::Verify);
+        Assert::IsTrue (model.GetTabStop (Stop::Passes, true)         == Stop::Start);
+    }
+
+
+    TEST_METHOD (Feed_TracksAreTakenOnce_BeforeTheEnd)
+    {
+        DriveSpeedFeed   feed;
+        VerifyTrack      track;
+        HRESULT          hr     = E_FAIL;
+        CassoLinkStatus  status;
+
+
+
+        track.pass  = 1;
+        track.track = 7;
+        feed.AddTrack (track);
+        feed.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
+
+        Assert::IsFalse (feed.TryTakeEnd (hr, status), L"a track is waiting");
+        Assert::AreEqual ((size_t) 1, feed.TakeTracks().size());
+        Assert::IsTrue  (feed.TakeTracks().empty());
+        Assert::IsTrue  (feed.TryTakeEnd (hr, status));
+    }
+
+
+    TEST_METHOD (Grid_IsNotTested_UntilItHasSectors)
+    {
+        DriveVerifyGrid            grid;
+        std::vector<VerifySector>  sectors (1);
+
+
+
+        Assert::IsTrue (grid.GetResult (0, 0) == VerifyResult::NotTested);
+
+        sectors[0].track  = 34;
+        sectors[0].sector = 15;
+        sectors[0].result = VerifyResult::DataMismatch;
+        grid.SetSectors (sectors);
+
+        Assert::IsTrue (grid.GetResult (34, 15) == VerifyResult::DataMismatch);
+        Assert::IsTrue (grid.GetResult (0, 0)   == VerifyResult::NotTested);
+        Assert::IsTrue (grid.GetResult (35, 0)  == VerifyResult::NotTested, L"out of range");
     }
 };

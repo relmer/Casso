@@ -34,14 +34,14 @@ enum class VerifyResult : Byte
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SectorResult
+//  VerifySector
 //
 //  One sector of the grid: its track and physical sector, the result of the
 //  latest pass, and the failures counted across passes, capped at 255.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-struct SectorResult
+struct VerifySector
 {
     int           track    = 0;
     int           sector   = 0;
@@ -118,8 +118,8 @@ public:
     HRESULT      Decode         (std::span<const Byte> results, DiagnosticReport & outReport) const override;
 
     static HRESULT  DecodeTrack   (std::span<const Byte> payload, int & outTrack, std::array<VerifyResult, kSectorsPerTrack> & outResults);
-    static HRESULT  DecodeSectors (std::span<const Byte> results, std::vector<SectorResult> & outSectors);
-    static void     ComputeTotals (const std::vector<SectorResult> & sectors, VerifyTotals & outTotals);
+    static HRESULT  DecodeSectors (std::span<const Byte> results, std::vector<VerifySector> & outSectors);
+    static void     ComputeTotals (const std::vector<VerifySector> & sectors, VerifyTotals & outTotals);
 
     static bool     IsResultValid (Byte value);
     static bool     IsFailure     (VerifyResult result);

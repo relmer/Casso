@@ -22,7 +22,10 @@ In the module area after the code. Every diagnostics module uses this header.
   failures across passes, capped at 255.
 - **Quarter-track scan data**: 140 positions of 4 bytes: valid nibbles in a
   revolution divided by 32, prologues found, good address fields, and a
-  flags byte (bit 0: no sync found).
+  flags byte (bit 0: no sync found; other bits must be 0). A position whose
+  4 bytes are all 0 was not scanned. A 141st entry, position 140, is the final
+  read of track 0, sent as a CMDDTSCANR for position 140 alone. An area without
+  it is valid and has no track 0 finding.
 - **Speed**: not stored (R5).
 
 ## PC side
@@ -32,7 +35,7 @@ In the module area after the code. Every diagnostics module uses this header.
   this spec. Saved in every report.
 - **SpeedReading**: time since the run started, cycles a revolution, and the
   RPM computed from them. `DriveSpeedRun` stores the last 60 seconds.
-- **SectorResult**: track, sector, the latest result, and the failure count.
+- **VerifySector**: track, sector, the latest result, and the failure count.
 - **QuarterTrackSample**: position (0 to 139), the four counts, and a
   strength from 0 to 1 computed from them.
 - **QuarterTrackFinding**: a whole track whose strongest position is a

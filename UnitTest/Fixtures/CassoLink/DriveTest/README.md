@@ -1,8 +1,9 @@
 # Drive test fixtures
 
-Three WOZ version 2 images of a formatted DOS 3.3 disk, 35 tracks each. Two
+Five WOZ version 2 images of a formatted DOS 3.3 disk, 35 tracks each. Two
 differ in the bits on every track, and so in the time of a revolution when an
-emulated drive reads them at 4 cycles a bit. The third has three faults.
+emulated drive reads them at 4 cycles a bit. One has three faults. Two have
+the tracks of `dos33-51024.woz` at other positions, for the quarter-track scan.
 
 | File | Bits a track | Nibbles a track | Cycles a revolution | RPM |
 |---|---|---|---|---|
@@ -21,6 +22,19 @@ the verify test reports:
 Sectors are physical sector numbers. Every other sector on every track is
 whole.
 
+The two scan images have the bits of `dos33-51024.woz` on every track and
+differ from it in the TMAP. Each of the quarter-track positions 0 to 159 has
+a record or `$FF` for none:
+
+| File | TMAP |
+|---|---|
+| `dos33-wholetracks.woz` | Track N is at position 4N and no other position has a record. Positions 1 to 3 after each track, and 140 to 159, are empty, so a drive reads noise there as it does on a real disk with nothing written. |
+| `dos33-offcenter.woz` | The same, except track 17 is at position 69 (+0.25) and position 68, its whole-track position, is empty. |
+
+A scan of `dos33-wholetracks.woz` has data at positions 0, 4, 8, and so on,
+and no findings. A scan of `dos33-offcenter.woz` has data at 69 in place of 68
+and the finding for track 17 with an offset of +1.
+
 RPM is `60000 * 1020.484 / cycles`, with 1,020.484 the Apple's cycles a
 millisecond (`TrackMeasures::kCyclesPerMs`).
 
@@ -29,7 +43,8 @@ millisecond (`TrackMeasures::kCyclesPerMs`).
 The images come from `BlankDiskBuilder` (a blank DOS 3.3 disk) and
 `TrackLayoutWriter::BuildWoz`. The fault image loads the 51,024-bit image,
 locates each field with `LatchFramer` and `FieldLocator`, and flips the bits
-above. Run the on-demand scenario test, with
+above. A scan image loads the 51,024-bit image, clears its quarter-track map,
+and sets one position for each track. Run the on-demand scenario test, with
 `CASSO_FIXTURE_OUT` set to this folder:
 
 ```powershell
@@ -38,10 +53,11 @@ vstest.console.exe x64\Debug\ScenarioTests.dll /TestCaseFilter:FullyQualifiedNam
 ```
 
 `CassoLinkDriveTestFixtureTests` in `ScenarioTests` also checks that the files
-here load with those track lengths, that the clean images have no faults and
-the fault image has exactly the three above, and that each file is byte for
-byte what the generator builds. A change to the builders fails that test until
-the files are regenerated.
+here load with those track lengths, that the clean images and the two scan
+images have no faults and the fault image has exactly the three above, that
+each scan image has the TMAP in the table above and the clean image's bits, and
+that each file is byte for byte what the generator builds. A change to the
+builders fails that test until the files are regenerated.
 
 The images contain no Apple software. Unit tests build their input in memory;
 only scenario tests read these files.

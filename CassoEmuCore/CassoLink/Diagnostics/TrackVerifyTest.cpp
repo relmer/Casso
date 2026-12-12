@@ -101,7 +101,7 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT TrackVerifyTest::DecodeSectors (std::span<const Byte> results, std::vector<SectorResult> & outSectors)
+HRESULT TrackVerifyTest::DecodeSectors (std::span<const Byte> results, std::vector<VerifySector> & outSectors)
 {
     HRESULT  hr          = S_OK;
     bool     isWholeSize = results.size() >= kResultsAreaSize;
@@ -137,7 +137,7 @@ HRESULT TrackVerifyTest::DecodeSectors (std::span<const Byte> results, std::vect
 
     for (int at = 0; at < kSectorCount; at++)
     {
-        SectorResult  sector;
+        VerifySector  sector;
 
         sector.track    = at / kSectorsPerTrack;
         sector.sector   = at % kSectorsPerTrack;
@@ -165,11 +165,11 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void TrackVerifyTest::ComputeTotals (const std::vector<SectorResult> & sectors, VerifyTotals & outTotals)
+void TrackVerifyTest::ComputeTotals (const std::vector<VerifySector> & sectors, VerifyTotals & outTotals)
 {
     outTotals = VerifyTotals {};
 
-    for (const SectorResult & sector : sectors)
+    for (const VerifySector & sector : sectors)
     {
         outTotals.totalFailures += std::min (sector.failures, kMaxFailureCount);
 
@@ -208,7 +208,7 @@ HRESULT TrackVerifyTest::Decode (std::span<const Byte> results, DiagnosticReport
     bool                       slotValid  = false;
     bool                       driveValid = false;
     VerifyTotals               totals;
-    std::vector<SectorResult>  sectors;
+    std::vector<VerifySector>  sectors;
 
 
 

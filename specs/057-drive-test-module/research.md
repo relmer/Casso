@@ -95,8 +95,8 @@ neighbor check finds a head that is too wide, off center, or erasing poorly,
 which a single-track verify misses.
 
 **Testing**: A scenario test writes each pattern in the emulator and checks
-the track written to the WOZ: dense is mostly `$FF`, sparse is mostly
-two-zero-pair bytes, and each reads back. The emulator writes only the track
+the track written to the WOZ: dense is mostly `$FF`, sparse is only
+$96, $9A, $B2, and $A6, and each reads back. The emulator writes only the track
 under the head, so the neighbor check passes there. Its decoding is unit
 tested with fake results bytes.
 

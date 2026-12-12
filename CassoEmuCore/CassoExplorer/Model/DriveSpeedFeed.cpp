@@ -27,6 +27,44 @@ void DriveSpeedFeed::AddReading (int64_t timeMs, double rpm)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveSpeedFeed::AddTrack
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveSpeedFeed::AddTrack (const VerifyTrack & track)
+{
+    std::lock_guard<std::mutex>  lock (m_lock);
+
+
+
+    m_tracks.push_back (track);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSpeedFeed::TakeTracks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<VerifyTrack> DriveSpeedFeed::TakeTracks()
+{
+    std::lock_guard<std::mutex>  lock (m_lock);
+
+
+
+    return std::exchange (m_tracks, {});
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveSpeedFeed::Finish
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -69,15 +107,15 @@ std::vector<SpeedReading> DriveSpeedFeed::TakeReadings()
 //
 //  DriveSpeedFeed::TryTakeEnd
 //
-//  False while readings remain, so every reading of a run is taken before
-//  its end.
+//  False while readings or tracks remain, so every one of a run is taken
+//  before its end.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DriveSpeedFeed::TryTakeEnd (HRESULT & outHr, CassoLinkStatus & outStatus)
 {
     std::lock_guard<std::mutex>  lock (m_lock);
-    bool                         isEnd = m_isFinished && m_readings.empty();
+    bool                         isEnd = m_isFinished && m_readings.empty() && m_tracks.empty();
 
 
 

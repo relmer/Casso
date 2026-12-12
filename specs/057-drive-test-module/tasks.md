@@ -59,15 +59,15 @@ Commit at least once per phase. Every module change updates
 
 **Independent test**: A WOZ with injected faults reports each one, with its kind, and no others.
 
-- [ ] T026 [US2] In `DriveTest.s`, add `CMDDTVERIFY` (drive, first track, last track, pass): check write protection first and end with `ERRPROT`; for each track, format with `p_` routines, write a pattern computed from track, sector, and pass, read each sector back, and store one byte a sector (0 pass, 1 missing, 2 bad address checksum, 3 bad data checksum, 4 data mismatch, `$FF` not tested) plus a capped failure count; send `CMDDTTRACK` after each track; take Cancel between tracks; turn the motor off on end, failure, or Cancel (R3, FR-011)
-- [ ] T027 [US2] In `DriveTest.s`, add the patterns of research R3a: work backward from the six-bit values on the disk to the sector's data with a running XOR, for dense (`$3F`, written as `$FF`), sparse (values written as two-zero-pair disk bytes), random (16-bit LFSR seeded by track, sector, and pass), and track identity; take the pattern byte from `CMDDTVERIFY` and store it in the results header at offset 5 (FR-006a)
-- [ ] T028 [US2] In `DriveTest.s`, add the neighbor-track check when bit 7 of the pattern byte is set: after track N passes and N+1 is written, read N again and store result 5, neighbor damage, for a sector that fails only then (FR-006b)
-- [X] T029 [P] [US2] Add `TrackVerifyTest` with `SectorResult` and the decoder, totaling failures across passes, in `CassoEmuCore/CassoLink/Diagnostics/TrackVerifyTest.h` and `.cpp`
-- [ ] T030 [US2] Add the verify section to `DriveTestPage`: the grid, a passes count, a pattern picker with track identity as the default, a neighbor-track check box off by default, and a confirmation whose default button is Cancel; nothing is sent until the user confirms (FR-004)
-- [ ] T031 [US2] Add the summary of passed sectors and the list of failures to `DriveTestPage`
+- [X] T026 [US2] In `DriveTest.s`, add `CMDDTVERIFY` (drive, first track, last track, pass): check write protection first and end with `ERRPROT`; for each track, format with `p_` routines, write a pattern computed from track, sector, and pass, read each sector back, and store one byte a sector (0 pass, 1 missing, 2 bad address checksum, 3 bad data checksum, 4 data mismatch, `$FF` not tested) plus a capped failure count; send `CMDDTTRACK` after each track; take Cancel between tracks; turn the motor off on end, failure, or Cancel (R3, FR-011)
+- [X] T027 [US2] In `DriveTest.s`, add the patterns of research R3a: work backward from the six-bit values on the disk to the sector's data with a running XOR, for dense (`$3F`, written as `$FF`), sparse (values written as two-zero-pair disk bytes), random (16-bit LFSR seeded by track, sector, and pass), and track identity; take the pattern byte from `CMDDTVERIFY` and store it in the results header at offset 5 (FR-006a)
+- [X] T028 [US2] In `DriveTest.s`, add the neighbor-track check when bit 7 of the pattern byte is set: after track N passes and N+1 is written, read N again and store result 5, neighbor damage, for a sector that fails only then (FR-006b)
+- [X] T029 [P] [US2] Add `TrackVerifyTest` with `VerifySector` and the decoder, totaling failures across passes, in `CassoEmuCore/CassoLink/Diagnostics/TrackVerifyTest.h` and `.cpp`
+- [X] T030 [US2] Add the verify section to `DriveTestPage`: the grid, a passes count, a pattern picker with track identity as the default, a neighbor-track check box off by default, and a confirmation whose default button is Cancel; nothing is sent until the user confirms (FR-004)
+- [X] T031 [US2] Add the summary of passed sectors and the list of failures to `DriveTestPage`
 - [X] T032 [P] [US2] Unit tests for the decoder and the totals in `UnitTest/CassoLink/Diagnostics/TrackVerifyTestTests.cpp`
 - [X] T033 [P] [US2] Add a WOZ fixture with a missing sector, a bad address checksum, and a bad data checksum on chosen tracks, built with `DiskFieldFormat`, in `UnitTest/Fixtures/CassoLink/DriveTest/`
-- [ ] T034 [US2] Scenario tests in `ScenarioTests/CassoLinkDriveTestTests.cpp`: a clean disk passes, the fault fixture reports exactly its faults (SC-005), a write-protected disk ends before writing, each pattern's track in the WOZ has the disk bytes of research R3a and reads back, the neighbor-track check passes on a clean disk, and a pass finishes in under 3 minutes of emulated time (SC-003)
+- [X] T034 [US2] Scenario tests in `ScenarioTests/CassoLinkDriveTestTests.cpp`: a clean disk passes, the fault fixture reports exactly its faults (SC-005), a write-protected disk ends before writing, each pattern's track in the WOZ has the disk bytes of research R3a and reads back, the neighbor-track check passes on a clean disk, and a pass finishes in under 3 minutes of emulated time (SC-003)
 
 ## Phase 5: User Story 3, quarter-track scan (P3)
 
@@ -76,11 +76,11 @@ Commit at least once per phase. Every module change updates
 **Independent test**: A WOZ with data on track + 0.25 flags that track.
 
 - [ ] T035 [US3] In `DriveTest.s`, add `CMDDTSCAN` (drive, first position, last position): at each position read one revolution and count valid nibbles divided by 32, `D5 AA 96` prologues, and good address fields, with a flags byte; odd positions use the capture module's two-phase method; end by stepping back to track 0 and reading it again; send `CMDDTSCANR` every 4 positions; turn the motor off on end, failure, or Cancel (R4, FR-011)
-- [ ] T036 [P] [US3] Add `QuarterTrackScan` with `QuarterTrackSample` (strength 0 to 1) and `QuarterTrackFinding` (off-center track, track 0 mismatch) in `CassoEmuCore/CassoLink/Diagnostics/QuarterTrackScan.h` and `.cpp`
-- [ ] T037 [P] [US3] Add `DxuiHeatMap` in `Dxui/Widgets/DxuiHeatMap.h` and `.cpp`
+- [X] T036 [P] [US3] Add `QuarterTrackScan` with `QuarterTrackSample` (strength 0 to 1) and `QuarterTrackFinding` (off-center track, track 0 mismatch) in `CassoEmuCore/CassoLink/Diagnostics/QuarterTrackScan.h` and `.cpp`
+- [X] T037 [P] [US3] Add `DxuiHeatMap` in `Dxui/Widgets/DxuiHeatMap.h` and `.cpp`
 - [ ] T038 [US3] Add the scan section to `DriveTestPage`: the heat map and the list of findings
-- [ ] T039 [P] [US3] Unit tests for strength and findings in `UnitTest/CassoLink/Diagnostics/QuarterTrackScanTests.cpp`
-- [ ] T040 [P] [US3] Add WOZ fixtures with data on whole tracks only and with one track on + 0.25, in `UnitTest/Fixtures/CassoLink/DriveTest/`
+- [X] T039 [P] [US3] Unit tests for strength and findings in `UnitTest/CassoLink/Diagnostics/QuarterTrackScanTests.cpp`
+- [X] T040 [P] [US3] Add WOZ fixtures with data on whole tracks only and with one track on + 0.25, in `UnitTest/Fixtures/CassoLink/DriveTest/`
 - [ ] T041 [US3] Scenario tests in `ScenarioTests/CassoLinkDriveTestTests.cpp`: the whole-track fixture has no findings, the + 0.25 fixture flags its track, the disk image after the scan matches the image before it (FR-007), and the scan finishes in under 5 minutes (SC-004)
 
 ## Phase 6: User Story 4, capture a raw track (P4)

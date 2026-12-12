@@ -5,6 +5,7 @@
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/LinkProgram.h"
+#include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -40,8 +41,14 @@ public:
         for (LinkChip chip : { LinkChip::Acia, LinkChip::W5100, LinkChip::Cassette, LinkChip::Network })
         {
             std::vector<Byte>  module;
+            std::string        errors;
+            HRESULT            hr = LinkProgram::AssembleModule (LinkProgram::GetDriveTestModuleSource(), module, errors, chip);
 
+
+
+            Assert::IsTrue (SUCCEEDED (hr), TextEncoding::NarrowToWide (errors).c_str());
             AssertSucceeded (LinkProgram::BuildDriveTestModule (module, chip));
+            Logger::WriteMessage (std::format ("chip {}: {} bytes of {}\n", (int) chip, module.size(), LinkProgram::kModuleLimit).c_str());
 
             Assert::IsTrue (module.size() > kVersionOffset, std::format (L"chip {}: the header", (int) chip).c_str());
             Assert::IsTrue (module.size() <= LinkProgram::kModuleLimit, std::format (L"chip {}: {} bytes", (int) chip, module.size()).c_str());

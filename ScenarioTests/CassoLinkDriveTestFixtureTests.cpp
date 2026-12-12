@@ -12,6 +12,7 @@
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/TrackLayoutWriter.h"
 #include "Machines/Apple2/Common/WozLoader.h"
+#include "Machines/Apple2/Common/WozMetadata.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -26,10 +27,13 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  The WOZ images in UnitTest/Fixtures/CassoLink/DriveTest: a formatted DOS 3.3
 //  disk with 52,243 bits a track, one with 51,024, and one with 51,024 and
 //  three faults (a missing sector, a bad address checksum, and a bad data
-//  checksum). The first test writes them to the folder in CASSO_FIXTURE_OUT,
-//  and fails when it isn't set. The others check that the checked-in files
-//  load with those track lengths, have exactly those faults, and are byte for
-//  byte what the first test writes.
+//  checksum). Two more have the clean 51,024-bit tracks for the quarter-track
+//  scan: one with data on whole tracks only and nothing between, and one with
+//  track 17 at +0.25 and nothing at its whole position. The first test writes
+//  them to the folder in CASSO_FIXTURE_OUT, and fails when it isn't set. The
+//  others check that the checked-in files load with those track lengths, have
+//  exactly those faults, have the track map each one is built with, and are
+//  byte for byte what the first test writes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -44,6 +48,14 @@ public:
     static constexpr const char *  kLongFixture  = "CassoLink/DriveTest/dos33-52243.woz";
     static constexpr const char *  kShortFixture = "CassoLink/DriveTest/dos33-51024.woz";
     static constexpr const char *  kFaultFixture = "CassoLink/DriveTest/dos33-faults.woz";
+    static constexpr const char *  kWholeFixture     = "CassoLink/DriveTest/dos33-wholetracks.woz";
+    static constexpr const char *  kOffCenterFixture = "CassoLink/DriveTest/dos33-offcenter.woz";
+
+    static constexpr int   kQuartersPerTrack  = 4;
+    static constexpr int   kQuarterCount      = 160;
+    static constexpr int   kOffCenterTrack    = 17;
+    static constexpr int   kOffCenterQuarters = 1;           // +0.25 track
+    static constexpr int   kNoShiftedTrack    = -1;
 
     static constexpr int   kSyncBitOffset  = 7;          // the last bit of a nibble
     static constexpr int   kNibbleBits     = 8;
@@ -110,6 +122,80 @@ public:
         }
 
         AssertSucceeded (TrackLayoutWriter::BuildWoz (sectors, layouts, outWoz));
+    }
+
+
+    //  The quarter track a track is at: 4 times its number, plus the shift for
+    //  the one shifted track.
+    static int  GetQuarterTrack (int track, int shiftedTrack, int shiftQuarters)
+    {
+        return track * kQuartersPerTrack + ((track == shiftedTrack) ? shiftQuarters : 0);
+    }
+
+
+    //  Data on whole tracks only: each track at one quarter track and every
+    //  other position empty, so a drive reads noise there.
+    static void  BuildMappedFixture (int shiftedTrack, int shiftQuarters, std::vector<Byte> & outWoz)
+    {
+        std::vector<Byte>  clean;
+        DiskImage          image;
+
+
+
+        BuildFixture (kNibblesShort, kBitsShort, clean);
+        AssertSucceeded (WozLoader::Load (clean, image));
+
+        image.SetWozMetadata (WozMetadata {});
+        image.ClearQuarterTrackMap();
+
+        for (int track = 0; track < NibbleFormat::kTrackCount; track++)
+        {
+            image.SetQuarterTrackSlot (GetQuarterTrack (track, shiftedTrack, shiftQuarters), track);
+        }
+
+        AssertSucceeded (WozLoader::Serialize (image, outWoz));
+    }
+
+
+    static void  BuildWholeTrackFixture (std::vector<Byte> & outWoz)
+    {
+        BuildMappedFixture (kNoShiftedTrack, 0, outWoz);
+    }
+
+
+    static void  BuildOffCenterFixture (std::vector<Byte> & outWoz)
+    {
+        BuildMappedFixture (kOffCenterTrack, kOffCenterQuarters, outWoz);
+    }
+
+
+    //  The slot at each of the 160 quarter tracks: the track at that
+    //  position, or -1 for none.
+    static void  AssertQuarterMap (const std::vector<Byte> & woz, int shiftedTrack, int shiftQuarters, const wchar_t * what)
+    {
+        DiskImage  image;
+        int        trackAtQuarter = -1;
+        int        mapped         = 0;
+
+
+
+        AssertSucceeded (WozLoader::Load (woz, image));
+
+        for (int quarter = 0; quarter < kQuarterCount; quarter++)
+        {
+            trackAtQuarter = -1;
+
+            for (int track = 0; track < NibbleFormat::kTrackCount; track++)
+            {
+                trackAtQuarter = (GetQuarterTrack (track, shiftedTrack, shiftQuarters) == quarter) ? track : trackAtQuarter;
+            }
+
+            mapped += (trackAtQuarter >= 0) ? 1 : 0;
+
+            Assert::AreEqual (trackAtQuarter, image.ResolveQuarterTrack (quarter), what);
+        }
+
+        Assert::AreEqual (NibbleFormat::kTrackCount, mapped, L"every track was checked at its position");
     }
 
 
@@ -354,6 +440,8 @@ public:
         std::vector<Byte>  longWoz;
         std::vector<Byte>  shortWoz;
         std::vector<Byte>  faultWoz;
+        std::vector<Byte>  wholeWoz;
+        std::vector<Byte>  offCenterWoz;
 
 
 
@@ -365,10 +453,14 @@ public:
         BuildFixture (kNibblesLong,  kBitsLong,  longWoz);
         BuildFixture (kNibblesShort, kBitsShort, shortWoz);
         BuildFaultFixture (faultWoz);
+        BuildWholeTrackFixture (wholeWoz);
+        BuildOffCenterFixture  (offCenterWoz);
 
         WriteFixture (std::filesystem::path (folder) / "dos33-52243.woz",  longWoz);
         WriteFixture (std::filesystem::path (folder) / "dos33-51024.woz",  shortWoz);
         WriteFixture (std::filesystem::path (folder) / "dos33-faults.woz", faultWoz);
+        WriteFixture (std::filesystem::path (folder) / "dos33-wholetracks.woz", wholeWoz);
+        WriteFixture (std::filesystem::path (folder) / "dos33-offcenter.woz",   offCenterWoz);
     }
 
 
@@ -456,5 +548,96 @@ public:
         BuildFaultFixture (built);
 
         Assert::IsTrue (checkedIn == built, L"the fault fixture matches");
+    }
+
+
+    TEST_METHOD (CheckedInWholeTrackFixture_HasDataOnWholeTracksOnly)
+    {
+        FixtureProvider    fixtures;
+        std::vector<Byte>  woz;
+
+
+
+        AssertSucceeded (fixtures.OpenFixture (kWholeFixture, woz));
+        Assert::IsFalse (woz.empty(), L"the whole-track fixture has bytes");
+
+        AssertTrackLengths (woz, kBitsShort);
+        AssertQuarterMap   (woz, kNoShiftedTrack, 0, L"each track is at its whole position and nothing is between");
+        AssertFaultsAre    (woz, {}, L"the whole-track fixture is clean");
+    }
+
+
+    TEST_METHOD (CheckedInOffCenterFixture_HasTrack17AtAQuarterTrackAbove)
+    {
+        FixtureProvider    fixtures;
+        std::vector<Byte>  woz;
+        DiskImage          image;
+
+
+
+        AssertSucceeded (fixtures.OpenFixture (kOffCenterFixture, woz));
+        Assert::IsFalse (woz.empty(), L"the off-center fixture has bytes");
+
+        AssertTrackLengths (woz, kBitsShort);
+        AssertQuarterMap   (woz, kOffCenterTrack, kOffCenterQuarters, L"track 17 is at 69 and its whole position is empty");
+        AssertFaultsAre    (woz, {}, L"the off-center fixture is clean");
+
+        AssertSucceeded (WozLoader::Load (woz, image));
+
+        Assert::AreEqual (-1, image.ResolveQuarterTrack (kOffCenterTrack * kQuartersPerTrack), L"nothing at track 17's whole position");
+        Assert::AreEqual (kOffCenterTrack, image.ResolveQuarterTrack (kOffCenterTrack * kQuartersPerTrack + kOffCenterQuarters));
+    }
+
+
+    TEST_METHOD (CheckedInScanFixtures_AreWhatTheGeneratorBuilds)
+    {
+        FixtureProvider    fixtures;
+        std::vector<Byte>  checkedInWhole;
+        std::vector<Byte>  checkedInOffCenter;
+        std::vector<Byte>  builtWhole;
+        std::vector<Byte>  builtOffCenter;
+
+
+
+        AssertSucceeded (fixtures.OpenFixture (kWholeFixture,     checkedInWhole));
+        AssertSucceeded (fixtures.OpenFixture (kOffCenterFixture, checkedInOffCenter));
+
+        BuildWholeTrackFixture (builtWhole);
+        BuildOffCenterFixture  (builtOffCenter);
+
+        Assert::IsTrue (checkedInWhole     == builtWhole,     L"the whole-track fixture matches");
+        Assert::IsTrue (checkedInOffCenter == builtOffCenter, L"the off-center fixture matches");
+    }
+
+
+    TEST_METHOD (ScanFixtures_HaveTheTracksOfTheCleanFixture)
+    {
+        FixtureProvider    fixtures;
+        std::vector<Byte>  clean;
+        std::vector<Byte>  whole;
+        std::vector<Byte>  offCenter;
+        DiskImage          cleanImage;
+        DiskImage          wholeImage;
+        DiskImage          offCenterImage;
+        size_t             compared = 0;
+
+
+
+        AssertSucceeded (fixtures.OpenFixture (kShortFixture,     clean));
+        AssertSucceeded (fixtures.OpenFixture (kWholeFixture,     whole));
+        AssertSucceeded (fixtures.OpenFixture (kOffCenterFixture, offCenter));
+        AssertSucceeded (WozLoader::Load (clean,     cleanImage));
+        AssertSucceeded (WozLoader::Load (whole,     wholeImage));
+        AssertSucceeded (WozLoader::Load (offCenter, offCenterImage));
+
+        for (int track = 0; track < NibbleFormat::kTrackCount; track++)
+        {
+            Assert::IsTrue (cleanImage.GetTrackBits (track) == wholeImage.GetTrackBits (track),     L"the whole-track fixture's bits are the clean fixture's");
+            Assert::IsTrue (cleanImage.GetTrackBits (track) == offCenterImage.GetTrackBits (track), L"the off-center fixture's bits are the clean fixture's");
+
+            compared++;
+        }
+
+        Assert::AreEqual<size_t> ((size_t) NibbleFormat::kTrackCount, compared, L"every track was compared");
     }
 };

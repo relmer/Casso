@@ -241,6 +241,7 @@
     <ClCompile Include="Widgets\DxuiShimmer.cpp" />
     <ClCompile Include="Widgets\DxuiProgressBar.cpp" />
     <ClCompile Include="Widgets\DxuiStripChart.cpp" />
+    <ClCompile Include="Widgets\DxuiHeatMap.cpp" />
     <ClCompile Include="Widgets\DxuiTabSlides.cpp" />
     <ClCompile Include="Widgets\DxuiTabStrip.cpp" />
     <ClCompile Include="Widgets\DxuiTabStripPainter.cpp" />
@@ -416,6 +417,7 @@
     <ClInclude Include="Widgets\DxuiShimmer.h" />
     <ClInclude Include="Widgets\DxuiProgressBar.h" />
     <ClInclude Include="Widgets\DxuiStripChart.h" />
+    <ClInclude Include="Widgets\DxuiHeatMap.h" />
     <ClInclude Include="Widgets\DxuiTabSlides.h" />
     <ClInclude Include="Widgets\DxuiTabStrip.h" />
     <ClInclude Include="Widgets\DxuiTabStripPainter.h" />

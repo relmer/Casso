@@ -9,6 +9,7 @@
 class CassoLinkHost;
 class DriveSpeedFeed;
 class DriveSpeedGauge;
+class DriveVerifyGrid;
 class DxuiStripChart;
 
 
@@ -22,13 +23,17 @@ class DxuiStripChart;
 //  The preview pane's page for a linked Apple's Drive test item: a
 //  drive picker, then a section for each test, one under another. The speed
 //  section has the latest reading, a gauge and a strip chart of the last
-//  minute with the 299 to 301 RPM band, and Start and Stop. A run on one
+//  minute with the 299 to 301 RPM band, and Start and Stop. The verify
+//  section under it has the passes, the pattern, the neighbor-track check,
+//  Verify and Stop, the grid of sectors, the sectors passed, and the list of
+//  failures. Verify opens a confirmation first, with Cancel as the default
+//  button, and nothing is sent to the Apple until the user confirms. A run on one
 //  Apple goes on while the page is switched to another.
 //
-//  The picker, Start, and Stop are stops of their own inside the preview
-//  pane, in DriveTestPageModel's order: Tab moves between those that are
-//  visible and enabled, Enter and Space click a button, and the arrow keys
-//  move the picker's selection or between the buttons.
+//  Each control is a stop inside the preview pane, in
+//  DriveTestPageModel's order: Tab moves between those that are visible and
+//  enabled, Enter and Space click a button or toggle the check box, and the
+//  arrow keys move a picker's selection or between the buttons.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -38,21 +43,26 @@ public:
     DriveTestPage (ExplorerPreviewManager & manager, ExplorerContext & context);
     ~DriveTestPage() override;
 
-    static constexpr int    kPaddingDip         = 16;
-    static constexpr int    kSectionGapDip      = 24;
-    static constexpr int    kRowGapDip          = 8;
-    static constexpr int    kLabelHeightDip     = 20;
-    static constexpr int    kHeadingHeightDip   = 24;
-    static constexpr int    kRpmHeightDip       = 40;
-    static constexpr int    kGaugeHeightDip     = 28;
-    static constexpr int    kChartHeightDip     = 120;
-    static constexpr int    kButtonHeightDip    = 28;
-    static constexpr int    kButtonWidthDip     = 96;
-    static constexpr int    kPickerWidthDip     = 200;
-    static constexpr int    kDriveLabelWidthDip = 48;
-    static constexpr int    kPageWidthDip       = 640;
-    static constexpr float  kRpmFontDip         = 28.0f;
-    static constexpr float  kHeadingFontDip     = 15.0f;
+    static constexpr int    kPaddingDip          = 16;
+    static constexpr int    kSectionGapDip       = 24;
+    static constexpr int    kRowGapDip           = 8;
+    static constexpr int    kLabelHeightDip      = 20;
+    static constexpr int    kHeadingHeightDip    = 24;
+    static constexpr int    kRpmHeightDip        = 40;
+    static constexpr int    kGaugeHeightDip      = 28;
+    static constexpr int    kChartHeightDip      = 120;
+    static constexpr int    kButtonHeightDip     = 28;
+    static constexpr int    kButtonWidthDip      = 96;
+    static constexpr int    kPickerWidthDip      = 200;
+    static constexpr int    kDriveLabelWidthDip  = 48;
+    static constexpr int    kPageWidthDip        = 640;
+    static constexpr int    kOptionLabelWidthDip = 72;
+    static constexpr int    kPassPickerWidthDip  = 200;
+    static constexpr int    kPatternWidthDip     = 400;
+    static constexpr int    kCheckboxWidthDip    = 320;
+    static constexpr int    kGridHeightDip       = 160;
+    static constexpr float  kRpmFontDip          = 28.0f;
+    static constexpr float  kHeadingFontDip      = 15.0f;
 
     void  Create    () override;
     void  Configure () override {}
@@ -76,6 +86,11 @@ public:
     //  feed, and a report posted to the window, until the Status that ends it.
     static HRESULT  RunSpeedTest (CassoLinkHost & host, int drive, DriveSpeedFeed & feed, const std::function<void (int percent)> & report);
 
+    //  The verify's work on the link's thread: a CMDDTVERIFY of every track
+    //  for each pass, each track's results added to the feed, until the last
+    //  pass, a Status with an error, or Cancel.
+    static HRESULT  RunVerifyTest (CassoLinkHost & host, int drive, int passes, Byte pattern, DriveSpeedFeed & feed, const std::function<void (int percent)> & report, const std::function<bool()> & isCanceled);
+
 private:
     struct Run
     {
@@ -90,9 +105,12 @@ private:
     void   ApplyModel   ();
     void   Start        ();
     void   StopTest     ();
+    void   StartVerify  ();
     void   FocusStop    (Stop stop);
     void   ClickStop    (Stop stop);
     int    LayoutSpeed  (int left, int right, int top);
+    int    LayoutVerify (int left, int right, int top);
+    bool   MovePick     (bool isBack);
 
     std::map<std::string, Run>   m_runs;
     std::string                  m_link;
@@ -111,4 +129,16 @@ private:
     DxuiButton            * m_stop          = nullptr;
     DxuiLabel             * m_state         = nullptr;
     DxuiLabel             * m_summary       = nullptr;
+    DxuiLabel             * m_verifyHeading = nullptr;
+    DxuiLabel             * m_passesLabel   = nullptr;
+    DxuiSegmentedControl  * m_passes        = nullptr;
+    DxuiLabel             * m_patternLabel  = nullptr;
+    DxuiSegmentedControl  * m_pattern       = nullptr;
+    DxuiCheckbox          * m_neighbor      = nullptr;
+    DxuiButton            * m_verify        = nullptr;
+    DxuiButton            * m_verifyStop    = nullptr;
+    DriveVerifyGrid       * m_grid          = nullptr;
+    DxuiLabel             * m_verifySummary = nullptr;
+    DxuiLabel             * m_failures      = nullptr;
+    DxuiLabel             * m_verifyState   = nullptr;
 };

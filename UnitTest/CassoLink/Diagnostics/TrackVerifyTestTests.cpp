@@ -156,7 +156,7 @@ public:
     TEST_METHOD (DecodeSectors_ReturnsEveryTrackAndSectorInOrder)
     {
         std::vector<Byte>          area = MakeArea (0);
-        std::vector<SectorResult>  sectors;
+        std::vector<VerifySector>  sectors;
 
 
 
@@ -188,7 +188,7 @@ public:
     TEST_METHOD (DecodeSectors_ReadsEachKindOfResult)
     {
         std::vector<Byte>          area = MakeArea (0);
-        std::vector<SectorResult>  sectors;
+        std::vector<VerifySector>  sectors;
 
 
 
@@ -210,7 +210,7 @@ public:
     TEST_METHOD (UntestedSectors_AreNotPassesOrFailures)
     {
         std::vector<Byte>          area = MakeArea (kNotTested);
-        std::vector<SectorResult>  sectors;
+        std::vector<VerifySector>  sectors;
         VerifyTotals               totals;
 
 
@@ -236,7 +236,7 @@ public:
     TEST_METHOD (Totals_CountEachKindOnceByItsLatestResult)
     {
         std::vector<Byte>          area = MakeArea (0);
-        std::vector<SectorResult>  sectors;
+        std::vector<VerifySector>  sectors;
         VerifyTotals               totals;
 
 
@@ -269,7 +269,7 @@ public:
     TEST_METHOD (Totals_AddFailuresAcrossPassesEvenForASectorThatNowPasses)
     {
         std::vector<Byte>          area = MakeArea (0);
-        std::vector<SectorResult>  sectors;
+        std::vector<VerifySector>  sectors;
         VerifyTotals               totals;
 
 
@@ -289,7 +289,7 @@ public:
     TEST_METHOD (FailureCount_Of255IsTheCapAndTotalsAddItAsIs)
     {
         std::vector<Byte>          area = MakeArea (0);
-        std::vector<SectorResult>  sectors;
+        std::vector<VerifySector>  sectors;
         VerifyTotals               totals;
 
 
@@ -308,7 +308,7 @@ public:
 
     TEST_METHOD (Totals_ClampACountPastTheCap)
     {
-        std::vector<SectorResult>  sectors (1);
+        std::vector<VerifySector>  sectors (1);
         VerifyTotals               totals;
 
 
@@ -324,7 +324,7 @@ public:
 
     TEST_METHOD (Totals_OfNoSectorsAreZero)
     {
-        std::vector<SectorResult>  sectors;
+        std::vector<VerifySector>  sectors;
         VerifyTotals               totals;
 
 
@@ -424,7 +424,7 @@ public:
     TEST_METHOD (DecodeSectors_IgnoresBytesAfterTheArrays)
     {
         std::vector<Byte>          area = MakeArea (0);
-        std::vector<SectorResult>  sectors;
+        std::vector<VerifySector>  sectors;
 
 
 
