@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "MockDxuiTheme.h"
+
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 
@@ -62,5 +64,41 @@ public:
         DestroyWindow (owned);
         DestroyWindow (owner);
         DestroyWindow (stranger);
+    }
+
+
+
+    //  A host given a theme takes the theme's glow and glyph color, and a
+    //  following theme in the system face clears them. No window is created:
+    //  a host without one keeps the typography to attach when it has one.
+    TEST_METHOD (AHostTakesItsThemesTypography)
+    {
+        constexpr uint8_t  kGlowAlpha    = 0x20;
+        constexpr float    kGlowRadiusEm = 0.1f;
+        RECT               bounds        = { 0, 0, 640, 480 };
+        DxuiHwndSource     host (bounds, 6.0f, std::make_unique<DxuiPanel>());
+        MockDxuiTheme      glowing;
+        MockDxuiTheme      plain;
+
+
+
+        DxuiResetUiThreadIdForTest();
+
+        glowing.typography.glowAlpha        = kGlowAlpha;
+        glowing.typography.glowRadiusEm     = kGlowRadiusEm;
+        glowing.typography.monochromeGlyphs = true;
+
+        host.SetTheme (&glowing);
+
+        Assert::AreEqual (kGlowAlpha,    host.GetTypography().glowAlpha,    L"the theme's glow");
+        Assert::AreEqual (kGlowRadiusEm, host.GetTypography().glowRadiusEm, L"and its radius");
+        Assert::IsTrue   (host.GetTypography().monochromeGlyphs,            L"and its monochrome glyphs");
+        Assert::IsNull   (host.GetTypography().bodyFaceFonts.Get(),         L"no font bytes, so the system face");
+
+        host.SetTheme (&plain);
+
+        Assert::AreEqual ((uint8_t) 0, host.GetTypography().glowAlpha,    L"the system face's theme has no glow");
+        Assert::AreEqual (0.0f,        host.GetTypography().glowRadiusEm);
+        Assert::IsFalse  (host.GetTypography().monochromeGlyphs,          L"nor monochrome glyphs");
     }
 };

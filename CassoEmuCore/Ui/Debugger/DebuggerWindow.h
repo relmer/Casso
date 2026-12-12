@@ -211,9 +211,8 @@ protected:
     void                 ApplyTheme   (const std::string & name);
     const std::string  & GetThemeName () const { return m_themeName; }
 
-    //  The typography the window's text is drawn in, for a test. The
-    //  emulator's theme is the process default.
-    const DxuiTextRenderer::Typography &  GetTypography () const { return *m_typographyInForce; }
+    //  The typography the window's text is drawn in.
+    const DxuiTextRenderer::Typography &  GetTypography () const;
 
     //  The colors the system themes take, given by a test in place of the
     //  ones Windows holds.
@@ -342,7 +341,6 @@ protected:
     static constexpr int  kFindEntry    = 2;
 
     void                                  SetWindowMenus  ();
-    void                                  ApplyTypography ();
     void                                  Detach          ();
     const std::vector<DxuiMenuBarItem>  & GetMenuBarItems () const { return m_menuBarItems; }
     DxuiToolbar                         * GetCommandBar   () const { return m_commandBar; }
@@ -708,14 +706,12 @@ private:
     std::string                             m_themeName;
     std::optional<std::string>              m_themeBeforePreview;
     CassoTheme                              m_ownTheme;
-    DxuiTextRenderer::Typography            m_typography;
 
     //  While a theme is previewed, the menus open when it began are drawn in
     //  a copy of the typography they opened with, so their text fits the rows
     //  measured in it, and whether that copy is in use.
     DxuiTextRenderer::Typography            m_menuTypography;
     bool                                    m_isMenuFontPinned   = false;
-    const DxuiTextRenderer::Typography    * m_typographyInForce  = &DxuiTextRenderer::GetDefaultTypography();
     DxuiLightTheme                          m_lightTheme;
     DxuiDarkTheme                           m_darkTheme;
 

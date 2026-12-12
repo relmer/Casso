@@ -1294,6 +1294,9 @@ HRESULT EmulatorShell::InitializeUiShell()
     hr = m_uiShell.Initialize (&m_renderer->GetD3D());
     CHR (hr);
 
+    //  Chrome text is measured in the face the window draws it in.
+    m_uiShell.GetTextRenderer().SetTypographyWindow (m_hwnd);
+
     hr = WireUiShellChromeAndThemes();
     CHR (hr);
 

@@ -533,10 +533,10 @@ void DebuggerWindow::OpenOptions()
 
 void DebuggerWindow::PreviewTheme (const std::string & name)
 {
-    if (!m_themeBeforePreview.has_value() && m_typographyInForce != nullptr)
+    if (!m_themeBeforePreview.has_value())
     {
         m_themeBeforePreview = m_themeName;
-        m_menuTypography     = *m_typographyInForce;
+        m_menuTypography     = GetTypography();
     }
 
     PinMenuFont();

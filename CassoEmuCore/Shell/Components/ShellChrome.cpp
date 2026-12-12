@@ -1255,15 +1255,17 @@ void ShellChrome::ApplyThemeToChrome (const CassoTheme & theme)
     int      centerW            = 0;
     int      centerH            = 0;
     bool     canResize          = false;
-    HRESULT  hrType             = S_OK;
 
 
 
-    // The body face and glow are process-wide, so they change before any
-    // widget measures text for the new theme. The window is resized below,
-    // and that layout pass measures in the new face.
-    hrType = AssetBootstrap::ApplyThemeTypography (m_shell.m_hInstance, theme);
-    IGNORE_RETURN_VALUE (hrType, S_OK);
+    // The theme is changed in place, so the host is given it again for its
+    // body face and glow, before any widget measures text for the new theme.
+    // The window is resized below, and that layout pass measures in the new
+    // face.
+    if (m_shell.m_host != nullptr)
+    {
+        m_shell.m_host->SetTheme (&theme);
+    }
 
     // The device selector's glyph style follows the drive style --
     // full skeuomorphic themes get the 3/4 perspective peripherals, compact

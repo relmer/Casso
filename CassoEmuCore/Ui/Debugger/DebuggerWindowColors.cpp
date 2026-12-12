@@ -1,7 +1,6 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/DebuggerWindow.h"
-#include "AssetBootstrap.h"
 #include "Ui/Debugger/DebuggerMenuCommand.h"
 #include "Ui/Debugger/DroppedFiles.h"
 #include "Ui/Debugger/BranchArrow.h"
@@ -59,40 +58,16 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DebuggerWindow::ApplyTypography
+//  DebuggerWindow::GetTypography
 //
-//  Attached to the window, so its floating windows, menus and tips draw in
-//  it too.
+//  The theme's typography is attached to the window by its host. Before the
+//  window has a host, the text is drawn in the process default.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DebuggerWindow::ApplyTypography()
+const DxuiTextRenderer::Typography & DebuggerWindow::GetTypography() const
 {
-    HRESULT  hr = S_OK;
-
-
-
-    if (m_look.GetTheme() == m_emulatorTheme)
-    {
-        m_typographyInForce = &DxuiTextRenderer::GetDefaultTypography();
-        DxuiTextRenderer::AttachTypography (GetHwnd(), nullptr);
-        return;
-    }
-
-    if (m_look.GetTheme() == &m_ownTheme)
-    {
-        hr = AssetBootstrap::ApplyThemeTypography (m_hInstance, m_ownTheme, m_typography);
-        IGNORE_RETURN_VALUE (hr, S_OK);
-    }
-    else
-    {
-        DxuiTextRenderer::ClearBodyFace             (m_typography);
-        DxuiTextRenderer::SetTextGlow               (m_typography, 0, 0.0f);
-        DxuiTextRenderer::SetMonochromeGlyphsForced (m_typography, false);
-    }
-
-    m_typographyInForce = &m_typography;
-    DxuiTextRenderer::AttachTypography (GetHwnd(), &m_typography);
+    return (GetSource() != nullptr) ? GetSource()->GetTypography() : DxuiTextRenderer::GetDefaultTypography();
 }
 
 
@@ -109,9 +84,8 @@ void DebuggerWindow::ApplyTypography()
 //  test gives the system colors in place of Windows', so nothing is read
 //  from the machine. The Theme drop-down is rebuilt for the check it holds.
 //
-//  The window's text is drawn in its theme's typography: the emulator's,
-//  which is the process default, when it follows the emulator, and the
-//  window's otherwise. The system themes draw in the system face.
+//  The window's text is drawn in its theme's typography, which SetTheme
+//  attaches. The system themes draw in the system face.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -133,8 +107,6 @@ void DebuggerWindow::ApplyTheme (const std::string & name)
     {
         m_look.SetTheme (&DebuggerThemes::Choose (name, *m_emulatorTheme, m_lightTheme, m_darkTheme, m_ownTheme));
     }
-
-    ApplyTypography();
 
     //  A theme's face can be wider than the last one's, so the columns are
     //  fitted again in it, or the widest text would be cut.
