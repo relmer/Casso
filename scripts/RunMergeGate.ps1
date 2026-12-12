@@ -7,7 +7,8 @@
 .DESCRIPTION
     By default the independent steps overlap. Each step starts when the steps
     it needs have passed: a test run needs its build, and the ARM64 builds
-    need the x64 builds. The style sweep needs nothing. At most -MaxBuilds
+    need the x64 builds. Every test step needs fetch-fixtures, which
+    downloads the ROMs and disks this checkout lacks. The style sweep needs nothing. At most -MaxBuilds
     builds run at once, because concurrent builds have run out of commit
     memory (C3859, C1060, or a linker that runs out of heap). The unit
     suites are sharded across processes by RunTests.ps1.
@@ -73,13 +74,14 @@ function New-Step {
 #  -MaxBuilds cap leaves a choice.
 $steps = @(
     (New-Step 'style-tree'          'CheckStyle.ps1' @('-Mode', 'Tree'))
+    (New-Step 'fetch-fixtures'      'EnsureTestFixtures.ps1' @('-Scenario'))
     (New-Step 'build-x64-debug'     'Build.ps1'      @('-Configuration', 'Debug',   '-Platform', 'x64',   '-Target', 'Rebuild', '-RunCodeAnalysis') -IsBuild)
     (New-Step 'build-asan'          'Build.ps1'      @('-Configuration', 'Debug', '-Platform', 'x64', '-Sanitize') -IsBuild)
     (New-Step 'build-x64-release'   'Build.ps1'      @('-Configuration', 'Release', '-Platform', 'x64',   '-Target', 'Rebuild') -IsBuild)
-    (New-Step 'tests-debug'         'RunTests.ps1'   (@('-Configuration', 'Debug') + $shardArg) -Needs 'build-x64-debug')
-    (New-Step 'scenario-debug'      'RunTests.ps1'   (@('-Configuration', 'Debug', '-Scenario') + $shardArg) -Needs 'build-x64-debug')
-    (New-Step 'tests-asan'          'RunTests.ps1'   (@('-Configuration', 'Debug', '-Sanitize') + $shardArg) -Needs 'build-asan')
-    (New-Step 'tests-release'       'RunTests.ps1'   (@('-Configuration', 'Release') + $shardArg) -Needs 'build-x64-release')
+    (New-Step 'tests-debug'         'RunTests.ps1'   (@('-Configuration', 'Debug') + $shardArg) -Needs 'build-x64-debug', 'fetch-fixtures')
+    (New-Step 'scenario-debug'      'RunTests.ps1'   (@('-Configuration', 'Debug', '-Scenario') + $shardArg) -Needs 'build-x64-debug', 'fetch-fixtures')
+    (New-Step 'tests-asan'          'RunTests.ps1'   (@('-Configuration', 'Debug', '-Sanitize') + $shardArg) -Needs 'build-asan', 'fetch-fixtures')
+    (New-Step 'tests-release'       'RunTests.ps1'   (@('-Configuration', 'Release') + $shardArg) -Needs 'build-x64-release', 'fetch-fixtures')
     (New-Step 'build-arm64-debug'   'Build.ps1'      @('-Configuration', 'Debug',   '-Platform', 'ARM64', '-Target', 'Rebuild', '-ProgramsOnly') -Needs 'build-x64-debug', 'build-x64-release' -IsBuild)
     (New-Step 'build-arm64-release' 'Build.ps1'      @('-Configuration', 'Release', '-Platform', 'ARM64', '-Target', 'Rebuild', '-ProgramsOnly') -Needs 'build-x64-debug', 'build-x64-release' -IsBuild)
 )
