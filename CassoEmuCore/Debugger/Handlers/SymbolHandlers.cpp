@@ -487,7 +487,18 @@ std::map<int, std::vector<std::string>> SymbolHandlers::ReadSources (DebugSessio
         std::vector<std::string>  lines;
         std::istringstream        stream;
         std::string               line;
-        HRESULT                   hr     = files->ReadAllText ((folder / TextEncoding::Utf8ToWide (record.name)).wstring(), text);
+        std::wstring              path   = (folder / TextEncoding::Utf8ToWide (record.name)).wstring();
+        HRESULT                   hr     = S_OK;
+
+        //  A library's sources are listed by the paths of the machine that
+        //  built it. A path outside the allowed folders is skipped before the
+        //  read, so the denied read doesn't fail the load.
+        if (!files->Exists (path))
+        {
+            continue;
+        }
+
+        hr = files->ReadAllText (path, text);
 
         if (FAILED (hr))
         {
