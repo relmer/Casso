@@ -442,9 +442,10 @@ void SymbolHandlers::LoadElf (DebugSession & session, SymbolTableId table, const
         session.GetSymbols().Add (table, symbol.name, (Word) symbol.value, symbol.type == "equ", (Word) symbol.size);
     }
 
-    message.push_back (std::format ("Loaded {} symbols into {}, {} C functions, and {} source files{}.",
-                                    file.symbols.size(), ReplyJson::GetSymbolTableName (table), functions, sources,
+    message.push_back (std::format ("Loaded {} {} symbols{}.",
+                                    file.symbols.size(), ReplyJson::GetSymbolTableName (table),
                                     session.GetHostFiles().GetPathEcho (name, "from", reply)));
+    message.push_back (std::format ("Loaded debug info for {} C functions in {} source files.", functions, sources));
 
     session.GetFiles().SetDebugFile (std::move (file), session.GetHostFiles().ResolvePath (name), Sha1::ComputeTextHex (content));
     session.GetFiles().SetDebugFileTable (table);
