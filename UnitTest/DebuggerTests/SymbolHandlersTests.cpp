@@ -115,6 +115,27 @@ namespace DebuggerTests
 
 
 
+        //  The src table is off until a load: loading symbols into it turns
+        //  it on, so its names resolve in commands.
+        TEST_METHOD (SYMSRC_Load_TurnsTheTableOn)
+        {
+            Rig   rig;
+            Word  address = 0;
+
+
+
+            rig.files.WriteAllText (L"C:\\Work\\prog.sym", "6053 WAIT_TICK\n");
+            Assert::IsFalse  (rig.session.GetSymbols().IsEnabled (SymbolTableId::Src), L"off before a load");
+
+            rig.RunOk ("SYMSRC LOAD prog.sym");
+
+            Assert::IsTrue   (rig.session.GetSymbols().IsEnabled (SymbolTableId::Src), L"on after it");
+            Assert::IsTrue   (rig.session.TryResolveSymbol ("wait_tick", address), L"the name resolves in commands");
+            Assert::AreEqual ((Word) 0x6053, address);
+        }
+
+
+
         TEST_METHOD (SYM_Load_Cc65DebugFile_GivesLinesAndSymbols)
         {
             Rig  rig;

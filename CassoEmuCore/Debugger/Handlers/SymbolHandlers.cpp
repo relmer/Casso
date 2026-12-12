@@ -351,6 +351,9 @@ void SymbolHandlers::Load (DebugSession & session, const DebugCommand & command,
         session.GetFiles().ClearDebugFile();
     }
 
+    //  A table that is off by default, such as src, is turned on by a load, so
+    //  its symbols resolve in commands.
+    session.GetSymbols().SetEnabled (table, true);
     session.GetSymbols().AddOrigin (table, name.substr (name.find_last_of ("/\\") + 1));
     session.GetFiles().NoteSymbolLoad (table, session.GetHostFiles().ResolvePath (name), offset);
     session.SetLabelCheck (table);
@@ -431,7 +434,8 @@ void SymbolHandlers::LoadDebugFile (DebugSession & session, SymbolTableId table,
     }
     else
     {
-        session.GetSymbols().AddOrigin (table, base);
+        session.GetSymbols().SetEnabled (table, true);
+        session.GetSymbols().AddOrigin  (table, base);
     }
 
     session.GetFiles().NoteSymbolLoad (table, session.GetHostFiles().ResolvePath (name), offset);
