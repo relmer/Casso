@@ -231,6 +231,14 @@
     <ClCompile Include="DebuggerTests\Sha1Tests.cpp" />
     <ClCompile Include="DebuggerTests\DebugFileReaderTests.cpp" />
     <ClCompile Include="DebuggerTests\DataMarkingTests.cpp" />
+    <ClCompile Include="DebuggerTests\CDebug\CDebugInfoTests.cpp" />
+    <ClCompile Include="DebuggerTests\CDebug\CRegisterMapTests.cpp" />
+    <ClCompile Include="DebuggerTests\CDebug\DwarfImageBuilder.cpp" />
+    <ClCompile Include="DebuggerTests\CDebug\DwarfImageBuilderTests.cpp" />
+    <ClCompile Include="DebuggerTests\CDebug\DwarfLineProgramTests.cpp" />
+    <ClCompile Include="DebuggerTests\CDebug\DwarfLocationTests.cpp" />
+    <ClCompile Include="DebuggerTests\CDebug\DwarfSectionsTests.cpp" />
+    <ClCompile Include="DebuggerTests\CDebug\ElfImageTests.cpp" />
     <ClCompile Include="DebuggerTests\LineTableTests.cpp" />
     <ClCompile Include="DebuggerTests\DebugFileWriterTests.cpp" />
     <ClCompile Include="DebuggerTests\DebugFileRoundTripTests.cpp" />
@@ -1705,6 +1713,8 @@
     <ClInclude Include="HarteTestRunner.h" />
     <ClInclude Include="HResultAssert.h" />
     <ClInclude Include="UiTests\InMemoryFileSystem.h" />
+    <ClInclude Include="DebuggerTests\CDebug\DwarfImageBuilder.h" />
+    <ClInclude Include="DebuggerTests\CDebug\MockLocationContext.h" />
     <ClInclude Include="DebuggerTests\ControllerRig.h" />
     <ClInclude Include="DebuggerTests\DebuggerViewStateTestRig.h" />
     <ClInclude Include="DebuggerTests\FakeDiagnosticsProvider.h" />

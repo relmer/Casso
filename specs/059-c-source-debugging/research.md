@@ -5,7 +5,7 @@
 - **Decision**: Read `.debug_info`, `.debug_abbrev`, `.debug_str`,
   `.debug_str_offsets`, `.debug_line`, `.debug_line_str`, `.debug_addr`,
   `.debug_loclists`, and `.debug_rnglists`, all DWARF 5, 32-bit format,
-  address size 2. Skip `.llvm_sympart` and `.comment`.
+  address size 4 in both fixtures (read from each header). Skip `.llvm_sympart` and `.comment`.
 - **Rationale**: That is the full list in `bounce.sys.elf` (measured
   2026-12-12 with a throwaway section dump). `.debug_aranges`, `.debug_frame`,
   and `.debug_loc` (DWARF 4) are absent.
