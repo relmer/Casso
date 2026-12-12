@@ -174,6 +174,21 @@ namespace WatchesPaneCRowsTests
                 }
             }
 
+            //  A press of an arrow key with the row selected and the list
+            //  focused; returns whether the pane took the key.
+            bool  PressArrow (int row, WPARAM vk)
+            {
+                DxuiKeyEvent       key;
+                DxuiEditableGrid * grid = GetGrid();
+
+
+
+                grid->SetSelectedRow (row);
+                key.kind = DxuiKeyEventKind::Down;
+                key.vk   = vk;
+                return window.GetWatchesPane().RouteEditKey (key, grid);
+            }
+
             //  The list row whose Watch cell has the text, or -1.
             int  FindRow (const std::wstring & name)
             {
@@ -272,6 +287,87 @@ namespace WatchesPaneCRowsTests
 
             Assert::AreEqual (GetClosed (L"b"), rig.GetText (row, kNameCell), L"b is closed again");
             Assert::AreEqual (GetLeaf (L"count"), rig.GetText (row + 1, kNameCell), L"the member is hidden");
+        }
+
+
+        //  The Right arrow opens a closed row that expands, and the Left arrow
+        //  closes an open one.
+        TEST_METHOD (RightOpensAndLeftClosesAnExpandableRow)
+        {
+            Rig  rig;
+            int  row = 0;
+
+
+
+            rig.snapshot->cLocals = { MakeRow ("b",     "ball *", "$0FF0", 0, true),
+                                      MakeRow ("x",     "uint8_t", "5",    1, false),
+                                      MakeRow ("count", "uint8_t", "7",    0, false) };
+            rig.Apply();
+
+            row = rig.FindRow (GetClosed (L"b"));
+            Assert::IsTrue (row >= 0, L"b is listed closed");
+
+            Assert::IsFalse (rig.PressArrow (row, VK_LEFT), L"Left on a closed top-level row has nothing to do");
+            Assert::IsTrue  (rig.PressArrow (row, VK_RIGHT));
+            Assert::AreEqual (GetOpen (L"b"), rig.GetText (row, kNameCell), L"b is open");
+            Assert::AreEqual (GetLeaf (L"x", 1), rig.GetText (row + 1, kNameCell), L"its member is listed");
+
+            Assert::IsTrue (rig.PressArrow (row, VK_LEFT));
+            Assert::AreEqual (GetClosed (L"b"), rig.GetText (row, kNameCell), L"b is closed");
+            Assert::AreEqual (GetLeaf (L"count"), rig.GetText (row + 1, kNameCell), L"the member is hidden");
+        }
+
+
+        //  The Right arrow on a row that doesn't expand, or is open already,
+        //  does nothing; the Left arrow on a member selects its parent.
+        TEST_METHOD (LeftOnAMemberSelectsItsParent)
+        {
+            Rig  rig;
+            int  row = 0;
+
+
+
+            rig.snapshot->cLocals = { MakeRow ("b",     "ball *", "$0FF0", 0, true),
+                                      MakeRow ("x",     "uint8_t", "5",    1, false),
+                                      MakeRow ("count", "uint8_t", "7",    0, false) };
+            rig.Apply();
+
+            row = rig.FindRow (GetClosed (L"b"));
+            Assert::IsTrue (rig.PressArrow (row, VK_RIGHT));
+
+            Assert::IsFalse (rig.PressArrow (row + 1, VK_RIGHT), L"x is a scalar");
+            Assert::IsFalse (rig.PressArrow (row, VK_RIGHT),     L"b is open already");
+
+            Assert::IsTrue (rig.PressArrow (row + 1, VK_LEFT));
+            Assert::AreEqual (row, rig.GetGrid()->GetSelectedRow(), L"the parent is selected");
+            Assert::AreEqual (GetOpen (L"b"), rig.GetText (row, kNameCell), L"and stays open");
+        }
+
+
+        //  A manual C watch opens and closes with the arrow keys too.
+        TEST_METHOD (ArrowsOpenAndCloseACWatch)
+        {
+            Rig                               rig;
+            DebuggerViewSnapshot::WatchLine   watch;
+            int                               row = 0;
+
+
+
+            watch.id         = 4;
+            watch.expression = "pos";
+            watch.value      = "{...}";
+            watch.enabled    = true;
+            watch.cRows      = { MakeRow ("pos", "point", "{...}", 0, true),
+                                 MakeRow ("x",   "uint8_t", "10",  1, false) };
+            rig.snapshot->watches = { watch };
+            rig.Apply();
+
+            row = rig.FindRow (GetClosed (L"pos"));
+            Assert::IsTrue (rig.PressArrow (row, VK_RIGHT));
+            Assert::AreEqual (3, rig.GetGrid()->GetRowCount(), L"the watch, its member, and the add row");
+
+            Assert::IsTrue (rig.PressArrow (row, VK_LEFT));
+            Assert::AreEqual (2, rig.GetGrid()->GetRowCount(), L"the watch and the add row");
         }
 
 

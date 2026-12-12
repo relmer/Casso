@@ -129,16 +129,16 @@ dependency on an unfinished task.
 
 ## Phase 9: Polish
 
-- [ ] T064 [P] Document C debugging in `docs/Debugger-Reference.md` and add a C section to `docs/Debugger-Tutorial.md`: llvm-mos build command, loading an ELF, C watches, decimal numbers in C expressions, RC and RS, the soft stack, tail calls, cc65 limits
-- [ ] T065 [P] Add the console help for loading an ELF in `CassoCore/Debugger/CassoCommandReference.cpp`
+- [x] T064 [P] Document C debugging in `docs/Debugger-Reference.md` and add a C section to `docs/Debugger-Tutorial.md`: llvm-mos build command, loading an ELF, C watches, decimal numbers in C expressions, RC and RS, the soft stack, tail calls, cc65 limits
+- [x] T065 [P] Add the console help for loading an ELF in `CassoCore/Debugger/CassoCommandReference.cpp`
 - [x] T066 Measure the ELF load time and a stop with C watches open against SC-003 (load under 1 second; a stop with 20 C watches under 50 ms) in a scenario test
 
   Measured in a Debug build: the ELF reads in 1.6 ms. The watch list of 20 C watches and the frame rows after a stop take about 1.5 ms (median of five stops).
 
 - [ ] T067 Run quickstart.md end to end on a Debug build
 - [x] T069 Unit tests for `WatchEdits::GetCEditActions`, the `Kind::C` path in `CassoEmuCore/Debugger/Handlers/WatchHandlers.cpp`, and the Watches pane's C row and Locals building
-- [ ] T070 Expand and collapse C watch rows with the Right and Left arrow keys as well as Enter, and Tab through the Watches pane's C rows, Locals, and edits on screen
-- [ ] T071 Accept a C condition in the breakpoint definition dialog while C debug info is loaded: check it with the C parser and the program's globals instead of 035's evaluator
+- [x] T070 Expand and collapse C watch rows with the Right and Left arrow keys as well as Enter, and Tab through the Watches pane's C rows, Locals, and edits on screen
+- [x] T071 Accept a C condition in the breakpoint definition dialog while C debug info is loaded: check it with the C parser and the program's globals instead of 035's evaluator
 - [x] T072 Scenario test with `calls.sys.elf`: a condition on a struct member in `move` (for example `p->x == 15`) stops only when true, with the values checked at the stop
 - [x] T073 Make `CSoftStackRowsTests` and `SoftRegisterRowsTests` assert the row count before indexing, so an empty result fails the test instead of aborting the test host
 - [ ] T068 Add the CHANGELOG entry, then run `scripts/CheckStyle.ps1 -Mode Tree`, the full unit tests, and the debugger scenario tests before the merge into 035

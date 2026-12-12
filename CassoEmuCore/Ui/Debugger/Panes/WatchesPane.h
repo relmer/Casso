@@ -108,12 +108,15 @@ private:
 
     //  C rows from `first` on, each listed while every row above it at a
     //  lesser depth is expanded; `key` starts each row's expansion key. A
-    //  press on a row's triangle, or Enter on the row, expands or collapses
-    //  it.
+    //  press on a row's triangle, Enter on the row, or the Right and Left
+    //  arrows expand or collapse it.
     void                             AddCRows       (const std::vector<CWatchRow> & cRows, size_t first, const std::string & key,
                                                      std::vector<DxuiEditableGrid::GridRow> & rows);
     std::wstring                     GetCName       (const CWatchRow & row, const std::string & key) const;
     bool                             TryToggleC     (int row, bool isMouse, int column);
+    const CWatchRow                * GetCRowAt      (int row, std::string & key) const;
+    bool                             TryMoveInCTree (int row, bool isLeft);
+    bool                             TryArrowKeyC   (bool isLeft);
     const CWatchRow                * FindManualC    (int id, std::string & key) const;
 
     //  The selected rows a user can remove: the watches and the zero-page

@@ -110,7 +110,7 @@ static constexpr CassoCommandReference::Entry  s_kEntries[] =
     { "STACK",       H::RegistersAndFlags,  "STACK",                                          "Show the stack"                                                                          },
 
     { "@",           H::Memory,             "@",                                              "Show the last search's results"                                                          },
-    { "BLOAD",       H::Memory,             "BLOAD file [addr[,len|:last]]",                  "Load a file into memory"                                                                 },
+    { "BLOAD",       H::Memory,             "BLOAD file [addr[,len|:last]]",                  "Load a file into memory; an ELF file loads as a program, with C debug info, at the addresses in the file" },
     { "BSAVE",       H::Memory,             "BSAVE file addr[,len|:last]",                    "Save memory to a file"                                                                   },
     { "D",           H::Memory,             "D [addr[,len|:last]]",                           "Show memory"                                                                             },
     { "F",           H::Memory,             "F addr[,len|:last] byte ...",                    "Fill memory with bytes; F first last byte ... also works"                                },
@@ -178,7 +178,7 @@ static constexpr CassoCommandReference::Entry  s_kEntries[] =
     { "BASICSTACK",  H::SymbolsAndSource,   "BASICSTACK",                                     "List the Applesoft program's active GOSUB returns and FOR loops"                         },
     { "BASICVARS",   H::SymbolsAndSource,   "BASICVARS",                                      "List the Applesoft program's variables and arrays with their values"                     },
     { "SRC",         H::SymbolsAndSource,   "SRC [ON|OFF|CLEAR]",                             "Show the source line at PC, step by source lines, or unload the debug file"              },
-    { "SYM",         H::SymbolsAndSource,   "SYM [name|addr|name=addr|! name|cmd]",           "Find or add a symbol in any table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol" },
+    { "SYM",         H::SymbolsAndSource,   "SYM [name|addr|name=addr|! name|cmd]",           "Find or add a symbol in any table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol; SYM LOAD also reads an ELF file as a debug file" },
     { "SYMASM",      H::SymbolsAndSource,   "SYMASM [name|addr|name=addr|! name|cmd]",        "Find or add a symbol in the assembler table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol" },
     { "SYMBASIC",    H::SymbolsAndSource,   "SYMBASIC [name|addr|name=addr|! name|cmd]",      "Find or add a symbol in the Applesoft table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol" },
     { "SYMDOS33",    H::SymbolsAndSource,   "SYMDOS33 [name|addr|name=addr|! name|cmd]",      "Find or add a symbol in the DOS 3.3 table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol" },

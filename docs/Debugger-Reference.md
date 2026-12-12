@@ -52,18 +52,25 @@ do is documented here, with links there for the syntax.
 9. [Applesoft](#applesoft): [BASIC breakpoints and steps](#basic-breakpoints-and-steps),
    [loading and saving programs](#loading-and-saving-programs),
    [Applesoft in the window](#applesoft-in-the-window)
-10. [Profiling and trace](#profiling-and-trace): [the profiler](#the-profiler),
+10. [C programs](#c-programs): [building and loading](#building-and-loading-a-c-program),
+    [C watches and locals](#c-watches-and-locals),
+    [C expressions](#c-expressions), [C conditions](#c-conditions),
+    [stepping and the call stack in C](#stepping-and-the-call-stack-in-c),
+    [RC and RS registers and the soft stack](#rc-and-rs-registers-and-the-soft-stack),
+    [C over MCP](#c-over-mcp), [cc65 programs](#cc65-programs),
+    [limits](#c-debugging-limits)
+11. [Profiling and trace](#profiling-and-trace): [the profiler](#the-profiler),
     [the Profiler pane](#the-profiler-pane),
     [the flame graph and timeline](#the-flame-graph-and-timeline),
     [the stopwatch](#the-stopwatch), [the instruction trace](#the-instruction-trace)
-11. [Projects](#projects)
-12. [Command modes and scripting](#command-modes-and-scripting):
+12. [Projects](#projects)
+13. [Command modes and scripting](#command-modes-and-scripting):
     [command modes](#command-modes), [GSSquared mode](#gssquared-mode),
     [WinDbg mode](#windbg-mode), [output format](#output-format),
     [getting help](#getting-help), [mistyped commands](#mistyped-commands),
     [Casso commands](#casso-commands), [the debug channel](#the-debug-channel),
     [MCP](#mcp)
-13. [Colors and keys](#colors-and-keys): [themes](#themes),
+14. [Colors and keys](#colors-and-keys): [themes](#themes),
     [color keys](#color-keys), [key schemes](#key-schemes)
 
 ## Ways in
@@ -765,6 +772,10 @@ BPR IF P.C && A >= 80
 BP COUT IF *FB == 0
 ```
 
+While a C program's debug info is loaded, a condition that has a C variable
+in it is a C expression, with C's numbers and operators: see
+[C conditions](#c-conditions).
+
 ### Breakpoint name
 
 After `BPNAME 3 "Loop top"`, breakpoint or data breakpoint #3 has that name, and
@@ -816,7 +827,8 @@ A field is checked when the focus moves off it, and OK checks the whole
 breakpoint first, against the debugger's symbols and breakpoints: a definition
 that does not parse, a number out of range, an unknown name in the condition,
 or an execution breakpoint already set is reported under the fields, and the
-dialog stays open. The Address field takes an address, a symbol or a range, as
+dialog stays open. While C debug info is loaded the Condition field also takes a C expression;
+see [C conditions](#c-conditions). The Address field takes an address, a symbol or a range, as
 `300:3FF` or `300,100`; Memory's Address has Read and Write on one line, and
 Value takes a range. A Disk event has a field for each of its arguments, the
 volume in decimal, and the address and data prologues and the 13-sector format
@@ -1357,7 +1369,9 @@ $0300`. A load that would stop short loads nothing and is an error: a file
 smaller than the length you pass, or one that would run past `$FFFF`. When a
 debug file (`.dbg`) or, failing that, a symbol file (`.sym`) sits beside the
 binary under the same base name, `BLOAD` loads it too, as `SYM LOAD` would,
-and reports it in one more line.
+and reports it in one more line. An llvm-mos ELF file loads as a program, and
+a file `<program>.elf` beside a program loads as its debug file; see
+[C programs](#building-and-loading-a-c-program).
 
 Every file command's reply includes the file's path only when you typed it
 relative, and then as the absolute path it resolved to.
@@ -1369,6 +1383,7 @@ relative, and then as the absolute path it resolved to.
 | `AS` | AppleSingle | from the ProDOS aux type, unless you pass one |
 | `HEX` | Intel HEX | from the file; passing one is an error |
 | `SREC` | Motorola S-record | from the file; passing one is an error |
+| none | llvm-mos ELF, found from its contents | from the file; passing one is an error |
 
 `BSAVE` and the Monitor's `W` write raw bytes. The Monitor's `R` reads raw
 bytes: `300.3FFR "data.bin"`. In batch and on the channel, `R` and `W` require
@@ -1965,6 +1980,216 @@ when a BASIC line breakpoint is set.
   into view in the program pane.
 
 At the `]` prompt no line is marked.
+
+## C programs
+
+A program built with llvm-mos and `-g` has DWARF 5 debug info in its ELF
+file. With that file loaded, the debugger lists a function's parameters and
+locals with their C types, expands structs, arrays and pointers, evaluates C
+expressions in watches and breakpoint conditions, steps by C statement, and
+lists inlined functions on the call stack. [Tutorial 9](Debugger-Tutorial.md#9-debugging-a-c-program-built-with-llvm-mos)
+is a walk-through. A cc65 program has source lines and breakpoints only; see
+[cc65 programs](#cc65-programs).
+
+### Building and loading a C program
+
+```text
+mos-apple2-clang -Os -g -o prog.sys prog.c
+```
+
+`prog.sys` is a ProDOS SYS file that loads at $2000, and it can be run from
+the monitor. The linker writes the ELF file `prog.sys.elf` beside it. The
+debugger finds an ELF by its contents, not its extension.
+
+| To | Use | Result |
+|---|---|---|
+| Run the program | `BLOAD prog.sys.elf`, or **File > Load file into memory...** | The ELF's segments are in memory at their addresses, the PC is at its entry point, and its debug info is loaded. The reply has the entry point and the count of C functions and source files. An address is an error, since the ELF has the load addresses. |
+| Read only the debug info | `SYM LOAD prog.sys.elf`, or **File > Open symbol or debug file...** | The symbols, the C source lines and the C debug info are loaded. The program is not touched. |
+| Load a program that has its ELF beside it | `BLOAD prog.sys` | `prog.sys.elf` loads as a debug file. Without it, `prog.dbg` and then `prog.sym` beside the program load, as for any binary. |
+
+An ELF with no DWARF 5 debug info loads its symbols only, and the reply has the
+line `<file> has no DWARF 5 debug info, so only its symbols are loaded. Build
+with -g for C debugging.` Source paths in the ELF are relative; they are
+looked for beside the ELF, then in the folders where sources were found before.
+
+At the first stop with the PC in the ELF's code, the code segments are
+compared with memory. When they differ, the file's C info is turned off, and
+the console has the line `The program in memory doesn't match <file>, so its C
+debug info is off. Load the ELF that was built with this program.` Data
+segments aren't compared, since the program changes them. When an ELF and a
+cc65 debug file are loaded for the same addresses, the later load replaces the
+earlier one, as for any two debug files.
+
+### C watches and locals
+
+While the PC is in C code with debug info, the Watches pane has a **Locals**
+section: the parameters and locals in scope at the PC of the selected frame,
+the inlined function's when the PC is in one. A block's variables are listed
+only while the PC is inside the block. Each row has the variable's C type in
+the Type column, and its value read from wherever the compiler put it at the
+PC: a register, a zero-page byte, a soft stack slot, or a constant.
+
+- A struct, union or array has a triangle. The Right arrow opens it and the
+  Left arrow closes it; so do a click on the triangle or the indent, Enter and
+  a double-click. Its members or elements are listed under it, indented. A
+  pointer opens to what it points to. The Left arrow on a member selects
+  its parent row.
+- A value that can't be read has the reason in the Value cell, in the error
+  color: `optimized out` where the debug info has no location at the PC,
+  `not available` where the location can't be read, such as a register of an
+  outer frame with no history at its call, `'x' isn't in scope here`,
+  `'x' has no member 'm'`, or `can't read memory at $hhhh`. A struct's members
+  are read one at a time, so one member can be `optimized out` while the
+  others have values.
+- Typing a C expression in the add row adds a C watch, with the expression's
+  type in the Type column. Its rows are read again at every stop, against the
+  selected frame; a global is always in scope.
+- A scalar's value is edited in place, as any watch's is. The new value is
+  written to the variable's location. A struct, union or array has no value
+  to edit, and editing a value that is a constant in the optimized code is an error:
+  `This value is a constant in the optimized code, so it can't be edited.`
+- A global or file static that shares its name with one in another file is
+  listed as `file.c::name`, and typed that way.
+- Hovering a C variable in a source document has a tip with its type, name
+  and value, and a line for each member, element or target one level down.
+
+### C expressions
+
+A watch or a breakpoint condition is a C expression when a name in it, other
+than a member after `.` or `->`, is a C variable of the loaded program: a
+parameter, a local, a global or a file static, whether or not it is in scope
+at the PC. Any other text is read by the evaluator of the other expressions, so
+`$C000.b`, `@A` and `10 + 5` read as they do in
+[a condition](#conditions): there, a bare number is hex and `10 + 5` is $15.
+
+A C expression has C's operators and precedence over:
+
+- variables, `.` and `->` members, `[ ]` elements, `*` and `&`;
+- casts to a type of the program, such as `(uint8_t) x` or `(struct ball *) p`;
+- numbers and character constants as C writes them;
+- `@A`, `@X`, `@Y`, `@P`, `@S` and `@PC`, the CPU registers as in other
+  expressions, and the soft registers `RC0` to `RC31` and `RS0` to `RS15`.
+
+Numbers are C's, so a bare number is decimal:
+
+| Written | Value |
+|---|---|
+| `10` | decimal 10 |
+| `010` | octal, 8 |
+| `0x10` | hex, 16 |
+| `$10` | hex, 16, unless the program has a variable called `$10` |
+
+`bounces > 10` compares with decimal 10. A literal can have the `u` and `l`
+suffixes, and values have C's integer types and promotions. Calls and
+assignments are errors: `Function calls aren't supported in watches.` and
+`Assignments aren't supported in watches; edit the value instead.`
+
+While the PC is in C code, a name is the variable in scope, then an RC or RS
+register, then a symbol. Elsewhere a symbol comes first. A name that is a
+variable of the program but isn't in scope is an error, never a symbol.
+
+```text
+b->x + b->dx
+rowBase[y]
+bounces > 10 && b->y == 23
+(uint8_t) (bounces + 1)
+RC2 == 0
+```
+
+### C conditions
+
+`BP`, `BPX` and the other breakpoint commands take a C expression after `IF`,
+and so does the **Condition** field of the breakpoint dialog while C debug
+info is loaded: `BP bounce.c:36 IF b->y == 23 && b->dy > 0`. The dialog checks
+a C condition with the C parser, against the program's variables and types, so
+a syntax error, a call or an assignment is an error when the breakpoint is
+set. It can't check scope: a local is in scope only where the breakpoint
+stops, so the dialog accepts a local's name. With no C debug info loaded, a C
+name is an unknown symbol, which is an error in the dialog.
+
+A C condition is evaluated against the innermost frame at each hit. A false one
+neither stops the machine nor counts a hit. One that can't be evaluated, such
+as a variable out of scope, stops the program with the reason, so the stop line
+ends with `IF <condition> can't be evaluated: <reason>`.
+
+### Stepping and the call stack in C
+
+With `SRC ON`, **Debug > Step by source line**, or the focus in the source
+pane, a step goes by C statement:
+
+- Step into stops at the first statement of another line, or of an inlined
+  call it enters. A function the compiler inlined has no `JSR`; step into
+  enters it at its first statement.
+- Step over stops at the next statement of the same function or its caller,
+  running through calls and inlined calls.
+- Step out of an inlined call stops at the first statement after it, in the
+  function that contains it. Step out of a function returns to its caller.
+- A line the compiler split into several ranges is one stop per statement
+  boundary its line table marks, not one per range.
+
+The call stack pane lists the C frames first, innermost first. A row has the
+file and line in the **Call site** column, the function in **Routine**, and
+`C`, or `C, inlined` for a function the compiler inlined, in **Origin**; a
+frame in code with no C function has its address and `no C function`. Enter or
+a double-click on a C row selects that frame, so the Watches pane lists its
+parameters and locals, and brings its line into view in the source. A caller's
+line is its call site. Each call of a recursive function is a separate frame, with separate soft
+stack slots. An inlined function shares the soft stack
+frame of the function that contains it.
+
+A caller's variable that is in A, X, Y or an RC register reads from history at
+the call, where history has that point, and `not available` otherwise. A frame
+found only by the stack walk has no soft stack locals.
+
+### RC and RS registers and the soft stack
+
+While llvm-mos debug info is loaded, the Registers pane has **RC0** to
+**RC31**, the bytes of zero page llvm-mos uses as registers, and **RS0** to
+**RS15**, the words over each pair of them. RS0 is labeled **RS0 (soft stack
+pointer)**. `R` lists them, and `R RC3 5` or `R RS1 1234` sets one, which
+writes zero page; an RC register takes a byte. Without llvm-mos debug info
+they are not registers.
+
+The stack pane has a **Soft stack** section under the hardware stack, with a
+heading for each C function on the call stack, `(inlined)` after an inlined
+one, and under it rows of an address, up to eight bytes, and the variable that
+has them. A function's rows run from its RS0 up to that of the next function
+out, or to the top of the soft stack for the outermost. A frame past 512 bytes
+ends in a row of `...`. An inlined function has a heading only, since its
+variables label the rows of the function that contains it. A double-click on
+a row goes to its address in memory.
+
+### C over MCP
+
+With llvm-mos debug info loaded, the `registers` reply has the maps `rc`, with
+a number for each of `RC0` to `RC31`, and `rs`, with one for each of `RS0` to
+`RS15`. A stop reply in C code has `frames`, a list of the C frames, innermost
+first, each with `function`, `file`, `line` and `inlined`; a stop on a C
+condition that couldn't be evaluated has `conditionError`. The reply to a
+`BLOAD` of an ELF has `entry`, the PC it set. [DebuggerForAgents.md](DebuggerForAgents.md)
+has the tools.
+
+### cc65 programs
+
+A cc65 debug file (`ca65 -g`, `ld65 --dbgfile`) has no types, no globals, and
+no reliable locations for local variables, so it has no C values. Source lines, breakpoints and stepping work. When a cc65 debug file
+with C symbols loads, the console and MCP replies end with the line
+
+```text
+<file> is a cc65 debug file. cc65 debug files have no types, no globals, and no reliable locations for local variables. Source lines, breakpoints, and stepping work. For full C debugging, build with llvm-mos.
+```
+
+with `<file>` the file's name without folders. The window also has an infobar
+with that text the first time a path loads, with a **Don't show again** button;
+the choice is saved. A debug file with no C symbols has no notice.
+
+### C debugging limits
+
+- A function entered by a `JMP`, a tail call, has no frame: the
+  function that jumped isn't on the call stack, as in any debugger with no
+  unwind info.
+- Code with no line in the ELF, such as the SDK's runtime or an interrupt
+  handler, has no source line; the call stack lists it by address.
 
 ## Profiling and trace
 

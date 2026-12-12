@@ -143,6 +143,7 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     snapshot.registers.push_back ({ std::string (kTripRegister),   std::format ("{}", session.GetTripCycles (session.GetTarget().GetCycleCount())) });
     snapshot.registers.push_back ({ std::string (kLastBranchRegister), std::string() });
     AddSoftRegisters (session, snapshot);
+    snapshot.cInfo = session.GetFiles().GetCDebugInfo();
 
     {
         Word  from = 0;

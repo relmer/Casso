@@ -3,6 +3,8 @@
 #include "Ui/Debugger/BreakpointDefinitionCheck.h"
 #include "Debugger/AppleWinBreakpointParser.h"
 #include "Debugger/Basic/ApplesoftProgram.h"
+#include "Debugger/CDebug/CDebugInfo.h"
+#include "Debugger/CDebug/CExpressionParser.h"
 #include "Debugger/ConditionContext.h"
 #include "Debugger/DiskValueSymbols.h"
 #include "Debugger/Handlers/BasicHandlers.h"
@@ -17,7 +19,9 @@
 //  BreakpointDefinitionCheck::GetError
 //
 //  The fields first, then the limits the command's handler checks, then the
-//  condition, as the handler would evaluate it once, and last a duplicate.
+//  condition, as the handler would evaluate it once, and last a duplicate. A
+//  condition that reads as C, because a name in it is a C variable of the
+//  loaded program, is checked by the C parser against the program's types.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -54,9 +58,47 @@ std::string BreakpointDefinitionCheck::GetError (const BreakpointDefinition & de
         {
             return error;
         }
+
+        error = GetCError (command.expression, context, snapshot);
+
+        if (!error.empty())
+        {
+            return error;
+        }
     }
 
     return GetDuplicateError (command, snapshot, editedId);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointDefinitionCheck::GetCError
+//
+//  Why the C parser can't read a condition that reads as C while debug info is
+//  loaded: a syntax error, a call, or an assignment. Empty for any other
+//  condition.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string BreakpointDefinitionCheck::GetCError (const Expression & condition, const IDebugExpressionContext & context, const DebuggerViewSnapshot & snapshot)
+{
+    CExpression  parsed;
+    std::string  error;
+    bool         isC = snapshot.cInfo != nullptr && (condition.isC || context.IsCExpression (condition.text));
+    HRESULT      hr  = S_OK;
+
+
+
+    if (isC)
+    {
+        hr = CExpressionParser::Parse (condition.text, snapshot.cInfo.get(), parsed, error);
+    }
+
+    return FAILED (hr) ? error : std::string();
 }
 
 
@@ -203,6 +245,23 @@ bool BreakpointDefinitionCheck::SnapshotContext::TryPeek (Word address, Byte & v
 
     value = 0;
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointDefinitionCheck::SnapshotContext::IsCExpression
+//
+//  A name in the text is a C variable of the loaded program, local or global.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BreakpointDefinitionCheck::SnapshotContext::IsCExpression (const std::string & text) const
+{
+    return m_snapshot.cInfo != nullptr && CExpressionParser::HasCVariable (*m_snapshot.cInfo, text);
 }
 
 

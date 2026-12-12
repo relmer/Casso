@@ -13,6 +13,7 @@
 #include "Debugger/TraceFinder.h"
 #include "Ui/Debugger/MemoryRegionKeys.h"
 
+class CDebugInfo;
 class HeatMapSymbols;
 class Microcode;
 class TraceFindProgress;
@@ -435,6 +436,10 @@ struct DebuggerViewSnapshot
     //  The Stack pane's Soft stack section, in the same cases: a heading for
     //  each C frame and the bytes of its soft stack frame.
     std::vector<CSoftStackLine>           softStack;
+
+    //  The loaded llvm-mos debug info, which the breakpoint dialog checks a
+    //  C condition against; null without it.
+    std::shared_ptr<const CDebugInfo>     cInfo;
     std::optional<SourceState>            source;
     TraceState                            trace;
     TraceFindState                        traceFind;      // the trace pane's find over history

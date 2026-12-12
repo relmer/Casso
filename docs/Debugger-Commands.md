@@ -105,7 +105,7 @@ AppleWin commands:
   Memory
     @                         Show the last search's results
     BLOAD file [addr[,len|:last]]
-                              Load a file into memory
+                              Load a file into memory; an ELF file loads as a program, with C debug info, at the addresses in the file
     BSAVE file addr[,len|:last]
                               Save memory to a file
     D, MDB [addr[,len|:last]]
@@ -181,7 +181,7 @@ AppleWin commands:
     X addr[,len|:last]        Make a data block code again
   Symbols and source
     SYM [name|addr|name=addr|! name|cmd]
-                              Find or add a symbol in any table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
+                              Find or add a symbol in any table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol; SYM LOAD also reads an ELF file as a debug file
     SYMASM [name|addr|name=addr|! name|cmd]
                               Find or add a symbol in the assembler table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
     SYMBASIC [name|addr|name=addr|! name|cmd]
@@ -524,7 +524,7 @@ Casso commands:
     /BASICVARS                List the Applesoft program's variables and arrays with their values
     /SRC [ON|OFF|CLEAR]       Show the source line at PC, step by source lines, or unload the debug file
     /SYM [name|addr|name=addr|! name|cmd]
-                              Find or add a symbol in any table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
+                              Find or add a symbol in any table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol; SYM LOAD also reads an ELF file as a debug file
     /SYMASM [name|addr|name=addr|! name|cmd]
                               Find or add a symbol in the assembler table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
     /SYMBASIC [name|addr|name=addr|! name|cmd]
@@ -994,7 +994,7 @@ Casso commands:
   Memory
     !@                        Show the last search's results
     !BLOAD file [addr[,len|:last]]
-                              Load a file into memory
+                              Load a file into memory; an ELF file loads as a program, with C debug info, at the addresses in the file
     !BSAVE file addr[,len|:last]
                               Save memory to a file
     !IN, !INPUT addr          Read an I/O address
@@ -1241,7 +1241,7 @@ Casso commands:
   Memory
     @                         Show the last search's results
     BLOAD file [addr[,len|:last]]
-                              Load a file into memory
+                              Load a file into memory; an ELF file loads as a program, with C debug info, at the addresses in the file
     BSAVE file addr[,len|:last]
                               Save memory to a file
     D, MDB [addr[,len|:last]]
@@ -1326,7 +1326,7 @@ Casso commands:
     BASICVARS                 List the Applesoft program's variables and arrays with their values
     SRC [ON|OFF|CLEAR]        Show the source line at PC, step by source lines, or unload the debug file
     SYM [name|addr|name=addr|! name|cmd]
-                              Find or add a symbol in any table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
+                              Find or add a symbol in any table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol; SYM LOAD also reads an ELF file as a debug file
     SYMASM [name|addr|name=addr|! name|cmd]
                               Find or add a symbol in the assembler table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
     SYMBASIC [name|addr|name=addr|! name|cmd]

@@ -1401,7 +1401,7 @@ void SourceDocumentGroup::OpenSymbolFile (const std::wstring & thenShow)
 
     BAIL_OUT_IF (m_windowHost == nullptr, S_OK);
 
-    spec.filters = { { L"Debug and symbol files", L"*.dbg;*.sym" }, { L"All files", L"*.*" } };
+    spec.filters = { { L"Debug and symbol files", L"*.dbg;*.sym;*.elf" }, { L"All files", L"*.*" } };
 
     hr = DebuggerFilePicker::PickToOpen (m_windowHost, m_paneRouting.GetOwnerHwnd(), "symbols", spec, chosen, picked);
     CHR (hr);

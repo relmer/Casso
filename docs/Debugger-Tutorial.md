@@ -22,6 +22,7 @@ in the default AppleWin mode.
 6. [Sound and speech with the Mockingboard panel](#6-sound-and-speech-with-the-mockingboard-panel)
 7. [Profiling a game](#7-profiling-a-game)
 8. [Scripting](#8-scripting)
+9. [Debugging a C program built with llvm-mos](#9-debugging-a-c-program-built-with-llvm-mos)
 
 ## The symbols demo
 
@@ -404,3 +405,79 @@ second.
 [the debug channel](Debugger-Reference.md#the-debug-channel),
 [MCP](Debugger-Reference.md#mcp), [DebugChannel.md](DebugChannel.md) and
 [DebuggerForAgents.md](DebuggerForAgents.md).
+
+## 9. Debugging a C program built with llvm-mos
+
+**In this tutorial:** loading an ELF as a program, C locals and structs in the
+Watches pane, C expressions and conditions, stepping by C statement through
+inlined functions, the call stack, and the RC and RS registers. It uses
+`bounce.c`, a ball that bounces around the text screen, and the program built
+from it, `bounce.sys` and `bounce.sys.elf`, in
+`UnitTest\Fixtures\Debugger\LlvmMos`. No disk is needed. To build it yourself,
+install the [llvm-mos SDK](https://github.com/llvm-mos/llvm-mos-sdk) and run
+`mos-apple2-clang -Os -g -o bounce.sys bounce.c` in that folder, or run
+`scripts\BuildCFixtures.ps1`, which downloads the pinned SDK first.
+
+**Steps**
+
+1. Start `Casso.exe`, open the debugger with **Debug > Debugger...** (F12), and
+   choose **Debug > Break** (Shift+F5).
+2. Type `BLOAD "UnitTest\Fixtures\Debugger\LlvmMos\bounce.sys.elf"` in the
+   console. The ELF's code and data are in memory, the PC is at the program's
+   entry point, and the reply has the entry point and the count of C functions
+   and source files loaded. A source pane opens beside the disassembly. The
+   compiler inlined `put`, `draw` and `step` into `main`, so the code has
+   one function.
+3. Type `BP bounce.c:36` and press F5. Line 36 is the first line of `step`.
+4. Look at the Watches pane. Its **Locals** section has the parameter `b`, a
+   `struct ball *`, with its value in the Value cell. Press the Right arrow on
+   `b` to open it, and the Left arrow to close it. Opened, `b` has the members of the
+   struct it points to under it: `x`, `y`, `dx` and `dy`, the last two signed.
+5. Type `bounces` in the Watches add row. It is an `unsigned int`, a global
+   variable. Add `b->x + b->dx` as well, a C expression with C's integer
+   promotions.
+6. Look at the Call stack pane. `step` is a row with `C, inlined` in the
+   Origin column, above `main`.
+7. Clear the breakpoint with `BPC *`, then type
+   `BP bounce.c:36 IF b->y == 23 && b->dy > 0` and press F5. The program stops
+   only when the ball is on row 23 and moving down; the console's stop line has
+   the condition. Change the condition's `23` to `0x17` to see that hex is
+   written as in C. The Breakpoints pane's **New** drop-down opens the breakpoint dialog,
+   which takes the same text in its Condition field; OK checks it before the
+   dialog closes.
+8. Clear the breakpoints, then type `BP bounce.c:97`, the call to `draw` in the
+   main loop, and press F5. Type `SRC ON` so every step goes by statement,
+   and press F11. The stop is at the first statement of `draw`, and the call
+   stack lists `draw` above `main`, though no `JSR` ran. Press F11 again to
+   enter `put` the same way, then Shift+F11: the stop is in `draw`, after the
+   call to `put`.
+9. Double-click the `main` row of the Call stack pane. The Watches pane lists
+   `main`'s locals, and the source pane goes to the line `draw` was called
+   from. Double-click the `draw` row to come back.
+10. Look at the Registers pane. After the usual registers it has **RC0** to
+    **RC31** and **RS0** to **RS15**, with **RS0 (soft stack pointer)**. Type
+    `R RC2 0` in the console to write the zero-page byte of RC2. The Stack pane
+    has a **Soft stack** section under the hardware stack: a heading for each
+    function on the call stack, then the bytes of its soft stack frame with the
+    name of the variable that has them.
+11. To see what a cc65 program has, type
+    `SYM LOAD "UnitTest\Fixtures\Debugger\Cc65C\bounce.dbg"`. An infobar and
+    a console line have the notice that cc65 debug files have no types, no globals, and no
+    reliable locations for local variables. Source lines, breakpoints and
+    stepping work. **Don't show again** on the infobar turns the infobar off;
+    the console line stays.
+
+**What you should see:** the stop in step 3 has `b` open to `x`, `y`, `dx` and
+`dy` with the values in memory, and `bounces` is the count of walls the ball
+has hit. The conditional breakpoint of step 7 never stops with `b->y` other
+than 23. In step 8 each F11 enters an inlined function, each Shift+F11 exits
+one, and the call stack changes to match.
+
+**Reference:** [C programs](Debugger-Reference.md#c-programs),
+[building and loading](Debugger-Reference.md#building-and-loading-a-c-program),
+[C watches and locals](Debugger-Reference.md#c-watches-and-locals),
+[C expressions](Debugger-Reference.md#c-expressions),
+[C conditions](Debugger-Reference.md#c-conditions),
+[stepping and the call stack](Debugger-Reference.md#stepping-and-the-call-stack-in-c),
+[RC and RS registers](Debugger-Reference.md#rc-and-rs-registers-and-the-soft-stack)
+and [cc65 programs](Debugger-Reference.md#cc65-programs).

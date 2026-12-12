@@ -670,6 +670,43 @@ std::wstring WatchesPane::GetCName (const CWatchRow & row, const std::string & k
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WatchesPane::GetCRowAt
+//
+//  The C value a list row shows, with its expansion key: a C row, or a manual
+//  watch with C rows. Null for any other row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const CWatchRow * WatchesPane::GetCRowAt (int row, std::string & key) const
+{
+    const CWatchRow  * cRow = nullptr;
+
+
+
+    if (row < 0 || row >= (int) m_rows.size())
+    {
+        return nullptr;
+    }
+
+    if (m_rows[(size_t) row].kind == RowKind::CRow && m_rows[(size_t) row].index < (int) m_cRows.size())
+    {
+        cRow = &m_cRows[(size_t) m_rows[(size_t) row].index];
+        key  = m_cKeys[(size_t) m_rows[(size_t) row].index];
+    }
+    else if (m_rows[(size_t) row].kind == RowKind::Manual)
+    {
+        cRow = FindManualC (m_rows[(size_t) row].index, key);
+    }
+
+    return cRow;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WatchesPane::TryToggleC
 //
 //  Expands or collapses a C row that expands: from the keyboard on any of
@@ -685,20 +722,7 @@ bool WatchesPane::TryToggleC (int row, bool isMouse, int column)
 
 
 
-    if (row < 0 || row >= (int) m_rows.size())
-    {
-        return false;
-    }
-
-    if (m_rows[(size_t) row].kind == RowKind::CRow && m_rows[(size_t) row].index < (int) m_cRows.size())
-    {
-        cRow = &m_cRows[(size_t) m_rows[(size_t) row].index];
-        key  = m_cKeys[(size_t) m_rows[(size_t) row].index];
-    }
-    else if (m_rows[(size_t) row].kind == RowKind::Manual)
-    {
-        cRow = FindManualC (m_rows[(size_t) row].index, key);
-    }
+    cRow = GetCRowAt (row, key);
 
     if (cRow == nullptr || !cRow->isExpandable || (isMouse && column > cRow->depth * kIndent))
     {
@@ -710,6 +734,71 @@ bool WatchesPane::TryToggleC (int row, bool isMouse, int column)
         m_cExpanded.insert (key);
     }
 
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPane::TryMoveInCTree
+//
+//  The Right arrow expands a C row that expands and is closed. The Left arrow
+//  closes one that is open, and on any other C row below the top level
+//  selects the row above it that is one level up, as a tree view does.
+//  Returns true when the key changed the pane.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WatchesPane::TryMoveInCTree (int row, bool isLeft)
+{
+    const CWatchRow    * cRow     = nullptr;
+    const CWatchRow    * above    = nullptr;
+    std::string          key;
+    std::string          aboveKey;
+    bool                 isOpen   = false;
+    int                  parent   = -1;
+
+
+
+    cRow = GetCRowAt (row, key);
+
+    if (cRow == nullptr)
+    {
+        return false;
+    }
+
+    isOpen = m_cExpanded.contains (key);
+
+    if (cRow->isExpandable && isOpen == isLeft)
+    {
+        (void) TryToggleC (row, false, 0);
+        return true;
+    }
+
+    if (!isLeft || cRow->depth == 0)
+    {
+        return false;
+    }
+
+    for (int candidate = row - 1; candidate >= 0 && parent < 0; candidate--)
+    {
+        above = GetCRowAt (candidate, aboveKey);
+
+        if (above != nullptr && above->depth < cRow->depth)
+        {
+            parent = candidate;
+        }
+    }
+
+    if (parent < 0)
+    {
+        return false;
+    }
+
+    m_list->SetSelectedRow (parent);
     return true;
 }
 
@@ -1435,7 +1524,8 @@ std::string WatchesPane::GetRestoreText (const DebuggerViewSnapshot::WatchLine &
 //
 //  The grid has every key while a watch is edited. In the list, Delete
 //  removes the selected watches and F2 edits the selected one's value, as in
-//  Visual Studio's watch window; Ctrl+Z undoes the pane's own last edit, and
+//  Visual Studio's watch window; the Right and Left arrows expand and collapse
+//  a C row; Ctrl+Z undoes the pane's own last edit, and
 //  nothing of any memory window's.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1477,7 +1567,48 @@ bool WatchesPane::RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * focused)
         return true;
     }
 
+    if (!ev.ctrl && !ev.shift && (ev.vk == VK_LEFT || ev.vk == VK_RIGHT))
+    {
+        return TryArrowKeyC (ev.vk == VK_LEFT);
+    }
+
     return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPane::TryArrowKeyC
+//
+//  Applies the Left or Right arrow to the selected row when it is a C row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WatchesPane::TryArrowKeyC (bool isLeft)
+{
+    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
+    int                           row      = m_list->GetSelectedRow();
+    bool                          isChange = false;
+
+
+
+    if (snapshot == nullptr)
+    {
+        return false;
+    }
+
+    isChange = TryMoveInCTree (row, isLeft);
+
+    if (isChange)
+    {
+        ApplyRows (*snapshot);
+        m_paneLayout.Repaint();
+    }
+
+    return isChange;
 }
 
 
