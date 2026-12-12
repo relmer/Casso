@@ -395,6 +395,10 @@ if ($insideGit) {
 $runSerial   = $Serial
 $shardFilter = $Filter ? $expression : ''
 
+#  A scenario test can run for minutes without output: VisiCalcTests takes about
+#  335 s under Debug, so the unit suite's 300 s would stop it as a stall.
+$stallSeconds = $Scenario ? 900 : 300
+
 if (-not $runSerial) {
     Write-Host "Sharded run: up to $Shards vstest.console processes (-Serial for one)." -ForegroundColor DarkGray
 }
@@ -410,7 +414,7 @@ if ($Sanitize) {
         if ($runSerial) {
             & $vstestPath @vstestArgs 2>&1 | Tee-Object -Variable vstestOutput
         } else {
-            & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssembly -Shards $Shards -VSTestPath $vstestPath -Filter $shardFilter 2>&1 |
+            & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssembly -Shards $Shards -VSTestPath $vstestPath -Filter $shardFilter -StallSeconds $stallSeconds 2>&1 |
                 Tee-Object -Variable vstestOutput
         }
         $testExit = $LASTEXITCODE
@@ -430,7 +434,7 @@ elseif ($runSerial) {
     $testExit = $LASTEXITCODE
 }
 else {
-    & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssembly -Shards $Shards -VSTestPath $vstestPath -Filter $shardFilter
+    & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssembly -Shards $Shards -VSTestPath $vstestPath -Filter $shardFilter -StallSeconds $stallSeconds
     $testExit = $LASTEXITCODE
 }
 
