@@ -92,6 +92,9 @@ void SoftRegistersPane::CreateControls()
 {
     m_grid     = m_paneWindow.CreateChild<SoftRegisterGrid>();
     m_segments = m_paneWindow.CreateChild<DxuiSegmentedControl>();
+
+    //  Tab goes to the segmented control and then to the grid, whatever else is beside them.
+    m_segments->SetTabAnchor (m_grid);
 }
 
 
@@ -401,8 +404,16 @@ void SoftRegistersPane::PlaceBar()
 
     m_segments->SetVisible (isShown);
 
+    //  A hidden control has no focus, or it would go on taking the keys;
+    //  they go back to the command line.
     if (!isShown)
     {
+        if (m_paneFocus.GetFocusedControl() == m_segments)
+        {
+            m_paneFocus.FocusDefault();
+        }
+
+        m_segments->SetFocused (false);
         return;
     }
 

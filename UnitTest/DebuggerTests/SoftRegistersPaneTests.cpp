@@ -102,6 +102,58 @@ namespace SoftRegistersPaneTests
         using DebuggerWindow::GetPaneContentForTest;
         using DebuggerWindow::FindPaneForTest;
         using DebuggerWindow::SetSnapshotForTest;
+        using DebuggerWindow::Layout;
+        using DebuggerWindow::TakeSnapshot;
+        using DebuggerWindow::OnKey;
+        using DebuggerWindow::OnMouse;
+        using DebuggerWindow::GetDockSite;
+        using DebuggerWindow::FocusPaneForTest;
+        using DebuggerWindow::GetFocused;
+        using DebuggerWindow::GetCodeList;
+
+        //  The control a Tab or Shift+Tab moves the focus to.
+        IDxuiControl *  PressTab (bool isBack)
+        {
+            DxuiKeyEvent  down = { DxuiKeyEventKind::Down, (WPARAM) VK_TAB, false, isBack, false, false };
+
+
+
+            (void) OnKey (down);
+            return GetFocused();
+        }
+
+        //  Where a control is in the tab order, or -1.
+        int  GetTabPosition (const IDxuiControl * control) const
+        {
+            for (size_t i = 0; i < GetFocusManagerForTest().GetTabOrderCount(); i++)
+            {
+                if (GetFocusManagerForTest().GetTabOrderAt (i) == control)
+                {
+                    return (int) i;
+                }
+            }
+
+            return -1;
+        }
+
+        //  A description of the tab order, for a failure message.
+        std::wstring  DescribeTabOrder() const
+        {
+            std::wstring  text;
+
+
+
+            for (size_t i = 0; i < GetFocusManagerForTest().GetTabOrderCount(); i++)
+            {
+                RECT  at = GetFocusManagerForTest().GetTabOrderAt (i)->GetBounds();
+
+
+
+                text += std::format (L"{}:{} ({},{}) ", i, TextEncoding::NarrowToWide (typeid (*GetFocusManagerForTest().GetTabOrderAt (i)).name()), at.left, at.top);
+            }
+
+            return text;
+        }
 
         SoftRegistersPane * GetSoftRegisters() const { return static_cast<SoftRegistersPane *> (FindPaneForTest (DebuggerLayout::kSoftRegisters)); }
         SoftStackPane     * GetSoftStack()     const { return static_cast<SoftStackPane *>     (FindPaneForTest (DebuggerLayout::kSoftStack)); }
@@ -256,6 +308,168 @@ namespace SoftRegistersPaneTests
             visibility.Open();
 
             Assert::IsTrue (visibility.IsShown());
+        }
+    };
+
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  SoftRegistersFocusTests
+    //
+    //  What takes the focus in the Imaginary registers pane, and the order Tab
+    //  walks its controls in.
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    TEST_CLASS (SoftRegistersFocusTests)
+    {
+    public:
+
+        static void  PrepareWindow (PaneWindow & window, int dpi = 96, int height = 900)
+        {
+            DxuiDpiScaler  scaler;
+
+
+
+            window.OnCreate();
+            scaler.SetDpi ((UINT) dpi);
+            window.Layout (RECT { 0, 0, 1400, height }, scaler);
+            window.TakeSnapshot (MakeSnapshot (true));
+            window.Layout (RECT { 0, 0, 1400, height }, scaler);
+
+            //  The tab order is built when focus first moves.
+            window.FocusPaneForTest (DebuggerLayout::kCode);
+        }
+
+
+        static void  Click (PaneWindow & window, const RECT & bounds)
+        {
+            DxuiMouseEvent  ev;
+
+
+
+            ev.button      = DxuiMouseButton::Left;
+            ev.positionDip = { (bounds.left + bounds.right) / 2, (bounds.top + bounds.bottom) / 2 };
+            ev.kind        = DxuiMouseEventKind::Down;
+            (void) window.OnMouse (ev);
+            ev.kind        = DxuiMouseEventKind::Up;
+            (void) window.OnMouse (ev);
+        }
+
+
+        //  Activating another pane focuses that pane's main control, and the
+        //  Imaginary registers' segmented control doesn't take the focus.
+        TEST_METHOD (ActivatingAnotherPaneDoesNotFocusTheSegmentedControl)
+        {
+            CassoTheme   theme;
+            PaneHost     host;
+            PaneWindow   window (theme, host);
+
+
+
+            PrepareWindow (window);
+
+            window.FocusPaneForTest (DebuggerLayout::kSoftRegisters);
+            Assert::IsTrue (window.GetFocused() == window.GetSoftRegisters()->GetGrid(), L"the grid is the pane's main control");
+
+            window.FocusPaneForTest (DebuggerLayout::kCode);
+
+            Assert::IsTrue  (window.GetFocused() == window.GetCodeList (0));
+            Assert::IsFalse (window.GetSoftRegisters()->GetSegments()->IsFocused());
+        }
+
+
+        //  A press on the segmented control focuses it, and a press elsewhere
+        //  takes the focus away again.
+        TEST_METHOD (AClickFocusesTheSegmentedControlAndAClickElsewhereLeaves)
+        {
+            CassoTheme   theme;
+            PaneHost     host;
+            PaneWindow   window (theme, host);
+
+
+
+            PrepareWindow (window);
+
+            Click (window, window.GetSoftRegisters()->GetSegments()->GetBounds());
+            Assert::IsTrue (window.GetFocused() == window.GetSoftRegisters()->GetSegments());
+
+            Click (window, window.GetCodeList (0)->GetBounds());
+            Assert::IsTrue  (window.GetFocused() == window.GetCodeList (0));
+            Assert::IsFalse (window.GetSoftRegisters()->GetSegments()->IsFocused());
+        }
+
+
+        //  Hiding the pane while its segmented control has the focus clears
+        //  the focus from both the manager and the control.
+        TEST_METHOD (HidingThePaneTakesTheFocusFromTheSegmentedControl)
+        {
+            CassoTheme      theme;
+            PaneHost        host;
+            PaneWindow      window (theme, host);
+            DxuiDpiScaler   scaler;
+
+
+
+            PrepareWindow (window);
+            Click (window, window.GetSoftRegisters()->GetSegments()->GetBounds());
+
+            scaler.SetDpi (96);
+            window.TakeSnapshot (MakeSnapshot (false));
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+
+            Assert::IsTrue  (window.GetFocused() != window.GetSoftRegisters()->GetSegments());
+            Assert::IsFalse (window.GetSoftRegisters()->GetSegments()->IsFocused());
+        }
+
+
+        //  Tab goes from the segmented control to the grid, and Shift+Tab
+        //  from the grid back to the segmented control.
+        TEST_METHOD (TabAndShiftTabWalkTheSegmentedControlThenTheGrid)
+        {
+            CassoTheme   theme;
+            PaneHost     host;
+            PaneWindow   window (theme, host);
+
+
+
+            PrepareWindow (window);
+            Click (window, window.GetSoftRegisters()->GetSegments()->GetBounds());
+
+            Assert::IsTrue (window.PressTab (false) == window.GetSoftRegisters()->GetGrid(), L"Tab from the segments");
+            Assert::IsTrue (window.PressTab (true)  == window.GetSoftRegisters()->GetSegments(), L"Shift+Tab from the grid");
+            Assert::IsTrue (window.PressTab (true)  != window.GetSoftRegisters()->GetGrid(), L"and on past the segments");
+        }
+
+
+        //  The segmented control comes just before the grid in the tab order
+        //  at every text size and window height, not only where the panes
+        //  beside it happen to sort clear of the pair.
+        TEST_METHOD (TheSegmentedControlIsJustBeforeTheGridAtEverySizeAndHeight)
+        {
+            for (int dpi : { 96, 120, 144, 168, 192, 240 })
+            {
+                for (int height : { 600, 700, 900, 1100 })
+                {
+                    CassoTheme   theme;
+                    PaneHost     host;
+                    PaneWindow   window (theme, host);
+                    int          seg  = -1;
+                    int          grid = -1;
+
+
+
+                    PrepareWindow (window, dpi, height);
+
+                    seg  = window.GetTabPosition (window.GetSoftRegisters()->GetSegments());
+                    grid = window.GetTabPosition (window.GetSoftRegisters()->GetGrid());
+
+                    Assert::IsTrue (seg >= 0 && grid == seg + 1, std::format (L"{} dpi, {} high: the segments are at {} and the grid at {}", dpi, height, seg, grid).c_str());
+                }
+            }
         }
     };
 

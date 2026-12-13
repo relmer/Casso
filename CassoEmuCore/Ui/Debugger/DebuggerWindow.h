@@ -323,11 +323,13 @@ protected:
     //  Protected so a test can apply the breakpoints and the open views as a
     //  snapshot does, set a snapshot without applying it, and read a pane's
     //  content.
-    void             ApplyBreakpoints      ();
-    void             KeepOpenViews         ();
-    void             SetSnapshotForTest    (std::shared_ptr<const DebuggerViewSnapshot> snapshot) { m_latest.Set (std::move (snapshot)); }
-    IDxuiControl   * GetPaneContentForTest (const std::wstring & pane) const { return GetPaneContent (pane); }
-    IDebuggerPane  * FindPaneForTest       (const std::wstring & pane) const { return FindPane (pane); }
+    void                      ApplyBreakpoints       ();
+    void                      KeepOpenViews          ();
+    void                      SetSnapshotForTest     (std::shared_ptr<const DebuggerViewSnapshot> snapshot) { m_latest.Set (std::move (snapshot)); }
+    IDxuiControl            * GetPaneContentForTest  (const std::wstring & pane) const { return GetPaneContent (pane); }
+    IDebuggerPane           * FindPaneForTest        (const std::wstring & pane) const { return FindPane (pane); }
+    void                      FocusPaneForTest       (const std::wstring & pane)       { FocusPane (pane); }
+    const DxuiFocusManager  & GetFocusManagerForTest () const { return m_focusMgr; }
 
     Cc65NoticeInfobar  * GetCc65NoticeForTest () const { return m_cc65Notice.get(); }
 

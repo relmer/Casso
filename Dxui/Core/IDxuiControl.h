@@ -220,6 +220,11 @@ public:
     // viewport rather than its bounds.
     virtual RECT  GetTabGroupPlace () const                                     { return GetBounds(); }
 
+    // A control that sorts in the tab order where another does, just ahead of
+    // it: a pane's bar control, which lies above the pane's list and would
+    // otherwise sort by its bounds among the controls of the panes beside.
+    virtual const IDxuiControl *  GetTabAnchor () const                         { return nullptr; }
+
     // Scrolls a scrolling container just far enough to show a descendant the
     // keyboard just focused. Nothing for a container that does not scroll.
     virtual void  RevealDescendant (const IDxuiControl & descendant)            { (void) descendant; }

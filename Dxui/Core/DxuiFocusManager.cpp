@@ -338,18 +338,20 @@ bool DxuiFocusManager::IsClippedByAncestor (const IDxuiControl * ctl, POINT poin
 //  tab group it sits in, outermost first, then its own bounds. A row
 //  scrolled out of a list's viewport keeps its place with the list, and a
 //  control scrolled out of a page's keeps its place with the page, rather
-//  than with whatever it lies under.
+//  than with whatever it lies under. A control with a tab anchor has the
+//  anchor's places, and the control's bounds order it ahead of the anchor.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DxuiFocusManager::GetTabPlaces (const IDxuiControl * ctl, std::vector<RECT> & places)
 {
-    const IDxuiControl  * node = ctl->GetParent();
+    const IDxuiControl  * place = (ctl->GetTabAnchor() != nullptr) ? ctl->GetTabAnchor() : ctl;
+    const IDxuiControl  * node  = place->GetParent();
 
 
 
     places.clear();
-    places.push_back (ctl->GetBounds());
+    places.push_back (place->GetBounds());
 
     for ( ; node != nullptr; node = node->GetParent())
     {

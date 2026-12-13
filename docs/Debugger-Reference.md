@@ -2163,8 +2163,10 @@ A segmented control at the top of the pane chooses **RC (8-bit)**, **RS
 settings, and **Both** is the default. RS0 is in every choice: in **RC (8-bit)**
 it is the last cell, after RC31.
 
-Tab goes to the segmented control and then to the cells. The arrow keys move
-between cells, Home and End go to the first and last, and Page Up and Page Down
+Tab goes to the segmented control and then to the cells, and Shift+Tab goes
+back, at any text size. The segmented control takes the focus from a Tab or a
+click, and from nothing else: activating another pane does not move it there. The arrow
+keys move between cells, Home and End go to the first and last, and Page Up and Page Down
 go to the top and bottom of a column. Enter, F2 or a double-click edits the
 selected value in place while the machine is paused: Enter commits it and
 Escape cancels. An RC cell takes a byte and an RS cell a word, and each writes
