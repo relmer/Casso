@@ -97,6 +97,7 @@ private:
 
     static constexpr int  kEditMaxChars     = 64;
     static constexpr int  kFirstFieldColumn = 1;      // the ID column comes before the watch's cells
+    static constexpr int  kNameListColumn   = 2;      // the list's columns have the gripper first, then ID, then the watch
     static constexpr int  kAddedWaitMs      = 2000;   // the milliseconds after a Tab's add before its value edit is dropped
     static constexpr int  kDeleteId         = 3;      // the bar's Delete, after UndoBarCommands' ids
 
@@ -108,12 +109,13 @@ private:
 
     //  C rows from `first` on, each listed while every row above it at a
     //  lesser depth is expanded; `key` starts each row's expansion key. A
-    //  press on a row's triangle, Enter on the row, or the Right and Left
+    //  press on a row's expander, Enter on the row, or the Right and Left
     //  arrows expand or collapse it.
     void                             AddCRows       (const std::vector<CWatchRow> & cRows, size_t first, const std::string & key,
                                                      std::vector<DxuiEditableGrid::GridRow> & rows);
-    std::wstring                     GetCName       (const CWatchRow & row, const std::string & key) const;
-    bool                             TryToggleC     (int row, bool isMouse, int column);
+    DxuiListView::Cell::Twisty       GetTwisty      (const CWatchRow & row, const std::string & key) const;
+    bool                             IsOnExpander   (int row, int x) const;
+    bool                             TryToggleC     (int row);
     const CWatchRow                * GetCRowAt      (int row, std::string & key) const;
     bool                             TryMoveInCTree (int row, bool isLeft);
     bool                             TryArrowKeyC   (bool isLeft);

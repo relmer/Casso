@@ -2032,11 +2032,13 @@ only while the PC is inside the block. Each row has the variable's C type in
 the Type column, and its value read from wherever the compiler put it at the
 PC: a register, a zero-page byte, a soft stack slot, or a constant.
 
-- A struct, union or array has a triangle. The Right arrow opens it and the
-  Left arrow closes it; so do a click on the triangle or the indent, Enter and
-  a double-click. Its members or elements are listed under it, indented. A
-  pointer opens to what it points to. The Left arrow on a member selects
-  its parent row.
+- A struct, union or array has a triangle in a slot before its name. A row
+  with no triangle has the same slot blank, so names at one depth line up with
+  each other and with the names of the Auto rows. The Right arrow opens it and
+  the Left arrow closes it; so do one click on the slot, which is at least a
+  row high, Enter and a double-click. Its members or elements are listed under
+  it, one step in. A pointer opens to what it points to. The Left arrow on a
+  member selects its parent row.
 - A value that can't be read has the reason in the Value cell, in the error
   color: `optimized out` where the debug info has no location at the PC,
   `not available` where the location can't be read, such as a register of an

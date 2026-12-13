@@ -59,7 +59,8 @@ WatchesPane::~WatchesPane() = default;
 //
 //  WatchesPane::RouteContentMouse
 //
-//  A press on the BASIC variables heading expands or collapses it at once.
+//  A press on a C row's expander, or on the BASIC variables heading, expands
+//  or collapses it at once.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -68,9 +69,6 @@ bool WatchesPane::RouteContentMouse (const DxuiMouseEvent & ev)
     const DebuggerViewSnapshot  * snapshot = m_latest.Get();
     RECT                          bounds   = m_list->GetBounds();
     int                           row      = -1;
-    int                           charRow  = -1;
-    size_t                        column   = 0;
-    int                           ch       = -1;
 
 
 
@@ -82,8 +80,7 @@ bool WatchesPane::RouteContentMouse (const DxuiMouseEvent & ev)
 
     row = m_list->HitTestRow (ev.positionDip.x - bounds.left, ev.positionDip.y - bounds.top);
 
-    if (m_list->TryHitTestCellChar (POINT { ev.positionDip.x - bounds.left, ev.positionDip.y - bounds.top }, charRow, column, ch) && charRow == row &&
-        column == kFirstFieldColumn && TryToggleC (row, true, ch))
+    if (IsOnExpander (row, ev.positionDip.x - bounds.left) && TryToggleC (row))
     {
         ApplyRows (*snapshot);
         m_paneLayout.Repaint();
@@ -160,7 +157,7 @@ void WatchesPane::Configure()
             m_isBasicVariablesExpanded = !m_isBasicVariablesExpanded;
             ApplyRows (*snapshot);
         }
-        else if (!isMouse && snapshot != nullptr && TryToggleC (row, false, 0))
+        else if (!isMouse && snapshot != nullptr && TryToggleC (row))
         {
             ApplyRows (*snapshot);
         }
@@ -460,10 +457,12 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
                                   :                             DxuiListView::Cell { std::format (L"${:04X}", watch.address) };
         DxuiListView::Cell  value = { TextEncoding::NarrowToWide (watch.value) };
 
-        //  A C value that expands has its triangle before its name.
+        //  A C value that expands has its expander before its name.
         if (!watch.cRows.empty())
         {
-            name.text = GetCName (watch.cRows[0], std::format ("W{}:", watch.id));
+            name.text      = TextEncoding::NarrowToWide (watch.cRows[0].name);
+            name.treeDepth = watch.cRows[0].depth;
+            name.twisty    = GetTwisty (watch.cRows[0], std::format ("W{}:", watch.id));
         }
 
         //  A symbol's address follows its name, as an automatic watch's does.
@@ -573,6 +572,20 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
         }
     }
 
+    //  Every row's name cell has the expander's slot, so the text of all rows
+    //  at the first depth starts at one x.
+    for (size_t i = 0; i < rows.size() && i < m_rows.size(); i++)
+    {
+        bool  isHeading = m_rows[i].kind == RowKind::Heading || m_rows[i].kind == RowKind::BasicHeading;
+
+
+
+        if (!isHeading && rows[i].cells.size() > (size_t) kFirstFieldColumn && rows[i].cells[kFirstFieldColumn].treeDepth < 0)
+        {
+            rows[i].cells[kFirstFieldColumn].treeDepth = 0;
+        }
+    }
+
     //  As in Visual Studio, the grid's last row adds a watch: an expression
     //  typed into it in place becomes one.
     m_grid->SetGridRows (std::move (rows));
@@ -616,7 +629,9 @@ void WatchesPane::AddCRows (const std::vector<CWatchRow> & cRows, size_t first, 
         }
 
         hideBelow = (row.isExpandable && !m_cExpanded.contains (key + row.path)) ? row.depth : kShown;
-        name      = { GetCName (row, key) };
+        name           = { TextEncoding::NarrowToWide (row.name) };
+        name.treeDepth = row.depth;
+        name.twisty    = GetTwisty (row, key);
 
         if (row.isError)
         {
@@ -638,30 +653,25 @@ void WatchesPane::AddCRows (const std::vector<CWatchRow> & cRows, size_t first, 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WatchesPane::GetCName
+//  WatchesPane::GetTwisty
 //
-//  Indented by depth, after an open or closed triangle when the row
-//  expands.
+//  The expander a C row has before its name: open or closed when the row
+//  expands, none when it does not.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring WatchesPane::GetCName (const CWatchRow & row, const std::string & key) const
+DxuiListView::Cell::Twisty WatchesPane::GetTwisty (const CWatchRow & row, const std::string & key) const
 {
-    constexpr int  kIndent = 2;
-    std::wstring   text (row.depth * kIndent, L' ');
+    using Twisty = DxuiListView::Cell::Twisty;
 
 
 
-    if (row.isExpandable)
+    if (!row.isExpandable)
     {
-        text += m_cExpanded.contains (key + row.path) ? s_kpszSmallTriangleDown : s_kpszSmallTriangleRight;
-    }
-    else
-    {
-        text += L" ";
+        return Twisty::None;
     }
 
-    return text + L" " + TextEncoding::NarrowToWide (row.name);
+    return m_cExpanded.contains (key + row.path) ? Twisty::Expanded : Twisty::Collapsed;
 }
 
 
@@ -707,24 +717,57 @@ const CWatchRow * WatchesPane::GetCRowAt (int row, std::string & key) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WatchesPane::TryToggleC
+//  WatchesPane::IsOnExpander
 //
-//  Expands or collapses a C row that expands: from the keyboard on any of
-//  it, and from a press on its triangle or the indent before it.
+//  Whether a point, in the list's pixels, is on the expander of a C row that
+//  expands: the slot before its name, at least a row's height wide.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool WatchesPane::TryToggleC (int row, bool isMouse, int column)
+bool WatchesPane::IsOnExpander (int row, int x) const
 {
-    constexpr int        kIndent = 2;
-    const CWatchRow    * cRow    = nullptr;
-    std::string          key;
+    const CWatchRow  * cRow = nullptr;
+    std::string        key;
+    RECT               cell = {};
+    int                wide = 0;
 
 
 
     cRow = GetCRowAt (row, key);
 
-    if (cRow == nullptr || !cRow->isExpandable || (isMouse && column > cRow->depth * kIndent))
+    if (cRow == nullptr || !cRow->isExpandable || !m_list->GetCellTextRectPx (row, kNameListColumn, cell))
+    {
+        return false;
+    }
+
+    wide = (std::max) (m_list->GetTreeStepPx(), (int) (cell.bottom - cell.top));
+
+    return x >= cell.left - wide && x < cell.left;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPane::TryToggleC
+//
+//  Expands or collapses a C row that expands: from the keyboard on any of
+//  it, and from a press on its expander.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WatchesPane::TryToggleC (int row)
+{
+    const CWatchRow  * cRow = nullptr;
+    std::string        key;
+
+
+
+    cRow = GetCRowAt (row, key);
+
+    if (cRow == nullptr || !cRow->isExpandable)
     {
         return false;
     }
@@ -774,7 +817,7 @@ bool WatchesPane::TryMoveInCTree (int row, bool isLeft)
 
     if (cRow->isExpandable && isOpen == isLeft)
     {
-        (void) TryToggleC (row, false, 0);
+        (void) TryToggleC (row);
         return true;
     }
 

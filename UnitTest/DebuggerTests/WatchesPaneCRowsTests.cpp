@@ -93,9 +93,8 @@ namespace WatchesPaneCRowsTests
     public:
 
         static constexpr int  kPaneWidth      = 1100;
-        static constexpr int  kPaneHeight     = 840;
-        static constexpr int  kSpacesPerLevel = 2;
-        static constexpr int  kIdCell         = 1;
+        static constexpr int  kPaneHeight     = 2000;
+            static constexpr int  kIdCell         = 1;
         static constexpr int  kNameCell       = 2;
         static constexpr int  kValueCell      = 3;
         static constexpr int  kTypeCell       = 4;
@@ -144,6 +143,20 @@ namespace WatchesPaneCRowsTests
                 return GetGrid()->GetCellsOfRow (row)[(size_t) column].text;
             }
 
+            //  A row's name cell as its text, its depth and its expander, so
+            //  a row compares by what is drawn: `b@0 closed`, `count@0 leaf`.
+            std::wstring  GetName (int row)
+            {
+                const DxuiListView::Cell  & cell  = GetGrid()->GetCellsOfRow (row)[(size_t) kNameCell];
+                const wchar_t             * state = cell.twisty == DxuiListView::Cell::Twisty::Expanded  ? L"open"
+                                                  : cell.twisty == DxuiListView::Cell::Twisty::Collapsed ? L"closed"
+                                                  :                                                        L"leaf";
+
+
+
+                return std::format (L"{}@{} {}", cell.text, cell.treeDepth, state);
+            }
+
             //  A double-click on a row's ID cell, which has nothing to edit,
             //  so the row is activated rather than edited. The columns have the
             //  widths a paint sets.
@@ -174,6 +187,45 @@ namespace WatchesPaneCRowsTests
                 }
             }
 
+            //  The columns have the widths a paint sets, so cells have rectangles.
+            void  SetColumnWidths()
+            {
+                GetGrid()->SetGridColumns ({ { { L"ID",    60,  false, DxuiTextHAlign::Left }, false, false },
+                                             { { L"Watch", 200, false, DxuiTextHAlign::Left }, true,  true  },
+                                             { { L"Value", 120, false, DxuiTextHAlign::Left }, true,  false },
+                                             { { L"Type",  100, true,  DxuiTextHAlign::Left }, false, false } });
+            }
+
+            //  Where a row's name text starts, in the list's pixels.
+            int  GetNameLeft (int row)
+            {
+                RECT  cell = {};
+
+
+
+                SetColumnWidths();
+                Assert::IsTrue (GetGrid()->GetCellTextRectPx (row, kNameCell, cell), std::format (L"row {} of {}: the name cell is in view", row, GetGrid()->GetRowCount()).c_str());
+                return (int) cell.left;
+            }
+
+            //  A left-button press at `x` in the list's pixels on a row, as
+            //  the window routes it; returns whether the pane took it.
+            bool  Press (int row, int x)
+            {
+                RECT            cell  = {};
+                DxuiMouseEvent  press;
+
+
+
+                SetColumnWidths();
+                Assert::IsTrue (GetGrid()->GetCellTextRectPx (row, kNameCell, cell), L"the row's name cell is in view");
+
+                press.kind        = DxuiMouseEventKind::Down;
+                press.button      = DxuiMouseButton::Left;
+                press.positionDip = { GetGrid()->GetBounds().left + x, GetGrid()->GetBounds().top + (cell.top + cell.bottom) / 2 };
+                return window.GetWatchesPane().RouteContentMouse (press);
+            }
+
             //  A press of an arrow key with the row selected and the list
             //  focused; returns whether the pane took the key.
             bool  PressArrow (int row, WPARAM vk)
@@ -194,7 +246,7 @@ namespace WatchesPaneCRowsTests
             {
                 for (int row = 0; row < GetGrid()->GetDataRowCount(); row++)
                 {
-                    if (GetText (row, kNameCell) == name)
+                    if (GetName (row) == name)
                     {
                         return row;
                     }
@@ -206,19 +258,19 @@ namespace WatchesPaneCRowsTests
 
         static std::wstring  GetClosed (const wchar_t * name, int depth = 0)
         {
-            return std::wstring ((size_t) (depth * kSpacesPerLevel), L' ') + s_kpszSmallTriangleRight + L" " + name;
+            return std::format (L"{}@{} closed", name, depth);
         }
 
 
         static std::wstring  GetOpen (const wchar_t * name, int depth = 0)
         {
-            return std::wstring ((size_t) (depth * kSpacesPerLevel), L' ') + s_kpszSmallTriangleDown + L" " + name;
+            return std::format (L"{}@{} open", name, depth);
         }
 
 
         static std::wstring  GetLeaf (const wchar_t * name, int depth = 0)
         {
-            return std::wstring ((size_t) (depth * kSpacesPerLevel), L' ') + L"  " + name;
+            return std::format (L"{}@{} leaf", name, depth);
         }
 
 
@@ -239,8 +291,8 @@ namespace WatchesPaneCRowsTests
 
             Assert::AreEqual (std::wstring (L"Locals"), rig.GetText (0, 1), L"the heading is first");
             Assert::AreEqual (4, rig.GetGrid()->GetRowCount(), L"the heading, b, count, and the add row");
-            Assert::AreEqual (GetClosed (L"b"),    rig.GetText (1, kNameCell));
-            Assert::AreEqual (GetLeaf   (L"count"), rig.GetText (2, kNameCell), L"the members of b are hidden");
+            Assert::AreEqual (GetClosed (L"b"),    rig.GetName (1));
+            Assert::AreEqual (GetLeaf   (L"count"), rig.GetName (2), L"the members of b are hidden");
             Assert::AreEqual (std::wstring (L"$0FF0"), rig.GetText (1, kValueCell));
             Assert::AreEqual (std::wstring (L"ball *"), rig.GetText (1, kTypeCell));
             Assert::AreEqual (std::wstring (L"7"),      rig.GetText (2, kValueCell));
@@ -279,14 +331,14 @@ namespace WatchesPaneCRowsTests
 
             rig.DoubleClick (row);
 
-            Assert::AreEqual (GetOpen (L"b"), rig.GetText (row, kNameCell), L"b is open");
-            Assert::AreEqual (GetLeaf (L"x", 1), rig.GetText (row + 1, kNameCell), L"its member, one level in");
-            Assert::AreEqual (GetLeaf (L"count"), rig.GetText (row + 2, kNameCell));
+            Assert::AreEqual (GetOpen (L"b"), rig.GetName (row), L"b is open");
+            Assert::AreEqual (GetLeaf (L"x", 1), rig.GetName (row + 1), L"its member, one level in");
+            Assert::AreEqual (GetLeaf (L"count"), rig.GetName (row + 2));
 
             rig.DoubleClick (row);
 
-            Assert::AreEqual (GetClosed (L"b"), rig.GetText (row, kNameCell), L"b is closed again");
-            Assert::AreEqual (GetLeaf (L"count"), rig.GetText (row + 1, kNameCell), L"the member is hidden");
+            Assert::AreEqual (GetClosed (L"b"), rig.GetName (row), L"b is closed again");
+            Assert::AreEqual (GetLeaf (L"count"), rig.GetName (row + 1), L"the member is hidden");
         }
 
 
@@ -309,12 +361,12 @@ namespace WatchesPaneCRowsTests
 
             Assert::IsFalse (rig.PressArrow (row, VK_LEFT), L"Left on a closed top-level row has nothing to do");
             Assert::IsTrue  (rig.PressArrow (row, VK_RIGHT));
-            Assert::AreEqual (GetOpen (L"b"), rig.GetText (row, kNameCell), L"b is open");
-            Assert::AreEqual (GetLeaf (L"x", 1), rig.GetText (row + 1, kNameCell), L"its member is listed");
+            Assert::AreEqual (GetOpen (L"b"), rig.GetName (row), L"b is open");
+            Assert::AreEqual (GetLeaf (L"x", 1), rig.GetName (row + 1), L"its member is listed");
 
             Assert::IsTrue (rig.PressArrow (row, VK_LEFT));
-            Assert::AreEqual (GetClosed (L"b"), rig.GetText (row, kNameCell), L"b is closed");
-            Assert::AreEqual (GetLeaf (L"count"), rig.GetText (row + 1, kNameCell), L"the member is hidden");
+            Assert::AreEqual (GetClosed (L"b"), rig.GetName (row), L"b is closed");
+            Assert::AreEqual (GetLeaf (L"count"), rig.GetName (row + 1), L"the member is hidden");
         }
 
 
@@ -340,7 +392,7 @@ namespace WatchesPaneCRowsTests
 
             Assert::IsTrue (rig.PressArrow (row + 1, VK_LEFT));
             Assert::AreEqual (row, rig.GetGrid()->GetSelectedRow(), L"the parent is selected");
-            Assert::AreEqual (GetOpen (L"b"), rig.GetText (row, kNameCell), L"and stays open");
+            Assert::AreEqual (GetOpen (L"b"), rig.GetName (row), L"and stays open");
         }
 
 
@@ -419,9 +471,9 @@ namespace WatchesPaneCRowsTests
 
             rig.DoubleClick (row);
 
-            Assert::AreEqual (GetOpen (L"pos"), rig.GetText (row, kNameCell));
+            Assert::AreEqual (GetOpen (L"pos"), rig.GetName (row));
             Assert::AreEqual (4, rig.GetGrid()->GetRowCount(), L"the members join the watch");
-            Assert::AreEqual (GetLeaf (L"x", 1), rig.GetText (row + 1, kNameCell));
+            Assert::AreEqual (GetLeaf (L"x", 1), rig.GetName (row + 1));
             Assert::AreEqual (std::wstring (L"11"), rig.GetText (row + 2, kValueCell));
         }
 
@@ -443,8 +495,83 @@ namespace WatchesPaneCRowsTests
             rig.Apply();
 
             Assert::AreEqual (2, rig.GetGrid()->GetRowCount(), L"the watch and the add row");
-            Assert::AreEqual (GetLeaf (L"bounces"), rig.GetText (0, kNameCell));
+            Assert::AreEqual (GetLeaf (L"bounces"), rig.GetName (0));
             Assert::AreEqual (std::wstring (L"unsigned int"), rig.GetText (0, kTypeCell));
+        }
+
+        //  Name cells at one depth start at the same x whatever the row is: an Auto
+        //  row, a local that expands, and one that does not. A member is one
+        //  step in, and the expander is in the step before the name.
+        TEST_METHOD (NamesAtOneDepthLineUpAndMembersAreOneStepIn)
+        {
+            Rig                                       rig;
+            DebuggerViewSnapshot::AutoWatchLine       autoLine;
+            int                                       step = 0;
+
+
+
+            autoLine.key   = "A:1";
+            autoLine.label = "A";
+            autoLine.value = "00";
+            rig.snapshot->autoWatches = { autoLine };
+            rig.snapshot->cLocals     = { MakeRow ("b",     "ball *",  "$0FF0", 0, true),
+                                          MakeRow ("x",     "uint8_t", "5",     1, false),
+                                          MakeRow ("count", "uint8_t", "7",     0, false) };
+            rig.Apply();
+
+            step = rig.GetGrid()->GetTreeStepPx();
+
+            Assert::AreEqual (rig.GetNameLeft (0), rig.GetNameLeft (2), L"the Auto row and the local that expands");
+            Assert::AreEqual (rig.GetNameLeft (0), rig.GetNameLeft (3), L"and the local that does not");
+
+            rig.Press (2, rig.GetNameLeft (2) - step / 2);
+
+            Assert::AreEqual (rig.GetNameLeft (0) + step, rig.GetNameLeft (3), L"the member is one step in");
+        }
+
+
+        //  A single press in the slot before the name opens and closes the row,
+        //  and the slot is at least a row's height wide; a press on the name
+        //  does not.
+        TEST_METHOD (APressOnTheExpanderTogglesTheRow)
+        {
+            Rig   rig;
+            int   row  = 0;
+            int   left = 0;
+            RECT  cell = {};
+
+
+
+            rig.snapshot->cLocals = { MakeRow ("b",     "ball *",  "$0FF0", 0, true),
+                                      MakeRow ("x",     "uint8_t", "5",     1, false) };
+            rig.Apply();
+
+            row  = rig.FindRow (GetClosed (L"b"));
+            left = rig.GetNameLeft (row);
+            (void) rig.GetGrid()->GetCellTextRectPx (row, kNameCell, cell);
+
+            Assert::IsFalse  (rig.Press (row, left + 1), L"a press on the name");
+            Assert::AreEqual (GetClosed (L"b"), rig.GetName (row));
+
+            Assert::IsTrue   (rig.Press (row, left - (int) (cell.bottom - cell.top)), L"the far edge of a row-height slot");
+            Assert::AreEqual (GetOpen (L"b"), rig.GetName (row));
+
+            Assert::IsTrue   (rig.Press (row, left - 1));
+            Assert::AreEqual (GetClosed (L"b"), rig.GetName (row));
+        }
+
+
+        //  A scalar has no expander to press.
+        TEST_METHOD (APressBeforeAScalarsNameDoesNothing)
+        {
+            Rig  rig;
+
+
+
+            rig.snapshot->cLocals = { MakeRow ("count", "uint8_t", "7", 0, false) };
+            rig.Apply();
+
+            Assert::IsFalse (rig.Press (1, rig.GetNameLeft (1) - 1));
         }
     };
 }
