@@ -959,6 +959,7 @@ void MemoryWindowGroup::Apply (const DebuggerViewSnapshot & snapshot)
 
         each->GetModel().SetTextColors (m_look.GetTextColors());
         each->GetModel().SetPaused     (snapshot.isPaused);
+        each->GetModel().SetCycles     (snapshot.cycles);
         each->GetModel().SetSlotCards  (snapshot.slotCards);
         each->GetModel().SetMachineId  (snapshot.machineId);
         each->GetModel().SetMemoryImage (snapshot.memoryImage);

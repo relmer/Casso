@@ -554,7 +554,7 @@ void DisassemblyGroup::UpdateChanges (const DebuggerViewSnapshot & snapshot)
         }
     }
 
-    m_changes.Update (snapshot.isPaused, seen);
+    m_changes.Update (snapshot.isPaused, snapshot.cycles, seen);
 }
 
 
