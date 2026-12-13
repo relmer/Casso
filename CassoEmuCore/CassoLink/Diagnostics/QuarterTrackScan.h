@@ -161,5 +161,6 @@ private:
     static constexpr size_t  kByteFields    = 2;
     static constexpr size_t  kByteFlags     = 3;
 
-    static void  ReadSample (std::span<const Byte> bytes, int position, QuarterTrackSample & outSample);
+    static void  ReadSample      (std::span<const Byte> bytes, int position, QuarterTrackSample & outSample);
+    static bool  IsNeighborsHalf (const std::vector<QuarterTrackSample> & samples, int whole, int side, int distance);
 };

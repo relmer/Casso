@@ -242,6 +242,13 @@ void QuarterTrackScan::FindFindings (const std::vector<QuarterTrackSample> & sam
                     continue;
                 }
 
+                //  Halfway to the next track, a read that comes from that
+                //  track doesn't count for this one.
+                if (IsNeighborsHalf (samples, whole, side, distance))
+                {
+                    continue;
+                }
+
                 isStronger = samples[(size_t) candidate].strength > strongestValue;
 
                 if (isStronger)
@@ -284,6 +291,37 @@ void QuarterTrackScan::FindFindings (const std::vector<QuarterTrackSample> & sam
             outFindings.push_back (finding);
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  QuarterTrackScan::IsNeighborsHalf
+//
+//  Whether the position `distance` quarter steps to `side` of `whole` is the
+//  halfway point to the next track, and the read there is that track's: the
+//  quarter step between them reads data too, and the track's whole position
+//  reads at least as strong. A track written at the halfway point has no
+//  data a quarter step from it toward either track.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool QuarterTrackScan::IsNeighborsHalf (const std::vector<QuarterTrackSample> & samples, int whole, int side, int distance)
+{
+    int   neighbor  = whole + side * kPositionsPerTrack;
+    int   candidate = whole + side * distance;
+    int   between   = candidate + side;
+    bool  isHalf    = distance == kPositionsPerTrack / 2;
+
+
+
+    return isHalf && neighbor >= 0 && neighbor < (int) samples.size()
+        && samples[(size_t) neighbor].isScanned && samples[(size_t) between].isScanned
+        && samples[(size_t) between].strength >= kDataStrength
+        && samples[(size_t) neighbor].strength >= samples[(size_t) candidate].strength;
 }
 
 

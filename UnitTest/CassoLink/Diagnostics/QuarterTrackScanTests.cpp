@@ -335,6 +335,27 @@ public:
     }
 
 
+    //  A blank track after one with data, as on a disk with data on its
+    //  first tracks only: the reads a quarter and a half step past the track
+    //  with data are that track's, and the blank track isn't off center.
+    TEST_METHOD (FindFindings_ABlankTrackBesideOneWithData_HasNoFinding)
+    {
+        std::vector<Byte>  area = MakeWholeTrackArea (true);
+
+
+
+        for (int position = 16; position < 140; position++)
+        {
+            SetNoise (area, position);
+        }
+
+        SetStrong (area, 13);
+        SetStrong (area, 14);
+
+        Assert::AreEqual<size_t> (0, Find (area).size());
+    }
+
+
     TEST_METHOD (FindFindings_ATrackAtAQuarterStepBelowReportsANegativeOffset)
     {
         std::vector<Byte>                 area = MakeWholeTrackArea (true);
