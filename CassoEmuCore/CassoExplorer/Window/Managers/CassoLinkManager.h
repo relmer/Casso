@@ -8,6 +8,7 @@
 #include "CassoExplorer/Model/Location.h"
 #include "CassoExplorer/Model/NewFileMarks.h"
 
+class DriveTestWindow;
 class FirewallMonitor;
 struct CassoLinkSettings;
 class ILinkAnnouncements;
@@ -52,6 +53,10 @@ public:
     HRESULT       MakeBootstrapAudio      (const std::string & name, LinkBootstrapSteps::Cassette & outCassette, std::vector<Byte> & outWav);
 
     void          ArmLinkFaults           ();
+
+    //  The connection's drive test window, opened or brought to the front,
+    //  with `drive` picked when it is above 0.
+    void          OpenDriveTest           (const std::string & name, int drive);
     bool          IsSerialConnection      (const std::string & name) const;
     bool          IsCassetteConnection    (const std::string & name) const;
     bool          CanBootstrapConnection  (const std::string & name) const;
@@ -139,4 +144,7 @@ private:
     std::function<void (const std::wstring & error)>  m_cassetteDone;
 
     std::vector<std::function<void()>>  m_deferred;
+
+    //  Each connection's drive test window, by the connection's name.
+    std::map<std::string, std::unique_ptr<DriveTestWindow>>  m_driveTestWindows;
 };

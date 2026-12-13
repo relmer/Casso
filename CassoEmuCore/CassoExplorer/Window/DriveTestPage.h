@@ -4,7 +4,7 @@
 
 #include "CassoExplorer/Actions/LinkCompletionGuard.h"
 #include "CassoExplorer/Model/DriveTestPageModel.h"
-#include "CassoExplorer/Window/Panes/Preview/PreviewView.h"
+#include "CassoExplorer/Window/IDriveTestHost.h"
 
 class CassoLinkHost;
 class DriveSpeedFeed;
@@ -12,6 +12,7 @@ class DriveSpeedGauge;
 class DriveVerifyGrid;
 class DxuiHeatMap;
 class DxuiStripChart;
+struct ExplorerContext;
 
 
 
@@ -21,8 +22,7 @@ class DxuiStripChart;
 //
 //  DriveTestPage
 //
-//  The preview pane's page for a linked Apple's Drive test item: a
-//  drive picker, then a section for each test, one under another, in a
+//  The drive test window's page for a linked Apple: a drive picker, then a section for each test, one under another, in a
 //  panel that scrolls when they run past the pane. The speed section has
 //  the latest reading, a gauge and a strip chart of the last minute with
 //  the 299 to 301 RPM band, and Start, Stop, and Save report. The verify
@@ -34,10 +34,9 @@ class DxuiStripChart;
 //  the positions,
 //  a quarter track a row and a track a column, the selected position's
 //  counts, and the findings. The capture section has a track and quarter
-//  picker, Capture, Save, and its state. A run on one Apple goes on while
-//  the page is switched to another.
+//  picker, Capture, Save, and its state.
 //
-//  Each control is a stop inside the preview pane, in
+//  Each control is a stop in the page, in
 //  DriveTestPageModel's order: Tab moves between those that are visible and
 //  enabled, Enter and Space click a button or toggle the check box, and the
 //  arrow keys move a picker's selection or between the buttons. The heat
@@ -45,11 +44,11 @@ class DxuiStripChart;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class DriveTestPage : public PreviewView
+class DriveTestPage
 {
 public:
-    DriveTestPage (ExplorerPreviewManager & manager, ExplorerContext & context);
-    ~DriveTestPage() override;
+    DriveTestPage (ExplorerContext & context, IDriveTestHost & host);
+    ~DriveTestPage();
 
     static constexpr int    kPaddingDip          = 16;
     static constexpr int    kSectionGapDip       = 24;
@@ -76,14 +75,18 @@ public:
     static constexpr float  kRpmFontDip          = 28.0f;
     static constexpr float  kHeadingFontDip      = 15.0f;
 
-    void  Create    () override;
-    void  Configure () override {}
-    void  Layout    (const RECT & content) override;
-    void  Hide      () override;
+    void  Create    ();
+    void  Layout    (const RECT & content);
+    void  Hide      ();
 
     //  The page for the link whose root id is `linkId`, shown or hidden.
     void  Update    (const std::wstring & linkId, bool visible);
     bool  IsShowing () const { return m_isVisible; }
+    bool  HasFocus  () const { return m_focused != Stop::Count; }
+
+    //  The drive picker set to `drive`, when the drive is one of the page's
+    //  and no test is running.
+    void  SelectDrive (int drive);
 
     //  The runs' readings and ends taken from the link's thread, and the
     //  controls set from the shown Apple's model.
@@ -144,6 +147,8 @@ private:
     static Stop  GetButtonRow (Stop stop);
     static void  ReadResults  (CassoLinkHost & host, HRESULT hrRun, DriveSpeedFeed & feed);
 
+    ExplorerContext            & m_context;
+    IDriveTestHost             & m_host;
     std::map<std::string, Run>   m_runs;
     std::string                  m_link;
     LinkCompletionGuard          m_guard;

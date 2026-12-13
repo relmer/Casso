@@ -1272,6 +1272,7 @@
     <ClInclude Include="EmuTests\GoldenImage.h" />
     <ClInclude Include="CaptureTests\FakeHostDialogs.h" />
     <ClInclude Include="CassoExplorer\FakeMessageBoxes.h" />
+    <ClInclude Include="CassoExplorer\FakeDriveTestHost.h" />
     <ClInclude Include="UpdateTests\FakeInstallEnvironment.h" />
     <ClInclude Include="UpdateTests\FakeSignatureVerifier.h" />
     <ClInclude Include="UpdateTests\MockUpdateFileSystem.h" />

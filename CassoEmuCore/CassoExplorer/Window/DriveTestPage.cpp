@@ -9,7 +9,6 @@
 #include "CassoExplorer/Window/DriveSpeedGauge.h"
 #include "CassoExplorer/Window/DriveVerifyGrid.h"
 #include "CassoExplorer/Window/ExplorerContext.h"
-#include "CassoExplorer/Window/IExplorerWindow.h"
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/CassoLinkSession.h"
@@ -30,8 +29,9 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DriveTestPage::DriveTestPage (ExplorerPreviewManager & manager, ExplorerContext & context)
-    : PreviewView (manager, context)
+DriveTestPage::DriveTestPage (ExplorerContext & context, IDriveTestHost & host)
+    : m_context (context),
+      m_host    (host)
 {
 }
 
@@ -59,8 +59,8 @@ DriveTestPage::~DriveTestPage() = default;
 
 void DriveTestPage::Create()
 {
-    m_panel = m_context.window.CreateChild<DxuiScrollPanel>();
-    m_panel->SetLineStepPx (m_context.scaler.ToPx (kLabelHeightDip));
+    m_panel = m_host.GetChildPanel().CreateChild<DxuiScrollPanel>();
+    m_panel->SetLineStepPx (m_host.GetScaler().ToPx (kLabelHeightDip));
 
     m_driveLabel = m_panel->CreateChild<DxuiLabel>();
     m_driveLabel->SetText     (L"Drive");
@@ -211,7 +211,7 @@ void DriveTestPage::CreateScanAndCapture()
     {
         GetRun().model.SelectPosition (DriveTestPageModel::GetPosition (row, col));
         m_readout->SetText (GetRun().model.GetReadoutText());
-        m_context.window.Invalidate();
+        m_host.Invalidate();
     });
 
     m_readout = m_panel->CreateChild<DxuiLabel>();
@@ -231,7 +231,7 @@ void DriveTestPage::CreateScanAndCapture()
     m_trackLabel->SetTextRole (DxuiTextRole::Body);
 
     m_captureTrack = m_panel->CreateChild<DxuiComboBox>();
-    m_captureTrack->SetPopupHost (m_context.window.GetPopupHost());
+    m_captureTrack->SetPopupHost (m_host.GetPopupHost());
     m_captureTrack->SetItems     (DriveTestPageModel::GetTrackLabels());
     m_captureTrack->SetSelect    ([this] (int index)
     {
@@ -275,7 +275,7 @@ void DriveTestPage::CreateScanAndCapture()
 
 void DriveTestPage::Layout (const RECT & content)
 {
-    const DxuiDpiScaler  & scaler  = m_context.scaler;
+    const DxuiDpiScaler  & scaler  = m_host.GetScaler();
     int                    pad     = scaler.ToPx (kPaddingDip);
     int                    left    = content.left + pad;
     int                    barW    = scaler.ToPx (DxuiScrollPanel::kScrollbarWidthDip);
@@ -314,7 +314,7 @@ void DriveTestPage::Layout (const RECT & content)
 
 int DriveTestPage::LayoutSpeed (int left, int right, int top)
 {
-    const DxuiDpiScaler  & scaler  = m_context.scaler;
+    const DxuiDpiScaler  & scaler  = m_host.GetScaler();
     int                    gap     = scaler.ToPx (kRowGapDip);
     int                    labelH  = scaler.ToPx (kLabelHeightDip);
     int                    buttonW = scaler.ToPx (kButtonWidthDip);
@@ -365,7 +365,7 @@ int DriveTestPage::LayoutSpeed (int left, int right, int top)
 
 int DriveTestPage::LayoutVerify (int left, int right, int top)
 {
-    const DxuiDpiScaler  & scaler  = m_context.scaler;
+    const DxuiDpiScaler  & scaler  = m_host.GetScaler();
     int                    gap     = scaler.ToPx (kRowGapDip);
     int                    labelH  = scaler.ToPx (kLabelHeightDip);
     int                    labelW  = scaler.ToPx (kOptionLabelWidthDip);
@@ -425,7 +425,7 @@ int DriveTestPage::LayoutVerify (int left, int right, int top)
 
 int DriveTestPage::LayoutScan (int left, int right, int top)
 {
-    const DxuiDpiScaler  & scaler   = m_context.scaler;
+    const DxuiDpiScaler  & scaler   = m_host.GetScaler();
     int                    gap      = scaler.ToPx (kRowGapDip);
     int                    labelH   = scaler.ToPx (kLabelHeightDip);
     int                    buttonW  = scaler.ToPx (kButtonWidthDip);
@@ -472,7 +472,7 @@ int DriveTestPage::LayoutScan (int left, int right, int top)
 
 int DriveTestPage::LayoutCapture (int left, int right, int top)
 {
-    const DxuiDpiScaler  & scaler  = m_context.scaler;
+    const DxuiDpiScaler  & scaler  = m_host.GetScaler();
     int                    gap     = scaler.ToPx (kRowGapDip);
     int                    labelH  = scaler.ToPx (kLabelHeightDip);
     int                    labelW  = scaler.ToPx (kOptionLabelWidthDip);
@@ -564,6 +564,31 @@ void DriveTestPage::Update (const std::wstring & linkId, bool visible)
 
     SetVisible (visible && !m_link.empty());
     Refresh();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::SelectDrive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPage::SelectDrive (int drive)
+{
+    DriveTestPageModel        & model  = GetRun().model;
+    const std::vector<int>    & drives = model.GetDrives();
+    auto                        found  = std::find (drives.begin(), drives.end(), drive);
+
+
+
+    if (found != drives.end() && !model.IsActive())
+    {
+        model.SelectIndex ((int) (found - drives.begin()));
+        ApplyModel();
+    }
 }
 
 
@@ -789,7 +814,7 @@ void DriveTestPage::ApplyModel()
         FocusStop (next != Stop::Count ? next : model.GetTabStop (m_focused, true));
     }
 
-    m_context.window.Invalidate();
+    m_host.Invalidate();
 }
 
 
@@ -930,7 +955,7 @@ void DriveTestPage::StartVerify()
 
     BAIL_OUT_IF (!run.model.CanStart() || m_context.app.links == nullptr, S_OK);
 
-    answer = m_context.messageBoxes.Show (m_context.window.GetHwnd(), m_context.theme, text, L"Format and verify",
+    answer = m_context.messageBoxes.Show (m_host.GetHwnd(), m_context.theme, text, L"Format and verify",
                                           MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2, { L"Erase and test", L"Cancel" }, 0);
     BAIL_OUT_IF (answer != IDOK || !run.model.CanStart(), S_OK);
 
@@ -1095,7 +1120,7 @@ void DriveTestPage::SaveCapture()
     spec.title            = L"Save captured track";
     spec.content          = FileDialogContent::Images;
 
-    hr = m_context.dialogs.PickFileToSave (m_context.window.GetHwnd(), spec, picked, chosen);
+    hr = m_context.dialogs.PickFileToSave (m_host.GetHwnd(), spec, picked, chosen);
     CHR (hr);
     BAIL_OUT_IF (!chosen, S_OK);
 
@@ -1105,7 +1130,7 @@ void DriveTestPage::SaveCapture()
 Error:
     if (FAILED (hr))
     {
-        m_context.messageBoxes.Show (m_context.window.GetHwnd(), m_context.theme, L"The captured track couldn't be saved.", L"Save captured track", MB_OK | MB_ICONERROR, {}, -1);
+        m_context.messageBoxes.Show (m_host.GetHwnd(), m_context.theme, L"The captured track couldn't be saved.", L"Save captured track", MB_OK | MB_ICONERROR, {}, -1);
     }
 
     return;
@@ -1142,7 +1167,7 @@ void DriveTestPage::SaveReport (DriveTestKind kind)
     spec.defaultFileName  = run.model.GetReportFileName (kind);
     spec.title            = L"Save drive test report";
 
-    hr = m_context.dialogs.PickFileToSave (m_context.window.GetHwnd(), spec, picked, chosen);
+    hr = m_context.dialogs.PickFileToSave (m_host.GetHwnd(), spec, picked, chosen);
     CHR (hr);
     BAIL_OUT_IF (!chosen, S_OK);
 
@@ -1154,7 +1179,7 @@ void DriveTestPage::SaveReport (DriveTestKind kind)
 Error:
     if (FAILED (hr))
     {
-        m_context.messageBoxes.Show (m_context.window.GetHwnd(), m_context.theme, L"The report couldn't be saved.", L"Save drive test report", MB_OK | MB_ICONERROR, {}, -1);
+        m_context.messageBoxes.Show (m_host.GetHwnd(), m_context.theme, L"The report couldn't be saved.", L"Save drive test report", MB_OK | MB_ICONERROR, {}, -1);
     }
 
     return;
@@ -1647,7 +1672,7 @@ void DriveTestPage::FocusStop (Stop stop)
         m_panel->RevealDescendant (*GetFocusedControl());
     }
 
-    m_context.window.Invalidate();
+    m_host.Invalidate();
 }
 
 

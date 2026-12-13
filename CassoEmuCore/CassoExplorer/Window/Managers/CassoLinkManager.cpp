@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/Managers/CassoLinkManager.h"
+#include "CassoExplorer/Window/DriveTestWindow.h"
 #include "CassoExplorer/Window/Managers/CassoLinkJobManager.h"
 #include "CassoExplorer/Window/Managers/CassoLinkDriveManager.h"
 #include "CassoExplorer/Window/Managers/CassoLinkWizardManager.h"
@@ -897,6 +898,12 @@ void CassoLinkManager::AddConnectionRows (std::vector<DxuiPopupMenuItem> & items
         items.push_back (DxuiPopupMenuItem::ForSeparator());
         AddConnectionGroup (items, name, saved);
 
+        if (m_context.app.links->GetSession (name) != nullptr)
+        {
+            items.push_back (DxuiPopupMenuItem::ForSeparator());
+            m_context.menus.AddMenuCommand (items, L"Drive &test...", [this, name]() { OpenDriveTest (name, 0); });
+        }
+
         items.push_back (DxuiPopupMenuItem::ForSeparator());
         AddBootstrapRow (items, name);
         AddSaveDiskRow  (items, name);
@@ -921,6 +928,7 @@ void CassoLinkManager::AddConnectionRows (std::vector<DxuiPopupMenuItem> & items
         if (!isBlock)
         {
             m_context.menus.AddMenuCommand (items, L"&Format disk...", [this, location]() { m_context.linkDrives.FormatAppleDisk (location); });
+            m_context.menus.AddMenuCommand (items, L"Drive &test...",  [this, link, drive]() { OpenDriveTest (TextEncoding::WideToNarrow (link), drive); });
         }
 
         //  As a Pascal image's menu has it, with its icon.
@@ -943,6 +951,39 @@ void CassoLinkManager::AddConnectionRows (std::vector<DxuiPopupMenuItem> & items
         items.push_back (DxuiPopupMenuItem::ForSeparator());
         m_context.menus.AddMenuCommand (items, L"&Learn more about CassoLink",     [this]() { ShowHelp (ExplorerHelpTopic::CassoLink); });
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkManager::OpenDriveTest
+//
+//  When the window can't be created, nothing is open, and the next click on
+//  the menu row creates it again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkManager::OpenDriveTest (const std::string & name, int drive)
+{
+    std::unique_ptr<DriveTestWindow>  & window = m_driveTestWindows[name];
+
+
+
+    if (window == nullptr)
+    {
+        window = DriveTestWindow::Open (m_context, m_context.window.GetHwnd(), name);
+    }
+
+    if (window == nullptr)
+    {
+        m_driveTestWindows.erase (name);
+        return;
+    }
+
+    window->ShowFor (drive);
 }
 
 
@@ -1778,7 +1819,10 @@ void CassoLinkManager::RefreshCassoLinkViews()
     }
 
     //  A drive test's readings arrive with each report.
-    m_context.preview.GetDriveTest().Refresh();
+    for (auto & [name, window] : m_driveTestWindows)
+    {
+        window->GetPage().Refresh();
+    }
 
     m_context.window.Invalidate();
 }

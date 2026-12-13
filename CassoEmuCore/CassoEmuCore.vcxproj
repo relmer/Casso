@@ -603,6 +603,7 @@
     <ClCompile Include="CassoExplorer\Window\Panes\CassoLinkConnectPicture.cpp" />
     <ClCompile Include="CassoExplorer\Window\Panes\CassoLinkEmptyState.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveTestPage.cpp" />
+    <ClCompile Include="CassoExplorer\Window\DriveTestWindow.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveSpeedGauge.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveVerifyGrid.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveTestPageModel.cpp" />
@@ -2038,6 +2039,8 @@
     <ClInclude Include="CassoExplorer\Window\Panes\CassoLinkConnectPicture.h" />
     <ClInclude Include="CassoExplorer\Window\Panes\CassoLinkEmptyState.h" />
     <ClInclude Include="CassoExplorer\Window\DriveTestPage.h" />
+    <ClInclude Include="CassoExplorer\Window\DriveTestWindow.h" />
+    <ClInclude Include="CassoExplorer\Window\IDriveTestHost.h" />
     <ClInclude Include="CassoExplorer\Window\DriveSpeedGauge.h" />
     <ClInclude Include="CassoExplorer\Window\DriveVerifyGrid.h" />
     <ClInclude Include="CassoExplorer\Model\DriveTestPageModel.h" />

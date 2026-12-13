@@ -71,7 +71,6 @@ public:
     HRESULT  LoadCard              (const std::wstring & path);
     HRESULT  LoadAppleDrive        (const Location & location);
     void     AddCassoLinkItems     ();
-    void     AddDriveTestItem      (const std::wstring & linkId);
     bool     IsAdtProServer        (const std::string & name) const;
     void     RevisitLink           (const Location & location);
 

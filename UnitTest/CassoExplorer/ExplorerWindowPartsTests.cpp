@@ -2,6 +2,7 @@
 #include "ExplorerWindowPartsRig.h"
 #include "CassoExplorer/Model/TreeModel.h"
 #include "CassoExplorer/Window/DriveTestPage.h"
+#include "FakeDriveTestHost.h"
 #include "CassoLink/CassoLinkSession.h"
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
@@ -168,10 +169,9 @@ public:
 
 
     //  The drive test page for the rig's Apple, its drives read from Ready.
-    static DriveTestPage &  OpenDriveTest (Rig & rig)
+    static void  OpenDriveTest (Rig & rig, DriveTestPage & page)
     {
-        DriveTestPage  & page    = rig.parts->preview.GetDriveTest();
-        bool             isReady = false;
+        bool  isReady = false;
 
 
 
@@ -190,10 +190,9 @@ public:
 
         Assert::IsTrue (isReady, L"The Apple is connected");
 
+        page.Create();
         page.Update (TreeModel::MakeLinkId (L"Test"), true);
         page.Layout (RECT { 0, 0, 900, 700 });
-
-        return page;
     }
 
 
@@ -245,8 +244,13 @@ public:
     //  every control that is visible and enabled (FR-015).
     TEST_METHOD (DriveTestPage_TabReachesEveryControl_InEachState)
     {
-        Rig              rig;
-        DriveTestPage  & page = OpenDriveTest (rig);
+        Rig                rig;
+        FakeDriveTestHost  host;
+        DriveTestPage      page (rig.parts->context, host);
+
+
+
+        OpenDriveTest (rig, page);
 
 
 
@@ -278,6 +282,64 @@ public:
         AssertTabWalk (page, L"The capture running");
         AwaitEnd (rig, page);
         AssertTabWalk (page, L"The capture ended");
+    }
+
+
+
+    //  Whether `items` has a command labeled `label`.
+    static bool  HasCommand (const std::vector<DxuiPopupMenuItem> & items, const wchar_t * label)
+    {
+        return std::any_of (items.begin(), items.end(), [label] (const DxuiPopupMenuItem & item) { return item.command != nullptr && item.command->label == label; });
+    }
+
+
+    //  A connected Apple's menu, and each of its 5.25-inch drives' menus,
+    //  in the tree and the list, have Drive test.
+    TEST_METHOD (CassoLinkMenus_HaveDriveTest_ForTheConnectionAndItsDrives)
+    {
+        Rig                             rig;
+        FakeDriveTestHost               host;
+        DriveTestPage                   page (rig.parts->context, host);
+        std::vector<DxuiPopupMenuItem>  connection;
+        std::vector<DxuiPopupMenuItem>  drive;
+        Location                        apple;
+        Location                        disk;
+
+
+
+        OpenDriveTest (rig, page);
+
+        apple.kind = Location::Kind::Root;
+        apple.path = TreeModel::MakeLinkId (L"Test");
+        disk.kind  = Location::Kind::AppleDrive;
+        disk.path  = TreeModel::MakeLinkDriveId (L"Test", 6, 1);
+
+        rig.parts->cassoLinkManager.AddConnectionRows (connection, true, apple);
+        rig.parts->cassoLinkManager.AddConnectionRows (drive,      true, disk);
+
+        Assert::IsTrue (HasCommand (connection, L"Drive &test..."), L"The connection's menu has Drive test");
+        Assert::IsTrue (HasCommand (drive,      L"Drive &test..."), L"The drive's menu has Drive test");
+    }
+
+
+    //  SelectDrive sets the drive test page's drive picker to that drive.
+    TEST_METHOD (DriveTestPage_SelectDrive_PicksThatDrive)
+    {
+        Rig                            rig;
+        FakeDriveTestHost              host;
+        DriveTestPage                  page (rig.parts->context, host);
+        const DxuiSegmentedControl   * picker = nullptr;
+
+
+
+        OpenDriveTest (rig, page);
+
+        page.SelectDrive (2);
+        page.HandleFocusEntered (true);
+
+        picker = dynamic_cast<const DxuiSegmentedControl *> (page.GetFocusedControl());
+        Assert::IsNotNull (picker, L"The drive picker is the first stop");
+        Assert::AreEqual (std::wstring (L"Drive 2"), picker->GetSegments()[(size_t) picker->GetSelected()], L"Drive 2 is picked");
     }
 
 
