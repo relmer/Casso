@@ -15,11 +15,11 @@ Commit at least once per phase. Every module change updates
 
 ## Phase 1: Setup
 
-- [ ] T001 Add the module source `CassoEmuCore/CassoLink/Apple/Modules/DriveTest.s` with its header (`'C', 'M', 6, 1`, `PROGVER`, length, CRC) and an empty command dispatch, as `Sider.s` does
-- [ ] T002 Add `DriveTest.s` to `CassoEmuCore/CassoLink/Apple/AppleSources.targets` with symbol `s_kDriveTestModuleSource`
-- [ ] T003 Add `kDriveTestModuleId = 6`, `kDriveTestModuleVersion = 1`, `GetDriveTestModuleSource`, and `BuildDriveTestModule` to `CassoEmuCore/CassoLink/LinkProgram.h` and `LinkProgram.cpp`, following the Sider module
-- [ ] T004 Add `CMDDTSPEED`, `CMDDTSPEEDR`, `CMDDTVERIFY`, `CMDDTTRACK`, `CMDDTSCAN`, `CMDDTSCANR`, `CMDDTRESULTS`, and `CMDDTPAGE` to `CassoLinkCodec::kCommands` in `CassoEmuCore/CassoLink/CassoLinkCodec.h`, and their text in `CassoEmuCore/CassoLink/CassoLinkPacketText.cpp`
-- [ ] T005 [P] Add a unit test that assembles the module for every `LinkChip` and checks it fits `kModuleLimit`, in `UnitTest/CassoLink/Diagnostics/DriveTestModuleTests.cpp`
+- [X] T001 Add the module source `CassoEmuCore/CassoLink/Apple/Modules/DriveTest.s` with its header (`'C', 'M', 6, 1`, `PROGVER`, length, CRC) and an empty command dispatch, as `Sider.s` does
+- [X] T002 Add `DriveTest.s` to `CassoEmuCore/CassoLink/Apple/AppleSources.targets` with symbol `s_kDriveTestModuleSource`
+- [X] T003 Add `kDriveTestModuleId = 6`, `kDriveTestModuleVersion = 1`, `GetDriveTestModuleSource`, and `BuildDriveTestModule` to `CassoEmuCore/CassoLink/LinkProgram.h` and `LinkProgram.cpp`, following the Sider module
+- [X] T004 Add `CMDDTSPEED`, `CMDDTSPEEDR`, `CMDDTVERIFY`, `CMDDTTRACK`, `CMDDTSCAN`, `CMDDTSCANR`, `CMDDTRESULTS`, and `CMDDTPAGE` to `CassoLinkCodec::kCommands` in `CassoEmuCore/CassoLink/CassoLinkCodec.h`, and their text in `CassoEmuCore/CassoLink/CassoLinkPacketText.cpp`
+- [X] T005 [P] Add a unit test that assembles the module for every `LinkChip` and checks it fits `kModuleLimit`, in `UnitTest/CassoLink/Diagnostics/DriveTestModuleTests.cpp`
 
 ## Phase 2: Foundational
 
@@ -29,15 +29,15 @@ Commit at least once per phase. Every module change updates
 - [X] T007 In `DriveTest.s`, add `dtsend`, the only routine that sends to the link: it sends a packet and returns at once, whether or not the PC replies (R5, R8)
 - [X] T008 In `DriveTest.s`, add `CMDDTRESULTS`: the results area as `CMDDTPAGE` page packets with sequence number, 256 bytes, and CRC-16, then Status
 - [X] T009 Verify on the W5100 build that `dtsend` with the socket closed returns without waiting, and fix `Shim.s` or `dtsend` if not. Record the result in research.md R5
-- [ ] T010 [P] Add `IAppleDiagnostic` (test id, display name, module id, whether it writes to a disk, `Decode (std::span<const Byte>, DiagnosticReport &)`) in `CassoEmuCore/CassoLink/Diagnostics/IAppleDiagnostic.h`
-- [ ] T011 [P] Add `DriveUnderTest` (slot 1 to 7, drive 1 or 2, controller Disk II or IWM, drive type) and `DiagnosticReport` (test id, date and time, `DriveUnderTest`, status, results) with JSON save and load as `.cassodiag`, in `CassoEmuCore/CassoLink/Diagnostics/DiagnosticReport.h` and `.cpp`
-- [ ] T012 [P] Add `DiagnosticCatalog`, the list of `IAppleDiagnostic` tests, in `CassoEmuCore/CassoLink/Diagnostics/DiagnosticCatalog.h` and `.cpp`
+- [X] T010 [P] Add `IAppleDiagnostic` (test id, display name, module id, whether it writes to a disk, `Decode (std::span<const Byte>, DiagnosticReport &)`) in `CassoEmuCore/CassoLink/Diagnostics/IAppleDiagnostic.h`
+- [X] T011 [P] Add `DriveUnderTest` (slot 1 to 7, drive 1 or 2, controller Disk II or IWM, drive type) and `DiagnosticReport` (test id, date and time, `DriveUnderTest`, status, results) with JSON save and load as `.cassodiag`, in `CassoEmuCore/CassoLink/Diagnostics/DiagnosticReport.h` and `.cpp`
+- [X] T012 [P] Add `DiagnosticCatalog`, the list of `IAppleDiagnostic` tests, in `CassoEmuCore/CassoLink/Diagnostics/DiagnosticCatalog.h` and `.cpp`
 - [X] T013 Add the requests and replies for the commands in contracts/drive-test-commands.md to `CassoEmuCore/CassoLink/CassoLinkHost.h` and `.cpp`, with module loading through `CMDMODULE` as for the Sider probe
 - [X] T014 On connect, when Ready reports module id 6, request `CMDDTRESULTS` before anything else loads, in `CassoEmuCore/CassoLink/CassoLinkSession.cpp`
 - [X] T015 Add the "Drive test" item under each connected Apple, and display an empty drive test page for it, in `CassoEmuCore/CassoExplorer/Browser/Preview/CassoLinkPreviewer.cpp` and new `CassoEmuCore/CassoExplorer/Window/DriveTestPage.h` and `.cpp`. The page has a drive picker filled from Ready's drive map, with drive type 5.25-inch
 - [X] T016 In `DriveTest.s`, check the selected slot for a Disk II controller or an IWM before any test, and end with status 5 ("no drive") when it has neither. Use the controller's documented signature bytes, and the IWM path on a //c or IIgs (C1, C4)
 - [X] T017 While a drive test runs, `CassoLinkHost` sends nothing to the Apple but Cancel; Idle, Label, Log, and block requests wait until the Status arrives (FR-010, C2)
-- [ ] T018 [P] Unit tests for `DiagnosticReport` JSON round trip, in memory through the `IFileSystem` fake with no file I/O, and `DiagnosticCatalog`, in `UnitTest/CassoLink/Diagnostics/DiagnosticReportTests.cpp`
+- [X] T018 [P] Unit tests for `DiagnosticReport` JSON round trip, in memory through the `IFileSystem` fake with no file I/O, and `DiagnosticCatalog`, in `UnitTest/CassoLink/Diagnostics/DiagnosticReportTests.cpp`
 
 ## Phase 3: User Story 1, set the drive speed (P1)
 
