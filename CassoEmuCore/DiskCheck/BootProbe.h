@@ -76,6 +76,8 @@ public:
         int       slices        = 120;
         int       settledSlices = 20;
         int       bootedSlices  = 60;
+        int       endedSlices   = 3;
+        bool      isBackground  = false;
     };
 
     //  One slice's sample.
@@ -107,6 +109,10 @@ public:
         std::vector<Byte>         loopBytes;
     };
 
+    //  Called after each slice with the machine, the samples so far and the
+    //  slice's frame. A harness records the boot through it.
+    using SliceFn = std::function<void (MachineHost & host, const Trace & trace, const std::vector<uint32_t> & frame)>;
+
     static constexpr int  kDiskSlot  = 6;
     static constexpr int  kDiskDrive = 0;      // drive 1, as the disk store counts from 0
     static constexpr int  kTextRows  = 24;
@@ -123,7 +129,7 @@ public:
     //  A 3.5-inch image goes in the machine's internal 3.5-inch drive, as
     //  the //c Plus has, and every other in slot 6, drive 1.
     static HRESULT      Probe (MachineHost & host, MachineBuilder & builder, const std::vector<Byte> & image, DiskFormat format, const Limits & limits, BootReport & outReport,
-                               const std::atomic<bool> * stop = nullptr);
+                               const std::atomic<bool> * stop = nullptr, const SliceFn & onSlice = SliceFn());
 
     //  Whether an image is of a 3.5-inch disk: an 800K or 400K sector
     //  image, or a WOZ whose disk type is 3.5-inch.
@@ -153,6 +159,13 @@ public:
     //  Whether the samples so far are a boot: the screen differs from the
     //  one at driveStarted, and the motor was off for settledSlices.
     static bool         IsSettled    (const Trace & trace, const Limits & limits);
+
+    //  Whether the boot so far has ended at the message shown after a failed
+    //  boot, such as a monitor or BASIC prompt or a DOS error, and the drive's
+    //  motor is off. outReason is the message's reason, so a caller can require the
+    //  same one for several slices.
+    static bool         HasEndedAtMessage (MachineHost & host, const Trace & trace, const std::vector<uint32_t> & frame, const Limits & limits, std::string & outReason);
+
     static bool         IsHeadAtRest (const Trace & trace, const Limits & limits);
 
     //  Whether the motor was off for more than half the last settledSlices
@@ -183,6 +196,8 @@ public:
 private:
     static uint64_t     HashFrame (const std::vector<uint32_t> & frame);
     static bool         HasRow    (const std::vector<std::string> & rows, std::string_view text);
+
+    static constexpr const char *  s_kpszNothingAppeared = "Nothing appeared on the screen after the disk began to load.";
 
     static constexpr Word  s_kDosVector = 0x03D0;
     static constexpr Byte  s_kJmp       = 0x4C;

@@ -198,6 +198,7 @@
     <ClCompile Include="UndocumentedOpcodeTests.cpp" />
     <ClCompile Include="Cpu6502InterfaceTests.cpp" />
     <ClCompile Include="CpuIrqTests.cpp" />
+    <ClCompile Include="CpuJamTests.cpp" />
     <ClCompile Include="AddressingModeTests.cpp" />
     <ClCompile Include="OpcodeTableTests.cpp" />
     <ClCompile Include="CycleReferenceTests.cpp" />
@@ -541,6 +542,7 @@
     <ClCompile Include="EmuTests\PlatterCellsTests.cpp" />
     <ClCompile Include="EmuTests\PlatterGeometryTests.cpp" />
     <ClCompile Include="EmuTests\PlatterViewTests.cpp" />
+    <ClCompile Include="EmuTests\NibblesViewTests.cpp" />
     <ClCompile Include="EmuTests\InspectorComponentTests.cpp" />
     <ClCompile Include="EmuTests\InspectorCommandSetTests.cpp" />
     <ClCompile Include="EmuTests\InspectorWindowLayoutTests.cpp" />

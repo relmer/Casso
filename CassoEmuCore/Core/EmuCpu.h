@@ -99,11 +99,15 @@ public:
     // Execution trace (--trace switch). Forwarded to the underlying 6502.
     void             EnableTrace     (size_t capacity)  { m_cpu6502->EnableTrace (capacity); }
     bool             IsTraceEnabled  () const           { return m_cpu6502->IsTraceEnabled (); }
+    void             GetTracePcs     (std::vector<Word> & outPcs) const { m_cpu6502->GetTracePcs (outPcs); }
     uint64_t         GetTraceCount   () const           { return m_cpu6502->GetTraceCount (); }
     HRESULT          DumpTraceToFile (const std::wstring & path,
                                       const std::string  & preamble,
                                       const std::function<void (uint64_t, uint64_t)> & onProgress) const
                                                         { return m_cpu6502->DumpTraceToFile (path, preamble, onProgress); }
+
+    // True once an NMOS JAM opcode has halted the CPU, until a reset.
+    bool             IsJammed   () const  { return m_cpu6502->IsJammed(); }
 
     // 6502 register accessors
     Word             GetPC      () const  { return m_cpu6502->GetPC (); }

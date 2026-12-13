@@ -760,7 +760,7 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group, std::vecto
         {
             m_context.folderSync.ChangeKnownFolder (folderForCasso, !known);
         });
-        m_context.menus.GetMenuCommands().back()->menuSvg = m_context.menus.GetMenuSvg (known ? L"windows.unpinfromhome" : L"windows.pintohome");
+        m_context.menus.GetMenuCommands().back()->menuSvg = m_context.menus.GetMenuSvg (known ? L"casso.cassowary.remove" : L"casso.cassowary");
     }
 
     ExplorerCollectionTools::AddMenuRows (m_context, items);

@@ -29,7 +29,7 @@ public:
     LinkWizardChecklistPage (std::wstring title, CassoLinkWizard & wizard);
 
     void  OnEnterPage () override;
-    bool  OnNext  () override;
+    bool  OnNext      () override;
 
     //  The model drop-down, and an item's box and slot drop-down, or null.
     DxuiComboBox  * GetModelBox () const { return m_model; }

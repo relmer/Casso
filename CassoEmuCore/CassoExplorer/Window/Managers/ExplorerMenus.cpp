@@ -514,6 +514,7 @@ const std::string * ExplorerMenus::GetMenuSvg (const wchar_t * name)
             { L"casso.about",     kAboutSvg     },
             { L"casso.lock",      kLockSvg      },
             { L"casso.unlock",    kUnlockSvg    },
+            { L"casso.cassowary", kCassowarySvg },
         };
 
         for (const auto & [artName, art] : s_kArt)
@@ -522,6 +523,15 @@ const std::string * ExplorerMenus::GetMenuSvg (const wchar_t * name)
             {
                 svg = ApplyIconPalette (art, dark);
             }
+        }
+
+        //  The cassowary with the slash over it.
+        if (wcscmp (name, L"casso.cassowary.remove") == 0)
+        {
+            std::string  slashed = kCassowarySvg;
+
+            slashed.erase (slashed.size() - strlen ("</svg>"));
+            svg = ApplyIconPalette (slashed + kRemoveSlashSvg, dark);
         }
     }
     else
@@ -697,6 +707,20 @@ void ExplorerMenus::AddPinMenuCommand (std::vector<DxuiPopupMenuItem> & items, c
         m_context.treePane.RefreshTree();
     });
     m_menuCommands.back()->menuSvg = GetMenuSvg (pinned ? L"windows.unpinfromhome" : L"windows.pintohome");
+
+    //  A frequent folder can also be taken out of Quick access.
+    if (m_context.browser.IsFrequentInQuickAccess (folder))
+    {
+        AddMenuCommand (items, L"Remove from &Quick access", [this, folder]()
+        {
+            HRESULT  hr = m_context.shellVerbs.RemoveFromQuickAccess (m_context.window.GetHwnd(), folder);
+
+            IGNORE_RETURN_VALUE (hr, S_OK);
+            m_context.browser.RefreshShellRoots();
+            m_context.treePane.RefreshTree();
+        });
+        m_menuCommands.back()->menuSvg = GetMenuSvg (L"windows.close");
+    }
 }
 
 

@@ -276,6 +276,81 @@ public:
     }
 
 
+    //  A boot sector that runs a JAM halts the //e's 6502, and the probe ends
+    //  in the first slice after it.
+    TEST_METHOD (Probe_OfABootSectorThatJams_DidNotBoot)
+    {
+        TestMachine        machine ("Apple2e");
+        BootReport         report;
+        std::vector<Byte>  image (NibbleFormat::kImageByteSize, 0);
+        BootProbe::Limits  limits;
+        const Byte         code[] =
+        {
+            0x01,                   //  one sector to load
+            0x02,                   //  $801  JAM
+        };
+
+
+
+        std::copy (std::begin (code), std::end (code), image.begin());
+
+        AssertSucceeded (BootProbe::Probe (machine, machine.GetBuilder(), image, DiskFormat::Dsk, limits, report));
+
+        Assert::IsTrue   (report.verdict == BootVerdict::DidNotBoot, TextEncoding::NarrowToWide (report.reason).c_str());
+        Assert::AreEqual (std::string ("The CPU halted on an invalid instruction at $0801."), report.reason);
+    }
+
+
+    //  A boot sector that turns the motor off and runs a BRK stops at the
+    //  monitor's prompt, and the run ends endedSlices later, well short of
+    //  the limit.
+    TEST_METHOD (Probe_ThatEndsAtTheMonitor_StopsEarly)
+    {
+        TestMachine        machine ("Apple2e");
+        BootReport         report;
+        std::vector<Byte>  image (NibbleFormat::kImageByteSize, 0);
+        BootProbe::Limits  limits;
+        int                slices = 0;
+        const Byte         code[] =
+        {
+            0x01,                   //  one sector to load
+            0xAD, 0xE8, 0xC0,       //  $801  LDA $C0E8, the slot 6 drive's motor off
+            0x00,                   //  $804  BRK
+        };
+
+
+
+        std::copy (std::begin (code), std::end (code), image.begin());
+
+        AssertSucceeded (BootProbe::Probe (machine, machine.GetBuilder(), image, DiskFormat::Dsk, limits, report, nullptr,
+                                           [&slices] (MachineHost &, const BootProbe::Trace &, const std::vector<uint32_t> &) { slices++; }));
+
+        Assert::IsTrue (report.verdict == BootVerdict::DidNotBoot, TextEncoding::NarrowToWide (report.reason).c_str());
+        Assert::IsTrue (slices < limits.slices / 4, std::format (L"ran {} slices", slices).c_str());
+    }
+
+
+    //  A screen unchanged since the drive started reads like a long load
+    //  behind a blank screen, so it doesn't end the run early.
+    TEST_METHOD (Probe_WithNothingOnTheScreen_RunsToTheLimit)
+    {
+        TestMachine        machine ("Apple2eEnhanced");
+        BootReport         report;
+        std::vector<Byte>  image (NibbleFormat::kImageByteSize, 0xE5);
+        BootProbe::Limits  limits;
+        int                slices = 0;
+
+
+
+        limits.slices = 30;
+
+        AssertSucceeded (BootProbe::Probe (machine, machine.GetBuilder(), image, DiskFormat::Dsk, limits, report, nullptr,
+                                           [&slices] (MachineHost &, const BootProbe::Trace &, const std::vector<uint32_t> &) { slices++; }));
+
+        Assert::AreEqual (limits.slices, slices);
+    }
+
+
     //  An 800K or 400K sector image, or a 3.5-inch WOZ, is a 3.5-inch disk.
     TEST_METHOD (IsBlockZeroEmpty_IsAFirstBlockOfZeros)
     {
