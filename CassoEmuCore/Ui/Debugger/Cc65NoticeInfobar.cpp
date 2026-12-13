@@ -195,6 +195,45 @@ bool Cc65NoticeInfobar::OwnsControl (const IDxuiControl * control) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Cc65NoticeInfobar::RouteMouse
+//
+//  A press goes to the button under the pointer, and the other events go to
+//  both buttons, for their hover and for a release that ends a press. Returns
+//  whether a button took the event or a press was over a button.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Cc65NoticeInfobar::RouteMouse (const DxuiMouseEvent & ev)
+{
+    bool  isHandled = false;
+    bool  isPress   = ev.kind == DxuiMouseEventKind::Down;
+
+
+
+    if (!IsShown())
+    {
+        return false;
+    }
+
+    for (DxuiButton * button : { m_hideButton, m_closeButton })
+    {
+        bool  isOver = button->HitTest (ev.positionDip.x, ev.positionDip.y);
+
+        if (!isHandled && (isOver || !isPress))
+        {
+            isHandled = button->OnMouse (ev) || (isPress && isOver);
+        }
+    }
+
+    return isHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Cc65NoticeInfobar::Show
 //
 //  `fileName` is the debug file's name without its folders.

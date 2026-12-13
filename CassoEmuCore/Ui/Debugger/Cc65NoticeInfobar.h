@@ -17,7 +17,8 @@
 //
 //  The text and the buttons are separate controls in the window's tree, so the
 //  buttons are in the window's tab order while the infobar is up and out of it
-//  otherwise.
+//  otherwise. The window passes the mouse to RouteMouse, which passes it to the
+//  button under the pointer.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -34,6 +35,7 @@ public:
     int            Place            (const RECT & area, const DxuiDpiScaler & scaler);
     bool           IsShown          () const;
     bool           OwnsControl      (const IDxuiControl * control) const;
+    bool           RouteMouse       (const DxuiMouseEvent & ev);
     DxuiInfoBar  * GetBar           () const { return m_bar; }
     DxuiButton   * GetHideButton    () const { return m_hideButton; }
     DxuiButton   * GetCloseButton   () const { return m_closeButton; }

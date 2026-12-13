@@ -3,7 +3,9 @@
 #include "Core/TextEncoding.h"
 #include "Debugger/CDebug/Cc65Notice.h"
 #include "DebuggerTests/MockCc65NoticePrefs.h"
+#include "Ui/Chrome/CassoTheme.h"
 #include "Ui/Debugger/Cc65NoticeInfobar.h"
+#include "Ui/Debugger/DebuggerWindow.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -17,12 +19,71 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  The infobar's decision to show, once per full path unless turned off,
 //  against a mock preferences store; and its two buttons' place in the tab
-//  order and their activation by key, against a bare panel and focus manager.
+//  order, their activation by key and their clicks, against a bare panel and
+//  focus manager; and a click in the debugger window.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 namespace DebuggerTests
 {
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  NoticeHost
+    //
+    //  A host with the preferences in memory.
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    class NoticeHost : public NullDebuggerWindowHost
+    {
+    public:
+        ICc65NoticePrefs  * GetCc65NoticePrefs() override { return &prefs; }
+
+        MockCc65NoticePrefs  prefs;
+    };
+
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  NoticeWindow
+    //
+    //  The debugger window with its controls built and no HWND.
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    class NoticeWindow : public DebuggerWindow
+    {
+    public:
+        NoticeWindow (const CassoTheme & theme, IDebuggerWindowHost & host)
+        {
+            m_look.SetTheme (&theme);
+            m_host = &host;
+
+            OnCreate();
+        }
+
+        void  Relayout()
+        {
+            DxuiDpiScaler  scaler;
+
+
+
+            scaler.SetDpi (96);
+            Layout (RECT { 0, 0, 1400, 900 }, scaler);
+        }
+
+        using DebuggerWindow::TakeSnapshot;
+        using DebuggerWindow::OnMouse;
+        using DebuggerWindow::GetCc65NoticeForTest;
+    };
+
+
+
+
+
     TEST_CLASS (Cc65NoticeInfobarTests)
     {
     public:
@@ -292,6 +353,106 @@ namespace DebuggerTests
 
 
 
+        static void  Click (Cc65NoticeInfobar & bar, POINT at)
+        {
+            DxuiMouseEvent  ev;
+
+
+
+            ev.button      = DxuiMouseButton::Left;
+            ev.positionDip = at;
+
+            for (DxuiMouseEventKind kind : { DxuiMouseEventKind::Down, DxuiMouseEventKind::Up })
+            {
+                ev.kind = kind;
+                (void) bar.RouteMouse (ev);
+            }
+        }
+
+
+        static POINT  GetCenter (const IDxuiControl * control)
+        {
+            RECT  bounds = control->GetBounds();
+
+
+
+            return POINT { (bounds.left + bounds.right) / 2, (bounds.top + bounds.bottom) / 2 };
+        }
+
+
+
+        TEST_METHOD (Mouse_AClickOnCloseTakesTheInfobarDownForThisPathOnly)
+        {
+            Rig  rig;
+
+
+
+            rig.bar.Apply (&rig.prefs, kpszPathA, true);
+            rig.Place();
+
+            Click (rig.bar, GetCenter (rig.bar.GetCloseButton()));
+
+            Assert::IsFalse  (rig.bar.IsShown());
+            Assert::IsFalse  (rig.prefs.isHidden);
+            Assert::AreEqual (1, rig.changedCount, L"the window lays out again");
+            Assert::AreEqual (1, rig.prefs.addCount, L"the path stays recorded as shown");
+        }
+
+
+
+        TEST_METHOD (Mouse_AClickOnDontShowAgainTurnsTheInfobarOffForEveryFile)
+        {
+            Rig  rig;
+
+
+
+            rig.bar.Apply (&rig.prefs, kpszPathA, true);
+            rig.Place();
+
+            Click (rig.bar, GetCenter (rig.bar.GetHideButton()));
+
+            Assert::IsFalse (rig.bar.IsShown());
+            Assert::IsTrue  (rig.prefs.isHidden);
+        }
+
+
+
+        TEST_METHOD (Mouse_APressOffTheButtonsIsNotTaken)
+        {
+            Rig             rig;
+            DxuiMouseEvent  ev;
+
+
+
+            rig.bar.Apply (&rig.prefs, kpszPathA, true);
+            rig.Place();
+
+            ev.kind        = DxuiMouseEventKind::Down;
+            ev.button      = DxuiMouseButton::Left;
+            ev.positionDip = POINT { 5, 5 };
+
+            Assert::IsFalse (rig.bar.RouteMouse (ev));
+            Assert::IsTrue  (rig.bar.IsShown());
+        }
+
+
+
+        TEST_METHOD (Mouse_ADownInfobarTakesNoEvents)
+        {
+            Rig             rig;
+            DxuiMouseEvent  ev;
+
+
+
+            ev.kind        = DxuiMouseEventKind::Down;
+            ev.button      = DxuiMouseButton::Left;
+            ev.positionDip = POINT { 5, 5 };
+
+            Assert::IsFalse (rig.bar.RouteMouse (ev));
+        }
+
+
+
         TEST_METHOD (Enter_ActivatesTheFocusedDontShowAgain)
         {
             Rig  rig;
@@ -325,6 +486,37 @@ namespace DebuggerTests
             Assert::IsTrue  (rig.PressKey (VK_SPACE));
             Assert::IsFalse (rig.prefs.isHidden);
             Assert::IsFalse (rig.bar.IsShown());
+        }
+
+        TEST_METHOD (Window_AClickOnCloseTakesTheInfobarDown)
+        {
+            CassoTheme                             theme;
+            NoticeHost                             host;
+            NoticeWindow                           window (theme, host);
+            std::shared_ptr<DebuggerViewSnapshot>  snapshot = std::make_shared<DebuggerViewSnapshot>();
+            DxuiMouseEvent                         ev;
+
+
+
+            snapshot->source.emplace();
+            snapshot->source->debugFilePath = kpszPathA;
+            snapshot->source->hasCSymbols   = true;
+
+            window.TakeSnapshot (snapshot);
+            window.Relayout();
+
+            Assert::IsTrue (window.GetCc65NoticeForTest()->IsShown(), L"the debug file's infobar is up");
+
+            ev.button      = DxuiMouseButton::Left;
+            ev.positionDip = GetCenter (window.GetCc65NoticeForTest()->GetCloseButton());
+
+            for (DxuiMouseEventKind kind : { DxuiMouseEventKind::Down, DxuiMouseEventKind::Up })
+            {
+                ev.kind = kind;
+                (void) window.OnMouse (ev);
+            }
+
+            Assert::IsFalse (window.GetCc65NoticeForTest()->IsShown(), L"a click on the close button takes it down");
         }
     };
 }

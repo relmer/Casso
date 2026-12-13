@@ -2208,8 +2208,10 @@ with C symbols loads, the console and MCP replies end with the line
 ```
 
 with `<file>` the file's name without folders. The window also has an infobar
-with that text the first time a path loads, with a **Don't show again** button;
-the choice is saved. A debug file with no C symbols has no notice.
+with that text the first time a path loads. **Don't show again** turns it off for
+every file, and the choice is saved. The close button, by a click or by Enter or
+Space on it, takes the infobar down for that path. A debug file with no C
+symbols has no notice.
 
 ### C debugging limits
 

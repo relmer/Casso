@@ -329,6 +329,8 @@ protected:
     IDxuiControl   * GetPaneContentForTest (const std::wstring & pane) const { return GetPaneContent (pane); }
     IDebuggerPane  * FindPaneForTest       (const std::wstring & pane) const { return FindPane (pane); }
 
+    Cc65NoticeInfobar  * GetCc65NoticeForTest () const { return m_cc65Notice.get(); }
+
     //  Protected so a test can open the pointer watch dialog as Add pointer
     //  watch... does.
 
