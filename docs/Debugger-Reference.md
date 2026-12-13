@@ -2150,7 +2150,8 @@ such as `RC5  $1F` or `RS0  $BF00`. The cells fill down a column and then
 across, in as many columns as fit the pane's width, so a wide pane has all 48
 at once and a narrow one scrolls. A register that changed since the last stop
 is in the color the Registers pane uses for a changed value. The tip over RS0
-is **RS0 (soft stack pointer)**.
+is **RS0 (soft stack pointer)**; a changed RS0 has that line and the
+usual changed-value line below it.
 
 A segmented control at the top of the pane chooses **RC (8-bit)**, **RS
 (16-bit)** or **Both**. The choice is saved with the debugger's other

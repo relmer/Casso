@@ -61,6 +61,11 @@ public:
     //  A cell's text: the name, then the value in hex, as "RC5  $1F".
     static std::wstring  GetCellText  (const DebuggerViewSnapshot::RegisterRow & row);
 
+    //  A cell's tip: for RS0, the words for the soft stack pointer; for a
+    //  register changed since the last stop, `changedText`; for RS0 changed,
+    //  both, on separate lines. Empty for a cell that is neither.
+    static std::wstring  GetCellTip   (const std::string & name, bool isChanged, const std::wstring & changedText);
+
     //  The columns that fit a width when each takes `cellWidthPx`, at least
     //  one and at most one for each cell; and the rows those columns have.
     static int           GetColumnCount (int widthPx, int cellWidthPx, int cellCount);

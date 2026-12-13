@@ -142,6 +142,36 @@ std::wstring SoftRegisterLayout::GetCellText (const DebuggerViewSnapshot::Regist
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SoftRegisterLayout::GetCellTip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring SoftRegisterLayout::GetCellTip (const std::string & name, bool isChanged, const std::wstring & changedText)
+{
+    std::wstring  tip;
+
+
+
+    if (name == kpszSoftStackPointerName)
+    {
+        tip = kpszSoftStackPointerTip;
+    }
+
+    if (isChanged)
+    {
+        tip += tip.empty() ? std::wstring() : std::wstring (L"\n");
+        tip += changedText;
+    }
+
+    return tip;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SoftRegisterLayout::GetColumnCount
 //
 ////////////////////////////////////////////////////////////////////////////////

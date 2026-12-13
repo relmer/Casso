@@ -256,8 +256,9 @@ void SoftRegistersPane::SetView (int segment)
 //  SoftRegistersPane::RebuildCells
 //
 //  A register changed since the last stop has the color of a changed value
-//  in the Registers pane. RS0 has a tip, since its cell is too narrow for
-//  those words.
+//  in the Registers pane and a changed-value tip. RS0 also has a tip, since
+//  its cell is too narrow for those words; a changed RS0 has both, on
+//  separate lines.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -281,14 +282,7 @@ void SoftRegistersPane::RebuildCells()
         cell.text      = SoftRegisterLayout::GetCellText (row);
         cell.isChanged = changes.IsChanged ("R:" + row.name);
 
-        if (row.name == SoftRegisterLayout::kpszSoftStackPointerName)
-        {
-            cell.tip = SoftRegisterLayout::kpszSoftStackPointerTip;
-        }
-        else if (cell.isChanged)
-        {
-            cell.tip = ColorLegend::GetText (ColorLegend::Meaning::Changed);
-        }
+        cell.tip = SoftRegisterLayout::GetCellTip (row.name, cell.isChanged, ColorLegend::GetText (ColorLegend::Meaning::Changed));
 
         cells.push_back (std::move (cell));
     }

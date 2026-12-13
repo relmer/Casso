@@ -141,6 +141,15 @@ namespace SoftRegisterLayoutTests
         }
 
 
+        TEST_METHOD (TheTipsAreRs0sAndTheChangedOneAndBothOnSeparateLines)
+        {
+            Assert::AreEqual (std::wstring (L"RS0 (soft stack pointer)"),                    SoftRegisterLayout::GetCellTip ("RS0", false, L"changed"));
+            Assert::AreEqual (std::wstring (L"changed"),                                     SoftRegisterLayout::GetCellTip ("RC5", true,  L"changed"));
+            Assert::AreEqual (std::wstring (L"RS0 (soft stack pointer)\nchanged"),           SoftRegisterLayout::GetCellTip ("RS0", true,  L"changed"));
+            Assert::IsTrue   (SoftRegisterLayout::GetCellTip ("RC5", false, L"changed").empty());
+        }
+
+
         TEST_METHOD (TheSoftStackPointerTextIsRs0AndItsValueOrNothing)
         {
             std::vector<DebuggerViewSnapshot::RegisterRow>  rows = MakeRows();
