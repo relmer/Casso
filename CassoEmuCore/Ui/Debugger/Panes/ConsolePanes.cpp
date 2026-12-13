@@ -837,6 +837,10 @@ void CommandLine::Configure()
     m_box->SetMaxLength    (256);
     m_box->SetPrompt       (ConsoleModeBar::GetPromptText (CommandMode::AppleWin));
     m_box->SetPlaceholder  (L"Command (Enter to run, HELP for help)");
+
+    //  The gray text follows each key typed, not the next frame, or it shows
+    //  for a frame against the text before the key.
+    m_box->SetOnChange ([this] (const std::wstring &) { RefreshGhost(); });
 }
 
 

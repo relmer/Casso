@@ -157,6 +157,36 @@ namespace DebuggerCompletionWindowTests
 
 
 
+        //  The gray text follows each character typed at once, not on the
+        //  next frame, so it never shows against the text before the key.
+        TEST_METHOD (TheGrayTextFollowsEachCharacterTyped)
+        {
+            CassoTheme        theme = CassoTheme::MakeSkeuomorphic();
+            CompletionHost    host;
+            CompletionWindow  window (theme, host);
+            DxuiTextInput   * box   = nullptr;
+            DxuiKeyEvent      ev    = {};
+
+
+
+            Open (window);
+            box = window.GetConsolePane().GetCommandLine().GetBox();
+            box->SetText (L"bpc *");
+            window.Press (VK_RETURN);
+
+            ev.kind = DxuiKeyEventKind::Char;
+            ev.vk   = 'b';
+            (void) box->OnKey (ev);
+            Assert::AreEqual (std::wstring (L"pc *"), box->GetGhostText());
+
+            ev.vk = 'p';
+            (void) box->OnKey (ev);
+            Assert::AreEqual (std::wstring (L"bp"),  box->GetText());
+            Assert::AreEqual (std::wstring (L"c *"), box->GetGhostText(), L"the rest past bp, not past b");
+        }
+
+
+
         TEST_METHOD (RightArrow_TakesTheGrayEarlierLine)
         {
             CassoTheme        theme = CassoTheme::MakeSkeuomorphic();
