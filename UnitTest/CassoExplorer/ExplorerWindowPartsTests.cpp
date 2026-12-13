@@ -1,5 +1,8 @@
 #include "Pch.h"
 #include "ExplorerWindowPartsRig.h"
+#include "CassoExplorer/Model/TreeModel.h"
+#include "CassoExplorer/Window/DriveTestPage.h"
+#include "CassoLink/CassoLinkSession.h"
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 
@@ -24,6 +27,251 @@ TEST_CLASS (ExplorerWindowPartsTests)
 public:
 
     using Rig = ExplorerWindowPartsRig;
+
+
+
+    //  Whether a control and every control it is in are visible.
+    static bool  IsShown (const IDxuiControl & control)
+    {
+        for (const IDxuiControl * at = &control; at != nullptr; at = at->GetParent())
+        {
+            if (!at->IsVisible())
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+
+    //  Whether a picker has a choice to pick other than the one picked. While
+    //  a test runs, the page's pickers display their choice and have no other.
+    static bool  HasOtherChoice (const IDxuiControl & control)
+    {
+        const DxuiSegmentedControl  * picker = dynamic_cast<const DxuiSegmentedControl *> (&control);
+        bool                          other  = picker == nullptr;
+
+
+
+        for (int each = 0; !other && each < (int) picker->GetSegments().size(); each++)
+        {
+            other = each != picker->GetSelected() && picker->IsSegmentEnabled (each);
+        }
+
+        return other;
+    }
+
+
+    //  The visible, enabled controls under `root` that are Tab stops.
+    static void  CollectStops (const IDxuiControl & root, std::vector<const IDxuiControl *> & outStops)
+    {
+        for (size_t each = 0; each < root.GetChildCount(); each++)
+        {
+            const IDxuiControl  * child = root.GetChild (each);
+
+            if (child->IsFocusable() && child->IsEnabled() && child->GetTabStopAnchor() == nullptr && IsShown (*child) && HasOtherChoice (*child))
+            {
+                outStops.push_back (child);
+            }
+
+            CollectStops (*child, outStops);
+        }
+    }
+
+
+    //  The drive test page's scroll panel, which every control of the page
+    //  is in.
+    static const IDxuiControl &  GetDriveTestPanel (DriveTestPage & page)
+    {
+        const IDxuiControl  * panel = nullptr;
+
+
+
+        for (const IDxuiControl * at = page.GetFocusedControl(); at != nullptr; at = at->GetParent())
+        {
+            panel = (dynamic_cast<const DxuiScrollPanel *> (at) != nullptr) ? at : panel;
+        }
+
+        Assert::IsNotNull (panel, L"The page's controls are in its scroll panel");
+        return *panel;
+    }
+
+
+    //  Whether `a` comes before `b` reading the page: above it, or in the
+    //  same row and to its left.
+    static bool  IsBefore (const IDxuiControl & a, const IDxuiControl & b)
+    {
+        RECT  ra = a.GetBounds();
+        RECT  rb = b.GetBounds();
+
+
+
+        return ra.bottom <= rb.top || (ra.top < rb.bottom && rb.top < ra.bottom && ra.left < rb.left);
+    }
+
+
+    //  From the page's first stop to its last, Tab moves the focus to every
+    //  visible, enabled control of the page once, in reading order, and
+    //  Shift+Tab moves it back through the same controls.
+    static void  AssertTabWalk (DriveTestPage & page, const wchar_t * state)
+    {
+        std::vector<const IDxuiControl *>  stops;
+        std::vector<const IDxuiControl *>  walked;
+        std::vector<const IDxuiControl *>  back;
+        DxuiKeyEvent                       tab;
+        std::wstring                       label = state;
+        std::wstring                       missed;
+
+
+
+        tab.kind = DxuiKeyEventKind::Down;
+        tab.vk   = VK_TAB;
+
+        page.HandleFocusEntered (true);
+        CollectStops (GetDriveTestPanel (page), stops);
+        Assert::IsFalse (stops.empty(), (label + L": the page has controls").c_str());
+
+        do
+        {
+            walked.push_back (page.GetFocusedControl());
+            Assert::IsTrue (walked.size() <= stops.size(), (label + L": Tab moves out of the page after its last stop").c_str());
+        }
+        while (page.HandleTabKey (tab));
+
+        for (size_t each = 0; each < walked.size(); each++)
+        {
+            Assert::IsTrue (std::find (stops.begin(), stops.end(), walked[each]) != stops.end(), std::format (L"{}: stop {} is visible and enabled", label, each).c_str());
+            Assert::IsTrue (each == 0 || IsBefore (*walked[each - 1], *walked[each]), std::format (L"{}: stop {} follows stop {} in reading order", label, each, each - 1).c_str());
+        }
+
+        for (const IDxuiControl * stop : stops)
+        {
+            missed += (std::find (walked.begin(), walked.end(), stop) == walked.end()) ? L" [" + stop->GetAccessibleName() + L"]" : L"";
+        }
+
+        Assert::IsTrue (missed.empty(), (label + L": these visible, enabled controls aren't Tab stops:" + missed).c_str());
+
+        tab.shift = true;
+        page.HandleFocusEntered (false);
+
+        do
+        {
+            back.push_back (page.GetFocusedControl());
+            Assert::IsTrue (back.size() <= stops.size(), (label + L": Shift+Tab moves out of the page after its first stop").c_str());
+        }
+        while (page.HandleTabKey (tab));
+
+        std::reverse (back.begin(), back.end());
+        Assert::IsTrue (back == walked, (label + L": Shift+Tab moves through the same controls back").c_str());
+    }
+
+
+    //  The drive test page for the rig's Apple, its drives read from Ready.
+    static DriveTestPage &  OpenDriveTest (Rig & rig)
+    {
+        DriveTestPage  & page    = rig.parts->preview.GetDriveTest();
+        bool             isReady = false;
+
+
+
+        rig.apple.drives[0] = std::vector<Byte> (NibbleFormat::kImageByteSize, 0);
+        rig.apple.drives[1] = std::vector<Byte> (NibbleFormat::kImageByteSize, 0);
+
+        rig.Open();
+        AssertSucceeded (rig.links->Start ("Test"));
+
+        isReady = Rig::WaitFor (rig, [&rig] ()
+        {
+            CassoLinkSession  * session = rig.links->GetSession ("Test");
+
+            return session != nullptr && session->GetDriveMap() != 0;
+        });
+
+        Assert::IsTrue (isReady, L"The Apple is connected");
+
+        page.Update (TreeModel::MakeLinkId (L"Test"), true);
+        page.Layout (RECT { 0, 0, 900, 700 });
+
+        return page;
+    }
+
+
+    //  Tab moves the focus to the page's enabled button `label`, and Enter
+    //  presses it.
+    static void  ClickButton (DriveTestPage & page, const wchar_t * label)
+    {
+        DxuiKeyEvent  key;
+
+
+
+        key.kind = DxuiKeyEventKind::Down;
+        key.vk   = VK_TAB;
+
+        page.HandleFocusEntered (true);
+
+        while (page.GetFocusedControl()->GetAccessibleName() != label)
+        {
+            Assert::IsTrue (page.HandleTabKey (key), std::format (L"Tab moves the focus to {}", label).c_str());
+        }
+
+        key.vk = VK_RETURN;
+        Assert::IsTrue (page.HandleKey (key), std::format (L"Enter presses {}", label).c_str());
+    }
+
+
+    //  Waits until the link has no job queued or running, then runs the
+    //  jobs' completions and refreshes the page, which takes the run's end.
+    static void  AwaitEnd (Rig & rig, DriveTestPage & page)
+    {
+        auto  until = std::chrono::steady_clock::now() + std::chrono::seconds (20);
+
+
+
+        while (!rig.links->GetPendingJobs().empty() && std::chrono::steady_clock::now() < until)
+        {
+            std::this_thread::sleep_for (std::chrono::milliseconds (10));
+        }
+
+        Assert::IsTrue (rig.links->GetPendingJobs().empty(), L"The test ends");
+
+        rig.links->RunCompletions();
+        page.Refresh();
+    }
+
+
+    //  The drive test page idle, then while and after the speed test, the
+    //  scan, and a capture run: in each, Tab moves the focus to every control
+    //  that is visible and enabled (FR-015). The verify starts behind a message box, so
+    //  its running state is walked in DriveTestPageModelTests alone.
+    TEST_METHOD (DriveTestPage_TabReachesEveryControl_InEachState)
+    {
+        Rig              rig;
+        DriveTestPage  & page = OpenDriveTest (rig);
+
+
+
+        AssertTabWalk (page, L"Idle");
+
+        //  The page takes a run's end at its next refresh, so each walk
+        //  straight after a button press is of the page with its test running.
+        ClickButton (page, L"Start");
+        AssertTabWalk (page, L"The speed test running");
+        ClickButton (page, L"Stop");
+        AwaitEnd (rig, page);
+        AssertTabWalk (page, L"The speed test stopped");
+
+        ClickButton (page, L"Scan");
+        AssertTabWalk (page, L"The scan running");
+        ClickButton (page, L"Stop");
+        AwaitEnd (rig, page);
+        AssertTabWalk (page, L"The scan stopped");
+
+        ClickButton (page, L"Capture");
+        AssertTabWalk (page, L"The capture running");
+        AwaitEnd (rig, page);
+        AssertTabWalk (page, L"The capture ended");
+    }
 
 
 
