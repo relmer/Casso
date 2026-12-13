@@ -132,5 +132,64 @@ namespace DebuggerTests
             Assert::IsFalse  (reply.hasNotice);
             Assert::AreEqual ((size_t) 1, rig.session.GetBreakpoints().GetAll()[0].moreAddresses.size(), L"the edit keeps both of line 76's addresses");
         }
+
+
+        TEST_METHOD (BpWithSeveralAddressesIsOneBreakpointAtEach)
+        {
+            MachineHandlerRig<BreakpointHandlers>  rig;
+            Breakpoint                             entry;
+
+
+
+            rig.RunOk ("BP 0308 0300 0310");
+
+            Assert::AreEqual ((size_t) 1, rig.session.GetBreakpoints().GetAll().size());
+
+            entry = rig.session.GetBreakpoints().GetAll()[0];
+
+            Assert::AreEqual ((Word) 0x0300, entry.first, L"the lowest");
+            Assert::AreEqual ((size_t) 2, entry.moreAddresses.size());
+            Assert::IsTrue   (rig.session.ShouldStopBefore (0x0308));
+            Assert::IsTrue   (rig.session.ShouldStopBefore (0x0310));
+            Assert::IsFalse  (rig.session.ShouldStopBefore (0x0304));
+        }
+
+
+        TEST_METHOD (SavingALineBreakpointWritesEveryAddressAndReplayingRestoresThem)
+        {
+            MachineHandlerRig<BreakpointHandlers>  rig;
+            std::string                            script;
+            Breakpoint                             entry;
+
+
+
+            rig.session.GetFiles().SetDebugFile (MakeFile(), L"C:\\Work\\calls.sys.elf");
+            (void) rig.RunOk ("BP calls.c:76");
+
+            script = BreakpointHandlers::MakeScript (rig.session);
+
+            Assert::IsTrue (script.find ("BP 20FA 2101\n") != std::string::npos, TextEncoding::NarrowToWide (script).c_str());
+
+            (void) rig.RunOk ("BPC *");
+            (void) rig.RunOk ("BP 20FA 2101");
+
+            Assert::AreEqual ((size_t) 1, rig.session.GetBreakpoints().GetAll().size());
+
+            entry = rig.session.GetBreakpoints().GetAll()[0];
+
+            Assert::AreEqual ((Word) 0x20FA, entry.first);
+            Assert::AreEqual ((size_t) 1, entry.moreAddresses.size());
+            Assert::AreEqual ((Word) 0x2101, entry.moreAddresses[0]);
+        }
+
+
+        TEST_METHOD (ARangeCannotHaveMoreAddressesAfterIt)
+        {
+            MachineHandlerRig<BreakpointHandlers>  rig;
+
+
+
+            Assert::IsTrue (rig.Run ("BP 0300:0310 0320").status != CommandStatus::Ok);
+        }
     };
 }

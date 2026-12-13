@@ -440,7 +440,8 @@ void WinDbgFormatter::FormatDisassembly (const DisassemblyData & data, Lines & l
 //  hits and any flag that is off its default. A breakpoint on an opcode, a
 //  register, BRK or an interrupt has no address, so what it stops on takes
 //  that place. A disk breakpoint has `disk` there, and its event after the
-//  counts.
+//  counts. A breakpoint at several addresses has the others after the
+//  first, separated by commas.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -455,6 +456,11 @@ void WinDbgFormatter::FormatBreakpoints (const BreakpointListData & data, Lines 
         std::string  text;
 
 
+
+        for (Word more : breakpoint.moreAddresses)
+        {
+            address += std::format (", {:04x}", more);
+        }
 
         if (breakpoint.kind == BreakpointKind::Memory)
         {

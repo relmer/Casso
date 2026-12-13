@@ -565,6 +565,9 @@ a read of unwritten RAM in
 double-click on a code line sets or clears one. `BP file:line` sets a
 breakpoint on the first instruction of a source line, at each place a macro
 body line was expanded.
+`BP addr addr ...` sets one breakpoint at each address. `BPSAVE`, a debug project
+and the `bl` and GSSquared breakpoint lists write all of them, and a source line
+breakpoint is written the same way, by its addresses.
 
 An execution breakpoint set by a symbol's name, as `BP COUT`, is a function
 breakpoint: its Kind is "Function", `BPSAVE` writes it by name, and when a

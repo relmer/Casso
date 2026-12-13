@@ -177,7 +177,8 @@ BreakpointInfo BreakpointHandlers::MakeInfo (const Watchpoint & entry)
 //  A condition is written back as BPR with its register first, so `A=41`
 //  becomes `BPR A =41`. An I/O entry has no command of its own and is
 //  written as the memory watchpoint it behaves as. An IF expression follows
-//  the entry's own arguments.
+//  the entry's own arguments. A breakpoint at several addresses is written as
+//  one BP with each address, by address rather than symbol.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -189,12 +190,18 @@ std::string BreakpointHandlers::MakeDefinition (const BreakpointInfo & info)
                                                  : std::format ("{:04X}", info.address);
     size_t                        op             = info.condition.find_first_of ("<>=!");
     std::string                   clause         = info.condition.empty() ? std::string() : " IF " + info.condition;
+    std::string                   places         = range;
 
 
+
+    for (Word address : info.moreAddresses)
+    {
+        places += std::format (" {:04X}", address);
+    }
 
     switch (info.kind)
     {
-    case BreakpointKind::Address:       return "BP " + (info.symbol.empty() ? range : info.symbol) + clause;
+    case BreakpointKind::Address:       return "BP " + (info.symbol.empty() || !info.moreAddresses.empty() ? places : info.symbol) + clause;
     case BreakpointKind::Register:      return "BPR " + info.condition.substr (0, op) + " " + info.condition.substr (op == std::string::npos ? 0 : op);
     case BreakpointKind::Opcode:        return std::format ("BRKOP {:02X}", info.opcode) + clause;
     case BreakpointKind::Brk:           return "BRK ON" + clause;
@@ -312,9 +319,11 @@ std::string BreakpointHandlers::Describe (const BreakpointInfo & info)
 
 void BreakpointHandlers::SetAddress (DebugSession & session, const DebugCommand & command, Reply & reply)
 {
-    Word        last = command.hasA2 ? command.a2 : command.a1;
-    int         id   = 0;
-    Breakpoint  entry;
+    Word               last   = command.hasA2 ? command.a2 : command.a1;
+    int                id     = 0;
+    Breakpoint         entry;
+    std::vector<Word>  places = command.moreAddresses;
+    std::vector<Word>  moreOfPlaces;
 
 
 
@@ -323,10 +332,15 @@ void BreakpointHandlers::SetAddress (DebugSession & session, const DebugCommand 
         return;
     }
 
+    places.push_back (command.a1);
+    std::ranges::sort (places);
+    places.erase (std::unique (places.begin(), places.end()), places.end());
+    moreOfPlaces.assign (places.begin() + 1, places.end());
+
     for (const Breakpoint & existing : command.isDuplicateAllowed ? std::vector<Breakpoint>() : session.GetBreakpoints().GetAll())
     {
-        if (existing.kind == BreakpointKind::Address && existing.first == command.a1 && existing.last == last &&
-            existing.condition.text == command.expression.text)
+        if (existing.kind == BreakpointKind::Address && existing.first == places.front() && existing.last == (moreOfPlaces.empty() ? last : places.front()) &&
+            existing.condition.text == command.expression.text && existing.moreAddresses == moreOfPlaces)
         {
             reply.SetError (CommandStatus::Error, "breakpoint already set",
                             std::format ("Breakpoint #{} is already set at ${:04X}.", existing.id, command.a1));
@@ -334,8 +348,20 @@ void BreakpointHandlers::SetAddress (DebugSession & session, const DebugCommand 
         }
     }
 
-    id = session.GetBreakpoints().AddAddress (command.a1, last, command.expression);
-    session.GetBreakpoints().TrySetSymbol (id, command.symbol);
+    if (command.moreAddresses.empty())
+    {
+        id = session.GetBreakpoints().AddAddress (command.a1, last, command.expression);
+    }
+    else
+    {
+        id = session.GetBreakpoints().AddAddresses (places, command.expression);
+    }
+
+    if (command.moreAddresses.empty())
+    {
+        session.GetBreakpoints().TrySetSymbol (id, command.symbol);
+    }
+
     session.OnStopConditionsChanged();
     session.GetBreakpoints().TryFind (id, entry);
     reply.data = BreakpointSetData { MakeInfo (entry) };

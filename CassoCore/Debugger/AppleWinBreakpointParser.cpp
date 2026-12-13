@@ -38,8 +38,7 @@ bool AppleWinBreakpointParser::TryParseBreakpointArguments (const AppleWinArgume
     bool                               takesOne      = command.verb == DebugVerb::SetBreakpointAndWatchpoint ||
                                                        command.verb == DebugVerb::ClearBreakpoint            ||
                                                        command.verb == DebugVerb::DisableBreakpoint          ||
-                                                       command.verb == DebugVerb::EnableBreakpoint           ||
-                                                       (command.verb == DebugVerb::SetBreakpoint && !isConditional);
+                                                       command.verb == DebugVerb::EnableBreakpoint;
     auto                               isIf          = [] (const std::string & token) { return AppleWinText::ToUpper (token) == "IF"; };
     auto                               isLive        = [&] ()
     {
@@ -113,6 +112,11 @@ bool AppleWinBreakpointParser::TryParseBreakpointArguments (const AppleWinArgume
         if (command.verb == DebugVerb::SetBreakpoint)
         {
             NoteSymbol (args.tokens[0], *args.context, command);
+        }
+
+        if (command.verb == DebugVerb::SetBreakpoint && !TryParseMoreAddresses (args, command, error))
+        {
+            return false;
         }
 
         return isLive();
@@ -326,6 +330,46 @@ std::string AppleWinBreakpointParser::CutIfClause (const std::string & text)
     }
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleWinBreakpointParser::TryParseMoreAddresses
+//
+//  BP with several addresses, `BP 0300 0308 0310`, is one breakpoint that
+//  stops at each of them, as a source line with code in several places is.
+//  The addresses after the first go in moreAddresses. A range is one
+//  argument, so it can't have addresses after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AppleWinBreakpointParser::TryParseMoreAddresses (const AppleWinArguments & args, DebugCommand & command, std::string & error)
+{
+    Word  address = 0;
+
+
+
+    if (args.tokens.size() > 1 && command.hasA2)
+    {
+        error = std::format ("{} takes one range or several addresses, not both.", AppleWinText::ToUpper (command.sourceName));
+        return false;
+    }
+
+    for (size_t i = 1; i < args.tokens.size(); i++)
+    {
+        if (!AppleWinArgumentForms::TryEvaluate (args.tokens[i], *args.context, address, error))
+        {
+            return false;
+        }
+
+        command.moreAddresses.push_back (address);
+    }
+
+    return true;
 }
 
 
