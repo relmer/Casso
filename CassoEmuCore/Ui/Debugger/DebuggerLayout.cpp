@@ -355,6 +355,19 @@ std::wstring DebuggerLayout::GetDefaultTabHost (const DxuiPaneLayout & layout, c
         return kStack;
     }
 
+    //  A layout saved before the imaginary registers and the soft stack had
+    //  panes gets them as tabs beside the registers and the stack, so the
+    //  panes already placed keep their sizes.
+    if (pane == kSoftRegisters && layout.Contains (kRegisters))
+    {
+        return kRegisters;
+    }
+
+    if (pane == kSoftStack && layout.Contains (kStack))
+    {
+        return kStack;
+    }
+
     if ((pane == kTrace || pane == kDiskLog || pane == kInputLog || pane == kVideoLog || pane == kSoundLog || pane == kSerialLog || pane == kNetworkLog) && layout.Contains (kConsole))
     {
         return kConsole;

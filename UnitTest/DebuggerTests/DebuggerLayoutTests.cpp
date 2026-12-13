@@ -84,6 +84,22 @@ namespace DebuggerLayoutTests
         }
 
 
+        TEST_METHOD (ALayoutSavedWithoutTheSoftPanesTabsThemWithRegistersAndStack)
+        {
+            DxuiPaneLayout  saved = DebuggerLayout::MakeDefault();
+            DxuiPaneLayout  restored;
+
+
+
+            saved.DropUnknown ([] (const std::wstring & pane) { return pane != DebuggerLayout::kSoftRegisters && pane != DebuggerLayout::kSoftStack; });
+            restored = DebuggerLayout::Restore (saved.ToText());
+
+            Assert::IsFalse  (saved.Contains (DebuggerLayout::kSoftRegisters));
+            Assert::IsTrue   (IsInGroup (restored, DebuggerLayout::kRegisters, DebuggerLayout::kSoftRegisters));
+            Assert::IsTrue   (IsInGroup (restored, DebuggerLayout::kStack,     DebuggerLayout::kSoftStack));
+        }
+
+
         TEST_METHOD (PanesSitWhereTheyDidBeforeDocking)
         {
             DxuiPaneLayout                          layout = DebuggerLayout::MakeDefault();
@@ -178,8 +194,8 @@ namespace DebuggerLayoutTests
                 Assert::IsTrue (restored.IsDocked (pane), pane.c_str());
             }
 
-            Assert::AreEqual ((size_t) 7, restored.GetGroup (DebuggerLayout::kRegisters).size(),
-                              L"registers, the four memory windows, the heat map and its ranges");
+            Assert::AreEqual ((size_t) 8, restored.GetGroup (DebuggerLayout::kRegisters).size(),
+                              L"registers, the imaginary registers, the four memory windows, the heat map and its ranges");
         }
 
 
