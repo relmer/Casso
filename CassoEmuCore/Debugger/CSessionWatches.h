@@ -52,9 +52,12 @@ public:
     //  A C expression's value at the innermost frame, for a condition.
     static HRESULT  EvaluateNumber (const DebugSession & session, IDebugTarget & target, const std::string & text, int32_t & value, std::string & error);
 
-    //  The source view's tip text for each variable in scope at the PC and
-    //  each global, by the name the source has.
+    //  The source view's tip text for each global, by the name the source has.
     static std::map<std::string, std::string>  GetTips (DebugSession & session);
+
+    //  The tip text for each parameter and local in scope of each frame, in
+    //  the order of the frames.
+    static std::vector<std::map<std::string, std::string>>  GetFrameTips (DebugSession & session, const std::vector<CFrame> & frames);
 
 private:
     using Body = std::function<std::vector<CWatchRow> (CWatchEvaluator & evaluator)>;

@@ -436,6 +436,10 @@ struct DebuggerViewSnapshot
     size_t                                cFrame = 0;
     std::map<std::string, std::string>    cTips;
 
+    //  The same tips for the locals of each frame of cFrames, by the name the
+    //  source has.
+    std::vector<std::map<std::string, std::string>>  cFrameTips;
+
     //  The Stack pane's Soft stack section, in the same cases: a heading for
     //  each C frame and the bytes of its soft stack frame.
     std::vector<CSoftStackLine>           softStack;

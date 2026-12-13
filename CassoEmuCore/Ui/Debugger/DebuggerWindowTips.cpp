@@ -4,6 +4,7 @@
 #include "Ui/Debugger/DebuggerMenuCommand.h"
 #include "Ui/Debugger/DroppedFiles.h"
 #include "Ui/Debugger/BranchArrow.h"
+#include "Ui/Debugger/CVariableTips.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 #include "Ui/Debugger/GutterGlyph.h"
@@ -807,25 +808,35 @@ bool DebuggerWindow::TryGetSourceSymbolTip (const SourceDocumentPane & document,
 bool DebuggerWindow::TryGetCVariableTip (const SourceDocumentPane & document, POINT clientPx, DxuiTip & tip) const
 {
     const DebuggerViewSnapshot  * snapshot = m_latest.Get();
+    std::optional<int>            line;
     std::string                   word;
+    std::string                   text;
 
 
 
-    if (snapshot == nullptr || snapshot->cTips.empty() || !document.IsShown())
+    if (snapshot == nullptr || snapshot->cInfo == nullptr || (snapshot->cTips.empty() && snapshot->cFrames.empty()) || !document.IsShown())
     {
         return false;
     }
 
     word = TextEncoding::WideToNarrow (document.GetModel().GetWordAt (clientPx));
+    line = document.GetModel().GetLineAt (clientPx);
 
-    if (!snapshot->cTips.contains (word))
+    if (word.empty() || !line.has_value())
+    {
+        return false;
+    }
+
+    text = CVariableTips::GetTip (*snapshot, document.GetModel().GetFileId(), *line, word);
+
+    if (text.empty())
     {
         return false;
     }
 
     tip             = DxuiTip();
     tip.anchor      = RECT { clientPx.x, clientPx.y, clientPx.x + 1, clientPx.y + 1 };
-    tip.text        = TextEncoding::NarrowToWide (snapshot->cTips.at (word));
+    tip.text        = TextEncoding::NarrowToWide (text);
     tip.isMonospace = true;
     tip.placement   = DxuiTip::Placement::AtPointer;
     return true;

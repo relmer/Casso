@@ -195,6 +195,11 @@ public:
     //  that defines a macro of that name in the pane's file, none if no line
     //  does.
     std::wstring        GetWordAt         (POINT atDip) const;
+
+    //  The line under a point and the id of the file the pane shows, which a
+    //  tip over a variable looks its function up by.
+    std::optional<int>  GetLineAt         (POINT atDip) const;
+    int                 GetFileId         () const { return m_fileId; }
     std::optional<int>  FindMacroLine     (const std::wstring & name) const;
     bool                IsOperandSymbolAt (POINT atDip, const std::vector<SymbolInfo> & symbols) const;
 
@@ -203,7 +208,6 @@ private:
     void                Rebuild         ();
     void                ShowLooseBanner ();
     void                ScrollTo        (int line);
-    std::optional<int>  GetLineAt       (POINT atDip) const;
     int                 GetRowOfLine    (int line) const;
     bool                HasCode         (int line) const;
     std::string         GetFileName     (int fileId) const;

@@ -420,6 +420,7 @@
     <ClCompile Include="Ui\Debugger\Panes\SoftRegistersPane.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\SoftStackPane.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\CInfoVisibility.cpp" />
+    <ClCompile Include="Ui\Debugger\CVariableTips.cpp" />
     <ClCompile Include="Ui\Debugger\Cc65NoticeInfobar.cpp" />
     <ClCompile Include="Ui\Debugger\DebuggerWindowNotice.cpp" />
     <ClCompile Include="Debugger\CWatchContext.cpp" />
@@ -2378,6 +2379,7 @@
     <ClInclude Include="Ui\Debugger\Panes\SoftRegistersPane.h" />
     <ClInclude Include="Ui\Debugger\Panes\SoftStackPane.h" />
     <ClInclude Include="Ui\Debugger\Panes\CInfoVisibility.h" />
+    <ClInclude Include="Ui\Debugger\CVariableTips.h" />
     <ClInclude Include="Ui\Debugger\Cc65NoticeInfobar.h" />
     <ClInclude Include="Ui\Debugger\ICc65NoticePrefs.h" />
     <ClInclude Include="Debugger\CallRegisters.h" />

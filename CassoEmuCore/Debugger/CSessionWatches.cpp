@@ -304,7 +304,7 @@ Error:
 //
 //  CSessionWatches::GetTips
 //
-//  Globals first, so a local of the same name replaces its tip.
+//  Each global's, while the PC is in C code.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -312,8 +312,6 @@ std::map<std::string, std::string> CSessionWatches::GetTips (DebugSession & sess
 {
     std::shared_ptr<const CDebugInfo>   info = session.GetFiles().GetCDebugInfo();
     std::map<std::string, std::string>  tips;
-    std::vector<CWatchRow>              rows;
-    std::vector<CWatchRow>              one;
 
 
 
@@ -330,18 +328,49 @@ std::map<std::string, std::string> CSessionWatches::GetTips (DebugSession & sess
         }
     }
 
-    rows = GetFrameRows (session);
+    return tips;
+}
 
-    for (size_t i = 0; i < rows.size(); i++)
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CSessionWatches::GetFrameTips
+//
+//  The tip of each top-level row of a frame's variables, with the rows under
+//  it for a struct, array, or pointer target.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::map<std::string, std::string>> CSessionWatches::GetFrameTips (DebugSession & session, const std::vector<CFrame> & frames)
+{
+    std::vector<std::map<std::string, std::string>>  all;
+    std::vector<CWatchRow>                           rows;
+    std::vector<CWatchRow>                           one;
+
+
+
+    for (const CFrame & frame : frames)
     {
-        if (rows[i].depth != 0)
+        std::map<std::string, std::string>  tips;
+
+        rows = GetFrameRows (session, CFrameUnwinder::GetWatchFrame (frame));
+
+        for (size_t i = 0; i < rows.size(); i++)
         {
-            continue;
+            if (rows[i].depth != 0)
+            {
+                continue;
+            }
+
+            one.assign (rows.begin() + (std::ptrdiff_t) i, rows.end());
+            tips[rows[i].name] = CWatchTipText::Build (one);
         }
 
-        one.assign (rows.begin() + (std::ptrdiff_t) i, rows.end());
-        tips[rows[i].name] = CWatchTipText::Build (one);
+        all.push_back (std::move (tips));
     }
 
-    return tips;
+    return all;
 }
