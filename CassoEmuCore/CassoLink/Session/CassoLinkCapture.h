@@ -448,13 +448,14 @@ private:
     //  TimeZeros: the cycles between polls of the latch, and a mask of every
     //  moment a byte can be caught in them; the cycles a whole byte stays in
     //  the latch with no zero bits after it; the cycles from the second read
-    //  of a byte to the next poll, one more for a byte marked; and the bytes
+    //  of a byte to the next poll, marked or not (Capture.s keeps both paths
+    //  the same length); and the bytes
     //  in a page of the capture's buffer, at whose end the loop is a cycle
     //  shorter.
     static constexpr int      s_kPollCycles    = 7;
     static constexpr uint8_t  s_kAllPhases     = 0x7F;
     static constexpr int      s_kHoldCycles    = 9;
-    static constexpr int      s_kLoopTail      = 17;
+    static constexpr int      s_kLoopTail      = 19;
     static constexpr int      s_kPageBytes     = 256;
     static constexpr int      s_kWaitCycles[]  = { 8, 12 };   // the second read of a byte, by a read's delay
     static constexpr int      s_kZeroCycles    = 4;           // a bit's cycles

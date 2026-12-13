@@ -177,7 +177,7 @@ void CassoLinkCapture::TimeZeros (const Position & position, const std::vector<B
     {
         int      wait  = delay (alignment);
         bool     mark  = marked (alignment, at);
-        int      gap   = wait + s_kLoopTail + (mark ? 1 : 0) - ((alignment.map[at] % s_kPageBytes == s_kPageBytes - 1) ? 1 : 0);
+        int      gap   = wait + s_kLoopTail - ((alignment.map[at] % s_kPageBytes == s_kPageBytes - 1) ? 1 : 0);
         uint8_t  to    = 0;
 
         for (int phase = 0; phase < s_kPollCycles; phase++)
