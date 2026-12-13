@@ -26,18 +26,24 @@ Set a time limit on the run.
 
 1. Launch Casso (Apple //e Enhanced), open the debugger.
 2. Load `bounce.sys.elf` as a program. The PC is at $2003.
-3. Set a breakpoint on the first line of `step`, and run.
-4. Check Watches: `b` is `struct ball *`, members expand, values match memory.
-5. Step into from the `draw` call in `main`: the call stack shows `draw`
-   (inlined) above `main`.
-6. Step out of `put`: the stop is in `draw` after the call.
-7. Load `calls.sys.elf`, break in the recursive function at its third call:
-   the call stack has three frames for it, each with its locals.
+3. Set a breakpoint with `BP bounce.c:101 IF bounces > 2`, and run: it stops
+   on the third wall, with `bounces` at 3.
+4. Load `calls.sys.elf` and `BP calls.c:56`, and run. Check Watches: `p` is
+   `struct point *`, its members `x` and `y` expand, and the values match
+   memory. Hover `p` in the source: the tip has the same members.
+5. Clear the breakpoint, set `BP calls.c:115`, turn on `SRC ON`, and run.
+   Step into the call of `move`: the call stack lists `move` above `main`.
+6. Step out of `move`: the stop is the first statement of `main` after the
+   call. From line 115 again, step over: the stop is the next statement
+   outside the calls the compiler inlined.
+7. In the recursive function `sumTo`, break at its third call: the call stack
+   has three frames for it, each with its locals.
 
 ## Scenario: expressions and registers (US3, US4)
 
-1. Add the watch `b->x + b->dx` and the condition `b->y == 23 && b->dy > 0`.
-2. Run: the stop happens only when the condition is true.
+1. In `move` of `calls.sys.elf`, add the watch `p->x + 1` and the condition
+   `p->x == 11 && p->y == 9`.
+2. Run: the stop happens only when the condition is true, on the second call.
 3. The Imaginary registers pane lists RC0-RC31 and RS0-RS15, and the Soft
    stack pane has each slot labeled with its variable.
 

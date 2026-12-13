@@ -409,12 +409,13 @@ second.
 ## 9. Debugging a C program built with llvm-mos
 
 **In this tutorial:** loading an ELF as a program, C locals and structs in the
-Watches pane, C expressions and conditions, stepping by C statement through
-inlined functions, the call stack, and the RC and RS registers. It uses
-`bounce.c`, a ball that bounces around the text screen, and the program built
-from it, `bounce.sys` and `bounce.sys.elf`, in
-`UnitTest\Fixtures\Debugger\LlvmMos`. No disk is needed. To build it yourself,
-install the [llvm-mos SDK](https://github.com/llvm-mos/llvm-mos-sdk) and run
+Watches pane, C expressions and conditions, stepping by C statement, the call
+stack, and the RC and RS registers. It uses `bounce.c`, a ball that bounces
+around the text screen, and `calls.c`, which has a function that takes a
+pointer to a struct. The programs built from them, `bounce.sys.elf` and
+`calls.sys.elf`, are in `UnitTest\Fixtures\Debugger\LlvmMos`. No disk is
+needed. To build them yourself, install the
+[llvm-mos SDK](https://github.com/llvm-mos/llvm-mos-sdk) and run
 `mos-apple2-clang -Os -g -o bounce.sys bounce.c` in that folder, or run
 `scripts\BuildCFixtures.ps1`, which downloads the pinned SDK first.
 
@@ -428,32 +429,41 @@ install the [llvm-mos SDK](https://github.com/llvm-mos/llvm-mos-sdk) and run
    and source files loaded. A source pane opens beside the disassembly. The
    compiler inlined `put`, `draw` and `step` into `main`, so the code has
    one function.
-3. Type `BP bounce.c:36` and press F5. Line 36 is the first line of `step`.
-4. Look at the Watches pane. Its **Locals** section has the parameter `b`, a
-   `struct ball *`, with its value in the Value cell. Press the Right arrow on
-   `b` to open it, and the Left arrow to close it. Opened, `b` has the members of the
-   struct it points to under it: `x`, `y`, `dx` and `dy`, the last two signed.
-5. Type `bounces` in the Watches add row. It is an `unsigned int`, a global
-   variable. Add `b->x + b->dx` as well, a C expression with C's integer
-   promotions.
-6. Look at the Call stack pane. `step` is a row with `C, inlined` in the
-   Origin column, above `main`.
-7. Clear the breakpoint with `BPC *`, then type
-   `BP bounce.c:36 IF b->y == 23 && b->dy > 0` and press F5. The program stops
-   only when the ball is on row 23 and moving down; the console's stop line has
-   the condition. Change the condition's `23` to `0x17` to see that hex is
-   written as in C. The Breakpoints pane's **New** drop-down opens the breakpoint dialog,
-   which takes the same text in its Condition field; OK checks it before the
-   dialog closes.
-8. Clear the breakpoints, then type `BP bounce.c:97`, the call to `draw` in the
-   main loop, and press F5. Type `SRC ON` so every step goes by statement,
-   and press F11. The stop is at the first statement of `draw`, and the call
-   stack lists `draw` above `main`, though no `JSR` ran. Press F11 again to
-   enter `put` the same way, then Shift+F11: the stop is in `draw`, after the
-   call to `put`.
-9. Double-click the `main` row of the Call stack pane. The Watches pane lists
-   `main`'s locals, and the source pane goes to the line `draw` was called
-   from. Double-click the `draw` row to come back.
+3. Type `BP bounce.c:101 IF bounces > 2` and press F5. Line 101 is the call to
+   `showCount` in the main loop, and `bounces` counts the walls the ball has
+   hit. The program stops on the third wall, and the console's stop line has
+   the condition and its value. Change the condition's `2` to `0x2` to see
+   that hex is written as in C. The Breakpoints pane's **New** drop-down opens
+   the breakpoint dialog, which takes the same text in its Condition field; OK
+   checks it before the dialog closes.
+4. Type `bounces` in the Watches add row. It is an `unsigned int`, a global
+   variable, and its value is 3. Add `bounces * 2 + 1` as well, a C
+   expression.
+5. Clear the breakpoint with `BPC *`, then type
+   `BLOAD "UnitTest\Fixtures\Debugger\LlvmMos\calls.sys.elf"` and
+   `BP calls.c:56`, and press F5. Line 56 is in `move`, which takes a
+   `struct point *`.
+6. Look at the Watches pane. Its **Locals** section has the parameter `p`, a
+   `struct point *`, with its value in the Value cell. Press the Right arrow on
+   `p` to open it, and the Left arrow to close it. Opened, `p` has the members
+   of the struct it points to under it: `x` and `y`. Hover `p` in the source
+   pane for a tip with the same value and members. The Call stack pane has
+   `move` above `main`.
+7. Clear the breakpoint, then type
+   `BP calls.c:56 IF p->x == 11 && p->y == 9` and press F5. The program stops
+   on the second call of `move`, where the struct is at 11, 9.
+8. Clear the breakpoints, then type `BP calls.c:115`, the call
+   `move (&p, 1, -1);` in the main loop, and press F5. Type `SRC ON` so every
+   step goes by statement. Press F11 to step into the call: the stop is at the
+   first statement of `move`, and the call stack lists `move` above `main`.
+   Press Shift+F11 to step out: the stop is in `main`, at the first statement
+   after the call, not at the return address. Press F5 to come back to line
+   115 and F10 to step over the call: `move` runs, and the stop is at the next
+   statement of `main` outside the calls the compiler inlined, line 121.
+9. Press F5 to come back to line 115, then F11 into `move`. Double-click the
+   `main` row of the Call stack pane. The Watches pane lists `main`'s locals,
+   and the source pane goes to the line `move` was called from. Double-click
+   the `move` row to come back.
 10. Look at the **Imaginary registers** pane, which appeared when the ELF file
     loaded. It lists **RC0** to **RC31** and **RS0** to **RS15** in columns,
     and the tip over RS0 is **RS0 (soft stack pointer)**. The segmented control
@@ -470,11 +480,11 @@ install the [llvm-mos SDK](https://github.com/llvm-mos/llvm-mos-sdk) and run
     stepping work. **Don't show again** on the infobar turns the infobar off;
     the console line stays.
 
-**What you should see:** the stop in step 3 has `b` open to `x`, `y`, `dx` and
-`dy` with the values in memory, and `bounces` is the count of walls the ball
-has hit. The conditional breakpoint of step 7 never stops with `b->y` other
-than 23. In step 8 each F11 enters an inlined function, each Shift+F11 exits
-one, and the call stack changes to match.
+**What you should see:** the stop in step 3 has `bounces` above 2, and the
+console's stop line has the condition. The stop in step 6 has `p` open to `x`
+and `y` with the values in memory. The conditional breakpoint of step 7 never
+stops with `p->x` other than 11. In step 8 F11 enters `move`, Shift+F11 returns
+to the next statement of `main`, and F10 runs `move` without stopping in it.
 
 **Reference:** [C programs](Debugger-Reference.md#c-programs),
 [building and loading](Debugger-Reference.md#building-and-loading-a-c-program),

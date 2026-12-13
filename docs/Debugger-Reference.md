@@ -2100,7 +2100,7 @@ RC2 == 0
 
 `BP`, `BPX` and the other breakpoint commands take a C expression after `IF`,
 and so does the **Condition** field of the breakpoint dialog while C debug
-info is loaded: `BP bounce.c:36 IF b->y == 23 && b->dy > 0`. The dialog checks
+info is loaded: `BP bounce.c:101 IF bounces > 2`. The dialog checks
 a C condition with the C parser, against the program's variables and types, so
 a syntax error, a call or an assignment is an error when the breakpoint is
 set. It can't check scope: a local is in scope only where the breakpoint
