@@ -63,7 +63,9 @@ namespace DebuggerTests
         };
 
 
-        static DebugFile MakeFile()
+        //  With isMidLine, the return address of the JSR at $030B is part of
+        //  line 13 and not a statement start.
+        static DebugFile MakeFile (bool isMidLine = false)
         {
             static constexpr Row  kRows[] =
             {
@@ -88,9 +90,15 @@ namespace DebuggerTests
             file.files    = { { .id = 0, .name = "demo.c" } };
             file.segments = { { .id = 0, .name = "CODE", .start = 0, .size = 0x10000 } };
 
-            for (const Row & row : kRows)
+            for (Row row : kRows)
             {
                 int  id = (int) file.spans.size();
+
+                if (isMidLine && row.address == kAfter)
+                {
+                    row.line        = 13;
+                    row.isStatement = false;
+                }
 
                 file.spans.push_back ({ .id = id, .segment = 0, .start = row.address, .size = row.size });
                 file.lines.push_back ({ .id = id, .file = 0, .line = row.line, .type = DebugLineType::External, .spans = { id }, .isStatement = row.isStatement });
@@ -110,7 +118,7 @@ namespace DebuggerTests
         }
 
 
-        static void Load (Rig & rig, Word start)
+        static void Load (Rig & rig, Word start, bool isMidLine = false)
         {
             Cpu6502Registers  registers;
 
@@ -129,7 +137,7 @@ namespace DebuggerTests
             registers.sp = kStackTop;
             rig.target.SetRegisters (registers);
 
-            rig.session.GetFiles().SetDebugFile (MakeFile(), L"C:\\Work\\demo.elf");
+            rig.session.GetFiles().SetDebugFile (MakeFile (isMidLine), L"C:\\Work\\demo.elf");
             rig.RunOk ("SRC ON");
         }
 
@@ -231,6 +239,20 @@ namespace DebuggerTests
             Assert::AreEqual ((Word) 0x0320, Step (rig, "T"), L"into sub");
 
             Assert::AreEqual (kAfter, Step (rig, "RTS"));
+        }
+
+
+        //  The return address is in the middle of the caller's line: the step
+        //  out runs on to the next statement.
+        TEST_METHOD (StepOutRunsOnToTheCallersNextStatement)
+        {
+            Rig  rig;
+
+            Load (rig, kCall, true);
+            Assert::AreEqual ((Word) 0x0320, Step (rig, "T"), L"into sub");
+
+            Assert::AreEqual ((Word) 0x030F, Step (rig, "RTS"));
+            Assert::AreEqual (15,            rig.LastStop().sourceLine);
         }
 
 
