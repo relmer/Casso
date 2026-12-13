@@ -286,6 +286,56 @@ namespace DebuggerReviewPolishTests
         }
 
 
+        //  A new run of Casso puts a rule after the lines saved by an earlier
+        //  one, drawn across the text, and saved with them; a rule already
+        //  last isn't doubled.
+        TEST_METHOD (ANewRunRulesOffTheLastRunsLines)
+        {
+            CassoTheme       theme  = CassoTheme::MakeSkeuomorphic();
+            PolishHost       host;
+            PolishWindow     window (theme, host);
+            SYSTEMTIME       time   = { 2026, 11, 2, 3, 14, 5, 9, 0 };
+            ConsoleOutput  * output = nullptr;
+            std::string      saved  = "2026-11-03 14:05:09\t> R\n";
+            size_t           rules  = 0;
+
+
+
+            window.Build();
+            output = &window.GetConsolePane().GetOutput();
+            output->Clear();
+            output->Append ({ "notice" }, time);
+            output->RestoreSaved (saved, true, true);
+
+            const std::vector<DxuiTextView::Row> & rows = output->GetView()->GetRows();
+
+            Assert::AreEqual ((size_t) 3, rows.size());
+            Assert::AreEqual (std::wstring (L"> R"),    rows[0].cells[1]);
+            Assert::IsTrue   (rows[1].rule,              L"a rule between the runs");
+            Assert::AreEqual (std::wstring (L"notice"), rows[2].cells[1]);
+
+            saved = output->FormatSaved();
+            output->RestoreSaved (saved, false, true);
+
+            for (const DxuiTextView::Row & row : output->GetView()->GetRows())
+            {
+                rules += row.rule ? 1 : 0;
+            }
+
+            Assert::AreEqual ((size_t) 2, rules, L"the saved rule and the new run's, after notice");
+
+            output->RestoreSaved (output->FormatSaved(), false, true);
+            rules = 0;
+
+            for (const DxuiTextView::Row & row : output->GetView()->GetRows())
+            {
+                rules += row.rule ? 1 : 0;
+            }
+
+            Assert::AreEqual ((size_t) 2, rules, L"no rule after a rule");
+        }
+
+
         //  The stamp is the short time in brackets; the tip over it has the
         //  long date and the time with its seconds.
         TEST_METHOD (TheTimeStampIsTheShortTimeAndItsTipTheFullDateAndTime)
