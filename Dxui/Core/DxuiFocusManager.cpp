@@ -188,6 +188,11 @@ void DxuiFocusManager::Rebuild()
                 return IsBeforeInTabOrder (a, b, eps);
             });
 
+        if (m_rankFn)
+        {
+            std::stable_sort (raw.begin(), raw.end(), [this] (const IDxuiControl * a, const IDxuiControl * b) { return m_rankFn (a) < m_rankFn (b); });
+        }
+
         m_tabOrder = std::move (raw);
 
         RecoverFocus (prior);

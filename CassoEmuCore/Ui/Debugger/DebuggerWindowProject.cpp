@@ -183,6 +183,7 @@ void DebuggerWindow::RestoreWindowState (bool isProjectSwitch)
     std::istringstream         columns;
     std::wstring               line;
     std::string                entry;
+    std::string                run;
 
 
 
@@ -202,8 +203,15 @@ void DebuggerWindow::RestoreWindowState (bool isProjectSwitch)
 
     //  The console's text comes back with its history: on a project's
     //  switch in place of the last project's, on opening ahead of what the
-    //  opening has written.
-    m_consolePane->GetOutput().RestoreSaved (m_host->GetDebuggerWindowState ("consoleText"), !isProjectSwitch);
+    //  opening has written, after a rule on the first opening of a run.
+    run = ConsoleOutput::GetRunId();
+    m_consolePane->GetOutput().RestoreSaved (m_host->GetDebuggerWindowState ("consoleText"), !isProjectSwitch,
+                                             !isProjectSwitch && m_host->GetDebuggerWindowState ("consoleRun") != run);
+
+    if (!isProjectSwitch)
+    {
+        m_host->SetDebuggerWindowState ("consoleRun", run);
+    }
 
     m_finds->LoadSaved (SourcePathList::Utf8ToWide (m_host->GetDebuggerWindowState ("find")));
 

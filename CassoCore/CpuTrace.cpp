@@ -210,66 +210,6 @@ const char * CpuTrace::GetName (Byte opcode) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CpuTrace::DumpRecent
-//
-//  Dumps the ring buffer newest-first via DEBUGMSG. Format mirrors
-//  conventional 6502 disassemblers so the output is easy to skim:
-//
-//    [-N]  PC=$XXXX  op=$XX (NAME)   A=$XX X=$XX Y=$XX SP=$XX P=$XX
-//
-//  Pre-faces with a banner so the dump is easy to spot in DbgView.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void CpuTrace::DumpRecent (Byte faultOpcode, Word faultPC) const
-{
-    size_t  i = 0;
-
-
-
-    // Short newest-first look-back to stderr -- enough to see the
-    // JMP/JSR/RTS chain that landed PC on the bad byte. The full ring
-    // (which may be millions of entries under --trace) is written
-    // separately by DumpToFile, so cap this quick dump.
-    static constexpr size_t  kMaxLookback = 256;
-
-    size_t  total   = (m_count < (uint64_t) m_capacity) ? (size_t) m_count
-                                                                  : m_capacity;
-
-    if (total > kMaxLookback)
-    {
-        total = kMaxLookback;
-    }
-
-    DEBUGMSG (L"\n");
-    DEBUGMSG (L"[Casso] === CPU illegal-opcode fault ===\n");
-    DEBUGMSG (L"[Casso] Fault: opcode $%02X at PC=$%04X\n",
-              faultOpcode, faultPC);
-    DEBUGMSG (L"[Casso] Trace (newest-first, %zu entries):\n", total);
-
-    for (i = 0; i < total; i++)
-    {
-        // head currently points one PAST the most recent push, so the
-        // newest entry is (head - 1) mod size. Step backward from there.
-        const Entry &       e        = m_entries[(m_head + m_capacity - 1 - i) % m_capacity];
-        const char *        opName   = GetName (e.opcode);
-
-        DEBUGMSG (L"[Casso] [-%03zu] PC=$%04X  op=$%02X (%hs)  "
-                  L"A=$%02X X=$%02X Y=$%02X SP=$%02X P=$%02X\n",
-                  i, (unsigned) e.pc, (unsigned) e.opcode, opName,
-                  (unsigned) e.a, (unsigned) e.x, (unsigned) e.y,
-                  (unsigned) e.sp, (unsigned) e.p);
-    }
-
-    DEBUGMSG (L"[Casso] === end trace ===\n");
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  CpuTrace::DumpToFile
 //
 //  Write the recorded ring to `path` as text, oldest-first (chronological).

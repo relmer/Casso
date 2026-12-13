@@ -136,6 +136,31 @@ namespace DebuggerTests
         }
 
 
+        //  A command that takes only keywords, such as SRC [ON|OFF|CLEAR],
+        //  completes its keywords and no symbols.
+        TEST_METHOD (Tab_CompletesACommandsKeywordsAndNoSymbols)
+        {
+            CommandCompletion  completion;
+            std::wstring       result;
+
+
+
+            completion.SetMode    (CommandMode::AppleWin);
+            completion.SetSymbols ({ L"OFFBSR1", L"onward" });
+
+            Assert::AreEqual (std::wstring (L"f"), completion.GetGhost (L"src of", true, {}), L"OFF, not OFFBSR1");
+            Assert::IsTrue   (completion.TryComplete (L"src cl", true, result));
+            Assert::AreEqual (std::wstring (L"src clear"), result, L"in the case typed");
+            Assert::IsTrue   (completion.TryComplete (L"SRC O", true, result));
+            Assert::AreEqual (std::wstring (L"SRC ON"), result);
+            Assert::IsTrue   (completion.TryComplete (result, true, result));
+            Assert::AreEqual (std::wstring (L"SRC OFF"), result, L"no symbol among the matches");
+            Assert::IsTrue   (completion.TryComplete (result, true, result));
+            Assert::AreEqual (std::wstring (L"SRC ON"), result);
+            Assert::AreEqual (std::wstring (L"FBSR1"), completion.GetGhost (L"bp OF", true, {}), L"a command that takes an address completes symbols");
+        }
+
+
         TEST_METHOD (Tab_WordNoCommandStartsWith_CompletesNothing)
         {
             CommandCompletion  completion;

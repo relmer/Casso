@@ -233,6 +233,7 @@ protected:
 
     //  Protected so a test can see which pane a control is in.
     std::wstring     GetPaneOfControl (const IDxuiControl * control) const;
+    int              GetTabRank       (const IDxuiControl * control) const;
 
     //  Protected so a test can apply a snapshot's disassembly as a frame does.
     void            ApplyCodeSnapshot (std::shared_ptr<const DebuggerViewSnapshot> snapshot, int view) { m_latest.Set (std::move (snapshot)); ApplyCodeView (view); }

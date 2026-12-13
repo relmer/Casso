@@ -22,13 +22,6 @@ Cpu::Cpu() :
     m_trace (m_fetchObservers, instructionSet.data())
 {
     InitializeInstructionSet();
-
-#ifdef _DEBUG
-    // Preserve the always-on illegal-opcode look-back in Debug builds even
-    // when --trace is not passed. The --trace switch re-enables with a far
-    // larger ring at runtime.
-    m_trace.Enable (CpuTrace::kDefaultLookback);
-#endif
 }
 
 
@@ -204,11 +197,6 @@ void Cpu::StepOne()
     if (!microcode.isLegal)
     {
         DEBUGMSG (L"Illegal opcode $%02X at PC=$%04X\n", opcode, PC);
-
-        if (m_trace.IsEnabled())
-        {
-            m_trace.DumpRecent (opcode, PC);
-        }
 
         // Do NOT break into the debugger on an illegal / not-yet-implemented
         // opcode: real software (e.g. Space Quarks) legitimately executes NMOS

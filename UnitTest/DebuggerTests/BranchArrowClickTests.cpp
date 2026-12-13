@@ -418,6 +418,36 @@ namespace BranchArrowClickTests
         }
 
 
+        //  A line the user goes to, as from a call stack frame, is put in the
+        //  middle of the view; a document reopened at its saved line has
+        //  that line at the top.
+        TEST_METHOD (ALineGoneToIsCentered)
+        {
+            CassoTheme       theme  = CassoTheme::MakeSkeuomorphic();
+            ArrowHost        host;
+            ArrowWindow      window (theme, host);
+            DxuiTextView   * view   = OpenDocument (window, theme, 0x0400);
+            int              cap    = view->GetLineCap();
+
+
+
+            window.GetSourceGroup().Open (0, 150, true);
+            Assert::AreEqual (149 - (cap - 1) / 2, view->GetTopLine(), L"line 150 in the middle");
+
+            window.GetSourceGroup().Open (0, 150, false);
+            Assert::AreEqual (149, view->GetTopLine(), L"a saved line at the top");
+
+            window.GetSourceGroup().Open (0, 2, true);
+            Assert::AreEqual (0, view->GetTopLine(), L"a line near the start goes as near the middle as it can");
+
+            window.GetSourceGroup().ShowLine (0, 150);
+            Assert::AreEqual (149 - (cap - 1) / 2, view->GetTopLine(), L"a code row's line out of view, in the middle");
+
+            window.GetSourceGroup().ShowLine (0, 149);
+            Assert::AreEqual (149 - (cap - 1) / 2, view->GetTopLine(), L"a line in view stays put");
+        }
+
+
         //  A branch whose target is on no line of the document scrolls
         //  nothing, and the next click is toward the target again rather
         //  than back to the PC's line.

@@ -2,6 +2,7 @@
 
 #include "Ui/Debugger/BreakpointHistory.h"
 #include "Ui/Debugger/BreakpointImport.h"
+#include "Ui/Debugger/ConsoleUndo.h"
 #include "Ui/Debugger/DebuggerActions.h"
 #include "Ui/Debugger/DebuggerViewSnapshot.h"
 #include "Debugger/TraceFindProgress.h"
@@ -104,6 +105,7 @@ private:
     std::wstring                                 m_showPane;
     uint32_t                                     m_showPaneSerial     = 0;
     std::string                                  m_suggestion;
+    ConsoleUndo                                  m_consoleUndo;
     uint32_t                                     m_suggestionSerial   = 0;
     std::vector<std::string>                     m_actionReply;
     uint32_t                                     m_actionReplySerial  = 0;

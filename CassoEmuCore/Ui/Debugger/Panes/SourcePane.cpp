@@ -273,6 +273,7 @@ void SourcePane::SetFile (int fileId)
     m_isDropped       = false;
     m_isLoose         = false;
     m_pendingTopLine  = 0;
+    m_pendingCentered = false;
     m_assemblerChoice = SourceSyntax::Assembler::Any;
 
     if (fileId < 0)
@@ -337,21 +338,24 @@ int SourcePane::GetTopSourceLine() const
 //  SourcePane::SetTopSourceLine
 //
 //  Placed once the rows are laid out; until then it waits, as ScrollTo does.
-//  The line is the view's active row, as a click on it makes it.
+//  The line is the view's active row, as a click on it makes it. A centered
+//  line goes as near the middle of the view as the scroll allows.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SourcePane::SetTopSourceLine (int line)
+void SourcePane::SetTopSourceLine (int line, bool isCentered)
 {
     int  first = (line > 0) ? m_view->GetFirstLineOfRow (GetRowOfLine (line)) : -1;
+    int  cap   = std::max (1, m_view->GetLineCap());
 
 
 
-    m_pendingTopLine = (first < 0) ? line : 0;
+    m_pendingTopLine  = (first < 0) ? line : 0;
+    m_pendingCentered = (first < 0) && isCentered;
 
     if (first >= 0)
     {
-        m_view->SetTopLine  (first);
+        m_view->SetTopLine  (isCentered ? std::max (0, first - (cap - 1) / 2) : first);
         m_view->SetFocusRow (GetRowOfLine (line));
     }
 }
@@ -640,7 +644,7 @@ void SourcePane::FollowMarkedLine()
 {
     if (m_pendingTopLine > 0)
     {
-        SetTopSourceLine (m_pendingTopLine);
+        SetTopSourceLine (m_pendingTopLine, m_pendingCentered);
     }
     else if (m_followPending && m_rowsLine > 0)
     {
@@ -656,12 +660,18 @@ void SourcePane::FollowMarkedLine()
 //
 //  SourcePane::ShowLine
 //
+//  A line out of view is put in the middle of the view, once the rows are
+//  laid out if they aren't yet.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void SourcePane::ShowLine (int fileId, int line)
 {
     int  row   = -1;
     int  start = 0;
+    int  first = 0;
+    int  top   = m_view->GetTopLine();
+    int  cap   = std::max (1, m_view->GetLineCap());
 
 
 
@@ -670,7 +680,12 @@ void SourcePane::ShowLine (int fileId, int line)
         return;
     }
 
-    ScrollTo (line);
+    first = m_view->GetFirstLineOfRow (GetRowOfLine (line));
+
+    if (first < 0 || first < top || first >= top + cap)
+    {
+        SetTopSourceLine (line, true);
+    }
 
     //  The line's text is selected, after the marker and number cells.
     row = GetRowOfLine (line);

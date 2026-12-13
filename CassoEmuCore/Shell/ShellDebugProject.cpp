@@ -339,7 +339,10 @@ void ShellDebugProject::Service()
 //  of the new one, and captured into the old project it would load the next
 //  time that opened, which would switch away from it again. Switches back
 //  and forth are paused by m_switchGuard. A scope with no project yet starts
-//  from what the debugger and its window have now. An existing project for
+//  from what the debugger and its window have now, except when it replaces
+//  another program's project: a program's breakpoints, watches and
+//  bookmarks mean nothing in another program, so they are cleared and
+//  offered instead. An existing project for
 //  a more specific scope replaces the debugger's items with its own. The
 //  user is offered the old project's breakpoints, watches and bookmarks
 //  too, when it has any and the switch is not part of restoring the old
@@ -353,9 +356,10 @@ void ShellDebugProject::Sync()
     DebugProject              old;
     DebugProject              opened;
     std::vector<std::string>  notices;
-    bool                      isNew   = false;
-    bool                      isOffer = false;
-    HRESULT                   hr      = S_OK;
+    bool                      isNew     = false;
+    bool                      isOffer   = false;
+    bool                      isSibling = false;
+    HRESULT                   hr        = S_OK;
 
 
 
@@ -380,7 +384,8 @@ void ShellDebugProject::Sync()
     {
         Save (true);
         old     = m_project;
-        isOffer = scope.IsMoreSpecificThan (old.scope) && scope != m_restoredScope && DebugProjectMerge::HasItems (old);
+        isOffer   = scope.IsMoreSpecificThan (old.scope) && scope != m_restoredScope && DebugProjectMerge::HasItems (old);
+        isSibling = IsProgram (scope) && IsProgram (old.scope);
     }
 
     if (scope.kind == ProjectScopeKind::DebugFile || scope.kind == ProjectScopeKind::Binary)
@@ -402,12 +407,25 @@ void ShellDebugProject::Sync()
 
     if (isNew)
     {
+        if (isSibling)
+        {
+            ClearItems();
+        }
+
         Capture (opened);
 
         m_project    = opened;
         m_hasProject = true;
         m_projectSaved.clear();
         Publish();
+
+        m_context.AddConsoleLines ({ std::format ("Started a debug project for {}", ConsoleLinks::LinkFileName (scope.label, TextEncoding::WideToNarrow (GetScopeFilePath (scope)))) });
+
+        if (isSibling && DebugProjectMerge::HasItems (old))
+        {
+            m_merge.Offer (old, scope.label);
+        }
+
         return;
     }
 
@@ -418,6 +436,51 @@ void ShellDebugProject::Sync()
     {
         m_merge.Offer (old, m_project.scope.label);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebugProject::IsProgram
+//
+//  Whether the scope is a program's: a debug file's or a binary's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDebugProject::IsProgram (const ProjectScope & scope)
+{
+    return scope.kind == ProjectScopeKind::DebugFile || scope.kind == ProjectScopeKind::Binary;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebugProject::ClearItems
+//
+//  Clears the breakpoints, watches, zero-page pointers and bookmarks, and
+//  the breakpoint undo history that refers to them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugProject::ClearItems()
+{
+    std::lock_guard<std::mutex>  viewLock (m_viewModel.GetLock());
+    DebugSession               & session = m_context.GetDebugController()->GetSession();
+
+
+
+    for (const char * line : { "BPC *", "WC *", "ZPC *", "BMC *" })
+    {
+        (void) session.ExecuteLine (line, CommandMode::AppleWin);
+    }
+
+    m_viewModel.GetState().GetCommands().SetBreakpointUndoText (session, std::string());
 }
 
 

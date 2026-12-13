@@ -252,6 +252,7 @@
     <ClCompile Include="Ui\Debugger\CodeAnnotations.cpp" />
     <ClCompile Include="Ui\Debugger\CodeViews.cpp" />
     <ClCompile Include="Ui\Debugger\DebuggerCommandLines.cpp" />
+    <ClCompile Include="Ui\Debugger\ConsoleUndo.cpp" />
     <ClCompile Include="Ui\Debugger\DebuggerViewCommands.cpp" />
     <ClCompile Include="Ui\Debugger\DevicePanelViews.cpp" />
     <ClCompile Include="Ui\Debugger\HeatMapReader.cpp" />
@@ -2208,6 +2209,7 @@
     <ClInclude Include="Ui\Debugger\CodeAnnotations.h" />
     <ClInclude Include="Ui\Debugger\CodeViews.h" />
     <ClInclude Include="Ui\Debugger\DebuggerCommandLines.h" />
+    <ClInclude Include="Ui\Debugger\ConsoleUndo.h" />
     <ClInclude Include="Ui\Debugger\DebuggerViewCommands.h" />
     <ClInclude Include="Ui\Debugger\DevicePanelViews.h" />
     <ClInclude Include="Ui\Debugger\HeatMapReader.h" />

@@ -742,7 +742,7 @@ void SourceDocumentGroup::Open (int fileId, int line, bool activate)
 
     if (line > 0)
     {
-        m_documents[(size_t) slot]->GetModel().SetTopSourceLine (line);
+        m_documents[(size_t) slot]->GetModel().SetTopSourceLine (line, activate);
     }
 
     //  A document opened by the user's choice, such as Go to definition, has

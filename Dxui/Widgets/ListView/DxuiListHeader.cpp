@@ -1263,7 +1263,9 @@ bool DxuiListHeader::OnKeyBodyHeaderNav (const DxuiKeyEvent & ev)
 {
     static constexpr int  kBody   = 0;
     static constexpr int  kHeader = 1;
-    static constexpr int  kStops  = 2;
+
+    //  A hidden header is no stop.
+    int   stops = m_list.IsHeaderShown() ? 2 : 1;
 
 
 
@@ -1274,11 +1276,11 @@ bool DxuiListHeader::OnKeyBodyHeaderNav (const DxuiKeyEvent & ev)
 
     if (ev.vk == VK_TAB)
     {
-        m_kbColFocus = ev.shift ? ((m_kbColFocus < 0) ? (kStops - 1) : (m_kbColFocus - 1))
-                                : ((m_kbColFocus < 0) ? kBody        : (m_kbColFocus + 1));
+        m_kbColFocus = ev.shift ? ((m_kbColFocus < 0) ? (stops - 1) : (m_kbColFocus - 1))
+                                : ((m_kbColFocus < 0) ? kBody       : (m_kbColFocus + 1));
 
         // Off either end: release and let the host focus manager take over.
-        if (m_kbColFocus < 0 || m_kbColFocus >= kStops)
+        if (m_kbColFocus < 0 || m_kbColFocus >= stops)
         {
             ReleaseKeyboardColumnFocus();
         }

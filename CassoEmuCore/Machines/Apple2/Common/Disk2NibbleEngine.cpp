@@ -109,6 +109,62 @@ void Disk2NibbleEngine::AdvancePeekCopy (uint32_t cpuCycles)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SkipPeekCopy
+//
+//  Moves the head on by whole blocks of cells, so the cell clock and the
+//  read lag's count end where they began. A block is one cell, or with a
+//  read lag the cells to the next lag clock, which adds one clock, and two
+//  of either when its clocks are odd, since a CPU cycle is two clocks. A
+//  flux track is placed by its angle after the move.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t Disk2NibbleEngine::SkipPeekCopy (uint64_t cpuCycles)
+{
+    constexpr uint64_t  kLssClocksPerCpuCycle = 2;
+    constexpr uint64_t  kLssClocksPerCell     = 8;
+    uint64_t            blockCells            = (m_readLagCells > 0) ? (uint64_t) m_readLagCells : 1;
+    uint64_t            blockClocks           = blockCells * kLssClocksPerCell + ((m_readLagCells > 0) ? 1 : 0);
+    uint64_t            blocks                = 0;
+    uint64_t            skippedClocks         = 0;
+    size_t              bits                  = GetCurrentTrackBits();
+    double              angle                 = 0;
+
+
+
+    if (!m_motorOn || (bits == 0 && !m_isFluxSlot))
+    {
+        return cpuCycles;
+    }
+
+    if (blockClocks % kLssClocksPerCpuCycle != 0)
+    {
+        blockCells  *= 2;
+        blockClocks *= 2;
+    }
+
+    blocks        = cpuCycles * kLssClocksPerCpuCycle / blockClocks;
+    skippedClocks = blocks * blockClocks;
+
+    if (m_isFluxSlot)
+    {
+        angle = (double) ((m_fluxNow + skippedClocks * kFluxUnitsPerLssClock) % m_fluxRevUnits) / (double) m_fluxRevUnits;
+        SeekFlux (angle);
+    }
+    else
+    {
+        m_bitPos = (size_t) ((m_bitPos + blocks * blockCells % bits) % bits);
+    }
+
+    return skippedClocks / kLssClocksPerCpuCycle;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  IsSameReadState
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -647,6 +703,7 @@ size_t Disk2NibbleEngine::GetCurrentTrackBits() const
 
     return bits;
 }
+
 
 
 

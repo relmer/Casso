@@ -323,8 +323,9 @@ void DebuggerWindow::ConfigureWidgets()
     //  time find opens there. Hidden until find opens.
     (void) m_finds->Activate (DebuggerLayout::kConsole);
 
-    m_focusMgr.Attach   (this);
-    m_focusMgr.SetTheme (m_look.GetTheme());
+    m_focusMgr.Attach    (this);
+    m_focusMgr.SetTheme  (m_look.GetTheme());
+    m_focusMgr.SetRankFn ([this] (const IDxuiControl * ctl) { return GetTabRank (ctl); });
     m_focusMgr.Rebuild();
     m_focusMgr.SetFocused (m_consolePane->GetCommandLine().GetBox());
 

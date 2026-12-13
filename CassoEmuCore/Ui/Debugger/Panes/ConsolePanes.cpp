@@ -251,7 +251,7 @@ std::vector<DxuiTextView::Row> ConsoleOutput::GetRows()
     {
         size_t  end = start + 1;
 
-        while (end < m_lines.size() && !DebuggerViewCommands::IsCommandGap (m_lines[end].text))
+        while (end < m_lines.size() && !DebuggerViewCommands::IsCommandGap (m_lines[end].text) && !IsRunRule (m_lines[end].text) && !IsRunRule (m_lines[end - 1].text))
         {
             end++;
         }
@@ -277,7 +277,14 @@ std::vector<DxuiTextView::Row> ConsoleOutput::GetRows()
 
 
 
-            if (DebuggerViewCommands::IsCommandGap (text))
+            if (IsRunRule (text))
+            {
+                row.cells  = { std::wstring() };
+                row.height = DebuggerViewCommands::kCommandGapHeight;
+                row.rule   = true;
+                m_rowLines.push_back (-1);
+            }
+            else if (DebuggerViewCommands::IsCommandGap (text))
             {
                 row.cells  = { std::wstring() };
                 row.height = DebuggerViewCommands::kCommandGapHeight;
@@ -398,14 +405,40 @@ std::string ConsoleOutput::FormatSaved() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ConsoleOutput::RestoreSaved
-//
-//  A line whose time cannot be read is passed over. With `keepCurrent`, the
-//  lines written since the window opened follow the saved ones.
+//  ConsoleOutput::GetRunId
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ConsoleOutput::RestoreSaved (const std::string & text, bool keepCurrent)
+std::string ConsoleOutput::GetRunId()
+{
+    FILETIME  created = {};
+    FILETIME  exited  = {};
+    FILETIME  kernel  = {};
+    FILETIME  user    = {};
+    BOOL      isRead  = GetProcessTimes (GetCurrentProcess(), &created, &exited, &kernel, &user);
+
+
+
+    //  Without the start time, the process id alone tells runs apart.
+    IGNORE_RETURN_VALUE (isRead, TRUE);
+    return std::format ("{}-{:08X}{:08X}", GetCurrentProcessId(), created.dwHighDateTime, created.dwLowDateTime);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConsoleOutput::RestoreSaved
+//
+//  A line whose time cannot be read is passed over. With `keepCurrent`, the
+//  lines written since the window opened follow the saved ones. A new run
+//  puts a rule after saved lines that don't already end in one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ConsoleOutput::RestoreSaved (const std::string & text, bool keepCurrent, bool isNewRun)
 {
     std::istringstream  in (text);
     std::string         line;
@@ -440,6 +473,16 @@ void ConsoleOutput::RestoreSaved (const std::string & text, bool keepCurrent)
         time.wSecond = (WORD) second;
 
         m_lines.push_back (Line { ConsoleLinks::LinkPaths (line.substr (tab + 1)), time, GetTimeStamp (time) });
+    }
+
+    if (isNewRun && !m_lines.empty() && !IsRunRule (m_lines.back().text))
+    {
+        SYSTEMTIME  now = {};
+
+
+
+        GetLocalTime (&now);
+        m_lines.push_back (Line { kRunRule, now, GetTimeStamp (now) });
     }
 
     m_lines.insert (m_lines.end(), std::make_move_iterator (current.begin()), std::make_move_iterator (current.end()));
@@ -794,6 +837,10 @@ void CommandLine::Configure()
     m_box->SetMaxLength    (256);
     m_box->SetPrompt       (ConsoleModeBar::GetPromptText (CommandMode::AppleWin));
     m_box->SetPlaceholder  (L"Command (Enter to run, HELP for help)");
+
+    //  The gray text follows each key typed, not the next frame, or it shows
+    //  for a frame against the text before the key.
+    m_box->SetOnChange ([this] (const std::wstring &) { RefreshGhost(); });
 }
 
 

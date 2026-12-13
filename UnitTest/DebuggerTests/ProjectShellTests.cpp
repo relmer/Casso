@@ -513,6 +513,47 @@ namespace ProjectShellTests
 
         ////////////////////////////////////////////////////////////////////////////////
         //
+        //  AnotherProgramStartsEmptyAndIsOfferedTheItems
+        //
+        //  A program's breakpoints mean nothing in another program, so a
+        //  program with no project yet, loaded after another, starts with
+        //  none, is offered the other's, and the console says the project
+        //  started.
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (AnotherProgramStartsEmptyAndIsOfferedTheItems)
+        {
+            ProjectRig                                    rig;
+            std::shared_ptr<const DebuggerViewSnapshot>   snapshot;
+            std::vector<std::string>                      lines;
+            std::vector<ConsoleLinks::Link>               links;
+
+
+
+            rig.channelFiles.WriteAllText (L"C:\\Work\\one.bin", std::string ("\xA9\x41\x60", 3));
+            rig.channelFiles.WriteAllText (L"C:\\Work\\two.bin", std::string ("\xA9\x42\x60", 3));
+
+            rig.Attach();
+            rig.Run ("BLOAD C:\\Work\\one.bin 300");
+            rig.Run ("BP 300");
+            (void) rig.shell->GetDebugger().TakeDebuggerUpdate (snapshot, lines);
+
+            rig.Run ("BLOAD C:\\Work\\two.bin 300");
+            (void) rig.shell->GetDebugger().TakeDebuggerUpdate (snapshot, lines);
+
+            Assert::IsTrue (rig.GetBreakpointAddresses().empty(), L"two.bin starts with no breakpoints");
+            Assert::IsTrue (rig.shell->GetDebugger().GetProject().GetMerge().HasOffer(), L"one.bin's breakpoint is offered");
+            Assert::IsTrue (std::ranges::any_of (lines, [&] (const std::string & line) { return ConsoleLinks::Parse (line, links) == L"Started a debug project for two.bin"; }),
+                            L"the console says the project started");
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
         //  ALoadTheProjectMakesOffersNothing
         //
         //  The machine project's startup BLOAD opens the binary's project as

@@ -9,6 +9,7 @@
 #include "Devices/BlockDevice/SiderCard.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/Inspector/TrackCopy.h"
 #include "Devices/Disk/MountDiagnosis.h"
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
 #include "Devices/Floppy35/Apple2cSmartPort.h"
@@ -858,11 +859,18 @@ void MachineStorage::SetDisk2Roms (std::vector<Byte> rom16, std::vector<Byte> ro
 void MachineStorage::MatchDisk2Rom()
 {
     DiskImage  *  image  = m_diskStore.GetImage (kDiskControllerSlot, 0);
-    bool          want13 = image != nullptr && ThirteenSectorCodec::IsThirteenSectorBoot (*image);
+    bool          want13 = false;
 
 
 
-    if (m_disk2Rom16.empty() || m_disk2Rom13.size() != m_disk2Rom16.size() || want13 == m_isDisk2Rom13)
+    if (m_disk2Rom16.empty() || m_disk2Rom13.size() != m_disk2Rom16.size())
+    {
+        return;
+    }
+
+    want13 = image != nullptr && IsThirteenSectorBoot (*image);
+
+    if (want13 == m_isDisk2Rom13)
     {
         return;
     }
@@ -881,4 +889,56 @@ void MachineStorage::MatchDisk2Rom()
     }
 
     m_isDisk2Rom13 = want13;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::IsThirteenSectorBoot
+//
+//  Each reverse step loads a keyframe, and each load connects drive 1 again,
+//  so track 0 would be decoded on every load. A copy of the track is compared
+//  instead, and only a track with other contents is decoded. A track with no
+//  address field is never cached, since the answer then depends on the other
+//  tracks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineStorage::IsThirteenSectorBoot (const DiskImage & image)
+{
+    int                               slot       = image.ResolveWholeTrack (0);
+    std::shared_ptr<const TrackCopy>  track;
+    bool                              isSame     = false;
+    bool                              isSettled  = false;
+    bool                              isThirteen = false;
+
+
+
+    if (slot >= 0)
+    {
+        track  = TrackCopy::MakeFromImage (image, slot);
+        isSame = m_bootTrack != nullptr
+              && track->kind      == m_bootTrack->kind
+              && track->bitCount  == m_bootTrack->bitCount
+              && track->bits      == m_bootTrack->bits
+              && track->fluxBytes == m_bootTrack->fluxBytes;
+    }
+
+    if (isSame)
+    {
+        isSettled  = true;
+        isThirteen = m_isBootTrack13;
+    }
+    else if (track != nullptr)
+    {
+        isSettled = ThirteenSectorCodec::TryReadBootTrack (*track, isThirteen);
+    }
+
+    m_bootTrack     = isSettled ? track : nullptr;
+    m_isBootTrack13 = isThirteen;
+
+    return isSettled ? isThirteen : ThirteenSectorCodec::IsThirteenSector (image);
 }

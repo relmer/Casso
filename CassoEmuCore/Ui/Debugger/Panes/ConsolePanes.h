@@ -65,9 +65,10 @@ public:
     //  its text; and the text put back from it, ahead of the lines written
     //  so far or in place of them. SaveIfChanged writes it to the project
     //  kSaveDelayMs after the last change, so a burst of output is written
-    //  once.
+    //  once. With `isNewRun`, a rule after the saved lines sets them apart
+    //  from this run's.
     std::string          FormatSaved    () const;
-    void                 RestoreSaved   (const std::string & text, bool keepCurrent);
+    void                 RestoreSaved   (const std::string & text, bool keepCurrent, bool isNewRun = false);
     void                 SaveIfChanged  (int64_t nowMs);
 
     //  A time in the locale's short time format in brackets, as each line
@@ -88,6 +89,14 @@ public:
     //  gap of two or more spaces within kWrapIndentLimit characters, as a
     //  help row's description and a listing's last column are; 0 for none.
     static int           GetWrapIndent  (const std::string & line);
+
+    //  The run of Casso this is: its process id and start time.
+    static std::string   GetRunId       ();
+
+    //  A line of its own the console draws as a rule across the text, where
+    //  a run of Casso starts after the lines of an earlier one.
+    static bool          IsRunRule      (const std::string & line) { return line == kRunRule; }
+    static constexpr const char * kRunRule = "\x1D";
 
 private:
     static constexpr int      kLineLimit       = 2000;
