@@ -207,6 +207,10 @@ public:
     bool      IsDriveLagOn  () const { return m_isDriveLagOn; }
     uint32_t  GetIwmCellNs  () const;
 
+    // A drive that isn't connected doesn't read data, so a program that
+    // probes for a drive by watching the data latch doesn't find one.
+    void      SetDriveAttached (int drive, bool isAttached);
+
     static unique_ptr<MemoryDevice> Create (const DeviceConfig & config, MemoryBus & bus);
 
 private:
@@ -313,6 +317,7 @@ private:
     Iwm                                m_iwm;
     std::array<IwmDrive, kDriveCount>  m_iwmDrives  { IwmDrive { *this, 0 }, IwmDrive { *this, 1 } };
     std::array<bool, kDriveCount>      m_iwmEnabled = {};
+    std::array<bool, kDriveCount>      m_isDetached = {};
     uint64_t                           m_iwmCycles  = 0;
 
     DiskImage            m_disks[kDriveCount];

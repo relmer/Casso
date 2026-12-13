@@ -514,6 +514,11 @@ Byte Disk2Controller::IwmDrive::ReadCell (uint64_t cellEndNs)
 {
     UNREFERENCED_PARAMETER (cellEndNs);
 
+    if (m_controller.m_isDetached[(size_t) m_drive])
+    {
+        return 0;
+    }
+
     return m_controller.m_engine[m_drive].StepCell (false, 0);
 }
 
@@ -760,6 +765,24 @@ void Disk2Controller::HandleSwitch (int offset)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetDriveAttached
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2Controller::SetDriveAttached (int drive, bool isAttached)
+{
+    if (drive >= 0 && drive < kDriveCount)
+    {
+        m_isDetached[(size_t) drive] = !isAttached;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HandleReadDispatch
 //
 //  Q7=0, Q6=0: read data latch (returns next assembled nibble).
@@ -811,7 +834,7 @@ Byte Disk2Controller::HandleReadDispatch()
 
         // During the spin-up window the CPU sees 0x80 (MSB set, data garbage)
         // while the real latch value above still drove the watcher.
-        result = (m_motorSpinupRemaining > 0) ? 0x80 : nibble;
+        result = (m_motorSpinupRemaining > 0 || m_isDetached[(size_t) m_activeDrive]) ? 0x80 : nibble;
     }
     else if (m_q6 && !m_q7)
     {

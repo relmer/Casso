@@ -26,6 +26,7 @@
 #include "../Shell/DiskMru.h"
 #include "../Ui/Dialogs/KeyboardMapText.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
+#include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Devices/Printer/PaperRenderer.h"
 #include "Devices/Printer/PngCodec.h"
 #include "Devices/Printer/PrintDelivery.h"
@@ -612,6 +613,14 @@ void WindowCommandManager::OnExternalDriveCommand (int id)
     }
 
     m_shell.m_machine.GetDiskStore().SetDriveAttached (6, 1, m_shell.m_machine.GetConfig().IsDiskDriveAttached (6, 1));
+
+    for (Disk2Controller * dc : m_shell.m_machine.GetRefs().diskControllers)
+    {
+        if (dc->GetSlot() == 6)
+        {
+            dc->SetDriveAttached (1, m_shell.m_machine.GetConfig().IsDiskDriveAttached (6, 1));
+        }
+    }
 
     if (!fChanged)
     {

@@ -683,6 +683,42 @@ namespace Disk2ControllerEventTests
                 Assert::AreEqual (a, b);
             }
         }
+
+
+        //  A probe for a drive watches the data latch with the motor on: a
+        //  drive reads noise with no disk in it, and a port with no drive
+        //  reads the same byte throughout.
+        TEST_METHOD (ADetachedDrive_ReadsTheSameByteThroughout)
+        {
+            Disk2Controller   attached (6);
+            Disk2Controller   detached (6);
+            std::set<Byte>    attachedBytes;
+            std::set<Byte>    detachedBytes;
+            int               i = 0;
+
+
+
+            detached.SetDriveAttached (1, false);
+
+            for (Disk2Controller * controller : { &attached, &detached })
+            {
+                (void) controller->Read (0xC089);
+                (void) controller->Read (0xC08B);
+                (void) controller->Read (0xC08E);
+            }
+
+            for (i = 0; i < 100000; i++)
+            {
+                attached.Tick (4);
+                detached.Tick (4);
+                attachedBytes.insert (attached.Read (0xC08C));
+                detachedBytes.insert (detached.Read (0xC08C));
+            }
+
+            Assert::IsTrue (attachedBytes.size() > 1, L"an empty drive reads noise");
+            Assert::AreEqual<size_t> (1, detachedBytes.size());
+            Assert::AreEqual<int> (0x80, *detachedBytes.begin());
+        }
     };
 }
 

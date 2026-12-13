@@ -751,6 +751,14 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
         }
     }
 
+    for (Disk2Controller * dc : m_host.GetRefs().diskControllers)
+    {
+        for (int drive = 0; drive < Disk2Controller::kDriveCount; drive++)
+        {
+            dc->SetDriveAttached (drive, config.IsDiskDriveAttached (dc->GetSlot(), drive));
+        }
+    }
+
     // Drive-audio wiring (spec 005-disk-ii-audio FR-008 / FR-012 /
     // FR-015 / FR-016). Allocate one Disk2AudioSource per drive, register
     // each with the mixer, and route the controller's audio-sink events into
