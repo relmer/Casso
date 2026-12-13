@@ -110,9 +110,10 @@ public:
     void  SetOnBrowse     (std::function<void ()> fn) { m_onBrowse = std::move (fn); }
 
     //  The 1-based line at the top of the view, and a line to put there, for
-    //  a document saved and reopened.
+    //  a document saved and reopened, or in the middle, for a line the user
+    //  goes to.
     int   GetTopSourceLine () const;
-    void  SetTopSourceLine (int line);
+    void  SetTopSourceLine (int line, bool isCentered = false);
 
     //  A code row was selected: its line is scrolled to and selected when it
     //  is in this file.
@@ -222,6 +223,7 @@ private:
     std::wstring                                                   m_loadedFor;
     int                                                            m_docFileId        = -1;
     int                                                            m_pendingTopLine   = 0;
+    bool                                                           m_pendingCentered  = false;
     int                                                            m_fileId           = -1;
     SourceMatch                                                    m_match            = SourceMatch::NotFound;
     bool                                                           m_isDropped        = false;
