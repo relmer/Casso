@@ -1212,10 +1212,12 @@ bool CassoLinkCapture::IsPlainGap (std::span<const Byte> bytes, size_t from, siz
 //  CassoLinkCapture::ReadZeroBits
 //
 //  kZeroBitReads more reads of a whole track a //c read, at kZeroBitDelay, and
-//  kZeroBitReads more when a byte outside the sync bytes is marked in only one
-//  catch: a byte followed by a zero bit is marked there in about three
-//  catches of eight, and a byte with none in about one of a hundred
-//  thousand, so two marks count a zero bit and one mark is unsure.
+//  kZeroBitReads more when the track is unsure: when a byte outside the sync
+//  bytes is marked in only one catch, as a byte followed by a zero bit is
+//  marked there in about three catches of eight and a byte with none in
+//  about one of a hundred thousand, so two marks count a zero bit and one
+//  mark is unsure; or when a byte's share of marks is near the track's
+//  cutoff between one zero bit and two (IsNearCutoff).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
