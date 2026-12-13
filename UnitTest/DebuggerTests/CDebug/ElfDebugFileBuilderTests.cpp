@@ -51,7 +51,7 @@ namespace DebuggerTests
             b.AddSymbol ("__stack", 0xBF00, 0, 0,             kBindGlobal);
         }
 
-        static std::vector<Byte> MakeImage (const std::string & sourceName, Byte md5Fill = 0)
+        static std::vector<Byte> MakeImage (const std::string & sourceName, Byte md5Fill = 0, bool hasLineZero = false)
         {
             DwarfImageBuilder                   b;
             DwarfImageBuilder::LineProgramSpec  spec;
@@ -63,7 +63,14 @@ namespace DebuggerTests
             spec.files       = { { sourceName, 0 } };
             spec.hasMd5      = md5Fill != 0;
             spec.md5Fill     = md5Fill;
-            spec.program     = {
+            spec.program     = hasLineZero ? std::vector<Byte> {
+                DW_LNS_extended_op, 5, DW_LNE_set_address, 0x03, 0x20, 0x00, 0x00,
+                DW_LNS_set_file, 0,
+                DW_LNS_advance_line, 4, DW_LNS_copy,
+                DW_LNS_advance_pc, 2, DW_LNS_advance_line, 0x7B, DW_LNS_copy,
+                DW_LNS_advance_pc, 3,
+                DW_LNS_extended_op, 1, DW_LNE_end_sequence,
+            } : std::vector<Byte> {
                 DW_LNS_extended_op, 5, DW_LNE_set_address, 0x03, 0x20, 0x00, 0x00,
                 DW_LNS_set_file, 0,
                 DW_LNS_advance_line, 4, DW_LNS_copy,
@@ -205,6 +212,26 @@ namespace DebuggerTests
             Assert::IsTrue    (five->type == DebugLineType::External, L"a C line comes before an assembler line");
             Assert::AreEqual  ((size_t) 1, sixNoStmt->spans.size());
             Assert::AreEqual  ((uint32_t) 0x2006, file.spans[sixNoStmt->spans[0]].start);
+        }
+
+
+        //  The compiler writes a row of line 0 for code with no line of its own. Its
+        //  addresses show the line before it, not a gap, and are not a statement.
+        TEST_METHOD (ALineZeroRowTakesThePrecedingLineAsANonStatement)
+        {
+            std::vector<std::string>  notes;
+            DebugFile                 file       = BuildFile (MakeImage ("bounce.c", 0, true), notes);
+            const DebugLine         * five       = FindLine (file, 5, true);
+            const DebugLine         * fiveNoStmt = FindLine (file, 5, false);
+
+
+
+            Assert::AreEqual  ((size_t) 2, file.lines.size());
+            Assert::IsNotNull (five);
+            Assert::IsNotNull (fiveNoStmt);
+            Assert::AreEqual  ((uint32_t) 0x2003, file.spans[five->spans[0]].start);
+            Assert::AreEqual  ((uint32_t) 0x2005, file.spans[fiveNoStmt->spans[0]].start);
+            Assert::AreEqual  ((uint32_t) 3,      file.spans[fiveNoStmt->spans[0]].size);
         }
 
 

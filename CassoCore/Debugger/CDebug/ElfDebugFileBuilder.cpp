@@ -188,29 +188,52 @@ void ElfDebugFileBuilder::AddFiles (const CDebugInfo & info, DebugFile & out)
 //
 //  Each row covers the addresses up to the next row of its sequence. Rows of
 //  one file, line, and statement flag share a DebugLine, with a span for each
-//  row. A row with no line or file, or past $FFFF, adds nothing.
+//  row. A row with line 0, which the compiler writes for code with no line of
+//  its own, takes the line of the nearest row before it in its sequence, as
+//  code that is not a statement start. A row with no file, or past $FFFF, adds
+//  nothing.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ElfDebugFileBuilder::AddLines (const CDebugInfo & info, DebugFile & out)
 {
     std::map<std::tuple<int, uint32_t, bool>, size_t>  lineOf;
+    CLineRow                                           lastLine;
 
 
 
     for (size_t i = 0; i + 1 < info.lines.size(); i++)
     {
-        const CLineRow  & row  = info.lines[i];
-        const CLineRow  & next = info.lines[i + 1];
-        auto              key  = std::make_tuple (row.file, row.line, row.isStatement);
-        DebugSpan         span;
+        CLineRow                         row  = info.lines[i];
+        const CLineRow                 & next = info.lines[i + 1];
+        std::tuple<int, uint32_t, bool>  key;
+        DebugSpan                        span;
 
 
 
-        if (row.isEndSequence || row.line == 0 || row.file < 0 || next.address <= row.address || next.address > kAddressSpace)
+        if (row.isEndSequence)
+        {
+            lastLine = CLineRow();
+            continue;
+        }
+
+        if (row.line == 0 && lastLine.line != 0)
+        {
+            row.file        = lastLine.file;
+            row.line        = lastLine.line;
+            row.isStatement = false;
+        }
+        else if (row.line != 0)
+        {
+            lastLine = row;
+        }
+
+        if (row.line == 0 || row.file < 0 || next.address <= row.address || next.address > kAddressSpace)
         {
             continue;
         }
+
+        key = std::make_tuple (row.file, row.line, row.isStatement);
 
         span.id      = (int) out.spans.size();
         span.segment = 0;
