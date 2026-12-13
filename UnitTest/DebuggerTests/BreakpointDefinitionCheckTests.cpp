@@ -107,6 +107,29 @@ namespace BreakpointDefinitionCheckTests
 
 
 
+        //  A source line breakpoint's file is one of the debug file's.
+        TEST_METHOD (ASourceLineNeedsAFileOfTheDebugFile)
+        {
+            DebuggerViewSnapshot  snapshot   = MakeSnapshot();
+            BreakpointDefinition  definition;
+
+
+
+            snapshot.source.emplace();
+            snapshot.source->files = { { .id = 0, .name = "calls.c" } };
+            definition.type        = Type::SourceLine;
+            definition.address     = "78";
+            definition.file        = "calls.c";
+
+            Assert::AreEqual (std::string(), BreakpointDefinitionCheck::GetError (definition, snapshot, std::nullopt));
+
+            definition.file = "bounce.c";
+
+            Assert::AreEqual (std::string ("The debug file has no source file bounce.c."), BreakpointDefinitionCheck::GetError (definition, snapshot, std::nullopt));
+        }
+
+
+
         //  The same execution breakpoint twice is the first one's number,
         //  except for the breakpoint being edited.
         TEST_METHOD (ADuplicateIsAnError)

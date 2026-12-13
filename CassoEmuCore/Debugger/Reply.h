@@ -191,6 +191,9 @@ struct BreakpointInfo
     std::string          log;                       // BPLOG's message; empty for none
     std::string          group;                     // BPGROUP's group; empty for none
 
+    // A source line breakpoint's addresses after address, ascending.
+    std::vector<Word>    moreAddresses;
+
     // Kind Disk: what BPDISK was given, and the routine an RWTS or driver
     // breakpoint stops at now, absent while its vector has no target.
     std::optional<DiskBreakSpec>  disk;

@@ -51,6 +51,40 @@ int BreakpointTable::AddAddress (Word first, Word last, const Expression & condi
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BreakpointTable::AddAddresses
+//
+//  The lowest address is first, and the rest follow it in moreAddresses.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int BreakpointTable::AddAddresses (std::vector<Word> addresses, const Expression & condition)
+{
+    Breakpoint  entry;
+
+
+
+    std::ranges::sort (addresses);
+    addresses.erase (std::unique (addresses.begin(), addresses.end()), addresses.end());
+
+    if (addresses.empty())
+    {
+        return -1;
+    }
+
+    entry.kind          = BreakpointKind::Address;
+    entry.first         = addresses.front();
+    entry.last          = addresses.front();
+    entry.condition     = condition;
+    entry.moreAddresses = std::vector<Word> (addresses.begin() + 1, addresses.end());
+    return Add (entry);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BreakpointTable::AddMemoryValue
 //
 //  Matched on the bus's write path, through the watchpoint table, which
@@ -532,6 +566,11 @@ bool BreakpointTable::TryMove (int id, Word first)
     {
         if (entry.id == id)
         {
+            for (Word & address : entry.moreAddresses)
+            {
+                address = (Word) (address + (first - entry.first));
+            }
+
             entry.last  = (Word) (first + (entry.last - entry.first));
             entry.first = first;
             isFound     = true;
@@ -1174,7 +1213,7 @@ bool BreakpointTable::TryMatchEntry (
     switch (entry.kind)
     {
     case BreakpointKind::Address:
-        return pc >= entry.first && pc <= entry.last &&
+        return entry.IsExecutionAt (pc) &&
                ConditionContext::IsMet (entry.condition, context, std::nullopt, std::nullopt, conditionValue, conditionError);
 
     case BreakpointKind::Opcode:
@@ -1235,6 +1274,11 @@ void BreakpointTable::RebuildAddressBits()
         }
 
         for (int address = entry.first; address <= entry.last; ++address)
+        {
+            m_addressBits[address] = true;
+        }
+
+        for (Word address : entry.moreAddresses)
         {
             m_addressBits[address] = true;
         }

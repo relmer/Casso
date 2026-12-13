@@ -316,15 +316,25 @@ std::string AppleWinFormatter::FormatFlags (Byte p)
 //
 //  AppleWinFormatter::FormatAddress
 //
-//  A single address or an inclusive range.
+//  A single address or an inclusive range, then the other addresses of a
+//  source line breakpoint.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string AppleWinFormatter::FormatAddress (const BreakpointInfo & breakpoint)
 {
-    return (breakpoint.last > breakpoint.address)
-         ? std::format ("${:04X}-${:04X}", breakpoint.address, breakpoint.last)
-         : std::format ("${:04X}", breakpoint.address);
+    std::string  text = (breakpoint.last > breakpoint.address)
+                      ? std::format ("${:04X}-${:04X}", breakpoint.address, breakpoint.last)
+                      : std::format ("${:04X}", breakpoint.address);
+
+
+
+    for (Word address : breakpoint.moreAddresses)
+    {
+        text += std::format (", ${:04X}", address);
+    }
+
+    return text;
 }
 
 

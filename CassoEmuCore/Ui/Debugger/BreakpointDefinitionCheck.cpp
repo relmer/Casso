@@ -8,6 +8,7 @@
 #include "Debugger/ConditionContext.h"
 #include "Debugger/DiskValueSymbols.h"
 #include "Debugger/Handlers/BasicHandlers.h"
+#include "Debugger/Handlers/BreakpointHandlers.h"
 #include "Machines/Apple2/Common/VideoTiming.h"
 
 
@@ -168,9 +169,34 @@ std::string BreakpointDefinitionCheck::GetRangeError (const DebugCommand & comma
     case DebugVerb::SetDiskBreakpoint:
         return snapshot.diskSlot.has_value() ? std::string() : std::string ("This machine has no Disk II controller.");
 
+    case DebugVerb::SetSourceBreakpoint:
+        return GetSourceFileError (command, snapshot);
+
     default:
         return std::string();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointDefinitionCheck::GetSourceFileError
+//
+//  A source line breakpoint's file is one of the loaded debug file's, found
+//  as the command finds it, so the file the dialog shows is the one checked.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string BreakpointDefinitionCheck::GetSourceFileError (const DebugCommand & command, const DebuggerViewSnapshot & snapshot)
+{
+    bool  isKnown = snapshot.source.has_value() && BreakpointHandlers::FindSourceFile (snapshot.source->files, command.text).has_value();
+
+
+
+    return isKnown ? std::string() : std::format ("The debug file has no source file {}.", command.text);
 }
 
 

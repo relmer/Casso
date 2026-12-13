@@ -1,0 +1,136 @@
+#include "Pch.h"
+
+#include "Debugger/DebugFile.h"
+#include "Debugger/Handlers/BreakpointHandlers.h"
+#include "Debugger/LineTable.h"
+#include "HandlerTestRig.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointSourceLineTests
+//
+//  A breakpoint on a C source line. The line starts a statement at $20FA and
+//  at $2101, with code in between at $20FD that is not a statement start; line
+//  77 has no code and line 78 starts at $2105.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+namespace DebuggerTests
+{
+    TEST_CLASS (BreakpointSourceLineTests)
+    {
+    public:
+
+        static DebugFile MakeFile()
+        {
+            DebugFile  file;
+
+
+
+            file.files    = { { .id = 0, .name = "calls.c" } };
+            file.segments = { { .id = 0, .name = "ELF", .start = 0, .size = 0x10000 } };
+            file.spans    = { { .id = 0, .segment = 0, .start = 0x2101, .size = 2 },
+                              { .id = 1, .segment = 0, .start = 0x20FA, .size = 3 },
+                              { .id = 2, .segment = 0, .start = 0x20FD, .size = 4 },
+                              { .id = 3, .segment = 0, .start = 0x2105, .size = 4 } };
+            file.lines    = { { .id = 0, .file = 0, .line = 76, .type = DebugLineType::External, .spans = { 0, 1 }, .isStatement = true },
+                              { .id = 1, .file = 0, .line = 76, .type = DebugLineType::External, .spans = { 2 }, .isStatement = false },
+                              { .id = 2, .file = 0, .line = 78, .type = DebugLineType::External, .spans = { 3 }, .isStatement = true } };
+            return file;
+        }
+
+
+
+        TEST_METHOD (StatementRangesLeaveOutCodeThatStartsNoStatement)
+        {
+            LineTable                            table;
+            std::vector<std::pair<Word, Word>>   ranges;
+
+
+
+            table.Build (MakeFile());
+            ranges = table.GetStatementRanges (0, 76);
+
+            Assert::AreEqual ((size_t) 3, table.GetRanges (0, 76).size());
+            Assert::AreEqual ((size_t) 2, ranges.size());
+            Assert::AreEqual ((Word) 0x20FA, ranges[0].first, L"in address order");
+            Assert::AreEqual ((Word) 0x2101, ranges[1].first);
+        }
+
+
+        TEST_METHOD (ALineWithTwoStatementsIsOneBreakpointWithBothAddresses)
+        {
+            MachineHandlerRig<BreakpointHandlers>  rig;
+            std::vector<std::string>               lines;
+
+
+
+            rig.session.GetFiles().SetDebugFile (MakeFile(), L"C:\\Work\\calls.sys.elf");
+
+            lines = rig.RunOk ("BP calls.c:76").text;
+
+            Assert::AreEqual ((size_t) 1, lines.size());
+            Assert::AreEqual (std::string ("Breakpoint #0 at $20FA, $2101, calls.c line 76."), lines.at (0), L"ascending, with the code that starts no statement left out");
+            Assert::AreEqual ((size_t) 1, rig.session.GetBreakpoints().GetAll().size());
+            Assert::AreEqual ((size_t) 1, rig.session.GetBreakpoints().GetAll()[0].moreAddresses.size());
+        }
+
+
+        TEST_METHOD (TheReplyEchoesTheCondition)
+        {
+            MachineHandlerRig<BreakpointHandlers>  rig;
+            std::vector<std::string>               lines;
+
+
+
+            rig.session.GetFiles().SetDebugFile (MakeFile(), L"C:\\Work\\calls.sys.elf");
+
+            lines = rig.RunOk ("BP calls.c:76 IF A == 1").text;
+
+            Assert::AreEqual ((size_t) 1, lines.size());
+            Assert::IsTrue   (lines.at (0).ends_with (" calls.c line 76 if A == 1."), TextEncoding::NarrowToWide (lines.at (0)).c_str());
+        }
+
+
+        TEST_METHOD (EditingToALineWithNoCodeSaysWhereTheBreakpointWent)
+        {
+            MachineHandlerRig<BreakpointHandlers>  rig;
+            Reply                                  reply;
+
+
+
+            rig.session.GetFiles().SetDebugFile (MakeFile(), L"C:\\Work\\calls.sys.elf");
+            (void) rig.RunOk ("BP calls.c:76");
+
+            reply = rig.RunOk ("BPEDIT 0 BP calls.c:77");
+
+            Assert::AreEqual ((size_t) 1, rig.session.GetBreakpoints().GetAll().size());
+            Assert::AreEqual ((Word) 0x2105, rig.session.GetBreakpoints().GetAll()[0].first);
+            Assert::IsTrue   (reply.hasNotice);
+            Assert::AreEqual (std::string ("Line 77 has no code, so the breakpoint is on line 78."), reply.text.front());
+        }
+
+
+        TEST_METHOD (EditingToALineWithCodeHasNoNotice)
+        {
+            MachineHandlerRig<BreakpointHandlers>  rig;
+            Reply                                  reply;
+
+
+
+            rig.session.GetFiles().SetDebugFile (MakeFile(), L"C:\\Work\\calls.sys.elf");
+            (void) rig.RunOk ("BP calls.c:78");
+
+            reply = rig.RunOk ("BPEDIT 0 BP calls.c:76");
+
+            Assert::IsFalse  (reply.hasNotice);
+            Assert::AreEqual ((size_t) 1, rig.session.GetBreakpoints().GetAll()[0].moreAddresses.size(), L"the edit keeps both of line 76's addresses");
+        }
+    };
+}

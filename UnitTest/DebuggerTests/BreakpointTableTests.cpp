@@ -62,6 +62,30 @@ namespace DebuggerTests
 
 
 
+        TEST_METHOD (SeveralAddresses_OneEntryStopsAtEach)
+        {
+            int                    nextId = 0;
+            BreakpointTable        table (nextId);
+            MockExpressionContext  context;
+            Breakpoint             entry;
+            int                    id     = table.AddAddresses ({ 0x2101, 0x20FA, 0x2101 });
+            int                    hitId  = -1;
+
+
+
+            Assert::AreEqual ((size_t) 1, table.GetAll().size());
+            Assert::IsTrue   (table.TryFind (id, entry));
+            Assert::AreEqual ((Word) 0x20FA, entry.first, L"the lowest address is first");
+            Assert::AreEqual ((size_t) 1, entry.moreAddresses.size(), L"a repeated address is kept once");
+            Assert::AreEqual ((Word) 0x2101, entry.moreAddresses[0]);
+            Assert::IsTrue   (table.IsAddressHit (0x2101));
+            Assert::IsFalse (table.IsAddressHit (0x20FD));
+            Assert::IsTrue   (table.TryMatchBeforeInstruction (0x2101, kNop, context, hitId));
+            Assert::IsTrue   (table.TryMatchBeforeInstruction (0x20FA, kNop, context, hitId));
+            Assert::AreEqual ((uint32_t) 2, table.GetAll()[0].hits, L"one hit count for both addresses");
+        }
+
+
         TEST_METHOD (Ids_SharedCounter_NotReused)
         {
             int              nextId = 5;

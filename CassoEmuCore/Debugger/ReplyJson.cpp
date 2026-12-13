@@ -1322,6 +1322,18 @@ JsonValue ReplyJson::MakeBreakpoint (const BreakpointInfo & breakpoint)
         members.emplace_back ("last",    MakeNumber (breakpoint.last));
     }
 
+    if (!breakpoint.moreAddresses.empty())
+    {
+        std::vector<JsonValue>  more;
+
+        for (Word address : breakpoint.moreAddresses)
+        {
+            more.push_back (MakeNumber (address));
+        }
+
+        members.emplace_back ("moreAddresses", JsonValue (std::move (more)));
+    }
+
     if (breakpoint.kind == BreakpointKind::Opcode)
     {
         members.emplace_back ("opcode", MakeNumber (breakpoint.opcode));

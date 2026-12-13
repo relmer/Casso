@@ -61,6 +61,12 @@ public:
     //  The address ranges, inclusive, that a file's line produced.
     std::vector<std::pair<Word, Word>>  GetRanges (int file, int line) const;
 
+    //  The ranges where a file's line starts a statement, in address order,
+    //  with ranges that touch made one; every range of the line when none
+    //  starts a statement. A breakpoint on the line stops at each one's first
+    //  address.
+    std::vector<std::pair<Word, Word>>  GetStatementRanges (int file, int line) const;
+
     //  The first line at or after `line` in the file that produced code, for a
     //  breakpoint set on a comment or a directive.
     std::optional<int>  GetNextLineWithCode (int file, int line) const;
@@ -72,4 +78,5 @@ private:
 
     std::vector<std::vector<SourcePosition>>                  m_byAddress;
     std::map<std::pair<int, int>, std::vector<std::pair<Word, Word>>>  m_byLine;
+    std::map<std::pair<int, int>, std::vector<std::pair<Word, Word>>>  m_statementsByLine;
 };

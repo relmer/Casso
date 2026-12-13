@@ -7,6 +7,7 @@
 class DebugSession;
 class Microcode;
 struct DebugFile;
+struct DebugSourceFile;
 
 
 
@@ -63,6 +64,10 @@ public:
     static std::vector<int>  GetIds        (DebugSession & session);
     static int               GetFirstAdded (const std::vector<int> & before, const std::vector<int> & after);
 
+    //  The id of the source file with this name, or its name without folders,
+    //  in a debug file's list of files; absent when there is none.
+    static std::optional<int>  FindSourceFile (const std::vector<DebugSourceFile> & files, const std::string & name);
+
     static bool            TrySave        (DebugSession & session, int id, SavedEntry & saved);
     static int             Add            (DebugSession & session, const SavedEntry & saved);
     static void            Replace        (DebugSession & session, int id, const SavedEntry & saved);
@@ -80,7 +85,6 @@ public:
 private:
     static void                SetAddress     (DebugSession & session, const DebugCommand & command, Reply & reply);
     static void                SetSourceLine  (DebugSession & session, const DebugCommand & command, Reply & reply);
-    static std::optional<int>  FindSourceFile (const DebugFile & file, const std::string & name);
     static void                SetCondition   (DebugSession & session, const DebugCommand & command, Reply & reply);
     static void                SetWatchpoint  (DebugSession & session, const DebugCommand & command, WatchAccess access, Reply & reply);
     static void                SetValue       (DebugSession & session, const DebugCommand & command, Reply & reply);

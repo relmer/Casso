@@ -18,6 +18,7 @@ void LineTable::Clear()
 {
     m_byAddress.clear();
     m_byLine.clear();
+    m_statementsByLine.clear();
 }
 
 
@@ -73,6 +74,11 @@ void LineTable::Build (const DebugFile & file)
             }
 
             m_byLine[{ line.file, line.line }].push_back (found->second);
+
+            if (line.isStatement)
+            {
+                m_statementsByLine[{ line.file, line.line }].push_back (found->second);
+            }
 
             for (uint32_t address = found->second.first; address <= found->second.second; address++)
             {
@@ -178,6 +184,46 @@ std::vector<std::pair<Word, Word>> LineTable::GetRanges (int file, int line) con
 
 
     return (found != m_byLine.end()) ? found->second : std::vector<std::pair<Word, Word>>();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LineTable::GetStatementRanges
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::pair<Word, Word>> LineTable::GetStatementRanges (int file, int line) const
+{
+    auto                                 found = m_statementsByLine.find ({ file, line });
+    std::vector<std::pair<Word, Word>>   ranges;
+    std::vector<std::pair<Word, Word>>   merged;
+
+
+
+    if (found == m_statementsByLine.end())
+    {
+        return GetRanges (file, line);
+    }
+
+    ranges = found->second;
+    std::ranges::sort (ranges);
+
+    for (const std::pair<Word, Word> & range : ranges)
+    {
+        if (!merged.empty() && range.first <= (uint32_t) merged.back().second + 1)
+        {
+            merged.back().second = std::max (merged.back().second, range.second);
+            continue;
+        }
+
+        merged.push_back (range);
+    }
+
+    return merged;
 }
 
 

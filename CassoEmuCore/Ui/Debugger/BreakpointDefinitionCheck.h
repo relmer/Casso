@@ -46,8 +46,9 @@ private:
         const DebuggerViewSnapshot  & m_snapshot;
     };
 
-    static std::string  ToUpper           (const std::string & text);
-    static std::string  GetCError         (const Expression & condition, const IDebugExpressionContext & context, const DebuggerViewSnapshot & snapshot);
-    static std::string  GetRangeError     (const DebugCommand & command, const DebuggerViewSnapshot & snapshot);
-    static std::string  GetDuplicateError (const DebugCommand & command, const DebuggerViewSnapshot & snapshot, std::optional<int> editedId);
+    static std::string  ToUpper            (const std::string & text);
+    static std::string  GetCError          (const Expression & condition, const IDebugExpressionContext & context, const DebuggerViewSnapshot & snapshot);
+    static std::string  GetRangeError      (const DebugCommand & command, const DebuggerViewSnapshot & snapshot);
+    static std::string  GetSourceFileError (const DebugCommand & command, const DebuggerViewSnapshot & snapshot);
+    static std::string  GetDuplicateError  (const DebugCommand & command, const DebuggerViewSnapshot & snapshot, std::optional<int> editedId);
 };

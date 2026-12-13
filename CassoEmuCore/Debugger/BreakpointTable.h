@@ -39,6 +39,10 @@ struct Breakpoint
     std::string          log;                     // BPLOG's message; empty for none
     std::string          group;                   // BPGROUP's group; empty for none
 
+    // A source line breakpoint's addresses after first, ascending. Each is a
+    // single address that stops as first does.
+    std::vector<Word>    moreAddresses;
+
     // Kind Disk: what BPDISK was given, and the routine an RWTS or driver
     // breakpoint stops at now, absent while its vector has no target.
     std::optional<DiskBreakSpec>  disk;
@@ -47,6 +51,9 @@ struct Breakpoint
     // Kind BasicVariable: the variable or array element. Kind BasicLine has
     // its line number in first.
     std::string                   basicName;
+
+    // True when an execution breakpoint stops before the instruction at pc.
+    bool  IsExecutionAt (Word pc) const { return (pc >= first && pc <= last) || std::ranges::contains (moreAddresses, pc); }
 
     bool  IsBasic() const { return kind == BreakpointKind::BasicLine || kind == BreakpointKind::BasicVariable || kind == BreakpointKind::BasicError; }
 
@@ -78,6 +85,10 @@ public:
     explicit BreakpointTable (int & nextId);
 
     int   AddAddress       (Word first, Word last, const Expression & condition = {});
+
+    //  One breakpoint at each of several addresses, a source line's, which
+    //  stops at any of them. The addresses are sorted and each is kept once.
+    int   AddAddresses     (std::vector<Word> addresses, const Expression & condition = {});
     int   AddMemoryValue   (Word first, Word last, Byte value, const Expression & condition = {});
     int   AddOpcode        (Byte opcode);
     int   AddCondition     (const Expression & condition);
