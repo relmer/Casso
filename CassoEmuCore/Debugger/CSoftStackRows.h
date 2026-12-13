@@ -30,7 +30,7 @@ struct CSoftStackSlot
 //
 //  CSoftStackLine
 //
-//  One line of the Stack pane's Soft stack section: the heading of a C frame,
+//  One line of the Soft stack pane: the heading of a C frame,
 //  or a row of `bytes` from `address` with the `variable` that has them, empty
 //  for bytes that have no variable. `bytes` is "..." on the row that ends a frame
 //  cut short.

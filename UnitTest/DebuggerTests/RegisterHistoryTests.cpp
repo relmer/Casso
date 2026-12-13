@@ -186,7 +186,7 @@ namespace RegisterHistoryTests
     //
     //  SoftRegisterRowsTests
     //
-    //  The registers pane's rows for llvm-mos's registers.
+    //  The Imaginary registers pane's rows for llvm-mos's registers.
     //
     ////////////////////////////////////////////////////////////////////////////////
 
@@ -238,21 +238,6 @@ namespace RegisterHistoryTests
             Assert::AreEqual (std::string ("A4"),   rows[4].value,  L"RC4");
             Assert::AreEqual (std::string ("A1A0"), rows[32].value, L"RS0 is RC1:RC0");
             Assert::AreEqual (std::string ("ABAA"), rows[37].value, L"RS5 is RC11:RC10");
-        }
-
-
-        TEST_METHOD (OnlyRs0HasALabel)
-        {
-            std::vector<DebuggerViewSnapshot::RegisterRow>  rows;
-
-
-
-            SoftRegisterRows::AddRows (MakeBytes(), rows);
-
-            Assert::AreEqual (CSoftRegisters::kRcCount + CSoftRegisters::kRsCount, rows.size(), L"RC0-RC31 and RS0-RS15");
-            Assert::AreEqual (std::string ("RS0 (soft stack pointer)"), rows[32].label);
-            Assert::AreEqual (std::string(), rows[0].label);
-            Assert::AreEqual (std::string(), rows[33].label);
         }
 
 

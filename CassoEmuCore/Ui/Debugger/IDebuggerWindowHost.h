@@ -163,6 +163,11 @@ public:
     virtual int             GetDebuggerTextZoomPercent ()               { return 100; }
     virtual void            SetDebuggerTextZoomPercent (int percent)    { (void) percent; }
 
+    //  The Imaginary registers pane's choice of registers, as its segmented
+    //  control numbers them; -1 when none was saved, as in a test's host.
+    virtual int             GetDebuggerSoftRegisterView ()              { return -1; }
+    virtual void            SetDebuggerSoftRegisterView (int view)      { (void) view; }
+
     //  The preferences behind the cc65 notice infobar. A host that keeps no
     //  preferences, as a test's is, has none, and no infobar is shown.
     virtual ICc65NoticePrefs  * GetCc65NoticePrefs ()                       { return nullptr; }

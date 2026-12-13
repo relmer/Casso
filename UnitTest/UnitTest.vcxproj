@@ -390,6 +390,8 @@
     <ClCompile Include="DebuggerTests\DebuggerToolPanesTests.cpp" />
     <ClCompile Include="DebuggerTests\DebuggerPaneMenuTests.cpp" />
     <ClCompile Include="DebuggerTests\DebuggerPaneListTests.cpp" />
+    <ClCompile Include="DebuggerTests\SoftRegisterLayoutTests.cpp" />
+    <ClCompile Include="DebuggerTests\SoftRegistersPaneTests.cpp" />
     <ClCompile Include="DebuggerTests\DebuggerWatchAddRowTests.cpp" />
     <ClCompile Include="DebuggerTests\WatchesPaneCRowsTests.cpp" />
     <ClCompile Include="DebuggerTests\DebuggerReviewPolishTests.cpp" />

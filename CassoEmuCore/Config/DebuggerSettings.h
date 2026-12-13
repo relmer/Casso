@@ -139,6 +139,10 @@ struct DebuggerSettings
 
     int          textZoomPercent          = 100;
 
+    // The Imaginary registers pane's choice of registers, as its segmented
+    // control numbers them: RC, RS or both. -1 until the user chooses.
+    int          softRegisterView         = -1;
+
     // Folders where the debugger found source files, most-recent-first: for
     // every program, and for each program by its debug file's SHA-1. A
     // program's own list is searched before the global one.

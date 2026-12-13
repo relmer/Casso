@@ -50,6 +50,8 @@ public:
     static constexpr const wchar_t * kStepFilters    = L"stepfilters";
     static constexpr const wchar_t * kProfiler       = L"profiler";
     static constexpr const wchar_t * kDataBlocks     = L"datablocks";
+    static constexpr const wchar_t * kSoftRegisters  = L"softregisters";
+    static constexpr const wchar_t * kSoftStack      = L"softstack";
 
     //  The Symbols, Bookmarks, Profiler and data ranges panes.
     static std::vector<std::wstring>  GetToolPaneIds ();

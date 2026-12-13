@@ -12,7 +12,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  CSoftStackRowsTests
 //
-//  The Soft stack section over frames built in the test: `sumTo` called by
+//  The Soft stack pane over frames built in the test: `sumTo` called by
 //  `sumTo` called by `main`, with `put` inlined into the innermost call. The
 //  soft stack runs up to $9000.
 //

@@ -58,6 +58,8 @@ public:
     void            SetDebuggerSkipNoticeShown       (bool isShown);
     int             GetDebuggerTextZoomPercent       ();
     void            SetDebuggerTextZoomPercent       (int percent);
+    int             GetDebuggerSoftRegisterView      ();
+    void            SetDebuggerSoftRegisterView      (int view);
     std::string     GetDebuggerDisassemblyOptions    ();
     void            SetDebuggerDisassemblyOptions    (const std::string & text);
     std::string     GetDebuggerHeatMapOptions        ();

@@ -98,12 +98,10 @@ struct DebuggerViewSnapshot
         DataOrigin   dataOrigin    = DataOrigin::None;
     };
 
-    //  `label` is what the pane shows in place of `name`, when it has one.
     struct RegisterRow
     {
         std::string  name;
         std::string  value;
-        std::string  label;
     };
 
     //  Where the video beam is: the scanline, and the cycle within it.
@@ -346,6 +344,11 @@ struct DebuggerViewSnapshot
     std::array<std::optional<Word>, 4>    codeSelect       = {};
     std::array<uint32_t, 4>               codeSelectSerial = {};
     std::vector<RegisterRow>              registers;
+
+    //  RC0-RC31 and then RS0-RS15 while llvm-mos debug info is loaded and the
+    //  zero page can be read; empty otherwise.
+    std::vector<RegisterRow>              softRegisters;
+
     std::string                           flags;
     std::optional<BeamState>              beam;
     std::vector<MemoryLine>               memory;

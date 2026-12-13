@@ -8,7 +8,6 @@
 
 #include "Core/TextEncoding.h"
 #include "Core/UnicodeSymbols.h"
-#include "Debugger/CSoftRegisters.h"
 #include "Ui/Debugger/ColorLegend.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DensePaneList.h"
@@ -706,7 +705,7 @@ void RegistersPane::Apply (const DebuggerViewSnapshot & snapshot)
             AddChangedFlagRanges (changes.GetChangedBits ("R:P"), flags);
         }
 
-        rows.push_back ({ { TextEncoding::NarrowToWide (reg.label.empty() ? reg.name : reg.label) }, value, flags });
+        rows.push_back ({ { TextEncoding::NarrowToWide (reg.name) }, value, flags });
     }
 
     m_list->SetRows (std::move (rows));
@@ -780,7 +779,7 @@ std::optional<Byte> RegistersPane::GetRegisterByte (const std::string & name) co
 
     for (const DebuggerViewSnapshot::RegisterRow & reg : m_registers)
     {
-        if (reg.name == name && !DebuggerViewState::IsReadOnlyRegister (name) && !CSoftRegisters::IsWordName (name) && TextDialog::TryParseHexWord (TextEncoding::NarrowToWide (reg.value), value) && value <= 0xFF)
+        if (reg.name == name && !DebuggerViewState::IsReadOnlyRegister (name) && TextDialog::TryParseHexWord (TextEncoding::NarrowToWide (reg.value), value) && value <= 0xFF)
         {
             return (Byte) value;
         }
@@ -830,7 +829,7 @@ void RegistersPane::CommitEdit (int row, Byte typed)
 //
 //  RegistersPane::GetEditWord
 //
-//  The value of a register that is a word: PC, and the RS registers.
+//  PC's value, the one register that is a word.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -840,8 +839,7 @@ std::optional<Word> RegistersPane::GetEditWord (int row) const
 
 
 
-    if (row < 0 || row >= (int) m_registers.size() ||
-        (m_registers[(size_t) row].name != "PC" && !CSoftRegisters::IsWordName (m_registers[(size_t) row].name)) ||
+    if (row < 0 || row >= (int) m_registers.size() || m_registers[(size_t) row].name != "PC" ||
         !TextDialog::TryParseHexWord (TextEncoding::NarrowToWide (m_registers[(size_t) row].value), value))
     {
         return std::nullopt;
@@ -858,8 +856,7 @@ std::optional<Word> RegistersPane::GetEditWord (int row) const
 //
 //  RegistersPane::CommitWord
 //
-//  A word register is set by R, as the command a person would type sets it:
-//  R PC, or R RS0.
+//  PC is set by R PC, as the command a person would type sets it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -867,7 +864,7 @@ void RegistersPane::CommitWord (int row, Word typed)
 {
     if (GetEditWord (row).has_value() && *GetEditWord (row) != typed)
     {
-        m_paneCommands.RunAction (MemoryActions::GetSetRegister (m_registers[(size_t) row].name, typed, m_latest.GetMode()));
+        m_paneCommands.RunAction (MemoryActions::GetSetRegister ("PC", typed, m_latest.GetMode()));
     }
 }
 
@@ -1262,8 +1259,7 @@ StackPane::~StackPane() = default;
 //
 //  Double-clicking a byte's value edits it in place; double-clicking its
 //  address shows it in memory. The pane lists the stack newest first, so its
-//  rows run backwards through STACK's. A row of the Soft stack section shows
-//  its address in memory.
+//  rows run backwards through STACK's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1273,16 +1269,6 @@ void StackPane::Configure()
 
     m_list->SetOnActivateRow ([this] (int row)
     {
-        if (row >= (int) m_stack.size() && row - (int) m_stack.size() < (int) m_softRows.size())
-        {
-            if (m_softRows[(size_t) row - m_stack.size()].has_value())
-            {
-                m_memory.GetActive()->GetModel().GoTo (*m_softRows[(size_t) row - m_stack.size()]);
-            }
-
-            return;
-        }
-
         if (row < 0 || row >= (int) m_stack.size())
         {
             return;
@@ -1297,9 +1283,8 @@ void StackPane::Configure()
         m_memory.GetActive()->GetModel().GoTo (m_stack[m_stack.size() - 1 - (size_t) row].address);
     });
 
-    m_list->SetColumns ({ { L"Stack",    0, false, DxuiTextHAlign::Left },
-                          { L"Value",    0, false, DxuiTextHAlign::Left },
-                          { L"Variable", 0, false, DxuiTextHAlign::Left } });
+    m_list->SetColumns ({ { L"Stack", 0, false, DxuiTextHAlign::Left },
+                          { L"Value", 0, false, DxuiTextHAlign::Left } });
 }
 
 
@@ -1333,67 +1318,11 @@ void StackPane::Apply (const DebuggerViewSnapshot & snapshot)
             value.tip  = ColorLegend::GetText (ColorLegend::Meaning::Changed);
         }
 
-        rows.push_back ({ { std::format (L"${:04X}", it->address) }, value, { L"" } });
+        rows.push_back ({ { std::format (L"${:04X}", it->address) }, value });
     }
-
-    AddSoftStackRows (snapshot.softStack, rows);
 
     m_list->SetRows (std::move (rows));
     m_history.OnSnapshot (snapshot.isPaused, snapshot.pc, snapshot.cycles);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  StackPane::AddSoftStackRows
-//
-//  The Soft stack section under the hardware stack, while there are C frames:
-//  a heading for the section, then each frame's heading and the rows of its
-//  bytes. A heading runs across the pane. A row has the address, the bytes,
-//  and the variable that has them.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void StackPane::AddSoftStackRows (const std::vector<CSoftStackLine> & lines, std::vector<std::vector<DxuiListView::Cell>> & rows)
-{
-    DxuiListView::Cell  section = { kpszSoftStackHeading };
-
-
-
-    m_softRows.clear();
-
-    if (lines.empty())
-    {
-        return;
-    }
-
-    section.spansRow = true;
-    section.isStrong = true;
-    rows.push_back ({ section });
-    m_softRows.push_back (std::nullopt);
-
-    for (const CSoftStackLine & line : lines)
-    {
-        DxuiListView::Cell  heading = { TextEncoding::NarrowToWide (line.heading) };
-
-
-
-        if (line.isHeading)
-        {
-            heading.spansRow = true;
-            rows.push_back ({ heading });
-            m_softRows.push_back (std::nullopt);
-            continue;
-        }
-
-        rows.push_back ({ { std::format (L"${:04X}", line.address) },
-                          { TextEncoding::NarrowToWide (line.bytes) },
-                          { TextEncoding::NarrowToWide (line.variable) } });
-        m_softRows.push_back (line.address);
-    }
 }
 
 

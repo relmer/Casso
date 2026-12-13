@@ -267,8 +267,8 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
 //
 //  DebuggerViewState::AddSoftRegisters
 //
-//  RC0-RC31 and RS0-RS15 after the other registers, while llvm-mos debug
-//  info is loaded and the zero page can be read.
+//  RC0-RC31 and RS0-RS15 for the Imaginary registers pane, while llvm-mos
+//  debug info is loaded and the zero page can be read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -281,7 +281,7 @@ void DebuggerViewState::AddSoftRegisters (DebugSession & session, DebuggerViewSn
 
     if (info != nullptr && CSoftRegisters::TryRead (session.GetTarget(), info->registerMap, bytes))
     {
-        SoftRegisterRows::AddRows (bytes, snapshot.registers);
+        SoftRegisterRows::AddRows (bytes, snapshot.softRegisters);
     }
 }
 

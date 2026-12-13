@@ -144,7 +144,7 @@ bool DebuggerLayout::TryGetDiagnosticsId (const std::wstring & pane, std::string
 std::vector<std::wstring> DebuggerLayout::GetPaneIds()
 {
     std::vector<std::wstring>  ids = { kCode, kSource, kConsole, kRegisters, kBreakpoints, kWatches, kStack, kCallStack, kTrace, kHeatMap, kHeatRanges, kDiskLog, kInputLog,
-                                       kVideoLog, kSoundLog, kSerialLog, kNetworkLog, kBasicProgram, kSymbols, kMachineSymbols, kBookmarks, kStepFilters, kProfiler, kDataBlocks };
+                                       kVideoLog, kSoundLog, kSerialLog, kNetworkLog, kBasicProgram, kSymbols, kMachineSymbols, kBookmarks, kStepFilters, kProfiler, kDataBlocks, kSoftRegisters, kSoftStack };
 
 
 
@@ -436,6 +436,8 @@ std::optional<int> DebuggerLayout::GetViewMenuRank (const std::wstring & pane)
         { kRegisters,     100 },
         { kStack,         101 },
         { kWatches,       102 },
+        { kSoftRegisters, 103 },
+        { kSoftStack,     104 },
         { kDataBlocks,    120 },
         { kHeatMap,       121 },
         { kHeatRanges,    122 },
@@ -714,6 +716,13 @@ DxuiPaneLayout DebuggerLayout::MakeDefault()
     layout.DockToSide (memory1,      kBreakpoints, DxuiDockSide::Bottom);
     layout.Add        (kStack,       L"");
     layout.DockToSide (kStack,       kRegisters,   DxuiDockSide::Right);
+
+    //  The imaginary registers and the soft stack sit below the stack, and
+    //  show only while llvm-mos debug info is loaded.
+    layout.Add        (kSoftRegisters, L"");
+    layout.DockToSide (kSoftRegisters, kStack,     DxuiDockSide::Bottom);
+    layout.Add        (kSoftStack,     L"");
+    layout.DockToSide (kSoftStack,     kSoftRegisters, DxuiDockSide::Bottom);
 
     for (int window = 2; window <= DebuggerViewState::kMaxMemoryWindows; window++)
     {

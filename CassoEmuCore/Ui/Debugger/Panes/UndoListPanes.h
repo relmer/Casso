@@ -250,10 +250,7 @@ protected:
     bool                           RouteListKey (const DxuiKeyEvent & ev) override;
 
 private:
-    void                           PushByte         ();
-    void                           AddSoftStackRows (const std::vector<CSoftStackLine> & lines, std::vector<std::vector<DxuiListView::Cell>> & rows);
-
-    static constexpr const wchar_t  * kpszSoftStackHeading = L"Soft stack";
+    void                           PushByte     ();
 
     IPaneDialogs                                  & m_paneDialogs;
     IPaneRouting                                  & m_paneRouting;
@@ -263,8 +260,4 @@ private:
     const DebuggerPaneLook                        & m_look;
     StackHistory                                    m_history;
     std::vector<DebuggerViewSnapshot::StackLine>    m_stack;
-
-    //  The address each row after the hardware stack's shows, none for a
-    //  heading.
-    std::vector<std::optional<Word>>                m_softRows;
 };

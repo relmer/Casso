@@ -52,16 +52,24 @@ $hhhh`.
 Editing a value with no location (approved wording): "This value is a constant in the optimized
 code, so it can't be edited." 
 
-## Registers pane
+## Imaginary registers pane
 
-While llvm-mos info is loaded: rows RC0-RC31 (byte) and RS0-RS15 (word, the
-pair RC2n:RC2n+1), RS0 labeled "RS0 (soft stack pointer)". Editing writes zero
-page.
+Titled "Imaginary registers", which appears while llvm-mos info is loaded and
+goes away otherwise (a pane the user closes stays closed until the next ELF load). Cells RC0-RC31
+(byte) and RS0-RS15 (word, the pair RC2n:RC2n+1), as "RC5  $1F" and
+"RS0  $BF00", in as many columns as fit the width, filled down a column then
+across. The tip over RS0 is "RS0 (soft stack pointer)". A segmented control at
+the top has the segments "RC (8-bit)", "RS (16-bit)" and "Both", Both by
+default, and the choice is saved. Enter, F2 or a double-click edits a cell,
+Escape cancels, and editing writes zero page. A changed value has the color of
+a changed value in the Registers pane. The Registers pane has no RC or RS rows.
 
-## Stack pane
+## Soft stack pane
 
-Section "Soft stack" under the hardware stack: one heading per frame (function
-name, `inlined` marked), rows `address  bytes  variable`, from RS0 to the top.
+Titled "Soft stack", which appears and goes away as the Imaginary registers pane does: one
+heading per frame (function name, `inlined` marked), rows
+`address  bytes  variable`, from RS0 to the top. The Stack pane has no soft
+stack rows or Variable column.
 
 ## MCP
 

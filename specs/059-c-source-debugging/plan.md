@@ -11,7 +11,7 @@ Add an ELF and DWARF 5 reader for llvm-mos programs. It builds two things: a
 `CDebugInfo` with types, functions, inlined calls, and variable locations. On
 top of these: C values in Watches, statement stepping with inline frames, a
 typed C expression evaluator for watches and conditions, RC and RS register
-rows, and a Soft stack section in the Stack pane. A second fixture program,
+registers pane, and a Soft stack pane. A second fixture program,
 `calls`, tests real call frames, since the demo inlines every function. The cc65 reader counts `csym`
 records, and a debug file with C symbols adds the approved notice to the load
 reply and shows it once per path as an infobar. The llvm-mos fixtures are
@@ -104,8 +104,9 @@ CassoEmuCore/Debugger/
 
 CassoEmuCore/Ui/Debugger/
 ├── AutoWatchBuilder.cpp      # locals and parameters of the selected frame
-├── RegisterHistory.cpp       # RC and RS rows
-├── StackHistory.cpp          # Soft stack section
+├── RegisterHistory.cpp       # undo of register edits
+├── SoftRegisterLayout.cpp    # columns and cells of the Imaginary registers pane
+├── Panes/SoftRegistersPane.cpp, Panes/SoftStackPane.cpp
 └── Cc65NoticeInfobar.h/.cpp  # once per path, Don't show again
 
 UnitTest/

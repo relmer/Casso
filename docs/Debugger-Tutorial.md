@@ -454,12 +454,15 @@ install the [llvm-mos SDK](https://github.com/llvm-mos/llvm-mos-sdk) and run
 9. Double-click the `main` row of the Call stack pane. The Watches pane lists
    `main`'s locals, and the source pane goes to the line `draw` was called
    from. Double-click the `draw` row to come back.
-10. Look at the Registers pane. After the usual registers it has **RC0** to
-    **RC31** and **RS0** to **RS15**, with **RS0 (soft stack pointer)**. Type
-    `R RC2 0` in the console to write the zero-page byte of RC2. The Stack pane
-    has a **Soft stack** section under the hardware stack: a heading for each
-    function on the call stack, then the bytes of its soft stack frame with the
-    name of the variable that has them.
+10. Look at the **Imaginary registers** pane, which appeared when the ELF file
+    loaded. It lists **RC0** to **RC31** and **RS0** to **RS15** in columns,
+    and the tip over RS0 is **RS0 (soft stack pointer)**. The segmented control
+    at the top chooses **RC (8-bit)**, **RS (16-bit)** or **Both**. Press Tab to
+    move to the cells, use the arrow keys to move between them, and press F2 to
+    edit a value; or type `R RC2 0` in the console to write the zero-page byte
+    of RC2. The **Soft stack** pane is a heading for each function on the call
+    stack, then the bytes of its soft stack frame with the name of the variable
+    that has them. Both panes go away when no ELF file is loaded.
 11. To see what a cc65 program has, type
     `SYM LOAD "UnitTest\Fixtures\Debugger\Cc65C\bounce.dbg"`. An infobar and
     a console line have the notice that cc65 debug files have no types, no globals, and no

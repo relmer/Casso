@@ -103,6 +103,7 @@ dependency on an unfinished task.
 - [x] T055 [US4] Add the "Soft stack" section under the hardware stack in `CassoEmuCore/Ui/Debugger/StackHistory.cpp` and the Stack pane: one heading per frame, rows of address, bytes, and variable, to the top at `__stack` (FR-041); unit test of the row builder
 - [x] T056 [US4] Add `rc` and `rs` to the MCP `registers` reply, and `frames` to the stop reply, in `CassoEmuCore/Debugger/ReplyJson.cpp` and `CassoEmuCore/Cli/McpTools.cpp`, with unit tests of the reply text
 - [x] T057 [US4] Scenario test with `calls.sys.elf` stopped in the recursive function: the Soft stack rows and the RC and RS values match memory
+- [x] T074 [US4] Move the RC and RS rows out of the Registers pane into an "Imaginary registers" pane, and the soft stack out of the Stack pane into a "Soft stack" pane (FR-040, FR-041, FR-043). The first has a column grid and a segmented control for RC, RS, or both, with the choice saved; both appear while llvm-mos info is loaded, go away without it, and stay closed after a close until the next ELF load; Registers and Stack have only 035's rows. Unit tests in `UnitTest/DebuggerTests/SoftRegisterLayoutTests.cpp` and `SoftRegistersPaneTests.cpp`
 
 ## Phase 7: User Story 5 - cc65 notice (P3)
 

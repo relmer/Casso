@@ -552,6 +552,27 @@ public:
     }
 
 
+    TEST_METHOD (SoftRegisterView_DefaultsToNoneSavedAndRoundTrips)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     saved;
+        GlobalUserPrefs     loaded;
+        HRESULT             hr;
+
+        Assert::AreEqual (-1, saved.debugger.softRegisterView);
+
+        saved.debugger.softRegisterView = 1;
+
+        hr = saved.Save (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        hr = loaded.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        Assert::AreEqual (1, loaded.debugger.softRegisterView);
+    }
+
+
     //  Two Casso instances: one the user moves, one they do not. A save from
     //  the instance that was never moved -- prefs are written for all sorts
     //  of reasons -- must leave the other's placement alone.

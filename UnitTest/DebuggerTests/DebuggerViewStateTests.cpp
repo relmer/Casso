@@ -567,7 +567,7 @@ namespace DebuggerViewStateTests
 
 
 
-        TEST_METHOD (CRegistersAreRowsWhileCDebugInfoIsLoaded)
+        TEST_METHOD (CRegistersAreTheirOwnRowsWhileCDebugInfoIsLoaded)
         {
             MachineRig                   rig;
             DebuggerViewSnapshot         snapshot;
@@ -582,11 +582,22 @@ namespace DebuggerViewStateTests
 
             snapshot = rig.view.Build (rig.controller.GetSession());
 
-            Assert::AreEqual ((size_t) (9 + 32 + 16), snapshot.registers.size());
-            Assert::AreEqual (std::string ("RC0"), snapshot.registers[9].name);
-            Assert::AreEqual (std::string ("RS0"), snapshot.registers[41].name);
-            Assert::AreEqual (std::string ("RS0 (soft stack pointer)"), snapshot.registers[41].label);
-            Assert::IsTrue   (snapshot.registers[9].label.empty());
+            Assert::AreEqual ((size_t) 9, snapshot.registers.size(), L"the Registers pane has only its own rows");
+            Assert::AreEqual ((size_t) (32 + 16), snapshot.softRegisters.size(), L"RC0-RC31 and RS0-RS15");
+            Assert::AreEqual (std::string ("RC0"), snapshot.softRegisters[0].name);
+            Assert::AreEqual (std::string ("RS0"), snapshot.softRegisters[32].name);
+        }
+
+
+        TEST_METHOD (NoSoftRegisterRowsWithoutCDebugInfo)
+        {
+            MachineRig            rig;
+            DebuggerViewSnapshot  snapshot = rig.view.Build (rig.controller.GetSession());
+
+
+
+            Assert::AreEqual ((size_t) 9, snapshot.registers.size());
+            Assert::IsTrue   (snapshot.softRegisters.empty());
         }
 
 

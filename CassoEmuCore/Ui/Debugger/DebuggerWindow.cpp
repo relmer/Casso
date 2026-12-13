@@ -395,8 +395,8 @@ void DebuggerWindow::ConfigureCommandBar()
 //
 //  DebuggerWindow::GetMenuState
 //
-//  What the drop-downs list: the command mode, each panel and whether it is
-//  open, and each symbol file loaded.
+//  What the drop-downs list: the command mode, whether C debug info is
+//  loaded, each panel and whether it is open, and each symbol file loaded.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -412,6 +412,10 @@ std::string DebuggerWindow::GetMenuState() const
     }
 
     state = CommandModeNames::GetName (m_latest.Get()->mode);
+
+    //  The View menu has rows for the panes that show while llvm-mos debug
+    //  info is loaded.
+    state += std::format ("|c={}", m_latest.Get()->cInfo != nullptr ? 1 : 0);
 
     for (const DebuggerViewSnapshot::PanelInfo & panel : m_latest.Get()->panels)
     {

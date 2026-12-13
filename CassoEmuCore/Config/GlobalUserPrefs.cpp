@@ -136,6 +136,7 @@ static const std::set<std::string>  s_kKnownTopLevel = {
     "debuggerCc65NoticeHidden",
     "debuggerOpenViews",
     "debuggerTextZoomPercent",
+    "debuggerSoftRegisterView",
     "debuggerSourceFolders",
     "debuggerProgramSourceFolders",
     "debuggerWindowState",
@@ -1349,6 +1350,7 @@ JsonValue GlobalUserPrefs::ToJson() const
     root.emplace_back ("debuggerCc65NoticeHidden",     JsonValue (debugger.isCc65NoticeHidden));
     root.emplace_back ("debuggerOpenViews",  JsonValue (debugger.openViews));
     root.emplace_back ("debuggerTextZoomPercent", JsonValue ((double) debugger.textZoomPercent));
+    root.emplace_back ("debuggerSoftRegisterView", JsonValue ((double) debugger.softRegisterView));
     root.emplace_back ("debuggerSourceFolders",        RecentDisksToJson (debugger.sourceFolders));
     root.emplace_back ("debuggerProgramSourceFolders", FolderMapToJson (debugger.programSourceFolders));
 
@@ -1663,6 +1665,8 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
 
     debugger.textZoomPercent = std::clamp (GetIntOpt (v, "debuggerTextZoomPercent", debugger.textZoomPercent),
                                           DebuggerSettings::kMinTextZoomPercent, DebuggerSettings::kMaxTextZoomPercent);
+
+    debugger.softRegisterView = GetIntOpt (v, "debuggerSoftRegisterView", debugger.softRegisterView);
 
     debugger.cc65NoticeShownPaths.clear();
     if (v.HasArray ("debuggerCc65NoticeShownPaths", sourceFolderArr))

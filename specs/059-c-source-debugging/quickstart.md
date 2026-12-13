@@ -38,8 +38,8 @@ Set a time limit on the run.
 
 1. Add the watch `b->x + b->dx` and the condition `b->y == 23 && b->dy > 0`.
 2. Run: the stop happens only when the condition is true.
-3. Registers lists RC0-RC31 and RS0-RS15. The Stack pane has a Soft stack
-   section, each slot labeled with its variable.
+3. The Imaginary registers pane lists RC0-RC31 and RS0-RS15, and the Soft
+   stack pane has each slot labeled with its variable.
 
 ## Scenario: cc65 notice (US5)
 

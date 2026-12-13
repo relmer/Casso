@@ -17,7 +17,7 @@ This feature ships as part of spec 035 (the debugger). Its branch was cut from
 
 - Q: Does loading an llvm-mos ELF load the program's bytes, or only its debug info? → A: Both ways. Loading it as a program puts its segments in memory and sets the PC to its entry point; loading it as a debug file reads only the debug info.
 - Q: Which reading applies to a bare watch name that a C variable and a symbol share? → A: The C variable, while the PC is in C code with DWARF info; elsewhere 035's order (symbol, register, hex).
-- Q: Where does the soft stack appear? → A: In 035's Stack pane, as a second section, "Soft stack", under the hardware stack, only while llvm-mos debug info is loaded.
+- Q: Where does the soft stack appear? → A: In a separate pane, "Soft stack", which appears while llvm-mos debug info is loaded and goes away otherwise. It is not a section of 035's Stack pane.
 - Q: What identifies "the same file" for the cc65 notice? → A: Its full path, saved in user prefs across restarts.
 - Q: The demo inlines every function into `main`. What tests real call frames? → A: A second fixture program, `calls`, with functions that are not inlined, recursion, and two source files.
 - Q: May unit tests read the fixture files? → A: No. Unit tests build their input in memory; tests that read the checked-in ELF files are scenario tests.
@@ -136,10 +136,12 @@ demo and compare against values computed from memory directly.
 
 ### User Story 4 - See llvm-mos's registers and soft stack (Priority: P2)
 
-The developer opens the Registers pane and sees RC0-RC31 (the zero-page bytes
-$00-$1F) and the 16-bit pairs RS0-RS15 they form, RS0 labeled as the soft stack
-pointer. The Stack pane's Soft stack section lists the stack from RS0 up to its top, each frame's
-slots grouped under its function.
+The developer sees RC0-RC31 (the zero-page bytes $00-$1F) and the 16-bit pairs
+RS0-RS15 they form in the Imaginary registers pane, which appears while
+llvm-mos debug info is loaded. RS0 is the soft stack pointer. A segmented
+control chooses the bytes, the words, or both. The Soft stack pane lists the
+stack from RS0 up to its top, each frame's slots grouped under its function.
+Neither pane is a part of 035's Registers or Stack pane.
 
 **Why this priority**: When a value is in an RC register or on the soft stack,
 the developer needs to see it in the form the compiler uses.
@@ -149,12 +151,14 @@ RS values and soft stack contents to zero page and memory read directly.
 
 **Acceptance Scenarios**:
 
-1. **Given** a stop in an llvm-mos program, **Then** the Registers pane shows
-   RC0-RC31 and RS0-RS15, and editing one writes zero page.
+1. **Given** a stop in an llvm-mos program, **Then** the Imaginary registers
+   pane has RC0-RC31 and RS0-RS15, and editing one writes zero page.
 2. **Given** a stop inside a function with soft stack locals, **Then** the Soft
-   stack section labels each slot of its locals with the local's name.
-3. **Given** a program without llvm-mos debug info loaded, **Then** the RC and
-   RS rows are not shown.
+   stack pane labels each slot of its locals with the local's name.
+3. **Given** a program without llvm-mos debug info loaded, **Then** neither
+   pane is shown, and the Registers and Stack panes have only their usual rows.
+4. **Given** either pane closed by the user while llvm-mos debug info is
+   loaded, **Then** it stays closed until the next ELF file loads.
 
 ---
 
@@ -344,13 +348,20 @@ byte.
 
 **llvm-mos registers and soft stack**
 
-- **FR-040**: While llvm-mos debug info is loaded, the Registers pane MUST show
-  RC0-RC31 and RS0-RS15 as editable rows, RS0 labeled as the soft stack
-  pointer.
-- **FR-041**: While llvm-mos debug info is loaded, the Stack pane MUST have a
-  second section, "Soft stack", under the hardware stack. It lists memory from
-  RS0 to the top of the soft stack, grouped by frame, with slots labeled by the
-  variables that use them at the PC.
+- **FR-040**: While llvm-mos debug info is loaded, an "Imaginary registers"
+  pane MUST list RC0-RC31 and RS0-RS15 as editable cells in as many columns as
+  fit its width, RS0 identified as the soft stack pointer. A segmented
+  control in the pane chooses RC (8-bit), RS (16-bit), or both, and the choice
+  is saved. The 035 Registers pane MUST NOT list them.
+- **FR-041**: While llvm-mos debug info is loaded, a "Soft stack" pane MUST
+  list memory from RS0 to the top of the soft stack, grouped by frame, with
+  slots labeled by the variables that use them at the PC. The 035 Stack pane
+  MUST NOT list it.
+- **FR-043**: Each of the two panes MUST appear when llvm-mos debug info loads
+  and go away when no C debug info is loaded, as with no debug file or a cc65 one. A pane
+  the user closes MUST stay closed until the next ELF file loads. Both are
+  reachable by keyboard: Tab, the arrow keys, Enter or F2 to edit, and Escape
+  to cancel.
 - **FR-042**: RC and RS MUST be usable in expressions (`RC4`, `RS0`) and in
   conditions.
 

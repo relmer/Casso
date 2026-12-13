@@ -21,6 +21,6 @@ void SoftRegisterRows::AddRows (const CSoftRegisters::Bytes & bytes, std::vector
 
     for (size_t i = 0; i < CSoftRegisters::kRsCount; i++)
     {
-        rows.push_back ({ std::format ("RS{}", i), std::format ("{:04X}", CSoftRegisters::GetPair (bytes, i)), (i == 0) ? kpszSoftStackPointerLabel : "" });
+        rows.push_back ({ std::format ("RS{}", i), std::format ("{:04X}", CSoftRegisters::GetPair (bytes, i)) });
     }
 }

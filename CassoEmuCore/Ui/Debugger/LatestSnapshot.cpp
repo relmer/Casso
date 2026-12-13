@@ -23,6 +23,11 @@ void LatestSnapshot::UpdateStopChanges()
         values["R:" + reg.name] = reg.value;
     }
 
+    for (const DebuggerViewSnapshot::RegisterRow & reg : m_snapshot->softRegisters)
+    {
+        values["R:" + reg.name] = reg.value;
+    }
+
     for (const DebuggerViewSnapshot::WatchLine & watch : m_snapshot->watches)
     {
         values[std::format ("W:{}", watch.id)] = watch.value;

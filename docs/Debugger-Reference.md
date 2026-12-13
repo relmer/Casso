@@ -2143,21 +2143,43 @@ found only by the stack walk has no soft stack locals.
 
 ### RC and RS registers and the soft stack
 
-While llvm-mos debug info is loaded, the Registers pane has **RC0** to
-**RC31**, the bytes of zero page llvm-mos uses as registers, and **RS0** to
-**RS15**, the words over each pair of them. RS0 is labeled **RS0 (soft stack
-pointer)**. `R` lists them, and `R RC3 5` or `R RS1 1234` sets one, which
-writes zero page; an RC register takes a byte. Without llvm-mos debug info
+While llvm-mos debug info is loaded, the **Imaginary registers** pane lists
+**RC0** to **RC31**, the bytes of zero page llvm-mos uses as registers, and
+**RS0** to **RS15**, the words over each pair of them. Each register is a cell
+such as `RC5  $1F` or `RS0  $BF00`. The cells fill down a column and then
+across, in as many columns as fit the pane's width, so a wide pane has all 48
+at once and a narrow one scrolls. A register that changed since the last stop
+is in the color the Registers pane uses for a changed value. The tip over RS0
+is **RS0 (soft stack pointer)**.
+
+A segmented control at the top of the pane chooses **RC (8-bit)**, **RS
+(16-bit)** or **Both**. The choice is saved with the debugger's other
+settings, and **Both** is the default.
+
+Tab goes to the segmented control and then to the cells. The arrow keys move
+between cells, Home and End go to the first and last, and Page Up and Page Down
+go to the top and bottom of a column. Enter, F2 or a double-click edits the
+selected value in place while the machine is paused: Enter commits it and
+Escape cancels. An RC cell takes a byte and an RS cell a word, and each writes
+zero page. Ctrl+Z and Ctrl+Y undo and redo an RC edit. `R` lists the
+registers, and `R RC3 5` or `R RS1 1234` sets one. Without llvm-mos debug info
 they are not registers.
 
-The stack pane has a **Soft stack** section under the hardware stack, with a
-heading for each C function on the call stack, `(inlined)` after an inlined
-one, and under it rows of an address, up to eight bytes, and the variable that
-has them. A function's rows run from its RS0 up to that of the next function
-out, or to the top of the soft stack for the outermost. A frame past 512 bytes
-ends in a row of `...`. An inlined function has a heading only, since its
-variables label the rows of the function that contains it. A double-click on
-a row goes to its address in memory.
+The pane appears when the debug info of an llvm-mos ELF file loads, and goes
+away when no C debug info is loaded, as with no debug file or a cc65 one. A pane closed
+while the info is loaded stays closed until the next ELF file loads; **View >
+Imaginary registers** opens it again.
+
+The **Soft stack** pane lists the soft stack with a heading for each C
+function on the call stack, `(inlined)` after an inlined one, and under it rows
+of an address, up to eight bytes, and the variable that has them. A function's
+rows run from its RS0 up to that of the next function out, or to the top of the
+soft stack for the outermost. A frame past 512 bytes ends in a row of `...`, and
+a byte that can't be read is `??`. An inlined function has a heading only, since
+its variables label the rows of the function that contains it. A double-click
+or Enter on a row goes to its address in memory. The pane appears and goes away
+with the Imaginary registers pane, and stays closed after a close until the
+next ELF file loads. The Registers and Stack panes have only their usual rows.
 
 ### C over MCP
 

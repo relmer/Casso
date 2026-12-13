@@ -78,5 +78,5 @@ signed and unsigned integers, `char` as a character with its code, pointers as
 ## State transitions
 
 Debug info: none, cc65 (with or without C symbols), or llvm-mos. Loading
-llvm-mos info turns on the RC and RS register rows and the Soft stack section;
+llvm-mos info turns on the Imaginary registers and Soft stack panes;
 unloading or replacing it turns them off.
