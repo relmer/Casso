@@ -79,6 +79,7 @@ namespace DebuggerTests
             Assert::AreEqual ((Byte) 0xA5, rig.target.memory[kRc0 + 5]);
             Assert::IsTrue   (std::holds_alternative<RegistersData> (reply.data));
             Assert::AreEqual ((Byte) 0xA5, std::get<RegistersData> (reply.data).softRegisters->at (5), L"the reply has the registers as they now are");
+            Assert::AreEqual (std::string ("RC5"), std::get<RegistersData> (reply.data).only, L"the text lists the register that was written");
         }
 
 

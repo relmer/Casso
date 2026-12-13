@@ -194,6 +194,7 @@ void RegisterHandlers::SetSoftRegister (DebugSession & session, const CRegister 
     }
 
     data.registers = session.GetTarget().GetRegisters();
+    data.only      = command.text;
     AddSoftRegisters (session, data);
     reply.data = std::move (data);
 }

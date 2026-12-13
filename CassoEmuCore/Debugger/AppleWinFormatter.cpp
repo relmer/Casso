@@ -6,6 +6,7 @@
 #include "Debugger/CommandModeNames.h"
 #include "Debugger/DiskBreakSpecText.h"
 #include "Debugger/ReplyJson.h"
+#include "Debugger/SoftRegisterText.h"
 
 
 
@@ -438,8 +439,19 @@ void AppleWinFormatter::FormatRegisters (const RegistersData & data, Lines & lin
 
 
 
-    lines.push_back (std::format ("A:{:02X} X:{:02X} Y:{:02X} P:{:02X} S:{:02X} PC:{:04X}  {}",
-                                  r.a, r.x, r.y, r.p, r.sp, r.pc, FormatFlags (r.p)));
+    if (!SoftRegisterText::IsRegisterName (data.only))
+    {
+        lines.push_back (std::format ("A:{:02X} X:{:02X} Y:{:02X} P:{:02X} S:{:02X} PC:{:04X}  {}",
+                                      r.a, r.x, r.y, r.p, r.sp, r.pc, FormatFlags (r.p)));
+    }
+
+    if (data.softRegisters.has_value())
+    {
+        for (const std::string & line : SoftRegisterText::GetLines (*data.softRegisters, data.only, ':', false))
+        {
+            lines.push_back (line);
+        }
+    }
 }
 
 

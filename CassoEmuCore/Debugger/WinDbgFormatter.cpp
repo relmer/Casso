@@ -5,6 +5,7 @@
 #include "Debugger/AppleWinFormatter.h"
 #include "Debugger/CallStack.h"
 #include "Debugger/ReplyJson.h"
+#include "Debugger/SoftRegisterText.h"
 
 
 
@@ -66,6 +67,35 @@ std::string WinDbgFormatter::FormatRegisters (const Cpu6502Registers & registers
 {
     return std::format ("a={:02x} x={:02x} y={:02x} sp={:02x} pc={:04x} {}",
                         registers.a, registers.x, registers.y, registers.sp, registers.pc, FormatFlags (registers.p));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WinDbgFormatter::FormatRegisterData
+//
+//  The registers, or the one that was asked for, then the imaginary registers
+//  as `rc0-rc7= 00 ...` while llvm-mos debug info is loaded.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WinDbgFormatter::FormatRegisterData (const RegistersData & data, Lines & lines)
+{
+    if (!SoftRegisterText::IsRegisterName (data.only))
+    {
+        lines.push_back (data.only.empty() ? FormatRegisters (data.registers) : FormatRegister (data.registers, data.only));
+    }
+
+    if (data.softRegisters.has_value())
+    {
+        for (const std::string & line : SoftRegisterText::GetLines (*data.softRegisters, data.only, '=', true))
+        {
+            lines.push_back (line);
+        }
+    }
 }
 
 
@@ -153,7 +183,7 @@ bool WinDbgFormatter::TryFormatData (const std::string & name, const ReplyData &
 
     if (auto * v = std::get_if<RegistersData> (&data))
     {
-        lines.push_back (v->only.empty() ? FormatRegisters (v->registers) : FormatRegister (v->registers, v->only));
+        FormatRegisterData (*v, lines);
     }
     else if (auto * v = std::get_if<MemoryData> (&data))
     {

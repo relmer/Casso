@@ -412,6 +412,7 @@
     <ClCompile Include="Debugger\CSessionWatches.cpp" />
     <ClCompile Include="Debugger\CFrameUnwinder.cpp" />
     <ClCompile Include="Debugger\CSoftRegisters.cpp" />
+    <ClCompile Include="Debugger\SoftRegisterText.cpp" />
     <ClCompile Include="Debugger\CSoftStackRows.cpp" />
     <ClCompile Include="Ui\Debugger\SoftRegisterRows.cpp" />
     <ClCompile Include="Ui\Debugger\SoftRegisterLayout.cpp" />
@@ -2369,6 +2370,7 @@
     <ClInclude Include="Debugger\CSessionWatches.h" />
     <ClInclude Include="Debugger\CFrameUnwinder.h" />
     <ClInclude Include="Debugger\CSoftRegisters.h" />
+    <ClInclude Include="Debugger\SoftRegisterText.h" />
     <ClInclude Include="Debugger\CSoftStackRows.h" />
     <ClInclude Include="Ui\Debugger\SoftRegisterRows.h" />
     <ClInclude Include="Ui\Debugger\SoftRegisterLayout.h" />

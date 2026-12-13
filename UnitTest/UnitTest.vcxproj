@@ -340,6 +340,7 @@
     <ClCompile Include="DebuggerTests\ConsoleLinksTests.cpp" />
     <ClCompile Include="DebuggerTests\SourceServiceTests.cpp" />
     <ClCompile Include="DebuggerTests\BreakpointSourceLineTests.cpp" />
+    <ClCompile Include="DebuggerTests\SoftRegisterTextTests.cpp" />
     <ClCompile Include="DebuggerTests\SourceStepTests.cpp" />
     <ClCompile Include="DebuggerTests\StepFilterTests.cpp" />
     <ClCompile Include="DebuggerTests\CallHistoryShellTests.cpp" />
