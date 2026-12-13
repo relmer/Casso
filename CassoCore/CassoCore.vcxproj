@@ -152,6 +152,7 @@
     <ClCompile Include="BasicCommandRunner.cpp" />
     <ClCompile Include="CommandLineParserBasic.cpp" />
     <ClCompile Include="Disassembler.cpp" />
+    <ClCompile Include="Md5.cpp" />
     <ClCompile Include="Sha1.cpp" />
     <ClCompile Include="Debugger\DebugFileReader.cpp" />
     <ClCompile Include="Debugger\LineTable.cpp" />
@@ -262,6 +263,7 @@
     <ClInclude Include="BasicRenumber.h" />
     <ClInclude Include="BasicCommandRunner.h" />
     <ClInclude Include="Disassembler.h" />
+    <ClInclude Include="Md5.h" />
     <ClInclude Include="Sha1.h" />
     <ClInclude Include="Debugger\DebugFile.h" />
     <ClInclude Include="Debugger\DebugFileReader.h" />

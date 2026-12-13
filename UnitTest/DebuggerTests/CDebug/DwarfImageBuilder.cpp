@@ -358,7 +358,7 @@ uint64_t DwarfImageBuilder::AddLineProgram (const LineProgramSpec & spec)
 
         if (spec.hasMd5)
         {
-            header.insert (header.end(), kData16Size, (Byte) 0);
+            header.insert (header.end(), kData16Size, spec.md5Fill);
         }
     }
 

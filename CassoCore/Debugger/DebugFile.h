@@ -34,6 +34,7 @@ struct DebugSourceFile
     uint64_t     mtime  = 0;        // for cc65; never used to decide a match
     std::string  sha1;              // 40 hex digits, or empty when not recorded
     int          module = -1;
+    std::string  md5;               // 32 hex digits from a DWARF line table, or empty
 };
 
 struct DebugSegment

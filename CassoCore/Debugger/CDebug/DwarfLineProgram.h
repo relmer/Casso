@@ -23,6 +23,7 @@ struct DwarfLineFile
     std::string  name;
     std::string  directory;
     std::string  path;
+    std::string  md5;
 };
 
 

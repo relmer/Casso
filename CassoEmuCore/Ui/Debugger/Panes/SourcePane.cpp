@@ -550,7 +550,7 @@ void SourcePane::Rebuild()
     }
 
     bannerText = SourceBannerText::GetBannerText (m_match, GetFileName (m_fileId), !m_lines.empty(), depth, level > 0,
-                                                  GetFileName (shown.first), shown.second, invokedName, invokedBy.second);
+                                                  GetFileName (shown.first), shown.second, invokedName, invokedBy.second, m_isC);
     elsewhere  = m_isDropped ? std::wstring() : SourceBannerText::GetFoundElsewhereText (GetFileName (m_fileId), m_state->debugFilePath, m_foundPath, m_match == SourceMatch::Exact);
 
     if (!elsewhere.empty())

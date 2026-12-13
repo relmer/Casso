@@ -5,6 +5,7 @@
 #include "Debugger/CDebug/DwarfConstants.h"
 #include "Debugger/CDebug/DwarfLineProgram.h"
 #include "Debugger/CDebug/DwarfSections.h"
+#include "Md5.h"
 
 
 
@@ -141,6 +142,7 @@ HRESULT DwarfLineProgram::ParseEntries (
     DwarfAttributeSpec  spec;
     DwarfFormValue      value;
     DwarfLineFile       file;
+    Md5::Digest         digest      = {};
     std::string         text;
     uint64_t            count       = 0;
     uint64_t            dirIndex    = 0;
@@ -184,6 +186,11 @@ HRESULT DwarfLineProgram::ParseEntries (
             else if (type == DW_LNCT_directory_index)
             {
                 dirIndex = value.unsignedValue;
+            }
+            else if (type == DW_LNCT_MD5 && value.block.size() == Md5::kDigestBytes)
+            {
+                std::copy (value.block.begin(), value.block.end(), digest.begin());
+                file.md5 = Md5::ToHex (digest);
             }
         }
 

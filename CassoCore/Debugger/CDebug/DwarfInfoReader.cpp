@@ -356,11 +356,17 @@ void DwarfInfoReader::ReadLineTable (Unit & unit, uint64_t offset)
         if (m_fileIds.contains (file.path))
         {
             id = m_fileIds[file.path];
+
+            if (m_info.fileMd5s[id].empty())
+            {
+                m_info.fileMd5s[id] = file.md5;
+            }
         }
         else
         {
             id = (int) m_info.files.size();
             m_info.files.push_back (file.path);
+            m_info.fileMd5s.push_back (file.md5);
             m_fileIds[file.path] = id;
         }
 

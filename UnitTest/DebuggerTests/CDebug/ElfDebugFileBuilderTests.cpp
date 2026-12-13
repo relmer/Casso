@@ -51,7 +51,7 @@ namespace DebuggerTests
             b.AddSymbol ("__stack", 0xBF00, 0, 0,             kBindGlobal);
         }
 
-        static std::vector<Byte> MakeImage (const std::string & sourceName)
+        static std::vector<Byte> MakeImage (const std::string & sourceName, Byte md5Fill = 0)
         {
             DwarfImageBuilder                   b;
             DwarfImageBuilder::LineProgramSpec  spec;
@@ -61,6 +61,8 @@ namespace DebuggerTests
 
             spec.directories = { "." };
             spec.files       = { { sourceName, 0 } };
+            spec.hasMd5      = md5Fill != 0;
+            spec.md5Fill     = md5Fill;
             spec.program     = {
                 DW_LNS_extended_op, 5, DW_LNE_set_address, 0x03, 0x20, 0x00, 0x00,
                 DW_LNS_set_file, 0,
@@ -143,6 +145,18 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("bounce.c"), file.files[0].name);
             Assert::IsTrue   (file.cDebugInfo != nullptr);
             Assert::IsTrue   (notes.empty(), L"nothing was skipped");
+        }
+
+
+        TEST_METHOD (TheSourceFileHasTheMd5FromTheLineTable)
+        {
+            std::vector<std::string>  notes;
+            DebugFile                 file = BuildFile (MakeImage ("bounce.c", 0xAB), notes);
+
+
+
+            Assert::AreEqual ((size_t) 1, file.files.size());
+            Assert::AreEqual (std::string ("abababababababababababababababab"), file.files[0].md5);
         }
 
 

@@ -172,6 +172,7 @@ void ElfDebugFileBuilder::AddFiles (const CDebugInfo & info, DebugFile & out)
 
         file.id   = (int) i;
         file.name = info.files[i];
+        file.md5  = i < info.fileMd5s.size() ? info.fileMd5s[i] : std::string();
         std::ranges::replace (file.name, '\\', '/');
         out.files.push_back (std::move (file));
     }

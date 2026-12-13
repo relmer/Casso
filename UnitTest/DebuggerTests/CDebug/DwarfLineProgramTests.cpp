@@ -97,6 +97,20 @@ namespace DebuggerTests
 
 
 
+        TEST_METHOD (EachFileHasItsMd5AsHex)
+        {
+            DwarfLineProgram                          program;
+            std::map<std::string, std::vector<Byte>>  built;
+
+
+
+            Assert::AreEqual (S_OK, Parse (MakeProgram(), program, built));
+            Assert::AreEqual ((size_t) 3, program.GetFiles().size());
+            Assert::AreEqual (std::string (32, '0'), program.GetFiles()[0].md5);
+        }
+
+
+
         TEST_METHOD (RelativePathJoinsItsDirectoryAndAbsolutePathStandsAlone)
         {
             DwarfLineProgram                          program;

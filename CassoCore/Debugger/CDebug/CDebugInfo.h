@@ -218,6 +218,7 @@ class CDebugInfo
 public:
     std::vector<CCompilationUnit>  units;
     std::vector<std::string>       files;
+    std::vector<std::string>       fileMd5s;
     std::vector<CType>             types;
     std::vector<CFunction>         functions;
     std::vector<CBlock>            blocks;

@@ -67,6 +67,7 @@ public:
         std::vector<LineFile>     files;
         std::vector<Byte>         program;
         bool                      hasMd5        = false;
+        Byte                      md5Fill       = 0;
         bool                      defaultIsStmt = true;
         int8_t                    lineBase      = -5;
         Byte                      lineRange     = 14;

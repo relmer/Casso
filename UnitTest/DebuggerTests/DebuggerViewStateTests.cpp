@@ -1165,6 +1165,13 @@ namespace DebuggerViewStateTests
         }
 
 
+        TEST_METHOD (ACSourceMismatchSaysCompiled)
+        {
+            Assert::AreEqual (std::wstring (L"a.c is not the file that was compiled, so lines may not match."),
+                              SourceBannerText::GetBannerText (SourceMatch::Mismatch, "a.c", true, 0, false, "", 0, "", 0, true));
+        }
+
+
         //  A body in the file that could not be found cannot be shown; one in a
         //  file that could, or in another file, can.
         TEST_METHOD (AMacroBodyInTheMissingFileIsNotOffered)
