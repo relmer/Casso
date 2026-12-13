@@ -9,6 +9,13 @@
 
 
 
+//  Each drive test window by its HWND, for the tick timer's callback.
+static std::map<HWND, DriveTestWindow *>  s_windows;
+
+
+
+
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  DriveTestWindow::DriveTestWindow
@@ -88,6 +95,8 @@ Error:
 
 void DriveTestWindow::OnCreate()
 {
+    s_windows[GetHwnd()] = this;
+
     m_page.Create();
     m_page.Update (TreeModel::MakeLinkId (TextEncoding::NarrowToWide (m_link)), true);
 }
@@ -158,6 +167,8 @@ bool DriveTestWindow::OnKey (const DxuiKeyEvent & ev)
 
 
 
+    Animate();
+
     if (isDown && ev.vk == VK_ESCAPE)
     {
         Hide();
@@ -175,4 +186,96 @@ bool DriveTestWindow::OnKey (const DxuiKeyEvent & ev)
     }
 
     return m_page.HandleKey (ev) || DxuiWindow::OnKey (ev);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::OnMouse
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestWindow::OnMouse (const DxuiMouseEvent & ev)
+{
+    Animate();
+
+    return DxuiWindow::OnMouse (ev);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::Animate
+//
+//  The tick timer is started, or its end moved, to kAnimateMs from now.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::Animate()
+{
+    m_animateUntilMs = GetTickCount64() + kAnimateMs;
+
+    if (!m_isTicking && GetHwnd() != nullptr)
+    {
+        m_isTicking = ::SetTimer (GetHwnd(), kTickTimerId, kFrameMs, &DriveTestWindow::OnTickTimer) != 0;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::OnTickTimer
+//
+//  The window is found from its HWND among the drive test windows, which
+//  are the timer's only users.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CALLBACK DriveTestWindow::OnTickTimer (HWND hwnd, UINT, UINT_PTR timerId, DWORD)
+{
+    DriveTestWindow  * window = s_windows.contains (hwnd) ? s_windows[hwnd] : nullptr;
+    uint64_t           now    = GetTickCount64();
+
+
+
+    if (window == nullptr)
+    {
+        ::KillTimer (hwnd, timerId);
+        return;
+    }
+
+    window->m_page.Tick ((int64_t) now);
+    window->Invalidate();
+
+    if (now >= window->m_animateUntilMs)
+    {
+        ::KillTimer (hwnd, timerId);
+        window->m_isTicking = false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::OnWindowDestroy
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::OnWindowDestroy()
+{
+    ::KillTimer (GetHwnd(), kTickTimerId);
+    s_windows.erase (GetHwnd());
+    m_isTicking = false;
 }

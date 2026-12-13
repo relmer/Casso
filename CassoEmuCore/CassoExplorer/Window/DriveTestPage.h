@@ -88,6 +88,9 @@ public:
     //  and no test is running.
     void  SelectDrive (int drive);
 
+    //  Each picker's selection moved toward its choice.
+    void  Tick (int64_t nowMs);
+
     //  The runs' readings and ends taken from the link's thread, and the
     //  controls set from the shown Apple's model.
     void  Refresh();
@@ -146,6 +149,7 @@ private:
 
     static Stop  GetButtonRow (Stop stop);
     static void  ReadResults  (CassoLinkHost & host, HRESULT hrRun, DriveSpeedFeed & feed);
+    static int   GetLineCount (const DxuiLabel & label);
 
     ExplorerContext            & m_context;
     IDriveTestHost             & m_host;

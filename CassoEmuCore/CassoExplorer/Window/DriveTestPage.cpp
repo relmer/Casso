@@ -403,8 +403,8 @@ int DriveTestPage::LayoutVerify (int left, int right, int top)
     m_panel->PlaceChild (*m_verifySummary, RECT { left, top, right, top + labelH });
     top += labelH + gap;
 
-    m_panel->PlaceChild (*m_failures, RECT { left, top, right, top + (DriveTestPageModel::kMaxFailureLines + 1) * labelH });
-    top += (DriveTestPageModel::kMaxFailureLines + 1) * labelH + scaler.ToPx (kSectionGapDip);
+    m_panel->PlaceChild (*m_failures, RECT { left, top, right, top + GetLineCount (*m_failures) * labelH });
+    top += GetLineCount (*m_failures) * labelH + scaler.ToPx (kSectionGapDip);
 
     return top;
 }
@@ -431,7 +431,7 @@ int DriveTestPage::LayoutScan (int left, int right, int top)
     int                    buttonW  = scaler.ToPx (kButtonWidthDip);
     int                    buttonH  = scaler.ToPx (kButtonHeightDip);
     int                    reportW  = scaler.ToPx (kReportWidthDip);
-    int                    findingH = (DriveTestPageModel::kMaxFindingLines + 1) * labelH;
+    int                    findingH = GetLineCount (*m_findings) * labelH;
 
 
 
@@ -498,6 +498,27 @@ int DriveTestPage::LayoutCapture (int left, int right, int top)
     top += labelH + scaler.ToPx (kSectionGapDip);
 
     return top;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::GetLineCount
+//
+//  The lines of a label's text; 0 for no text.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DriveTestPage::GetLineCount (const DxuiLabel & label)
+{
+    const std::wstring  & text = label.GetText();
+
+
+
+    return text.empty() ? 0 : 1 + (int) std::count (text.begin(), text.end(), L'\n');
 }
 
 
@@ -588,6 +609,29 @@ void DriveTestPage::SelectDrive (int drive)
     {
         model.SelectIndex ((int) (found - drives.begin()));
         ApplyModel();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::Tick
+//
+//  Each picker's selection slides toward its choice.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPage::Tick (int64_t nowMs)
+{
+    for (DxuiSegmentedControl * picker : { m_drives, m_passes, m_pattern, m_captureQuarter })
+    {
+        if (picker != nullptr)
+        {
+            picker->Tick (nowMs);
+        }
     }
 }
 
@@ -736,9 +780,11 @@ void DriveTestPage::SetVisible (bool visible)
 
 void DriveTestPage::ApplyModel()
 {
-    const DriveTestPageModel  & model = GetRun().model;
+    const DriveTestPageModel  & model        = GetRun().model;
     std::vector<std::wstring>   labels;
-    Stop                        next  = Stop::Count;
+    Stop                        next         = Stop::Count;
+    int                         failureLines = GetLineCount (*m_failures);
+    int                         findingLines = GetLineCount (*m_findings);
 
 
 
@@ -807,6 +853,12 @@ void DriveTestPage::ApplyModel()
     m_failures->SetText        (model.GetFailureListText());
 
     ApplyScan();
+
+    //  The failure list and the findings are as tall as their text.
+    if (failureLines != GetLineCount (*m_failures) || findingLines != GetLineCount (*m_findings))
+    {
+        Layout (m_content);
+    }
 
     if (m_focused != Stop::Count && !model.IsStopAvailable (m_focused))
     {
