@@ -823,9 +823,14 @@ void AppleWinFormatter::FormatFileIo (const FileIoData & data, Lines & lines)
         lines.push_back (std::format ("PC set to the entry point, ${:04X}.", *data.entry));
     }
 
-    if (!data.companion.empty())
+    for (size_t at = 0; at < data.companion.size(); )
     {
-        lines.push_back (data.companion);
+        size_t  end = (std::min) (data.companion.find ('\n', at), data.companion.size());
+
+
+
+        lines.push_back (data.companion.substr (at, end - at));
+        at = end + 1;
     }
 
     //  Only a save that read aux RAM lists its regions; an all-main save
