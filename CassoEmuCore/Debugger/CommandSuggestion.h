@@ -30,6 +30,9 @@ public:
     //  of one given wrong arguments; leaves any other reply alone.
     static void         Annotate        (Reply & reply, const std::string & text, CommandMode mode, const IDebugExpressionContext & context);
 
+    //  The command's syntax line in the mode; empty for a word with none.
+    static std::string  FindUsage       (const std::string & word, CommandMode mode);
+
 private:
     static bool         TryDescribeOtherModesWord (const std::string & word, const std::string & arguments, CommandMode mode, const IDebugExpressionContext & context, Reply & reply);
     static bool         TryFindOwner              (const std::string & word, CommandMode mode, CommandMode & owner, std::string & cassoNames);
@@ -37,7 +40,6 @@ private:
     static bool         TryParseAs                (const std::string & line, CommandMode mode, const IDebugExpressionContext & context, DebugVerb & verb);
     static bool         IsRunnable                (CommandMode mode, const std::string & cassoName, const std::string & typed);
     static std::string  FindClosest               (const std::string & word, CommandMode mode);
-    static std::string  FindUsage                 (const std::string & word, CommandMode mode);
     static size_t       GetDistance               (const std::string & a, const std::string & b);
     static std::string  MatchCase                 (const std::string & name, const std::string & typed);
     static std::string  ToLower                   (const std::string & text);
