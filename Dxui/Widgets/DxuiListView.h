@@ -776,6 +776,7 @@ public:
     bool                            QueryCommand      (DxuiStandardCommand command, bool & outEnabled) const override;
     bool                            InvokeCommand     (DxuiStandardCommand command) override;
     void                            OnFocusChanged    (bool focused) override;
+    void                            OnFocusEntered    (bool forward) override;
     DxuiAccessibleRole              GetAccessibleRole () const override { return DxuiAccessibleRole::ListView; }
 
 private:

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CaptureTests/FakeHostDialogs.h"
+#include "Core/TextEncoding.h"
 #include "Ui/Chrome/CassoTheme.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerWindow.h"
@@ -87,6 +88,19 @@ namespace DebuggerTabFocusTests
         using DebuggerWindow::FocusControl;
         using DebuggerWindow::GetConsolePane;
         using DebuggerWindow::GetPaneOfFocus;
+        using DebuggerWindow::OnKey;
+
+        using DebuggerWindow::GetFocused;
+
+        void  PressTab (bool shift)
+        {
+            DxuiKeyEvent  ev = {};
+
+            ev.kind  = DxuiKeyEventKind::Down;
+            ev.vk    = VK_TAB;
+            ev.shift = shift;
+            (void) OnKey (ev);
+        }
 
         DxuiDockSite * FindDockSite()
         {
@@ -174,6 +188,72 @@ namespace DebuggerTabFocusTests
             }
 
             Assert::IsTrue (tried > 0, L"the layout shows at least one other pane's tab");
+        }
+
+
+        //  Tab runs through each pane's controls before the next pane's, the
+        //  left column of panes before the right, and Shift+Tab walks the same
+        //  stops in reverse.
+        TEST_METHOD (TabRunsPaneByPaneAndShiftTabReversesIt)
+        {
+            CassoTheme                    theme  = CassoTheme::MakeSkeuomorphic();
+            TabFocusHost                  host;
+            TabFocusWindow                window (theme, host);
+            DxuiDpiScaler                 scaler;
+            std::vector<IDxuiControl *>   forward;
+            std::vector<IDxuiControl *>   backward;
+            std::vector<std::wstring>     panes;
+            IDxuiControl                * start  = nullptr;
+
+
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+            window.FocusControl (window.GetConsolePane().GetCommandLine().GetBox());
+            start = window.GetFocused();
+
+            //  A control with stops inside it is in the walk once a stop.
+            do
+            {
+                forward.push_back (window.GetFocused());
+
+                if (panes.empty() || panes.back() != window.GetPaneOfFocus())
+                {
+                    panes.push_back (window.GetPaneOfFocus());
+                }
+
+                window.PressTab (false);
+                window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+            }
+            while ((window.GetFocused() != start || forward.size() < 2) && forward.size() < 200);
+
+            Assert::IsTrue (window.GetFocused() == start, L"the walk comes back to the command line");
+
+            //  The walk starts at the command line, inside the console, so the
+            //  console's other stops close the cycle.
+            if (panes.size() > 1 && panes.front() == panes.back())
+            {
+                panes.pop_back();
+            }
+
+            for (const std::wstring & pane : panes)
+            {
+                Assert::AreEqual ((ptrdiff_t) 1, std::ranges::count (panes, pane), std::format (L"{} is reached once a walk", pane).c_str());
+            }
+            Assert::IsTrue (std::ranges::find (panes, std::wstring (DebuggerLayout::kConsole)) < std::ranges::find (panes, std::wstring (L"registers")) ||
+                            std::ranges::find (panes, std::wstring (L"code")) < std::ranges::find (panes, std::wstring (L"registers")),
+                            L"the left column before the right");
+
+            for (size_t i = 0; i < forward.size(); i++)
+            {
+                window.PressTab (true);
+                window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+                backward.push_back (window.GetFocused());
+            }
+
+            std::ranges::reverse (backward);
+            Assert::IsTrue (backward == forward, L"Shift+Tab walks the same stops in reverse");
         }
     };
 }

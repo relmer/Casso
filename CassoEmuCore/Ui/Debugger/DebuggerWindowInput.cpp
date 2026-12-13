@@ -966,6 +966,102 @@ void DebuggerWindow::ResetFocusedZoom()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerWindow::GetTabRank
+//
+//  A control's place in the tab order, by its pane: the panes go in the
+//  order of the docked layout, the left or upper side of each split before
+//  the other, so Tab runs down one column of panes before the next. A
+//  control in no pane goes before the panes when it is above them, and
+//  after them otherwise.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DebuggerWindow::GetTabRank (const IDxuiControl * control) const
+{
+    std::wstring                                            pane    = GetPaneOfControl (control);
+    std::vector<std::wstring>                               order;
+    std::function<POINT (const DxuiPaneLayoutNode * node)>  corner  = [&] (const DxuiPaneLayoutNode * node)
+    {
+        POINT  a    = { INT_MAX, INT_MAX };
+        POINT  b    = { INT_MAX, INT_MAX };
+        RECT   rect = {};
+
+
+
+        if (node == nullptr)
+        {
+            return a;
+        }
+
+        if (node->kind == DxuiPaneLayoutNode::Kind::Tabs)
+        {
+            for (const std::wstring & each : node->panes)
+            {
+                if (m_dockSite->TryGetPaneGroupRect (each, rect))
+                {
+                    return POINT { rect.left, rect.top };
+                }
+            }
+
+            return a;
+        }
+
+        a = corner (node->first.get());
+        b = corner (node->second.get());
+        return POINT { (std::min) (a.x, b.x), (std::min) (a.y, b.y) };
+    };
+    std::function<void (const DxuiPaneLayoutNode * node)>   walk    = [&] (const DxuiPaneLayoutNode * node)
+    {
+        POINT  a = {};
+        POINT  b = {};
+
+
+
+        if (node == nullptr)
+        {
+            return;
+        }
+
+        if (node->kind == DxuiPaneLayoutNode::Kind::Tabs)
+        {
+            order.insert (order.end(), node->panes.begin(), node->panes.end());
+            return;
+        }
+
+        a = corner (node->first.get());
+        b = corner (node->second.get());
+
+        if (a.x > b.x || (a.x == b.x && a.y > b.y))
+        {
+            walk (node->second.get());
+            walk (node->first.get());
+            return;
+        }
+
+        walk (node->first.get());
+        walk (node->second.get());
+    };
+    auto                                                    at      = order.end();
+
+
+
+    if (pane.empty() || m_dockSite == nullptr)
+    {
+        return (m_dockSite != nullptr && control->GetBounds().top < m_dockSite->GetBounds().top) ? -1 : INT_MAX;
+    }
+
+    walk (m_dockSite->GetPaneLayout().GetRoot());
+    at = std::ranges::find (order, pane);
+
+    return (at == order.end()) ? INT_MAX - 1 : (int) (at - order.begin());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerWindow::GetPaneOfControl
 //
 //  Empty for a control that belongs to no pane: the toolbar, which never

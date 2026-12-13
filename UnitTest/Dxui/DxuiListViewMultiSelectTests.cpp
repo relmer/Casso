@@ -326,6 +326,7 @@ public:
 
         ConfigureList (list, 3);
         list.SetOnSortColumn ([&sorted] (int column) { sorted = column; });
+        list.SetShowHeader   (true);
 
         list.ClickRow (2, false, false);
 

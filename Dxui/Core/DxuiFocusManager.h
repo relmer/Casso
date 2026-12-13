@@ -29,6 +29,8 @@ class IDxuiControl;
 //  group's place, and among the group's controls by its own bounds; a group
 //  inside another sorts among the outer group's controls the same way.
 //
+//  SetRankFn sorts the order by a rank ahead of all of that.
+//
 //  Focus scopes: PushScope(root) saves the current focus and restricts
 //  subsequent tab walks to root's subtree. PopScope() restores the
 //  prior focus and scope.
@@ -94,6 +96,14 @@ public:
     float  GetRowEpsilonDip () const;
     void   SetRowEpsilonDip (float epsilonDip)        { m_rowEpsilonOverrideDip = epsilonDip; m_rowEpsilonOverridden = true; }
 
+    //  A rank for each control, lowest first, that the tab order is sorted by
+    //  ahead of the controls' places; controls of one rank keep their order.
+    //  A window of docked panes ranks each control by its pane, so Tab runs
+    //  through a pane before going to the next.
+    using RankFn = std::function<int (const IDxuiControl * ctl)>;
+
+    void   SetRankFn (RankFn fn)                      { m_rankFn = std::move (fn); }
+
     size_t GetTabOrderCount () const                  { return m_tabOrder.size(); }
     IDxuiControl *  GetTabOrderAt (size_t index) const   { return (index < m_tabOrder.size()) ? m_tabOrder[index] : nullptr; }
 
@@ -128,4 +138,5 @@ private:
     std::vector<Scope>             m_scopes;
     float                          m_rowEpsilonOverrideDip = 0.0f;
     bool                           m_rowEpsilonOverridden  = false;
+    RankFn                         m_rankFn;
 };

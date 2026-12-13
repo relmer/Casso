@@ -1778,6 +1778,28 @@ bool DxuiListView::OnRelease (int lx, int ly, bool inside)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiListView::OnFocusEntered
+//
+//  Focus brought in by Shift+Tab starts on the header, when it is shown, so
+//  walking the window backward runs the list's stops in reverse.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListView::OnFocusEntered (bool forward)
+{
+    if (!forward && m_kbColNavEnabled && !m_kbColResize && m_showHeader)
+    {
+        m_header.m_kbColFocus = 1;
+        m_header.ApplyBodyHeaderFocus();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiListView::OnFocusChanged
 //
 //  Mirrors the list-focused flag the widget renders with. Losing focus
