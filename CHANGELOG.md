@@ -6,6 +6,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 Versioned entries use `MAJOR.MINOR.PATCH` from [Version.h](CassoCore/Version.h).
 Entries before versioning was introduced use dates only.
 
+## [Unreleased]
+
+### Fixed
+
+#### Casso
+
+- Start the machine without a disk when the boot disk picker is closed with
+  Escape, Cancel or its close box, instead of quitting.
+
 ## [1.34.1] - 2026-12-12
 
 ### Added
