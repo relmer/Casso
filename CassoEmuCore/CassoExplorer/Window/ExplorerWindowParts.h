@@ -21,6 +21,7 @@
 #include "CassoExplorer/Window/Managers/ExplorerManifestSync.h"
 #include "CassoExplorer/Window/Managers/ExplorerOpen.h"
 #include "CassoExplorer/Window/Managers/ExplorerPickerMode.h"
+#include "Seams/IMessageBoxes.h"
 #include "CassoExplorer/Window/Managers/ExplorerCassoTarget.h"
 #include "CassoExplorer/Window/Managers/ExplorerProperties.h"
 #include "CassoExplorer/Window/Managers/ExplorerFolderSync.h"
@@ -64,6 +65,7 @@
 struct ExplorerServices
 {
     std::unique_ptr<IHostDialogs>     dialogs;
+    std::unique_ptr<IMessageBoxes>    messageBoxes;
     std::unique_ptr<IShellIcons>      shellIcons;
     std::unique_ptr<IInfoTips>        infoTips;
     std::unique_ptr<IShellItemVerbs>  shellVerbs;

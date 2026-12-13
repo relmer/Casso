@@ -2375,6 +2375,8 @@
     <ClInclude Include="Seams\Win32Clipboard.h" />
     <ClInclude Include="Seams\IPrintDialog.h" />
     <ClInclude Include="Seams\IHostDialogs.h" />
+    <ClInclude Include="Seams\IMessageBoxes.h" />
+    <ClInclude Include="Seams\ThemedMessageBoxes.h" />
     <ClInclude Include="Seams\IHostClipboard.h" />
     <ClInclude Include="Controllers\ControllerTokens.h" />
     <ClInclude Include="Controllers\ControllerTypes.h" />

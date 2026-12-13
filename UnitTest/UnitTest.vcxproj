@@ -1271,6 +1271,7 @@
     <ClInclude Include="CassoLink\SteppedByteStream.h" />
     <ClInclude Include="EmuTests\GoldenImage.h" />
     <ClInclude Include="CaptureTests\FakeHostDialogs.h" />
+    <ClInclude Include="CassoExplorer\FakeMessageBoxes.h" />
     <ClInclude Include="UpdateTests\FakeInstallEnvironment.h" />
     <ClInclude Include="UpdateTests\FakeSignatureVerifier.h" />
     <ClInclude Include="UpdateTests\MockUpdateFileSystem.h" />

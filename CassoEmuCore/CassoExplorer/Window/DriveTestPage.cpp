@@ -18,6 +18,7 @@
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/IDiskFileIo.h"
 #include "Seams/IHostDialogs.h"
+#include "Seams/IMessageBoxes.h"
 
 
 
@@ -929,8 +930,8 @@ void DriveTestPage::StartVerify()
 
     BAIL_OUT_IF (!run.model.CanStart() || m_context.app.links == nullptr, S_OK);
 
-    answer = DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, text.c_str(), L"Format and verify",
-                             MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2, { L"Erase and test", L"Cancel" }, 0);
+    answer = m_context.messageBoxes.Show (m_context.window.GetHwnd(), m_context.theme, text, L"Format and verify",
+                                          MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2, { L"Erase and test", L"Cancel" }, 0);
     BAIL_OUT_IF (answer != IDOK || !run.model.CanStart(), S_OK);
 
     run.model.StartVerify();
@@ -1104,7 +1105,7 @@ void DriveTestPage::SaveCapture()
 Error:
     if (FAILED (hr))
     {
-        DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, L"The captured track couldn't be saved.", L"Save captured track", MB_OK | MB_ICONERROR);
+        m_context.messageBoxes.Show (m_context.window.GetHwnd(), m_context.theme, L"The captured track couldn't be saved.", L"Save captured track", MB_OK | MB_ICONERROR, {}, -1);
     }
 
     return;
@@ -1153,7 +1154,7 @@ void DriveTestPage::SaveReport (DriveTestKind kind)
 Error:
     if (FAILED (hr))
     {
-        DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, L"The report couldn't be saved.", L"Save drive test report", MB_OK | MB_ICONERROR);
+        m_context.messageBoxes.Show (m_context.window.GetHwnd(), m_context.theme, L"The report couldn't be saved.", L"Save drive test report", MB_OK | MB_ICONERROR, {}, -1);
     }
 
     return;

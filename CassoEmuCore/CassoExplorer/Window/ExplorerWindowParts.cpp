@@ -9,6 +9,7 @@
 #include "Core/AppMessages.h"
 #include "Core/AppTimerIds.h"
 #include "Core/TextEncoding.h"
+#include "Seams/ThemedMessageBoxes.h"
 #include "Seams/Win32HostDialogs.h"
 #include "Seams/Win32InfoTips.h"
 #include "Seams/Win32ShellIcons.h"
@@ -31,10 +32,11 @@ ExplorerServices ExplorerServices::CreateWin32()
 
 
 
-    services.dialogs    = std::make_unique<Win32HostDialogs>();
-    services.shellIcons = std::make_unique<Win32ShellIcons>();
-    services.infoTips   = std::make_unique<Win32InfoTips>();
-    services.shellVerbs = std::make_unique<Win32ShellItemVerbs>();
+    services.dialogs      = std::make_unique<Win32HostDialogs>();
+    services.messageBoxes = std::make_unique<ThemedMessageBoxes>();
+    services.shellIcons   = std::make_unique<Win32ShellIcons>();
+    services.infoTips     = std::make_unique<Win32InfoTips>();
+    services.shellVerbs   = std::make_unique<Win32ShellItemVerbs>();
 
     return services;
 }
@@ -73,6 +75,7 @@ ExplorerWindowParts::ExplorerWindowParts (IExplorerWindow             & window,
                  .app              = app,
                  .explorerOptions  = explorerOptions,
                  .dialogs          = *this->services.dialogs,
+                 .messageBoxes     = *this->services.messageBoxes,
                  .shellIcons       = *this->services.shellIcons,
                  .infoTips         = *this->services.infoTips,
                  .shellVerbs       = *this->services.shellVerbs,

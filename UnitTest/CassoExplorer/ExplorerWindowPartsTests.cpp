@@ -241,9 +241,8 @@ public:
 
 
     //  The drive test page idle, then while and after the speed test, the
-    //  scan, and a capture run: in each, Tab moves the focus to every control
-    //  that is visible and enabled (FR-015). The verify starts behind a message box, so
-    //  its running state is walked in DriveTestPageModelTests alone.
+    //  verify, the scan, and a capture run: in each, Tab moves the focus to
+    //  every control that is visible and enabled (FR-015).
     TEST_METHOD (DriveTestPage_TabReachesEveryControl_InEachState)
     {
         Rig              rig;
@@ -260,6 +259,14 @@ public:
         ClickButton (page, L"Stop");
         AwaitEnd (rig, page);
         AssertTabWalk (page, L"The speed test stopped");
+
+        rig.boxes->answer = IDOK;
+        ClickButton (page, L"Verify");
+        Assert::AreEqual (size_t (1), rig.boxes->captions.size(), L"A confirmation box comes up before the verify erases the disk");
+        AssertTabWalk (page, L"The verify running");
+        ClickButton (page, L"Stop");
+        AwaitEnd (rig, page);
+        AssertTabWalk (page, L"The verify stopped");
 
         ClickButton (page, L"Scan");
         AssertTabWalk (page, L"The scan running");

@@ -15,6 +15,7 @@
 #include "FakeDiskPictures.h"
 #include "FakeExplorerWindow.h"
 #include "FakeFolderWatcher.h"
+#include "FakeMessageBoxes.h"
 #include "RecordingExplorerServices.h"
 #include "CassoExplorer/CassoExplorerActions.h"
 #include "CassoExplorer/CassoExplorerBrowser.h"
@@ -67,6 +68,7 @@ struct ExplorerWindowPartsRig
     RecordingInfoTips                      * tips      = nullptr;
     BlankShellIcons                        * icons     = nullptr;
     FakeHostDialogs                        * dialogs   = nullptr;
+    FakeMessageBoxes                       * boxes     = nullptr;
     std::unique_ptr<ExplorerWindowParts>     parts;
 
     ExplorerWindowPartsRig()
@@ -88,15 +90,17 @@ struct ExplorerWindowPartsRig
         app.watcher = &watcher;
         app.links   = links.get();
 
-        services.dialogs    = std::make_unique<FakeHostDialogs>();
-        services.shellIcons = std::make_unique<BlankShellIcons>();
-        services.infoTips   = std::make_unique<RecordingInfoTips>();
-        services.shellVerbs = std::make_unique<RecordingShellVerbs>();
+        services.dialogs      = std::make_unique<FakeHostDialogs>();
+        services.messageBoxes = std::make_unique<FakeMessageBoxes>();
+        services.shellIcons   = std::make_unique<BlankShellIcons>();
+        services.infoTips     = std::make_unique<RecordingInfoTips>();
+        services.shellVerbs   = std::make_unique<RecordingShellVerbs>();
 
         icons   = static_cast<BlankShellIcons *>     (services.shellIcons.get());
         tips    = static_cast<RecordingInfoTips *>   (services.infoTips.get());
         verbs   = static_cast<RecordingShellVerbs *> (services.shellVerbs.get());
         dialogs = static_cast<FakeHostDialogs *>     (services.dialogs.get());
+        boxes   = static_cast<FakeMessageBoxes *>    (services.messageBoxes.get());
 
         parts = std::make_unique<ExplorerWindowParts> (window, browser, actions, prefs, app, scaler, theme, std::move (services));
     }
