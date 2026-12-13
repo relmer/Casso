@@ -113,7 +113,7 @@ namespace DebuggerTests
             Assert::AreEqual ((size_t) 1, rig.session.GetBreakpoints().GetAll().size());
             Assert::AreEqual ((Word) 0x2105, rig.session.GetBreakpoints().GetAll()[0].first);
             Assert::IsTrue   (reply.hasNotice);
-            Assert::AreEqual (std::string ("Line 77 has no code, so the breakpoint is on line 78."), reply.text.front());
+            Assert::AreEqual (std::string ("Line 77 has no code, so the breakpoint was set on line 78."), reply.text.front());
         }
 
 

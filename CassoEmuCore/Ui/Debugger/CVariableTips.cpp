@@ -31,11 +31,6 @@ std::string CVariableTips::GetTip (const DebuggerViewSnapshot & snapshot, int fi
         return snapshot.cTips.at (word);
     }
 
-    if (function >= 0 && snapshot.cInfo != nullptr && IsLocalName (*snapshot.cInfo, word))
-    {
-        return std::format ("'{}' isn't in scope here", word);
-    }
-
     return std::string();
 }
 
@@ -111,24 +106,6 @@ std::optional<size_t> CVariableTips::ChooseFrame (const std::vector<CFrame> & fr
     }
 
     return best;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  CVariableTips::IsLocalName
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool CVariableTips::IsLocalName (const CDebugInfo & info, const std::string & word)
-{
-    return std::ranges::any_of (info.variables, [&word] (const CVariable & variable)
-    {
-        return variable.name == word && (variable.scope == CVariableScope::Parameter || variable.scope == CVariableScope::Local);
-    });
 }
 
 

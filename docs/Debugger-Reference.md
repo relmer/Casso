@@ -2057,6 +2057,7 @@ PC: a register, a zero-page byte, a soft stack slot, or a constant.
   listed as `file.c::name`, and typed that way.
 - Hovering a C variable in a source document has a tip with its type, name
   and value, and a line for each member, element or target one level down.
+  A local that is not in scope in any frame has no tip.
 
 ### C expressions
 
@@ -2171,7 +2172,7 @@ go to the top and bottom of a column. Enter, F2 or a double-click edits the
 selected value in place while the machine is paused: Enter commits it and
 Escape cancels. An RC cell takes a byte and an RS cell a word, and each writes
 zero page. Ctrl+Z and Ctrl+Y undo and redo an RC edit. `R` lists the
-registers, and `R RC3 5` or `R RS1 1234` sets one. Without llvm-mos debug info
+registers, each with its label, eight to a line: `RC0:  00    RC1:  11 ...`, then `RS0:  BEFE    RS1:  0000 ...`. `R RC3 5` or `R RS1 1234` sets one. Without llvm-mos debug info
 they are not registers.
 
 The pane appears when the debug info of an llvm-mos ELF file loads, and goes

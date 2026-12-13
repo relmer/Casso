@@ -192,11 +192,13 @@ std::string BreakpointDefinitionCheck::GetRangeError (const DebugCommand & comma
 
 std::string BreakpointDefinitionCheck::GetSourceFileError (const DebugCommand & command, const DebuggerViewSnapshot & snapshot)
 {
-    bool  isKnown = snapshot.source.has_value() && BreakpointHandlers::FindSourceFile (snapshot.source->files, command.text).has_value();
+    bool          hasSource = snapshot.source.has_value();
+    bool          isKnown   = hasSource && BreakpointHandlers::FindSourceFile (snapshot.source->files, command.text).has_value();
+    std::wstring  debugFile = hasSource ? snapshot.source->debugFilePath : std::wstring();
 
 
 
-    return isKnown ? std::string() : std::format ("The debug file has no source file {}.", command.text);
+    return isKnown ? std::string() : BreakpointHandlers::GetUnknownSourceFileError (command.text, debugFile);
 }
 
 

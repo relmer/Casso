@@ -116,6 +116,7 @@ namespace BreakpointDefinitionCheckTests
 
 
             snapshot.source.emplace();
+            snapshot.source->debugFilePath = L"C:\\build\\calls.sys.elf";
             snapshot.source->files = { { .id = 0, .name = "calls.c" } };
             definition.type        = Type::SourceLine;
             definition.address     = "78";
@@ -125,7 +126,7 @@ namespace BreakpointDefinitionCheckTests
 
             definition.file = "bounce.c";
 
-            Assert::AreEqual (std::string ("The debug file has no source file bounce.c."), BreakpointDefinitionCheck::GetError (definition, snapshot, std::nullopt));
+            Assert::AreEqual (std::string ("bounce.c has no debug info in calls.sys.elf."), BreakpointDefinitionCheck::GetError (definition, snapshot, std::nullopt));
         }
 
 

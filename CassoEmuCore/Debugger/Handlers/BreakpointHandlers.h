@@ -68,6 +68,11 @@ public:
     //  in a debug file's list of files; absent when there is none.
     static std::optional<int>  FindSourceFile (const std::vector<DebugSourceFile> & files, const std::string & name);
 
+    //  The error for a source file that is not in the debug file, and the
+    //  notice for a line breakpoint that moved to a line with code.
+    static std::string         GetUnknownSourceFileError (const std::string & file, const std::wstring & debugFilePath);
+    static std::string         GetNoCodeNotice           (int line, int target);
+
     static bool            TrySave        (DebugSession & session, int id, SavedEntry & saved);
     static int             Add            (DebugSession & session, const SavedEntry & saved);
     static void            Replace        (DebugSession & session, int id, const SavedEntry & saved);

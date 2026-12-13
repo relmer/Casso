@@ -113,27 +113,30 @@ std::string SoftRegisterText::GetOneLine (const CSoftRegisters::Bytes & bytes, c
 //
 //  SoftRegisterText::GetGroupLine
 //
-//  A label with the range, and the values: `RC8-RC15:  00 00 ...`.
+//  Eight registers, each with its own label and padded so the labels of RC0
+//  and RC10 line up: `RC0:  00    RC1:  11    RC2:  22`.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string SoftRegisterText::GetGroupLine (const CSoftRegisters::Bytes & bytes, bool isWord, size_t first, char separator, bool isLower)
 {
-    static constexpr size_t  kLabelWidth = 10;
+    static constexpr size_t  kLabelWidth = 5;
+    static constexpr char    kGap[]      = "    ";
     const char             * prefix      = isWord ? "RS" : "RC";
-    size_t                   last        = first + kPerLine - 1;
-    std::string              label       = std::format ("{}{}-{}{}{}", prefix, first, prefix, last, separator);
-    std::string              values;
+    std::string              line;
+    std::string              label;
 
 
 
-    for (size_t i = first; i <= last; i++)
+    for (size_t i = first; i < first + kPerLine; i++)
     {
-        values += isWord ? std::format (" {:04X}", CSoftRegisters::GetPair (bytes, i))
-                         : std::format (" {:02X}", bytes[i]);
+        label = std::format ("{}{}{}", prefix, i, separator);
+        line += (i == first) ? "" : kGap;
+        line += isWord ? std::format ("{:<{}} {:04X}", label, kLabelWidth, CSoftRegisters::GetPair (bytes, i))
+                       : std::format ("{:<{}} {:02X}", label, kLabelWidth, bytes[i]);
     }
 
-    return GetCase (std::format ("{:<{}}{}", label, kLabelWidth, values), isLower);
+    return GetCase (line, isLower);
 }
 
 

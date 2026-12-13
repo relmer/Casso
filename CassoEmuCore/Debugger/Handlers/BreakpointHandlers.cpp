@@ -11,6 +11,7 @@
 #include "Debugger/DebugSession.h"
 #include "Debugger/DiskBreakSpecText.h"
 #include "Debugger/Handlers/BasicHandlers.h"
+#include "Core/TextEncoding.h"
 
 
 
@@ -420,7 +421,7 @@ void BreakpointHandlers::SetSourceLine (DebugSession & session, const DebugComma
 
     if (target != line)
     {
-        message.lines.push_back (std::format ("Line {} has no code, so the breakpoint is on line {}.", line, target));
+        message.lines.push_back (GetNoCodeNotice (line, target));
     }
 
     session.OnStopConditionsChanged();
@@ -458,7 +459,7 @@ bool BreakpointHandlers::TryResolveSourceLine (DebugSession & session, const Deb
 
     if (!fileId.has_value())
     {
-        reply.SetError (CommandStatus::Error, "no such file", std::format ("The debug file has no source file {}.", command.text));
+        reply.SetError (CommandStatus::Error, "no such file", GetUnknownSourceFileError (command.text, session.GetFiles().GetDebugFilePath()));
         return false;
     }
 
@@ -477,6 +478,36 @@ bool BreakpointHandlers::TryResolveSourceLine (DebugSession & session, const Deb
     ranges = session.GetFiles().GetLineTable().GetStatementRanges (*fileId, target);
 
     return !ranges.empty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointHandlers::GetUnknownSourceFileError
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string BreakpointHandlers::GetUnknownSourceFileError (const std::string & file, const std::wstring & debugFilePath)
+{
+    return std::format ("{} has no debug info in {}.", file, TextEncoding::WideToUtf8 (fs::path (debugFilePath).filename().wstring()));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointHandlers::GetNoCodeNotice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string BreakpointHandlers::GetNoCodeNotice (int line, int target)
+{
+    return std::format ("Line {} has no code, so the breakpoint was set on line {}.", line, target);
 }
 
 
@@ -895,7 +926,7 @@ void BreakpointHandlers::Edit (DebugSession & session, const DebugCommand & comm
 
         if (target != (int) parsed.command.count)
         {
-            notice = std::format ("Line {} has no code, so the breakpoint is on line {}.", parsed.command.count, target);
+            notice = GetNoCodeNotice ((int) parsed.command.count, target);
         }
     }
 

@@ -22,7 +22,7 @@ public:
     static std::wstring  GetBannerText (SourceMatch match, const std::string & fileName, bool hasText,
                                         int depth, bool showingBody, const std::string & bodyName, int bodyLine,
                                         const std::string & invokedByName = std::string(), int invokedByLine = 0,
-                                        bool isCompiled = false);
+                                        const std::wstring & cSymbolFile = std::wstring());
 
     //  The banner's first line while the program in memory isn't the debug
     //  file's.

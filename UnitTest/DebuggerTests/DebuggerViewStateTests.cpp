@@ -1165,10 +1165,10 @@ namespace DebuggerViewStateTests
         }
 
 
-        TEST_METHOD (ACSourceMismatchSaysCompiled)
+        TEST_METHOD (ACSourceMismatchSaysWhichSymbolsLoaded)
         {
-            Assert::AreEqual (std::wstring (L"a.c is not the file that was compiled, so lines may not match."),
-                              SourceBannerText::GetBannerText (SourceMatch::Mismatch, "a.c", true, 0, false, "", 0, "", 0, true));
+            Assert::AreEqual (std::wstring (L"a.c doesn't match the symbols loaded from calls.sys.elf, so the lines may not match."),
+                              SourceBannerText::GetBannerText (SourceMatch::Mismatch, "a.c", true, 0, false, "", 0, "", 0, L"C:\\build\\calls.sys.elf"));
         }
 
 

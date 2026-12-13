@@ -95,13 +95,13 @@ namespace DebuggerTests
         }
 
 
-        TEST_METHOD (ALocalWithNoFrameIsNotInScope)
+        TEST_METHOD (ALocalWithNoFrameHasNoTip)
         {
             DebuggerViewSnapshot  snapshot = MakeSnapshot (false);
 
 
 
-            Assert::AreEqual (std::string ("'total' isn't in scope here"), CVariableTips::GetTip (snapshot, kFile, 52, "total"));
+            Assert::AreEqual (std::string(), CVariableTips::GetTip (snapshot, kFile, 52, "total"));
         }
 
 
