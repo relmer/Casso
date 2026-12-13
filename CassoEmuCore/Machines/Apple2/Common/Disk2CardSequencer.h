@@ -67,6 +67,7 @@ public:
     // built. With the count the same and the motor stopped, no disk event
     // happened in between. Not saved: only ever compared on one machine.
     uint64_t  GetSwitchAccessCount     () const { return m_switchAccesses; }
+    uint64_t  GetPeekCyclesRun         () const { return m_peek.GetCyclesRun(); }
 
     //  The counters as a saved state has them.
     void      Restore (uint32_t spindownCycles, uint32_t spinupRemaining);
