@@ -282,6 +282,13 @@ with or without the mode's prefix, as does Ctrl+L in the command box or
 **Clear** on the output's context menu. The command box and its earlier lines
 are left as they are.
 
+`UNDO` takes back the newest console line that changed the registers or
+memory, such as `R A 12`, `MEB 2000 AA` or `F 2100:2103 55`, and `REDO` puts
+it back. Either takes a count, as in `UNDO 3`, and works in every command mode
+with or without the mode's prefix. Only lines typed in the console are undone;
+undo a pane's edits with that pane's **Undo** and **Redo**. Running the machine
+clears what can be undone, since the old values are out of date.
+
 Every command that changes breakpoints, watches, memory, registers, flags,
 symbols, disks or settings prints one line about what changed, such as
 "Removed breakpoint 3 (exec C000)" or "Removed watch 0 (0400)".
