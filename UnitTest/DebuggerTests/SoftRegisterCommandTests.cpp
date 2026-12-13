@@ -199,6 +199,26 @@ namespace DebuggerTests
         }
 
 
+        TEST_METHOD (AtSignRegistersTakeRcAndRsInAnyCase)
+        {
+            Rig          rig;
+            int32_t      value = 0;
+            std::string  error;
+
+
+
+            LoadInfo (rig);
+
+            Assert::AreEqual (S_OK, Evaluate (rig, "@RS0", value, error), TextEncoding::NarrowToWide (error).c_str());
+            Assert::AreEqual (0x9F00, value);
+            Assert::AreEqual (S_OK, Evaluate (rig, "@rs0", value, error), TextEncoding::NarrowToWide (error).c_str());
+            Assert::AreEqual (0x9F00, value);
+            Assert::AreEqual (S_OK, Evaluate (rig, "@rc4", value, error), TextEncoding::NarrowToWide (error).c_str());
+            Assert::AreEqual (0x12,   value);
+            Assert::AreNotEqual (S_OK, Evaluate (rig, "@rc32", value, error), L"RC32 is not a register");
+        }
+
+
         TEST_METHOD (AnExpressionNamingRcWithoutCDebugInfoIsAnError)
         {
             Rig          rig;

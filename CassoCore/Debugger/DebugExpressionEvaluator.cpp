@@ -674,13 +674,28 @@ bool DebugExpressionEvaluator::TryParseNumber (
 
 bool DebugExpressionEvaluator::IsRegisterName (const std::string & upperName)
 {
+    return upperName == "A" || upperName == "X" || upperName == "Y" ||
+           upperName == "P" || upperName == "S" || upperName == "PC" ||
+           IsSoftRegisterName (upperName);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugExpressionEvaluator::IsSoftRegisterName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugExpressionEvaluator::IsSoftRegisterName (const std::string & upperName)
+{
     CRegister  soft;
 
 
 
-    return upperName == "A" || upperName == "X" || upperName == "Y" ||
-           upperName == "P" || upperName == "S" || upperName == "PC" ||
-           CRegisterMap::TryParseName (upperName, soft);
+    return CRegisterMap::TryParseName (upperName, soft);
 }
 
 
@@ -692,7 +707,8 @@ bool DebugExpressionEvaluator::IsRegisterName (const std::string & upperName)
 //  DebugExpressionEvaluator::TryReadAtRegister
 //
 //  @A, @X, @Y, @P, @S or @PC at pos, as the register, in any syntax; WinDbg's
-//  @sp and @fl too.
+//  @sp and @fl too, and the imaginary registers @RC0-@RC31 and @RS0-@RS15 in
+//  any case.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -728,6 +744,13 @@ bool DebugExpressionEvaluator::TryReadAtRegister (
             token.name = register6502;
             return true;
         }
+    }
+
+    if (IsSoftRegisterName (upper))
+    {
+        token.kind = ExpressionToken::Kind::Register;
+        token.name = upper;
+        return true;
     }
 
     error = std::format ("{} is not a register. The registers are {}.", text.substr (start, pos - start),

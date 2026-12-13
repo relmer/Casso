@@ -175,6 +175,7 @@ private:
     static bool    TryParseNumber           (const std::string & digits, int base, int32_t & value);
     static bool    TryReadAtRegister        (const std::string & text, size_t & pos, NumberSyntax syntax, ExpressionToken & token, std::string & error);
     static bool    IsRegisterName           (const std::string & upperName);
+    static bool    IsSoftRegisterName       (const std::string & upperName);
     static bool    IsUnary                  (ExpressionOperator op);
     static int     GetPrecedence            (ExpressionOperator op);
     static void    EmitOperator             (ExpressionOperator op, Expression & expression);
