@@ -102,7 +102,7 @@ Commit at least once per phase. Every module change updates
 
 ## Phase 8: Polish
 
-- [ ] T051 Tab through every control on `DriveTestPage` in each state, in the emulator (FR-015)
+- [X] T051 Tab through every control on `DriveTestPage` in each state, in the emulator (FR-015)
 - [X] T052 Run `scripts/CheckStyle.ps1 -Mode Tree` and fix every finding. Check that `DriveTest.s` cites only Apple's documentation and Sather's *Understanding the Apple IIe* for its hardware facts (FR-013, C7)
 - [ ] T053 Run the quickstart on the owner's //c: speed, format and verify on a scratch disk, and a scan of a commercial disk. Time a speed adjustment from 295 to inside 299 to 301 RPM with the page alone, which must take under 5 minutes (SC-002, C9)
 - [ ] T054 Add the drive test to `CHANGELOG.md` and `README.md`
