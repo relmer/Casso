@@ -50,10 +50,10 @@ std::vector<CSoftStackSlot> CSoftStackRows::GetSlots (const std::vector<CWatchRo
 //  CSoftStackRows::Build
 //
 //  Frames are grouped by function: the inlined calls above a function share
-//  its bytes, so their headings come first and the rows follow the function's
-//  heading. A function's bytes end where the next function out begins. When
-//  that function's RS0 is not known, the end is not known and the function has
-//  no rows. A frame in no function has no heading.
+//  its bytes, so their variables join the function's. A function's bytes end
+//  where the next function out begins. When that function's RS0 is not known,
+//  the end is not known and the function has no rows. A frame in no function
+//  has no rows.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -80,8 +80,11 @@ std::vector<CSoftStackLine> CSoftStackRows::Build (
             continue;
         }
 
-        lines.push_back ({ .isHeading = true, .heading = frame.isInlined ? frame.name + " (inlined)" : frame.name });
-        group.insert (group.end(), slots[i].begin(), slots[i].end());
+        for (CSoftStackSlot slot : slots[i])
+        {
+            slot.function = frame.isInlined ? frame.name + kpszInlined : std::string();
+            group.push_back (std::move (slot));
+        }
 
         if (frame.isInlined)
         {
@@ -111,7 +114,8 @@ std::vector<CSoftStackLine> CSoftStackRows::Build (
 //  The rows of one function: from its RS0 to `end`, at most kMaxFrameBytes of
 //  them. A slot starts a row of its bytes; bytes between slots are rows of up
 //  to kBytesPerRow, with no variable. A slot that begins inside the one before
-//  it is dropped.
+//  it is dropped. A row has the function of its frame, or the inlined call
+//  whose variable it has.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -127,6 +131,7 @@ void CSoftStackRows::AddRows (
     size_t  stop   = 0;
     size_t  first  = 0;
     size_t  slot   = 0;
+    size_t  before = lines.size();
     bool    hasEnd = end.has_value() && frame.softStackPointer.has_value() && *frame.softStackPointer != 0;
 
 
@@ -145,7 +150,9 @@ void CSoftStackRows::AddRows (
 
     while (at < limit)
     {
-        size_t  count = 0;
+        size_t       count    = 0;
+        bool         isFirst  = lines.size() == before;
+        std::string  previous = isFirst ? std::string() : lines.back().function;
 
 
 
@@ -157,7 +164,7 @@ void CSoftStackRows::AddRows (
         if (slot < group.size() && group[slot].address == at)
         {
             count = (std::min) ((size_t) group[slot].size, limit - at);
-            lines.push_back (MakeLine ((Word) at, count, group[slot].name, read));
+            lines.push_back (MakeLine (group[slot].function.empty() ? frame.name : group[slot].function, (Word) at, count, group[slot].name, read));
             slot++;
         }
         else
@@ -169,15 +176,17 @@ void CSoftStackRows::AddRows (
                 count = group[slot].address - at;
             }
 
-            lines.push_back (MakeLine ((Word) at, count, std::string(), read));
+            lines.push_back (MakeLine (frame.name, (Word) at, count, std::string(), read));
         }
+
+        lines.back().isRepeat = !isFirst && lines.back().function == previous;
 
         at += count;
     }
 
     if (limit < stop)
     {
-        lines.push_back ({ .address = (Word) limit, .bytes = kpszCut });
+        lines.push_back ({ .function = frame.name, .isRepeat = true, .address = (Word) limit, .bytes = kpszCut });
     }
 }
 
@@ -191,12 +200,13 @@ void CSoftStackRows::AddRows (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-CSoftStackLine CSoftStackRows::MakeLine (Word address, size_t count, const std::string & variable, const ReadFn & read)
+CSoftStackLine CSoftStackRows::MakeLine (const std::string & function, Word address, size_t count, const std::string & variable, const ReadFn & read)
 {
     CSoftStackLine  line;
 
 
 
+    line.function = function;
     line.address  = address;
     line.variable = variable;
 

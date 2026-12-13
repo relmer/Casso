@@ -57,16 +57,17 @@ namespace SoftRegisterLayoutTests
     {
     public:
 
-        TEST_METHOD (RcShowsOnlyTheBytes)
+        TEST_METHOD (RcShowsTheBytesAndThenRs0)
         {
             std::vector<DebuggerViewSnapshot::RegisterRow>  rows  = MakeRows();
             std::vector<size_t>                             shown = SoftRegisterLayout::GetShownRows (rows, SoftRegisterLayout::View::Rc);
 
 
 
-            Assert::AreEqual ((size_t) 32, shown.size());
+            Assert::AreEqual ((size_t) 33, shown.size(), L"32 bytes and the soft stack pointer");
             Assert::AreEqual (std::string ("RC0"),  rows[shown.front()].name);
-            Assert::AreEqual (std::string ("RC31"), rows[shown.back()].name);
+            Assert::AreEqual (std::string ("RC31"), rows[shown[31]].name);
+            Assert::AreEqual (std::string ("RS0"),  rows[shown.back()].name);
         }
 
 
@@ -93,6 +94,17 @@ namespace SoftRegisterLayoutTests
             Assert::AreEqual ((size_t) 48, shown.size());
             Assert::AreEqual ((size_t) 0,  shown.front());
             Assert::AreEqual ((size_t) 47, shown.back());
+        }
+
+
+        TEST_METHOD (Rs0IsNotAddedToTheRcViewWhenTheRowsHaveNone)
+        {
+            std::vector<DebuggerViewSnapshot::RegisterRow>  rows  = { { "RC0", "01" }, { "RS1", "BF01" } };
+            std::vector<size_t>                             shown = SoftRegisterLayout::GetShownRows (rows, SoftRegisterLayout::View::Rc);
+
+
+
+            Assert::AreEqual ((size_t) 1, shown.size());
         }
 
 
@@ -126,6 +138,17 @@ namespace SoftRegisterLayoutTests
             Assert::AreEqual (std::wstring (L"RC5  $06"),    SoftRegisterLayout::GetCellText (rows[5]));
             Assert::AreEqual (std::wstring (L"RS0  $BF00"),  SoftRegisterLayout::GetCellText (rows[32]));
             Assert::AreEqual (std::wstring (L"RS15 $BF0F"),  SoftRegisterLayout::GetCellText (rows[47]));
+        }
+
+
+        TEST_METHOD (TheSoftStackPointerTextIsRs0AndItsValueOrNothing)
+        {
+            std::vector<DebuggerViewSnapshot::RegisterRow>  rows = MakeRows();
+
+
+
+            Assert::AreEqual (std::wstring (L"RS0 (soft stack pointer): $BF00"), SoftRegisterLayout::GetSoftStackPointerText (rows));
+            Assert::IsTrue   (SoftRegisterLayout::GetSoftStackPointerText ({}).empty());
         }
 
 
@@ -321,7 +344,7 @@ namespace SoftRegisterLayoutTests
         }
 
 
-        TEST_METHOD (TheRcViewHasThirtyTwoCellsAndTheRsViewSixteen)
+        TEST_METHOD (TheRcViewHasTheBytesAndRs0AndTheRsViewSixteen)
         {
             SoftRegisterGrid  rc;
             SoftRegisterGrid  rs;
@@ -333,7 +356,7 @@ namespace SoftRegisterLayoutTests
             Lay (rc, 800, 400);
             Lay (rs, 800, 400);
 
-            Assert::AreEqual ((size_t) 32, rc.GetCells().size());
+            Assert::AreEqual ((size_t) 33, rc.GetCells().size());
             Assert::AreEqual ((size_t) 16, rs.GetCells().size());
         }
 

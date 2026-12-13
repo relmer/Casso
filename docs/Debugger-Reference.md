@@ -2154,7 +2154,8 @@ is **RS0 (soft stack pointer)**.
 
 A segmented control at the top of the pane chooses **RC (8-bit)**, **RS
 (16-bit)** or **Both**. The choice is saved with the debugger's other
-settings, and **Both** is the default.
+settings, and **Both** is the default. RS0 is in every choice: in **RC (8-bit)**
+it is the last cell, after RC31.
 
 Tab goes to the segmented control and then to the cells. The arrow keys move
 between cells, Home and End go to the first and last, and Page Up and Page Down
@@ -2170,14 +2171,18 @@ away when no C debug info is loaded, as with no debug file or a cc65 one. A pane
 while the info is loaded stays closed until the next ELF file loads; **View >
 Imaginary registers** opens it again.
 
-The **Soft stack** pane lists the soft stack with a heading for each C
-function on the call stack, `(inlined)` after an inlined one, and under it rows
-of an address, up to eight bytes, and the variable that has them. A function's
+The **Soft stack** pane has a line with RS0, such as **RS0 (soft stack
+pointer): $BEFE**, over a list of the soft stack. Each row has the **Function**
+whose frame has the bytes, the **Address**, up to eight **Bytes**, and the
+**Variable** that has them, or `(no variable)` in the muted color. A function's
+name is on every row of its frame, and in the muted color on every row after the
+first, so each frame starts where a name is not muted. A function's
 rows run from its RS0 up to that of the next function out, or to the top of the
 soft stack for the outermost. A frame past 512 bytes ends in a row of `...`, and
-a byte that can't be read is `??`. An inlined function has a heading only, since
-its variables label the rows of the function that contains it. A double-click
-or Enter on a row goes to its address in memory. The pane appears and goes away
+a byte that can't be read is `??`. A variable of an inlined function labels a row
+of the function that contains it, with the inlined function's name and
+`(inlined)` as the row's function. A double-click or Enter on a row goes to its
+address in memory. The pane appears and goes away
 with the Imaginary registers pane, and stays closed after a close until the
 next ELF file loads. The Registers and Stack panes have only their usual rows.
 

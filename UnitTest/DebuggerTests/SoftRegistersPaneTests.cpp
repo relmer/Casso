@@ -148,9 +148,9 @@ namespace SoftRegistersPaneTests
                 snapshot->softRegisters.push_back ({ std::format ("RS{}", i), std::format ("{:04X}", 0xBF00 + i) });
             }
 
-            snapshot->softStack.push_back ({ true,  "main", 0,      "",   ""     });
-            snapshot->softStack.push_back ({ false, "",     0xBF00, "01 02", "x" });
-            snapshot->softStack.push_back ({ false, "",     0xBF08, "03 04", ""  });
+            snapshot->softStack.push_back ({ "main", false, 0xBF00, "01 02", "x" });
+            snapshot->softStack.push_back ({ "main", true,  0xBF08, "03 04", ""  });
+            snapshot->softStack.push_back ({ "main", true,  0xBF10, "...",   ""  });
         }
 
         return snapshot;
@@ -420,7 +420,7 @@ namespace SoftRegistersPaneTests
             Assert::AreEqual ((size_t) 48, pane->GetGrid()->GetCells().size());
 
             pane->SetView (0);
-            Assert::AreEqual ((size_t) 32, pane->GetGrid()->GetCells().size());
+            Assert::AreEqual ((size_t) 33, pane->GetGrid()->GetCells().size(), L"the RC registers and RS0");
             Assert::AreEqual (0, host.softRegisterView);
 
             pane->SetView (1);
@@ -454,6 +454,36 @@ namespace SoftRegistersPaneTests
             Assert::AreEqual (1, pane->GetSegments()->GetSelected());
             Assert::IsTrue   (SoftRegisterLayout::View::Rs == pane->GetView());
             Assert::AreEqual ((size_t) 16, pane->GetGrid()->GetCells().size());
+        }
+
+
+        TEST_METHOD (Rs0IsInEveryViewAndLastInTheRcView)
+        {
+            CassoTheme          theme;
+            PaneHost            host;
+            PaneWindow          window (theme, host);
+            SoftRegistersPane * pane = nullptr;
+
+
+
+            window.OnCreate();
+            pane = window.GetSoftRegisters();
+            pane->Apply (*MakeSnapshot (true));
+            Fit (window);
+
+            for (int segment = 0; segment < SoftRegisterLayout::kViewCount; segment++)
+            {
+                const std::vector<SoftRegisterGrid::Cell>  & cells = pane->GetGrid()->GetCells();
+
+                pane->SetView (segment);
+
+                Assert::IsFalse  (cells.empty(), L"cells in every view");
+                Assert::AreEqual (std::wstring (L"RS0  $BF00"), cells[(segment == 1) ? 0 : 32].text);
+            }
+
+            pane->SetView (0);
+            Assert::AreEqual (std::wstring (L"RS0 (soft stack pointer)"), pane->GetGrid()->GetCells().back().tip, L"in the RC view too");
+            Assert::AreEqual ((size_t) 32, pane->GetGrid()->GetCells().size() - 1, L"after the RC registers");
         }
 
 
@@ -686,7 +716,7 @@ namespace SoftRegistersPaneTests
         }
 
 
-        TEST_METHOD (TheRowsAreAHeadingPerFrameAndARowPerRunOfBytes)
+        TEST_METHOD (TheRowsAreARowPerRunOfBytesWithTheFunctionFirst)
         {
             CassoTheme     theme;
             PaneHost       host;
@@ -697,16 +727,75 @@ namespace SoftRegistersPaneTests
             window.OnCreate();
             window.GetSoftStack()->Apply (*MakeSnapshot (true));
 
-            Assert::AreEqual (3, window.GetSoftStack()->GetList()->GetRowCount());
+            Assert::AreEqual ((int) 3, window.GetSoftStack()->GetList()->GetRowCount());
             Assert::AreEqual ((size_t) 3, window.GetSoftStack()->GetRowAddresses().size());
-            Assert::IsFalse  (window.GetSoftStack()->GetRowAddresses()[0].has_value(), L"a heading has no address");
-            Assert::AreEqual ((Word) 0xBF00, *window.GetSoftStack()->GetRowAddresses()[1]);
-            Assert::AreEqual ((Word) 0xBF08, *window.GetSoftStack()->GetRowAddresses()[2]);
-            Assert::AreEqual ((size_t) 3, window.GetSoftStack()->GetList()->GetColumnCount());
+            Assert::AreEqual ((Word) 0xBF00, window.GetSoftStack()->GetRowAddresses()[0]);
+            Assert::AreEqual ((Word) 0xBF08, window.GetSoftStack()->GetRowAddresses()[1]);
+            Assert::AreEqual ((size_t) 4, window.GetSoftStack()->GetList()->GetColumnCount());
         }
 
 
-        TEST_METHOD (ActivatingARowShowsItsAddressInMemoryAndAHeadingDoesNothing)
+        TEST_METHOD (ARowHasTheFunctionTheAddressTheBytesAndTheVariable)
+        {
+            CSoftStackLine                       line   = { "sumTo", false, 0x8FE0, "01 02", "n" };
+            std::vector<DxuiListView::Cell>      cells  = SoftStackPane::GetRowCells (line);
+
+
+
+            Assert::AreEqual ((size_t) 4, cells.size());
+            Assert::AreEqual (std::wstring (L"sumTo"),    cells[0].text);
+            Assert::AreEqual (std::wstring (L"$8FE0"),    cells[1].text);
+            Assert::AreEqual (std::wstring (L"01 02"),    cells[2].text);
+            Assert::AreEqual (std::wstring (L"n"),        cells[3].text);
+            Assert::IsFalse  (cells[0].dim, L"the first row of a frame");
+            Assert::IsFalse  (cells[3].dim);
+        }
+
+
+        TEST_METHOD (ARepeatedFunctionAndBytesWithNoVariableAreDimmed)
+        {
+            CSoftStackLine                       line   = { "sumTo", true, 0x8FE8, "03 04", "" };
+            std::vector<DxuiListView::Cell>      cells  = SoftStackPane::GetRowCells (line);
+
+
+
+            Assert::AreEqual (std::wstring (L"sumTo"),         cells[0].text, L"the name repeats on every row");
+            Assert::IsTrue   (cells[0].dim);
+            Assert::AreEqual (std::wstring (L"(no variable)"), cells[3].text);
+            Assert::IsTrue   (cells[3].dim);
+        }
+
+
+        TEST_METHOD (TheRowThatEndsACutFrameHasNoVariableText)
+        {
+            CSoftStackLine                       line   = { "sumTo", true, 0x91E0, "...", "" };
+            std::vector<DxuiListView::Cell>      cells  = SoftStackPane::GetRowCells (line);
+
+
+
+            Assert::AreEqual (std::wstring(), cells[3].text);
+        }
+
+
+        TEST_METHOD (TheLineAboveTheListHasRs0AndItsValue)
+        {
+            CassoTheme     theme;
+            PaneHost       host;
+            PaneWindow     window (theme, host);
+
+
+
+            window.OnCreate();
+
+            Assert::IsTrue (window.GetSoftStack()->GetPointerLabel()->GetText().empty(), L"nothing before C debug info loads");
+
+            window.GetSoftStack()->Apply (*MakeSnapshot (true));
+
+            Assert::AreEqual (std::wstring (L"RS0 (soft stack pointer): $BF00"), window.GetSoftStack()->GetPointerLabel()->GetText());
+        }
+
+
+        TEST_METHOD (ActivatingARowShowsItsAddressInMemory)
         {
             CassoTheme     theme;
             PaneHost       host;
@@ -720,10 +809,10 @@ namespace SoftRegistersPaneTests
 
             before = window.GetMemoryGroup().GetActive()->GetModel().GetTopAddress();
 
-            window.GetSoftStack()->ActivateRow (0);
-            Assert::AreEqual (before, window.GetMemoryGroup().GetActive()->GetModel().GetTopAddress(), L"a heading has no address");
+            window.GetSoftStack()->ActivateRow (7);
+            Assert::AreEqual (before, window.GetMemoryGroup().GetActive()->GetModel().GetTopAddress(), L"a row past the end has no address");
 
-            window.GetSoftStack()->ActivateRow (2);
+            window.GetSoftStack()->ActivateRow (1);
             Assert::AreEqual ((Word) 0xBF08, window.GetMemoryGroup().GetActive()->GetModel().GetTopAddress());
         }
     };

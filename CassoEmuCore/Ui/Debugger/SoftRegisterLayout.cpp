@@ -64,7 +64,8 @@ bool SoftRegisterLayout::IsWordRow (const DebuggerViewSnapshot::RegisterRow & ro
 
 std::vector<size_t> SoftRegisterLayout::GetShownRows (const std::vector<DebuggerViewSnapshot::RegisterRow> & rows, View view)
 {
-    std::vector<size_t>  shown;
+    std::vector<size_t>    shown;
+    std::optional<size_t>  pointer;
 
 
 
@@ -76,9 +77,41 @@ std::vector<size_t> SoftRegisterLayout::GetShownRows (const std::vector<Debugger
         {
             shown.push_back (i);
         }
+        else if (rows[i].name == kpszSoftStackPointerName)
+        {
+            pointer = i;
+        }
+    }
+
+    if (pointer.has_value())
+    {
+        shown.push_back (*pointer);
     }
 
     return shown;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SoftRegisterLayout::GetSoftStackPointerText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring SoftRegisterLayout::GetSoftStackPointerText (const std::vector<DebuggerViewSnapshot::RegisterRow> & rows)
+{
+    for (const DebuggerViewSnapshot::RegisterRow & row : rows)
+    {
+        if (row.name == kpszSoftStackPointerName)
+        {
+            return std::format (L"{}: ${}", kpszSoftStackPointerTip, TextEncoding::NarrowToWide (row.value));
+        }
+    }
+
+    return std::wstring();
 }
 
 

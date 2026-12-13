@@ -51,7 +51,12 @@ public:
     static bool          IsWordRow    (const DebuggerViewSnapshot::RegisterRow & row);
 
     //  The indexes of the rows in a view, in the order the rows have.
+    //  The RS0 row is always among them: in the RC view, it is the last cell.
     static std::vector<size_t>  GetShownRows (const std::vector<DebuggerViewSnapshot::RegisterRow> & rows, View view);
+
+    //  The line the Soft stack pane has above its rows, "RS0 (soft stack
+    //  pointer): $BEFE", empty when the rows have no RS0.
+    static std::wstring         GetSoftStackPointerText (const std::vector<DebuggerViewSnapshot::RegisterRow> & rows);
 
     //  A cell's text: the name, then the value in hex, as "RC5  $1F".
     static std::wstring  GetCellText  (const DebuggerViewSnapshot::RegisterRow & row);

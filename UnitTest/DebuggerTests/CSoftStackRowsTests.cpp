@@ -71,32 +71,66 @@ namespace DebuggerTests
         }
 
 
-        static std::vector<std::string> GetHeadings (const std::vector<CSoftStackLine> & lines)
+        //  The functions of the rows, each once for a run of rows in the same frame.
+        static std::vector<std::string> GetFrameFunctions (const std::vector<CSoftStackLine> & lines)
         {
-            std::vector<std::string>  headings;
+            std::vector<std::string>  functions;
 
             for (const CSoftStackLine & line : lines)
             {
-                if (line.isHeading)
+                if (!line.isRepeat)
                 {
-                    headings.push_back (line.heading);
+                    functions.push_back (line.function);
                 }
             }
 
-            return headings;
+            return functions;
         }
 
 
 
-        TEST_METHOD (EachFrameHasAHeadingInnermostFirstAndInlinedIsMarked)
+        TEST_METHOD (EachFrameStartsWithItsFunctionInnermostFirst)
         {
             std::vector<CFrame>         frames = MakeFrames();
             std::vector<CSoftStackLine> lines  = Build (frames, MakeSlots (frames.size()));
-            std::vector<std::string>    headingList = { "put (inlined)", "sumTo", "sumTo", "main" };
+            std::vector<std::string>    starts = { "sumTo", "sumTo", "main" };
 
 
 
-            Assert::IsTrue (headingList == GetHeadings (lines));
+            Assert::IsTrue (starts == GetFrameFunctions (lines));
+        }
+
+
+        TEST_METHOD (AnInlinedCallWithNoVariableHasNoRows)
+        {
+            std::vector<CFrame>          frames = { MakeFrame ("put", kMainRs0, true), MakeFrame ("main", kMainRs0) };
+            std::vector<CSoftStackLine>  lines  = Build (frames, MakeSlots (2));
+
+
+
+            Assert::AreEqual ((size_t) 1, lines.size(), L"the eight bytes of main");
+            Assert::AreEqual (std::string ("main"), lines[0].function);
+        }
+
+
+        TEST_METHOD (EveryRowHasItsFunctionAndOnlyTheFirstOfAFrameIsNotARepeat)
+        {
+            std::vector<CFrame>          frames = { MakeFrame ("sumTo", kInnerRs0), MakeFrame ("sumTo", kOuterRs0), MakeFrame ("main", kMainRs0) };
+            std::vector<CSoftStackLine>  lines  = Build (frames, MakeSlots (frames.size()));
+            std::vector<bool>            repeats;
+
+
+
+            Assert::AreEqual ((size_t) 4, lines.size(), L"two rows for the first sumTo, then one each");
+
+            for (const CSoftStackLine & line : lines)
+            {
+                repeats.push_back (line.isRepeat);
+            }
+
+            Assert::IsTrue (std::vector<bool> { false, true, false, false } == repeats, L"the second sumTo starts a frame though its name repeats");
+            Assert::AreEqual (std::string ("sumTo"), lines[1].function, L"a repeat has the function's name");
+            Assert::AreEqual (std::string ("main"),  lines[3].function);
         }
 
 
@@ -104,25 +138,13 @@ namespace DebuggerTests
         {
             std::vector<CFrame>          frames = { MakeFrame ("sumTo", kInnerRs0), MakeFrame ("main", kOuterRs0) };
             std::vector<CSoftStackLine>  lines  = Build (frames, MakeSlots (frames.size()));
-            size_t                       rows   = 0;
-            Word                         first  = 0;
-            Word                         last   = 0;
 
 
 
-            Assert::IsFalse (lines.empty(), L"the frames have lines");
-            Assert::IsTrue (lines[0].isHeading && lines[0].heading == "sumTo");
-
-            for (size_t i = 1; i < lines.size() && !lines[i].isHeading; i++)
-            {
-                first = (rows == 0) ? lines[i].address : first;
-                last  = lines[i].address;
-                rows++;
-            }
-
-            Assert::AreEqual (kInnerRs0, first, L"from the function's RS0");
-            Assert::AreEqual ((size_t) 2, rows,  L"$8FE0-$8FEF in rows of eight bytes");
-            Assert::AreEqual ((Word) (kInnerRs0 + 8), last);
+            Assert::AreEqual ((size_t) 4, lines.size(), L"$8FE0-$8FEF in rows of eight bytes, and main's two");
+            Assert::AreEqual (kInnerRs0, lines[0].address, L"from the function's RS0");
+            Assert::AreEqual ((Word) (kInnerRs0 + 8), lines[1].address);
+            Assert::AreEqual (kOuterRs0, lines[2].address);
         }
 
 
@@ -133,13 +155,13 @@ namespace DebuggerTests
 
 
 
-            Assert::AreEqual ((size_t) 2, lines.size(), L"a heading and the eight bytes up to $9000");
-            Assert::AreEqual (kMainRs0, lines[1].address);
-            Assert::AreEqual (std::string ("F8 F9 FA FB FC FD FE FF"), lines[1].bytes);
+            Assert::AreEqual ((size_t) 1, lines.size(), L"the eight bytes up to $9000");
+            Assert::AreEqual (kMainRs0, lines[0].address);
+            Assert::AreEqual (std::string ("F8 F9 FA FB FC FD FE FF"), lines[0].bytes);
         }
 
 
-        TEST_METHOD (AnInlinedCallHasOnlyAHeadingAndLabelsItsFunctionsRows)
+        TEST_METHOD (AnInlinedCallsVariableLabelsItsFunctionsRowAndNamesTheInlinedCall)
         {
             std::vector<CFrame>                         frames = { MakeFrame ("put", kMainRs0, true), MakeFrame ("main", kMainRs0) };
             std::vector<std::vector<CSoftStackSlot>>    slots  = MakeSlots (2);
@@ -150,9 +172,13 @@ namespace DebuggerTests
             slots[0] = { { "c", kMainRs0 + 2, 1 } };
             lines    = Build (frames, slots);
 
-            Assert::IsTrue   (lines.size() > 3, L"two headings and the rows of main");
-            Assert::IsTrue   (lines[0].isHeading && lines[1].isHeading, L"both headings come before any row");
-            Assert::AreEqual (std::string ("c"), lines[3].variable, L"the inlined call's variable labels main's row");
+            Assert::AreEqual ((size_t) 3, lines.size(), L"two bytes before c, c, and the five after");
+            Assert::AreEqual (std::string ("c"),                lines[1].variable);
+            Assert::AreEqual (std::string ("put (inlined)"),    lines[1].function);
+            Assert::AreEqual (std::string ("main"),             lines[0].function);
+            Assert::IsFalse  (lines[0].isRepeat,                L"the frame's first row");
+            Assert::IsFalse  (lines[1].isRepeat,                L"another function than the row above");
+            Assert::IsFalse  (lines[2].isRepeat,                L"another function than the inlined call's row above");
         }
 
 
@@ -167,11 +193,11 @@ namespace DebuggerTests
             slots[0] = { { "n", kMainRs0 + 2, 2 } };
             lines    = Build (frames, slots);
 
-            Assert::AreEqual ((size_t) 4, lines.size(), L"a heading, the two bytes before n, n, and the four after");
-            Assert::AreEqual ((Word) (kMainRs0 + 2), lines[2].address);
-            Assert::AreEqual (std::string ("FA FB"), lines[2].bytes);
-            Assert::AreEqual (std::string ("n"),     lines[2].variable);
-            Assert::AreEqual (std::string(),         lines[1].variable, L"bytes that have no variable");
+            Assert::AreEqual ((size_t) 3, lines.size(), L"the two bytes before n, n, and the four after");
+            Assert::AreEqual ((Word) (kMainRs0 + 2), lines[1].address);
+            Assert::AreEqual (std::string ("FA FB"), lines[1].bytes);
+            Assert::AreEqual (std::string ("n"),     lines[1].variable);
+            Assert::AreEqual (std::string(),         lines[0].variable, L"bytes that have no variable");
         }
 
 
@@ -186,9 +212,9 @@ namespace DebuggerTests
             slots[0] = { { "high", kMainRs0 + 4, 1 }, { "low", kMainRs0, 1 } };
             lines    = Build (frames, slots);
 
-            Assert::IsTrue   (lines.size() > 3, L"a heading and a row for each slot");
-            Assert::AreEqual (std::string ("low"),  lines[1].variable);
-            Assert::AreEqual (std::string ("high"), lines[3].variable);
+            Assert::IsTrue   (lines.size() > 2, L"a row for each slot");
+            Assert::AreEqual (std::string ("low"),  lines[0].variable);
+            Assert::AreEqual (std::string ("high"), lines[2].variable);
         }
 
 
@@ -203,9 +229,9 @@ namespace DebuggerTests
             slots[0] = { { "word", kMainRs0, 2 }, { "flag", kMainRs0 + 1, 1 } };
             lines    = Build (frames, slots);
 
-            Assert::IsTrue   (lines.size() > 2, L"a heading, word, and the bytes after it");
-            Assert::AreEqual (std::string ("word"), lines[1].variable);
-            Assert::AreEqual (std::string(),        lines[2].variable, L"the bytes after word are unlabeled");
+            Assert::IsTrue   (lines.size() > 1, L"word, and the bytes after it");
+            Assert::AreEqual (std::string ("word"), lines[0].variable);
+            Assert::AreEqual (std::string(),        lines[1].variable, L"the bytes after word are unlabeled");
         }
 
 
@@ -216,21 +242,19 @@ namespace DebuggerTests
 
 
 
-            Assert::IsTrue   (lines.size() > 1, L"a heading and a row");
-            Assert::AreEqual (std::string ("E0 E1 E2 ?? E4 E5 E6 E7"), lines[1].bytes);
+            Assert::IsFalse  (lines.empty(), L"a row");
+            Assert::AreEqual (std::string ("E0 E1 E2 ?? E4 E5 E6 E7"), lines[0].bytes);
         }
 
 
-        TEST_METHOD (AFrameWithNoRs0HasAHeadingAndNoRows)
+        TEST_METHOD (AFrameWithNoRs0HasNoRows)
         {
             std::vector<CFrame>          frames = { MakeFrame ("sumTo", kInnerRs0), MakeFrame ("main", std::nullopt) };
             std::vector<CSoftStackLine>  lines  = Build (frames, MakeSlots (2));
 
 
 
-            Assert::AreEqual ((size_t) 2, lines.size(), L"two headings: where sumTo ends is not known either");
-            Assert::AreEqual (std::string ("main"), lines.back().heading);
-            Assert::IsTrue   (lines.back().isHeading);
+            Assert::AreEqual ((size_t) 0, lines.size(), L"where sumTo ends is not known either");
         }
 
 
@@ -241,7 +265,7 @@ namespace DebuggerTests
 
 
 
-            Assert::AreEqual ((size_t) 1, lines.size());
+            Assert::AreEqual ((size_t) 0, lines.size());
         }
 
 
@@ -252,11 +276,11 @@ namespace DebuggerTests
 
 
 
-            Assert::AreEqual ((size_t) 1, lines.size(), L"before the prologue sets RS0 up");
+            Assert::AreEqual ((size_t) 0, lines.size(), L"before the prologue sets RS0 up");
         }
 
 
-        TEST_METHOD (AFrameInNoFunctionHasNoHeading)
+        TEST_METHOD (AFrameInNoFunctionHasNoRows)
         {
             std::vector<CFrame>          frames = { MakeFrame ("", kMainRs0), MakeFrame ("main", kMainRs0) };
             std::vector<CSoftStackLine>  lines;
@@ -266,7 +290,7 @@ namespace DebuggerTests
             frames[0].function = -1;
             lines              = Build (frames, MakeSlots (2));
 
-            Assert::IsTrue (std::vector<std::string> { "main" } == GetHeadings (lines));
+            Assert::IsTrue (std::vector<std::string> { "main" } == GetFrameFunctions (lines));
         }
 
 
@@ -278,12 +302,14 @@ namespace DebuggerTests
 
 
 
-            Assert::IsFalse  (lines.empty(), L"the frame has lines");
+            Assert::IsFalse  (lines.empty(), L"the frame has rows");
             Assert::AreEqual (std::string ("..."), lines.back().bytes);
+            Assert::AreEqual (std::string ("main"), lines.back().function);
+            Assert::IsTrue   (lines.back().isRepeat, L"the cut row is in the frame above it");
 
             for (const CSoftStackLine & line : lines)
             {
-                bytes += (line.isHeading || line.bytes == "...") ? 0 : (line.bytes.size() + 1) / 3;
+                bytes += (line.bytes == "...") ? 0 : (line.bytes.size() + 1) / 3;
             }
 
             Assert::AreEqual (CSoftStackRows::kMaxFrameBytes, bytes);

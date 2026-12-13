@@ -1043,8 +1043,8 @@ public:
     }
 
 
-    //  Stopped in the third call of the recursive sumTo: the Soft stack has a
-    //  heading for each C frame and rows of the bytes memory has, and RC0-RC31
+    //  Stopped in the third call of the recursive sumTo: the Soft stack has rows
+    //  for each C frame, with its function, of the bytes memory has, and RC0-RC31
     //  and RS0-RS15 read what the zero page has.
     TEST_METHOD (SoftStackRowsAndRegistersMatchMemory)
     {
@@ -1052,7 +1052,7 @@ public:
         std::vector<CFrame>          frames;
         std::vector<CSoftStackLine>  lines;
         Reply                        reply;
-        size_t                       headings = 0;
+        size_t                       starts   = 0;
         size_t                       rows     = 0;
         Word                         rc0      = s.info->registerMap.GetRc0();
 
@@ -1065,22 +1065,18 @@ public:
 
         for (const CSoftStackLine & line : lines)
         {
-            if (line.isHeading)
-            {
-                headings++;
-                continue;
-            }
-
             Byte  first = 0;
+
+            starts += line.isRepeat ? 0 : 1;
 
             Assert::IsTrue (s.session.TryPeek (line.address, first));
             Assert::IsTrue (line.bytes.starts_with (std::format ("{:02X}", first)), L"a row begins with the byte memory has");
             rows++;
         }
 
-        Assert::IsTrue   (headings >= 3, L"two calls of sumTo and main");
+        Assert::IsTrue   (starts >= 3, L"two calls of sumTo and main");
         Assert::IsTrue   (rows > 0);
-        Assert::AreEqual (std::string ("sumTo"), lines[0].heading);
+        Assert::AreEqual (std::string ("sumTo"), lines[0].function);
 
         reply = s.session.ExecuteLine ("R");
 
