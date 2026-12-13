@@ -6,6 +6,32 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 Versioned entries use `MAJOR.MINOR.PATCH` from [Version.h](CassoCore/Version.h).
 Entries before versioning was introduced use dates only.
 
+## [1.34.1] - 2026-12-12
+
+### Added
+
+#### Casso Explorer
+
+- Add Remove from Quick access to the right-click menu of a Quick access
+  folder.
+
+### Changed
+
+#### Casso Explorer
+
+- Use cassowary icons for the Casso folder commands.
+
+### Fixed
+
+#### Casso
+
+- Halt the 6502 on a JAM opcode until a reset.
+
+#### Casso Explorer
+
+- Fix a crash in the Disk Inspector's Nibbles tab on a WOZ sector that wraps
+  the track end.
+
 ## [1.34.0] - 2026-12-11: The one with the wizard
 
 ### Added
