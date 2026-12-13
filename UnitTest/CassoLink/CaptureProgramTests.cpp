@@ -796,6 +796,174 @@ public:
     }
 
 
+    //  A track of pages that each end in a run of kSyncRun FF, read as a //c's
+    //  IWM marks bytes, with `zeroBitReads` reads at 10 cycles. The run's last
+    //  byte and the byte at kPlainInRun are plain FF, which the reads mark as
+    //  they mark a byte with no zero bits after it; the others are sync bytes.
+    static constexpr size_t  kSyncRun    = 8;
+    static constexpr size_t  kPlainInRun = 3;
+
+    static CassoLinkCapture::Position  MakeSyncRunPosition (int zeroBitReads)
+    {
+        static constexpr size_t  kSyncs     = 40;
+        static constexpr size_t  kPages     = 11;
+        static constexpr size_t  kPageBytes = 500;
+        static constexpr size_t  kReadBytes = 12000;
+
+        std::vector<Byte>           revolution;
+        std::vector<int>            share8;
+        std::vector<int>            share12;
+        std::vector<int>            share10;
+        CassoLinkCapture::Position  position;
+        uint32_t                    seed     = 2468;
+
+
+
+        auto  next = [&seed] () { seed = seed * 1103515245u + 12345u; return (int) ((seed >> 16) % 100); };
+
+        auto  add = [&revolution, &share8, &share12, &share10] (Byte value, int at8, int at12, int at10)
+        {
+            revolution.push_back (value);
+            share8.push_back (at8);
+            share12.push_back (at12);
+            share10.push_back (at10);
+        };
+
+        for (size_t each = 0; each < kSyncs; each++)
+        {
+            add (0xFF, 98, 56, 94);
+        }
+
+        for (size_t page = 0; page < kPages; page++)
+        {
+            for (size_t each = 0; each < kPageBytes; each++)
+            {
+                seed = seed * 1103515245u + 12345u;
+                add (s_kDiskBytes[(seed >> 16) % (std::size (s_kDiskBytes) - 1)], 10, 0, 0);
+            }
+
+            for (size_t each = 0; each < kSyncRun; each++)
+            {
+                bool  plain = each == kPlainInRun || each == kSyncRun - 1;
+
+                add (0xFF, plain ? 10 : 98, plain ? 0 : 56, plain ? 0 : 94);
+            }
+        }
+
+        for (int each = 0; each < CassoLinkCapture::kWholeReads + zeroBitReads; each++)
+        {
+            bool               zeroBits = each >= CassoLinkCapture::kWholeReads;
+            Byte               delay    = zeroBits ? CassoLinkCapture::kZeroBitDelay : CassoLinkCapture::kWholeDelays[each];
+            std::vector<Byte>  read;
+
+            for (size_t at = 0; at < kReadBytes; at++)
+            {
+                size_t  in     = at % revolution.size();
+                bool    marked = next() < (zeroBits ? share10[in] : (delay == 0 ? share8[in] : share12[in]));
+
+                read.push_back (marked ? (Byte) (revolution[in] & 0x7F) : revolution[in]);
+            }
+
+            position.reads.push_back (read);
+            position.delays.push_back (delay);
+        }
+
+        return position;
+    }
+
+
+    //  The zero bits after each byte of each run of kSyncRun FF in a WOZ's
+    //  track 0.
+    static std::vector<std::vector<size_t>>  GetSyncRunZeros (const std::vector<Byte> & woz)
+    {
+        std::vector<std::pair<Byte, size_t>>  framed = FrameTrack (woz);
+        std::vector<std::vector<size_t>>      runs;
+        size_t                                at     = 0;
+
+
+
+        while (at < framed.size())
+        {
+            size_t  end = at;
+
+            while (end < framed.size() && framed[end].first == 0xFF)
+            {
+                end++;
+            }
+
+            if (end - at == kSyncRun && end < framed.size())
+            {
+                runs.emplace_back();
+
+                for (size_t each = at; each < end; each++)
+                {
+                    runs.back().push_back (framed[each].second);
+                }
+            }
+
+            at = std::max (end, at + 1);
+        }
+
+        return runs;
+    }
+
+
+    //  A plain FF in a run of sync bytes, as the last byte before a field
+    //  often is, is written with no zero bits after it when its reads at 10
+    //  cycles mark it as a byte with none, wherever it is in the run. The
+    //  run's sync bytes are written with two.
+    TEST_METHOD (ASyncRunsPlainFFs_AreWrittenWithNoZeroBits)
+    {
+        static constexpr size_t  kPages = 11;
+
+        CassoLinkCapture::Result          result;
+        std::vector<std::vector<size_t>>  runs;
+
+
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ MakeSyncRunPosition (2 * CassoLinkCapture::kZeroBitReads) }, 0, "2026-12-12T00:00:00Z", 1, result));
+
+        runs = GetSyncRunZeros (result.woz);
+
+        //  The track's start can split one run.
+        Assert::IsTrue (runs.size() + 1 >= kPages, L"Every page's run is in the track");
+
+        for (const std::vector<size_t> & run : runs)
+        {
+            for (size_t each = 0; each < kSyncRun; each++)
+            {
+                bool  plain = each == kPlainInRun || each == kSyncRun - 1;
+
+                Assert::AreEqual (plain ? (size_t) 0 : (size_t) 2, run[each], std::format (L"Byte {} of the run", each).c_str());
+            }
+        }
+    }
+
+
+    //  With fewer than kZeroBitReads catches at 10 cycles, a plain FF in a run
+    //  of sync bytes is counted with the run, and written with its two zero bits.
+    TEST_METHOD (ASyncRunsPlainFF_WithFewReadsAt10Cycles_IsCountedWithTheRun)
+    {
+        static constexpr int  kFewReads = 2;
+
+        CassoLinkCapture::Result          result;
+        std::vector<std::vector<size_t>>  runs;
+
+
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ MakeSyncRunPosition (kFewReads) }, 0, "2026-12-12T00:00:00Z", 1, result));
+
+        runs = GetSyncRunZeros (result.woz);
+
+        Assert::IsFalse (runs.empty(), L"The track has the runs");
+
+        for (const std::vector<size_t> & run : runs)
+        {
+            Assert::AreEqual ((size_t) 2, run[kSyncRun - 1], L"The run's last byte has two zero bits");
+        }
+    }
+
+
     //  A read has about two turns and a fifth, and only its whole turns are
     //  aligned. A B7 followed by one zero bit, which the reads at 10 cycles
     //  mark only in their last, part turn, is written with its zero bit: a

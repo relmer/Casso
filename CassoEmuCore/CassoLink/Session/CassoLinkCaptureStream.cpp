@@ -1021,10 +1021,11 @@ bool CassoLinkCapture::IsSameStream (std::span<const Byte> a, std::span<const By
 //  single run has too few marks: three zero bits when nearly all are set at
 //  12 cycles, two when more are set at 12 than the baseline allows, one when
 //  more are set at 8, and none otherwise. Runs with no read at 12 and more
-//  set at 8 are runs of sync bytes, two. Any other byte is counted as 0,
-//  as is an FF among an address field's values, which a volume or checksum
-//  of $FF has, or in a data field's nibbles: a byte the latch reads again
-//  before the next one starts is read twice.
+//  set at 8 are runs of sync bytes, two. A byte of a run that its reads at
+//  10 cycles count no zero bits after is counted alone. Any other byte is
+//  counted as 0, as is an FF among an address field's values, which a
+//  volume or checksum of $FF has, or in a data field's nibbles: a byte the
+//  latch reads again before the next one starts is read twice.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1184,6 +1185,16 @@ void CassoLinkCapture::CountZeros (const std::vector<Byte> & bytes, const std::v
         //  The last byte of a run, before the field it frames, can be a
         //  plain FF that fewer than half the reads at 8 and at 12 cycles mark.
         pooled[end - 1] = !quiet || marks.read[0][end - 1] == 0 || marks.set[0][end - 1] * 2 >= marks.read[0][end - 1] || (marks.read[1][end - 1] > 0 && marks.set[1][end - 1] * 2 >= marks.read[1][end - 1]);
+
+        //  On a track that isn't quiet, the reads at 10 cycles mark a sync
+        //  byte nearly every time and a plain FF almost never, as the last
+        //  byte before a field often is. A byte of the run with kZeroBitReads
+        //  catches there that count no zero bits after it (CountZeroBits) is
+        //  counted alone.
+        for (size_t each = first; isIwm && each < end; each++)
+        {
+            pooled[each] = pooled[each] && !(marks.read[2][each] >= kZeroBitReads && CountZeroBits (bytes, marks, each) == 0);
+        }
     }
 
     //  A byte no read marks has no zero bits after it, whatever the moments
