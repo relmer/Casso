@@ -48,6 +48,7 @@ public:
     static std::vector<CSoftStackLine>  GetSoftStack (DebugSession & session, const std::vector<CFrame> & frames);
 
     static std::vector<CWatchRow>  Evaluate (DebugSession & session, const std::string & text);
+    static std::vector<CWatchRow>  Evaluate (DebugSession & session, const std::string & text, const CWatchFrame & frame);
 
     //  A C expression's value at the innermost frame, for a condition.
     static HRESULT  EvaluateNumber (const DebugSession & session, IDebugTarget & target, const std::string & text, int32_t & value, std::string & error);

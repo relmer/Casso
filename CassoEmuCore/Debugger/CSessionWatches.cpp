@@ -199,6 +199,32 @@ std::vector<CWatchRow> CSessionWatches::Evaluate (DebugSession & session, const 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CSessionWatches::Evaluate
+//
+//  In a frame of the call stack, as its Locals are read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<CWatchRow> CSessionWatches::Evaluate (DebugSession & session, const std::string & text, const CWatchFrame & frame)
+{
+    std::shared_ptr<const CDebugInfo>  info = session.GetFiles().GetCDebugInfo();
+
+
+
+    if (info == nullptr)
+    {
+        return {};
+    }
+
+    return RunWith (session, session.GetTarget(), info, frame, [&text] (CWatchEvaluator & evaluator) { return evaluator.Evaluate (text); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CSessionWatches::Run
 //
 //  An evaluator of the innermost frame, with the session's symbols for the

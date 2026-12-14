@@ -1430,6 +1430,72 @@ public:
     }
 
 
+    //  The Auto labels at a stop in order, a name the previous statement
+    //  assigned with a `*` before it.
+    static std::string  GetAutoLabelsAt (BloadSession & s, uint32_t line)
+    {
+        std::string  text;
+        std::string  labels;
+        size_t       at = 0;
+
+
+
+        s.Run ("BPC *");
+        s.Run (std::format ("BP calls.c:{}", line));
+        s.Run ("G");
+        text = s.GetAutoText();
+
+        while (at < text.size())
+        {
+            size_t  space = text.find (' ', at);
+            size_t  equal = text.find ('=', at);
+
+
+
+            labels += text.substr (at, equal - at) + " ";
+            at      = (space == std::string::npos) ? text.size() : space + 1;
+        }
+
+        return labels;
+    }
+
+
+    //  The Autos of `p->x = nx;` have the line's variables, a member as a
+    //  row after its variable, and what the statement above it assigned.
+    TEST_METHOD (AutosOfAnAssignmentListTheLinesMembersAndThePreviousAssignment)
+    {
+        BloadSession  s ("calls.sys.elf", "calls.c");
+
+
+
+        Assert::AreEqual (std::string ("p p->x nx *ny "), GetAutoLabelsAt (s, 59));
+    }
+
+
+    //  `p->y = ny;` has p, p->y and ny, then p->x, which the line above it
+    //  assigned, and not nx, which that line only read.
+    TEST_METHOD (AutosListWhatThePreviousStatementAssignedAndNotWhatItRead)
+    {
+        BloadSession  s ("calls.sys.elf", "calls.c");
+
+
+
+        Assert::AreEqual (std::string ("p p->y ny *p->x "), GetAutoLabelsAt (s, 60));
+    }
+
+
+    //  `++count;` has the global `count`, and p with p->y, which the line
+    //  above it assigned; p is the base of p->y and is not marked.
+    TEST_METHOD (AutosListAGlobalAndTheBaseOfAnAssignedMember)
+    {
+        BloadSession  s ("calls.sys.elf", "calls.c");
+
+
+
+        Assert::AreEqual (std::string ("count p *p->y "), GetAutoLabelsAt (s, 61));
+    }
+
+
     //  An ELF loaded as BLOAD does lists the variables of an open line in
     //  the Auto rows.
     TEST_METHOD (AutosOfABloadedProgramListTheVariablesOfTheLine)

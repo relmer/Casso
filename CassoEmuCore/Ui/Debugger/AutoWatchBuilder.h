@@ -15,9 +15,9 @@ class DebugSession;
 //
 //  The automatic watches of a stopped machine: what the instruction at the
 //  PC touches and, after a step, what the instruction that just ran touched.
-//  In a C function with line info they are the function's parameters and
-//  locals the current source line refers to, and those that changed since the
-//  previous stop.
+//  In a C function with line info they are the variables and members the
+//  current source line reads or writes, and what the statement above it in
+//  the source assigned.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -33,8 +33,29 @@ public:
     void  BuildCWatches    (DebugSession & session, size_t frame, DebuggerViewSnapshot & snapshot) const;
 
     //  After BuildCWatches: when the selected frame is a C function with line
-    //  info, replaces the automatic watches with its parameters and locals.
+    //  info, replaces the automatic watches with the variables and members of
+    //  its source line, and what the statement above it assigned.
     void  BuildCAutoWatches (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
+
+    //  A variable, or a member expression of one, in a line of C: `p`, `p->x`, `a[2]`. `root`
+    //  is the variable it starts with, and `start` and `end` are its place in
+    //  the line.
+    struct Reference
+    {
+        std::string  text;
+        std::string  root;
+        size_t       start = 0;
+        size_t       end   = 0;
+    };
+
+    //  The references in a line of C in the order they appear, a subscript's
+    //  after the one it is in, leaving out comments, string and character
+    //  literals, and a name that is called.
+    static std::vector<Reference>  GetReferences (const std::string & text);
+
+    //  The references the line assigns: left of `=` or of a compound
+    //  assignment, and operands of `++` and `--`.
+    static std::vector<Reference>  GetAssigned (const std::string & text);
 
     //  The identifiers in a line of C source, leaving out comments, string and
     //  character literals, and a member after `.` or `->`.
@@ -65,17 +86,7 @@ private:
 
     mutable LastStop  m_lastStop;
 
-    //  The top-level values of a C frame's parameters and locals at one stop,
-    //  by the cycle count that identifies the stop.
-    struct CStop
-    {
-        uint64_t                            cycle    = 0;
-        int                                 function = -1;
-        size_t                              frame    = 0;
-        std::map<std::string, std::string>  values;
-        bool                                isValid  = false;
-    };
-
-    mutable CStop  m_cLast;
-    mutable CStop  m_cPrevious;
+    static void  ScanReferences          (const std::string & text, size_t from, size_t to, std::vector<Reference> & references);
+    static bool  TryGetPreviousStatement (const DebugSession & session, int file, int line, std::string & text);
+    static bool  IsGlobalName            (const DebugSession & session, const std::string & name);
 };

@@ -2090,13 +2090,20 @@ again. It has no add row, so a C watch is typed into the Watches pane.
   are read one at a time, so one member can have no value while the others
   have values.
 - In a C function with line info, the Autos pane's rows are C
-  variables rather than registers and addresses: the parameters and locals the
-  current source line mentions, then, in italics, those whose value
-  changed since the previous stop in the same function. The line's text is
-  read as C: names in comments and string literals, and members after `.` or
-  `->`, are not looked up, and a member's struct is listed as one row. A
-  global is not an Auto row; add it as a watch. A stop that is not in a C
-  function with line info has the register and address rows.
+  variables rather than registers and addresses: everything the current source
+  line reads or writes, in the order the line has it. They are parameters,
+  locals and globals, and each member expression such as `p->x`, `p.y` or `a[2]`
+  is a row after its variable. A variable that has members, such as
+  a pointer or a struct, is a row that starts closed. Then, in italics, what
+  the statement above the line in the source assigned: the target of `=` or of
+  a compound assignment such as `+=`, and the operand of `++` or `--`. What
+  that statement only read is not listed, and a variable it assigned that the
+  line also uses is listed once. A member that was assigned is listed
+  with its variable, which is not in italics. The text is read as C: names in
+  comments and string literals, and called functions, are not rows. The
+  statement above is the nearest line above with code; a brace in the first
+  column ends the search, so a function's first statement has no statement above. A stop
+  that is not in a C function with line info has the register and address rows.
 - Typing a C expression in the add row adds a C watch, with the expression's
   type in the Type column. Its rows are read again at every stop, against the
   selected frame; a global is always in scope.

@@ -619,7 +619,41 @@ void WatchesPane::ApplyAutoRows (const DebuggerViewSnapshot & snapshot)
         m_rows.push_back ({ RowKind::BasicItem, 0 });
     }
 
-    if (!snapshot.autoWatches.empty())
+    if (!snapshot.cAutoWatches.empty())
+    {
+        for (const DebuggerViewSnapshot::CAutoWatch & watch : snapshot.cAutoWatches)
+        {
+            size_t  first = rows.size();
+
+
+
+            //  A struct, union, array or pointer starts closed, with what is in
+            //  it under it once opened, as in Locals.
+            AddCRows (watch.rows, 0, "A:", rows);
+
+            if (rows.size() > first)
+            {
+                DxuiListView::Cell  & name  = rows[first].cells[kFirstFieldColumn];
+                DxuiListView::Cell  & value = rows[first].cells[kFirstFieldColumn + 1];
+
+
+
+                if (watch.isPrevious)
+                {
+                    name.weight  = DxuiFontWeight::Italic;
+                    value.weight = name.weight;
+                    name.tip     = kpszPreviousAssignmentTip;
+                }
+
+                if (changes.IsChanged ("A:C:" + watch.key))
+                {
+                    value.argb = changed;
+                    value.tip  = ColorLegend::GetText (ColorLegend::Meaning::Changed);
+                }
+            }
+        }
+    }
+    else if (!snapshot.autoWatches.empty())
     {
         for (size_t i = 0; i < snapshot.autoWatches.size(); i++)
         {

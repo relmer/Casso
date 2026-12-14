@@ -114,6 +114,8 @@ private:
     static constexpr int  kAddedWaitMs      = 2000;   // the milliseconds after a Tab's add before its value edit is dropped
     static constexpr int  kDeleteId         = 3;      // the bar's Delete, after UndoBarCommands' ids
 
+    static constexpr const wchar_t * kpszPreviousAssignmentTip = L"Assigned by the previous statement";
+
     std::vector<DxuiListView::Cell>  MakeHeading      (const std::wstring & title) const;
     DxuiListView::Cell               MakeIdCell       (const std::wstring & text) const;
     DxuiListView::Cell               MakeTypeCell     (const std::wstring & text) const;

@@ -185,6 +185,16 @@ struct DebuggerViewSnapshot
         bool         isPrevious = false;
     };
 
+    //  A C stop's Auto row: an expression the source line reads or writes, or
+    //  the previous statement wrote, with the rows under it for a struct,
+    //  array or pointer. `key` is the expression.
+    struct CAutoWatch
+    {
+        std::string             key;
+        std::vector<CWatchRow>  rows;
+        bool                    isPrevious = false;
+    };
+
     //  Each source line's operand, then its result: file and line to both.
     using LineOperands = std::map<std::pair<int, int>, std::pair<std::string, std::string>>;
 
@@ -430,6 +440,10 @@ struct DebuggerViewSnapshot
     std::vector<DataBlockEntry>           dataBlocks;
     std::vector<StepFilterEntry>          stepFilters;
     std::vector<AutoWatchLine>            autoWatches;
+
+    //  In a C function with line info, the rows of autoWatches with their
+    //  members.
+    std::vector<CAutoWatch>               cAutoWatches;
 
     //  While the PC is in C code with llvm-mos debug info: the frame's
     //  parameters and locals with their members, elements, and targets, and

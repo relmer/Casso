@@ -15,10 +15,10 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  CAutoWatchTests
 //
-//  The Auto rows of a stop in a C function with line info: the parameters and
-//  locals the current source line mentions, then those the previous
-//  statement changed. The function is `count` with the locals `i` and `sum`,
-//  and its source line 7 is `sum += i;`.
+//  The Auto rows of a stop in a C function with line info: the variables and
+//  members the current source line reads or writes, then what the statement
+//  above it assigned. The function is `count` with the locals `i`, `sum` and
+//  `other`.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -44,21 +44,26 @@ namespace DebuggerTests
                 handlers.session.GetFiles().SetSourceTexts ({ { kFile, { "int count (void)", "{", "", "", "", "", "    sum += i;", "}" } } });
             }
 
-            //  A stop at the cycle: the frame at line `line`, and each local's value.
-            void  Stop (uint64_t cycle, uint32_t line, int function, const std::vector<std::pair<const char *, const char *>> & locals)
+            //  The source lines of the file, from line 1.
+            explicit Rig (const std::vector<std::string> & lines)
+            {
+                handlers.session.GetFiles().SetSourceTexts ({ { kFile, lines } });
+            }
+
+            //  A stop at the line, with each local's value.
+            void  Stop (uint32_t line, const std::vector<std::pair<const char *, const char *>> & locals)
             {
                 CFrame  frame;
 
 
 
-                handlers.target.cycleCount = cycle;
-                snapshot                   = DebuggerViewSnapshot();
-                snapshot.pc                = kPc;
-                frame.pc                   = kPc;
-                frame.file                 = kFile;
-                frame.line                 = line;
-                frame.function             = function;
-                snapshot.cFrames           = { frame };
+                snapshot         = DebuggerViewSnapshot();
+                snapshot.pc      = kPc;
+                frame.pc         = kPc;
+                frame.file       = kFile;
+                frame.line       = line;
+                frame.function   = 3;
+                snapshot.cFrames = { frame };
 
                 for (const auto & [name, value] : locals)
                 {
@@ -90,6 +95,36 @@ namespace DebuggerTests
         };
 
 
+        static std::string  GetReferenceText (const std::string & text)
+        {
+            std::string  out;
+
+
+
+            for (const AutoWatchBuilder::Reference & reference : AutoWatchBuilder::GetReferences (text))
+            {
+                out += reference.text + "|";
+            }
+
+            return out;
+        }
+
+
+        static std::string  GetAssignedText (const std::string & text)
+        {
+            std::string  out;
+
+
+
+            for (const AutoWatchBuilder::Reference & reference : AutoWatchBuilder::GetAssigned (text))
+            {
+                out += reference.text + "|";
+            }
+
+            return out;
+        }
+
+
         //  The identifiers of a line leave out what is not a variable.
         TEST_METHOD (TheIdentifiersOfALineAreItsNamesAndNotMembersLiteralsOrComments)
         {
@@ -111,62 +146,125 @@ namespace DebuggerTests
         }
 
 
-        //  The locals the line mentions are listed, in the locals' order, and
-        //  replace the assembly rows.
-        TEST_METHOD (AutoListsTheLocalsTheLineMentions)
+        //  A member expression is one reference, a subscript's variables follow
+        //  the reference it is in, a called name is no reference, and literals,
+        //  numbers and comments are passed over.
+        TEST_METHOD (TheReferencesOfALineAreVariablesAndMemberExpressions)
         {
-            Rig  rig;
-
-
-
-            rig.Stop (100, kLine, 3, { { "i", "2" }, { "sum", "1" }, { "other", "9" } });
-
-            Assert::AreEqual (std::string ("i=2 sum=1 "), rig.GetText());
+            Assert::AreEqual (std::string ("p->x|q.y|"),                GetReferenceText ("p->x = q.y;"));
+            Assert::AreEqual (std::string ("return|a[2]|"),            GetReferenceText ("return a[2];"));
+            Assert::AreEqual (std::string ("a[i]|i|x|b|"),             GetReferenceText ("a[i] = f (x, \"s t\") + b; // c d"));
+            Assert::AreEqual (std::string ("p|x|"),                    GetReferenceText ("p->f (x);"), L"a member that is called is no reference, and its variable is one");
+            Assert::AreEqual (std::string ("uint8_t|nx|p->x|dx|"),     GetReferenceText ("uint8_t nx = p->x + dx;"));
+            Assert::AreEqual (std::string ("n|"),                      GetReferenceText ("n + 0x1F /* m */;"));
+            Assert::AreEqual (std::string ("s.a[1].b|"),               GetReferenceText ("s.a[1].b;"));
         }
 
 
-        //  A local the previous statement changed is listed after, marked
-        //  previous, though the line does not mention it; one that did not
-        //  change is not.
-        TEST_METHOD (AutoAlsoListsTheLocalsThePreviousStatementChanged)
+        //  What a line assigns is left of `=` or of a compound assignment, and
+        //  an operand of ++ or --; a comparison, a string and a comment assign
+        //  nothing.
+        TEST_METHOD (TheAssignedReferencesAreTheTargetsOfAssignmentsAndIncrements)
         {
-            Rig  rig;
-
-
-
-            rig.Stop (100, kLine, 3, { { "i", "2" }, { "sum", "1" }, { "other", "9" }, { "same", "4" } });
-            rig.Stop (110, kLine, 3, { { "i", "2" }, { "sum", "3" }, { "other", "8" }, { "same", "4" } });
-
-            Assert::AreEqual (std::string ("i=2 sum=3 *other=8 "), rig.GetText());
+            Assert::AreEqual (std::string ("p->x|"),     GetAssignedText ("p->x = nx;"));
+            Assert::AreEqual (std::string ("ny|"),       GetAssignedText ("uint8_t ny = p->y + dy;"));
+            Assert::AreEqual (std::string ("sum|"),      GetAssignedText ("sum += i;"));
+            Assert::AreEqual (std::string ("x|"),        GetAssignedText ("x <<= 2;"));
+            Assert::AreEqual (std::string ("x|"),        GetAssignedText ("x = y * z;"));
+            Assert::AreEqual (std::string ("a[i]|"),     GetAssignedText ("a[i] = 1;"));
+            Assert::AreEqual (std::string ("*p|"),       GetAssignedText ("*p = 3;"), L"a dereference is part of the target");
+            Assert::AreEqual (std::string ("count|"),    GetAssignedText ("++count;"));
+            Assert::AreEqual (std::string ("count|"),    GetAssignedText ("count++;"));
+            Assert::AreEqual (std::string ("i|"),        GetAssignedText ("--i;"));
+            Assert::AreEqual (std::string ("i|"),        GetAssignedText ("i--;"));
+            Assert::AreEqual (std::string ("i|i|"),      GetAssignedText ("for (i = 0; i < 3; i++)"));
+            Assert::AreEqual (std::string ("p->y|"),     GetAssignedText ("p->y = ny; // x = 3"));
+            Assert::AreEqual (std::string ("s|"),        GetAssignedText ("s = \"a = b\";"));
+            Assert::AreEqual (std::string ("x|"),        GetAssignedText ("f (x = 3);"));
+            Assert::AreEqual (std::string(),             GetAssignedText ("if (a == b && c <= d && e != f && g >= h)"));
         }
 
 
-        //  A rebuild at the same stop does not make the comparison to itself.
-        TEST_METHOD (ARebuildAtTheSameStopKeepsThePreviousStopsValues)
+        //  The variables the line reads or writes are listed, in the order the
+        //  line has them, and replace the assembly rows.
+        TEST_METHOD (AutoListsTheVariablesTheLineMentionsInLineOrder)
         {
             Rig  rig;
 
 
 
-            rig.Stop (100, kLine, 3, { { "i", "2" }, { "other", "9" } });
-            rig.Stop (110, kLine, 3, { { "i", "2" }, { "other", "8" } });
-            rig.Stop (110, kLine, 3, { { "i", "2" }, { "other", "8" } });
+            rig.Stop (kLine, { { "i", "2" }, { "sum", "1" }, { "other", "9" } });
 
-            Assert::AreEqual (std::string ("i=2 *other=8 "), rig.GetText());
+            Assert::AreEqual (std::string ("sum=1 i=2 "), rig.GetText());
         }
 
 
-        //  Values from another function are not compared.
-        TEST_METHOD (APreviousStopInAnotherFunctionIsNotCompared)
+        //  A variable the statement above the line assigned is listed after
+        //  the line's, marked previous, though the line does not mention it.
+        TEST_METHOD (AutoAlsoListsWhatThePreviousStatementAssigned)
         {
-            Rig  rig;
+            Rig  rig ({ "int count (void)", "{", "    other = i;", "    sum += i;", "}" });
 
 
 
-            rig.Stop (100, kLine, 3, { { "i", "2" }, { "other", "9" } });
-            rig.Stop (110, kLine, 4, { { "i", "2" }, { "other", "8" } });
+            rig.Stop (4, { { "i", "2" }, { "sum", "1" }, { "other", "9" } });
 
-            Assert::AreEqual (std::string ("i=2 "), rig.GetText());
+            Assert::AreEqual (std::string ("sum=1 i=2 *other=9 "), rig.GetText());
+        }
+
+
+        //  What the statement above only read is not listed, and neither is an
+        //  assignment to a name that is no variable of the frame.
+        TEST_METHOD (AutoLeavesOutWhatThePreviousStatementOnlyRead)
+        {
+            Rig  rig ({ "int count (void)", "{", "    x = other;", "    sum += i;", "}" });
+
+
+
+            rig.Stop (4, { { "i", "2" }, { "sum", "1" }, { "other", "9" } });
+
+            Assert::AreEqual (std::string ("sum=1 i=2 "), rig.GetText());
+        }
+
+
+        //  A variable on both lines is listed once, as the line's.
+        TEST_METHOD (AVariableOnBothLinesIsListedOnceUnmarked)
+        {
+            Rig  rig ({ "int count (void)", "{", "    i = 5;", "    sum += i;", "}" });
+
+
+
+            rig.Stop (4, { { "i", "2" }, { "sum", "1" } });
+
+            Assert::AreEqual (std::string ("sum=1 i=2 "), rig.GetText());
+        }
+
+
+        //  The statement above is the nearest line with code: blank lines,
+        //  comments and an indented brace are passed over.
+        TEST_METHOD (ThePreviousStatementSkipsBlankCommentAndBraceLines)
+        {
+            Rig  rig ({ "int count (void)", "{", "    other = 4;", "", "    // note", "    }", "    sum += i;", "}" });
+
+
+
+            rig.Stop (7, { { "i", "2" }, { "sum", "1" }, { "other", "9" } });
+
+            Assert::AreEqual (std::string ("sum=1 i=2 *other=9 "), rig.GetText());
+        }
+
+
+        //  A brace in the first column is the edge of the function, so the
+        //  statements of the function above are not the previous statement.
+        TEST_METHOD (ThePreviousStatementStopsAtTheFunctionEdge)
+        {
+            Rig  rig ({ "int f (void)", "{", "    other = 4;", "}", "", "int g (void)", "{", "    sum += i;" });
+
+
+
+            rig.Stop (8, { { "i", "2" }, { "sum", "1" }, { "other", "9" } });
+
+            Assert::AreEqual (std::string ("sum=1 i=2 "), rig.GetText());
         }
 
 
@@ -177,14 +275,14 @@ namespace DebuggerTests
 
 
 
-            rig.Stop (100, kLine, 3, { { "i", "2" } });
+            rig.Stop (kLine, { { "i", "2" } });
             rig.snapshot.cFrames.clear();
             rig.snapshot.autoWatches = { { "R:A", "A", "00" } };
             rig.builder.BuildCAutoWatches (rig.handlers.session, rig.snapshot);
 
             Assert::AreEqual (std::string ("A=00 "), rig.GetText());
 
-            rig.Stop (110, 0, 3, { { "i", "2" } });
+            rig.Stop (0, { { "i", "2" } });
             Assert::AreEqual (std::string ("A=00 "), rig.GetText(), L"a frame with no line");
         }
 

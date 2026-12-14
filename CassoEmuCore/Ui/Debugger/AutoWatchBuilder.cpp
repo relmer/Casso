@@ -4,6 +4,7 @@
 #include "Ui/Debugger/CodeAnnotations.h"
 #include "Ui/Debugger/InstructionLookup.h"
 
+#include "Debugger/CDebug/CDebugInfo.h"
 #include "Debugger/CFrameUnwinder.h"
 #include "Debugger/CSessionWatches.h"
 #include "Debugger/DebugSession.h"
@@ -139,30 +140,86 @@ void AutoWatchBuilder::BuildCWatches (DebugSession & session, size_t frame, Debu
 //
 //  AutoWatchBuilder::BuildCAutoWatches
 //
-//  In the selected frame's function, the parameters and locals the frame's
-//  source line mentions, then those whose value differs from the previous
-//  stop's in the same function, which the previous statement changed. The
-//  assembly rows are replaced, as the instruction's registers and addresses
-//  are not what a C line is about. A stop that is not in a C function with
-//  line info keeps them. A global is not listed.
+//  In the selected frame's function, the variables the frame's source line
+//  reads or writes, each as an expression with its members under it: locals,
+//  parameters, globals, and member expressions such as `p->x` or `a[2]`, in
+//  the order they appear, each member expression after its variable. Then,
+//  marked previous, what the statement above the line in the source assigned.
+//  A variable that is only the base of an assigned member is listed unmarked.
+//  The assembly rows are replaced, as the instruction's registers and
+//  addresses are not what a C line is about. A stop that is not in a C
+//  function with line info has the assembly rows.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void AutoWatchBuilder::BuildCAutoWatches (DebugSession & session, DebuggerViewSnapshot & snapshot) const
 {
-    CStop                                              current;
     std::string                                        text;
-    std::set<std::string>                              names;
+    std::string                                        previousText;
+    std::vector<Reference>                             references;
+    std::vector<Reference>                             assigned;
+    std::set<std::string>                              listed;
+    std::vector<DebuggerViewSnapshot::CAutoWatch>      autos;
     std::vector<DebuggerViewSnapshot::AutoWatchLine>   lines;
-    bool                                               isCompared = false;
     const CFrame                                     * pFrame     = nullptr;
+    CWatchFrame                                        watchFrame;
+    auto                                               addRows    = [&] (const Reference & reference, bool isPrevious)
+    {
+        std::vector<CWatchRow>  rows;
+        bool                    isLocal = false;
+
+
+
+        if (listed.contains (reference.text))
+        {
+            return;
+        }
+
+        for (size_t i = 0; i < snapshot.cLocals.size(); i++)
+        {
+            if (snapshot.cLocals[i].depth == 0 && snapshot.cLocals[i].name == reference.root)
+            {
+                isLocal = true;
+
+                if (reference.text == reference.root)
+                {
+                    rows.push_back (snapshot.cLocals[i]);
+
+                    for (size_t j = i + 1; j < snapshot.cLocals.size() && snapshot.cLocals[j].depth > 0; j++)
+                    {
+                        rows.push_back (snapshot.cLocals[j]);
+                    }
+                }
+
+                break;
+            }
+        }
+
+        //  The row of a variable is listed whatever its value is, as Locals
+        //  lists it; an expression that does not evaluate is left out.
+        if (rows.empty() && (isLocal || IsGlobalName (session, reference.root)))
+        {
+            rows = CSessionWatches::Evaluate (session, reference.text, watchFrame);
+
+            if (!rows.empty() && rows[0].isError)
+            {
+                rows.clear();
+            }
+        }
+
+        if (rows.empty())
+        {
+            return;
+        }
+
+        listed.insert (reference.text);
+        autos.push_back ({ reference.text, std::move (rows), isPrevious });
+    };
 
 
 
     if (snapshot.cFrames.empty() || snapshot.cFrame >= snapshot.cFrames.size())
     {
-        m_cLast     = {};
-        m_cPrevious = {};
         return;
     }
 
@@ -173,67 +230,504 @@ void AutoWatchBuilder::BuildCAutoWatches (DebugSession & session, DebuggerViewSn
         return;
     }
 
-    current.cycle    = session.GetTarget().GetCycleCount();
-    current.function = pFrame->function;
-    current.frame    = snapshot.cFrame;
-    current.isValid  = true;
-
-    for (const CWatchRow & row : snapshot.cLocals)
-    {
-        if (row.depth == 0)
-        {
-            current.values[row.name] = row.value;
-        }
-    }
-
-    if (!m_cLast.isValid || m_cLast.cycle != current.cycle)
-    {
-        m_cPrevious = m_cLast;
-    }
-
-    m_cLast = current;
+    watchFrame = CFrameUnwinder::GetWatchFrame (*pFrame);
 
     if (session.GetFiles().TryGetSourceText (pFrame->file, (int) pFrame->line, text))
     {
-        names = GetIdentifiers (text);
+        references = GetReferences (text);
     }
 
-    isCompared = m_cPrevious.isValid && m_cPrevious.function == current.function && m_cPrevious.frame == current.frame;
-
-    for (int pass = 0; pass < 2; pass++)
+    if (TryGetPreviousStatement (session, pFrame->file, (int) pFrame->line, previousText))
     {
-        bool  isPrevious = pass == 1;
+        assigned = GetAssigned (previousText);
+    }
 
+    for (const Reference & reference : references)
+    {
+        addRows ({ reference.root, reference.root, 0, 0 }, false);
+        addRows (reference, false);
+    }
 
-
-        for (const CWatchRow & row : snapshot.cLocals)
+    for (const Reference & reference : assigned)
+    {
+        if (reference.text != reference.root)
         {
-            DebuggerViewSnapshot::AutoWatchLine  line;
-            bool                                 isReferenced = names.contains (row.name);
-            bool                                 isChanged    = false;
-            auto                                 before       = m_cPrevious.values.find (row.name);
+            addRows ({ reference.root, reference.root, 0, 0 }, false);
+        }
+
+        addRows (reference, true);
+    }
+
+    for (const DebuggerViewSnapshot::CAutoWatch & watch : autos)
+    {
+        DebuggerViewSnapshot::AutoWatchLine  line;
 
 
 
-            if (row.depth != 0)
+        line.key        = "C:" + watch.key;
+        line.label      = watch.key;
+        line.value      = watch.rows[0].value;
+        line.isPrevious = watch.isPrevious;
+        lines.push_back (std::move (line));
+    }
+
+    snapshot.autoWatches   = std::move (lines);
+    snapshot.cAutoWatches  = std::move (autos);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AutoWatchBuilder::IsGlobalName
+//
+//  Whether the program has a global or file static of the name.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AutoWatchBuilder::IsGlobalName (const DebugSession & session, const std::string & name)
+{
+    std::shared_ptr<const CDebugInfo>  info = session.GetFiles().GetCDebugInfo();
+
+
+
+    if (info == nullptr)
+    {
+        return false;
+    }
+
+    return std::ranges::any_of (info->variables, [&] (const CVariable & variable)
+    {
+        return variable.name == name && (variable.scope == CVariableScope::Global || variable.scope == CVariableScope::FileStatic);
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AutoWatchBuilder::TryGetPreviousStatement
+//
+//  The source text of the statement above a line: the nearest line above it
+//  that has code on it. A line with only a brace is passed over while it is
+//  indented, and a brace in the first column is the edge of the function, so
+//  there is no statement above.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AutoWatchBuilder::TryGetPreviousStatement (const DebugSession & session, int file, int line, std::string & text)
+{
+    for (int above = line - 1; above >= 1; above--)
+    {
+        std::string  raw;
+        size_t       first = 0;
+        size_t       last  = 0;
+        std::string  trimmed;
+
+
+
+        if (!session.GetFiles().TryGetSourceText (file, above, raw))
+        {
+            return false;
+        }
+
+        first = raw.find_first_not_of (" \t\r");
+
+        if (first == std::string::npos)
+        {
+            continue;
+        }
+
+        last    = raw.find_last_not_of (" \t\r");
+        trimmed = raw.substr (first, last - first + 1);
+
+        if (trimmed.starts_with ("//") || trimmed.starts_with ("/*") || trimmed.starts_with ("*"))
+        {
+            continue;
+        }
+
+        if (trimmed == "{" || trimmed == "}")
+        {
+            if (first == 0)
+            {
+                return false;
+            }
+
+            continue;
+        }
+
+        text = trimmed;
+        return true;
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AutoWatchBuilder::GetReferences
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<AutoWatchBuilder::Reference> AutoWatchBuilder::GetReferences (const std::string & text)
+{
+    std::vector<Reference>  references;
+
+
+
+    ScanReferences (text, 0, text.size(), references);
+    return references;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AutoWatchBuilder::ScanReferences
+//
+//  A name starts a reference, which goes on through `.name`, `->name` and
+//  `[...]`. A subscript's references follow the one it is in. A name
+//  followed by `(` is called, so it is no variable: of `p->f (x)` only `p`
+//  is a reference.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AutoWatchBuilder::ScanReferences (const std::string & text, size_t from, size_t to, std::vector<Reference> & references)
+{
+    auto    isNameStart = [&] (size_t at) { return at < to && (std::isalpha ((unsigned char) text[at]) || text[at] == '_'); };
+    auto    isNameChar  = [&] (size_t at) { return at < to && (std::isalnum ((unsigned char) text[at]) || text[at] == '_'); };
+    size_t  i           = from;
+
+
+
+    while (i < to)
+    {
+        char  ch = text[i];
+
+
+
+        if (ch == '/' && i + 1 < to && text[i + 1] == '/')
+        {
+            break;
+        }
+
+        if (ch == '/' && i + 1 < to && text[i + 1] == '*')
+        {
+            i = text.find ("*/", i + 2);
+            i = (i == std::string::npos || i >= to) ? to : i + 2;
+            continue;
+        }
+
+        if (ch == '"' || ch == '\'')
+        {
+            i++;
+
+            while (i < to && text[i] != ch)
+            {
+                i += (text[i] == '\\') ? 2 : 1;
+            }
+
+            i++;
+            continue;
+        }
+
+        if (std::isdigit ((unsigned char) ch))
+        {
+            while (isNameChar (i) || (i < to && text[i] == '.'))
+            {
+                i++;
+            }
+
+            continue;
+        }
+
+        if (isNameStart (i))
+        {
+            size_t                  start     = i;
+            size_t                  end       = 0;
+            size_t                  next      = 0;
+            size_t                  before    = start;
+            std::string             root;
+            std::vector<Reference>  inner;
+            bool                    isMember  = false;
+            bool                    isCalled  = false;
+
+
+
+            while (isNameChar (i))
+            {
+                i++;
+            }
+
+            root = text.substr (start, i - start);
+            end  = i;
+
+            while (before > from && text[before - 1] == ' ')
+            {
+                before--;
+            }
+
+            isMember = (before > from && text[before - 1] == '.') ||
+                       (before > from + 1 && text[before - 1] == '>' && text[before - 2] == '-');
+
+            if (isMember)
             {
                 continue;
             }
 
-            isChanged = isCompared && before != m_cPrevious.values.end() && before->second != row.value;
-
-            if (isPrevious ? (isChanged && !isReferenced) : isReferenced)
+            for (;;)
             {
-                line.key        = "C:" + row.name;
-                line.label      = row.name;
-                line.value      = row.value;
-                line.isPrevious = isPrevious;
-                lines.push_back (std::move (line));
+                if (end < to && text[end] == '.' && isNameStart (end + 1))
+                {
+                    end += 2;
+
+                    while (isNameChar (end))
+                    {
+                        end++;
+                    }
+                }
+                else if (end + 2 < to && text[end] == '-' && text[end + 1] == '>' && isNameStart (end + 2))
+                {
+                    end += 3;
+
+                    while (isNameChar (end))
+                    {
+                        end++;
+                    }
+                }
+                else if (end < to && text[end] == '[')
+                {
+                    size_t  depth = 0;
+                    size_t  close = end;
+
+
+
+                    for (; close < to; close++)
+                    {
+                        depth += (text[close] == '[') ? 1 : 0;
+                        depth -= (text[close] == ']') ? 1 : 0;
+
+                        if (depth == 0)
+                        {
+                            break;
+                        }
+                    }
+
+                    if (close >= to)
+                    {
+                        break;
+                    }
+
+                    ScanReferences (text, end + 1, close, inner);
+                    end = close + 1;
+                }
+                else
+                {
+                    break;
+                }
+            }
+
+            next     = text.find_first_not_of (' ', end);
+            isCalled = next != std::string::npos && next < to && text[next] == '(';
+
+            if (!isCalled)
+            {
+                references.push_back ({ text.substr (start, end - start), root, start, end });
+            }
+            else if (end > start + root.size())
+            {
+                references.push_back ({ root, root, start, start + root.size() });
+            }
+
+            references.insert (references.end(), inner.begin(), inner.end());
+            i = end;
+            continue;
+        }
+
+        i++;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AutoWatchBuilder::GetAssigned
+//
+//  The reference left of a lone `=` or of a compound assignment, and the
+//  operand of `++` and `--` before or after it. A `*` ahead of a reference
+//  that starts a statement or follows an operator is a dereference, which is
+//  part of what is assigned.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<AutoWatchBuilder::Reference> AutoWatchBuilder::GetAssigned (const std::string & text)
+{
+    std::vector<Reference>  references = GetReferences (text);
+    std::vector<Reference>  assigned;
+    size_t                  i          = 0;
+    auto                    skipBack   = [&] (size_t at) { while (at > 0 && text[at - 1] == ' ') { at--; } return at; };
+    auto                    findEnding = [&] (size_t end) -> const Reference *
+    {
+        for (const Reference & reference : references)
+        {
+            if (reference.end == end)
+            {
+                return &reference;
             }
         }
+
+        return nullptr;
+    };
+    auto                    findStarting = [&] (size_t start) -> const Reference *
+    {
+        for (const Reference & reference : references)
+        {
+            if (reference.start == start)
+            {
+                return &reference;
+            }
+        }
+
+        return nullptr;
+    };
+    auto                    add          = [&] (const Reference * reference)
+    {
+        Reference  target;
+        size_t     star = 0;
+
+
+
+        if (reference == nullptr)
+        {
+            return;
+        }
+
+        target = *reference;
+        star   = skipBack (reference->start);
+
+        if (star > 0 && text[star - 1] == '*')
+        {
+            size_t  ahead = skipBack (star - 1);
+
+
+
+            if (ahead == 0 || std::strchr (";{}(,=", text[ahead - 1]) != nullptr)
+            {
+                target.text = "*" + target.text;
+            }
+        }
+
+        assigned.push_back (std::move (target));
+    };
+
+
+
+    while (i < text.size())
+    {
+        char  ch   = text[i];
+        char  next = (i + 1 < text.size()) ? text[i + 1] : '\0';
+        char  prev = (i > 0) ? text[i - 1] : '\0';
+
+
+
+        if (ch == '/' && next == '/')
+        {
+            break;
+        }
+
+        if (ch == '/' && next == '*')
+        {
+            i = text.find ("*/", i + 2);
+            i = (i == std::string::npos) ? text.size() : i + 2;
+            continue;
+        }
+
+        if (ch == '"' || ch == '\'')
+        {
+            i++;
+
+            while (i < text.size() && text[i] != ch)
+            {
+                i += (text[i] == '\\') ? 2 : 1;
+            }
+
+            i++;
+            continue;
+        }
+
+        if (ch == '=')
+        {
+            size_t  opStart = i;
+
+
+
+            if (next == '=')
+            {
+                i += 2;
+                continue;
+            }
+
+            if (std::strchr ("!<>", prev) != nullptr && prev != '\0')
+            {
+                bool  isShift = i >= 2 && (prev == '<' || prev == '>') && text[i - 2] == prev;
+
+
+
+                if (!isShift)
+                {
+                    i++;
+                    continue;
+                }
+
+                opStart = i - 2;
+            }
+            else if (prev != '\0' && std::strchr ("+-*/%&|^", prev) != nullptr)
+            {
+                opStart = i - 1;
+            }
+
+            add (findEnding (skipBack (opStart)));
+            i++;
+            continue;
+        }
+
+        if ((ch == '+' || ch == '-') && next == ch)
+        {
+            size_t  after = text.find_first_not_of (' ', i + 2);
+            size_t  back  = skipBack (i);
+
+
+
+            if (after != std::string::npos && findStarting (after) != nullptr)
+            {
+                add (findStarting (after));
+            }
+            else
+            {
+                add (findEnding (back));
+            }
+
+            i += 2;
+            continue;
+        }
+
+        i++;
     }
 
-    snapshot.autoWatches = std::move (lines);
+    return assigned;
 }
 
 
