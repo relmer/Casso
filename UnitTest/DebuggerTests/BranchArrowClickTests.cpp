@@ -537,6 +537,49 @@ namespace BranchArrowClickTests
         }
 
 
+        //  A C program that loads with the PC in startup code, which has no
+        //  line, opens its source with `main`'s line in the middle.
+        TEST_METHOD (ALoadedCProgramWithNoPcLineCentersMain)
+        {
+            CassoTheme                   theme    = CassoTheme::MakeSkeuomorphic();
+            CArrowHost                   host;
+            ArrowWindow                  window (theme, host);
+            auto                         snapshot = MakeSourceSnapshot (0x0400);
+            std::shared_ptr<CDebugInfo>  info     = std::make_shared<CDebugInfo>();
+            CFunction                    main;
+            DxuiDpiScaler                scaler;
+            MockDxuiPainter              painter;
+            MockDxuiTextRenderer         text;
+            DxuiTextView               * view     = nullptr;
+            int                          cap      = 0;
+
+
+
+            main.name = "main";
+            main.file = 0;
+            main.line = 150;
+            info->functions.push_back (main);
+
+            snapshot->source->fileId = -1;
+            snapshot->source->line   = 0;
+            snapshot->cInfo          = info;
+
+            window.TakeSnapshot (std::make_shared<DebuggerViewSnapshot>());
+            window.TakeSnapshot (snapshot);
+
+            scaler.SetDpi (96);
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+
+            view = window.GetSourceGroup().GetDocument (0).GetView();
+            view->SetCellSize (8, kCellPx);
+            view->Paint (painter, text, theme);
+            window.GetSourceGroup().FollowMarkedLines();
+            cap  = view->GetLineCap();
+
+            Assert::AreEqual (149 - (cap - 1) / 2, view->GetTopLine(), L"main's line is in the middle");
+        }
+
+
         //  A C program that loads puts the PC's line in the middle of its
         //  document, and `main`'s when the PC has no line.
         TEST_METHOD (ALoadedCProgramCentersThePcsLine)
