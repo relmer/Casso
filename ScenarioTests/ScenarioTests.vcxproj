@@ -169,6 +169,7 @@
     </ClCompile>
     <ClCompile Include="BasicCorpusFixtureTests.cpp" />
     <ClCompile Include="BlockCountTests.cpp" />
+    <ClCompile Include="BootRuleHarnessTests.cpp" />
     <ClCompile Include="DiskFileCommitScenarioTests.cpp" />
     <ClCompile Include="DiskCommandRealDiskTests.cpp" />
     <ClCompile Include="RealDiskFixtures.cpp" />
@@ -176,6 +177,9 @@
     <ClCompile Include="ImageClassifierScenarioTests.cpp" />
     <ClCompile Include="BlockModeTests.cpp" />
     <ClCompile Include="InspectorPerformanceTests.cpp" />
+    <ClCompile Include="EmulationPerformanceTests.cpp" />
+    <ClCompile Include="IdleDevicePerformanceTests.cpp" />
+    <ClCompile Include="..\UnitTest\Dxui\MockDxuiPainter.cpp" />
     <ClCompile Include="GutenbergTests.cpp" />
     <ClCompile Include="TapeRecordingTests.cpp" />
     <ClCompile Include="GameDataTests.cpp" />
@@ -291,6 +295,7 @@
     <ClInclude Include="EmulatorLink.h" />
     <ClInclude Include="SiderCommandLog.h" />
     <ClInclude Include="PacedRun.h" />
+    <ClInclude Include="MachineTime.h" />
     <ClInclude Include="RealDiskFixtures.h" />
     <ClInclude Include="Pch.h" />
   </ItemGroup>

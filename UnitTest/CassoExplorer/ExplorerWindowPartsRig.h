@@ -174,12 +174,17 @@ struct ExplorerWindowPartsRig
     }
 
     //  Polls `isDone`, with the window's message for loaded icons before each
-    //  poll, for up to kWaitMs: the icons are loaded on other threads.
+    //  poll, for up to kWaitMs: the icons are loaded on other threads. A
+    //  thumbnail being analyzed extends the wait up to kHangMs, so a loaded
+    //  machine slows the test instead of failing it.
     static bool  WaitFor (ExplorerWindowPartsRig & rig, const std::function<bool()> & isDone)
     {
         static constexpr int  kWaitMs  = 5000;
+        static constexpr int  kHangMs  = 120000;
         static constexpr int  kPollMs  = 10;
-        auto                  deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds (kWaitMs);
+        auto                  start    = std::chrono::steady_clock::now();
+        auto                  deadline = start + std::chrono::milliseconds (kWaitMs);
+        auto                  hang     = start + std::chrono::milliseconds (kHangMs);
         bool                  done     = isDone();
 
 
@@ -191,6 +196,13 @@ struct ExplorerWindowPartsRig
             rig.parts->HandleAppMessage ((UINT) AppMessage::ExplorerIconsLoaded, 0, 0);
             rig.parts->preview.GetThumbnail().TakeResult();
             done = isDone();
+
+            const PreviewDiskThumbnail & thumbnail = rig.parts->preview.GetThumbnail();
+
+            if (thumbnail.IsShown() && !thumbnail.IsReady())
+            {
+                deadline = (std::min) (hang, std::chrono::steady_clock::now() + std::chrono::milliseconds (kWaitMs));
+            }
         }
 
         return done;

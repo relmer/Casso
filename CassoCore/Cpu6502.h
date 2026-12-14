@@ -72,6 +72,12 @@ public:
     // dispatch path pays the out-of-line (virtual) DispatchVector call.
     bool                          TryStepInterrupt()
     {
+        //  A jammed CPU ignores interrupts; only a reset restarts it.
+        if (m_isJammed)
+        {
+            return false;
+        }
+
         if (m_nmiPending)
         {
             m_nmiPending = false;

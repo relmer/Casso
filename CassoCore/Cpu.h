@@ -53,12 +53,13 @@ public:
     const Microcode &   GetMicrocode      (Byte opcode) const { return instructionSet[opcode]; }
     const Microcode *   GetInstructionSet () const            { return instructionSet.data (); }
 
-    void StepOne                  ();
-    Byte GetLastInstructionCycles () const                   { return m_lastCycles; }
-    Byte PeekByte                 (Word address) const       { return memory[address]; }
-    void PokeByte                 (Word address, Byte value) { memory[address] = value; }
-    Word PeekWord                 (Word address) const       { return memory[address] | (memory[(Word) (address + 1)] << 8); }
-    const Byte * GetMemory        () const                   { return memory.data (); }
+    void          StepOne                  ();
+    bool          IsJammed                 () const                   { return m_isJammed; }
+    Byte          GetLastInstructionCycles () const                   { return m_lastCycles; }
+    Byte          PeekByte                 (Word address) const       { return memory[address]; }
+    void          PokeByte                 (Word address, Byte value) { memory[address] = value; }
+    Word          PeekWord                 (Word address) const       { return memory[address] | (memory[(Word) (address + 1)] << 8); }
+    const Byte  * GetMemory                () const                   { return memory.data (); }
 
     // Load a raw binary file into memory at the specified address.
     // E_INVALIDARG if the file cannot be opened, or if the image does not fit
@@ -193,6 +194,13 @@ protected:
     std::vector<Microcode> instructionSet {std::vector<Microcode> (256)};
     Byte                  m_lastCycles = 0;
 
+    // Set by an NMOS JAM opcode, which stops the CPU until a reset.
+    bool                  m_isJammed   = false;
+
+    static constexpr Byte  kJammedStepCycles = 1;
+
+    static bool IsJamOpcode (Byte opcode);
+
     // Circular trace of recent instructions for post-mortem debugging.
     // Runtime-gated by m_traceEnabled and allocated only when tracing is
     // on, so it costs one predicted branch per step when disabled and is
@@ -242,6 +250,7 @@ public:
     // tracing and frees the buffer.
     void     EnableTrace    (size_t capacity);
     bool     IsTraceEnabled () const { return m_traceEnabled; }
+    void     GetTracePcs    (std::vector<Word> & outPcs) const;
     uint64_t GetTraceCount  () const { return m_traceCount; }
 
     // Write the recorded ring to a text file, oldest-first. `onProgress`

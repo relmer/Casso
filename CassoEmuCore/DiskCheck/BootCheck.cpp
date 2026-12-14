@@ -483,7 +483,10 @@ HRESULT BootCheck::Run (const std::vector<Byte> & image, DiskFormat format, cons
             Attempt  & attempt = attempts[at];
             bool       isLast  = false;
 
-            SetThreadPriority (GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+            if (limits.isBackground)
+            {
+                SetThreadPriority (GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+            }
 
             attempt.hrProbe = BootProbe::Probe (*attempt.built.host, *attempt.built.builder, image, format, limits, attempt.report, &attempt.stop);
             isLast          = SUCCEEDED (attempt.hrProbe) && (attempt.report.verdict == BootVerdict::Booted || attempt.report.verdict == BootVerdict::NotBootable);

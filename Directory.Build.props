@@ -128,9 +128,12 @@
     what makes that true by construction, and MSVC's detect_mismatch pragma
     turns any disagreement into a link error rather than a crash.
 
-    /RTC1 stays ON. It is another 22% of the Debug/Release gap, but it buys
-    local-buffer-overrun and uninitialized-read detection, and the emulator
-    writes through raw memory buffers, precisely what /RTCs protects.
+    Debug is also optimized (/O2). The unit tests ran 2.7 times faster with
+    it (2026-12-13). /RTC1 and Edit and Continue (/ZI) can't be combined with
+    optimization, so they are off and Debug uses /Zi. ASan covers buffer
+    overruns, and /sdl, C4701 and code analysis report uninitialized locals at
+    compile time. _DEBUG, asserts and the bounds checks above stay on. In the
+    debugger, some locals read as optimized away.
   -->
   <!--
     activeCodePage UTF-8
@@ -154,6 +157,10 @@
   <ItemDefinitionGroup Condition="'$(Configuration)' == 'Debug'">
     <ClCompile>
       <PreprocessorDefinitions>_ITERATOR_DEBUG_LEVEL=0;_MSVC_STL_HARDENING=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <Optimization>MaxSpeed</Optimization>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <AdditionalOptions>/w34701 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
   </ItemDefinitionGroup>
 

@@ -55,7 +55,7 @@ public:
     static constexpr uint16_t  kPort       = 19804;
     static constexpr DWORD     kBaud       = 9600;
     static constexpr DWORD     kConnectMs  = 240'000;
-    static constexpr DWORD     kVolumeMs   = 3'600'000;
+    static constexpr DWORD     kVolumeMs   = 600'000;
     static constexpr DWORD     kFileMs     = 180'000;
     static constexpr size_t    kBlocks     = BlockBootBuilder::k800KBlocks;
 
@@ -239,7 +239,7 @@ public:
 
     static void  RunFullSend (const std::string & run)
     {
-        static constexpr DWORD         kSendMs  = 60 * 60 * 1000;
+        static constexpr DWORD         kSendMs  = 20 * 60 * 1000;
         static constexpr DWORD         kPollMs  = 1000;
         static constexpr const char *  kFolder  = "C:\\Box";
 
@@ -285,14 +285,19 @@ public:
         EmulatorLink::WriteHostFile (folder / "later.po",  later);
 
         //  Once both 3.5-inch drives have had a disk and are empty, the third
-        //  disk is put in the second drive.
+        //  disk is put in the second drive. A drive reads empty partway through
+        //  the Apple's eject, and a disk inserted then is ejected too, so the
+        //  insert comes only after both drives read empty for 5 seconds. If the
+        //  drive reads empty within 10 seconds of the insert, the disk is put in
+        //  again.
         {
             std::ofstream  lua (folder / "insert.lua");
 
             lua << "local path = [[" << (folder / "later.po").string() << "]]\n"
                 << "local first, second = '" << first << "', '" << second << "'\n"
                 << "local target = (second == '') and first or second\n"
-                << "local drives, had, done = {}, {}, false\n"
+                << "local drives, had = {}, {}\n"
+                << "local emptySince, insertedAt = nil, nil\n"
                 << "for tag, image in pairs (manager.machine.images) do\n"
                 << "  if image.brief_instance_name == first or image.brief_instance_name == second then drives[#drives + 1] = image end\n"
                 << "end\n"
@@ -300,21 +305,28 @@ public:
                 << "insertHook = emu.add_machine_frame_notifier (function()\n"
                 << "  frames = frames + 1\n"
                 << "  if frames % 120 == 0 then manager.machine.video:snapshot() end\n"
-                << "  if done then return end\n"
+                << "  local now = emu.time()\n"
                 << "  local empty = true\n"
+                << "  local targetEmpty = true\n"
                 << "  for i, image in ipairs (drives) do\n"
                 << "    if image.exists then had[i] = true; empty = false end\n"
+                << "    if image.exists and image.brief_instance_name == target then targetEmpty = false end\n"
+                << "  end\n"
+                << "  if insertedAt then\n"
+                << "    if now - insertedAt < 10 and targetEmpty then insertedAt = nil; emptySince = nil end\n"
+                << "    return\n"
                 << "  end\n"
                 << "  local all = true\n"
                 << "  for i = 1, #drives do\n"
                 << "    if not had[i] then all = false end\n"
                 << "  end\n"
-                << "  if empty and all then\n"
-                << "    for i, image in ipairs (drives) do\n"
-                << "      if image.brief_instance_name == target then image:load (path) end\n"
-                << "    end\n"
-                << "    done = true\n"
+                << "  if not (empty and all) then emptySince = nil; return end\n"
+                << "  if not emptySince then emptySince = now end\n"
+                << "  if now - emptySince < 5 then return end\n"
+                << "  for i, image in ipairs (drives) do\n"
+                << "    if image.brief_instance_name == target then image:load (path) end\n"
                 << "  end\n"
+                << "  insertedAt = now\n"
                 << "end)\n";
         }
 

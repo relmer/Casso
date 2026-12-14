@@ -87,7 +87,7 @@ public:
 
     //  The saved connection's name, empty before SaveConnection.
     const std::string  & GetSavedName () const { return m_savedName; }
-    void  TakeTour       ();
+    void                 TakeTour     ();
 
     //  The current page's poll.
     void  Poll (int64_t nowMs);

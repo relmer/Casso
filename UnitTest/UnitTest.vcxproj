@@ -200,6 +200,7 @@
     <ClCompile Include="UndocumentedOpcodeTests.cpp" />
     <ClCompile Include="Cpu6502InterfaceTests.cpp" />
     <ClCompile Include="CpuIrqTests.cpp" />
+    <ClCompile Include="CpuJamTests.cpp" />
     <ClCompile Include="AddressingModeTests.cpp" />
     <ClCompile Include="OpcodeTableTests.cpp" />
     <ClCompile Include="CycleReferenceTests.cpp" />
@@ -543,6 +544,7 @@
     <ClCompile Include="EmuTests\PlatterCellsTests.cpp" />
     <ClCompile Include="EmuTests\PlatterGeometryTests.cpp" />
     <ClCompile Include="EmuTests\PlatterViewTests.cpp" />
+    <ClCompile Include="EmuTests\NibblesViewTests.cpp" />
     <ClCompile Include="EmuTests\InspectorComponentTests.cpp" />
     <ClCompile Include="EmuTests\InspectorCommandSetTests.cpp" />
     <ClCompile Include="EmuTests\InspectorWindowLayoutTests.cpp" />
@@ -897,8 +899,6 @@
     <ClCompile Include="EmuTests\AssetBootstrapTests.cpp" />
     <ClCompile Include="EmuTests\AssetCatalogTests.cpp" />
     <ClCompile Include="EmuTests\DiskAudioFetchTests.cpp" />
-    <ClCompile Include="EmuTests\InspectorPerformanceTests.cpp" />
-    <ClCompile Include="EmuTests\PerformanceTests.cpp" />
     <ClCompile Include="Audio\AudioEndpointNotifierTests.cpp" />
     <ClCompile Include="Audio\Disk2AudioSourceStateTests.cpp" />
     <ClCompile Include="Audio\PrinterAudioSourceTests.cpp" />
@@ -1235,7 +1235,6 @@
     <ClCompile Include="EmuTests\CassoNscInstallerTests.cpp" />
     <ClCompile Include="Audio\DeviceAudioSourceTests.cpp" />
     <ClCompile Include="UiTests\SlotCardsTests.cpp" />
-    <ClCompile Include="EmuTests\IdleDevicePerformanceTests.cpp" />
     <ClCompile Include="UiTests\DeskDrivePlanTests.cpp" />
   </ItemGroup>
   <ItemGroup>
