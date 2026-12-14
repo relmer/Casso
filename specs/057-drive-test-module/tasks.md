@@ -129,19 +129,19 @@ are the new spec's. T053 and T054 run after Phase 20.
 
 ## Phase 9: Faults from the first hardware run
 
-- [ ] T055 Reproduce and fix the CassoLink program crashing to the monitor prompt on the //c after Stop in the speed test, in `CassoEmuCore/CassoLink/Apple/Modules/DriveTest.s` (FR-011). Add a scenario test that sends a disk read after Stop
-- [ ] T056 Reproduce the motor running after Stop on the emulated //c, and fix it in `DriveTest.s` or `CassoEmuCore/Devices/Disk2Controller.cpp`. Extend T025's motor check to the IWM path
+- [ ] T055 Reproduce and fix the CassoLink program crashing to the monitor prompt on the //c after Stop in the speed test, in `CassoEmuCore/CassoLink/Apple/Modules/DriveTest.s` (FR-011). Add a scenario test that sends a disk read after Stop. 2026-12-13: not reproduced in the emulator across 44 Stop points or again on the //c; the `]` prompt matches the Escape key path to `exitlink`. Scenario tests added. Reopen with a trace if it recurs
+- [ ] T056 Reproduce the motor running after Stop on the emulated //c, and fix it in `DriveTest.s` or `CassoEmuCore/Devices/Disk2Controller.cpp`. Extend T025's motor check to the IWM path. 2026-12-13: not reproduced; the motor turned off in every emulated //c run. Probably the phantom drive 2 fixed in 664a9ccda
 
 ## Phase 10: Foundation
 
 **Blocks every phase below.**
 
-- [ ] T057 [P] Add `Computer`, `Drive`, `DrivePosition`, `TestDisk`, and `DiagnosticRun` per data-model.md in `CassoEmuCore/CassoLink/Diagnostics/DiagnosticCatalogModel.h`
-- [ ] T058 Add `DiagnosticStore`: load and save `Diagnostics/Catalog.json` and one `.cassodiag` a run under `Diagnostics/Runs/<drive id>/` through `IFileSystem`, in `CassoEmuCore/CassoLink/Diagnostics/DiagnosticStore.h` and `.cpp` (FR-014, R22)
-- [ ] T059 Add `DriveAssignment`: match a connection to the computer last seen with its model, assign each position its drive from last time, create a drive for a detected position without one, and move a drive between positions and "Not attached", in `CassoEmuCore/CassoLink/Diagnostics/DriveAssignment.h` and `.cpp` (FR-020 to FR-024)
+- [X] T057 [P] Add `Computer`, `Drive`, `DrivePosition`, `TestDisk`, and `DiagnosticRun` per data-model.md in `CassoEmuCore/CassoLink/Diagnostics/DiagnosticCatalogModel.h`
+- [X] T058 Add `DiagnosticStore`: load and save `Diagnostics/Catalog.json` and one `.cassodiag` a run under `Diagnostics/Runs/<drive id>/` through `IFileSystem`, in `CassoEmuCore/CassoLink/Diagnostics/DiagnosticStore.h` and `.cpp` (FR-014, R22)
+- [X] T059 Add `DriveAssignment`: match a connection to the computer last seen with its model, assign each position its drive from last time, create a drive for a detected position without one, and move a drive between positions and "Not attached", in `CassoEmuCore/CassoLink/Diagnostics/DriveAssignment.h` and `.cpp` (FR-020 to FR-024)
 - [ ] T060 Add modules `StepTest.s` (id 7) and `DiskScan.s` (id 8) with the common results header, move the scan's position read from `DriveTest.s` into `StepTest.s`, and add both to `AppleSources.targets`, `LinkProgram.h/.cpp`, and `MemoryMap.md` (R13)
 - [ ] T061 Add `DriveFaultModel` to the emulator's floppy drive: speed offset, head offset, short step, backlash, intermittent read fault, and bad spots by angle, in `CassoEmuCore/Devices/DriveFaultModel.h` and `.cpp` (R21)
-- [ ] T062 [P] Unit tests for `DiagnosticStore` round trips and `DriveAssignment` rules, with the `IFileSystem` fake, in `UnitTest/CassoLink/Diagnostics/DiagnosticStoreTests.cpp` and `DriveAssignmentTests.cpp` (SC-011)
+- [X] T062 [P] Unit tests for `DiagnosticStore` round trips and `DriveAssignment` rules, with the `IFileSystem` fake, in `UnitTest/CassoLink/Diagnostics/DiagnosticStoreTests.cpp` and `DriveAssignmentTests.cpp` (SC-011)
 - [ ] T063 [P] Unit tests for each `DriveFaultModel` fault in `UnitTest/Devices/DriveFaultModelTests.cpp`
 
 ## Phase 11: US2, browse computers, drives, and runs (P1)
