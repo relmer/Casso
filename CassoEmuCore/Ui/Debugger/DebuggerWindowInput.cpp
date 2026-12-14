@@ -1395,6 +1395,7 @@ void DebuggerWindow::ShowCaretTip()
     if (found)
     {
         m_tipService.Show (tip, POINT { tip.anchor.left, tip.anchor.bottom }, now);
+        m_tips->NoteKeyTip();
         m_isCaretTipUp = true;
     }
     else if (m_isCaretTipUp)
