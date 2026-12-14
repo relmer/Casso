@@ -16,7 +16,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  A compact strip is a tool window's, as Visual Studio draws one inside a
 //  pane: a 26 DIP band, 12 DIP icons in buttons 4 DIPs wider each side, 2
-//  DIPs of air above and below, and 1 DIP between neighbors. In a pane, the
+//  DIPs of air above and below, and 3 DIPs between neighbors. In a pane, the
 //  strip can start its first entry where that entry's first ink lines up
 //  with the pane's title.
 //
@@ -65,7 +65,7 @@ public:
         Assert::AreEqual (20L, first.bottom - first.top,    L"a square 20 DIP button");
         Assert::AreEqual (20L, first.right  - first.left,   L"a 12 DIP icon with 4 each side");
         Assert::AreEqual (2L,  first.left,                  L"2 DIPs in from the edge");
-        Assert::AreEqual (1L,  second.left - first.right,   L"1 DIP between neighbors");
+        Assert::AreEqual (3L,  second.left - first.right,   L"3 DIPs between neighbors");
     }
 
 
@@ -187,7 +187,7 @@ public:
 
         Assert::AreEqual ((float) (kLeftPx + DxuiPaneMetrics::GetContentTextInsetPx (scaler)), FindTextX (text, firstInk), 0.5f,
                           (L"the first ink is on the pane's text inset, " + at).c_str());
-        Assert::AreEqual ((LONG) scaler.ToPx (1), second.left - first.right, (L"the next entry keeps its 1-DIP gap, " + at).c_str());
+        Assert::AreEqual ((LONG) scaler.ToPx (3), second.left - first.right, (L"the next entry keeps its 3-DIP gap, " + at).c_str());
         Assert::IsTrue   (second.right <= kLeftPx + length - barPad, (L"the natural length counts the room the inset takes, " + at).c_str());
     }
 
