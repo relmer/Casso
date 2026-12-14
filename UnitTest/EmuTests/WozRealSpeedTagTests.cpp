@@ -84,7 +84,7 @@ public:
         Assert::IsTrue (DiskImageSession::DescribeWozChunks (woz).find ("real speed") != std::string::npos);
 
         AssertSucceeded (WozRealSpeedTag::Write (woz, false));
-        Assert::IsTrue (DiskImageSession::DescribeWozChunks (woz).find ("maximum speed") != std::string::npos);
+        Assert::IsTrue (DiskImageSession::DescribeWozChunks (woz).find ("load speed") == std::string::npos, L"maximum speed is the default, so no line");
     }
 
 

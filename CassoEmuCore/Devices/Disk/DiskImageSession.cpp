@@ -337,7 +337,7 @@ std::string DiskImageSession::FormatDetailHeading (const char * heading)
 //
 //  What a WOZ image records about itself: who imaged it, what it is, how much
 //  of the surface carries data, and -- for a commercially pressed disk -- its
-//  title and publisher. An image with Casso's real speed key also has a load
+//  title and publisher. An image set to load at real speed also has a load
 //  speed line.
 //
 //  THE QUARTER-TRACK COUNT IS REAL INFORMATION AND NOT TRIVIA. The head steps
@@ -398,9 +398,9 @@ std::string DiskImageSession::DescribeWozChunks (const std::vector<Byte> & fileB
         text += FormatDetailLine ("boots as", boot);
     }
 
-    if (WozRealSpeedTag::TryRead (fileBytes, isReal))
+    if (WozRealSpeedTag::TryRead (fileBytes, isReal) && isReal)
     {
-        text += FormatDetailLine ("load speed", isReal ? "real speed" : "maximum speed");
+        text += FormatDetailLine ("load speed", "real speed");
     }
 
     if (!woz.meta.empty())
