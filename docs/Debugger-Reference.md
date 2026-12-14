@@ -576,6 +576,8 @@ body line was expanded.
 and the `bl` and GSSquared breakpoint lists write all of them, and a source line
 breakpoint is written the same way, by its addresses.
 
+A source line that already has a breakpoint with the same condition is not set again: the reply is `breakpoint already set` with `Breakpoint #3 is already set at $20FA, $2101.` When only some of the line's addresses are set, the new breakpoint has the addresses that are not, and the reply adds `$20FA is already set by breakpoint #0.`
+
 A line with no code moves the breakpoint to the next line that has code, and the reply says so: `Line 97 has no code, so the breakpoint was set on line 98.` A line past the end of the source file is `Line 200 is not a valid line in calls.c.` A line in the file with no code at or after it is `Line 140 is past the last generated code in calls.c.` When the source file can't be read beside the debug file, the second form is used for any line after the last one with code.
 
 An execution breakpoint set by a symbol's name, as `BP COUT`, is a function
@@ -1414,8 +1416,9 @@ the command each one ran and its reply.
 in [Debugger-Commands.md](Debugger-Commands.md). The console's `W` is
 AppleWin's address watch, and `W EXPR text` is the typed form.
 
-The Watches pane has an ID column: **Auto** for what the instruction at the
-PC and the one just run touch, the watch's number for a watch, and ZPn for a
+The Autos pane, a tab beside Watches and Locals, has what the instruction at
+the PC and the one just run touch, with a blank ID column. The Watches pane
+has an ID column with the watch's number for a watch, and ZPn for a
 zero-page pointer. What is typed in the add row is watched as what it is,
 resolved once: a register's value, the word at an address or a symbol
 (followed to wherever the symbol moves), or an expression's value, each read
@@ -2017,7 +2020,7 @@ debugger finds an ELF by its contents, not its extension.
 |---|---|---|
 | Run the program | `BLOAD prog.sys.elf`, or **File > Load file into memory...** | The ELF's segments are in memory at their addresses, the PC is at its entry point, and its debug info is loaded. The reply has the entry point and the count of C functions and source files. An address is an error, since the ELF has the load addresses. |
 | Read only the debug info | `SYM LOAD prog.sys.elf`, or **File > Open symbol or debug file...** | The symbols, the C source lines and the C debug info are loaded. The program is not touched. |
-| Load a program that has its ELF beside it | `BLOAD prog.sys` | `prog.sys.elf` loads as a debug file. Without it, `prog.dbg` and then `prog.sym` beside the program load, as for any binary. |
+| Load a program that has its ELF beside it | `BLOAD prog.sys` | `prog.sys.elf` loads as a debug file, source-statement stepping turns on, and an open debugger window opens the source at `main` while the PC has no source line. Without it, `prog.dbg` and then `prog.sym` beside the program load, as for any binary. |
 
 An ELF with no DWARF 5 debug info loads its symbols only, and the reply has the
 line `<file> has no DWARF 5 debug info, so only its symbols are loaded. Build
@@ -2041,7 +2044,9 @@ only while the PC is inside the block. Each row has the variable's C type in
 the Type column, and its value read from wherever the compiler put it at the
 PC: a register, a zero-page byte, a soft stack slot, or a constant.
 
-The Locals pane is a tab beside Watches. It appears when the debug info of an
+The Autos, Locals and Watches panes are tabs of one group, in that order.
+A layout saved before the Autos pane gets it as a tab beside Watches. The
+Autos pane is in the View menu with or without C debug info. The Locals pane appears when the debug info of an
 llvm-mos ELF file loads and goes away when no C debug info is loaded, as the
 Imaginary registers and Soft stack panes do. A pane closed while the info is
 loaded stays closed until the next ELF file loads; **View > Locals** opens it
@@ -2055,13 +2060,16 @@ again. It has no add row, so a C watch is typed into the Watches pane.
   it, one step in. A pointer opens to what it points to. The Left arrow on a
   member selects its parent row.
 - A value that can't be read has the reason in the Value cell, in the error
-  color: `optimized out` where the debug info has no location at the PC,
-  `not available` where the location can't be read, such as a register of an
+  color. A variable with no location at the PC is `not live here (in RC3 from
+  $20F0 to $20FB)` when the debug info puts it elsewhere at other addresses,
+  with the places and the range, and `not kept by the compiler` when it never
+  has a location. A variable with a constant value shows the value. The
+  other texts are `not available` where the location can't be read, such as a register of an
   outer frame with no history at its call, `'x' isn't in scope here`,
   `'x' has no member 'm'`, or `can't read memory at $hhhh`. A struct's members
-  are read one at a time, so one member can be `optimized out` while the
-  others have values.
-- In a C function with line info, the Watches pane's **Auto** rows are C
+  are read one at a time, so one member can have no value while the others
+  have values.
+- In a C function with line info, the Autos pane's rows are C
   variables rather than registers and addresses: the parameters and locals the
   current source line mentions, then, in italics, those whose value
   changed since the previous stop in the same function. The line's text is
@@ -2197,7 +2205,7 @@ go to the top and bottom of a column. Enter, F2 or a double-click edits the
 selected value in place while the machine is paused: Enter commits it and
 Escape cancels. An RC cell takes a byte and an RS cell a word, and each writes
 zero page. Ctrl+Z and Ctrl+Y undo and redo an RC edit. `R` lists the
-registers, each with its label, eight to a line: `RC0:  00    RC1:  11 ...`, then `RS0:  BEFE  RS1:  0000 ...`. `R RC3 5` or `R RS1 1234` sets one. Without llvm-mos debug info
+registers, each with its label, eight to a line: `RC0:  00    RC1:  11 ...`, then `RS0:  BEFE  RS1:  0000 ...`. A register's label and value are joined by no-break spaces, so a long line wraps between registers and never between a register and its value. `R RC3 5` or `R RS1 1234` sets one. Without llvm-mos debug info
 they are not registers.
 
 The pane appears when the debug info of an llvm-mos ELF file loads, and goes
@@ -2241,7 +2249,8 @@ with C symbols loads, the console and MCP replies end with the line
 ```
 
 with `<file>` the file's name without folders. The window also has an infobar
-with that text the first time a path loads. **Don't show again** turns it off for
+with that text the first time a path loads. **Don't show
+again** and the close button are stops in the window's Tab walk, and a click on one focuses it. **Don't show again** turns it off for
 every file, and the choice is saved. The close button, by a click or by Enter or
 Space on it, takes the infobar down for that path. A debug file with no C
 symbols has no notice. **Tools > Options... > C debugging > Show the cc65 debug
