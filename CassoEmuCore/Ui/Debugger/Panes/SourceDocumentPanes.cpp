@@ -627,8 +627,9 @@ void SourceDocumentGroup::Apply()
 //
 //  A debug file the user loads opens the PC's file, or the file and line of
 //  `main` while the PC is in none of them and the program is C, or else its
-//  first file, and brings it to the front. Later stops bring the PC's file
-//  forward.
+//  first file, and brings it to the front. In a C program the PC's line, or
+//  `main`'s, is put in the middle of the document. Later stops bring the PC's
+//  file forward.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -648,6 +649,7 @@ void SourceDocumentGroup::ShowLoad (const DebuggerViewSnapshot & snapshot)
 
     m_isShowingLoad = false;
     m_hasFollowedPc = true;
+    line            = (fileId >= 0 && snapshot.cInfo != nullptr) ? source.line : 0;
 
     if (fileId < 0 && snapshot.cInfo != nullptr)
     {
@@ -667,12 +669,17 @@ void SourceDocumentGroup::ShowLoad (const DebuggerViewSnapshot & snapshot)
         fileId = source.files.front().id;
     }
 
-    Open (fileId, line, false);
+    Open (fileId, 0, false);
 
     slot = m_files.Find (fileId);
 
     if (slot >= 0)
     {
+        if (line > 0)
+        {
+            m_documents[(size_t) slot]->GetModel().SetTopSourceLine (line, true);
+        }
+
         Activate (slot);
     }
 }

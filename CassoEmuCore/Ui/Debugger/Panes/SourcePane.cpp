@@ -605,25 +605,29 @@ void SourcePane::Rebuild()
 //  SourcePane::ScrollTo
 //
 //  Leaves the view alone when the line is already on screen; otherwise puts
-//  it a third of the way down. A view that has not been painted yet has not
-//  measured its text and cannot place the line, so the scroll waits for
-//  FollowMarkedLine.
+//  it a third of the way down. In a C file the line goes to the middle of
+//  the view when it is off screen or within kEdgeLines of the top or bottom
+//  edge, so the lines around it are in view as a program steps. A view that
+//  has not been painted yet has not measured its text and cannot place the
+//  line, so the scroll waits for FollowMarkedLine.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SourcePane::ScrollTo (int line)
 {
-    int  first = m_view->GetFirstLineOfRow (GetRowOfLine (line));
-    int  top   = m_view->GetTopLine();
-    int  cap   = std::max (1, m_view->GetLineCap());
+    int   first    = m_view->GetFirstLineOfRow (GetRowOfLine (line));
+    int   top      = m_view->GetTopLine();
+    int   cap      = std::max (1, m_view->GetLineCap());
+    bool  isOut    = first < top || first >= top + cap;
+    bool  isNear   = m_isC && cap > 2 * kEdgeLines + 1 && (first < top + kEdgeLines || first >= top + cap - kEdgeLines);
 
 
 
     m_followPending = first < 0;
 
-    if (first >= 0 && (first < top || first >= top + cap))
+    if (first >= 0 && (isOut || isNear))
     {
-        m_view->SetTopLine (std::max (0, first - cap / 3));
+        m_view->SetTopLine (std::max (0, m_isC ? first - (cap - 1) / 2 : first - cap / 3));
     }
 }
 

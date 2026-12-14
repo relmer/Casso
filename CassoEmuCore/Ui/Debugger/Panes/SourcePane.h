@@ -213,6 +213,10 @@ public:
     bool                IsOperandSymbolAt (POINT atDip, const std::vector<SymbolInfo> & symbols) const;
 
 private:
+    //  A C line this near the top or bottom of the view, or nearer, is put
+    //  in the middle by a scroll to it.
+    static constexpr int  kEdgeLines = 2;
+
     bool                TryGetTextAt    (POINT atDip, std::wstring & text, int & ch) const;
     void                LoadFile        (int fileId);
     void                Rebuild         ();

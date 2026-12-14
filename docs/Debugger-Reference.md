@@ -415,6 +415,9 @@ lines or Neither), and a Preview. **View > Disassembly** opens another view.
   file load, in place of a width it was dragged to or a project saved.
 - With source rows, the view counts only the instructions whose rows are in
   view: a stop on one below them brings the view to put the PC in the middle.
+- While a C program is loaded, a stop with the PC within two lines of the top
+  or bottom row of the view that follows it also puts the PC in the middle.
+  Loading the program puts the PC in the middle at once.
 - While paused, dragging the PC's yellow arrow to another instruction sets the
   PC there without running anything, as **Set next statement** on a row's
   context menu does.
@@ -1269,6 +1272,9 @@ Merlin 8/16 listing, which becomes a source view.
   columns, colored as an address and bytes, ahead of its colored source.
 - With heat on, the source view has the heat of each line's bytes; see
   [heat columns](#heat-columns).
+- In a C file, a step to a line off screen, or within two lines of the top or
+  bottom of the view, puts that line in the middle of the view. Other
+  source files put a line that is off screen a third of the way down.
 
 ### The Symbols pane
 
@@ -2028,7 +2034,7 @@ debugger finds an ELF by its contents, not its extension.
 |---|---|---|
 | Run the program | `BLOAD prog.sys.elf`, or **File > Load file into memory...** | The ELF's segments are in memory at their addresses, the PC is at its entry point, and its debug info is loaded. The reply has the entry point and the count of C functions and source files. An address is an error, since the ELF has the load addresses. |
 | Read only the debug info | `SYM LOAD prog.sys.elf`, or **File > Open symbol or debug file...** | The symbols, the C source lines and the C debug info are loaded. The program is not touched. |
-| Load a program that has its ELF beside it | `BLOAD prog.sys` | `prog.sys.elf` loads as a debug file, source-statement stepping turns on, and an open debugger window opens the source at `main` while the PC has no source line. Without it, `prog.dbg` and then `prog.sym` beside the program load, as for any binary. |
+| Load a program that has its ELF beside it | `BLOAD prog.sys` | `prog.sys.elf` loads as a debug file, source-statement stepping turns on, and an open debugger window opens the source with the PC's line in the middle of the document, or `main`'s line while the PC has no source line, and puts the PC in the middle of the disassembly. Without it, `prog.dbg` and then `prog.sym` beside the program load, as for any binary. |
 
 An ELF with no DWARF 5 debug info loads its symbols only, and the reply has the
 line `<file> has no DWARF 5 debug info, so only its symbols are loaded. Build

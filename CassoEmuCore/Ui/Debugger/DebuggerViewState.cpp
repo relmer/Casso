@@ -193,6 +193,10 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
 
     snapshot.callStack      = session.GetCallStack();
 
+    //  A C program that just loaded has the PC in the middle of the view that
+    //  follows it.
+    m_codeViews.CenterOnLoad (snapshot.cInfo);
+
     //  The line list takes the call stack's JSRs as known starts, so it is
     //  built once the call stack is read and before the code views are.
     m_codeViews.RefreshLineList (session, isPaused, snapshot.callStack);
