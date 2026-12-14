@@ -19,7 +19,7 @@ struct CSoftStackLine;
 //  llvm-mos's soft stack, from the lowest C frame's RS0 up to the stack top,
 //  under a line with RS0, the soft stack pointer. A row has the function whose
 //  frame has the bytes, with " (inlined)" for an inlined call, the address,
-//  the bytes, and the variable that has them, "(no variable)" for none. The
+//  the bytes, and the variable that has them, "(no local)" for none. The
 //  function is dimmed on a row after the first of its frame, so each frame
 //  starts where its name is not dimmed. A frame of more than a limit of bytes
 //  is cut with "...", and a byte that cannot be read is "??". Activating a
@@ -34,7 +34,8 @@ struct CSoftStackLine;
 class SoftStackPane : public IDebuggerPane
 {
 public:
-    static constexpr const wchar_t  * kpszNoVariable = L"(no variable)";
+    static constexpr const wchar_t  * kpszNoLocal      = L"(no local)";
+    static constexpr const wchar_t  * kpszLocalHeading = L"Local";
 
     SoftStackPane (const DebuggerPaneParts & parts, MemoryWindowGroup & memory);
     ~SoftStackPane() override;

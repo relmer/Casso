@@ -93,10 +93,10 @@ void SoftStackPane::Configure()
 
     m_list->SetActivateOnDoubleClick (true);
     m_list->SetOnActivateRow ([this] (int row) { ActivateRow (row); });
-    m_list->SetColumns ({ { L"Function", 0, false, DxuiTextHAlign::Left },
-                          { L"Address",  0, false, DxuiTextHAlign::Left },
-                          { L"Bytes",    0, false, DxuiTextHAlign::Left },
-                          { L"Variable", 0, false, DxuiTextHAlign::Left } });
+    m_list->SetColumns ({ { L"Function",        0, false, DxuiTextHAlign::Left },
+                          { L"Address",         0, false, DxuiTextHAlign::Left },
+                          { L"Bytes",           0, false, DxuiTextHAlign::Left },
+                          { kpszLocalHeading,   0, false, DxuiTextHAlign::Left } });
 }
 
 
@@ -186,7 +186,7 @@ void SoftStackPane::ActivateRow (int row)
 //
 //  The function, the address, the bytes and the variable. The function is
 //  dimmed when it repeats the row above's, and bytes with no variable have
-//  "(no variable)" dimmed; the row that ends a cut frame has neither.
+//  "(no local)" dimmed; the row that ends a cut frame has neither.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -195,7 +195,7 @@ std::vector<DxuiListView::Cell> SoftStackPane::GetRowCells (const CSoftStackLine
     bool                 isCut    = line.bytes == CSoftStackRows::kpszCut;
     bool                 hasName  = !line.variable.empty();
     DxuiListView::Cell   function = { TextEncoding::NarrowToWide (line.function), line.isRepeat };
-    DxuiListView::Cell   variable = { hasName ? TextEncoding::NarrowToWide (line.variable) : isCut ? std::wstring() : std::wstring (kpszNoVariable), !hasName };
+    DxuiListView::Cell   variable = { hasName ? TextEncoding::NarrowToWide (line.variable) : isCut ? std::wstring() : std::wstring (kpszNoLocal), !hasName };
 
 
 

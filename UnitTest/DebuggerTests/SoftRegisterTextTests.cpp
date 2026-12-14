@@ -73,8 +73,8 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("RC0:  00    RC1:  00    RC2:  05    RC3:  A0    RC4:  00    RC5:  00    RC6:  00    RC7:  00"), lines[1]);
             Assert::AreEqual (std::string ("RC8:  00    RC9:  00    RC10: 00    RC11: 00    RC12: 00    RC13: 00    RC14: 00    RC15: 00"), lines[2]);
             Assert::AreEqual (std::string ("RC24: 00    RC25: 00    RC26: 00    RC27: 00    RC28: 00    RC29: 00    RC30: 00    RC31: 00"), lines[4]);
-            Assert::AreEqual (std::string ("RS0:  0000    RS1:  A005    RS2:  0000    RS3:  0000    RS4:  0000    RS5:  0000    RS6:  0000    RS7:  0000"), lines[5]);
-            Assert::AreEqual (std::string ("RS8:  0000    RS9:  0000    RS10: 0000    RS11: 0000    RS12: 0000    RS13: 0000    RS14: 0000    RS15: 0000"), lines[6]);
+            Assert::AreEqual (std::string ("RS0:  0000  RS1:  A005  RS2:  0000  RS3:  0000  RS4:  0000  RS5:  0000  RS6:  0000  RS7:  0000"), lines[5]);
+            Assert::AreEqual (std::string ("RS8:  0000  RS9:  0000  RS10: 0000  RS11: 0000  RS12: 0000  RS13: 0000  RS14: 0000  RS15: 0000"), lines[6]);
         }
 
 
@@ -108,7 +108,7 @@ namespace DebuggerTests
 
             Assert::AreEqual ((size_t) 7, lines.size());
             Assert::AreEqual (std::string ("rc0=  00    rc1=  00    rc2=  05    rc3=  a0    rc4=  00    rc5=  00    rc6=  00    rc7=  00"), lines[1]);
-            Assert::AreEqual (std::string ("rs0=  0000    rs1=  a005    rs2=  0000    rs3=  0000    rs4=  0000    rs5=  0000    rs6=  0000    rs7=  0000"), lines[5]);
+            Assert::AreEqual (std::string ("rs0=  0000  rs1=  a005  rs2=  0000  rs3=  0000  rs4=  0000  rs5=  0000  rs6=  0000  rs7=  0000"), lines[5]);
             Assert::AreEqual (std::string ("rc2=05"), Render (CommandMode::WinDbg, MakeData ("RC2"))[0]);
         }
 

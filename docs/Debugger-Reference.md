@@ -2179,7 +2179,7 @@ go to the top and bottom of a column. Enter, F2 or a double-click edits the
 selected value in place while the machine is paused: Enter commits it and
 Escape cancels. An RC cell takes a byte and an RS cell a word, and each writes
 zero page. Ctrl+Z and Ctrl+Y undo and redo an RC edit. `R` lists the
-registers, each with its label, eight to a line: `RC0:  00    RC1:  11 ...`, then `RS0:  BEFE    RS1:  0000 ...`. `R RC3 5` or `R RS1 1234` sets one. Without llvm-mos debug info
+registers, each with its label, eight to a line: `RC0:  00    RC1:  11 ...`, then `RS0:  BEFE  RS1:  0000 ...`. `R RC3 5` or `R RS1 1234` sets one. Without llvm-mos debug info
 they are not registers.
 
 The pane appears when the debug info of an llvm-mos ELF file loads, and goes
@@ -2190,7 +2190,7 @@ Imaginary registers** opens it again.
 The **Soft stack** pane has a line with RS0, such as **RS0 (soft stack
 pointer): $BEFE**, over a list of the soft stack. Each row has the **Function**
 whose frame has the bytes, the **Address**, up to eight **Bytes**, and the
-**Variable** that has them, or `(no variable)` in the muted color. A function's
+**Local** that has them, or `(no local)` in the muted color. A function's
 name is on every row of its frame, and in the muted color on every row after the
 first, so each frame starts where a name is not muted. A function's
 rows run from its RS0 up to that of the next function out, or to the top of the

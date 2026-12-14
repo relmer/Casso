@@ -966,6 +966,13 @@ namespace SoftRegistersPaneTests
         }
 
 
+        TEST_METHOD (TheLastColumnIsHeadedLocalAndAnEmptyOneIsNoLocal)
+        {
+            Assert::AreEqual (std::wstring (L"Local"),      std::wstring (SoftStackPane::kpszLocalHeading));
+            Assert::AreEqual (std::wstring (L"(no local)"), std::wstring (SoftStackPane::kpszNoLocal));
+        }
+
+
         TEST_METHOD (ARepeatedFunctionAndBytesWithNoVariableAreDimmed)
         {
             CSoftStackLine                       line   = { "sumTo", true, 0x8FE8, "03 04", "" };
@@ -975,7 +982,7 @@ namespace SoftRegistersPaneTests
 
             Assert::AreEqual (std::wstring (L"sumTo"),         cells[0].text, L"the name repeats on every row");
             Assert::IsTrue   (cells[0].dim);
-            Assert::AreEqual (std::wstring (L"(no variable)"), cells[3].text);
+            Assert::AreEqual (std::wstring (L"(no local)"),  cells[3].text);
             Assert::IsTrue   (cells[3].dim);
         }
 
