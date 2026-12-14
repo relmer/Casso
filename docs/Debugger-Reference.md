@@ -2136,7 +2136,8 @@ pane, a step goes by C statement:
 - Step over stops at the next statement of the same function or its caller,
   running through calls and inlined calls.
 - Step out of an inlined call stops at the first statement after it, in the
-  function that contains it. Step out of a function returns to its caller.
+  function that contains it. Step out of a function stops right after the call
+  returns, on the caller's line.
 - A line the compiler split into several ranges is one stop per statement
   boundary its line table marks, not one per range.
 

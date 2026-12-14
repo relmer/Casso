@@ -91,7 +91,6 @@ void RunStopHook::Begin (const RunRequest & request)
     m_startLine    = GetStepLine (pc);
     m_startDepth   = (GetStepPosition (pc) != nullptr) ? GetStepPosition (pc)->inlineDepth : 0;
     m_isInlineOut  = IsInlineStepOut (request, pc);
-    m_hasLeftFrame = false;
 
     m_isInterruptTaken = false;
     SetFilter (&s_kEveryInstruction);
@@ -407,8 +406,8 @@ bool RunStopHook::IsRunComplete (Word pc, Byte sp) const
         break;
 
     case RunKind::StepOut:
-        isComplete = IsSourceStepOut() ? m_hasLeftFrame && !m_callSp.has_value() && IsAtStatement (pc)
-                                       : IsFrameLeft (pc, sp);
+        isComplete = m_request.hasLeftFrame ? m_request.hasLeftFrame (pc, sp)
+                                            : sp > m_startSp && IsTransfer (m_lastOpcode);
         break;
 
     case RunKind::Go:
@@ -484,66 +483,6 @@ bool RunStopHook::IsSourceStepComplete (Word pc, Byte sp) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  RunStopHook::IsSourceStepOut
-//
-//  A step out by source line that is not out of an inlined call: it ends at
-//  the first statement of the caller after the return, where a step out by
-//  instruction ends at the return address.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool RunStopHook::IsSourceStepOut() const
-{
-    return m_request.kind == RunKind::StepOut && m_request.lineTable != nullptr && !m_isInlineOut;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  RunStopHook::IsFrameLeft
-//
-//  The frame the step out began in has ended: by the recorded frame, or
-//  without one, by a return or jump that raised the stack.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool RunStopHook::IsFrameLeft (Word pc, Byte sp) const
-{
-    return m_request.hasLeftFrame ? m_request.hasLeftFrame (pc, sp)
-                                  : sp > m_startSp && IsTransfer (m_lastOpcode);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  RunStopHook::IsAtStatement
-//
-//  The code at pc starts a statement, or no line produced it, in which case
-//  there is no statement to run on to.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool RunStopHook::IsAtStatement (Word pc) const
-{
-    const SourcePosition  * position = GetStepPosition (pc);
-
-
-
-    return position == nullptr || position->isStatement;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  RunStopHook::TrackCall
 //
 //  After a JSR the stack pointer is two below its level before it. The call
@@ -572,12 +511,7 @@ void RunStopHook::TrackCall (Word pc, Byte sp)
         m_callSp.reset();
     }
 
-    if (IsSourceStepOut() && !m_hasLeftFrame)
-    {
-        m_hasLeftFrame = IsFrameLeft (pc, sp);
-    }
-
-    if (!m_callSp.has_value() && m_lastOpcode == kJsr && (m_request.kind == RunKind::StepOver || isFiltered || m_isInlineOut || m_hasLeftFrame))
+    if (!m_callSp.has_value() && m_lastOpcode == kJsr && (m_request.kind == RunKind::StepOver || isFiltered || m_isInlineOut))
     {
         m_callSp = (Byte) (sp + kReturnAddressBytes);
     }

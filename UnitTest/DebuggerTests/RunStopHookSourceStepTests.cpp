@@ -243,16 +243,16 @@ namespace DebuggerTests
 
 
         //  The return address is in the middle of the caller's line: the step
-        //  out runs on to the next statement.
-        TEST_METHOD (StepOutRunsOnToTheCallersNextStatement)
+        //  out stops right after the return, on that line.
+        TEST_METHOD (StepOutStopsRightAfterTheReturnOnTheCallersLine)
         {
             Rig  rig;
 
             Load (rig, kCall, true);
             Assert::AreEqual ((Word) 0x0320, Step (rig, "T"), L"into sub");
 
-            Assert::AreEqual ((Word) 0x030F, Step (rig, "RTS"));
-            Assert::AreEqual (15,            rig.LastStop().sourceLine);
+            Assert::AreEqual (kAfter, Step (rig, "RTS"), L"the instruction after the call");
+            Assert::AreEqual (13,     rig.LastStop().sourceLine);
         }
 
 

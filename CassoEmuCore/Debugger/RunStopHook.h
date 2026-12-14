@@ -99,9 +99,6 @@ private:
 
     bool         IsRunComplete          (Word pc, Byte sp) const;
     bool         IsSourceStepComplete   (Word pc, Byte sp) const;
-    bool         IsSourceStepOut        () const;
-    bool         IsFrameLeft            (Word pc, Byte sp) const;
-    bool         IsAtStatement          (Word pc) const;
     void         TrackCall              (Word pc, Byte sp);
     static bool  IsTransfer             (Byte opcode);
     Byte         PeekOpcode             (Word pc) const;
@@ -154,10 +151,6 @@ private:
     //  whether the step is a step out of the innermost of them.
     int                                  m_startDepth   = 0;
     bool                                 m_isInlineOut  = false;
-
-    //  A source step out has left the frame it began in, and is running on to
-    //  the next statement start of the code that called it.
-    bool                                 m_hasLeftFrame = false;
 
     //  Where a watchpoint hit left the PC. The run ended before the
     //  instruction there was asked about, so the next run asks.
