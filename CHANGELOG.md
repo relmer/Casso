@@ -8,6 +8,13 @@ Entries before versioning was introduced use dates only.
 
 ## [Unreleased]
 
+### Added
+
+#### Casso Explorer
+
+- Record the Casso version, its build commit and the CassoLink versions in a
+  raw capture's WOZ metadata.
+
 ### Fixed
 
 #### Casso

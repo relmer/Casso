@@ -10,7 +10,11 @@
 #include "Devices/Disk/DiskImage.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/WozLoader.h"
+#include "CassoLink/LinkProgram.h"
 #include "Update/ZipArchive.h"
+#include "Version.h"
+
+#include "BuildCommit.h"
 
 
 
@@ -52,8 +56,9 @@ HRESULT CassoLinkCapture::Capture (CassoLinkHost & host, Byte drive, std::span<c
 
 
 
-    outResult   = Result();
-    run.started = GetTickCount64();
+    outResult               = Result();
+    outResult.captureModule = (module.size() > s_kModuleVersionAt) ? module[s_kModuleVersionAt] : 0;
+    run.started             = GetTickCount64();
     run.stop    = stop;
     run.planned = (last / 4 + 1) * kWholeReads;
     run.tracks  = last / 4 + 1;
@@ -1706,6 +1711,45 @@ void CassoLinkCapture::MergeReads (std::vector<Position> & ioPositions, const st
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkCapture::FormatBuild
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string CassoLinkCapture::FormatBuild()
+{
+    return std::format ("Casso {} ({})", VERSION_STRING, CASSO_BUILD_COMMIT);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::FormatLinkVersions
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string CassoLinkCapture::FormatLinkVersions (Byte captureModule)
+{
+    std::string  versions;
+
+
+
+    if (captureModule != 0)
+    {
+        versions = std::format ("program {}, capture module {}", LinkProgram::kProgramVersion, captureModule);
+    }
+
+    return versions;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkCapture::BuildWoz
 //
 //  Each whole track's stream, then each other position's: a separate one when it
@@ -1892,6 +1936,12 @@ HRESULT CassoLinkCapture::BuildWoz (const std::vector<Position> & positions, int
 
     edits.meta.push_back ({ "image_date", imageDate });
     edits.meta.push_back ({ "notes", DescribeResult (outResult, drive) });
+    edits.meta.push_back ({ s_kBuildKey, FormatBuild() });
+
+    if (outResult.captureModule != 0)
+    {
+        edits.meta.push_back ({ s_kLinkKey, FormatLinkVersions (outResult.captureModule) });
+    }
 
     hr = WozLoader::ApplyEdits (outResult.woz, edits);
     CHR (hr);

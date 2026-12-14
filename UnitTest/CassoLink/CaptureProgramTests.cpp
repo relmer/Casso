@@ -14,6 +14,7 @@
 #include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Core/TextEncoding.h"
+#include "Version.h"
 #include "Devices/Disk/DiskFieldFormat.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/Stamp/FormatStamp.h"
@@ -1014,6 +1015,23 @@ public:
         Assert::IsFalse (CassoLinkCapture::IsShareNearCutoff (16, kReads, kCutoff), L"0.1 over it");
         Assert::IsFalse (CassoLinkCapture::IsShareNearCutoff (8,  kReads, kCutoff), L"A one-zero-bit byte's share");
         Assert::IsFalse (CassoLinkCapture::IsShareNearCutoff (19, kReads, kCutoff), L"A two-zero-bit byte's share");
+    }
+
+
+
+    //  A captured image's META identifies the Casso build, and the link
+    //  program and capture module when the capture ran over the link.
+    TEST_METHOD (TheBuildAndLinkVersions_AreFormattedForMeta)
+    {
+        std::string  build    = CassoLinkCapture::FormatBuild();
+        std::string  expected = std::format ("program {}, capture module {}", LinkProgram::kProgramVersion, LinkProgram::kCaptureCardVersion);
+
+
+
+        Assert::IsTrue   (build.starts_with (std::string ("Casso ") + VERSION_STRING + " ("), L"The version comes first");
+        Assert::IsTrue   (build.ends_with (")") && build.size() > std::string ("Casso " VERSION_STRING " ()").size(), L"Then the commit, in parentheses");
+        Assert::AreEqual (expected, CassoLinkCapture::FormatLinkVersions (LinkProgram::kCaptureCardVersion));
+        Assert::IsTrue   (CassoLinkCapture::FormatLinkVersions (0).empty(), L"No link versions for an image built from saved reads");
     }
 
 

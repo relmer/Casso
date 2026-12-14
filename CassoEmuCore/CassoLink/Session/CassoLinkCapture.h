@@ -104,6 +104,10 @@ public:
         //  Each sector taken whole from another read (RepairProlog), as its
         //  position and sector number.
         std::vector<std::pair<int, int>>  replaced;
+
+        //  The capture module's version from its header, 0 for an image
+        //  built from saved reads.
+        Byte                   captureModule = 0;
     };
 
     //  Where a capture is: the position of its last read, that read's number
@@ -130,6 +134,13 @@ public:
                               const ProgressFn & progress, Result & outResult, int lastTrack = kTracks - 1, const StopFn & stop = StopFn());
 
     static HRESULT  BuildWoz (const std::vector<Position> & positions, int lastPosition, const std::string & imageDate, Byte drive, Result & outResult);
+
+    //  The META values that identify what made a captured image: the Casso
+    //  version and the commit it was built from, and the link program's and
+    //  the capture module's versions. The second is empty when the module's
+    //  version is 0, for an image built from saved reads.
+    static std::string  FormatBuild        ();
+    static std::string  FormatLinkVersions (Byte captureModule);
 
     //  An earlier capture's reads of the same disk added after the reads
     //  each position has, so a WOZ built from them has both captures' reads
@@ -544,6 +555,12 @@ private:
     static constexpr size_t  s_kWozCrcOffset     = 8;
     static constexpr size_t  s_kInfoSynchronized = 23;
     static constexpr size_t  s_kInfoProtected    = 22;
+
+    //  A module's version in its header, and the META keys for what made
+    //  a captured image (FormatBuild, FormatLinkVersions).
+    static constexpr size_t      s_kModuleVersionAt = 3;
+    static constexpr const char  s_kBuildKey[]      = "casso_build";
+    static constexpr const char  s_kLinkKey[]       = "cassolink";
 
     //  The streams made from each position's reads, by HashReads, so the
     //  passes over a capture make each once (MakeStream). The analysis runs
