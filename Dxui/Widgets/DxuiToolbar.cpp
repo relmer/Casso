@@ -757,6 +757,158 @@ void DxuiToolbar::ActivateFocused()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiToolbar::GetNextStop
+//
+//  The next button Tab or an arrow moves to from a strip position, `step`
+//  away (1 or -1): a visible entry whose command is enabled. -1 past either
+//  end. A `from` of -1 with a step of -1 starts from the end.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiToolbar::GetNextStop (int from, int step) const
+{
+    int  count = (int) m_slots.size();
+    int  i     = (from < 0 && step < 0) ? count - 1 : from + step;
+
+
+
+    for ( ; i >= 0 && i < count; i += step)
+    {
+        const Slot  & slot = m_slots[(size_t) i];
+
+        if (!slot.hidden && slot.entry.command != nullptr && slot.entry.command->IsEnabled())
+        {
+            return i;
+        }
+    }
+
+    return -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::OnKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiToolbar::OnKey (const DxuiKeyEvent & ev)
+{
+    int   step = 0;
+    int   next = -1;
+
+
+
+    if (!m_keyboardStops || ev.kind != DxuiKeyEventKind::Down)
+    {
+        return false;
+    }
+
+    if (OwnsKeyboard())
+    {
+        return HandleKey (ev.vk);
+    }
+
+    if (ev.ctrl || ev.alt)
+    {
+        return false;
+    }
+
+    switch (ev.vk)
+    {
+    case VK_RETURN:
+    case VK_SPACE:
+    case VK_DOWN:
+        ActivateFocused();
+        return true;
+
+    case VK_LEFT:
+    case VK_RIGHT:
+        next = GetNextStop (m_focusIndex, (ev.vk == VK_RIGHT) ? 1 : -1);
+
+        if (next >= 0)
+        {
+            SetFocusIndex (next);
+        }
+
+        return true;
+
+    case VK_TAB:
+        step = ev.shift ? -1 : 1;
+        next = GetNextStop (m_focusIndex, step);
+
+        if (next < 0)
+        {
+            return false;
+        }
+
+        SetFocusIndex (next);
+        return true;
+
+    default:
+        return false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::OnFocusEntered
+//
+//  Tab brings the focus to the first button, and Shift+Tab to the last.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiToolbar::OnFocusEntered (bool forward)
+{
+    if (m_keyboardStops)
+    {
+        SetFocusIndex (forward ? GetNextStop (-1, 1) : GetNextStop (-1, -1));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::OnFocusChanged
+//
+//  A click puts the focus on the bar with its first button marked, and the
+//  mark is cleared when the focus moves away.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiToolbar::OnFocusChanged (bool focused)
+{
+    if (!m_keyboardStops)
+    {
+        return;
+    }
+
+    if (!focused)
+    {
+        SetFocusIndex (-1);
+    }
+    else if (m_focusIndex < 0)
+    {
+        SetFocusIndex (GetNextStop (-1, 1));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiToolbar::OwnsKeyboard
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -2758,7 +2910,7 @@ void DxuiToolbar::PaintSlot (Slot & slot, IDxuiPainter & painter, IDxuiTextRende
     // widgets draw theirs, so it never covers the hover chrome. Its radius is
     // the entry's plus the gap between them, which keeps the ring parallel to
     // the rounded entry; the entry's own radius would pinch in at the corners.
-    if (&slot == &m_slots[(size_t) (std::max) (m_focusIndex, 0)] && m_focusIndex >= 0)
+    if (&slot == &m_slots[(size_t) (std::max) (m_focusIndex, 0)] && m_focusIndex >= 0 && (!m_keyboardStops || IsFocusCueVisible()))
     {
         float  ring = (float) m_scaler.ToPx (2);
         float  pen  = (float) (std::max) (1, m_scaler.ToPx (1));

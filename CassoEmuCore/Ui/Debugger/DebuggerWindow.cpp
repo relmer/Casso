@@ -324,6 +324,22 @@ void DebuggerWindow::ConfigureWidgets()
     m_focusMgr.Attach    (this);
     m_focusMgr.SetTheme  (m_look.GetTheme());
     m_focusMgr.SetRankFn ([this] (const IDxuiControl * ctl) { return GetTabRank (ctl); });
+
+    //  Each docked group's tabs and title bar buttons are stops ahead of its
+    //  pane's controls.
+    m_dockSite->SetChromeStops (true);
+    m_focusMgr.SetExtraStopsFn ([this] (std::vector<IDxuiControl *> & stops)
+    {
+        for (size_t i = 0; i < m_dockSite->GetGroupCount(); i++)
+        {
+            DxuiTabGroup  * group = m_dockSite->GetGroup (i);
+
+            if (group->IsVisible() && group->GetActiveContent() != nullptr)
+            {
+                stops.push_back (group);
+            }
+        }
+    });
     m_focusMgr.Rebuild();
     m_focusMgr.SetFocused (m_consolePane->GetCommandLine().GetBox());
 

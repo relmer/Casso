@@ -974,29 +974,33 @@ void DebuggerWindow::ResetFocusedZoom()
 //
 //  DebuggerWindow::GetTabRank
 //
-//  A control's place in the tab order, by its pane: the panes go in the
-//  order of the docked layout, the left or upper side of each split before
-//  the other, so Tab runs down one column of panes before the next. A
-//  control in no pane goes before the panes when it is above them, and
-//  after them otherwise.
+//  A control's place in the tab order, by its pane: the panes go in reading
+//  order, by the top of each pane's group and then by its left edge, so Tab
+//  runs left to right across a row of panes before the row below. A control
+//  in no pane goes before the panes when it is above them, and after them
+//  otherwise.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int DebuggerWindow::GetTabRank (const IDxuiControl * control) const
 {
-    std::wstring                                            pane    = GetPaneOfControl (control);
-    std::vector<std::wstring>                               order;
-    std::function<POINT (const DxuiPaneLayoutNode * node)>  corner  = [&] (const DxuiPaneLayoutNode * node)
+    struct PlacedPane
     {
-        POINT  a    = { INT_MAX, INT_MAX };
-        POINT  b    = { INT_MAX, INT_MAX };
-        RECT   rect = {};
+        std::wstring  id;
+        RECT          rect = {};
+    };
+
+    std::wstring                                            pane    = GetPaneOfControl (control);
+    std::vector<PlacedPane>                                 order;
+    std::function<void (const DxuiPaneLayoutNode * node)>   walk    = [&] (const DxuiPaneLayoutNode * node)
+    {
+        RECT  rect = { INT_MAX, INT_MAX, INT_MAX, INT_MAX };
 
 
 
         if (node == nullptr)
         {
-            return a;
+            return;
         }
 
         if (node->kind == DxuiPaneLayoutNode::Kind::Tabs)
@@ -1005,42 +1009,15 @@ int DebuggerWindow::GetTabRank (const IDxuiControl * control) const
             {
                 if (m_dockSite->TryGetPaneGroupRect (each, rect))
                 {
-                    return POINT { rect.left, rect.top };
+                    break;
                 }
             }
 
-            return a;
-        }
+            for (const std::wstring & each : node->panes)
+            {
+                order.push_back (PlacedPane { each, rect });
+            }
 
-        a = corner (node->first.get());
-        b = corner (node->second.get());
-        return POINT { (std::min) (a.x, b.x), (std::min) (a.y, b.y) };
-    };
-    std::function<void (const DxuiPaneLayoutNode * node)>   walk    = [&] (const DxuiPaneLayoutNode * node)
-    {
-        POINT  a = {};
-        POINT  b = {};
-
-
-
-        if (node == nullptr)
-        {
-            return;
-        }
-
-        if (node->kind == DxuiPaneLayoutNode::Kind::Tabs)
-        {
-            order.insert (order.end(), node->panes.begin(), node->panes.end());
-            return;
-        }
-
-        a = corner (node->first.get());
-        b = corner (node->second.get());
-
-        if (a.x > b.x || (a.x == b.x && a.y > b.y))
-        {
-            walk (node->second.get());
-            walk (node->first.get());
             return;
         }
 
@@ -1057,7 +1034,13 @@ int DebuggerWindow::GetTabRank (const IDxuiControl * control) const
     }
 
     walk (m_dockSite->GetPaneLayout().GetRoot());
-    at = std::ranges::find (order, pane);
+
+    std::ranges::stable_sort (order, [] (const PlacedPane & lhs, const PlacedPane & rhs)
+    {
+        return (lhs.rect.top != rhs.rect.top) ? lhs.rect.top < rhs.rect.top : lhs.rect.left < rhs.rect.left;
+    });
+
+    at = std::ranges::find (order, pane, &PlacedPane::id);
 
     return (at == order.end()) ? INT_MAX - 1 : (int) (at - order.begin());
 }
@@ -1078,6 +1061,15 @@ int DebuggerWindow::GetTabRank (const IDxuiControl * control) const
 
 std::wstring DebuggerWindow::GetPaneOfControl (const IDxuiControl * control) const
 {
+    std::wstring  group = (m_dockSite != nullptr) ? m_dockSite->GetPaneOfGroup (control) : std::wstring();
+
+
+
+    if (!group.empty())
+    {
+        return group;
+    }
+
     for (const std::unique_ptr<IDebuggerPane> & each : m_panes)
     {
         std::wstring  shared = each->GetPaneOfSharedControl (control);

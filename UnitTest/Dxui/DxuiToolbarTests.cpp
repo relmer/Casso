@@ -890,6 +890,62 @@ public:
     }
 
 
+    //  With keyboard stops on, the bar is one control in a window's tab order:
+    //  Tab and the arrows step over a disabled button, Tab past the last
+    //  moves the focus out of the bar, and Enter presses the focused button.
+    TEST_METHOD (KeyboardStops_TabAndArrowsMoveBetweenEnabledButtons)
+    {
+        Fixture           f;
+        std::vector<int>  stops;
+        DxuiKeyEvent      tab      = { DxuiKeyEventKind::Down, VK_TAB,    false, false, false, false };
+        DxuiKeyEvent      backTab  = { DxuiKeyEventKind::Down, VK_TAB,    false, true,  false, false };
+        DxuiKeyEvent      left     = { DxuiKeyEventKind::Down, VK_LEFT,   false, false, false, false };
+        DxuiKeyEvent      right    = { DxuiKeyEventKind::Down, VK_RIGHT,  false, false, false, false };
+        DxuiKeyEvent      enter    = { DxuiKeyEventKind::Down, VK_RETURN, false, false, false, false };
+
+
+        f.gammaEnabled = false;
+        f.Build();
+        f.LayoutAt (f.FullWidth());
+        f.bar.SetKeyboardStops (true);
+
+        Assert::IsTrue (f.bar.IsFocusable(), L"the bar is a tab stop");
+
+        f.bar.OnFocusEntered (true);
+        stops.push_back (f.bar.GetFocusIndex());
+
+        while (f.bar.OnKey (tab) && stops.size() < 10)
+        {
+            stops.push_back (f.bar.GetFocusIndex());
+        }
+
+        Assert::IsTrue (stops.size() >= 4, L"Tab moves to each enabled button");
+        Assert::AreEqual (0, stops[0]);
+        Assert::AreEqual (1, stops[1]);
+        Assert::AreEqual (3, stops[2], L"Tab steps over the disabled button");
+        Assert::AreEqual (4, stops[3]);
+
+        f.bar.OnFocusEntered (true);
+        Assert::IsFalse (f.bar.OnKey (backTab), L"Shift+Tab before the first button moves the focus out of the bar");
+
+        Assert::IsTrue   (f.bar.OnKey (left));
+        Assert::AreEqual (0, f.bar.GetFocusIndex(), L"Left stops at the first button");
+        Assert::IsTrue   (f.bar.OnKey (right));
+        Assert::IsTrue   (f.bar.OnKey (right));
+        Assert::AreEqual (3, f.bar.GetFocusIndex(), L"Right steps over the disabled button");
+
+        f.bar.OnFocusEntered (false);
+        Assert::AreEqual (stops.back(), f.bar.GetFocusIndex(), L"Shift+Tab into the bar starts on the last button");
+
+        f.bar.OnFocusEntered (true);
+        Assert::IsTrue   (f.bar.OnKey (enter));
+        Assert::AreEqual (1, f.lastDispatched, L"Enter presses the focused button");
+
+        f.bar.OnFocusChanged (false);
+        Assert::AreEqual (-1, f.bar.GetFocusIndex(), L"the mark goes with the focus");
+    }
+
+
     TEST_METHOD (Keyboard_EnterOnDropDownOpensItsList)
     {
         Fixture  f;

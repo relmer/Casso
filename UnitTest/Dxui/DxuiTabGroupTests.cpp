@@ -293,6 +293,53 @@ namespace DxuiTabGroupTests
         }
 
 
+        //  With keyboard stops on, Tab runs from the tabs to the menu, pin and
+        //  close buttons and then out of the group. Right picks the next tab,
+        //  and Enter presses the button the keyboard is on.
+        TEST_METHOD (KeyboardStopsRunFromTheTabsToTheTitleBarButtons)
+        {
+            Rig                        rig;
+            int                        clicks  = 0;
+            DxuiTabGroup::TitleButton  which   = DxuiTabGroup::TitleButton::Menu;
+            DxuiKeyEvent               tab     = { DxuiKeyEventKind::Down, VK_TAB,    false, false, false, false };
+            DxuiKeyEvent               backTab = { DxuiKeyEventKind::Down, VK_TAB,    false, true,  false, false };
+            DxuiKeyEvent               right   = { DxuiKeyEventKind::Down, VK_RIGHT,  false, false, false, false };
+            DxuiKeyEvent               enter   = { DxuiKeyEventKind::Down, VK_RETURN, false, false, false, false };
+
+
+
+            rig.group.SetKind (DxuiTabGroup::Kind::ToolWindow);
+            rig.group.SetOnTitleButton ([&] (DxuiTabGroup::TitleButton button, int, POINT) { clicks++; which = button; });
+            rig.group.SetKeyboardStops (true);
+
+            Assert::IsTrue (rig.group.IsFocusable(), L"the group is a tab stop");
+
+            rig.group.OnFocusEntered (true);
+            Assert::AreEqual (0, rig.group.GetKeyboardStop(), L"Tab enters on the tabs");
+
+            Assert::IsTrue   (rig.group.OnKey (right));
+            Assert::AreEqual (1, rig.group.GetActive(), L"Right picks the next tab");
+
+            Assert::IsTrue   (rig.group.OnKey (tab));
+            Assert::AreEqual (1, rig.group.GetKeyboardStop(), L"then the menu button");
+            Assert::IsTrue   (rig.group.OnKey (enter));
+            Assert::AreEqual (1, clicks);
+            Assert::IsTrue   (which == DxuiTabGroup::TitleButton::Menu);
+
+            Assert::IsTrue   (rig.group.OnKey (tab));
+            Assert::AreEqual (2, rig.group.GetKeyboardStop(), L"then the pin");
+            Assert::IsTrue   (rig.group.OnKey (tab));
+            Assert::AreEqual (3, rig.group.GetKeyboardStop(), L"then the close button");
+            Assert::IsFalse  (rig.group.OnKey (tab), L"Tab past the close button moves the focus out of the group");
+
+            rig.group.OnFocusEntered (false);
+            Assert::AreEqual (3, rig.group.GetKeyboardStop(), L"Shift+Tab enters on the close button");
+
+            rig.group.OnFocusEntered (true);
+            Assert::IsFalse  (rig.group.OnKey (backTab), L"Shift+Tab before the tabs moves the focus out of the group");
+        }
+
+
         TEST_METHOD (TheCloseButtonShowsOnlyWhileTheActivePaneCanClose)
         {
             Rig  rig;

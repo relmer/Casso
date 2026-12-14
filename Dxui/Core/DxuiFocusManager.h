@@ -104,6 +104,14 @@ public:
 
     void   SetRankFn (RankFn fn)                      { m_rankFn = std::move (fn); }
 
+    //  Focusable controls outside the control tree to add to the tab order,
+    //  such as a dock site's tab groups, which the site paints and routes
+    //  input to without making them its children. Not called while a modal
+    //  scope is pushed.
+    using ExtraStopsFn = std::function<void (std::vector<IDxuiControl *> & stops)>;
+
+    void   SetExtraStopsFn (ExtraStopsFn fn)          { m_extraStopsFn = std::move (fn); }
+
     size_t GetTabOrderCount () const                  { return m_tabOrder.size(); }
     IDxuiControl *  GetTabOrderAt (size_t index) const   { return (index < m_tabOrder.size()) ? m_tabOrder[index] : nullptr; }
 
@@ -139,4 +147,5 @@ private:
     float                          m_rowEpsilonOverrideDip = 0.0f;
     bool                           m_rowEpsilonOverridden  = false;
     RankFn                         m_rankFn;
+    ExtraStopsFn                   m_extraStopsFn;
 };

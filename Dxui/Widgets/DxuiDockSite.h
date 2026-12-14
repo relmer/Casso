@@ -202,6 +202,14 @@ public:
     //  A pane's control, or null for a pane the site does not have.
     IDxuiControl * GetPaneContent (const std::wstring & pane) const { return m_panes.GetContent (pane); }
 
+    //  The active pane of a group of the site, when `control` is one of its
+    //  groups, or empty.
+    std::wstring  GetPaneOfGroup (const IDxuiControl * control) const;
+
+    //  Each group's tabs and title bar buttons as stops in the window's tab
+    //  order (DxuiTabGroup::SetKeyboardStops). Off by default.
+    void  SetChromeStops (bool on);
+
     //  The pane on screen at a point, or the pane of the tab at the point;
     //  empty off every pane.
     std::wstring  GetPaneAt (POINT pointDip) const;
@@ -423,6 +431,7 @@ private:
     bool                           m_marksElsewhere = false;
     int                            m_sashDrag       = -1;
     bool                           m_arranging      = false;
+    bool                           m_chromeStops    = false;
     std::wstring                   m_carriedPane;
     POINT                          m_tearGrab       = {};
     bool                           m_tearFromTab    = false;

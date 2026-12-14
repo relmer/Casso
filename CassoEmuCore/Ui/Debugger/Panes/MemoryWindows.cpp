@@ -515,6 +515,8 @@ void MemoryWindowGroup::CreateControls()
 {
     m_bar = m_paneWindow.CreateChild<DxuiToolbar>();
     m_box = m_paneWindow.CreateChild<DxuiTextInput>();
+
+    m_bar->SetKeyboardStops (true);
 }
 
 
