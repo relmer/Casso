@@ -39,6 +39,15 @@
     <CassoAppleSource Include="$(MSBuildThisFileDirectory)Modules\DriveTest.s">
       <Symbol>s_kDriveTestModuleSource</Symbol>
     </CassoAppleSource>
+    <CassoAppleSource Include="$(MSBuildThisFileDirectory)Modules\StepTest.s">
+      <Symbol>s_kStepTestModuleSource</Symbol>
+    </CassoAppleSource>
+    <CassoAppleSource Include="$(MSBuildThisFileDirectory)Modules\DiskScan.s">
+      <Symbol>s_kDiskScanModuleSource</Symbol>
+    </CassoAppleSource>
+    <CassoAppleSource Include="$(MSBuildThisFileDirectory)Modules\DiagCommon.s">
+      <Symbol>s_kDiagCommonSource</Symbol>
+    </CassoAppleSource>
     <CassoAppleSource Include="$(MSBuildThisFileDirectory)Modules\RawWrite.s">
       <Symbol>s_kRawWriteModuleSource</Symbol>
     </CassoAppleSource>

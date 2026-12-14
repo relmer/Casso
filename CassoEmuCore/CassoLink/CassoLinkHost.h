@@ -540,14 +540,15 @@ public:
     HRESULT  SiderProbe                (Byte part, Byte slot, Byte page, std::array<Byte, kSiderPageBytes> & outPage);
     HRESULT  BuildSiderModule          (std::vector<Byte> & outModule) const;
 
-    //  The drive test module's requests (DriveTest.s). RunDriveTest loads
-    //  the module when the program has another, or none, sends a test's
-    //  request, and passes each packet before the Status to `reply`: a speed
-    //  reading, a track's results or a scan's readings. While it runs, a
-    //  packet from any other thread waits until the Status arrives, except
-    //  Cancel. ReadDriveTestResults reads the results area of the module
-    //  loaded, which must be the drive test module: kDriveTestResultsPages
-    //  pages, each checked against its CRC.
+    //  The diagnostics modules' requests (DriveTest.s, StepTest.s and
+    //  DiskScan.s). RunDriveTest loads the module the command is in when the
+    //  program has another, or none, sends a test's request, and passes each
+    //  packet before the Status to `reply`: a speed reading, a track's
+    //  results or a scan's readings. While it runs, a packet from any other
+    //  thread waits until the Status arrives, except Cancel.
+    //  ReadDriveTestResults reads the results area of the module loaded,
+    //  which must be a diagnostics module: kDriveTestResultsPages pages, each
+    //  checked against its CRC.
     static constexpr size_t  kDriveTestResultsPages = 5;
 
     using DriveTestReplyFn = std::function<void (const CassoLinkPacket & packet)>;
@@ -555,6 +556,7 @@ public:
     HRESULT  RunDriveTest              (Byte command, std::span<const Byte> request, const DriveTestReplyFn & reply, CassoLinkStatus & outStatus);
     HRESULT  ReadDriveTestResults      (std::vector<Byte> & outResults, CassoLinkStatus & outStatus);
     HRESULT  BuildDriveTestModule      (std::vector<Byte> & outModule) const;
+    HRESULT  BuildDiagnosticsModule    (Byte command, std::vector<Byte> & outModule) const;
     bool     IsDriveTestRunning        () const { return m_driveTestRunning; }
 
     //  The block module's requests (Block.s), which must be loaded: each

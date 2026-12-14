@@ -261,6 +261,15 @@ public:
     //  seconds without one.
     static constexpr Byte    kDriveTestAck           = 0x88;
 
+    //  The step test module's requests and replies (StepTest.s), and the
+    //  disk scan module's (DiskScan.s).
+    static constexpr Byte    kStepTestStep           = 0x89;
+    static constexpr Byte    kStepTestStepReading    = 0x8A;
+    static constexpr Byte    kStepTestAlign          = 0x8B;
+    static constexpr Byte    kStepTestAlignReading   = 0x8C;
+    static constexpr Byte    kDiskScanRead           = 0x8D;
+    static constexpr Byte    kDiskScanTrack          = 0x8E;
+
     //  The block module's Eject, a Read blocks request with a count of 0, and
     //  its Wait for a disk or a key: a count of units, each unit's slot and
     //  unit, then the lines. Its reply is Key, the key pressed or the place
@@ -381,6 +390,12 @@ public:
         { kDriveTestResults,      "CMDDTRESULTS" },
         { kDriveTestPage,         "CMDDTPAGE"    },
         { kDriveTestAck,          "CMDDTACK"     },
+        { kStepTestStep,          "CMDSTSTEP"    },
+        { kStepTestStepReading,   "CMDSTSTEPR"   },
+        { kStepTestAlign,         "CMDSTALIGN"   },
+        { kStepTestAlignReading,  "CMDSTALIGNR"  },
+        { kDiskScanRead,          "CMDDSREAD"    },
+        { kDiskScanTrack,         "CMDDSTRACK"   },
     };
 
     static HRESULT   Encode            (Byte command, std::span<const Byte> payload, std::vector<Byte> & out);

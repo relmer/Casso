@@ -1905,7 +1905,7 @@ void CassoLinkSession::Report (LinkOperation & operation, int progress)
 //  CassoLinkSession::ReadDriveTestResults
 //
 //  The Apple's module is asked for first, as the results are read only from
-//  the drive test module. A cassette's round trips take seconds, and the
+//  a diagnostics module. A cassette's round trips take seconds, and the
 //  Apple /// has no drive test module, so neither is asked. A failure leaves
 //  the results as they were; the link goes on.
 //
@@ -1928,7 +1928,7 @@ void CassoLinkSession::ReadDriveTestResults()
     hr = m_host->QueryModule (id, version);
     CHR (hr);
 
-    isModule = id == LinkProgram::kDriveTestModuleId && version == LinkProgram::kDriveTestModuleVersion;
+    isModule = LinkProgram::IsDiagnosticsModule (id, version);
     BAIL_OUT_IF (!isModule, S_OK);
 
     hr = m_host->ReadDriveTestResults (results, status);

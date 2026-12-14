@@ -32,7 +32,7 @@ HRESULT CassoLinkHost::RunDriveTest (Byte command, std::span<const Byte> request
 
     outStatus = {};
 
-    hr = BuildDriveTestModule (module);
+    hr = BuildDiagnosticsModule (command, module);
     CHR (hr);
 
     hr = EnsureModule (module);
@@ -60,7 +60,10 @@ HRESULT CassoLinkHost::RunDriveTest (Byte command, std::span<const Byte> request
 
         isReply = packet.command == CassoLinkCodec::kDriveTestSpeedReading
                || packet.command == CassoLinkCodec::kDriveTestTrack
-               || packet.command == CassoLinkCodec::kDriveTestScanReading;
+               || packet.command == CassoLinkCodec::kDriveTestScanReading
+               || packet.command == CassoLinkCodec::kStepTestStepReading
+               || packet.command == CassoLinkCodec::kStepTestAlignReading
+               || packet.command == CassoLinkCodec::kDiskScanTrack;
         CBREx (isReply, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
         isSpeed = packet.command == CassoLinkCodec::kDriveTestSpeedReading;
@@ -159,6 +162,50 @@ Error:
 HRESULT CassoLinkHost::BuildDriveTestModule (std::vector<Byte> & outModule) const
 {
     return LinkProgram::BuildDriveTestModule (outModule, m_programChip, m_faultProgram);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkHost::BuildDiagnosticsModule
+//
+//  The module with `command`: the step test module for the quarter-track
+//  scan, the stepper test and the alignment reads, the disk scan module for
+//  the sector scan, and the drive test module for the rest.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::BuildDiagnosticsModule (Byte command, std::vector<Byte> & outModule) const
+{
+    HRESULT  hr         = S_OK;
+    bool     isStepTest = command == CassoLinkCodec::kDriveTestScan
+                       || command == CassoLinkCodec::kStepTestStep
+                       || command == CassoLinkCodec::kStepTestAlign;
+    bool     isDiskScan = command == CassoLinkCodec::kDiskScanRead;
+
+
+
+    if (isStepTest)
+    {
+        hr = LinkProgram::BuildStepTestModule (outModule, m_programChip, m_faultProgram);
+        CHR (hr);
+    }
+    else if (isDiskScan)
+    {
+        hr = LinkProgram::BuildDiskScanModule (outModule, m_programChip, m_faultProgram);
+        CHR (hr);
+    }
+    else
+    {
+        hr = BuildDriveTestModule (outModule);
+        CHR (hr);
+    }
+
+Error:
+    return hr;
 }
 
 

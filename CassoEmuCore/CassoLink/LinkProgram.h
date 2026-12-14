@@ -2,6 +2,9 @@
 
 #include "Pch.h"
 
+struct AssemblerOptions;
+class  FileReader;
+
 
 
 
@@ -167,6 +170,14 @@ public:
     static constexpr Byte    kDriveTestModuleId      = 6;
     static constexpr Byte    kDriveTestModuleVersion = 1;
 
+    //  The step test and disk scan modules' ids and versions in their headers
+    //  (StepTest.s and DiskScan.s). Each has the drive test module's results
+    //  area header and Send results.
+    static constexpr Byte    kStepTestModuleId       = 7;
+    static constexpr Byte    kStepTestModuleVersion  = 1;
+    static constexpr Byte    kDiskScanModuleId       = 8;
+    static constexpr Byte    kDiskScanModuleVersion  = 1;
+
     //  The capture module's id and version in its header (Capture.s), which
     //  selects how the PC decodes its marks. The build for a language card
     //  has the same id and kCaptureCardVersion; its reads are
@@ -241,6 +252,13 @@ public:
     static HRESULT      BuildSiderModule          (std::vector<Byte> & outModule, LinkChip chip = LinkChip::Acia, bool faults = false);
     //  ERROR_NOT_SUPPORTED for LinkChip::Sos, whose build has no drive test module.
     static HRESULT      BuildDriveTestModule      (std::vector<Byte> & outModule, LinkChip chip = LinkChip::Acia, bool faults = false);
+    //  ERROR_NOT_SUPPORTED for LinkChip::Sos, as for the drive test module.
+    static HRESULT      BuildStepTestModule       (std::vector<Byte> & outModule, LinkChip chip = LinkChip::Acia, bool faults = false);
+    static HRESULT      BuildDiskScanModule       (std::vector<Byte> & outModule, LinkChip chip = LinkChip::Acia, bool faults = false);
+
+    //  True for the id and version of a module with the diagnostics results
+    //  area: the drive test, step test and disk scan modules.
+    static bool         IsDiagnosticsModule       (Byte id, Byte version);
 
     //  The CassoLink ProDOS disk's CASSOLINK file, loaded and run at
     //  kInstallerAddress: the installer, then the driver as assembled at
@@ -322,6 +340,9 @@ public:
     static std::string  GetRawWriteModuleSource       ();
     static std::string  GetSiderModuleSource          ();
     static std::string  GetDriveTestModuleSource      ();
+    static std::string  GetStepTestModuleSource       ();
+    static std::string  GetDiskScanModuleSource       ();
+    static std::string  GetDiagCommonSource           ();
     static std::string  GetVirtualDriveSource         ();
     static std::string  GetSosInterpSource            ();
 
@@ -330,8 +351,9 @@ public:
     static bool         GetSpeedControl  (DWORD baud, Byte & outControl);
 
 private:
-    static std::string  GetCommandLines    ();
-    static std::string  GetChipLines       (LinkChip chip);
-    static void         MakeSosBlockModule (std::vector<Byte> & outModule);
-    static HRESULT      Assemble           (const std::string & source, Word origin, LinkChip chip, std::vector<Byte> & outBytes, std::string & outErrors, bool faults = false, std::unordered_map<std::string, Word> * outSymbols = nullptr);
+    static std::string       GetCommandLines      ();
+    static std::string       GetChipLines         (LinkChip chip);
+    static void              MakeSosBlockModule   (std::vector<Byte> & outModule);
+    static HRESULT           Assemble             (const std::string & source, Word origin, LinkChip chip, std::vector<Byte> & outBytes, std::string & outErrors, bool faults = false, std::unordered_map<std::string, Word> * outSymbols = nullptr);
+    static AssemblerOptions  MakeAssemblerOptions (FileReader & reader);
 };

@@ -737,8 +737,7 @@ public:
         rig.stream->CloseAfter (rig.stream->GetCycles() + kMostCycles);
 
         AssertSucceeded (rig.host->QueryModule (id, version));
-        Assert::AreEqual<int> (LinkProgram::kDriveTestModuleId,      id,      L"the drive test module is loaded");
-        Assert::AreEqual<int> (LinkProgram::kDriveTestModuleVersion, version, L"its version");
+        Assert::IsTrue (LinkProgram::IsDiagnosticsModule (id, version), L"a diagnostics module is loaded");
 
         AssertSucceeded (rig.host->ReadDriveTestResults (outArea, status));
         Assert::AreEqual<int> (0, status.error, L"the results are sent");

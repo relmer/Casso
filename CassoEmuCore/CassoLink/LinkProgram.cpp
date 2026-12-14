@@ -2,6 +2,7 @@
 
 #include "CassoLink/LinkProgram.h"
 #include "CassoLink/CassoLinkCodec.h"
+#include "CassoLink/LinkSourceReader.h"
 #include "Machines/Apple2/Common/BlockBootBuilder.h"
 #include "Machines/Apple2/Common/DirectBootBuilder.h"
 #include "Assembler.h"
@@ -18,6 +19,9 @@
 #include "ThirteenSector.s.h"
 #include "Sider.s.h"
 #include "DriveTest.s.h"
+#include "StepTest.s.h"
+#include "DiskScan.s.h"
+#include "DiagCommon.s.h"
 #include "VirtualDrive.s.h"
 #include "SosInterp.s.h"
 #include "NetStack.s.h"
@@ -858,6 +862,130 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LinkProgram::GetStepTestModuleSource
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string LinkProgram::GetStepTestModuleSource()
+{
+    return std::string (reinterpret_cast<const char *> (s_kStepTestModuleSource), sizeof (s_kStepTestModuleSource) - 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::BuildStepTestModule
+//
+//  The SOS build doesn't load modules, so it has no step test module.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT LinkProgram::BuildStepTestModule (std::vector<Byte> & outModule, LinkChip chip, bool faults)
+{
+    HRESULT      hr = S_OK;
+    std::string  errors;
+
+
+
+    CBREx (chip != LinkChip::Sos, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
+
+    hr = AssembleModule (GetStepTestModuleSource(), outModule, errors, chip, faults);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::GetDiskScanModuleSource
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string LinkProgram::GetDiskScanModuleSource()
+{
+    return std::string (reinterpret_cast<const char *> (s_kDiskScanModuleSource), sizeof (s_kDiskScanModuleSource) - 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::BuildDiskScanModule
+//
+//  The SOS build doesn't load modules, so it has no disk scan module.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT LinkProgram::BuildDiskScanModule (std::vector<Byte> & outModule, LinkChip chip, bool faults)
+{
+    HRESULT      hr = S_OK;
+    std::string  errors;
+
+
+
+    CBREx (chip != LinkChip::Sos, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
+
+    hr = AssembleModule (GetDiskScanModuleSource(), outModule, errors, chip, faults);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::GetDiagCommonSource
+//
+//  The code every diagnostics module includes, through LinkSourceReader.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string LinkProgram::GetDiagCommonSource()
+{
+    return std::string (reinterpret_cast<const char *> (s_kDiagCommonSource), sizeof (s_kDiagCommonSource) - 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::IsDiagnosticsModule
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool LinkProgram::IsDiagnosticsModule (Byte id, Byte version)
+{
+    bool  isDriveTest = id == kDriveTestModuleId && version == kDriveTestModuleVersion;
+    bool  isStepTest  = id == kStepTestModuleId  && version == kStepTestModuleVersion;
+    bool  isDiskScan  = id == kDiskScanModuleId  && version == kDiskScanModuleVersion;
+
+
+
+    return isDriveTest || isStepTest || isDiskScan;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LinkProgram::GetThirteenSectorModuleSource
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1340,6 +1468,8 @@ std::string LinkProgram::GetChipLines (LinkChip chip)
 //  is given FAULTS the same way.
 //  The commands' numbers are given ahead of it too, from GetCommandLines.
 //  An error's line is the source's, after the lines put ahead of it.
+//  An .include is read from the sources compiled into the core
+//  (LinkSourceReader).
 //
 //  Each text assembled is cached, so a program loaded again, or built again
 //  for its symbols, isn't assembled again.
@@ -1373,7 +1503,12 @@ HRESULT LinkProgram::Assemble (const std::string & source, Word origin, LinkChip
 
     if (!isCached)
     {
-        Assembler  assembler (InstructionSetProvider (s_cpu.GetInstructionSet()));
+        LinkSourceReader  reader;
+        AssemblerOptions  options   = MakeAssemblerOptions (reader);
+        Assembler         assembler (InstructionSetProvider (s_cpu.GetInstructionSet()), options);
+
+
+
 
         result = assembler.Assemble (text);
 
@@ -1404,6 +1539,27 @@ HRESULT LinkProgram::Assemble (const std::string & source, Word origin, LinkChip
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::MakeAssemblerOptions
+//
+////////////////////////////////////////////////////////////////////////////////
+
+AssemblerOptions LinkProgram::MakeAssemblerOptions (FileReader & reader)
+{
+    AssemblerOptions  options;
+
+
+
+    options.fileReader = &reader;
+
+    return options;
 }
 
 

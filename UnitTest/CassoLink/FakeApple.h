@@ -658,14 +658,14 @@ private:
                  0, 0, 0, 0, 0, (Byte) (crc & 0xFF), (Byte) (crc >> 8) };
     }
 
-    //  Send results: with the drive test module loaded, its results area as
+    //  Send results: with a diagnostics module loaded, its results area as
     //  page packets, then the Status. With another module, the request is
     //  not the module's, and the Apple goes back to its Ready.
     void  SendDriveTestResults (Line & line)
     {
         resultsRequests++;
 
-        if (m_moduleId != LinkProgram::kDriveTestModuleId)
+        if (!LinkProgram::IsDiagnosticsModule (m_moduleId, m_moduleVersion))
         {
             return;
         }
