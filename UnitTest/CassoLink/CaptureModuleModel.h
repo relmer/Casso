@@ -46,7 +46,7 @@ public:
     static constexpr Byte    kPacketMark = 0xC1;
     static constexpr size_t  kPayload    = 1 + kPage + 2;
     static constexpr size_t  kRunRoom    = 0x5B00 - 0x5590;
-    static constexpr size_t  kCardRoom   = 0x5C00 - 0x56A0;
+    static constexpr size_t  kCardRoom   = 0x5C00 - 0x56E0;
 
     //  search: the read's bytes it finds in the stored turn, from kFindAt on,
     //  up to the place kSearchEnd, and the bytes that confirm the place.
@@ -66,6 +66,34 @@ public:
 
         size_t  GetReadBytes() const { return (kEndPage - firstPage) * kPage; }
     };
+
+    //  capbuild's places for the loop's copies of `copy` bytes from
+    //  `capCode`, one for each page of the read, and after them the place of
+    //  the RTS. A copy that would end in a page's last two bytes or past them
+    //  starts at the next page.
+    static std::vector<size_t>  GetLoopPlaces (size_t capCode, size_t copy, size_t pages)
+    {
+        static constexpr size_t  kAfter = 3;   // a JMP's bytes
+
+        std::vector<size_t>  places;
+        size_t               at     = capCode;
+
+
+
+        for (size_t page = 0; page < pages; page++)
+        {
+            if (at % kPage + copy > kPage - kAfter)
+            {
+                at = (at / kPage + 1) * kPage;
+            }
+
+            places.push_back (at);
+            at += copy;
+        }
+
+        places.push_back (at);
+        return places;
+    }
 
     static constexpr Build  kVersion15 { kFirstPage, kRunRoom, false };
     static constexpr Build  kCardBuild { 0x5C, kCardRoom, true };

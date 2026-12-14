@@ -3332,12 +3332,12 @@ public:
 
         cpu.Load();
 
-        copy  = std::max (cpu.GetModuleSymbol ("copy12end") - cpu.GetModuleSymbol ("copy12"), cpu.GetModuleSymbol ("copy8end") - cpu.GetModuleSymbol ("copy8"));
+        copy  = std::max ({ cpu.GetModuleSymbol ("copy10end") - cpu.GetModuleSymbol ("copy10"), cpu.GetModuleSymbol ("copy12end") - cpu.GetModuleSymbol ("copy12"), cpu.GetModuleSymbol ("copy8end") - cpu.GetModuleSymbol ("copy8") });
         pages = (cpu.GetModuleSymbol ("CAPEND") - cpu.GetModuleSymbol ("CAPBUF")) / CaptureModuleModel::kPage;
 
         Assert::AreEqual (CassoLinkCodec::kCapturePages, pages, L"the PC's page count");
         Assert::AreEqual ((size_t) CaptureModuleCpu::kCapBuf, (size_t) cpu.GetModuleSymbol ("CAPBUF"));
-        Assert::IsTrue (cpu.GetModuleSymbol ("CAPCODE") + pages * copy + 1 <= cpu.GetModuleSymbol ("CAPBUF"), L"the loops below CAPBUF");
+        Assert::IsTrue (CaptureModuleModel::GetLoopPlaces (cpu.GetModuleSymbol ("CAPCODE"), copy, pages).back() + 1 <= cpu.GetModuleSymbol ("CAPBUF"), L"the loops below CAPBUF");
         Assert::IsTrue (LinkProgram::kModuleAddress + cpu.module.size() <= cpu.GetModuleSymbol ("CAPCODE"), L"the module below CAPCODE");
     }
 
@@ -3390,6 +3390,100 @@ public:
 
         Logger::WriteMessage (std::format ("copy compare: {:.2f} cycles a value\n", perValue).c_str());
         Assert::IsTrue (perValue < 19.0, std::format (L"{:.2f} cycles a value", perValue).c_str());
+    }
+
+
+    //  The read loop's cycles from the read that finds a byte to the next
+    //  poll, with a byte always in the latch: 27 at 8 cycles, 29 at 10, 30 at
+    //  11, and at 12, 29 for an unmarked byte and 30 for a marked one, in the
+    //  copy for every page of the read. A page's last byte is a cycle
+    //  shorter, or two longer where a JMP to the next copy follows it. A
+    //  disk in a drive turning 3% fast has a byte every 31 cycles, and a
+    //  loop that long misses bytes of it.
+    TEST_METHOD (TheReadLoop_TakesUnder31CyclesAByte_OnEveryPage)
+    {
+        static constexpr Word      kLatch = 0xC0EC;
+        static constexpr Byte      kSlot6 = 0x60;
+        static constexpr Byte      kByte  = 0x96;
+        static constexpr uint64_t  kJump  = 3;
+
+        struct LatchCpu : CaptureModuleCpu
+        {
+            bool    isMarking = false;
+            size_t  reads     = 0;
+
+            Byte  ReadByteSlow (Word address) override
+            {
+                Byte  value = kByte;
+
+                if (address != kLatch)
+                {
+                    value = CaptureModuleCpu::ReadByteSlow (address);
+                }
+                else if (++reads % 2 == 0 && !isMarking)
+                {
+                    value = kByte & CaptureModuleModel::kLowBits;   // the second read: the byte is on its way out
+                }
+
+                return value;
+            }
+        };
+
+        struct Timing
+        {
+            Byte      delay;
+            bool      isMarking;
+            uint64_t  cycles;
+        };
+
+        static constexpr Timing  kTimings[] =
+        {
+            { 0, false, 27 }, { 0, true, 27 },
+            { 1, false, 29 }, { 1, true, 30 },
+            { 2, false, 29 }, { 2, true, 29 },
+            { 3, false, 30 }, { 3, true, 30 },
+        };
+
+        for (bool card : { false, true })
+        {
+            for (const Timing & timing : kTimings)
+            {
+                LatchCpu             cpu;
+                std::vector<size_t>  places;
+                size_t               pages  = 0;
+                Byte                 stored = timing.isMarking ? (Byte) (kByte & CaptureModuleModel::kLowBits) : kByte;
+                std::wstring         label  = std::format (L"card {}, delay {}, marked {}", card, timing.delay, timing.isMarking);
+
+                cpu.Load (card);
+                cpu.isMarking = timing.isMarking;
+                cpu.Poke (cpu.GetProgramSymbol ("diskx"), kSlot6);
+
+                cpu.RegA() = timing.delay;
+                cpu.Call (cpu.GetModuleSymbol ("cpdelay"));
+                cpu.Call (cpu.GetModuleSymbol ("capbuild"));
+
+                pages  = (size_t) (cpu.GetModuleSymbol ("CAPEND") - cpu.GetModuleSymbol ("CAPBUF")) / CaptureModuleModel::kPage;
+                places = CaptureModuleModel::GetLoopPlaces (cpu.GetModuleSymbol ("CAPCODE"), cpu.Peek (cpu.GetModuleSymbol ("clen")), pages);
+
+                cpu.RegPC() = (Word) places[0];
+                cpu.RegY()  = 0;
+
+                for (size_t page = 0; page < pages; page++)
+                {
+                    uint64_t  start = cpu.cycles;
+                    uint64_t  whole = CaptureModuleModel::kPage * timing.cycles;
+                    uint64_t  spent = 0;
+
+                    Assert::IsTrue (cpu.RunTo ((Word) places[page + 1]), label.c_str());
+                    spent = cpu.cycles - start;
+
+                    Assert::IsTrue (spent == whole - 1 || spent == whole - 1 + kJump, std::format (L"{}, page {}: {} cycles", label, page, spent).c_str());
+                }
+
+                Assert::AreEqual (stored, cpu.Peek (cpu.GetModuleSymbol ("CAPBUF")), label.c_str());
+                Assert::AreEqual (stored, cpu.Peek ((Word) (cpu.GetModuleSymbol ("CAPEND") - 1)), label.c_str());
+            }
+        }
     }
 
 

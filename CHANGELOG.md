@@ -37,6 +37,8 @@ Entries before versioning was introduced use dates only.
   again to fix its image.
 - Fix raw captures that came out with a track missing two sectors after one
   read of the track went wrong.
+- Fix raw captures that skipped bytes in one read of every track when the
+  drive turned at full speed, which made tracks come out unstable.
 
 ## [1.34.1] - 2026-12-12
 

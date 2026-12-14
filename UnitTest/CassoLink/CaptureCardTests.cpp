@@ -143,19 +143,21 @@ public:
                 HRESULT                                 hr      = LinkProgram::AssembleModule (LinkProgram::GetCaptureCardModuleSource(), module, errors, chip, faults, &symbols);
                 size_t                                  copy    = 0;
                 size_t                                  pages   = 0;
+                size_t                                  end     = 0;
                 std::wstring                            label   = std::format (L"chip {}, faults {}", (int) chip, faults);
 
                 Assert::IsTrue (SUCCEEDED (hr), TextEncoding::NarrowToWide (errors).c_str());
 
-                copy  = std::max (symbols["copy12end"] - symbols["copy12"], symbols["copy8end"] - symbols["copy8"]);
+                copy  = std::max ({ symbols["copy10end"] - symbols["copy10"], symbols["copy12end"] - symbols["copy12"], symbols["copy8end"] - symbols["copy8"] });
                 pages = (symbols["CAPEND"] - symbols["CAPBUF"]) / CaptureModuleModel::kPage;
+                end   = CaptureModuleModel::GetLoopPlaces (symbols["CAPCODE"], copy, pages).back() + 1;
 
                 Logger::WriteMessage (std::format ("chip {}, faults {}: {} bytes, {} free below CAPCODE, {} between the loops and CAPBUF\n", (int) chip, faults, module.size(),
-                                                   symbols["CAPCODE"] - LinkProgram::kModuleAddress - module.size(), symbols["CAPBUF"] - symbols["CAPCODE"] - pages * copy - 1).c_str());
+                                                   (ptrdiff_t) symbols["CAPCODE"] - (ptrdiff_t) (LinkProgram::kModuleAddress + module.size()), (ptrdiff_t) symbols["CAPBUF"] - (ptrdiff_t) end).c_str());
 
                 Assert::AreEqual (CassoLinkCodec::kCaptureCardPages, pages, (label + L": the PC's page count").c_str());
                 Assert::AreEqual ((size_t) CaptureModuleCpu::kCardCapBuf, (size_t) symbols["CAPBUF"], label.c_str());
-                Assert::IsTrue   (symbols["CAPCODE"] + pages * copy + 1 <= symbols["CAPBUF"], (label + L": the loops below CAPBUF").c_str());
+                Assert::IsTrue   (end <= symbols["CAPBUF"], (label + L": the loops below CAPBUF").c_str());
                 Assert::IsTrue   (LinkProgram::kModuleAddress + module.size() <= symbols["CAPCODE"], (label + L": the module below CAPCODE").c_str());
                 Assert::AreEqual ((size_t) (symbols["CAPBUF"] - symbols["CAPCODE"]), CaptureModuleModel::kCardRoom, (label + L": RUNBUF's bytes").c_str());
             }
@@ -163,14 +165,14 @@ public:
     }
 
 
-    //  The build with no card is the bytes of version 19 at kProgramVersion,
+    //  The build with no card is the bytes of version 21 at kProgramVersion,
     //  whose symbols the module is assembled with. A module changed with no new
     //  version is never loaded on an Apple that has the old one, as the PC
     //  loads a module again only for another id or version.
     TEST_METHOD (TheBuildWithNoCard_IsUnchanged)
     {
         static constexpr Word      kHashedVersion = 126;
-        static constexpr uint64_t  kHash          = 0xEA07B91BFA4432BB;
+        static constexpr uint64_t  kHash          = 0x0F8819FC0A17B473;
 
         std::vector<Byte>  module;
         uint64_t           hash   = 14695981039346656037ull;
