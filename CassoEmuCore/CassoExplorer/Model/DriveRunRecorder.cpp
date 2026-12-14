@@ -1,0 +1,103 @@
+#include "Pch.h"
+
+#include "CassoExplorer/Model/DriveRunRecorder.h"
+#include "CassoExplorer/Model/DriveRunBuilder.h"
+#include "CassoExplorer/Model/DriveTestConnections.h"
+#include "CassoLink/Diagnostics/DiagnosticStore.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveRunRecorder::DriveRunRecorder
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveRunRecorder::DriveRunRecorder (DiagnosticStore & store, DriveTestConnections & connections)
+    : m_store       (store),
+      m_connections (connections)
+{
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveRunRecorder::Record
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveRunRecorder::Record (const std::string & link, DriveTestKind kind, const DriveTestPageModel & model, const std::string & now, std::string & outDriveId)
+{
+    HRESULT          hr          = S_OK;
+    std::string      computerId  = m_connections.FindComputerOfLink (link);
+    const Drive    * drive       = nullptr;
+    DiagnosticRun    run;
+    bool             hasComputer = !computerId.empty();
+    bool             hasDrive    = false;
+
+
+
+    outDriveId.clear();
+
+    CBREx (hasComputer, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+
+    drive    = FindDrive (computerId, model.GetRunDrive());
+    hasDrive = drive != nullptr;
+    CBREx (hasDrive, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+
+    hr = DriveRunBuilder::Build (model, kind, now, run);
+    CHR (hr);
+
+    run.computerId = computerId;
+    run.driveId    = drive->id;
+
+    hr = m_store.SaveRun (run);
+    CHR (hr);
+
+    hr = m_store.Save();
+    CHR (hr);
+
+    outDriveId = run.driveId;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveRunRecorder::FindDrive
+//
+//  The computer's drive with the number, or null.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const Drive * DriveRunRecorder::FindDrive (const std::string & computerId, int driveNumber) const
+{
+    const Drive  * found = nullptr;
+
+
+
+    for (const Drive & drive : m_store.GetCatalog().drives)
+    {
+        if (drive.computerId == computerId && DriveTestConnections::GetDriveNumber (drive.position) == driveNumber)
+        {
+            found = &drive;
+        }
+    }
+
+    return found;
+}
+
+
+
+
+

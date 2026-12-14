@@ -27,13 +27,13 @@ struct ExplorerContext;
 //  The drive test window's page for a linked Apple: a drive picker, then a section for each test, one under another, in a
 //  panel that scrolls when they run past the pane. The speed section has
 //  the latest reading, a gauge and a strip chart of the last minute with
-//  the 299 to 301 RPM band, and Start, Stop, and Save report. The verify
+//  the 299 to 301 RPM band, and Start and Stop. The verify
 //  section under it has the passes, the pattern, the neighbor-track check,
-//  Verify, Stop, and Save report, the grid of sectors, the sectors passed,
+//  Verify and Stop, the grid of sectors, the sectors passed,
 //  and the list of failures. Verify starts with a disk check on the Apple,
 //  and a disk with data is erased only when the user confirms, with Cancel as
 //  the default button. The
-//  scan section has Scan, Stop, and Save report, its state, a heat map of
+//  scan section has Scan and Stop, its state, a heat map of
 //  the positions,
 //  a quarter track a row and a track a column, the selected position's
 //  counts, and the findings. The capture section has a track and quarter
@@ -74,7 +74,6 @@ public:
     static constexpr int    kHeatMapHeightDip    = 88;
     static constexpr int    kTrackPickerWidthDip = 140;
     static constexpr int    kQuarterWidthDip     = 320;
-    static constexpr int    kReportWidthDip      = 128;
     static constexpr float  kRpmFontDip          = 28.0f;
     static constexpr float  kHeadingFontDip      = 15.0f;
 
@@ -94,6 +93,16 @@ public:
     //  A page driven from a window with its own drive tree: the drive picker is
     //  not shown or visited, so the drive is whichever SelectDrive set.
     void  SetPickerShown (bool isShown);
+
+    //  A run that ended, failed, or was canceled is passed to this function
+    //  once, with the link it ran on and the model that has its results. The
+    //  window saves it.
+    using RunEndedFn = std::function<void (const std::string & link, DriveTestKind kind, const DriveTestPageModel & model)>;
+
+    void  SetOnRunEnded (RunEndedFn fn) { m_onRunEnded = std::move (fn); }
+
+    //  The lines of a label's text; 0 for no text.
+    static int  GetLineCount (const DxuiLabel & label);
 
     //  The sections the window opens a page to.
     enum class Section { Speed, Verify, Capture, Count };
@@ -155,7 +164,7 @@ private:
     void   StartScan            ();
     void   StartCapture         ();
     void   SaveCapture          ();
-    void   SaveReport           (DriveTestKind kind);
+    void   SaveEndedRun         (const std::string & link, Run & run);
     void   ShowPrompts          (DriveTestPrompt & prompt);
     void   SubmitRun            (const std::function<HRESULT (CassoLinkHost & host, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)> & work);
     void   ApplyScan            ();
@@ -168,7 +177,6 @@ private:
 
     static Stop  GetButtonRow (Stop stop);
     static void  ReadResults  (CassoLinkHost & host, HRESULT hrRun, DriveSpeedFeed & feed);
-    static int   GetLineCount (const DxuiLabel & label);
 
     using SectionTops = std::array<int, (size_t) Section::Count>;
 
@@ -183,6 +191,7 @@ private:
     bool                              m_isVisible     = false;
     bool                              m_isPickerShown = true;
     bool                              m_isPrompting   = false;
+    RunEndedFn                        m_onRunEnded;
 
     DxuiScrollPanel       * m_panel          = nullptr;
     DxuiLabel             * m_driveLabel     = nullptr;
@@ -193,7 +202,6 @@ private:
     DxuiStripChart        * m_chart          = nullptr;
     DxuiButton            * m_start          = nullptr;
     DxuiButton            * m_stop           = nullptr;
-    DxuiButton            * m_speedReport    = nullptr;
     DxuiLabel             * m_state          = nullptr;
     DxuiLabel             * m_summary        = nullptr;
     DxuiLabel             * m_verifyHeading  = nullptr;
@@ -204,7 +212,6 @@ private:
     DxuiCheckbox          * m_neighbor       = nullptr;
     DxuiButton            * m_verify         = nullptr;
     DxuiButton            * m_verifyStop     = nullptr;
-    DxuiButton            * m_verifyReport   = nullptr;
     DriveVerifyGrid       * m_grid           = nullptr;
     DxuiLabel             * m_verifySummary  = nullptr;
     DxuiLabel             * m_failures       = nullptr;
@@ -212,7 +219,6 @@ private:
     DxuiLabel             * m_scanHeading    = nullptr;
     DxuiButton            * m_scan           = nullptr;
     DxuiButton            * m_scanStop       = nullptr;
-    DxuiButton            * m_scanReport     = nullptr;
     DxuiLabel             * m_scanState      = nullptr;
     DxuiHeatMap           * m_heatMap        = nullptr;
     DxuiLabel             * m_readout        = nullptr;

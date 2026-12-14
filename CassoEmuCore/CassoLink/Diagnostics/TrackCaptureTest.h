@@ -51,8 +51,11 @@ struct TrackCaptureResult
 class TrackCaptureTest
 {
 public:
-    static constexpr int  kFirstPosition = 0;
-    static constexpr int  kLastPosition  = 139;
+    static constexpr int   kFirstPosition = 0;
+    static constexpr int   kLastPosition  = 139;
+
+    //  The id a saved capture's results area has. No Apple module sends it.
+    static constexpr Byte  kTestId        = 8;
 
     static bool     IsPositionValid   (int position);
 
@@ -68,7 +71,24 @@ public:
     //  unformatted track or an empty drive reads.
     static HRESULT  BuildWoz          (int position, std::span<const Byte> raw, TrackCaptureResult & outResult);
 
+    //  The results area of a saved capture: a header laid out as the
+    //  diagnostic modules' is, with the status, slot, drive, and position,
+    //  then the nibble count and the bit count as 32-bit words, then the WOZ
+    //  file. A capture that failed has no WOZ file and no counts.
+    static constexpr size_t  kResultsHeaderSize = 8;
+
+    static void     BuildResults      (const TrackCaptureResult & result, Byte status, Byte slot, Byte drive, std::vector<Byte> & outResults);
+
+    //  ERROR_INVALID_DATA for an area that has no header, is another test's,
+    //  has a position outside 0 to 139, or ends in part of the counts.
+    static HRESULT  DecodeResults     (std::span<const Byte> results, TrackCaptureResult & outResult);
+
 private:
+    static constexpr size_t  kOffsetTestId     = 0;
+    static constexpr size_t  kOffsetStatus     = 1;
+    static constexpr size_t  kOffsetSlot       = 2;
+    static constexpr size_t  kOffsetDrive      = 3;
+    static constexpr size_t  kOffsetPosition   = 4;
     static constexpr size_t  s_kWozHeaderBytes = 12;
     static constexpr size_t  s_kWozCrcOffset   = 8;
     static constexpr int     s_kByteBits       = 8;

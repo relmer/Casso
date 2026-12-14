@@ -4,6 +4,7 @@
 #include "CassoExplorer/Model/DriveTestConnections.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
 #include "CassoLink/Diagnostics/QuarterTrackScan.h"
+#include "CassoLink/Diagnostics/TrackCaptureTest.h"
 #include "CassoLink/Diagnostics/TrackVerifyTest.h"
 #include "Core/TextEncoding.h"
 #include "Core/UnicodeSymbols.h"
@@ -430,6 +431,7 @@ std::wstring DriveTestTreeModel::GetTestName (Byte testId)
         case DriveSpeedTest::kTestId:   name = L"speed";               break;
         case TrackVerifyTest::kTestId:  name = L"format and verify";   break;
         case QuarterTrackScan::kTestId: name = L"quarter-track scan";  break;
+        case TrackCaptureTest::kTestId: name = L"track capture";       break;
         default:                        break;
     }
 
@@ -610,6 +612,7 @@ DriveRunSummary DriveTestTreeModel::GetRunSummary (const DiagnosticRun & run)
         case DiagnosticStatus::WriteProtected: summary.status = L"Write protected"; break;
         case DiagnosticStatus::NoDisk:         summary.status = L"No disk";         break;
         case DiagnosticStatus::NoDrive:        summary.status = L"No drive";        break;
+        case DiagnosticStatus::Failed:         summary.status = L"Failed";          break;
     }
 
     return summary;
@@ -621,15 +624,63 @@ DriveRunSummary DriveTestTreeModel::GetRunSummary (const DiagnosticRun & run)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DriveTestTreeModel::GetDriveHealth
+//  DriveTestTreeModel::GetReportHealth
 //
-//  Every drive is untested until the checks report their results.
+//  A speed report with no readings, and a verify with no sector tested, have
+//  no result to judge.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DriveHealth DriveTestTreeModel::GetDriveHealth (const Drive &, const std::vector<DiagnosticRun> &)
+DriveHealth DriveTestTreeModel::GetReportHealth (const DiagnosticReport & report)
 {
-    return DriveHealth::Untested;
+    HRESULT                    hr          = S_OK;
+    DriveHealth                health      = DriveHealth::Untested;
+    std::vector<SpeedReading>  readings;
+    std::vector<VerifySector>  sectors;
+    VerifyTotals               totals;
+    double                     sum         = 0.0;
+    double                     deviation   = 0.0;
+    int                        failing     = 0;
+    bool                       isComplete  = report.status == DiagnosticStatus::Complete;
+    bool                       hasReadings = false;
+    bool                       hasTested   = false;
+
+
+
+    BAIL_OUT_IF (!isComplete, S_OK);
+
+    if (report.testId == DriveSpeedTest::kTestId)
+    {
+        hr = DriveSpeedTest::DecodeReadings (report.results, readings);
+        CHR (hr);
+
+        hasReadings = !readings.empty();
+        BAIL_OUT_IF (!hasReadings, S_OK);
+
+        for (const SpeedReading & reading : readings)
+        {
+            sum += reading.rpm;
+        }
+
+        deviation = std::abs (sum / (double) readings.size() - kNominalRpm);
+        health    = (deviation <= kGoodBandRpm) ? DriveHealth::Good : (deviation <= kWarningBandRpm) ? DriveHealth::Warning : DriveHealth::Bad;
+    }
+    else if (report.testId == TrackVerifyTest::kTestId)
+    {
+        hr = TrackVerifyTest::DecodeSectors (report.results, sectors);
+        CHR (hr);
+
+        TrackVerifyTest::ComputeTotals (sectors, totals);
+
+        hasTested = totals.sectorsTested != 0;
+        BAIL_OUT_IF (!hasTested, S_OK);
+
+        failing = totals.sectorsTested - totals.sectorsPassed;
+        health  = (failing == 0 && totals.totalFailures == 0) ? DriveHealth::Good : (failing <= TrackVerifyTest::kSectorsPerTrack) ? DriveHealth::Warning : DriveHealth::Bad;
+    }
+
+Error:
+    return health;
 }
 
 
@@ -640,13 +691,74 @@ DriveHealth DriveTestTreeModel::GetDriveHealth (const Drive &, const std::vector
 //
 //  DriveTestTreeModel::GetRunHealth
 //
-//  A run is untested until the checks report their results.
+////////////////////////////////////////////////////////////////////////////////
+
+DriveHealth DriveTestTreeModel::GetRunHealth (const DiagnosticRun & run)
+{
+    std::vector<DriveHealth>  healths;
+
+
+
+    for (const DiagnosticReport & report : run.reports)
+    {
+        healths.push_back (GetReportHealth (report));
+    }
+
+    return GetWorstHealth (healths);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeModel::GetLatestTestHealth
+//
+//  Untested for a test that no saved run has a result of.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DriveHealth DriveTestTreeModel::GetRunHealth (const DiagnosticRun &)
+DriveHealth DriveTestTreeModel::GetLatestTestHealth (Byte testId, const std::vector<DiagnosticRun> & runs)
 {
-    return DriveHealth::Untested;
+    DriveHealth   latest    = DriveHealth::Untested;
+    std::string   newest;
+    DriveHealth   health    = DriveHealth::Untested;
+
+
+
+    for (const DiagnosticRun & run : runs)
+    {
+        for (const DiagnosticReport & report : run.reports)
+        {
+            health = (report.testId == testId) ? GetReportHealth (report) : DriveHealth::Untested;
+
+            if (health != DriveHealth::Untested && run.timestamp >= newest)
+            {
+                newest = run.timestamp;
+                latest = health;
+            }
+        }
+    }
+
+    return latest;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeModel::GetDriveHealth
+//
+//  The worse of the latest speed result and the latest verify result.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveHealth DriveTestTreeModel::GetDriveHealth (const Drive &, const std::vector<DiagnosticRun> & runs)
+{
+    return GetWorstHealth ({ GetLatestTestHealth (DriveSpeedTest::kTestId, runs), GetLatestTestHealth (TrackVerifyTest::kTestId, runs) });
 }
 
 

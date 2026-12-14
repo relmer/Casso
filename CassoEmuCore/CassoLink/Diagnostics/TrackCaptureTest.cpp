@@ -2,6 +2,7 @@
 
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
 #include "CassoLink/CassoLinkHost.h"
+#include "CassoLink/Diagnostics/ResultsBytes.h"
 #include "CassoLink/Session/CaptureStream.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Machines/Apple2/Common/WozLoader.h"
@@ -20,6 +21,82 @@
 bool TrackCaptureTest::IsPositionValid (int position)
 {
     return position >= kFirstPosition && position <= kLastPosition;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TrackCaptureTest::BuildResults
+//
+//  A result with no WOZ file has the header only.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TrackCaptureTest::BuildResults (const TrackCaptureResult & result, Byte status, Byte slot, Byte drive, std::vector<Byte> & outResults)
+{
+    bool  hasImage = !result.woz.empty();
+
+
+
+    outResults.assign (kResultsHeaderSize, 0);
+
+    outResults[kOffsetTestId]   = kTestId;
+    outResults[kOffsetStatus]   = status;
+    outResults[kOffsetSlot]     = slot;
+    outResults[kOffsetDrive]    = drive;
+    outResults[kOffsetPosition] = (Byte) result.position;
+
+    if (hasImage)
+    {
+        ResultsBytes::AppendWord (outResults, (uint32_t) result.nibbleCount);
+        ResultsBytes::AppendWord (outResults, (uint32_t) result.bitCount);
+
+        outResults.insert (outResults.end(), result.woz.begin(), result.woz.end());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TrackCaptureTest::DecodeResults
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT TrackCaptureTest::DecodeResults (std::span<const Byte> results, TrackCaptureResult & outResult)
+{
+    HRESULT  hr            = S_OK;
+    size_t   countsSize    = 2 * ResultsBytes::kWordSize;
+    bool     hasHeader     = results.size() >= kResultsHeaderSize;
+    bool     isCapture     = hasHeader && results[kOffsetTestId] == kTestId;
+    bool     isInRange     = hasHeader && IsPositionValid (results[kOffsetPosition]);
+    bool     isWhole       = hasHeader && (results.size() == kResultsHeaderSize || results.size() >= kResultsHeaderSize + countsSize);
+
+
+
+    outResult = TrackCaptureResult {};
+
+    CBREx (isCapture, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (isInRange, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (isWhole,   HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    outResult.position = results[kOffsetPosition];
+
+    if (results.size() > kResultsHeaderSize)
+    {
+        outResult.nibbleCount = ResultsBytes::ReadWord (results, kResultsHeaderSize);
+        outResult.bitCount    = ResultsBytes::ReadWord (results, kResultsHeaderSize + ResultsBytes::kWordSize);
+
+        outResult.woz.assign (results.begin() + (std::ptrdiff_t) (kResultsHeaderSize + countsSize), results.end());
+    }
+
+Error:
+    return hr;
 }
 
 

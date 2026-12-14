@@ -793,7 +793,7 @@ HRESULT DiagnosticStore::FromRunText (const std::string & text, DiagnosticRun & 
 
     root.HasString ("diskId", parsed.diskId);
 
-    statusKnown = statusValue >= 0 && statusValue <= static_cast<int> (DiagnosticStatus::NoDrive);
+    statusKnown = statusValue >= 0 && statusValue <= static_cast<int> (DiagnosticStatus::Failed);
     timestampOk = DiagnosticReport::IsValidTimestamp (parsed.timestamp);
     CBREx (statusKnown, kBadFile);
     CBREx (timestampOk, kBadFile);

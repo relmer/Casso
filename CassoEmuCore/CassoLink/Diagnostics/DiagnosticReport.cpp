@@ -205,7 +205,7 @@ HRESULT DiagnosticReport::Validate() const
     HRESULT  hr          = S_OK;
     bool     hasTestId   = testId != 0;
     bool     timestampOk = IsValidTimestamp (timestamp);
-    bool     statusKnown = static_cast<Byte> (status) <= static_cast<Byte> (DiagnosticStatus::NoDrive);
+    bool     statusKnown = static_cast<Byte> (status) <= static_cast<Byte> (DiagnosticStatus::Failed);
 
 
 
@@ -484,7 +484,7 @@ HRESULT DiagnosticReport::FromText (const std::string & text)
     resultsParsed = TryFromHex (hex, parsed.results);
     CBREx (resultsParsed, kBadFile);
 
-    statusKnown = statusByte <= static_cast<Byte> (DiagnosticStatus::NoDrive);
+    statusKnown = statusByte <= static_cast<Byte> (DiagnosticStatus::Failed);
     CBREx (statusKnown, kBadFile);
     parsed.status = static_cast<DiagnosticStatus> (statusByte);
 

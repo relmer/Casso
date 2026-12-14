@@ -75,7 +75,7 @@ public:
     TEST_METHOD (RoundTrip_EveryStatusAndController)
     {
         constexpr DiagnosticStatus  kStatuses[]    = { DiagnosticStatus::Running, DiagnosticStatus::Complete, DiagnosticStatus::Canceled,
-                                                       DiagnosticStatus::WriteProtected, DiagnosticStatus::NoDisk, DiagnosticStatus::NoDrive };
+                                                       DiagnosticStatus::WriteProtected, DiagnosticStatus::NoDisk, DiagnosticStatus::NoDrive, DiagnosticStatus::Failed };
         constexpr DriveController   kControllers[] = { DriveController::DiskII, DriveController::Iwm };
 
         size_t  checked = 0;
@@ -106,7 +106,7 @@ public:
             }
         }
 
-        Assert::AreEqual<size_t> (12, checked, L"every combination was visited");
+        Assert::AreEqual<size_t> (14, checked, L"every combination was visited");
     }
 
 
@@ -158,7 +158,7 @@ public:
             { "\"drive\": 2",                "\"drive\": 0" },
             { "\"controller\": \"iwm\"",     "\"controller\": \"scsi\"" },
             { "\"medium\": \"5.25\"",        "\"medium\": \"3.5\"" },
-            { "\"status\": 1",               "\"status\": 6" },
+            { "\"status\": 1",               "\"status\": 7" },
             { "\"status\": 1",               "\"status\": -1" },
             { "2026-12-11T09:30:15Z",        "2026-12-11 09:30:15" },
             { "\"results\": \"00017f80ff\"", "\"results\": \"0001z\"" },
@@ -250,7 +250,7 @@ public:
 
         noTest.testId            = 0;
         noTime.timestamp         = "";
-        badStat.status           = static_cast<DiagnosticStatus> (6);
+        badStat.status           = static_cast<DiagnosticStatus> (7);
         badDrive.drive.drive     = 0;
         badCtrl.drive.controller = static_cast<DriveController> (9);
 

@@ -1,0 +1,130 @@
+#pragma once
+
+#include "Pch.h"
+
+#include "CassoExplorer/Model/DriveTestPageModel.h"
+#include "CassoLink/CassoLinkHost.h"
+#include "CassoLink/Diagnostics/QuarterTrackScan.h"
+#include "CassoLink/Diagnostics/TrackCaptureTest.h"
+#include "CassoLink/Diagnostics/TrackVerifyTest.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveRunFixtures
+//
+//  Drive test page models in each state a test run ends in, built in memory.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class DriveRunFixtures
+{
+public:
+    enum class End { Complete, Canceled, Failed };
+
+    static constexpr Byte  kBothDrives     = 0x03;
+    static constexpr int   kSecondDrive    = 2;
+    static constexpr Byte  kSlot           = 6;
+    static constexpr int   kCaptureTrack   = 3;
+    static constexpr int   kCaptureQuarter = 2;
+    static constexpr int   kFailingSector  = 5;
+    static constexpr int   kVerifiedTrack  = 3;
+
+
+    static CassoLinkStatus  MakeStatus (Byte error = CassoLinkHost::kErrorNone)
+    {
+        CassoLinkStatus  status;
+
+
+
+        status.error = error;
+        return status;
+    }
+
+
+    //  The speed test on drive 2 with two readings, ended as `end`.
+    static DriveTestPageModel  MakeSpeed (End end)
+    {
+        DriveTestPageModel  model;
+
+
+
+        model.SetDriveMap (kBothDrives);
+        model.SelectIndex (1);
+        model.SetSlot (kSlot);
+        model.Start();
+        model.AddReading (1000, 299.0);
+        model.AddReading (2000, 301.0);
+
+        Finish (model, end);
+        return model;
+    }
+
+
+    //  The verify on drive 2 with the second pattern and the neighbor check,
+    //  one track's results with a missing sector, ended as `end`.
+    static DriveTestPageModel  MakeVerify (End end)
+    {
+        DriveTestPageModel                                                   model;
+        std::array<VerifyResult, TrackVerifyTest::kSectorsPerTrack>          results;
+
+
+
+        results.fill (VerifyResult::Pass);
+        results[kFailingSector] = VerifyResult::Missing;
+
+        model.SetDriveMap (kBothDrives);
+        model.SelectIndex (1);
+        model.SetSlot (kSlot);
+        model.SelectPattern (2);
+        model.SetNeighborCheck (true);
+        model.StartVerify();
+        model.AddTrackResults (1, kVerifiedTrack, results);
+
+        Finish (model, end);
+        return model;
+    }
+
+
+    //  The capture of track 3 plus a half on drive 2, ended as `end`.
+    static DriveTestPageModel  MakeCapture (End end)
+    {
+        DriveTestPageModel  model;
+        TrackCaptureResult  result;
+        HRESULT             hr = S_OK;
+
+
+
+        result.position    = kCaptureTrack * QuarterTrackScan::kPositionsPerTrack + kCaptureQuarter;
+        result.woz         = { 0x57, 0x4F, 0x5A, 0x32 };
+        result.nibbleCount = 6656;
+        result.bitCount    = 51200;
+
+        model.SetDriveMap (kBothDrives);
+        model.SelectIndex (1);
+        model.SetSlot (kSlot);
+        model.SelectCaptureTrack (kCaptureTrack);
+        model.SelectCaptureQuarter (kCaptureQuarter);
+        model.StartCapture();
+
+        hr = (end == End::Canceled) ? HRESULT_FROM_WIN32 (ERROR_CANCELLED) : (end == End::Failed) ? HRESULT_FROM_WIN32 (ERROR_INVALID_DATA) : S_OK;
+
+        model.FinishCapture (hr, (end == End::Complete) ? result : TrackCaptureResult {});
+        return model;
+    }
+
+
+private:
+    static void  Finish (DriveTestPageModel & model, End end)
+    {
+        switch (end)
+        {
+            case End::Complete: model.Finish (S_OK, MakeStatus());                                          break;
+            case End::Canceled: model.Finish (HRESULT_FROM_WIN32 (ERROR_CANCELLED), MakeStatus());          break;
+            case End::Failed:   model.Finish (HRESULT_FROM_WIN32 (ERROR_NOT_CONNECTED), MakeStatus());      break;
+        }
+    }
+};

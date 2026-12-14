@@ -681,6 +681,10 @@
     <ClCompile Include="CassoExplorer\DriveTestTreeModelTests.cpp" />
     <ClCompile Include="CassoExplorer\ComputerPageModelTests.cpp" />
     <ClCompile Include="CassoExplorer\DrivePageModelTests.cpp" />
+    <ClCompile Include="CassoExplorer\DriveRunBuilderTests.cpp" />
+    <ClCompile Include="CassoExplorer\RunPageModelTests.cpp" />
+    <ClCompile Include="CassoExplorer\DriveTestPagesTests.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\ResultsCodecTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveTestConnectionsTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TrackVerifyTestTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TrackCaptureTestTests.cpp" />
@@ -1282,6 +1286,7 @@
     <ClInclude Include="CaptureTests\FakeHostDialogs.h" />
     <ClInclude Include="CassoExplorer\FakeMessageBoxes.h" />
     <ClInclude Include="CassoExplorer\FakeDriveTestHost.h" />
+    <ClInclude Include="CassoExplorer\DriveRunFixtures.h" />
     <ClInclude Include="UpdateTests\FakeInstallEnvironment.h" />
     <ClInclude Include="UpdateTests\FakeSignatureVerifier.h" />
     <ClInclude Include="UpdateTests\MockUpdateFileSystem.h" />

@@ -69,11 +69,13 @@ enum class DriveTestKind
 //  verify's options and its grid of sector results, the scan's positions and
 //  findings, the capture's position and image, and the text for each. One
 //  test runs at a time. The page's controls are the drive picker, the speed
-//  test's Start, Stop, and Save report, the verify's passes, pattern,
-//  neighbor check, Verify, Stop, and Save report, the scan's Scan, Stop,
-//  Save report, and heat map, then the capture's track, quarter, Capture,
-//  and Save, in that order; IsStopAvailable is true for those that can take
-//  focus.
+//  test's Start and Stop, the verify's passes, pattern, neighbor check,
+//  Verify, and Stop, the scan's Scan, Stop, and heat map, then the capture's
+//  track, quarter, Capture, and Save, in that order; IsStopAvailable is true
+//  for those that can take focus.
+//
+//  A run that ends, fails, or is canceled leaves one ended run to take with
+//  TryTakeEndedRun, which the page saves.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -91,9 +93,10 @@ public:
     static constexpr int                 kLastTrack       = TrackVerifyTest::kTrackCount - 1;
     static constexpr int                 kMaxFailureLines = 12;
     static constexpr int                 kMaxFindingLines = 8;
+    static constexpr Byte                kDefaultSlot     = 6;
 
-    enum class Stop { DrivePicker, Start, Stop, SpeedReport, Passes, Pattern, NeighborCheck, Verify, VerifyStop, VerifyReport,
-                      Scan, ScanStop, ScanReport, HeatMap, CaptureTrack, CaptureQuarter, Capture, CaptureSave, Count };
+    enum class Stop { DrivePicker, Start, Stop, Passes, Pattern, NeighborCheck, Verify, VerifyStop,
+                      Scan, ScanStop, HeatMap, CaptureTrack, CaptureQuarter, Capture, CaptureSave, Count };
 
     //  The drives Ready's drive map reports, bit 0 drive 1 and bit 1 drive 2.
     //  The pick stays on its drive while the drive is in the map.
@@ -101,6 +104,9 @@ public:
     const std::vector<int>  &  GetDrives        () const { return m_drives; }
     int                        GetSelectedIndex () const { return m_selected; }
     int                        GetSelectedDrive () const;
+
+    //  The drive the last run started on, which the pick does not change.
+    int                        GetRunDrive      () const { return m_runDrive; }
     void                       SelectIndex      (int index);
 
     bool  IsActive      () const { return m_state == DriveTestState::LoadingModule || m_state == DriveTestState::Running; }
@@ -140,7 +146,18 @@ public:
     void  RequestStop ();
     void  AddReading  (int64_t timeMs, double rpm);
     void  Finish      (HRESULT hr, const CassoLinkStatus & status);
-    void  Fail        (const std::wstring & message);
+    void  Fail        (const std::wstring & message, DiagnosticStatus status = DiagnosticStatus::Failed);
+
+    //  A run that could not start ends as failed, and is an ended run.
+    void  FailStart   (const std::wstring & message);
+
+    //  True once for each run that ended through Finish, FinishCapture, or
+    //  FailStart, with the kind of test it was.
+    bool  TryTakeEndedRun (DriveTestKind & outKind);
+
+    //  How the last run ended, and for a failed run the text that says why.
+    DiagnosticStatus      GetEndStatus   () const { return m_endStatus; }
+    const std::wstring  & GetFailureText () const { return m_failure; }
 
     //  StartVerify sets every sector to not tested; each track's results
     //  move Loading module to Running, set the track's latest results, and
@@ -161,6 +178,11 @@ public:
     std::wstring  GetRpmText     () const;
     std::wstring  GetSummaryText () const;
 
+    //  The speed's text for readings: the speed and the lowest, highest, and
+    //  mean of them.
+    static std::wstring  FormatRpm            (double rpm);
+    static std::wstring  FormatSpeedSummary   (const DriveSpeedRun::Summary & summary);
+
     //  The verify's text: its state, the confirmation before a run, the
     //  sectors passed, and a line for each failing sector, up to
     //  kMaxFailureLines and a count of the rest.
@@ -170,6 +192,11 @@ public:
     std::wstring  GetFailureListText   () const;
 
     static std::wstring  GetResultText (VerifyResult result);
+
+    //  The verify's text for sectors: the sectors passed, empty until one is
+    //  tested, and a line for each failing sector.
+    static std::wstring  FormatVerifySummary (const std::vector<VerifySector> & sectors);
+    static std::wstring  FormatFailureList   (const std::vector<VerifySector> & sectors);
 
     //  StartScan clears every position; each group of positions moves
     //  Loading module to Running and sets them, with position 140 the
@@ -214,6 +241,8 @@ public:
     std::wstring  GetCaptureStateText () const;
     std::wstring  GetCaptureFileName  () const;
 
+    static std::wstring  FormatCaptureSummary (const TrackCaptureResult & capture);
+
     //  The results area of the Apple's last test, as Send results returns
     //  it. SetResultsArea stores the area of a run that ended, for its
     //  report. ApplyStoredResults takes the area read when the link
@@ -227,6 +256,11 @@ public:
     //  or a IIgs, by the ROM bytes in the client's Ready, and a Disk II
     //  otherwise.
     void                    SetController     (DriveController controller) { m_controller = controller; }
+    DriveController         GetController     () const { return m_controller; }
+
+    //  The slot of the drive's controller, for a saved run.
+    void                    SetSlot           (Byte slot) { m_slot = slot; }
+    Byte                    GetSlot           () const { return m_slot; }
     static DriveController  GetControllerType (const CassoLinkClient & client, Byte slot);
 
     //  A report of a test's last run: the date, as ISO 8601 UTC, the slot,
@@ -265,6 +299,8 @@ private:
     std::vector<Byte>                m_scanArea;
     std::vector<Byte>                m_lastStored;
     DriveController                  m_controller       = DriveController::DiskII;
+    DiagnosticStatus                 m_endStatus        = DiagnosticStatus::Running;
+    Byte                             m_slot             = kDefaultSlot;
     DriveSpeedRun                    m_run;
     std::vector<VerifySector>        m_sectors;
     std::vector<QuarterTrackSample>  m_samples          = std::vector<QuarterTrackSample> ((size_t) QuarterTrackScan::kPositionCount);
@@ -274,6 +310,7 @@ private:
     DriveTestState                   m_state            = DriveTestState::Idle;
     DriveTestKind                    m_kind             = DriveTestKind::Speed;
     int                              m_selected         = -1;
+    int                              m_runDrive         = 0;
     int                              m_passIndex        = 0;
     int                              m_pattern          = 0;
     int                              m_pass             = 0;
@@ -283,6 +320,7 @@ private:
     int                              m_captureQuarter   = 0;
     bool                             m_isNeighborCheck  = false;
     bool                             m_isStopping       = false;
+    bool                             m_isEndUnsaved     = false;
     bool                             m_isScanShown      = true;
     bool                             m_isPickerShown    = true;
 };

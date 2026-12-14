@@ -13,7 +13,9 @@
 //
 //  DiagnosticStatus
 //
-//  The status byte of a module's results header.
+//  The status byte of a module's results header. Failed is not sent by an
+//  Apple: the PC ends a run with it when the run could not finish, as when the
+//  link failed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -24,7 +26,8 @@ enum class DiagnosticStatus : Byte
     Canceled       = 2,
     WriteProtected = 3,
     NoDisk         = 4,
-    NoDrive        = 5
+    NoDrive        = 5,
+    Failed         = 6
 };
 
 

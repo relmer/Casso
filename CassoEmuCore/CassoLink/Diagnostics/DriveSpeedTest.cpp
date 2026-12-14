@@ -2,6 +2,7 @@
 
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
 #include "CassoLink/Diagnostics/DiagnosticReport.h"
+#include "CassoLink/Diagnostics/ResultsBytes.h"
 #include "CassoLink/Session/TrackMeasures.h"
 
 
@@ -93,6 +94,82 @@ HRESULT DriveSpeedTest::Decode (std::span<const Byte> results, DiagnosticReport 
     if (driveValid)
     {
         outReport.drive.drive = results[kOffsetDrive];
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSpeedTest::BuildResults
+//
+//  The header with the test's id, the status, slot, and drive, then a record
+//  for each reading. A reading's time is kept as the milliseconds after the
+//  first, and its speed as thousandths of an RPM.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveSpeedTest::BuildResults (const std::deque<SpeedReading> & readings, Byte status, Byte slot, Byte drive, std::vector<Byte> & outResults)
+{
+    int64_t  first = readings.empty() ? 0 : readings.front().timeMs;
+
+
+
+    outResults.assign (kResultsHeaderSize, 0);
+
+    outResults[kOffsetTestId] = kTestId;
+    outResults[kOffsetStatus] = status;
+    outResults[kOffsetSlot]   = slot;
+    outResults[kOffsetDrive]  = drive;
+
+    for (const SpeedReading & reading : readings)
+    {
+        ResultsBytes::AppendWord (outResults, (uint32_t) std::clamp<int64_t> (reading.timeMs - first, 0, (std::numeric_limits<uint32_t>::max) ()));
+        ResultsBytes::AppendWord (outResults, (uint32_t) std::llround (reading.rpm * kRpmScale));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSpeedTest::DecodeReadings
+//
+//  The readings after the header. ERROR_INVALID_DATA for an area that has
+//  no header, is another test's, or ends in part of a record. A header-only
+//  area has no readings.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveSpeedTest::DecodeReadings (std::span<const Byte> results, std::vector<SpeedReading> & outReadings)
+{
+    HRESULT       hr         = S_OK;
+    bool          hasHeader  = results.size() >= kResultsHeaderSize;
+    bool          isSpeed    = hasHeader && results[kOffsetTestId] == kTestId;
+    bool          isWhole    = hasHeader && (results.size() - kResultsHeaderSize) % kReadingRecordSize == 0;
+    size_t        offset     = kResultsHeaderSize;
+    SpeedReading  reading;
+
+
+
+    outReadings.clear();
+
+    CBREx (isSpeed, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (isWhole, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    for (; offset < results.size(); offset += kReadingRecordSize)
+    {
+        reading.timeMs = (int64_t) ResultsBytes::ReadWord (results, offset);
+        reading.rpm    = (double) ResultsBytes::ReadWord (results, offset + ResultsBytes::kWordSize) / kRpmScale;
+
+        outReadings.push_back (reading);
     }
 
 Error:

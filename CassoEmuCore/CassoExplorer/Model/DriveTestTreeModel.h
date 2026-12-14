@@ -144,11 +144,20 @@ public:
 
     static DriveRunSummary  GetRunSummary (const DiagnosticRun & run);
 
-    //  Every drive and run is untested until the checks report their
-    //  results.
-    static DriveHealth  GetDriveHealth (const Drive & drive, const std::vector<DiagnosticRun> & runs);
-    static DriveHealth  GetRunHealth   (const DiagnosticRun & run);
-    static DriveHealth  GetWorstHealth (const std::vector<DriveHealth> & healths);
+    //  The health of one test's report. A report whose run did not complete
+    //  is untested. The speed test is good for a mean within 3 RPM of 300,
+    //  warning within 6, and bad beyond, as the gauge's bands are. The verify
+    //  is good with no failures, warning when no more sectors than a track's
+    //  failed, and bad beyond. Any other test is untested.
+    static DriveHealth  GetReportHealth (const DiagnosticReport & report);
+
+    //  A run is as healthy as its worst report. The latest health of a test
+    //  is of the newest run that has a report of it with a result, and a
+    //  drive is as healthy as the worse of the speed test's and the verify's.
+    static DriveHealth  GetRunHealth        (const DiagnosticRun & run);
+    static DriveHealth  GetLatestTestHealth (Byte testId, const std::vector<DiagnosticRun> & runs);
+    static DriveHealth  GetDriveHealth      (const Drive & drive, const std::vector<DiagnosticRun> & runs);
+    static DriveHealth  GetWorstHealth      (const std::vector<DriveHealth> & healths);
 
     static bool  IsPositionBefore (const DrivePosition & a, const DrivePosition & b);
 
@@ -172,6 +181,9 @@ private:
     static constexpr size_t           kDayStart       = 8;
     static constexpr size_t           kDayChars       = 2;
     static constexpr int              kMonthsInYear   = 12;
+    static constexpr double           kNominalRpm     = 300.0;
+    static constexpr double           kGoodBandRpm    = 3.0;
+    static constexpr double           kWarningBandRpm = 6.0;
 
     //  Used for good when the theme has no color for a good sector.
     static constexpr uint32_t  kFallbackGoodArgb = 0xFF3FA34D;

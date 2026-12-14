@@ -98,6 +98,7 @@ void DriveTestPageModel::Start()
     m_run.Clear();
     m_failure.clear();
     m_kind       = DriveTestKind::Speed;
+    m_runDrive   = GetSelectedDrive();
     m_state      = DriveTestState::LoadingModule;
     m_isStopping = false;
 }
@@ -171,7 +172,8 @@ void DriveTestPageModel::Finish (HRESULT hr, const CassoLinkStatus & status)
 
     if (canceled || (m_isStopping && SUCCEEDED (hr)))
     {
-        m_state = DriveTestState::Canceled;
+        m_state     = DriveTestState::Canceled;
+        m_endStatus = DiagnosticStatus::Canceled;
     }
     else if (FAILED (hr))
     {
@@ -179,26 +181,32 @@ void DriveTestPageModel::Finish (HRESULT hr, const CassoLinkStatus & status)
     }
     else if (status.error == CassoLinkHost::kErrorNone)
     {
-        m_state = DriveTestState::Complete;
+        m_state     = DriveTestState::Complete;
+        m_endStatus = DiagnosticStatus::Complete;
+    }
+    else if (status.error == CassoLinkHost::kErrorNotFound && status.done == 0)
+    {
+        Fail (L"No disk in the drive", DiagnosticStatus::NoDisk);
     }
     else if (status.error == CassoLinkHost::kErrorNotFound)
     {
-        Fail (status.done == 0 ? L"No disk in the drive" : L"The disk isn't formatted");
+        Fail (L"The disk isn't formatted");
     }
     else if (status.error == CassoLinkHost::kErrorWriteProtected)
     {
-        Fail (L"The disk is write-protected, so nothing was written. Use a disk whose notch is uncovered.");
+        Fail (L"The disk is write-protected, so nothing was written. Use a disk whose notch is uncovered.", DiagnosticStatus::WriteProtected);
     }
     else if (status.error == CassoLinkHost::kErrorDrive)
     {
-        Fail (L"No Disk II controller or IWM was found in the drive's slot.");
+        Fail (L"No Disk II controller or IWM was found in the drive's slot.", DiagnosticStatus::NoDrive);
     }
     else
     {
         Fail (L"The drive test failed.");
     }
 
-    m_isStopping = false;
+    m_isStopping   = false;
+    m_isEndUnsaved = true;
 }
 
 
@@ -211,11 +219,56 @@ void DriveTestPageModel::Finish (HRESULT hr, const CassoLinkStatus & status)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DriveTestPageModel::Fail (const std::wstring & message)
+void DriveTestPageModel::Fail (const std::wstring & message, DiagnosticStatus status)
 {
     m_failure    = message;
     m_state      = DriveTestState::Failed;
+    m_endStatus  = status;
     m_isStopping = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::FailStart
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPageModel::FailStart (const std::wstring & message)
+{
+    Fail (message);
+
+    m_isEndUnsaved = true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::TryTakeEndedRun
+//
+//  True once for a run that ended. The page saves the run it takes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestPageModel::TryTakeEndedRun (DriveTestKind & outKind)
+{
+    bool  hasEnded = m_isEndUnsaved;
+
+
+
+    if (hasEnded)
+    {
+        outKind        = m_kind;
+        m_isEndUnsaved = false;
+    }
+
+    return hasEnded;
 }
 
 
@@ -320,7 +373,22 @@ std::wstring DriveTestPageModel::GetStateText() const
 
 std::wstring DriveTestPageModel::GetRpmText() const
 {
-    return HasReading() ? std::format (L"{:.1f} RPM", GetLatest()) : std::wstring (L"-- RPM");
+    return HasReading() ? FormatRpm (GetLatest()) : std::wstring (L"-- RPM");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::FormatRpm
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::FormatRpm (double rpm)
+{
+    return std::format (L"{:.1f} RPM", rpm);
 }
 
 
@@ -344,6 +412,21 @@ std::wstring DriveTestPageModel::GetSummaryText() const
         return std::wstring();
     }
 
+    return FormatSpeedSummary (summary);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::FormatSpeedSummary
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::FormatSpeedSummary (const DriveSpeedRun::Summary & summary)
+{
     return std::format (L"Lowest {:.1f}, highest {:.1f}, mean {:.1f} RPM over the last minute", summary.min, summary.max, summary.mean);
 }
 
@@ -368,16 +451,13 @@ bool DriveTestPageModel::IsStopAvailable (Stop stop) const
         case Stop::DrivePicker:    isAvailable = m_isPickerShown && CanPick();                         break;
         case Stop::Start:          isAvailable = CanStart();                                           break;
         case Stop::Stop:           isAvailable = CanStopSpeed();                                       break;
-        case Stop::SpeedReport:    isAvailable = CanSaveReport (DriveTestKind::Speed);                 break;
         case Stop::Passes:         isAvailable = CanSetOptions();                                      break;
         case Stop::Pattern:        isAvailable = CanSetOptions();                                      break;
         case Stop::NeighborCheck:  isAvailable = CanSetOptions();                                      break;
         case Stop::Verify:         isAvailable = CanStart();                                           break;
         case Stop::VerifyStop:     isAvailable = CanStopVerify();                                      break;
-        case Stop::VerifyReport:   isAvailable = CanSaveReport (DriveTestKind::Verify);                break;
         case Stop::Scan:           isAvailable = m_isScanShown && CanStart();                          break;
         case Stop::ScanStop:       isAvailable = m_isScanShown && CanStopScan();                       break;
-        case Stop::ScanReport:     isAvailable = m_isScanShown && CanSaveReport (DriveTestKind::Scan); break;
         case Stop::HeatMap:        isAvailable = m_isScanShown;                                        break;
         case Stop::CaptureTrack:   isAvailable = CanSetOptions();                                      break;
         case Stop::CaptureQuarter: isAvailable = CanSetOptions();                                      break;
@@ -593,6 +673,7 @@ void DriveTestPageModel::StartVerify()
     ResetSectors();
     m_failure.clear();
     m_kind       = DriveTestKind::Verify;
+    m_runDrive   = GetSelectedDrive();
     m_state      = DriveTestState::LoadingModule;
     m_pass       = 0;
     m_track      = -1;
@@ -748,11 +829,28 @@ std::wstring DriveTestPageModel::GetConfirmText() const
 
 std::wstring DriveTestPageModel::GetVerifySummaryText() const
 {
+    return FormatVerifySummary (m_sectors);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::FormatVerifySummary
+//
+//  Empty until a sector is tested.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::FormatVerifySummary (const std::vector<VerifySector> & sectors)
+{
     VerifyTotals  totals;
 
 
 
-    TrackVerifyTest::ComputeTotals (m_sectors, totals);
+    TrackVerifyTest::ComputeTotals (sectors, totals);
 
     if (totals.sectorsTested == 0)
     {
@@ -776,13 +874,30 @@ std::wstring DriveTestPageModel::GetVerifySummaryText() const
 
 std::wstring DriveTestPageModel::GetFailureListText() const
 {
+    return FormatFailureList (m_sectors);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::FormatFailureList
+//
+//  A line for each sector whose latest result failed, by track then sector.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::FormatFailureList (const std::vector<VerifySector> & sectors)
+{
     std::wstring  text;
     int           listed = 0;
     int           rest   = 0;
 
 
 
-    for (const VerifySector & sector : m_sectors)
+    for (const VerifySector & sector : sectors)
     {
         if (!TrackVerifyTest::IsFailure (sector.result))
         {
@@ -833,6 +948,7 @@ void DriveTestPageModel::StartScan()
     m_reread = QuarterTrackSample {};
     m_failure.clear();
     m_kind       = DriveTestKind::Scan;
+    m_runDrive   = GetSelectedDrive();
     m_state      = DriveTestState::LoadingModule;
     m_isStopping = false;
 }
@@ -1138,6 +1254,7 @@ void DriveTestPageModel::StartCapture()
     m_capture = TrackCaptureResult {};
     m_failure.clear();
     m_kind       = DriveTestKind::Capture;
+    m_runDrive   = GetSelectedDrive();
     m_state      = DriveTestState::LoadingModule;
     m_isStopping = false;
 }
@@ -1164,7 +1281,8 @@ void DriveTestPageModel::FinishCapture (HRESULT hr, const TrackCaptureResult & r
 
     if (hr == HRESULT_FROM_WIN32 (ERROR_CANCELLED))
     {
-        m_state = DriveTestState::Canceled;
+        m_state     = DriveTestState::Canceled;
+        m_endStatus = DiagnosticStatus::Canceled;
     }
     else if (hr == HRESULT_FROM_WIN32 (ERROR_INVALID_DATA))
     {
@@ -1176,11 +1294,13 @@ void DriveTestPageModel::FinishCapture (HRESULT hr, const TrackCaptureResult & r
     }
     else
     {
-        m_capture = result;
-        m_state   = DriveTestState::Complete;
+        m_capture   = result;
+        m_state     = DriveTestState::Complete;
+        m_endStatus = DiagnosticStatus::Complete;
     }
 
-    m_isStopping = false;
+    m_isStopping   = false;
+    m_isEndUnsaved = true;
 }
 
 
@@ -1254,7 +1374,7 @@ std::wstring DriveTestPageModel::GetCaptureStateText() const
             break;
 
         case DriveTestState::Complete:
-            text = std::format (L"Track {} captured: {} nibbles, {} bits.", GetPositionText (m_capture.position), m_capture.nibbleCount, m_capture.bitCount);
+            text = FormatCaptureSummary (m_capture);
             break;
 
         case DriveTestState::Canceled:
@@ -1282,6 +1402,21 @@ std::wstring DriveTestPageModel::GetCaptureStateText() const
 std::wstring DriveTestPageModel::GetCaptureFileName() const
 {
     return std::format (L"Track {}.woz", GetPositionText (m_capture.position));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::FormatCaptureSummary
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::FormatCaptureSummary (const TrackCaptureResult & capture)
+{
+    return std::format (L"Track {} captured: {} nibbles, {} bits.", GetPositionText (capture.position), capture.nibbleCount, capture.bitCount);
 }
 
 
@@ -1450,23 +1585,25 @@ bool DriveTestPageModel::ApplyStoredResults (const std::vector<Byte> & area)
     switch (status)
     {
         case DiagnosticStatus::Complete:
-            m_state = DriveTestState::Complete;
+            m_state     = DriveTestState::Complete;
+            m_endStatus = DiagnosticStatus::Complete;
             break;
 
         case DiagnosticStatus::Canceled:
-            m_state = DriveTestState::Canceled;
+            m_state     = DriveTestState::Canceled;
+            m_endStatus = DiagnosticStatus::Canceled;
             break;
 
         case DiagnosticStatus::WriteProtected:
-            Fail (L"The disk is write-protected, so nothing was written. Use a disk whose notch is uncovered.");
+            Fail (L"The disk is write-protected, so nothing was written. Use a disk whose notch is uncovered.", DiagnosticStatus::WriteProtected);
             break;
 
         case DiagnosticStatus::NoDisk:
-            Fail (L"No disk in the drive");
+            Fail (L"No disk in the drive", DiagnosticStatus::NoDisk);
             break;
 
         default:
-            Fail (L"No Disk II controller or IWM was found in the drive's slot.");
+            Fail (L"No Disk II controller or IWM was found in the drive's slot.", DiagnosticStatus::NoDrive);
             break;
     }
 

@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "CassoExplorer/Model/DriveRunRecorder.h"
 #include "CassoExplorer/Model/DriveTestConnections.h"
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
 #include "CassoExplorer/Window/ComputerPage.h"
@@ -9,7 +10,7 @@
 #include "CassoExplorer/Window/DriveTestPage.h"
 #include "CassoExplorer/Window/DriveTestServices.h"
 #include "CassoExplorer/Window/IDriveTestHost.h"
-#include "CassoExplorer/Window/RunSummaryPage.h"
+#include "CassoExplorer/Window/RunPage.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
 
 struct ExplorerContext;
@@ -25,8 +26,11 @@ struct ExplorerContext;
 //  The window for the drive test: a tree of computers, their drives, and the
 //  runs saved for each drive, and the page of what the tree has selected. A
 //  computer has its page of drives, a drive has its page of checks and tests,
-//  and a run has its summary. A test the drive's page starts opens the
+//  and a run has its results. A test the drive's page starts opens the
 //  drive's DriveTestPage in the page area, under a Back button.
+//
+//  A test that ends, fails, or is canceled is saved under the drive it ran
+//  on, and the tree lists it at once.
 //
 //  Its close button hides it, so a test that is running goes on. Tab moves
 //  through the tree and then the page's controls, and wraps. F6 moves
@@ -109,6 +113,7 @@ private:
     void  EnterPage       (bool forward);
     void  ApplyPending    ();
     void  OnChanged       (const std::wstring & selectNodeId);
+    void  RecordRun       (const std::string & link, DriveTestKind kind, const DriveTestPageModel & model);
     bool  HandleTab       (const DxuiKeyEvent & ev);
     bool  HandleTreeKey   (const DxuiKeyEvent & ev);
 
@@ -136,11 +141,12 @@ private:
     DriveTestConnections   m_connections;
     DriveRunsByDrive       m_runs;
     DriveTestServices      m_services;
+    DriveRunRecorder       m_recorder;
     Host                   m_host           { *this };
     DriveTestPage          m_testPage;
     ComputerPage           m_computerPage;
     DrivePage              m_drivePage;
-    RunSummaryPage         m_runPage;
+    RunPage                m_runPage;
 
     DxuiTreeView         * m_tree           = nullptr;
     DxuiButton           * m_back           = nullptr;

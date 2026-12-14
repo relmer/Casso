@@ -4,6 +4,7 @@
 #include "CassoExplorer/Model/TreeModel.h"
 #include "CassoExplorer/Window/ExplorerContext.h"
 #include "Core/TextEncoding.h"
+#include "Seams/IMessageBoxes.h"
 
 
 
@@ -26,6 +27,7 @@ DriveTestWindow::DriveTestWindow (ExplorerContext & context, IFileSystem & fs, c
     : m_context      (context),
       m_store        (fs, root),
       m_connections  (m_store),
+      m_recorder     (m_store, m_connections),
       m_testPage     (context, m_host),
       m_computerPage (m_host, m_services),
       m_drivePage    (m_host, m_services),
@@ -143,6 +145,11 @@ void DriveTestWindow::OnCreate()
     m_runPage.Create();
 
     m_drivePage.SetOnAction ([this] (DriveAction action) { OpenTest (action); });
+
+    m_testPage.SetOnRunEnded ([this] (const std::string & link, DriveTestKind kind, const DriveTestPageModel & model)
+    {
+        RecordRun (link, kind, model);
+    });
 
     LoadRuns();
     m_tree->SetNodes (DriveTestTreeModel::Build (m_store.GetCatalog(), m_connections.GetLinkTextsByComputer(), m_runs));
@@ -395,6 +402,45 @@ void DriveTestWindow::OnChanged (const std::wstring & selectNodeId)
     {
         m_pendingId = selectNodeId;
     }
+
+    Animate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::RecordRun
+//
+//  The run is saved under its drive, the tree lists it, and the drive's page
+//  is built again when it is showing, so its tiles and last test date have
+//  the run. A run that cannot be saved is reported in a message box.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::RecordRun (const std::string & link, DriveTestKind kind, const DriveTestPageModel & model)
+{
+    HRESULT      hr      = S_OK;
+    std::string  driveId;
+
+
+
+    hr = m_recorder.Record (link, kind, model, m_services.getNow(), driveId);
+
+    if (FAILED (hr))
+    {
+        m_context.messageBoxes.Show (GetHwnd(), m_context.theme, L"The drive test's results couldn't be saved.", L"Drive test", MB_OK | MB_ICONERROR, {}, -1);
+        return;
+    }
+
+    if (m_tree != nullptr)
+    {
+        RefreshTree (true);
+    }
+
+    m_drivePage.Refresh();
 
     Animate();
 }

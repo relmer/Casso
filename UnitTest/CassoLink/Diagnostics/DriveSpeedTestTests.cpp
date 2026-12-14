@@ -179,7 +179,7 @@ public:
         DiagnosticReport   report;
         std::vector<Byte>  shortHeader = { 1, 1, 6 };
         std::vector<Byte>  verifyId    = MakeHeader (2, 1, kSlot6, kDrive2);
-        std::vector<Byte>  badStatus   = MakeHeader (1, 6, kSlot6, kDrive2);
+        std::vector<Byte>  badStatus   = MakeHeader (1, 7, kSlot6, kDrive2);
 
 
 

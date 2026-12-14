@@ -2,6 +2,8 @@
 
 #include "CassoExplorer/Model/DrivePageModel.h"
 #include "CassoLink/Diagnostics/DriveAssignment.h"
+#include "CassoLink/Diagnostics/DriveSpeedTest.h"
+#include "CassoLink/Diagnostics/TrackVerifyTest.h"
 #include "Core/TextEncoding.h"
 
 
@@ -41,6 +43,9 @@ void DrivePageModel::Set (
     {
         m_whereText = L"Not attached";
     }
+
+    m_health[(size_t) DriveCheck::Speed]           = DriveTestTreeModel::GetLatestTestHealth (DriveSpeedTest::kTestId,  runs);
+    m_health[(size_t) DriveCheck::FormatAndVerify] = DriveTestTreeModel::GetLatestTestHealth (TrackVerifyTest::kTestId, runs);
 
     BuildHeader();
     BuildTiles();

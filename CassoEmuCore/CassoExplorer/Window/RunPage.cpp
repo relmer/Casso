@@ -1,0 +1,413 @@
+#include "Pch.h"
+
+#include "CassoExplorer/Window/RunPage.h"
+#include "CassoExplorer/Window/DriveSpeedGauge.h"
+#include "CassoExplorer/Window/DriveTestPage.h"
+#include "CassoExplorer/Window/DriveVerifyGrid.h"
+#include "CassoLink/Diagnostics/DiagnosticStore.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::RunPage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RunPage::RunPage (IDriveTestHost & host, DriveTestServices & services)
+    : DriveTestFormPane (host),
+      m_services        (services)
+{
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::Open
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPage::Open (const std::string & driveId, const std::string & runId)
+{
+    m_driveId = driveId;
+    m_runId   = runId;
+
+    Rebuild();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::CreateControls
+//
+//  The run is found among the drive's saved runs. A run that is not there has
+//  a note and no header. The header's pencil is hidden and disabled, since a
+//  run has no label to rename.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPage::CreateControls()
+{
+    const DriveRunsByDrive  & runs     = m_services.getRuns();
+    auto                      found    = runs.find (m_driveId);
+    const DiagnosticRun     * run      = nullptr;
+    const Drive             * drive    = m_services.store->FindDrive (m_driveId);
+    const Computer          * computer = nullptr;
+
+
+
+    m_sections.clear();
+
+    m_missing = nullptr;
+
+    if (found != runs.end())
+    {
+        for (const DiagnosticRun & each : found->second)
+        {
+            run = (each.id == m_runId) ? &each : run;
+        }
+    }
+
+    if (run == nullptr)
+    {
+        m_model.SetMissing();
+
+        m_missing = CreateLabel (RunPageModel::kMissingText, DxuiTextRole::Muted);
+        return;
+    }
+
+    computer = m_services.store->FindComputer (run->computerId);
+
+    m_model.Set (*run, drive, computer);
+
+    CreateHeader (m_model.GetHeader(), nullptr, [this]() { GoToDrive(); });
+
+    m_header->GetPencil()->SetVisible (false);
+    m_header->GetPencil()->SetEnabled (false);
+
+    for (const RunSection & section : m_model.GetSections())
+    {
+        CreateSection (section);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::CreateSection
+//
+//  The section's heading and, for a test that judges health, a dot and the
+//  health in words. The controls of the test follow, then the outcome of a
+//  test that did not complete.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPage::CreateSection (const RunSection & section)
+{
+    SectionView  view;
+
+
+
+    view.heading = CreateHeading (section.heading);
+
+    if (section.hasHealth)
+    {
+        view.dot        = CreateHealthDot (section.health);
+        view.healthText = CreateLabel (section.healthText);
+    }
+
+    if (!section.outcomeText.empty())
+    {
+        view.outcome = CreateLabel (section.outcomeText, section.isFailure ? DxuiTextRole::Error : DxuiTextRole::Muted);
+    }
+
+    switch (section.kind)
+    {
+        case RunSectionKind::Speed:
+            CreateSpeed (section, view);
+            break;
+
+        case RunSectionKind::Verify:
+            CreateVerify (section, view);
+            break;
+
+        default:
+            view.summary = CreateLabel (section.summaryText);
+            break;
+    }
+
+    m_sections.push_back (view);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::CreateSpeed
+//
+//  The gauge and the chart have the live page's ranges and target band. The
+//  gauge has the average, and the chart every reading the run saved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPage::CreateSpeed (const RunSection & section, SectionView & view)
+{
+    view.rpm = CreateLabel (section.rpmText);
+    view.rpm->SetFontSizeDip (DriveTestPage::kRpmFontDip);
+
+    view.gauge = m_panel->CreateChild<DriveSpeedGauge>();
+    view.gauge->SetRange      (DriveTestPageModel::kGaugeLowRpm, DriveTestPageModel::kGaugeHighRpm);
+    view.gauge->SetTargetBand (DriveTestPageModel::kTargetLowRpm, DriveTestPageModel::kTargetHighRpm);
+
+    view.chart = m_panel->CreateChild<DxuiStripChart>();
+    view.chart->SetWindowMs   (DriveSpeedRun::kWindowMs);
+    view.chart->SetValueRange (DriveTestPageModel::kGaugeLowRpm, DriveTestPageModel::kGaugeHighRpm);
+    view.chart->SetTargetBand (DriveTestPageModel::kTargetLowRpm, DriveTestPageModel::kTargetHighRpm);
+
+    if (!section.readings.empty())
+    {
+        view.gauge->SetValue (section.meanRpm);
+    }
+
+    for (const SpeedReading & reading : section.readings)
+    {
+        view.chart->Add (reading.timeMs, reading.rpm);
+    }
+
+    view.summary = CreateLabel (section.summaryText, DxuiTextRole::Muted);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::CreateVerify
+//
+//  The failure list is made only when a sector failed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPage::CreateVerify (const RunSection & section, SectionView & view)
+{
+    view.options = CreateLabel (section.optionsText, DxuiTextRole::Muted);
+
+    view.grid = m_panel->CreateChild<DriveVerifyGrid>();
+    view.grid->SetSectors (section.sectors);
+
+    view.summary = CreateLabel (section.summaryText);
+
+    if (!section.failuresText.empty())
+    {
+        view.failures = CreateLabel (section.failuresText);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::PlaceControls
+//
+//  The header, then each section under the last. Nothing is placed until the
+//  page has its controls.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPage::PlaceControls (int left, int right, int top)
+{
+    int  gap = ToPx (kSectionGapDip);
+
+
+
+    if (m_missing != nullptr)
+    {
+        m_panel->PlaceChild (*m_missing, RECT { left, top, right, top + ToPx (kRowHeightDip) });
+        return;
+    }
+
+    if (m_header == nullptr)
+    {
+        return;
+    }
+
+    top = PlaceHeader (left, right, top) + gap;
+
+    for (const SectionView & view : m_sections)
+    {
+        top = PlaceSection (view, left, right, top) + gap;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::PlaceSection
+//
+//  Returns the bottom of the section. The failure list is as tall as its
+//  lines.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int RunPage::PlaceSection (const SectionView & view, int left, int right, int top)
+{
+    int  gap      = ToPx (DriveTestPage::kRowGapDip);
+    int  labelH   = ToPx (DriveTestPage::kLabelHeightDip);
+    int  dotPx    = (int) std::ceil (DxuiStatusDot::GetDiameterPx (m_host.GetScaler()));
+    int  textLeft = left + dotPx + ToPx (kDotGapDip);
+    int  lines    = (view.failures != nullptr) ? DriveTestPage::GetLineCount (*view.failures) : 0;
+
+
+
+    m_panel->PlaceChild (*view.heading, RECT { left, top, right, top + ToPx (kHeadingHeightDip) });
+    top += ToPx (kHeadingHeightDip) + gap;
+
+    if (view.dot != nullptr)
+    {
+        m_panel->PlaceChild (*view.dot,        RECT { left, top + (labelH - dotPx) / 2, left + dotPx, top + (labelH - dotPx) / 2 + dotPx });
+        m_panel->PlaceChild (*view.healthText, RECT { textLeft, top, right, top + labelH });
+        top += labelH + gap;
+    }
+
+    if (view.outcome != nullptr)
+    {
+        m_panel->PlaceChild (*view.outcome, RECT { left, top, right, top + labelH });
+        top += labelH + gap;
+    }
+
+    if (view.rpm != nullptr)
+    {
+        m_panel->PlaceChild (*view.rpm,   RECT { left, top, right, top + ToPx (DriveTestPage::kRpmHeightDip) });
+        top += ToPx (DriveTestPage::kRpmHeightDip) + gap;
+
+        m_panel->PlaceChild (*view.gauge, RECT { left, top, right, top + ToPx (DriveTestPage::kGaugeHeightDip) });
+        top += ToPx (DriveTestPage::kGaugeHeightDip) + gap;
+
+        m_panel->PlaceChild (*view.chart, RECT { left, top, right, top + ToPx (DriveTestPage::kChartHeightDip) });
+        top += ToPx (DriveTestPage::kChartHeightDip) + gap;
+    }
+
+    if (view.options != nullptr)
+    {
+        m_panel->PlaceChild (*view.options, RECT { left, top, right, top + labelH });
+        top += labelH + gap;
+
+        m_panel->PlaceChild (*view.grid, RECT { left, top, right, top + ToPx (DriveTestPage::kGridHeightDip) });
+        top += ToPx (DriveTestPage::kGridHeightDip) + gap;
+    }
+
+    m_panel->PlaceChild (*view.summary, RECT { left, top, right, top + labelH });
+    top += labelH;
+
+    if (view.failures != nullptr)
+    {
+        top += gap;
+
+        m_panel->PlaceChild (*view.failures, RECT { left, top, right, top + lines * labelH });
+        top += lines * labelH;
+    }
+
+    return top;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::HandleKey
+//
+//  The scrolling keys move the page. The page has no control that takes
+//  them, and the link that has focus would take the arrow keys otherwise.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RunPage::HandleKey (const DxuiKeyEvent & ev)
+{
+    int   lineH     = ToPx (kRowHeightDip);
+    int   pageH     = (m_panel != nullptr) ? (int) (m_panel->GetViewportPx().bottom - m_panel->GetViewportPx().top) : 0;
+    bool  isDown    = ev.kind == DxuiKeyEventKind::Down && !ev.ctrl && !ev.alt;
+    bool  isHandled = isDown && m_isVisible && m_panel != nullptr;
+
+
+
+    if (isHandled)
+    {
+        switch (ev.vk)
+        {
+            case VK_UP:    ScrollBy (-lineH);                                      break;
+            case VK_DOWN:  ScrollBy (lineH);                                       break;
+            case VK_PRIOR: ScrollBy (-pageH);                                      break;
+            case VK_NEXT:  ScrollBy (pageH);                                       break;
+            case VK_HOME:  m_panel->SetScrollPosPx (0);                            break;
+            case VK_END:   m_panel->SetScrollPosPx (m_panel->GetMaxScrollPosPx()); break;
+            default:       isHandled = false;                                      break;
+        }
+    }
+
+    if (isHandled)
+    {
+        m_host.Invalidate();
+        return true;
+    }
+
+    return DriveTestFormPane::HandleKey (ev);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::ScrollBy
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPage::ScrollBy (int deltaPx)
+{
+    m_panel->SetScrollPosPx (m_panel->GetScrollPosPx() + deltaPx);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::GoToDrive
+//
+//  The window selects the run's drive in its tree, which opens the drive's
+//  page.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPage::GoToDrive()
+{
+    m_services.onChanged (DriveTestTreeModel::MakeDriveNodeId (m_driveId));
+}
+
+
+
+
+

@@ -406,7 +406,7 @@ public:
 
 
         speedId[0]   = 1;
-        badStatus[1] = 6;
+        badStatus[1] = 7;
         badPattern[5] = 4;
         badResult[kResultsOffset + 100] = 6;
 

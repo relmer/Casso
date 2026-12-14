@@ -104,7 +104,7 @@ public:
     static constexpr size_t  kTrackPayloadSize  = 1 + kSectorsPerTrack;
     static constexpr size_t  kResultsHeaderSize = 8;
     static constexpr size_t  kResultsAreaSize   = kResultsHeaderSize + 2 * kSectorCount;
-    static constexpr Byte    kMaxStatus         = 5;
+    static constexpr Byte    kMaxStatus         = 6;
     static constexpr Byte    kMaxPattern        = 3;
     static constexpr Byte    kNeighborCheckBit  = 0x80;
     static constexpr Byte    kMaxResult         = 5;
@@ -120,6 +120,12 @@ public:
     static HRESULT  DecodeTrack   (std::span<const Byte> payload, int & outTrack, std::array<VerifyResult, kSectorsPerTrack> & outResults);
     static HRESULT  DecodeSectors (std::span<const Byte> results, std::vector<VerifySector> & outSectors);
     static void     ComputeTotals (const std::vector<VerifySector> & sectors, VerifyTotals & outTotals);
+
+    //  A results area as the Apple lays it out, from sectors the PC has: the
+    //  header with the status, slot, drive, and pattern byte, then each
+    //  sector's latest result, then each one's failure count. A sector the
+    //  list lacks is not tested.
+    static void     BuildResults  (const std::vector<VerifySector> & sectors, Byte status, Byte slot, Byte drive, Byte pattern, std::vector<Byte> & outResults);
 
     static bool     IsResultValid (Byte value);
     static bool     IsFailure     (VerifyResult result);

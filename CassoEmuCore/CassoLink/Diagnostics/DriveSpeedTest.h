@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "CassoLink/Diagnostics/IAppleDiagnostic.h"
+#include "CassoLink/Diagnostics/ResultsBytes.h"
 
 
 
@@ -46,7 +47,7 @@ public:
     static constexpr Byte    kModuleId           = 6;
     static constexpr size_t  kReadingPayloadSize = 4;
     static constexpr size_t  kResultsHeaderSize  = 8;
-    static constexpr Byte    kMaxStatus          = 5;
+    static constexpr Byte    kMaxStatus          = 6;
     static constexpr double  kMsPerMinute        = 60000.0;
 
     Byte         GetTestId      () const override { return kTestId; }
@@ -57,6 +58,16 @@ public:
     HRESULT      Decode         (std::span<const Byte> results, DiagnosticReport & outReport) const override;
 
     static HRESULT  DecodeReading (std::span<const Byte> payload, double & outRpm);
+
+    //  The results area of a saved run. The Apple stores nothing after the
+    //  header, so the PC adds a record for each reading: its time in
+    //  milliseconds after the first reading, and its speed in thousandths of
+    //  an RPM, each as a 32-bit word.
+    static constexpr size_t  kReadingRecordSize = 2 * ResultsBytes::kWordSize;
+    static constexpr double  kRpmScale          = 1000.0;
+
+    static void     BuildResults   (const std::deque<SpeedReading> & readings, Byte status, Byte slot, Byte drive, std::vector<Byte> & outResults);
+    static HRESULT  DecodeReadings (std::span<const Byte> results, std::vector<SpeedReading> & outReadings);
 
 private:
     static constexpr size_t  kOffsetTestId   = 0;

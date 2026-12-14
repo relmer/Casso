@@ -1,0 +1,309 @@
+#include "Pch.h"
+
+#include "CassoExplorer/Model/RunPageModel.h"
+#include "CassoExplorer/Model/DriveTestPageModel.h"
+#include "CassoLink/Diagnostics/TrackCaptureTest.h"
+#include "Core/TextEncoding.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPageModel::Set
+//
+//  The header's line has the drive, the computer, and the result. A drive or
+//  computer the catalog no longer has is given as unknown.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPageModel::Set (const DiagnosticRun & run, const Drive * drive, const Computer * computer)
+{
+    std::vector<DriveHealth>  healths;
+
+
+
+    m_isValid = true;
+    m_header  = DriveHeaderModel();
+    m_sections.clear();
+
+    m_header.title    = GetTitleText (run);
+    m_header.linkText = kGoToDriveText;
+
+    m_header.parts.push_back (drive    != nullptr ? TextEncoding::Utf8ToWide (drive->label)    : std::wstring (L"Unknown drive"));
+    m_header.parts.push_back (computer != nullptr ? TextEncoding::Utf8ToWide (computer->label) : std::wstring (L"Unknown computer"));
+    m_header.parts.push_back (DriveTestTreeModel::GetRunSummary (run).status);
+
+    for (const DiagnosticReport & report : run.reports)
+    {
+        m_sections.push_back (MakeSection (report));
+
+        healths.push_back (m_sections.back().health);
+    }
+
+    m_health = DriveTestTreeModel::GetWorstHealth (healths);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPageModel::SetMissing
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPageModel::SetMissing()
+{
+    m_isValid = false;
+    m_header  = DriveHeaderModel();
+    m_health  = DriveHealth::Untested;
+
+    m_sections.clear();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPageModel::GetTitleText
+//
+//  The test's name, or "Full suite" for a suite, then the date and time.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring RunPageModel::GetTitleText (const DiagnosticRun & run)
+{
+    std::wstring  what = L"Drive test";
+
+
+
+    if (run.kind == DiagnosticRunKind::Suite)
+    {
+        what = L"Full suite";
+    }
+    else if (!run.reports.empty())
+    {
+        switch (run.reports.front().testId)
+        {
+            case DriveSpeedTest::kTestId:   what = L"Speed test";         break;
+            case TrackVerifyTest::kTestId:  what = L"Format and verify";  break;
+            case TrackCaptureTest::kTestId: what = L"Raw track capture";  break;
+            default:                        break;
+        }
+    }
+
+    return what + L", " + DriveTestTreeModel::FormatTimestamp (run.timestamp);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPageModel::MakeSection
+//
+//  The section of a report, by its test id. A test the page has no section
+//  for has the report's summary.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RunSection RunPageModel::MakeSection (const DiagnosticReport & report)
+{
+    RunSection  section;
+
+
+
+    section.heading = L"Drive test";
+    section.health  = DriveTestTreeModel::GetReportHealth (report);
+
+    switch (report.testId)
+    {
+        case DriveSpeedTest::kTestId:   FillSpeed   (report, section); break;
+        case TrackVerifyTest::kTestId:  FillVerify  (report, section); break;
+        case TrackCaptureTest::kTestId: FillCapture (report, section); break;
+        default:                        section.summaryText = TextEncoding::Utf8ToWide (report.summary); break;
+    }
+
+    section.healthText = DriveTestTreeModel::GetHealthText (section.health);
+
+    FillOutcome (report, section);
+
+    return section;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPageModel::FillOutcome
+//
+//  A completed test has no outcome text. A canceled one has "Stopped." A test
+//  that ended another way has the reason the run saved, or the status.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPageModel::FillOutcome (const DiagnosticReport & report, RunSection & section)
+{
+    DiagnosticRun  run;
+
+
+
+    run.status = report.status;
+
+    switch (report.status)
+    {
+        case DiagnosticStatus::Complete:
+            break;
+
+        case DiagnosticStatus::Canceled:
+            section.outcomeText = L"Stopped.";
+            break;
+
+        default:
+            section.outcomeText = report.summary.empty() ? DriveTestTreeModel::GetRunSummary (run).status : TextEncoding::Utf8ToWide (report.summary);
+            section.isFailure   = true;
+            break;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPageModel::FillSpeed
+//
+//  The average is the large reading. The lowest, highest, and mean are the
+//  live page's summary, over the readings the run saved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPageModel::FillSpeed (const DiagnosticReport & report, RunSection & section)
+{
+    HRESULT                 hr      = S_OK;
+    DriveSpeedRun           run;
+    DriveSpeedRun::Summary  summary;
+    bool                    hasMean = false;
+
+
+
+    section.kind      = RunSectionKind::Speed;
+    section.heading   = L"Speed";
+    section.hasHealth = true;
+    section.rpmText   = L"-- RPM";
+
+    hr = DriveSpeedTest::DecodeReadings (report.results, section.readings);
+    CHR (hr);
+
+    for (const SpeedReading & reading : section.readings)
+    {
+        run.Add (reading.timeMs, reading.rpm);
+    }
+
+    hasMean = run.TryGetSummary (summary);
+    CBR (hasMean);
+
+    section.meanRpm     = summary.mean;
+    section.rpmText     = L"Average " + DriveTestPageModel::FormatRpm (summary.mean);
+    section.summaryText = DriveTestPageModel::FormatSpeedSummary (summary);
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPageModel::FillVerify
+//
+//  The pattern is the results header's. Bit 7 of it is the neighbor-track
+//  check.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPageModel::FillVerify (const DiagnosticReport & report, RunSection & section)
+{
+    static constexpr size_t   kOffsetPattern = 5;
+
+
+
+    HRESULT                    hr          = S_OK;
+    std::vector<std::wstring>  patterns    = DriveTestPageModel::GetPatternLabels();
+    size_t                     pattern     = 0;
+    bool                       hasNeighbor = false;
+    bool                       isKnown     = false;
+
+
+
+    section.kind      = RunSectionKind::Verify;
+    section.heading   = L"Format and verify";
+    section.hasHealth = true;
+
+    hr = TrackVerifyTest::DecodeSectors (report.results, section.sectors);
+    CHR (hr);
+
+    pattern     = (size_t) (report.results[kOffsetPattern] & ~TrackVerifyTest::kNeighborCheckBit);
+    isKnown     = pattern < patterns.size();
+    CBR (isKnown);
+
+    hasNeighbor = (report.results[kOffsetPattern] & TrackVerifyTest::kNeighborCheckBit) != 0;
+
+    section.optionsText  = L"Pattern: " + patterns[pattern] + (hasNeighbor ? L", neighboring tracks checked" : L"");
+    section.summaryText  = DriveTestPageModel::FormatVerifySummary (section.sectors);
+    section.failuresText = DriveTestPageModel::FormatFailureList (section.sectors);
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPageModel::FillCapture
+//
+//  A capture that did not finish has no image and no summary.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPageModel::FillCapture (const DiagnosticReport & report, RunSection & section)
+{
+    HRESULT             hr      = S_OK;
+    TrackCaptureResult  capture;
+    bool                hasWoz  = false;
+
+
+
+    section.kind    = RunSectionKind::Capture;
+    section.heading = L"Raw track capture";
+
+    hr = TrackCaptureTest::DecodeResults (report.results, capture);
+    CHR (hr);
+
+    hasWoz = !capture.woz.empty();
+    CBR (hasWoz);
+
+    section.summaryText = DriveTestPageModel::FormatCaptureSummary (capture);
+
+Error:
+    return;
+}
+
+
+
+
+

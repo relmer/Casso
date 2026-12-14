@@ -974,11 +974,9 @@ public:
         Assert::IsFalse (model.CanSaveReport (DriveTestKind::Scan), L"no run yet");
         hr = model.BuildReport (DriveTestKind::Scan, kTimestamp, report);
         Assert::IsTrue  (FAILED (hr));
-        Assert::IsFalse (model.IsStopAvailable (Stop::ScanReport));
 
         model.SetResultsArea (MakeArea (QuarterTrackScan::kTestId));
         Assert::IsTrue (model.CanSaveReport (DriveTestKind::Scan));
-        Assert::IsTrue (model.IsStopAvailable (Stop::ScanReport));
         Assert::IsFalse (model.CanSaveReport (DriveTestKind::Verify), L"each test has a separate area");
 
         model.Start();
@@ -997,18 +995,16 @@ public:
     }
 
 
-    TEST_METHOD (Report_TabWalk_ReachesSaveReportAfterStop)
+    TEST_METHOD (TabWalk_AfterTheSpeedRunEnds_SkipsStopToThePassesPicker)
     {
         DriveTestPageModel  model = MakeRunning();
 
 
 
         model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
-        model.SetResultsArea (MakeArea (DriveSpeedTest::kTestId));
 
-        Assert::IsTrue (model.GetTabStop (Stop::Start, false)       == Stop::SpeedReport, L"Stop is disabled once the run ends");
-        Assert::IsTrue (model.GetTabStop (Stop::SpeedReport, true)  == Stop::Start);
-        Assert::IsTrue (model.GetTabStop (Stop::SpeedReport, false) == Stop::Passes);
+        Assert::IsTrue (model.GetTabStop (Stop::Start,  false) == Stop::Passes, L"Stop is disabled once the run ends");
+        Assert::IsTrue (model.GetTabStop (Stop::Passes, true)  == Stop::Start);
     }
 
 

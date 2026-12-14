@@ -157,6 +157,46 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TrackVerifyTest::BuildResults
+//
+//  The inverse of DecodeSectors. A failure count above kMaxFailureCount is
+//  stored as kMaxFailureCount.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TrackVerifyTest::BuildResults (const std::vector<VerifySector> & sectors, Byte status, Byte slot, Byte drive, Byte pattern, std::vector<Byte> & outResults)
+{
+    size_t  at = 0;
+
+
+
+    outResults.assign (kResultsAreaSize, 0);
+    std::fill_n (outResults.begin() + (std::ptrdiff_t) kOffsetResults, kSectorCount, (Byte) VerifyResult::NotTested);
+
+    outResults[kOffsetTestId]  = kTestId;
+    outResults[kOffsetStatus]  = status;
+    outResults[kOffsetSlot]    = slot;
+    outResults[kOffsetDrive]   = drive;
+    outResults[kOffsetPattern] = pattern;
+
+    for (const VerifySector & sector : sectors)
+    {
+        at = (size_t) (sector.track * kSectorsPerTrack + sector.sector);
+
+        if (at < (size_t) kSectorCount)
+        {
+            outResults[kOffsetResults  + at] = (Byte) sector.result;
+            outResults[kOffsetFailures + at] = (Byte) (std::min) (sector.failures, kMaxFailureCount);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TrackVerifyTest::ComputeTotals
 //
 //  Each sector counts once by its latest result. The failure counts of all
