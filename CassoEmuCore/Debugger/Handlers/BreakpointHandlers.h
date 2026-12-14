@@ -72,6 +72,8 @@ public:
     //  notice for a line breakpoint that moved to a line with code.
     static std::string         GetUnknownSourceFileError (const std::string & file, const std::wstring & debugFilePath);
     static std::string         GetNoCodeNotice           (int line, int target);
+    static std::string         GetInvalidLineError       (uint32_t line, const std::string & file);
+    static std::string         GetPastLastCodeError      (uint32_t line, const std::string & file);
 
     static bool            TrySave        (DebugSession & session, int id, SavedEntry & saved);
     static int             Add            (DebugSession & session, const SavedEntry & saved);

@@ -25,10 +25,50 @@ void DebugProgramFiles::SetDebugFile (DebugFile file, const std::wstring & path,
     m_debugFileTable.reset();
     m_debugFileData.Clear();
     m_lineTable.Build (m_debugFile);
+    m_sourceLineCounts.clear();
     m_codeSegments.clear();
     m_isCodeChecked  = false;
     m_isCodeMismatch = false;
     m_filesRevision++;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugProgramFiles::SetSourceLineCounts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugProgramFiles::SetSourceLineCounts (const std::map<int, std::vector<std::string>> & sources)
+{
+    m_sourceLineCounts.clear();
+
+    for (const auto & [file, lines] : sources)
+    {
+        m_sourceLineCounts[file] = (int) lines.size();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugProgramFiles::TryGetSourceLineCount
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<int> DebugProgramFiles::TryGetSourceLineCount (int file) const
+{
+    auto  found = m_sourceLineCounts.find (file);
+
+
+
+    return (found != m_sourceLineCounts.end()) ? std::optional<int> (found->second) : std::nullopt;
 }
 
 

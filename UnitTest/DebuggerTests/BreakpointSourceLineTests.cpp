@@ -134,6 +134,91 @@ namespace DebuggerTests
         }
 
 
+        //  With lineCount lines read from the source file, 78 is its last line with
+        //  code; with 0, the file could not be read.
+        static void LoadWithSource (MachineHandlerRig<BreakpointHandlers> & rig, size_t lineCount)
+        {
+            rig.session.GetFiles().SetDebugFile (MakeFile(), L"C:\\Work\\calls.sys.elf");
+
+            if (lineCount > 0)
+            {
+                rig.session.GetFiles().SetSourceLineCounts ({ { 0, std::vector<std::string> (lineCount) } });
+            }
+        }
+
+
+        TEST_METHOD (ALineBeyondTheEndOfTheFileIsNotAValidLine)
+        {
+            MachineHandlerRig<BreakpointHandlers>  rig;
+            Reply                                  reply;
+
+
+
+            LoadWithSource (rig, 150);
+            reply = rig.RunFails ("BP calls.c:200", "invalid line");
+
+            Assert::AreEqual (std::string ("Line 200 is not a valid line in calls.c."), reply.error.detail);
+            Assert::AreEqual ((size_t) 0, rig.session.GetBreakpoints().GetAll().size());
+        }
+
+
+        TEST_METHOD (ALineInTheFileAfterTheLastCodeIsPastTheLastGeneratedCode)
+        {
+            MachineHandlerRig<BreakpointHandlers>  rig;
+            Reply                                  reply;
+
+
+
+            LoadWithSource (rig, 150);
+            reply = rig.RunFails ("BP calls.c:140", "no code");
+
+            Assert::AreEqual (std::string ("Line 140 is past the last generated code in calls.c."), reply.error.detail);
+        }
+
+
+        TEST_METHOD (AFileThatCouldNotBeReadReportsAnyLineAfterTheCodeAsPastIt)
+        {
+            MachineHandlerRig<BreakpointHandlers>  rig;
+            Reply                                  reply;
+
+
+
+            LoadWithSource (rig, 0);
+            reply = rig.RunFails ("BP calls.c:200", "no code");
+
+            Assert::AreEqual (std::string ("Line 200 is past the last generated code in calls.c."), reply.error.detail);
+        }
+
+
+        TEST_METHOD (EditingToALineBeyondTheEndOfTheFileIsNotAValidLine)
+        {
+            MachineHandlerRig<BreakpointHandlers>  rig;
+            Reply                                  reply;
+
+
+
+            LoadWithSource (rig, 150);
+            (void) rig.RunOk ("BP calls.c:76");
+            reply = rig.RunFails ("BPEDIT 0 BP calls.c:200", "invalid line");
+
+            Assert::AreEqual (std::string ("Line 200 is not a valid line in calls.c."), reply.error.detail);
+        }
+
+
+        TEST_METHOD (ALineAtTheEndOfTheFileWithNoCodeAfterItIsPastTheLastGeneratedCode)
+        {
+            MachineHandlerRig<BreakpointHandlers>  rig;
+            Reply                                  reply;
+
+
+
+            LoadWithSource (rig, 150);
+            reply = rig.RunFails ("BP calls.c:150", "no code");
+
+            Assert::AreEqual (std::string ("Line 150 is past the last generated code in calls.c."), reply.error.detail);
+        }
+
+
         TEST_METHOD (BpWithSeveralAddressesIsOneBreakpointAtEach)
         {
             MachineHandlerRig<BreakpointHandlers>  rig;

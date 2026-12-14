@@ -446,6 +446,7 @@ bool BreakpointHandlers::TryResolveSourceLine (DebugSession & session, const Deb
 {
     std::optional<int>  fileId;
     std::optional<int>  found;
+    std::optional<int>  lineCount;
 
 
 
@@ -463,6 +464,14 @@ bool BreakpointHandlers::TryResolveSourceLine (DebugSession & session, const Deb
         return false;
     }
 
+    lineCount = session.GetFiles().TryGetSourceLineCount (*fileId);
+
+    if (lineCount.has_value() && command.count > (uint32_t) *lineCount)
+    {
+        reply.SetError (CommandStatus::Error, "invalid line", GetInvalidLineError (command.count, command.text));
+        return false;
+    }
+
     if (command.count <= (uint32_t) INT_MAX)
     {
         found = session.GetFiles().GetLineTable().GetNextLineWithCode (*fileId, (int) command.count);
@@ -470,7 +479,7 @@ bool BreakpointHandlers::TryResolveSourceLine (DebugSession & session, const Deb
 
     if (!found.has_value())
     {
-        reply.SetError (CommandStatus::Error, "no code", std::format ("No line from {} onward in {} has code.", command.count, command.text));
+        reply.SetError (CommandStatus::Error, "no code", GetPastLastCodeError (command.count, command.text));
         return false;
     }
 
@@ -493,6 +502,41 @@ bool BreakpointHandlers::TryResolveSourceLine (DebugSession & session, const Deb
 std::string BreakpointHandlers::GetUnknownSourceFileError (const std::string & file, const std::wstring & debugFilePath)
 {
     return std::format ("{} has no debug info in {}.", file, TextEncoding::WideToUtf8 (fs::path (debugFilePath).filename().wstring()));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointHandlers::GetInvalidLineError
+//
+//  A line beyond the last line of the source file, when the file could be read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string BreakpointHandlers::GetInvalidLineError (uint32_t line, const std::string & file)
+{
+    return std::format ("Line {} is not a valid line in {}.", line, file);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointHandlers::GetPastLastCodeError
+//
+//  A line in the file, or in a file that could not be read, with no code at or
+//  after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string BreakpointHandlers::GetPastLastCodeError (uint32_t line, const std::string & file)
+{
+    return std::format ("Line {} is past the last generated code in {}.", line, file);
 }
 
 

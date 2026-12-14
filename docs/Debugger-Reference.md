@@ -576,6 +576,8 @@ body line was expanded.
 and the `bl` and GSSquared breakpoint lists write all of them, and a source line
 breakpoint is written the same way, by its addresses.
 
+A line with no code moves the breakpoint to the next line that has code, and the reply says so: `Line 97 has no code, so the breakpoint was set on line 98.` A line past the end of the source file is `Line 200 is not a valid line in calls.c.` A line in the file with no code at or after it is `Line 140 is past the last generated code in calls.c.` When the source file can't be read beside the debug file, the second form is used for any line after the last one with code.
+
 An execution breakpoint set by a symbol's name, as `BP COUT`, is a function
 breakpoint: its Kind is "Function", `BPSAVE` writes it by name, and when a
 symbol load puts the name at another address, the breakpoint moves there. One
