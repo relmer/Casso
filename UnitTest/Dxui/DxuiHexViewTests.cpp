@@ -931,6 +931,46 @@ public:
     }
 
 
+    //  With the focus, the caret is drawn in the accent only in the column
+    //  the keys act in. Its twin in the other column is drawn as a selection.
+    TEST_METHOD (Paint_DrawsTheCaretInTheAccentInTheKeysColumnOnly)
+    {
+        CountingHexSource     source (256);
+        DxuiHexView           view;
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        MockDxuiTheme         theme;
+
+
+
+        view.SetSource (&source);
+        LayOut (view);
+        view.SelectByte (3, DxuiHexView::Column::Hex);
+        view.OnFocusChanged (true);
+
+        for (DxuiHexView::Column column : { DxuiHexView::Column::Hex, DxuiHexView::Column::Text })
+        {
+            int  accents = 0;
+            int  twins   = 0;
+
+
+
+            view.SetActiveColumn (column);
+            text.Reset();
+            view.Paint (painter, text, theme);
+
+            for (const RecordedTextCall & call : text.Calls())
+            {
+                accents += (call.kind == RecordedTextKind::FillRect && call.argb == theme.Accent()) ? 1 : 0;
+                twins   += (call.kind == RecordedTextKind::FillRect && call.argb == DxuiHexView::GetSelectionFill (theme)) ? 1 : 0;
+            }
+
+            Assert::AreEqual (1, accents, L"one accent cell, in the keys' column");
+            Assert::AreEqual (1, twins,   L"and its twin drawn as a selection");
+        }
+    }
+
+
     TEST_METHOD (Paint_LightsTheSelectionInBothColumns)
     {
         CountingHexSource     source (256);
@@ -1422,4 +1462,4 @@ public:
             Assert::IsTrue (overBar > 0, (L"and the sweep crossed it " + at).c_str());
         }
     }
-};
+};

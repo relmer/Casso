@@ -49,6 +49,7 @@ public:
     void          FillStyled   (const RECT & rect, const DxuiHexViewTypes::ByteStyle & style);
     void          QueueFill    (const RECT & rect, uint32_t argb);
     void          DrawQueued   (IDxuiTextRenderer & text, const DxuiFontHandle & font);
+    bool          IsKeysColumn (DxuiHexViewTypes::Column column) const;
     bool          GetByteStyle (const IDxuiTheme & theme, uint64_t offset, uint8_t mark, bool isSelected, DxuiHexViewTypes::Column column, DxuiHexViewTypes::ByteStyle & outStyle) const;
 
     //  The face the row addresses are drawn in: `grid`, or the proportional
