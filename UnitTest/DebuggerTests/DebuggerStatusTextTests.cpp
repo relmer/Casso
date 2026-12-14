@@ -39,6 +39,13 @@ public:
     }
 
 
+    TEST_METHOD (CursorText_IsTheLineAndColumnOrEmpty)
+    {
+        Assert::AreEqual (std::wstring (L"Ln 12, Col 5"), DebuggerStatusText::GetCursorText (std::pair<int, int> { 12, 5 }));
+        Assert::AreEqual (std::wstring(),                DebuggerStatusText::GetCursorText (std::nullopt));
+    }
+
+
     TEST_METHOD (ZoomText_IsAWholePercentage)
     {
         Assert::AreEqual (std::wstring (L"100%"), DebuggerStatusText::GetZoomText (1.0f));

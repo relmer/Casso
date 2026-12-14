@@ -333,6 +333,10 @@ A status bar runs along the bottom of the window. From the right:
 - **Scanline:cycle**, where the video beam is, in decimal and then in hex
   as `VIDEOINFO` prints it, for example `192:1 ($0C0:01)`. Clicking it turns
   **Show beam on screen** on and off.
+- **Ln, Col**, the line and column of the cursor in the source document last
+  used, for example `Ln 12, Col 5`. The column is the caret's on the focused
+  line, and 1 on a line the keys moved to. It is blank while no source line
+  is focused.
 - At the left, **Replaying history** while a reverse command or a seek is
   replaying history to get to its point. Once a reverse run, a step back over
   or a step back out has searched for longer than about 200 ms, the note adds

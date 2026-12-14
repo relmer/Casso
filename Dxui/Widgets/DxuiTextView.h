@@ -279,6 +279,7 @@ public:
     void          SelectAll        ()                                { m_selection.SelectAll(); }
     void          ClearSelection   ()                                { m_selection.Clear(); }
     bool          HasSelection     () const                          { return m_selection.HasSelection(); }
+    Position      GetCaret         () const                          { return m_selection.GetCaret(); }
     std::wstring  GetSelectionText () const override                 { return m_selection.GetText(); }
     void          CopySelection    () const                          { m_selection.Copy (m_hwnd); }
 

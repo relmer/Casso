@@ -101,6 +101,7 @@ namespace SourceDocumentInputTests
         using DebuggerWindow::TakeSnapshot;
         using DebuggerWindow::Layout;
         using DebuggerWindow::GetSourceGroup;
+        using DebuggerWindow::GetSourceCursor;
         using DebuggerWindow::OnMouse;
         using DebuggerWindow::OnKey;
         using DebuggerWindow::FocusControl;
@@ -512,6 +513,30 @@ namespace SourceDocumentInputTests
 
             Key (window, VK_END, true);
             Assert::AreEqual (2, view->GetFocusRow(), L"Ctrl+End");
+        }
+
+
+        //  The status bar has the focused line's number and the caret's
+        //  column, and is empty before a line is focused.
+        TEST_METHOD (TheStatusBarShowsTheCursorsLineAndColumn)
+        {
+            CassoTheme       theme  = CassoTheme::MakeSkeuomorphic();
+            SourceHost       host;
+            SourceWindow     window (theme, host);
+            DxuiTextView   * view   = OpenDocument (window, MakeSnapshot());
+            RECT             bounds = view->GetBounds();
+
+
+
+            Assert::IsFalse  (window.GetSourceCursor().has_value(), L"no line focused");
+
+            Press (window, POINT { bounds.left + kMenuX, bounds.top + GetRowY (1) });
+            Assert::IsTrue   (window.GetSourceCursor().has_value());
+            Assert::IsTrue   (window.GetSourceCursor()->second > 1, L"the column of the press");
+
+            Key (window, VK_DOWN, false);
+            Assert::IsTrue   (window.GetSourceCursor()->first > 1, L"the next line's number");
+            Assert::AreEqual (1, window.GetSourceCursor()->second, L"column 1 on a line away from the caret");
         }
 
 
