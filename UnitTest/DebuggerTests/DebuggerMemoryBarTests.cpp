@@ -361,6 +361,23 @@ namespace DebuggerTests
         }
 
 
+        //  Alt+Down in the Address box opens its list, as in a combo box.
+        TEST_METHOD (AltDownInTheAddressBoxOpensItsList)
+        {
+            CassoTheme       theme   = CassoTheme::MakeSkeuomorphic();
+            MemoryBarHost    host;
+            MemoryBarWindow  window (theme, host);
+            DxuiKeyEvent     altDown = { DxuiKeyEventKind::Down, VK_DOWN, false, false, false, true };
+
+
+
+            window.Build();
+            window.FocusControl (window.GetMemoryGroup().GetBox());
+
+            Assert::IsTrue (window.OnKey (altDown), L"the box takes Alt+Down");
+        }
+
+
         //  Over a byte the memory window's tip has its address after the open
         //  delay, as other tips do, in either column, and a press that starts
         //  a selection takes the tip away.

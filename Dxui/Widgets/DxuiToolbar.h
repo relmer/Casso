@@ -522,6 +522,10 @@ public:
     //  the snap-back.
     void  SetDropDownItems (int commandId, std::vector<DxuiPopupMenuItem> items);
 
+    //  A drop-down entry's list opened from the keyboard, as Alt+Down opens a
+    //  combo box's.
+    void  OpenDropDownList (int commandId) { OpenDropDown (commandId); }
+
     //  Changes an entry's label priority; returns whether it changed, in
     //  which case the caller lays the strip out again.
     bool  SetLabelPriority (int commandId, int priority);
