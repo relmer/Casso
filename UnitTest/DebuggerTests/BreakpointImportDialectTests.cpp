@@ -81,6 +81,21 @@ namespace BreakpointImportDialectTests
         }
 
 
+        TEST_METHOD (BpsavesClearAllLineIsNotCountedAsSkipped)
+        {
+            ImportRig                 rig;
+            std::vector<std::string>  lines;
+
+
+
+            lines = rig.Import ("BPC *\nbp 300\n");
+
+            Assert::AreEqual ((size_t) 1, rig.List().size());
+            Assert::IsTrue   (lines.back().find ("skipped 0 lines") != std::string::npos);
+        }
+
+
+
         TEST_METHOD (GSSquaredDataBreakpointIsNotReadAsAppleWinDisable)
         {
             ImportRig                    rig;

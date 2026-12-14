@@ -14,6 +14,35 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BreakpointImport::IsClearAll
+//
+//  BPC * in AppleWin's words, or BC * in WinDbg's, in either case.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BreakpointImport::IsClearAll (const std::string & line)
+{
+    std::string  text;
+
+
+
+    for (char c : line)
+    {
+        if (c != ' ' && c != '\t')
+        {
+            text += (char) toupper ((unsigned char) c);
+        }
+    }
+
+    return text == "BPC*" || text == "BC*";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BreakpointImport::Run
 //
 //  Each line is read in the script's current dialect first, then in
@@ -61,6 +90,14 @@ int BreakpointImport::Run (DebugSession & session, const std::string & script, c
         line = line.starts_with ("/") ? line.substr (1) : line;
 
         if (TryReadMode (line, mode))
+        {
+            continue;
+        }
+
+        //  BPSAVE starts its script by clearing every breakpoint. A load adds
+        //  to the breakpoints there are, so the line is passed over, and not
+        //  counted as a line that isn't a breakpoint.
+        if (IsClearAll (line))
         {
             continue;
         }
