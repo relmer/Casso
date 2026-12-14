@@ -338,8 +338,8 @@ public:
 
     //  The framed cell, whose tip opens while the keyboard is on the map.
     RECT                GetKeyboardPartRect () const override { return m_grid.GetHoverPlace().has_value() ? m_grid.GetPlaceRect (*m_grid.GetHoverPlace()) : RECT {}; }
-    void                OnFocusChanged    (bool focused) override;
-    DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::Custom; }
+    void                OnFocusChanged      (bool focused) override;
+    DxuiAccessibleRole  GetAccessibleRole   () const override { return DxuiAccessibleRole::Custom; }
     std::wstring        GetAccessibleName () const override { return L"Heat map"; }
 
 private:
@@ -368,6 +368,7 @@ private:
     long                       m_pressTop     = 0;
     bool                       m_isDragging   = false;
     bool                       m_isKeyFrame   = false;   // the framed cell was framed by the keys
+    std::optional<POINT>       m_lastMove;               // where the last mouse move over the map was
     bool                       m_isFocused    = false;
     std::function<void()>      m_onOptionsChanged;
     std::function<void(Word)>  m_onPickAddress;
