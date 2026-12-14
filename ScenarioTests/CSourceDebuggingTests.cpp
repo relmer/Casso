@@ -22,8 +22,10 @@
 #include "Debugger/CSoftStackRows.h"
 #include "Debugger/CallStackHistory.h"
 #include "Debugger/DebugSession.h"
+#include "Debugger/DebugSessionView.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
 #include "Debugger/Handlers/ExecutionHandlers.h"
+#include "Debugger/Handlers/MemoryHandlers.h"
 #include "Debugger/Handlers/RegisterHandlers.h"
 #include "Debugger/Handlers/SymbolHandlers.h"
 #include "Debugger/Handlers/WatchHandlers.h"
@@ -35,6 +37,7 @@
 #include "EmuTests/InlineWorkQueue.h"
 #include "Shell/ScratchCallReplayer.h"
 #include "Ui/Debugger/AutoWatchBuilder.h"
+#include "Ui/Debugger/DebugViewBuilder.h"
 #include "Ui/Debugger/Cc65NoticeInfobar.h"
 #include "UiTests/InMemoryFileSystem.h"
 
@@ -1296,4 +1299,114 @@ public:
         Assert::AreEqual (std::to_string (kTargetY), ReadWatch (s, "p->y"));
         Assert::AreEqual (std::string ("1"), ReadWatch (s, "p->x == 15"));
         Assert::AreEqual (std::to_string (kCallsBefore), ReadWatch (s, "count"), L"it stopped on the fifth call, not an earlier one");
-    }};
+    }
+
+
+    //  A debug session that loads an ELF the way the console's BLOAD does:
+    //  from a file system, the program's source beside it, and the PC at its
+    //  entry point.
+    struct BloadSession
+    {
+        TestMachine                           machine  { "Apple2eEnhanced" };
+        MachineDebugTarget                    target   { machine };
+        SynchronousRunDriver                  driver   { machine, target.GetRunHook() };
+        StopRecordingSink                     sink;
+        DebugSession                          session  { target, sink, RunState::Paused };
+        InMemoryFileSystem                    files;
+        ExecutionHandlers                     execution;
+        BreakpointHandlers                    breakpoints;
+        RegisterHandlers                      registers;
+        WatchHandlers                         watches;
+        MemoryHandlers                        memory;
+        SymbolHandlers                        symbols;
+
+        BloadSession (const std::string & name, const std::string & sourceName)
+        {
+            FixtureProvider    fixtures;
+            std::vector<Byte>  elf;
+            std::vector<Byte>  source;
+            Reply              reply;
+
+            AssertSucceeded (fixtures.OpenFixture ("Debugger/LlvmMos/" + name, elf), L"the ELF fixture is missing");
+            AssertSucceeded (fixtures.OpenFixture ("Debugger/LlvmMos/" + sourceName, source), L"the source fixture is missing");
+            files.WriteAllText (L"C:\\Work\\" + TextEncoding::NarrowToWide (name), std::string ((const char *) elf.data(), elf.size()));
+            files.WriteAllText (L"C:\\Work\\" + TextEncoding::NarrowToWide (sourceName), std::string ((const char *) source.data(), source.size()));
+
+            machine.PowerCycle();
+            GuestSession::StartFromPowerOn (machine);
+            machine.GetRunner().RunCycles (kSettleCycles);
+
+            target.SetRunDriver (&driver);
+            session.GetHostFiles().SetFileSystem (&files);
+            session.AddHandler (&execution);
+            session.AddHandler (&breakpoints);
+            session.AddHandler (&registers);
+            session.AddHandler (&watches);
+            session.AddHandler (&memory);
+            session.AddHandler (&symbols);
+            session.GetCallRecords().SetRecording (true);
+
+            Run ("BLOAD C:\\Work\\" + name);
+        }
+
+        void  Run (const std::string & line)
+        {
+            Reply  reply = session.ExecuteLine (line);
+
+            Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status, TextEncoding::NarrowToWide (line + ": " + reply.error.label + " " + reply.error.detail).c_str());
+        }
+
+        //  The Auto rows at the current stop, as `label=value` separated by
+        //  spaces, built as the window builds them: from a capture of the
+        //  machine and a view of the session, on a session of the builder's.
+        std::string  GetAutoText()
+        {
+            std::unique_ptr<DebuggerViewState>     state    = std::make_unique<DebuggerViewState>();
+            std::unique_ptr<DebugViewBuilder>      builder  = std::make_unique<DebugViewBuilder>();
+            std::shared_ptr<DebugViewCapture>      capture  = std::make_shared<DebugViewCapture>();
+            std::unique_ptr<DebuggerViewSnapshot>  snapshot = std::make_unique<DebuggerViewSnapshot>();
+            DebugViewInput                         input;
+            std::string                            text;
+
+
+
+            DebugViewCapture::Take (target, CallRecord(), 0, 0, *capture);
+            session.TakeView (input.session);
+
+            input.capture  = capture;
+            input.isPaused = true;
+            *snapshot      = builder->Build (*state, input);
+
+            for (const DebuggerViewSnapshot::AutoWatchLine & line : snapshot->autoWatches)
+            {
+                text += std::format ("{}{}={} ", line.isPrevious ? "*" : "", line.label, line.value);
+            }
+
+            return text;
+        }
+    };
+
+
+    //  An ELF loaded as BLOAD does lists the variables of an open line in
+    //  the Auto rows.
+    TEST_METHOD (AutosOfABloadedProgramListTheVariablesOfTheLine)
+    {
+        static constexpr uint32_t  kMoveLine   = 59;
+        static constexpr uint32_t  kSumToLine  = 76;
+        BloadSession               s ("calls.sys.elf", "calls.c");
+        std::string                autos;
+
+
+
+        s.Run (std::format ("BP calls.c:{}", kMoveLine));
+        s.Run ("G");
+        autos = s.GetAutoText();
+        Assert::IsTrue (autos.find ("p=") != std::string::npos, TextEncoding::NarrowToWide ("move line 59: " + autos).c_str());
+
+        s.Run ("BPC *");
+        s.Run (std::format ("BP calls.c:{}", kSumToLine));
+        s.Run ("G");
+        autos = s.GetAutoText();
+        Assert::IsTrue (autos.find ("rest=") != std::string::npos && autos.find ("n=") != std::string::npos, TextEncoding::NarrowToWide ("sumTo line 76: " + autos).c_str());
+    }
+};

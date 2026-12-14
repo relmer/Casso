@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "HandlerTestRig.h"
+#include "Debugger/DebugSessionView.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
 #include "Ui/Debugger/AutoWatchBuilder.h"
 
@@ -185,6 +186,27 @@ namespace DebuggerTests
 
             rig.Stop (110, 0, 3, { { "i", "2" } });
             Assert::AreEqual (std::string ("A=00 "), rig.GetText(), L"a frame with no line");
+        }
+
+
+        //  The window builds its panes from a copy of the session's tables, so
+        //  the source text its Auto rows read has to be in the copy.
+        TEST_METHOD (TheSourceTextIsInTheViewTheWindowBuildsFrom)
+        {
+            HandlerRig<BreakpointHandlers>   live;
+            HandlerRig<BreakpointHandlers>   viewed;
+            DebugSessionView                 view;
+            std::string                      text;
+
+
+
+            live.session.GetFiles().SetDebugFile (DebugFile(), L"C:\\Work\\prog.elf");
+            live.session.GetFiles().SetSourceTexts ({ { kFile, { "int count (void)", "{" } } });
+            live.session.TakeView (view);
+            viewed.session.InstallView (view);
+
+            Assert::IsTrue   (viewed.session.GetFiles().TryGetSourceText (kFile, 2, text));
+            Assert::AreEqual (std::string ("{"), text);
         }
     };
 }
