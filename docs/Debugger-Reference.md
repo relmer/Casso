@@ -576,7 +576,7 @@ body line was expanded.
 and the `bl` and GSSquared breakpoint lists write all of them, and a source line
 breakpoint is written the same way, by its addresses.
 
-A source line that already has a breakpoint with the same condition is not set again: the reply is `breakpoint already set` with `Breakpoint #3 is already set at $20FA, $2101.` When only some of the line's addresses are set, the new breakpoint has the addresses that are not, and the reply adds `$20FA is already set by breakpoint #0.`
+A source line that already has a breakpoint with the same condition is not set again: the reply is `breakpoint already set` with `Skipped duplicate breakpoint: #3 at $20FA, $2101, calls.c line 76.` When only some of the line's addresses are set, the new breakpoint has the addresses that are not, and the reply adds `$20FA is already set by breakpoint #0.`
 
 A line with no code moves the breakpoint to the next line that has code, and the reply says so: `Line 97 has no code, so the breakpoint was set on line 98.` A line past the end of the source file is `Line 200 is not a valid line in calls.c.` A line in the file with no code at or after it is `Line 140 is past the last generated code in calls.c.` When the source file can't be read beside the debug file, the second form is used for any line after the last one with code.
 
@@ -2062,7 +2062,7 @@ again. It has no add row, so a C watch is typed into the Watches pane.
 - A value that can't be read has the reason in the Value cell, in the error
   color. A variable with no location at the PC is `not live here (in RC3 from
   $20F0 to $20FB)` when the debug info puts it elsewhere at other addresses,
-  with the places and the range, and `not kept by the compiler` when it never
+  with the places and the range, and `optimized out` when it never
   has a location. A variable with a constant value shows the value. The
   other texts are `not available` where the location can't be read, such as a register of an
   outer frame with no history at its call, `'x' isn't in scope here`,

@@ -94,7 +94,7 @@ namespace DebuggerTests
 
             reply = rig.RunFails ("BP calls.c:76", "breakpoint already set");
 
-            Assert::IsTrue (reply.text.at (1).ends_with ("Breakpoint #0 is already set at $20FA, $2101."), TextEncoding::NarrowToWide (reply.text.at (1)).c_str());
+            Assert::IsTrue (reply.text.at (1).ends_with ("Skipped duplicate breakpoint: #0 at $20FA, $2101, calls.c line 76."), TextEncoding::NarrowToWide (reply.text.at (1)).c_str());
             Assert::AreEqual ((size_t) 1, rig.session.GetBreakpoints().GetAll().size());
         }
 

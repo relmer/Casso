@@ -436,10 +436,12 @@ void BreakpointHandlers::SetSourceLine (DebugSession & session, const DebugComma
         {
             for (const Word address : addresses)
             {
-                places += std::format ("{}${:04X}", places.empty() ? "" : ", ", address);
+                places += std::format ("${:04X}, ", address);
             }
 
-            reply.SetError (CommandStatus::Error, "breakpoint already set", std::format ("Breakpoint #{} is already set at {}.", firstId, places));
+            reply.SetError (CommandStatus::Error, "breakpoint already set",
+                            std::format ("Skipped duplicate breakpoint: #{} at {}{} line {}{}.", firstId, places, command.text, target,
+                                         command.expression.IsEmpty() ? std::string() : " if " + command.expression.text));
             return;
         }
 

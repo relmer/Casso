@@ -34,9 +34,8 @@ public:
     //  The placeholder texts for a variable with no value at the PC. The
     //  first form is for a variable that is in a register or memory at
     //  other addresses (`not live here (in RC3 from $20F0 to $20FB)`), the
-    //  second for one the compiler gave no location at all.
+    //  second for one with no location at all, which reads as optimized out.
     static constexpr const char  * kpszNotLiveFormat = "not live here (in {} from ${:04X} to ${:04X})";
-    static constexpr const char  * kpszNotKept       = "not kept by the compiler";
 
     //  The type under any typedef, const, and volatile; -1 for void.
     static int          GetUnderlyingType (const CDebugInfo & info, int type);

@@ -321,7 +321,7 @@ std::string CTypeFormatter::GetOptimizedOutText (const CVariableLocation & locat
         }
     }
 
-    return kpszNotKept;
+    return kpszOptimizedOut;
 }
 
 

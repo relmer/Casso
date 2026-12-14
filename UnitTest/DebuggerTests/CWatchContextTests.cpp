@@ -274,7 +274,7 @@ namespace DebuggerTests
 
 
 
-        //  A variable with no location reads as not kept by the compiler. One
+        //  A variable with no location reads as optimized out. One
         //  whose location list has no entry for the PC reads as live
         //  elsewhere, in the pieces of the first entry that has a place.
         TEST_METHOD (OptimizedOutTextSaysWhereTheVariableLivesElsewhere)
@@ -289,7 +289,7 @@ namespace DebuggerTests
 
 
             AssertSucceeded (context.Read (none, 1, value));
-            Assert::AreEqual (std::string (CTypeFormatter::kpszNotKept), CTypeFormatter::GetMissingText (value));
+            Assert::AreEqual (std::string (CTypeFormatter::kpszOptimizedOut), CTypeFormatter::GetMissingText (value));
 
             listed.kind = CLocationKind::List;
             listed.list.entries.push_back ({ .begin = kPc + 0x10, .end = kPc + 0x20,
@@ -300,7 +300,7 @@ namespace DebuggerTests
             empty.kind = CLocationKind::List;
             empty.list.entries.push_back ({ .begin = kPc, .end = kPc + 0x10, .expression = { { { .kind = CPieceKind::Empty } } } });
             AssertSucceeded (context.Read (empty, 1, value));
-            Assert::AreEqual (std::string (CTypeFormatter::kpszNotKept), CTypeFormatter::GetMissingText (value), L"an entry with only empty pieces places it nowhere");
+            Assert::AreEqual (std::string (CTypeFormatter::kpszOptimizedOut), CTypeFormatter::GetMissingText (value), L"an entry with only empty pieces places it nowhere");
         }
 
 
