@@ -29,10 +29,10 @@
 class CaptureModuleModel
 {
 public:
-    static constexpr size_t  kReadBytes  = 0x9000 - 0x5A00;
-    static constexpr size_t  kCardBytes  = 0x9000 - 0x5B00;
+    static constexpr size_t  kReadBytes  = 0x9000 - 0x5B00;
+    static constexpr size_t  kCardBytes  = 0x9000 - 0x5C00;
     static constexpr size_t  kPage       = 256;
-    static constexpr size_t  kFirstPage  = 0x5A;
+    static constexpr size_t  kFirstPage  = 0x5B;
     static constexpr size_t  kEndPage    = 0x90;
     static constexpr size_t  kMinLength  = 4800;
     static constexpr size_t  kMaxLength  = 7000;
@@ -45,8 +45,8 @@ public:
     static constexpr Byte    kLowBits    = 0x7F;
     static constexpr Byte    kPacketMark = 0xC1;
     static constexpr size_t  kPayload    = 1 + kPage + 2;
-    static constexpr size_t  kRunRoom    = 0x5A00 - 0x5590;
-    static constexpr size_t  kCardRoom   = 0x5B00 - 0x56A0;
+    static constexpr size_t  kRunRoom    = 0x5B00 - 0x5590;
+    static constexpr size_t  kCardRoom   = 0x5C00 - 0x56A0;
 
     //  search: the read's bytes it finds in the stored turn, from kFindAt on,
     //  up to the place kSearchEnd, and the bytes that confirm the place.
@@ -68,7 +68,7 @@ public:
     };
 
     static constexpr Build  kVersion15 { kFirstPage, kRunRoom, false };
-    static constexpr Build  kCardBuild { 0x5B, kCardRoom, true };
+    static constexpr Build  kCardBuild { 0x5C, kCardRoom, true };
 
     //  findrev: the first length at which the read's first kSampleLen bytes,
     //  and those from kSample, repeat with the marks ignored; 0 for none.

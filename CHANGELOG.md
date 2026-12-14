@@ -8,6 +8,13 @@ Entries before versioning was introduced use dates only.
 
 ## [Unreleased]
 
+### Added
+
+#### Casso Explorer
+
+- Record the Casso version, its build commit and the CassoLink versions in a
+  raw capture's WOZ metadata.
+
 ### Fixed
 
 #### Casso
@@ -22,6 +29,12 @@ Entries before versioning was introduced use dates only.
 - Add the boot disk picker's folder to the Casso disk folders.
 - Fit the scene and window, as Ctrl+0 does, after changing the monitor frame,
   auto-hide drives, or where the drives sit.
+
+#### Casso Explorer
+
+- Fix raw captures of disks protected by timing bits, such as Rocky's Boots,
+  that came out with the wrong zero bits and didn't boot. Capture such a disk
+  again to fix its image.
 
 ## [1.34.1] - 2026-12-12
 

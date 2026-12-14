@@ -104,6 +104,10 @@ public:
         //  Each sector taken whole from another read (RepairProlog), as its
         //  position and sector number.
         std::vector<std::pair<int, int>>  replaced;
+
+        //  The capture module's version from its header, 0 for an image
+        //  built from saved reads.
+        Byte                   captureModule = 0;
     };
 
     //  Where a capture is: the position of its last read, that read's number
@@ -130,6 +134,13 @@ public:
                               const ProgressFn & progress, Result & outResult, int lastTrack = kTracks - 1, const StopFn & stop = StopFn());
 
     static HRESULT  BuildWoz (const std::vector<Position> & positions, int lastPosition, const std::string & imageDate, Byte drive, Result & outResult);
+
+    //  The META values that identify what made a captured image: the Casso
+    //  version and the commit it was built from, and the link program's and
+    //  the capture module's versions. The second is empty when the module's
+    //  version is 0, for an image built from saved reads.
+    static std::string  FormatBuild        ();
+    static std::string  FormatLinkVersions (Byte captureModule);
 
     //  An earlier capture's reads of the same disk added after the reads
     //  each position has, so a WOZ built from them has both captures' reads
@@ -164,6 +175,17 @@ public:
     //  first read's revolution. Its weak bytes are those the whole reads'
     //  stream marks weak, kept only in a gap's junk (MakePlainStream).
     static bool     IsPlainTrack    (const Position & position);
+
+    //  The share of a byte's catches at 10 cycles from which it is counted
+    //  with two zero bits after it, for a track whose sync bytes have
+    //  `syncSet` marks in `syncRead` catches there; and whether `set` marks
+    //  in `read` catches are near enough a cutoff to read the track again.
+    static double   GetTwoZeroBitCutoff (double syncSet, double syncRead);
+    static bool     IsShareNearCutoff   (int set, int read, double cutoff);
+
+    //  The bytes of a position's stream whose zero bits more reads would
+    //  settle (CountZeros), 0 when it has no stream.
+    static size_t   CountUnsure         (const Position & position);
 
     //  One read of track 0, for whether a drive whose track 0 has no sectors
     //  has a disk: a revolution that repeats from a window of varied bytes
@@ -316,7 +338,8 @@ private:
     static void         TimeZeros          (const Position & position, const std::vector<Byte> & bytes, const std::vector<Alignment> & alignments, std::vector<int> & outZeros);
     static bool         IsAboveBase        (double set, double read, double base);
     static uint8_t      CountByteZeros     (const Marks & marks, size_t at, const double (&base)[2]);
-    static uint8_t      CountZeroBits      (const std::vector<Byte> & bytes, const Marks & marks, size_t at);
+    static uint8_t      CountZeroBits      (const std::vector<Byte> & bytes, const Marks & marks, size_t at, double cutoff);
+    static bool         IsNearCutoff       (const std::vector<Byte> & bytes, const Marks & marks, size_t at, double cutoff);
     static bool         IsZeroBitCandidate (const Marks & marks, size_t at);
     static bool         IsMarkedOften      (int set, int read, double base);
     static bool         IsQuiet            (const std::vector<Byte> & bytes, const std::vector<bool> & weak, const Marks & marks);
@@ -440,21 +463,38 @@ private:
     static constexpr size_t   s_kPlainRawShift  = 1;
 
     //  CountZeroBits: the marks at 10 cycles that count a zero bit after a
-    //  byte, and the tenths of its catches there that count two.
-    static constexpr int     s_kTenths             = 10;
-    static constexpr int     s_kZeroBitMarks       = 2;
-    static constexpr int     s_kTwoZeroBitShare    = 7;
+    //  byte, and the share of its catches there that count two on a track
+    //  with too few catches of its sync bytes to set a cutoff from them.
+    //  GetTwoZeroBitCutoff: the share of catches at 10 cycles that mark a
+    //  byte followed by one zero bit, measured at 0.31 to 0.47 on emulated
+    //  and real machines; the highest share it takes for the sync bytes and
+    //  the lowest it takes as a two-zero-bit share, under 0.85 measured on
+    //  an emulated //e; the lowest and highest cutoff, and the sync bytes'
+    //  catches it needs.
+    //  IsShareNearCutoff: how near the cutoff a byte's share is unsure, and
+    //  the slack for a share that equals a value as a double can't.
+    static constexpr int     s_kZeroBitMarks         = 2;
+    static constexpr double  s_kTwoZeroBitShare      = 0.7;
+    static constexpr double  s_kOneZeroBitShare      = 0.4;
+    static constexpr double  s_kMostTwoZeroBitShare  = 0.99;
+    static constexpr double  s_kLeastTwoZeroBitShare = 0.8;
+    static constexpr double  s_kLowestCutoff         = 0.6;
+    static constexpr double  s_kHighestCutoff        = 0.85;
+    static constexpr double  s_kCutoffCatches        = 300.0;
+    static constexpr double  s_kCutoffBand           = 0.05;
+    static constexpr double  s_kShareSlack           = 1e-9;
 
     //  TimeZeros: the cycles between polls of the latch, and a mask of every
     //  moment a byte can be caught in them; the cycles a whole byte stays in
     //  the latch with no zero bits after it; the cycles from the second read
-    //  of a byte to the next poll, one more for a byte marked; and the bytes
+    //  of a byte to the next poll, marked or not (Capture.s keeps both paths
+    //  the same length); and the bytes
     //  in a page of the capture's buffer, at whose end the loop is a cycle
     //  shorter.
     static constexpr int      s_kPollCycles    = 7;
     static constexpr uint8_t  s_kAllPhases     = 0x7F;
     static constexpr int      s_kHoldCycles    = 9;
-    static constexpr int      s_kLoopTail      = 17;
+    static constexpr int      s_kLoopTail      = 19;
     static constexpr int      s_kPageBytes     = 256;
     static constexpr int      s_kWaitCycles[]  = { 8, 12 };   // the second read of a byte, by a read's delay
     static constexpr int      s_kZeroCycles    = 4;           // a bit's cycles
@@ -515,6 +555,12 @@ private:
     static constexpr size_t  s_kWozCrcOffset     = 8;
     static constexpr size_t  s_kInfoSynchronized = 23;
     static constexpr size_t  s_kInfoProtected    = 22;
+
+    //  A module's version in its header, and the META keys for what made
+    //  a captured image (FormatBuild, FormatLinkVersions).
+    static constexpr size_t      s_kModuleVersionAt = 3;
+    static constexpr const char  s_kBuildKey[]      = "casso_build";
+    static constexpr const char  s_kLinkKey[]       = "cassolink";
 
     //  The streams made from each position's reads, by HashReads, so the
     //  passes over a capture make each once (MakeStream). The analysis runs
