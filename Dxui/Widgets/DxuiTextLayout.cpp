@@ -740,6 +740,13 @@ void DxuiTextLayout::BuildLines (int columns, float pxPerDip)
                 take  = (space != std::wstring::npos && (int) space >= pos) ? (int) space + 1 - pos : take;
             }
 
+            //  The spaces at a wrap point end the line, so the next line starts
+            //  with its first character.
+            while (pos + take < length && last[(size_t) (pos + take)] == L' ')
+            {
+                take++;
+            }
+
             m_lines.push_back (Line { r, pos, take, first });
 
             pos  += take;
@@ -799,6 +806,13 @@ void DxuiTextLayout::BuildProportionalLines (float widthPx, float pxPerDip)
             {
                 space = last.rfind (L' ', (size_t) (pos + take - 1));
                 take  = (space != std::wstring::npos && (int) space >= pos) ? (int) space + 1 - pos : take;
+            }
+
+            //  The spaces at a wrap point end the line, so the next line starts
+            //  with its first character.
+            while (pos + take < length && last[(size_t) (pos + take)] == L' ')
+            {
+                take++;
             }
 
             m_lines.push_back (Line { r, pos, (std::max) (take, 0), first });

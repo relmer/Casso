@@ -58,6 +58,20 @@ public:
     }
 
 
+    TEST_METHOD (Wrap_TheNextLineStartsPastTheSpacesAtTheBreak)
+    {
+        DxuiTextLayout  layout;
+
+
+
+        WrapAt (layout, { MakeRow ({ L"A=00    X=00" }) }, 6);
+
+        Assert::AreEqual (2,  layout.GetLineCount());
+        Assert::AreEqual (8,  layout.GetLines()[1].start, L"the second line starts at X");
+        Assert::AreEqual (4,  layout.GetLines()[1].length);
+    }
+
+
     TEST_METHOD (Wrap_BreaksMidWordWhenNoSpaceFits)
     {
         DxuiTextLayout  layout;
