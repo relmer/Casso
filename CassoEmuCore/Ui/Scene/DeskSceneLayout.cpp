@@ -85,7 +85,8 @@ void DeskSceneLayout::SolveStandoff (const float   sceneMin[3],
 //  DeskSceneLayout::SolveStandoffTilted
 //
 //  The same closed form, solved in the GAZE's frame rather than the world's,
-//  so containment survives a steep look-down. The camera aims at (0, aimY, 0)
+//  so containment survives a steep look-down. The camera aims at
+//  (0, aimY, aimZ)
 //  along f = (0, -sin g, -cos g) from distance `dist`, with up
 //  u = (0, cos g, -sin g); for a point q relative to the aim point, its depth
 //  is f.q + dist and its lateral offsets are u.q and qx, giving
@@ -102,6 +103,7 @@ void DeskSceneLayout::SolveStandoff (const float   sceneMin[3],
 void DeskSceneLayout::SolveStandoffTilted (const float   sceneMin[3],
                                            const float   sceneMax[3],
                                            float         aimY,
+                                           float         aimZ,
                                            float         gazeDownRad,
                                            float         tanHalfY,
                                            float         tanHalfX,
@@ -117,7 +119,7 @@ void DeskSceneLayout::SolveStandoffTilted (const float   sceneMin[3],
     {
         float   qx    = (corner & 1) ? sceneMax[0] : sceneMin[0];
         float   qy    = ((corner & 2) ? sceneMax[1] : sceneMin[1]) - aimY;
-        float   qz    = (corner & 4) ? sceneMax[2] : sceneMin[2];
+        float   qz    = ((corner & 4) ? sceneMax[2] : sceneMin[2]) - aimZ;
         float   depth = -sinG * qy - cosG * qz;               // f.q
         float   up    =  cosG * qy - sinG * qz;               // u.q
 
@@ -2137,6 +2139,7 @@ HRESULT DeskSceneLayout::ComputeStrip (const RECT             & viewportPx,
     float     driveW       = metrics.driveMax[0] - metrics.driveMin[0];
     float     driveCx      = (metrics.driveMin[0] + metrics.driveMax[0]) * 0.5f;
     float     rowCy        = 0.0f;
+    float     rowCz        = 0.0f;
     float     dist         = 0.0f;
     float     sceneMin[3]  = { FLT_MAX, FLT_MAX, FLT_MAX };
     float     sceneMax[3]  = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
@@ -2211,13 +2214,17 @@ HRESULT DeskSceneLayout::ComputeStrip (const RECT             & viewportPx,
         }
     }
 
+    // The aim is the row's center in height and in depth. Aiming at the
+    // front edge framed the row about that edge, which left the lower part of
+    // the view empty below the drives.
     rowCy = (sceneMin[1] + sceneMax[1]) * 0.5f;
+    rowCz = (sceneMin[2] + sceneMax[2]) * 0.5f;
 
-    SolveStandoffTilted (sceneMin, sceneMax, rowCy, gazeDownRad, tanHalfY, tanHalfY * aspect, dist);
+    SolveStandoffTilted (sceneMin, sceneMax, rowCy, rowCz, gazeDownRad, tanHalfY, tanHalfY * aspect, dist);
 
     {
-        float   eye[3] = { 0.0f, rowCy + std::sin (gazeDownRad) * dist, std::cos (gazeDownRad) * dist };
-        float   at[3]  = { 0.0f, rowCy, 0.0f };
+        float   eye[3] = { 0.0f, rowCy + std::sin (gazeDownRad) * dist, rowCz + std::cos (gazeDownRad) * dist };
+        float   at[3]  = { 0.0f, rowCy, rowCz };
 
         SceneCamera::LookAtRH         (eye, at, out.view);
         SceneCamera::PerspectiveFovRH (kFovY, aspect, kNearMm, kFarMm, out.proj);

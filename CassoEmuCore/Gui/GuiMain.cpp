@@ -35,6 +35,7 @@
 #include "Ui/Settings/SettingsPanelState.h"
 #include "Ui/Chrome/CassoTheme.h"
 #include "Ui/Dialogs/CommandLineHelpDialog.h"
+#include "Shell/Components/ShellDisks.h"
 #include "Shell/Components/ShellWindow.h"
 #include "resource.h"
 #include "Seams/Win32FirewallHelper.h"
@@ -283,6 +284,9 @@ static HRESULT RunStartupForm (
     CHRN (hr, L"The boot disk picker could not be opened.");
 
     BAIL_OUT_IF (picked.empty(), S_OK);
+
+    // A disk picked here adds its folder, as a disk picked in Casso does.
+    ShellDisks::RecordKnownFolder (TextEncoding::WideToUtf8 (picked));
 
     if (boot.IsDiskIi())
     {
