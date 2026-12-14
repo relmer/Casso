@@ -1117,6 +1117,9 @@ bool CommandLine::IsClearCommand (const std::string & line)
 //
 //  CommandLine::RouteCompletionKey
 //
+//  A Tab that completes nothing is not taken, so it moves the focus to the
+//  next stop, as it does from an empty box.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool CommandLine::RouteCompletionKey (const DxuiKeyEvent & ev)
@@ -1133,7 +1136,7 @@ bool CommandLine::RouteCompletionKey (const DxuiKeyEvent & ev)
     case VK_TAB:
         isChanged = (!ev.shift && m_completion.TryAcceptSuggestion (text, result)) || m_completion.TryComplete (text, !ev.shift, result);
 
-        if (!isChanged && text.empty())
+        if (!isChanged)
         {
             return false;
         }

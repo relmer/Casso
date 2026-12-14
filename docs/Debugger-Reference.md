@@ -277,7 +277,8 @@ The console has a toolbar with **Dialect**, which sets the
 
 The command box completes as PowerShell does. Tab completes the command word
 from the current mode's commands, and pressing it again steps through the
-other matches; Shift+Tab steps back. The newest earlier line that starts with
+other matches; Shift+Tab steps back. Where nothing completes, Tab moves the
+focus to the next stop, as it does from an empty box. The newest earlier line that starts with
 what is typed appears in gray, and Right arrow at the end of the line takes it.
 F8 steps back through the earlier lines that start with what is typed, and F7
 lists the earlier lines to pick from, above the command line with the newest

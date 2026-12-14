@@ -80,6 +80,9 @@ namespace DebuggerTests
         using DebuggerWindow::GetCc65NoticeForTest;
         using DebuggerWindow::OnKey;
         using DebuggerWindow::GetFocused;
+        using DebuggerWindow::FocusControl;
+        using DebuggerWindow::GetFocusManagerForTest;
+        using DebuggerWindow::GetConsolePane;
 
         //  The infobar's buttons and every pane's controls are in one walk.
         void  PressTab (bool isShift)
@@ -634,6 +637,107 @@ namespace DebuggerTests
             Assert::IsTrue (window.GetFocused() == window.GetCc65NoticeForTest()->GetHideButton());
         }
 
+
+        //  The window as the app has it while a cc65 file's infobar is up: the
+        //  real theme, a paused snapshot and every pane laid out.
+        static void  ShowInfobarInFullWindow (NoticeWindow & window)
+        {
+            std::shared_ptr<DebuggerViewSnapshot>  snapshot = std::make_shared<DebuggerViewSnapshot>();
+
+
+
+            snapshot->isPaused = true;
+            snapshot->source.emplace();
+            snapshot->source->debugFilePath = kpszPathA;
+            snapshot->source->hasCSymbols   = true;
+
+            window.TakeSnapshot (snapshot);
+            window.Relayout();
+        }
+
+
+        //  The walk from a stop to one of the buttons, in presses.
+        static int  CountPressesTo (NoticeWindow & window, IDxuiControl * start, IDxuiControl * target, bool isShift, int limit)
+        {
+            window.FocusControl (start);
+
+            for (int press = 1; press <= limit; press++)
+            {
+                window.PressTab (isShift);
+
+                if (window.GetFocused() == target)
+                {
+                    return press;
+                }
+            }
+
+            return -1;
+        }
+
+
+        //  From a stop in each pane, Tab and Shift+Tab move the focus to both
+        //  buttons in a window with the real theme and every pane laid out,
+        //  within three trips around the stops.
+        TEST_METHOD (Window_TabAndShiftTabReachBothButtonsFromEveryPane)
+        {
+            CassoTheme     theme  = CassoTheme::MakeSkeuomorphic();
+            NoticeHost     host;
+            NoticeWindow   window (theme, host);
+            size_t         count  = 0;
+            int            limit  = 0;
+
+
+
+            ShowInfobarInFullWindow (window);
+            count = window.GetFocusManagerForTest().GetTabOrderCount();
+            limit = (int) count * 3;
+
+            for (size_t i = 0; i < count; i += 5)
+            {
+                IDxuiControl  * start = window.GetFocusManagerForTest().GetTabOrderAt (i);
+
+                for (bool isShift : { false, true })
+                {
+                    for (IDxuiControl * target : { (IDxuiControl *) window.GetCc65NoticeForTest()->GetHideButton(), (IDxuiControl *) window.GetCc65NoticeForTest()->GetCloseButton() })
+                    {
+                        Assert::IsTrue (CountPressesTo (window, start, target, isShift, limit) > 0,
+                                        std::format (L"stop {} with shift {}", i, isShift).c_str());
+                    }
+                }
+            }
+        }
+
+
+        //  In a command line with text that completes nothing, Tab moves the
+        //  focus on, so the infobar's buttons are in the walk from it. Text
+        //  that completes takes the press.
+        TEST_METHOD (Window_TabInTheCommandLineThatCompletesNothingMovesOn)
+        {
+            CassoTheme       theme  = CassoTheme::MakeSkeuomorphic();
+            NoticeHost       host;
+            NoticeWindow     window (theme, host);
+            DxuiTextInput  * box    = nullptr;
+
+
+
+            ShowInfobarInFullWindow (window);
+            box = window.GetConsolePane().GetCommandLine().GetBox();
+
+            window.FocusControl (box);
+            box->SetText (L"zzzz");
+            box->SetSelection (4, 4);
+            window.PressTab (false);
+            Assert::IsTrue (window.GetFocused() != box, L"nothing completes zzzz, so Tab moves the focus out of the box");
+            Assert::AreEqual (std::wstring (L"zzzz"), box->GetText());
+
+            window.FocusControl (box);
+            box->SetText (L"bpc");
+            box->SetSelection (3, 3);
+            window.PressTab (false);
+            window.PressTab (false);
+            Assert::IsTrue (window.GetFocused() == box, L"bpc completes, so Tab stays in the box");
+            Assert::AreEqual (std::wstring (L"bpchange"), box->GetText());
+        }
 
         //  A press on a button gives it the focus, so the keys that follow
         //  the press act on it, not on the pane focused before.
