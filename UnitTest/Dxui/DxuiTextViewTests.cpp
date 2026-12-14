@@ -147,6 +147,51 @@ public:
 
     //  An inverse span is filled with its color, and its characters are drawn
     //  in the background color over the fill.
+    //  A rule in a row shorter than a line of text is drawn inside that row,
+    //  clear of the text above and below it.
+    TEST_METHOD (Rule_IsDrawnInsideItsShortRow)
+    {
+        DxuiTextView           view;
+        DxuiTextView::Row      rule    = MakeRow ({ L"" });
+        MockDxuiPainter        painter;
+        MockDxuiTextRenderer   text;
+        MockDxuiTheme          theme;
+        float                  above   = -1.0f;
+        float                  below   = -1.0f;
+        float                  top     = -1.0f;
+        float                  height  = 0.0f;
+        int                    drawn   = 0;
+
+        rule.height = 0.75f;
+        rule.rule   = true;
+
+        LayOut (view, 400, 400);
+        view.SetRows ({ MakeRow ({ L"above" }), rule, MakeRow ({ L"below" }) });
+        view.Paint (painter, text, theme);
+
+        for (const RecordedTextCall & call : text.Calls())
+        {
+            above = call.text == L"above" ? call.y : above;
+            below = call.text == L"below" ? call.y : below;
+        }
+
+        for (const RecordedPaintCall & call : painter.Calls())
+        {
+            if (call.kind == RecordedPaintKind::FillRect && call.argb == MockDxuiTheme::s_kDivider)
+            {
+                drawn++;
+                top    = call.y;
+                height = call.height;
+            }
+        }
+
+        Assert::AreEqual (1, drawn, L"one rule");
+        Assert::IsTrue   (above >= 0.0f && below > above, L"both lines of text are drawn");
+        Assert::IsTrue   (top >= above + 16.0f + 3.0f, std::format (L"clear of the line above: text {}, rule {}", above, top).c_str());
+        Assert::IsTrue   (top + height <= below - 3.0f, std::format (L"clear of the line below: rule {}, text {}", top, below).c_str());
+    }
+
+
     TEST_METHOD (Span_Inverse_FillsItsColorAndDrawsInTheBackground)
     {
         DxuiTextView           view;

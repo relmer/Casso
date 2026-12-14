@@ -144,10 +144,15 @@ void DxuiTextViewPainter::PaintLine (IDxuiPainter & painter, IDxuiTextRenderer &
         return;
     }
 
-    //  A rule is drawn under the row's last line.
+    //  A rule is drawn across the middle of the row's last line, which may be
+    //  shorter than a line of text, so it is clear of the rows on both sides.
     if (row.rule && (lineIndex + 1 >= (int) m_layout.GetLines().size() || m_layout.GetLines()[(size_t) lineIndex + 1].row != line.row))
     {
-        painter.FillRect ((float) left, (float) (y + height - m_viewport.scaler.ToPx (1)), m_viewport.textWidthPx, (float) m_viewport.scaler.ToPx (1), theme.Divider());
+        int  pen = m_viewport.scaler.ToPx (1);
+
+
+
+        painter.FillRect ((float) left, (float) (y + (m_layout.GetLineHeightPx (lineIndex) - pen) / 2), m_viewport.textWidthPx, (float) pen, theme.Divider());
     }
 
     //  The mark is centered against every line the row wraps to.
