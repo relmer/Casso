@@ -1363,7 +1363,9 @@ bool DebuggerWindow::OnKey (const DxuiKeyEvent & ev)
 //
 //  A control focused by the keyboard opens the tip of the part the keyboard
 //  is on after the open delay, as the pointer's tip over that part does: in
-//  a memory view the byte at the caret, on a toolbar the focused button. A
+//  a memory view the byte at the caret, on a toolbar the focused button, in
+//  the heat map the cell framed by the keys. The tip opens in the window the
+//  key came from, a floating pane's included. A
 //  move of the focus to a part without a tip closes the tip.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1379,7 +1381,7 @@ void DebuggerWindow::ShowCaretTip()
 
 
 
-    found = focused != nullptr && focused->IsFocusCueVisible() && m_floating->GetRoutingPane().empty() && !IsAnyMenuOpen();
+    found = focused != nullptr && focused->IsFocusCueVisible() && !IsAnyMenuOpen();
 
     if (found && !m_memoryGroup->TryGetCaretTip (focused, tip))
     {
@@ -1388,19 +1390,20 @@ void DebuggerWindow::ShowCaretTip()
         found = !IsRectEmpty (&part) && TryGetRoutedTip (point, tip);
 
         //  The tip is placed against the part, wherever the pointer is.
-        tip.anchor    = found ? part : tip.anchor;
-        tip.placement = DxuiTip::Placement::AtAnchor;
+        tip.anchor      = found ? part : tip.anchor;
+        tip.placement   = DxuiTip::Placement::AtAnchor;
+        tip.isImmediate = false;
     }
 
     if (found)
     {
-        m_tipService.Show (tip, POINT { tip.anchor.left, tip.anchor.bottom }, now);
+        GetRoutedTips().Show (tip, POINT { tip.anchor.left, tip.anchor.bottom }, now);
         m_tips->NoteKeyTip();
         m_isCaretTipUp = true;
     }
     else if (m_isCaretTipUp)
     {
-        m_tipService.Hide (now);
+        GetRoutedTips().Hide (now);
         m_isCaretTipUp = false;
     }
 }
