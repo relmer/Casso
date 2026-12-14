@@ -582,7 +582,8 @@ private:
     bool                                         IsOverPaneContent      (const std::wstring & pane, POINT clientPx) const;
     bool                                         IsCodeList             (const DxuiListView * list) const;
     std::vector<DxuiPopupMenuItem>               MakePaneMenuRows       (const PaneMenuItems & items);
-    void                                         ShowEditMenu           (IDxuiControl * control, POINT clientPx, std::vector<std::shared_ptr<DxuiCommand>> extra);
+    void                                         ShowEditMenu           (IDxuiControl * control, POINT clientPx, std::vector<std::shared_ptr<DxuiCommand>> extra, IDxuiControl * pasteTarget = nullptr);
+    bool                                         RouteConsolePaste      (const DxuiKeyEvent & ev);
     std::vector<std::shared_ptr<DxuiCommand>>    GetConsoleMenuCommands ();
     void                                         AddListMenuItems       (DxuiListView * list, int row, int column, std::vector<std::pair<std::wstring, std::function<void()>>> & items);
     bool                                         RouteDockKey           (const DxuiKeyEvent & ev);

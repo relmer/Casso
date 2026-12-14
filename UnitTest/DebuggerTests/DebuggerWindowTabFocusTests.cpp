@@ -218,6 +218,30 @@ namespace DebuggerTabFocusTests
         //  A tap of Alt puts the focus on the first menu title. Escape closes an
         //  open menu, and its title has the focus. Ctrl+Tab steps from the
         //  menu bar through the toolbars and back.
+        //  Ctrl+V with the focus on the console's output pastes into the
+        //  command line, which takes the focus.
+        TEST_METHOD (PasteInTheConsoleOutputGoesToTheCommandLine)
+        {
+            CassoTheme       theme  = CassoTheme::MakeSkeuomorphic();
+            TabFocusHost     host;
+            TabFocusWindow   window (theme, host);
+            DxuiDpiScaler    scaler;
+
+
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+
+            window.FocusControl (window.GetConsolePane().GetOutput().GetView());
+            Assert::IsTrue (window.GetFocused() == window.GetConsolePane().GetOutput().GetView(), L"the output has the focus");
+
+            window.Press ('V', true);
+
+            Assert::IsTrue (window.GetFocused() == window.GetConsolePane().GetCommandLine().GetBox(), L"the command line");
+        }
+
+
         TEST_METHOD (AltFocusesTheMenuBarAndCtrlTabStepsThroughTheToolbars)
         {
             CassoTheme       theme  = CassoTheme::MakeSkeuomorphic();

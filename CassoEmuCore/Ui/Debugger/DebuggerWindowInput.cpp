@@ -1315,6 +1315,37 @@ void DebuggerWindow::ShowCaretTip()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerWindow::RouteConsolePaste
+//
+//  Ctrl+V or Shift+Insert in the console's output pastes into the command
+//  line, which takes the focus, as typing there does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerWindow::RouteConsolePaste (const DxuiKeyEvent & ev)
+{
+    DxuiTextInput  * box     = m_consolePane->GetCommandLine().GetBox();
+    bool             isPaste = (ev.vk == 'V' && ev.ctrl && !ev.alt && !ev.shift) || (ev.vk == VK_INSERT && ev.shift && !ev.ctrl && !ev.alt);
+
+
+
+    if (ev.kind != DxuiKeyEventKind::Down || !isPaste || GetFocused() != m_consolePane->GetOutput().GetView() || !box->IsVisible())
+    {
+        return false;
+    }
+
+    SetFocusedControl (box);
+    (void) box->InvokeCommand (DxuiStandardCommand::Paste);
+    Invalidate();
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerWindow::RouteKey
 //
 //  Enter in a box submits it. The text input has no submit event of its own,
@@ -1359,7 +1390,7 @@ bool DebuggerWindow::RouteKey (const DxuiKeyEvent & ev)
         return true;
     }
 
-    if (RouteMenuKey (ev))
+    if (RouteMenuKey (ev) || RouteConsolePaste (ev))
     {
         return true;
     }
