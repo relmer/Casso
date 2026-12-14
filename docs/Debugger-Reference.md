@@ -1255,8 +1255,7 @@ Merlin 8/16 listing, which becomes a source view.
 - A blinking caret marks your place in the text. The arrow keys move it,
   Ctrl+Left and Ctrl+Right by word, Home and End to the ends of the line,
   Ctrl+Home and Ctrl+End to the ends of the file, and Page Up and Page Down
-  a page. Ctrl+Up and Ctrl+Down scroll a line and leave the caret where it
-  is. Press Shift with them to select. The caret's line and column are
+  a page. Ctrl+Up and Ctrl+Down scroll a line without moving the caret. Press Shift with them to select. The caret's line and column are
   on the status bar.
 - With heat on, the source view has the heat of each line's bytes; see
   [heat columns](#heat-columns).
