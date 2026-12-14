@@ -940,6 +940,85 @@ public:
     }
 
 
+    //  Stop pressed at any point in the speed test, as the page's Stop sends
+    //  Cancel from the UI thread: the speed test on `drive` is started and
+    //  Cancel sent `stopStep` frames after the request, whether or not a
+    //  reading or keepalive is in flight then. The Apple returns its Status,
+    //  the motor turns off after the drive's motor-off delay, and a disk read
+    //  from drive 1 works with no reconnect.
+    static void  AssertStopAt (ProgramRig & rig, Byte drive, uint64_t stopStep)
+    {
+        std::vector<Byte>  module;
+        const Byte         request[] = { drive };
+        CassoLinkStatus    status;
+        uint64_t           steps     = 0;
+        size_t             readings  = 0;
+        HRESULT            hr        = S_OK;
+
+
+
+        AssertSucceeded (rig.host->BuildDriveTestModule (module));
+        AssertSucceeded (rig.host->EnsureModule (module));
+
+        rig.stream->CloseAfter (rig.stream->GetCycles() + kMostCycles);
+        rig.stream->SetStepHook ([&] ()
+        {
+            if (++steps == stopStep)
+            {
+                AssertSucceeded (rig.host->Cancel());
+            }
+        });
+
+        hr = rig.host->RunDriveTest (CassoLinkCodec::kDriveTestSpeed, request, [&] (const CassoLinkPacket &) { readings++; }, status);
+        rig.stream->SetStepHook (nullptr);
+
+        Logger::WriteMessage (std::format ("drive {}, Stop at frame {}: {} readings, hr {:08X}, status error {}\n", drive, stopStep, readings, (uint32_t) hr, status.error).c_str());
+
+        Assert::IsTrue (SUCCEEDED (hr) || hr == HRESULT_FROM_WIN32 (ERROR_CANCELLED), L"the test ends with a Status");
+
+        rig.machine.RunCycles (kSpinDownCycles);
+        Assert::IsFalse (rig.machine.GetRefs().diskController->IsMotorOn(), L"the motor is off after Stop");
+
+        AssertDiskReads (rig);
+    }
+
+
+    //  Frames from the request to Stop, every kStopStride frames from just
+    //  before the first reading through the gaps after the next readings,
+    //  which arrive about 60 frames apart.
+    static constexpr uint64_t  kFirstStopStep = 150;
+    static constexpr uint64_t  kLastStopStep  = 280;
+    static constexpr uint64_t  kStopStride    = 3;
+
+
+    TEST_METHOD (Speed_Apple2c_StopAnywhere_MotorOff_AndDiskReads)
+    {
+        ProgramRig  rig (std::vector<Byte> {});
+
+
+
+        MountFixture (rig, kNormalFixture);
+
+        for (uint64_t stopStep = kFirstStopStep; stopStep < kLastStopStep; stopStep += kStopStride)
+        {
+            AssertStopAt (rig, 1, stopStep);
+        }
+    }
+
+
+    TEST_METHOD (Speed_Apple2c_StopOnAnEmptyDrive_MotorOff_AndDiskReads)
+    {
+        ProgramRig  rig (std::vector<Byte> {});
+
+
+
+        MountFixture (rig, kNormalFixture);
+
+        AssertStopAt (rig, 2, 2);
+        AssertStopAt (rig, 2, 10);
+    }
+
+
     //  A //e with the Super Serial Card in slot 2, turned on with no
     //  firmware: the shim drives its 6551. Slot 6's Disk II card is as
     //  shipped, or taken out.
