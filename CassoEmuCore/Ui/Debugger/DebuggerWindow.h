@@ -161,6 +161,7 @@ protected:
     void     Layout                   (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
     bool     OnMouse                  (const DxuiMouseEvent & ev) override;
     bool     OnKey                    (const DxuiKeyEvent   & ev) override;
+    DxuiMessageResult  OnKeyUp        (WPARAM vk, LPARAM lParam) override;
     bool     OnMappedCommand          (int commandId) override;
 
     //  ICommandBarHost.
@@ -520,7 +521,8 @@ private:
     bool                          RouteRightPressMouse (const DxuiMouseEvent & ev);
     bool                          RouteContentMouse    (const DxuiMouseEvent & ev);
     bool                          RouteMenuBarKey      (const DxuiKeyEvent & ev, bool & handled);
-    DxuiMessageResult             OnKeyUp              (WPARAM vk, LPARAM lParam) override;
+    bool                          RouteFocusedMenuKey  (const DxuiKeyEvent & ev);
+    bool                          StepToolbarFocus     (bool forward);
     std::shared_ptr<DxuiCommand>  MakeKeyedMenuCommand (int id, const std::wstring & label);
     std::shared_ptr<DxuiCommand>  MakeEditMenuCommand  (DxuiStandardCommand command, const std::wstring & label, const std::wstring & accelerator);
     void                          ResetPaneLayout      ();

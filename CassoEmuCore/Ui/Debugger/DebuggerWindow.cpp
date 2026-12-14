@@ -233,6 +233,10 @@ void DebuggerWindow::OnCreate()
     m_menuBar           = CreateChild<DxuiMenuBar>   ();
     m_commandBar        = CreateChild<DxuiToolbar>   ();
     m_timelineBar       = CreateChild<DxuiToolbar>   ();
+
+    m_commandBar->SetKeyboardStops  (true);
+    m_timelineBar->SetKeyboardStops (true);
+
     CreateStatusBar();
 
     CreatePanes();
