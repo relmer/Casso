@@ -20,6 +20,7 @@
 #include "IDxuiTextScroller.h"
 
 struct DxuiIconImage;
+class DxuiTextViewPainter;
 
 
 
@@ -209,6 +210,10 @@ public:
     //  cells ahead of them; meant for text a tip draws whole. With -1, the
     //  default, every column scrolls.
     void   SetFirstClippedColumn (int column) { m_layout.SetFirstClippedColumn (column); Rebuild(); }
+
+    //  The first `count` cells of each row stay in place when the text
+    //  scrolls sideways, as line numbers do. None by default.
+    void   SetFixedCells (int count) { m_fixedCells = (std::max) (0, count); }
 
     //  A line's height and the space above its text, in pixels, once the
     //  view has been painted; zero before.
@@ -405,6 +410,8 @@ private:
     void              EnsureCellSize    (IDxuiTextRenderer & text, const IDxuiTheme & theme);
     void              SetFindMarks      () { m_find.SetScrollMarks (m_vertScroll, m_layout.GetLineCount()); }
     int               GetTextLeft       () const;
+    void              PaintLines        (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, DxuiTextViewPainter & linePainter,
+                                         const DxuiFontHandle & font, float clipLeft, float clipRight, int last) const;
     int               GetPadLeftPx      () const;
     int               GetGutterLeftPx   () const;
     int               GetTextBaseLeft   () const;
@@ -475,6 +482,7 @@ private:
     int                m_hoverSpan     = -1;
 
     int                m_leftColumn    = 0;
+    int                m_fixedCells    = 0;
     bool               m_rowFocus      = false;
     int                m_focusRow      = -1;
     bool               m_isFocused     = false;

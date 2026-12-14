@@ -192,6 +192,41 @@ public:
     }
 
 
+    //  A fixed cell, as a line number is, stays in place when the text
+    //  scrolls sideways; the cells after it move.
+    TEST_METHOD (NoWrap_AFixedCellStaysInPlaceWhenTheTextScrolls)
+    {
+        DxuiTextView           view;
+        MockDxuiTheme          theme;
+        float                  number[2] = { -1.0f, -1.0f };
+        float                  line[2]   = { -1.0f, -1.0f };
+
+        view.SetNoWrap     (true);
+        view.SetFixedCells (1);
+        LayOut (view, 200, 100);
+        view.SetRows ({ MakeRow ({ L"12", L"x = " + std::wstring (100, L'y') }) });
+
+        for (int pass = 0; pass < 2; pass++)
+        {
+            MockDxuiPainter       painter;
+            MockDxuiTextRenderer  text;
+
+            view.SetLeftColumn (pass * 5);
+            view.Paint (painter, text, theme);
+
+            for (const RecordedTextCall & call : text.Calls())
+            {
+                number[pass] = call.text == L"12"               ? call.x : number[pass];
+                line[pass]   = call.text.starts_with (L"x = ") ? call.x : line[pass];
+            }
+        }
+
+        Assert::IsTrue   (number[0] >= 0.0f && line[0] >= 0.0f, L"both cells are drawn");
+        Assert::AreEqual (number[0], number[1], L"the number stays");
+        Assert::AreEqual (line[0] - 5.0f * 8.0f, line[1], L"the text moves five columns left");
+    }
+
+
     TEST_METHOD (Span_Inverse_FillsItsColorAndDrawsInTheBackground)
     {
         DxuiTextView           view;

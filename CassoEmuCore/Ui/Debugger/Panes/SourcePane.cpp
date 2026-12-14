@@ -56,6 +56,7 @@ void SourcePane::Configure (HWND hwnd)
     m_view->SetColumnCap          (SourceRows::kTextCell, SourceRows::kAnnotationColumn);
     m_view->SetColumnGap          (SourceRows::kNumberCell, SourceRows::kArrowGapCells);
     m_view->SetFirstClippedColumn (SourceRows::kAnnotationCell);
+    m_view->SetFixedCells         (SourceRows::kTextCell);
     m_view->SetGutter             (CodeMargins::kGlyphDip, CodeMargins::kIconDip);
     m_view->SetGlyphCenterDip     (CodeMargins::kGlyphCenterDip);
     m_view->SetGutterBand         (CodeMargins::kGlyphDip, CodeMargins::kHeatDip);

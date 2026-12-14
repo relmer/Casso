@@ -26,6 +26,8 @@ struct DxuiTextViewport
     int              padPx          = 0;
     int              textLeft       = 0;      // the text's first column, moved left by a sideways scroll
     int              textBaseLeft   = 0;      // the text area's left, which does not scroll
+    int              fixedCells     = 0;      // the leading cells that don't scroll sideways
+    int              fixedRightPx   = 0;      // the right of those cells
     int              textAreaRight  = 0;      // short of the vertical scroll bar when it is visible
     float            textWidthPx    = 0.0f;
     int              gutterPx       = 0;
