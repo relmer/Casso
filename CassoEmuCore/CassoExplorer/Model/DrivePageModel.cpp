@@ -159,9 +159,9 @@ void DrivePageModel::BuildTiles()
 //
 //  DrivePageModel::BuildButtons
 //
-//  The single tests that work today. The primary button for the full suite,
-//  the Alignment test, and a group of disk tests are added here
-//  by separate methods, each called from this one.
+//  The primary button for the full suite, then the single tests. The
+//  Alignment test and a group of disk tests are added here by separate
+//  methods, each called from this one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -174,7 +174,23 @@ void DrivePageModel::BuildButtons()
         return;
     }
 
+    AddSuiteButton();
     AddSingleTestButtons();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePageModel::AddSuiteButton
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DrivePageModel::AddSuiteButton()
+{
+    m_buttons.push_back (DriveActionButton { DriveAction::FullSuite, L"Run full suite", m_canRun });
 }
 
 

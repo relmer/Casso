@@ -1,0 +1,152 @@
+#pragma once
+
+#include "Pch.h"
+
+#include "CassoExplorer/Model/DriveSpeedFeed.h"
+#include "CassoExplorer/Model/DriveTestPageModel.h"
+#include "CassoExplorer/Model/DriveTestPrompt.h"
+#include "CassoExplorer/Model/DriveTestRuns.h"
+#include "CassoLink/Diagnostics/DiagnosticCatalogModel.h"
+#include "CassoLink/Diagnostics/DriveSuite.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteRun
+//
+//  The full suite's state for one drive, on the window's thread: the options
+//  before it starts (the passes, the neighbor-track check, and "Leave the
+//  disk formatted as", in a DriveTestPageModel so they are validated as the
+//  single tests' are), the step list with a state for each step, and a
+//  DriveTestPageModel for the speed, the stepper test, and each pattern's
+//  format and verify, which the steps' feeds fill. The sequence runs on the
+//  link's thread (GetWork), and the shared part has the DriveSuite, the feeds,
+//  and the prompt.
+//
+//  The pass that leaves the disk formatted adds its tracks to the last
+//  pattern's model, which ends once that pass has, or once the suite has when
+//  that pass doesn't run.
+//
+//  A suite that has ended is one saved run (BuildRun): the disk check, the
+//  speed, the stepper test, a format and verify for each pattern, and the
+//  result of the suite.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class DriveSuiteRun
+{
+public:
+    enum class State { Setup, Running, Ended };
+
+    using WorkFn = std::function<HRESULT (CassoLinkHost & host, const DriveTestRuns::ReportFn & report, const DriveTestRuns::CanceledFn & isCanceled)>;
+
+    struct StepView
+    {
+        std::wstring         name;
+        std::wstring         stateText;
+        DriveSuiteStepState  state = DriveSuiteStepState::Waiting;
+    };
+
+    DriveSuiteRun();
+
+    //  The options, which change only in Setup, and the drive. The range
+    //  is the tracks the stepper test and the verifies cover, which only a
+    //  test sets.
+    DriveTestPageModel       & GetOptions ()       { return m_options; }
+    const DriveTestPageModel & GetOptions () const { return m_options; }
+
+    void   SetDrive  (int drive, Byte slot, DriveController controller);
+    void   SetRange  (int firstTrack, int lastTrack);
+    int    GetDrive  () const { return m_drive; }
+
+    State  GetState  () const { return m_state; }
+    bool   CanStart  () const;
+    bool   CanStop   () const;
+
+    //  Start builds the plan and the feeds; GetWork is the sequence for
+    //  the link's thread. RequestStop is the user's Stop; the page also
+    //  cancels the session.
+    void    Start        ();
+    WorkFn  GetWork      () const;
+    void    RequestStop  ();
+    void    Reset        ();
+
+    //  The sequence on the calling thread with the steps given, for a caller
+    //  that has no link, and the feed of a step.
+    HRESULT          RunSteps (IDriveSuiteSteps & steps, const DriveTestRuns::CanceledFn & isCanceled);
+    DriveSpeedFeed * GetFeed  (size_t index) const;
+
+    //  Drains the feeds into the step models. Returns true once, when the
+    //  suite has ended and every model has.
+    bool    Refresh      ();
+
+    //  The text of the page.
+    const std::vector<DriveSuiteStep>  & GetPlan          () const { return m_plan; }
+    const DriveTestPageModel           * GetStepModel     (size_t index) const;
+    std::vector<StepView>                GetSteps         () const;
+    size_t                               GetCurrentStep   () const;
+    DriveSuiteEnd                        GetEnd           () const { return m_end; }
+    float                                GetProgress      () const;
+    std::wstring                         GetStateText     () const;
+    std::wstring                         GetSummaryText   () const;
+    DriveTestPrompt                    * GetPrompt        () const;
+    DriveSuiteSettings                   GetSettings      () const;
+
+    //  The saved run of an ended suite.
+    HRESULT  BuildRun (const std::string & timestamp, DiagnosticRun & outRun) const;
+
+    static std::wstring  GetStepName       (const DriveSuiteStep & step, const DriveSuiteSettings & settings);
+    static std::wstring  GetStepStateText  (DriveSuiteStepState state);
+    static std::wstring  GetEndText        (DriveSuiteEnd end);
+
+    //  The suite's stop text for a suite that ended before its last step.
+    static std::string   GetResultSummary  (DriveSuiteEnd end);
+
+private:
+    struct Shared
+    {
+        explicit Shared (const DriveSuiteSettings & settings) : suite (settings) {}
+
+        DriveSuite                                    suite;
+        std::vector<std::shared_ptr<DriveSpeedFeed>>  feeds;
+        DriveTestPrompt                               prompt;
+        std::atomic<bool>                             isCanceled { false };
+    };
+
+    struct Pending
+    {
+        bool               isEnded = false;
+        HRESULT            hr      = S_OK;
+        CassoLinkStatus    status;
+        std::vector<Byte>  area;
+    };
+
+    size_t   GetModelIndex  (size_t step) const;
+    void     StartModel     (size_t model);
+    void     DrainStep      (size_t step);
+    void     FinishModel    (size_t model);
+    void     FinishPending  ();
+
+    DiagnosticReport  BuildCheckReport  (const std::string & timestamp) const;
+    DiagnosticReport  BuildResultReport (const std::string & timestamp, DiagnosticStatus status) const;
+    DiagnosticStatus  GetRunStatus      () const;
+
+    DriveTestPageModel                m_options;
+    std::vector<DriveSuiteStep>       m_plan;
+    std::vector<DriveTestPageModel>   m_models;
+    std::vector<bool>                 m_isStarted;
+    std::vector<Pending>              m_pending;
+    std::shared_ptr<Shared>           m_shared;
+    DriveSuiteSettings                m_settings;
+    State                             m_state       = State::Setup;
+    DriveSuiteEnd                     m_end         = DriveSuiteEnd::Running;
+    DriveController                   m_controller  = DriveController::DiskII;
+    HRESULT                           m_hr          = S_OK;
+    int                               m_drive       = 1;
+    int                               m_firstTrack  = DriveTestPageModel::kFirstTrack;
+    int                               m_lastTrack   = DriveTestPageModel::kLastTrack;
+    Byte                              m_slot        = DriveTestPageModel::kDefaultSlot;
+};

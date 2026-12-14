@@ -734,20 +734,24 @@ DriveHealth DriveTestTreeModel::GetLatestTestHealth (Byte testId, const std::vec
     DriveHealth   latest    = DriveHealth::Untested;
     std::string   newest;
     DriveHealth   health    = DriveHealth::Untested;
+    DriveHealth   worst     = DriveHealth::Untested;
 
 
 
     for (const DiagnosticRun & run : runs)
     {
+        worst = DriveHealth::Untested;
+
         for (const DiagnosticReport & report : run.reports)
         {
             health = (report.testId == testId) ? GetReportHealth (report) : DriveHealth::Untested;
+            worst  = GetWorstHealth ({ worst, health });
+        }
 
-            if (health != DriveHealth::Untested && run.timestamp >= newest)
-            {
-                newest = run.timestamp;
-                latest = health;
-            }
+        if (worst != DriveHealth::Untested && run.timestamp >= newest)
+        {
+            newest = run.timestamp;
+            latest = worst;
         }
     }
 

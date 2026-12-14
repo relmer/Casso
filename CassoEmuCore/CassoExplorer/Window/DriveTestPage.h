@@ -5,6 +5,7 @@
 #include "CassoExplorer/Actions/LinkCompletionGuard.h"
 #include "CassoExplorer/Model/DriveTestPageModel.h"
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
+#include "CassoExplorer/Window/DriveTestPromptPresenter.h"
 #include "CassoExplorer/Window/IDriveTestHost.h"
 #include "CassoExplorer/Window/IDriveTestPane.h"
 
@@ -140,39 +141,6 @@ public:
     void            FocusAtPoint       (POINT) override {}
     void            ApplyPending       () override {}
 
-    //  The speed test's work on the link's thread: each reading added to the
-    //  feed, and a report posted to the window, until the Status that ends it.
-    static HRESULT  RunSpeedTest (CassoLinkHost & host, int drive, DriveSpeedFeed & feed, const std::function<void (int percent)> & report);
-
-    //  The pass number the feed has for the tracks of the pass that leaves
-    //  the disk formatted, and the first pass number that is not the first.
-    static constexpr int  kLeavePass      = DriveTestPageModel::kLeavePass;
-    static constexpr int  kFirstLaterPass = 2;
-
-    //  The verify's work on the link's thread: a disk check and a CMDDTVERIFY
-    //  of every track for each pass, each track's results added to the feed,
-    //  until the last pass, a check that stops the run, a Status with an
-    //  error, or Cancel; then the pass that leaves the disk formatted as
-    //  leave.leaveFormat specifies. The check's messages and confirmation go
-    //  to prompt.
-    static HRESULT  RunVerifyTest (CassoLinkHost & host, int drive, int passes, Byte pattern, const VerifyFindings & leave, DriveTestPrompt & prompt, DriveSpeedFeed & feed,
-                                   const std::function<void (int percent)> & report, const std::function<bool()> & isCanceled);
-
-    //  The stepper test's work on the link's thread: a disk check and a
-    //  CMDSTSTEP of every whole track, then another of every quarter track,
-    //  each reply added to the feed, until the last, a check that stops the
-    //  run, a Status with an error, or Cancel.
-    static HRESULT  RunStepperTest (CassoLinkHost & host, int drive, const VerifyFindings & leave, DriveTestPrompt & prompt, DriveSpeedFeed & feed,
-                                    const std::function<void (int percent)> & report, const std::function<bool()> & isCanceled);
-
-    //  The scan's work on the link's thread: a CMDDTSCAN of every position,
-    //  each group's samples added to the feed, until the Status that ends it.
-    static HRESULT  RunScanTest (CassoLinkHost & host, int drive, DriveSpeedFeed & feed, const std::function<void (int percent)> & report);
-
-    //  The capture's work on the link's thread: the position captured and
-    //  its image put in the feed.
-    static HRESULT  RunCaptureTest (CassoLinkHost & host, int drive, int position, DriveSpeedFeed & feed, const std::function<void (int percent)> & report);
-
 private:
     struct Run
     {
@@ -224,15 +192,6 @@ private:
     bool   MovePick             (bool isBack);
 
     static Stop  GetButtonRow (Stop stop);
-    static void     ReadResults    (CassoLinkHost & host, HRESULT hrRun, DriveSpeedFeed & feed);
-    static void     AddVerifyReply (const CassoLinkPacket & packet, int pass, DriveSpeedFeed & feed);
-    static bool     IsRunDone      (HRESULT hr, const CassoLinkStatus & status, DiskCheckOutcome outcome, const std::function<bool()> & isCanceled);
-    static DiskId   MakeDiskId     ();
-    static HRESULT  RunVerifyPass  (CassoLinkHost & host, int drive, std::span<const Byte> request, bool isDirect, DriveTestPrompt & prompt,
-                                    const std::function<void (const CassoLinkPacket &)> & onReply, CassoLinkStatus & outStatus, DiskCheckOutcome & outOutcome);
-    static HRESULT  RunLeavePass   (CassoLinkHost & host, int drive, int pass, bool isFormatFirst, const DiskId & diskId, const VerifyFindings & leave,
-                                    DriveTestPrompt & prompt, DriveSpeedFeed & feed, const std::function<void (int percent)> & report,
-                                    CassoLinkStatus & outStatus, DiskCheckOutcome & outOutcome);
 
     using SectionTops = std::array<int, (size_t) Section::Count>;
 
@@ -246,7 +205,7 @@ private:
     Stop                              m_focused       = Stop::Count;
     bool                              m_isVisible     = false;
     bool                              m_isPickerShown = true;
-    bool                              m_isPrompting   = false;
+    DriveTestPromptPresenter          m_presenter;
     DriveHealth                       m_stepHealth    = DriveHealth::Untested;
     RunEndedFn                        m_onRunEnded;
 

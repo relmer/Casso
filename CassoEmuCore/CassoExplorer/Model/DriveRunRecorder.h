@@ -5,6 +5,7 @@
 #include "CassoExplorer/Model/DriveTestPageModel.h"
 
 class DiagnosticStore;
+struct DiagnosticRun;
 class DriveTestConnections;
 struct Drive;
 
@@ -33,6 +34,11 @@ public:
     //  that has no drive with the run's number. outDriveId is the drive the
     //  run was saved under.
     HRESULT  Record (const std::string & link, DriveTestKind kind, const DriveTestPageModel & model, const std::string & now, std::string & outDriveId);
+
+    //  Saves a run that is already built, such as a full suite's, under the
+    //  computer's drive with the number. The run has its id once saved.
+    //  ERROR_NOT_FOUND as Record has it.
+    HRESULT  RecordRun (const std::string & link, int driveNumber, DiagnosticRun & run, std::string & outDriveId);
 
 private:
     const Drive  * FindDrive (const std::string & computerId, int driveNumber) const;

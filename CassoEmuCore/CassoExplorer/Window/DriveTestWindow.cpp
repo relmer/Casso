@@ -33,6 +33,7 @@ DriveTestWindow::DriveTestWindow (ExplorerContext & context, IFileSystem & fs, c
       m_connections  (m_store),
       m_recorder     (m_store, m_connections),
       m_testPage     (context, m_host),
+      m_suitePage    (context, m_host),
       m_computerPage (m_host, m_services),
       m_drivePage    (m_host, m_services),
       m_runPage      (m_host, m_services),
@@ -155,11 +156,19 @@ void DriveTestWindow::OnCreate()
     m_title->SetVisible     (false);
 
     m_testPage.Create();
+    m_suitePage.Create();
     m_computerPage.Create();
     m_drivePage.Create();
     m_runPage.Create();
 
     m_drivePage.SetOnAction ([this] (DriveAction action) { OpenTest (action); });
+
+    m_computerPage.SetOnTestAll ([this] (const std::string & computerId) { StartTestAll (computerId); });
+
+    m_suitePage.SetOnRunEnded ([this] (const std::string & link, DriveSuiteRun & run)
+    {
+        RecordSuite (link, run);
+    });
 
     m_testPage.SetOnRunEnded ([this] (const std::string & link, DriveTestKind kind, const DriveTestPageModel & model)
     {
@@ -332,6 +341,7 @@ void DriveTestWindow::ShowLink (const std::string & link, int drive)
 void DriveTestWindow::Refresh()
 {
     m_testPage.Refresh();
+    m_suitePage.Refresh();
 }
 
 
@@ -561,6 +571,7 @@ IDriveTestPane * DriveTestWindow::GetCurrentPane()
         case View::Drive:     pane = &m_drivePage;    break;
         case View::Run:       pane = &m_runPage;      break;
         case View::Test:      pane = &m_testPage;     break;
+        case View::Suite:     pane = &m_suitePage;    break;
         case View::None:      break;
     }
 
@@ -580,6 +591,7 @@ IDriveTestPane * DriveTestWindow::GetCurrentPane()
 void DriveTestWindow::HideAllPages()
 {
     m_testPage.Hide();
+    m_suitePage.Hide();
     m_computerPage.Hide();
     m_drivePage.Hide();
     m_runPage.Hide();
@@ -755,6 +767,12 @@ void DriveTestWindow::OpenTest (DriveAction action)
 
 
 
+    if (action == DriveAction::FullSuite)
+    {
+        OpenSuite (m_drivePage.GetDriveId());
+        return;
+    }
+
     if (drive == nullptr || !isTest)
     {
         return;
@@ -806,15 +824,203 @@ void DriveTestWindow::OpenTest (DriveAction action)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestWindow::OpenSuite
+//
+//  The suite's page for the drive's connection, under the Back button. A
+//  drive that cannot be tested now opens nothing. Returns whether the page
+//  opened.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestWindow::OpenSuite (const std::string & driveId)
+{
+    const Drive  * drive  = m_store.FindDrive (driveId);
+    std::string    link;
+    int            number = 0;
+    std::wstring   linkId;
+    bool           isOpen = false;
+
+
+
+    if (drive == nullptr)
+    {
+        return false;
+    }
+
+    link   = m_connections.FindLinkOfComputer (drive->computerId);
+    number = DriveTestConnections::GetDriveNumber (drive->position);
+
+    if (link.empty() || !drive->isDetected)
+    {
+        return false;
+    }
+
+    HideAllPages();
+
+    m_testDriveId = drive->id;
+    m_view        = View::Suite;
+
+    m_title->SetText    (TextEncoding::Utf8ToWide (drive->label));
+    m_back->SetVisible  (true);
+    m_title->SetVisible (true);
+
+    linkId = TreeModel::MakeLinkDriveId (TextEncoding::NarrowToWide (link), DriveTestConnections::kDiskSlot, number);
+
+    m_suitePage.Open (linkId, TextEncoding::Utf8ToWide (drive->label));
+
+    m_zone = Zone::Page;
+
+    SetZone (Zone::Page);
+    Layout (m_boundsPx, *GetScaler());
+    Invalidate();
+
+    isOpen = true;
+
+    return isOpen;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::StartTestAll
+//
+//  The computer's testable drives that it detected, as a queue. A computer
+//  with none has nothing to run.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::StartTestAll (const std::string & computerId)
+{
+    bool  isConnected = m_connections.GetConnectedComputerIds().contains (computerId);
+
+
+
+    m_queue.Start (DriveSuiteQueue::ListDrives (m_store.GetCatalog(), computerId, isConnected));
+
+    RunQueuedDrive();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::RunQueuedDrive
+//
+//  The prompt for a scratch disk, then the suite on the drive. A user who
+//  declines the prompt, or a suite that can't start, ends the queue.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::RunQueuedDrive()
+{
+    const Drive  * drive    = m_store.FindDrive (m_queue.GetCurrentId());
+    std::wstring   text;
+    int            answer   = IDCANCEL;
+    bool           isOpened = false;
+
+
+
+    if (!m_queue.IsActive() || drive == nullptr)
+    {
+        m_queue.Clear();
+        return;
+    }
+
+    text   = DriveSuiteQueue::GetPromptText (TextEncoding::Utf8ToWide (drive->label), m_queue.GetIndex(), m_queue.GetCount());
+    answer = m_context.messageBoxes.Show (GetHwnd(), m_context.theme, text, L"Test all drives",
+                                          MB_OKCANCEL | MB_ICONINFORMATION, { L"Start", L"Stop testing" }, 0);
+
+    isOpened = answer == IDOK && OpenSuite (drive->id);
+
+    if (!isOpened || !m_suitePage.Start())
+    {
+        m_queue.Clear();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::RecordSuite
+//
+//  A suite that ended is saved as one run under its drive, the tree lists it,
+//  and the drive's page is built again, so its tiles have the suite's results.
+//  The suite's page opens the run's results when it is showing. A suite that
+//  was run from Test all drives goes on to the next drive, unless the user
+//  stopped it. A run that cannot be saved is reported in a message box.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::RecordSuite (const std::string & link, DriveSuiteRun & run)
+{
+    HRESULT        hr      = S_OK;
+    std::string    driveId;
+    DiagnosticRun  saved;
+    bool           isShown = m_view == View::Suite;
+
+
+
+    hr = run.BuildRun (m_services.getNow(), saved);
+
+    if (SUCCEEDED (hr))
+    {
+        hr = m_recorder.RecordRun (link, run.GetDrive(), saved, driveId);
+    }
+
+    if (FAILED (hr))
+    {
+        m_queue.Clear();
+
+        m_context.messageBoxes.Show (GetHwnd(), m_context.theme, L"The suite's results couldn't be saved.", L"Drive test", MB_OK | MB_ICONERROR, {}, -1);
+        return;
+    }
+
+    RefreshTree (true);
+
+    m_drivePage.Refresh();
+
+    if (m_queue.IsActive())
+    {
+        if (run.GetEnd() != DriveSuiteEnd::Canceled && m_queue.Advance())
+        {
+            RunQueuedDrive();
+            return;
+        }
+
+        m_queue.Clear();
+    }
+
+    if (isShown)
+    {
+        OnChanged (DriveTestTreeModel::MakeRunNodeId (driveId, saved.id));
+    }
+
+    Animate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestWindow::GoBack
 //
-//  From a test to its drive's page.
+//  From a test or the suite to its drive's page. A suite that runs goes on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DriveTestWindow::GoBack()
 {
-    if (m_view != View::Test)
+    if (m_view != View::Test && m_view != View::Suite)
     {
         return;
     }
@@ -849,7 +1055,7 @@ void DriveTestWindow::SetZone (Zone zone)
     m_tree->SetFocused (zone == Zone::Tree);
     m_tree->SetFocusCueVisible (true);
 
-    m_back->SetFocused (zone == Zone::Back && m_view == View::Test);
+    m_back->SetFocused (zone == Zone::Back && (m_view == View::Test || m_view == View::Suite));
     m_back->SetFocusCueVisible (true);
 
     m_export->SetFocused (zone == Zone::Export && m_export->IsEnabled());
@@ -948,6 +1154,7 @@ void DriveTestWindow::Layout (const RECT & boundsPx, const DxuiDpiScaler & scale
     m_drivePage.Layout (below);
     m_runPage.Layout (below);
     m_testPage.Layout (below);
+    m_suitePage.Layout (below);
 }
 
 
@@ -1004,7 +1211,7 @@ bool DriveTestWindow::HandleTab (const DxuiKeyEvent & ev)
 
 
 
-    parts.hasBack   = m_view == View::Test;
+    parts.hasBack   = m_view == View::Test || m_view == View::Suite;
     parts.hasExport = m_export->IsEnabled();
     parts.page      = GetCurrentPane();
 
@@ -1096,7 +1303,7 @@ bool DriveTestWindow::OnKey (const DxuiKeyEvent & ev)
         return true;
     }
 
-    if (isDown && ev.vk == VK_LEFT && ev.alt && m_view == View::Test)
+    if (isDown && ev.vk == VK_LEFT && ev.alt && (m_view == View::Test || m_view == View::Suite))
     {
         GoBack();
         return true;

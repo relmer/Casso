@@ -19,8 +19,10 @@
 //  while it is connected. Under that is a line that sums up the health of
 //  its drives and a table with a row for each drive position. The row of a
 //  built-in drive has the drive's label. Any other position has a drop-down
-//  of the drives that fit it, each with its place, and New drive. Tab visits
-//  the header's pencil and link, then each drop-down in order.
+//  of the drives that fit it, each with its place, and New drive. Under the
+//  table is Test all drives, which runs the full suite on each drive in turn.
+//  Tab visits the header's pencil and link, each drop-down in order, then
+//  that button.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -37,6 +39,12 @@ public:
     static constexpr int  kColumnGapDip     = 12;
     static constexpr int  kDotGapDip        = 8;
     static constexpr int  kColumnHeightDip  = 20;
+
+    //  The computer whose drives "Test all drives" runs the full suite on,
+    //  as the window sets it up.
+    using TestAllFn = std::function<void (const std::string & computerId)>;
+
+    void  SetOnTestAll (TestAllFn fn) { m_onTestAll = std::move (fn); }
 
     //  The page of the computer, built from the catalog and made visible.
     void  Open (const std::string & computerId);
@@ -72,6 +80,7 @@ private:
     };
 
     void  CreateDriveRow     (const ComputerDriveRow & row, size_t index);
+    void  CreateTestAll      ();
     void  ShowComputerMenu   ();
     int   PlaceTableHeadings (int left, int right, int driveWidth, int top);
     void  PlaceRule          (size_t index, int left, int right, int top);
@@ -79,6 +88,8 @@ private:
     DriveTestServices                        & m_services;
     ComputerPageModel                          m_model;
     std::string                                m_computerId;
+    TestAllFn                                  m_onTestAll;
+    DxuiButton                               * m_testAll       = nullptr;
     DxuiStatusDot                            * m_statusDot     = nullptr;
     DxuiLabel                                * m_statusText    = nullptr;
     DxuiLabel                                * m_drivesHeading = nullptr;

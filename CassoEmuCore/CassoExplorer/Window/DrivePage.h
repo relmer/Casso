@@ -18,8 +18,9 @@
 //  The page of one drive: a header with its label, which is renamed in place,
 //  its kind, where it is attached, the date of its last test, and a badge
 //  that indicates whether it is verified. Under that are a tile for each check
-//  and the single tests as buttons. A button calls the action handler the
-//  window set, which opens that test. A 3.5-inch drive has the header and a
+//  and the single tests as buttons, under the one primary button, Run full
+//  suite. A button calls the action handler the window set, which opens that
+//  test or the suite. A 3.5-inch drive has the header and a
 //  note that no tests are available, with no tiles or buttons. Tab visits
 //  the header's pencil and each enabled button.
 //
@@ -54,12 +55,17 @@ protected:
     void  PlaceControls  (int left, int right, int top) override;
 
 private:
+    DxuiButton  * CreateActionButton (const DriveActionButton & each);
+
     DriveTestServices             & m_services;
     DrivePageModel                  m_model;
     std::string                     m_driveId;
     ActionFn                        m_onAction;
     std::vector<DriveTestTile *>    m_tiles;
     std::vector<DxuiButton *>       m_buttons;
+    std::vector<std::wstring>       m_labels;
+    DxuiButton                    * m_suiteButton   = nullptr;
+    std::wstring                    m_suiteLabel;
     DxuiLabel                     * m_noTests       = nullptr;
     DxuiLabel                     * m_singleHeading = nullptr;
 };

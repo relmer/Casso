@@ -176,10 +176,12 @@ HealthReport::Latest HealthReport::FindLatest (Byte testId, const std::vector<Di
         {
             bool  isCandidate = report.testId == testId && IsConclusive (report);
             bool  isNewer     = latest.run == nullptr || run.timestamp >= latest.run->timestamp;
+            bool  isSameRun   = latest.run == &run;
+            bool  isWorse     = isSameRun && isCandidate && (Byte) DriveTestTreeModel::GetReportHealth (report) > (Byte) DriveTestTreeModel::GetReportHealth (*latest.report);
 
 
 
-            if (isCandidate && isNewer)
+            if (isCandidate && ((isNewer && !isSameRun) || isWorse))
             {
                 latest.run    = &run;
                 latest.report = &report;

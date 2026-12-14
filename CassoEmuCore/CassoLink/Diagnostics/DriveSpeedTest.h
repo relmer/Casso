@@ -57,7 +57,11 @@ public:
 
     HRESULT      Decode         (std::span<const Byte> results, DiagnosticReport & outReport) const override;
 
-    static HRESULT  DecodeReading (std::span<const Byte> payload, double & outRpm);
+    static HRESULT  DecodeReading  (std::span<const Byte> payload, double & outRpm);
+
+    //  The time the reading's revolutions took, in milliseconds of the
+    //  Apple's clock. ERROR_INVALID_DATA for a payload that isn't 4 bytes.
+    static HRESULT  DecodeDuration (std::span<const Byte> payload, double & outMs);
 
     //  The results area of a saved run. The Apple stores nothing after the
     //  header, so the PC adds a record for each reading: its time in

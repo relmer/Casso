@@ -97,6 +97,37 @@ public:
 
 
 
+    TEST_METHOD (Set_A525Drive_HasTheFullSuiteButtonBeforeTheSingleTests)
+    {
+        DrivePageModel  model;
+        Computer        computer = MakeComputer();
+
+
+
+        model.Set (MakeDrive (DriveKind::Apple525, true), &computer, true, {});
+
+        Assert::IsFalse (model.GetButtons().empty());
+        Assert::IsTrue (model.GetButtons()[0].action == DriveAction::FullSuite);
+        Assert::AreEqual (std::wstring (L"Run full suite"), model.GetButtons()[0].label);
+        Assert::IsTrue (IsEnabled (model, DriveAction::FullSuite));
+    }
+
+
+
+    TEST_METHOD (Set_DriveNotDetected_DisablesTheFullSuite)
+    {
+        DrivePageModel  model;
+        Computer        computer = MakeComputer();
+
+
+
+        model.Set (MakeDrive (DriveKind::Apple525, false), &computer, true, {});
+
+        Assert::IsFalse (IsEnabled (model, DriveAction::FullSuite));
+    }
+
+
+
     TEST_METHOD (Set_A525Drive_HasTheSingleTestButtons)
     {
         DrivePageModel  model;
@@ -106,11 +137,11 @@ public:
 
         model.Set (MakeDrive (DriveKind::Apple525, true), &computer, true, {});
 
-        Assert::AreEqual<size_t> (4, model.GetButtons().size());
-        Assert::AreEqual (std::wstring (L"Speed"),             model.GetButtons()[0].label);
-        Assert::AreEqual (std::wstring (L"Format and verify"), model.GetButtons()[1].label);
-        Assert::AreEqual (std::wstring (L"Stepper test"),      model.GetButtons()[2].label);
-        Assert::AreEqual (std::wstring (L"Capture a track"),   model.GetButtons()[3].label);
+        Assert::AreEqual<size_t> (5, model.GetButtons().size());
+        Assert::AreEqual (std::wstring (L"Speed"),             model.GetButtons()[1].label);
+        Assert::AreEqual (std::wstring (L"Format and verify"), model.GetButtons()[2].label);
+        Assert::AreEqual (std::wstring (L"Stepper test"),      model.GetButtons()[3].label);
+        Assert::AreEqual (std::wstring (L"Capture a track"),   model.GetButtons()[4].label);
         Assert::IsTrue (IsEnabled (model, DriveAction::Stepper));
         Assert::AreEqual (std::wstring (L"Single tests"),      DrivePageModel::GetSingleTestsHeadingText());
         Assert::IsTrue (IsEnabled (model, DriveAction::Speed));

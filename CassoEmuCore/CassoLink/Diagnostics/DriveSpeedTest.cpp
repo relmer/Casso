@@ -53,6 +53,41 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveSpeedTest::DecodeDuration
+//
+//  The reading's cycles divided by the Apple's cycles in a millisecond.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveSpeedTest::DecodeDuration (std::span<const Byte> payload, double & outMs)
+{
+    HRESULT   hr          = S_OK;
+    bool      isWholeSize = payload.size() == kReadingPayloadSize;
+    uint32_t  cycles      = 0;
+
+
+
+    outMs = 0.0;
+
+    CBREx (isWholeSize, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    for (int at = kCycleByteCount - 1; at >= 0; at--)
+    {
+        cycles = (cycles << kBitsPerByte) | payload[kOffsetCycles + (size_t) at];
+    }
+
+    outMs = (double) cycles / TrackMeasures::kCyclesPerMs;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveSpeedTest::Decode
 //
 //  The results header only. ERROR_INVALID_DATA for a header that is short,
@@ -109,7 +144,7 @@ Error:
 //  DriveSpeedTest::BuildResults
 //
 //  The header with the test's id, the status, slot, and drive, then a record
-//  for each reading. A reading's time is kept as the milliseconds after the
+//  for each reading. A reading's time is stored as the milliseconds after the
 //  first, and its speed as thousandths of an RPM.
 //
 ////////////////////////////////////////////////////////////////////////////////

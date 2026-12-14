@@ -2,6 +2,7 @@
 
 #include "CassoExplorer/Model/RunPageModel.h"
 #include "CassoExplorer/Model/DriveTestPageModel.h"
+#include "CassoLink/Diagnostics/DriveSuite.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
 #include "Core/TextEncoding.h"
 
@@ -125,11 +126,13 @@ RunSection RunPageModel::MakeSection (const DiagnosticReport & report)
 
     switch (report.testId)
     {
-        case DriveSpeedTest::kTestId:   FillSpeed   (report, section); break;
-        case TrackVerifyTest::kTestId:  FillVerify  (report, section); break;
-        case TrackCaptureTest::kTestId: FillCapture (report, section); break;
-        case StepperTest::kTestId:      FillStepper (report, section); break;
-        default:                        section.summaryText = TextEncoding::Utf8ToWide (report.summary); break;
+        case DriveSpeedTest::kTestId:   FillSpeed     (report, section);  break;
+        case TrackVerifyTest::kTestId:  FillVerify    (report, section);  break;
+        case TrackCaptureTest::kTestId: FillCapture   (report, section);  break;
+        case StepperTest::kTestId:      FillStepper   (report, section);  break;
+        case DriveSuite::kCheckTestId:  FillSuiteText (L"Disk check", report, section);        break;
+        case DriveSuite::kResultTestId: FillSuiteText (L"Full suite result", report, section);  break;
+        default:                        section.summaryText = TextEncoding::Utf8ToWide (report.summary);  break;
     }
 
     section.healthText = DriveTestTreeModel::GetHealthText (section.health);
@@ -144,6 +147,25 @@ RunSection RunPageModel::MakeSection (const DiagnosticReport & report)
 
 
 ////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPageModel::FillSuiteText
+//
+//  A section of a full suite that is not a test's results: its heading and
+//  the report's summary.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPageModel::FillSuiteText (const wchar_t * heading, const DiagnosticReport & report, RunSection & section)
+{
+    section.heading     = heading;
+    section.summaryText = TextEncoding::Utf8ToWide (report.summary);
+}
+
+
+
+
+
+//////////////////////////////////////////////////////////////////////////////////
 //
 //  RunPageModel::FillOutcome
 //

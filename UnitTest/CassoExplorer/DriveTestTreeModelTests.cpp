@@ -472,6 +472,24 @@ public:
 
 
 
+    TEST_METHOD (GetLatestTestHealth_ASuiteRunWithSeveralReportsOfATest_IsTheWorstOfThem)
+    {
+        DiagnosticRun               run = MakeRunWith ("2026-12-09T10:00:00Z", MakeVerifyReport (0));
+        std::vector<DiagnosticRun>  runs;
+
+
+
+        run.kind = DiagnosticRunKind::Suite;
+        run.reports.push_back (MakeVerifyReport (17));
+        run.reports.push_back (MakeVerifyReport (0));
+
+        runs.push_back (run);
+
+        Assert::IsTrue (DriveHealth::Bad == DriveTestTreeModel::GetLatestTestHealth (TrackVerifyTest::kTestId, runs));
+    }
+
+
+
     TEST_METHOD (GetWorstHealth_IsTheMostSeriousAndUntestedForNone)
     {
         Assert::IsTrue (DriveHealth::Untested == DriveTestTreeModel::GetWorstHealth ({}));

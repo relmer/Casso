@@ -82,7 +82,9 @@ void DrivePage::CreateControls()
 
     m_tiles.clear();
     m_buttons.clear();
+    m_labels.clear();
 
+    m_suiteButton     = nullptr;
     m_noTests         = nullptr;
     m_singleHeading   = nullptr;
 
@@ -115,27 +117,60 @@ void DrivePage::CreateControls()
         m_tiles.push_back (control);
     }
 
+    for (const DriveActionButton & each : m_model.GetButtons())
+    {
+        if (each.action == DriveAction::FullSuite)
+        {
+            m_suiteButton = CreateActionButton (each);
+            m_suiteLabel  = each.label;
+
+            m_suiteButton->SetVariant (DxuiButton::Variant::Primary);
+        }
+    }
+
     m_singleHeading = CreateSectionHeading (DrivePageModel::GetSingleTestsHeadingText());
 
     for (const DriveActionButton & each : m_model.GetButtons())
     {
-        DxuiButton  * button = m_panel->CreateChild<DxuiButton> (each.label);
-        DriveAction   action = each.action;
-
-
-
-        button->SetEnabled (each.isEnabled);
-        button->SetOnClick ([this, action]()
+        if (each.action != DriveAction::FullSuite)
         {
-            if (m_onAction)
-            {
-                m_onAction (action);
-            }
-        });
-
-        m_buttons.push_back (button);
-        AddStop (*button);
+            m_buttons.push_back (CreateActionButton (each));
+            m_labels.push_back (each.label);
+        }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePage::CreateActionButton
+//
+//  A button that calls the action handler with the command, and is a stop.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiButton * DrivePage::CreateActionButton (const DriveActionButton & each)
+{
+    DxuiButton  * button = m_panel->CreateChild<DxuiButton> (each.label);
+    DriveAction   action = each.action;
+
+
+
+    button->SetEnabled (each.isEnabled);
+    button->SetOnClick ([this, action]()
+    {
+        if (m_onAction)
+        {
+            m_onAction (action);
+        }
+    });
+
+    AddStop (*button);
+
+    return button;
 }
 
 
@@ -191,12 +226,20 @@ void DrivePage::PlaceControls (int left, int right, int top)
 
     top += ((int) (m_tiles.size() + kTileColumns - 1) / kTileColumns) * (tileH + tileGap) - tileGap + ToPx (kSectionGapDip);
 
+    if (m_suiteButton != nullptr)
+    {
+        buttonW = GetButtonWidthPx (m_suiteLabel);
+
+        m_panel->PlaceChild (*m_suiteButton, RECT { left, top, left + buttonW, top + rowH });
+        top += rowH + ToPx (kSectionGapDip);
+    }
+
     m_panel->PlaceChild (*m_singleHeading, RECT { left, top, right, top + ToPx (kHeadingHeightDip) });
     top += ToPx (kHeadingHeightDip) + gap;
 
     for (size_t index = 0; index < m_buttons.size(); index++)
     {
-        buttonW = GetButtonWidthPx (m_model.GetButtons()[index].label);
+        buttonW = GetButtonWidthPx (m_labels[index]);
 
         if (x > left && x + buttonW > right)
         {

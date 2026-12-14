@@ -6,6 +6,7 @@
 #include "CassoExplorer/Model/DiskOperations.h"
 #include "CassoExplorer/Model/DriveSpeedFeed.h"
 #include "CassoExplorer/Model/DriveTestPrompt.h"
+#include "CassoExplorer/Model/DriveTestRuns.h"
 #include "CassoExplorer/Model/TreeModel.h"
 #include "CassoExplorer/Window/DriveSpeedGauge.h"
 #include "CassoExplorer/Window/DriveStepperMap.h"
@@ -1094,37 +1095,7 @@ void DriveTestPage::SaveEndedRun (const std::string & link, Run & run)
 
 void DriveTestPage::ShowPrompts (DriveTestPrompt & prompt, const std::wstring & title)
 {
-    DriveTestPrompt::Request  request;
-    std::wstring              text;
-    int                       answer = IDCANCEL;
-    UINT                      icon   = MB_ICONWARNING;
-
-
-
-    if (m_isPrompting)
-    {
-        return;
-    }
-
-    m_isPrompting = true;
-
-    while (prompt.TryTakeRequest (request))
-    {
-        text = TextEncoding::NarrowToWide (request.text);
-
-        if (request.kind == DriveTestPrompt::Kind::Confirm)
-        {
-            answer = m_context.messageBoxes.Show (m_host.GetHwnd(), m_context.theme, text, title,
-                                                  MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2, { L"Erase and test", L"Cancel" }, 0);
-            prompt.Answer (answer == IDOK);
-            continue;
-        }
-
-        icon = (request.kind == DriveTestPrompt::Kind::Blocked) ? MB_ICONERROR : MB_ICONWARNING;
-        m_context.messageBoxes.Show (m_host.GetHwnd(), m_context.theme, text, title, MB_OK | icon, {}, -1);
-    }
-
-    m_isPrompting = false;
+    m_presenter.Show (m_context, m_host.GetHwnd(), prompt, title);
 }
 
 
@@ -1429,7 +1400,7 @@ void DriveTestPage::Start()
     {
         return session.RunDriveTest (drive, [drive, feed] (CassoLinkHost & host, LinkOperation &, const std::function<void (int)> & report, const std::function<bool()> &)
         {
-            return RunSpeedTest (host, drive, *feed, report);
+            return DriveTestRuns::RunSpeedTest (host, drive, *feed, report);
         });
     },
     m_guard.Guard ([] (const LinkOperation &) { return std::wstring(); }));
@@ -1491,7 +1462,7 @@ void DriveTestPage::StartVerify()
     {
         return session.RunDriveTest (drive, [drive, passes, pattern, leave, feed, prompt] (CassoLinkHost & host, LinkOperation &, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)
         {
-            return RunVerifyTest (host, drive, passes, pattern, leave, *prompt, *feed, report, isCanceled);
+            return DriveTestRuns::RunVerifyTest (host, drive, passes, pattern, leave, *prompt, *feed, report, isCanceled);
         });
     },
     m_guard.Guard ([] (const LinkOperation &) { return std::wstring(); }));
@@ -1548,7 +1519,7 @@ void DriveTestPage::StartStepper()
 
     SubmitRun ([drive, leave, feed, prompt] (CassoLinkHost & host, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)
     {
-        return RunStepperTest (host, drive, leave, *prompt, *feed, report, isCanceled);
+        return DriveTestRuns::RunStepperTest (host, drive, leave, *prompt, *feed, report, isCanceled);
     });
 }
 
@@ -1582,7 +1553,7 @@ void DriveTestPage::StartScan()
 
     SubmitRun ([drive, feed] (CassoLinkHost & host, const std::function<void (int)> & report, const std::function<bool()> &)
     {
-        return RunScanTest (host, drive, *feed, report);
+        return DriveTestRuns::RunScanTest (host, drive, *feed, report);
     });
 }
 
@@ -1615,7 +1586,7 @@ void DriveTestPage::StartCapture()
 
     SubmitRun ([drive, position, feed] (CassoLinkHost & host, const std::function<void (int)> & report, const std::function<bool()> &)
     {
-        return RunCaptureTest (host, drive, position, *feed, report);
+        return DriveTestRuns::RunCaptureTest (host, drive, position, *feed, report);
     });
 }
 
@@ -1740,535 +1711,6 @@ void DriveTestPage::StopTest()
     }
 
     ApplyModel();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveTestPage::RunSpeedTest
-//
-//  A reading's time is the PC's clock as it arrives. Each report posts a
-//  message to the window, which refreshes the page.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT DriveTestPage::RunSpeedTest (CassoLinkHost & host, int drive, DriveSpeedFeed & feed, const std::function<void (int percent)> & report)
-{
-    HRESULT          hr        = S_OK;
-    CassoLinkStatus  status;
-    const Byte       request[] = { (Byte) drive };
-
-
-
-    hr = host.RunDriveTest (CassoLinkCodec::kDriveTestSpeed, request, [&feed, &report] (const CassoLinkPacket & packet)
-    {
-        HRESULT  hrReading = S_OK;
-        double   rpm       = 0.0;
-
-
-
-        if (packet.command != CassoLinkCodec::kDriveTestSpeedReading)
-        {
-            return;
-        }
-
-        hrReading = DriveSpeedTest::DecodeReading (packet.payload, rpm);
-
-        if (SUCCEEDED (hrReading))
-        {
-            feed.AddReading ((int64_t) GetTickCount64(), rpm);
-            report (0);
-        }
-    }, status);
-
-    ReadResults (host, hr, feed);
-    feed.Finish (hr, status);
-    report (0);
-
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveTestPage::RunVerifyTest
-//
-//  Each pass is a CMDDTVERIFY of every track, with the pass's number, so the
-//  Apple writes a different pattern each pass and adds to its failure counts.
-//  Every request has the run's disk ID, which the first pass writes to the
-//  disk; RunVerifyPass runs the first pass through the disk check and the
-//  rest without one. After the last pass, a run that leaves the disk
-//  formatted writes the empty volume as one more pass (RunLeavePass). The
-//  results area is read before that pass, so it has the pattern passes'
-//  results.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT DriveTestPage::RunVerifyTest (
-    CassoLinkHost                              & host,
-    int                                          drive,
-    int                                          passes,
-    Byte                                         pattern,
-    const VerifyFindings                       & leave,
-    DriveTestPrompt                            & prompt,
-    DriveSpeedFeed                             & feed,
-    const std::function<void (int percent)>    & report,
-    const std::function<bool()>                & isCanceled)
-{
-    HRESULT                                        hr      = S_OK;
-    CassoLinkStatus                                status;
-    DiskCheckOutcome                               outcome = DiskCheckOutcome::CheckFailed;
-    bool                                           isDone  = false;
-    DiskId                                         diskId  = MakeDiskId();
-    std::vector<Byte>                              request;
-    std::function<void (const CassoLinkPacket &)>  onReply;
-
-
-
-    prompt.SetOnRequest ([&report] () { report (0); });
-
-    for (int pass = 1; pass <= passes && !isDone; pass++)
-    {
-        TrackVerifyTest::BuildRequest ((Byte) drive, DriveTestPageModel::kFirstTrack, DriveTestPageModel::kLastTrack, pass, pattern,
-                                       TrackVerifyTest::GetPassFlags (pass, passes), diskId, request);
-
-        onReply = [&feed, &report, pass] (const CassoLinkPacket & packet)
-        {
-            AddVerifyReply (packet, pass, feed);
-            report (0);
-        };
-
-        hr     = RunVerifyPass (host, drive, request, pass > 1, prompt, onReply, status, outcome);
-        isDone = IsRunDone (hr, status, outcome, isCanceled);
-    }
-
-    ReadResults (host, hr, feed);
-
-    if (!isDone && leave.leaveFormat != VerifyLeaveFormat::None)
-    {
-        hr = RunLeavePass (host, drive, (std::max) (passes + 1, kFirstLaterPass), false, diskId, leave, prompt, feed, report, status, outcome);
-    }
-
-    prompt.SetOnRequest (nullptr);
-
-    feed.Finish (hr, status);
-    report (0);
-
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveTestPage::AddVerifyReply
-//
-//  A CMDDTPHASE is added as the track's phase, and a CMDDTTRACK as the
-//  pass's results for its track. Any other packet is dropped.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DriveTestPage::AddVerifyReply (const CassoLinkPacket & packet, int pass, DriveSpeedFeed & feed)
-{
-    HRESULT      hr = S_OK;
-    VerifyTrack  track;
-
-
-
-    if (packet.command == CassoLinkCodec::kDriveTestPhase && packet.payload.size() >= TrackVerifyTest::kPhasePayloadSize)
-    {
-        track.isPhase = true;
-        track.track   = packet.payload[0];
-        track.phase   = packet.payload[1];
-        feed.AddTrack (track);
-        return;
-    }
-
-    if (packet.command != CassoLinkCodec::kDriveTestTrack)
-    {
-        return;
-    }
-
-    hr = TrackVerifyTest::DecodeTrack (packet.payload, track.track, track.results);
-
-    if (SUCCEEDED (hr))
-    {
-        track.pass = pass;
-        feed.AddTrack (track);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveTestPage::RunVerifyPass
-//
-//  One CMDDTVERIFY. A pass that isDirect goes straight to the Apple, which
-//  runs it only when the disk's ID sector matches the request's disk ID,
-//  and otherwise ends with a write-protect error and writes nothing. That
-//  error, or a pass that isn't direct, runs the pass through the disk check
-//  (CassoLinkHost::RunCheckedDriveTest); the check tells a write-protected
-//  disk from another disk, and for a direct pass the confirmation opens
-//  again only for a disk that isn't the run's pattern.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT DriveTestPage::RunVerifyPass (
-    CassoLinkHost                                        & host,
-    int                                                    drive,
-    std::span<const Byte>                                  request,
-    bool                                                   isDirect,
-    DriveTestPrompt                                      & prompt,
-    const std::function<void (const CassoLinkPacket &)>  & onReply,
-    CassoLinkStatus                                      & outStatus,
-    DiskCheckOutcome                                     & outOutcome)
-{
-    HRESULT  hr = S_OK;
-
-
-
-    outOutcome = DiskCheckOutcome::Go;
-
-    if (isDirect)
-    {
-        hr = host.RunDriveTest (CassoLinkCodec::kDriveTestVerify, request, onReply, outStatus);
-        CHR (hr);
-        BAIL_OUT_IF (outStatus.error != CassoLinkHost::kErrorWriteProtected, S_OK);
-    }
-
-    hr = host.RunCheckedDriveTest ((Byte) drive, CassoLinkCodec::kDriveTestVerify, request, prompt, isDirect, onReply, outStatus, outOutcome);
-    CHR (hr);
-
-    if (outOutcome == DiskCheckOutcome::WriteProtected)
-    {
-        outStatus.error = CassoLinkHost::kErrorWriteProtected;
-    }
-    else if (outOutcome != DiskCheckOutcome::Go && outStatus.error == CassoLinkHost::kErrorNone)
-    {
-        hr = HRESULT_FROM_WIN32 (ERROR_CANCELLED);
-    }
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveTestPage::IsRunDone
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool DriveTestPage::IsRunDone (HRESULT hr, const CassoLinkStatus & status, DiskCheckOutcome outcome, const std::function<bool()> & isCanceled)
-{
-    return FAILED (hr) || outcome != DiskCheckOutcome::Go || status.error != CassoLinkHost::kErrorNone || (isCanceled && isCanceled());
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveTestPage::MakeDiskId
-//
-//  A random ID. Its first byte is never 0, so the ID is never all zeros,
-//  which the Apple doesn't take as an ID.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-DiskId DriveTestPage::MakeDiskId()
-{
-    DiskId              diskId;
-    std::random_device  source;
-
-
-
-    for (Byte & value : diskId)
-    {
-        value = (Byte) source();
-    }
-
-    diskId[0] |= 1;
-
-    return diskId;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveTestPage::RunLeavePass
-//
-//  The empty volume `leave` specifies, written as a CMDDTVERIFY pass whose
-//  data comes from the PC: the Apple asks for each sector's data with a
-//  CMDDTPHASE, rewrites the sector in place, and reads it back. The pass
-//  needs every sector formatted, so isFormatFirst formats the disk with the
-//  run's disk ID first, through the disk check. The data pass is pass
-//  `pass`, at least 2, so the Apple keeps the results of the passes before
-//  it. Each track it reports is added to the feed as pass kLeavePass.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT DriveTestPage::RunLeavePass (
-    CassoLinkHost                              & host,
-    int                                          drive,
-    int                                          pass,
-    bool                                         isFormatFirst,
-    const DiskId                               & diskId,
-    const VerifyFindings                       & leave,
-    DriveTestPrompt                            & prompt,
-    DriveSpeedFeed                             & feed,
-    const std::function<void (int percent)>    & report,
-    CassoLinkStatus                            & outStatus,
-    DiskCheckOutcome                           & outOutcome)
-{
-    HRESULT            hr     = S_OK;
-    std::vector<Byte>  image;
-    std::vector<Byte>  request;
-
-
-
-    hr = TrackVerifyTest::BuildEmptyVolume (leave.leaveFormat, leave.volumeName, leave.volumeNumber, diskId, image);
-    CHR (hr);
-
-    if (isFormatFirst)
-    {
-        TrackVerifyTest::BuildRequest ((Byte) drive, DriveTestPageModel::kFirstTrack, DriveTestPageModel::kLastTrack, 1, TrackVerifyTest::kPatternIdentity, 0, diskId, request);
-
-        hr = RunVerifyPass (host, drive, request, false, prompt, [&report] (const CassoLinkPacket &) { report (0); }, outStatus, outOutcome);
-        CHR (hr);
-        BAIL_OUT_IF (IsRunDone (hr, outStatus, outOutcome, nullptr), S_OK);
-    }
-
-    host.SetDriveTestData ([&image] (int track, int sector, std::array<Byte, CassoLinkCodec::kSectorSize> & outData)
-    {
-        TrackVerifyTest::GetImageSector (image, track, sector, outData);
-        return S_OK;
-    });
-
-    TrackVerifyTest::BuildRequest ((Byte) drive, DriveTestPageModel::kFirstTrack, DriveTestPageModel::kLastTrack, pass, TrackVerifyTest::kPatternIdentity,
-                                   TrackVerifyTest::kFlagDataFromPc | TrackVerifyTest::kFlagInPlace, diskId, request);
-
-    hr = RunVerifyPass (host, drive, request, true, prompt, [&feed, &report] (const CassoLinkPacket & packet)
-    {
-        AddVerifyReply (packet, kLeavePass, feed);
-        report (0);
-    }, outStatus, outOutcome);
-
-    host.SetDriveTestData (nullptr);
-    CHR (hr);
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveTestPage::RunStepperTest
-//
-//  Stage 0, the whole tracks, then stage 1, the quarter tracks, each a
-//  CMDSTSTEP through the disk check (CassoLinkHost::RunCheckedDriveTest),
-//  since the Apple turns its motor off at each stage's end. Stage 1's check
-//  doesn't confirm again for the disk stage 0 wrote. A check that stops the
-//  run ends it canceled, or write-protected. A run that leaves the disk
-//  formatted then formats it and writes the empty volume (RunLeavePass),
-//  after the stepper test's results are read.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT DriveTestPage::RunStepperTest (
-    CassoLinkHost                              & host,
-    int                                          drive,
-    const VerifyFindings                       & leave,
-    DriveTestPrompt                            & prompt,
-    DriveSpeedFeed                             & feed,
-    const std::function<void (int percent)>    & report,
-    const std::function<bool()>                & isCanceled)
-{
-    HRESULT           hr      = S_OK;
-    CassoLinkStatus   status;
-    DiskCheckOutcome  outcome = DiskCheckOutcome::CheckFailed;
-    bool              isDone  = false;
-
-
-
-    prompt.SetOnRequest ([&report] () { report (0); });
-
-    for (Byte stage : { StepperTest::kStageTracks, StepperTest::kStageQuarters })
-    {
-        const Byte  last      = (stage == StepperTest::kStageTracks) ? (Byte) (StepperTest::kTrackCount - 1) : (Byte) (StepperTest::kPositionCount - 1);
-        const Byte  request[] = { (Byte) drive, stage, 0, last };
-
-
-
-        if (isDone)
-        {
-            break;
-        }
-
-        hr = host.RunCheckedDriveTest ((Byte) drive, CassoLinkCodec::kStepTestStep, request, prompt, stage != StepperTest::kStageTracks, [&feed, &report] (const CassoLinkPacket & packet)
-        {
-            if (packet.command == CassoLinkCodec::kStepTestStepReading)
-            {
-                feed.AddStep (packet.payload);
-                report (0);
-            }
-        }, status, outcome);
-
-        if (SUCCEEDED (hr) && outcome == DiskCheckOutcome::WriteProtected)
-        {
-            status.error = CassoLinkHost::kErrorWriteProtected;
-        }
-        else if (SUCCEEDED (hr) && outcome != DiskCheckOutcome::Go && status.error == CassoLinkHost::kErrorNone)
-        {
-            hr = HRESULT_FROM_WIN32 (ERROR_CANCELLED);
-        }
-
-        isDone = IsRunDone (hr, status, outcome, isCanceled);
-    }
-
-    ReadResults (host, hr, feed);
-
-    if (!isDone && leave.leaveFormat != VerifyLeaveFormat::None)
-    {
-        hr = RunLeavePass (host, drive, kFirstLaterPass, true, MakeDiskId(), leave, prompt, feed, report, status, outcome);
-    }
-
-    prompt.SetOnRequest (nullptr);
-
-    feed.Finish (hr, status);
-    report (0);
-
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveTestPage::RunScanTest
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT DriveTestPage::RunScanTest (CassoLinkHost & host, int drive, DriveSpeedFeed & feed, const std::function<void (int percent)> & report)
-{
-    HRESULT          hr        = S_OK;
-    CassoLinkStatus  status;
-    const Byte       request[] = { (Byte) drive, 0, (Byte) (QuarterTrackScan::kPositionCount - 1) };
-
-
-
-    hr = host.RunDriveTest (CassoLinkCodec::kDriveTestScan, request, [&feed, &report] (const CassoLinkPacket & packet)
-    {
-        HRESULT                          hrGroup = S_OK;
-        int                              first   = 0;
-        std::vector<QuarterTrackSample>  samples;
-
-
-
-        if (packet.command != CassoLinkCodec::kDriveTestScanReading)
-        {
-            return;
-        }
-
-        hrGroup = QuarterTrackScan::DecodePositions (packet.payload, first, samples);
-
-        if (SUCCEEDED (hrGroup))
-        {
-            feed.AddSamples (samples);
-            report (0);
-        }
-    }, status);
-
-    ReadResults (host, hr, feed);
-    feed.Finish (hr, status);
-    report (0);
-
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveTestPage::ReadResults
-//
-//  The results area of a run that ended with a Status, for its report. A
-//  run that ended with the link has no area, and a failed read doesn't set
-//  one, so Save report stays disabled.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DriveTestPage::ReadResults (CassoLinkHost & host, HRESULT hrRun, DriveSpeedFeed & feed)
-{
-    HRESULT            hr       = S_OK;
-    std::vector<Byte>  area;
-    CassoLinkStatus    status;
-    bool               hasEnded = SUCCEEDED (hrRun) || hrRun == HRESULT_FROM_WIN32 (ERROR_CANCELLED);
-
-
-
-    BAIL_OUT_IF (!hasEnded, S_OK);
-
-    hr = host.ReadDriveTestResults (area, status);
-    CHR (hr);
-
-    feed.SetResults (area);
-
-Error:
-    return;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveTestPage::RunCaptureTest
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT DriveTestPage::RunCaptureTest (CassoLinkHost & host, int drive, int position, DriveSpeedFeed & feed, const std::function<void (int percent)> & report)
-{
-    HRESULT             hr     = S_OK;
-    TrackCaptureResult  result;
-    CassoLinkStatus     status;
-
-
-
-    hr = TrackCaptureTest::Capture (host, (Byte) drive, position, result);
-
-    feed.SetCapture (result);
-    feed.Finish (hr, status);
-    report (0);
-
-    return hr;
 }
 
 

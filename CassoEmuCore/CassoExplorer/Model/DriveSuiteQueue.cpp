@@ -1,0 +1,124 @@
+#include "Pch.h"
+
+#include "CassoExplorer/Model/DriveSuiteQueue.h"
+#include "CassoExplorer/Model/DrivePageModel.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteQueue::ListDrives
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::string> DriveSuiteQueue::ListDrives (const DiagnosticCatalogData & catalog, const std::string & computerId, bool isConnected)
+{
+    std::vector<std::string>  ids;
+
+
+
+    if (!isConnected)
+    {
+        return ids;
+    }
+
+    for (const Drive & drive : catalog.drives)
+    {
+        if (drive.computerId == computerId && drive.isDetected && DrivePageModel::IsTestable (drive.kind))
+        {
+            ids.push_back (drive.id);
+        }
+    }
+
+    return ids;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteQueue::GetPromptText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveSuiteQueue::GetPromptText (const std::wstring & label, size_t index, size_t count)
+{
+    return std::format (L"Drive {} of {}: put a scratch disk in {}. The suite erases it.", index + 1, count, label);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteQueue::Start
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveSuiteQueue::Start (std::vector<std::string> driveIds)
+{
+    m_driveIds = std::move (driveIds);
+    m_index    = 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteQueue::Clear
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveSuiteQueue::Clear()
+{
+    m_driveIds.clear();
+
+    m_index = 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteQueue::GetCurrentId
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DriveSuiteQueue::GetCurrentId() const
+{
+    return IsActive() ? m_driveIds[m_index] : std::string();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteQueue::Advance
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveSuiteQueue::Advance()
+{
+    if (IsActive())
+    {
+        m_index++;
+    }
+
+    return IsActive();
+}
+
+
+
+
+

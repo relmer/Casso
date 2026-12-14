@@ -5,6 +5,7 @@
 #include "CassoExplorer/Model/DriveRunBuilder.h"
 #include "CassoExplorer/Model/RunPageModel.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
+#include "CassoLink/Diagnostics/DriveSuite.h"
 #include "Core/TextEncoding.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -380,5 +381,65 @@ public:
         Assert::IsTrue (section.summaryText.find (L"Second half") != std::wstring::npos);
         Assert::IsTrue (section.summaryText.find (L"oxide") != std::wstring::npos);
         Assert::IsTrue (section.summaryText.find (L"left formatted as ProDOS, volume /BLANK") != std::wstring::npos);
+    }
+
+
+
+    static DiagnosticReport  MakeSuiteText (Byte testId, const char * summary)
+    {
+        DiagnosticReport  report = MakeRun (DriveTestKind::Speed, End::Complete).reports[0];
+
+
+
+        report.testId  = testId;
+        report.summary = summary;
+        report.results.clear();
+
+        return report;
+    }
+
+
+
+    TEST_METHOD (Suite_HasASectionForEveryReport_WithTheDiskCheckAndResultHeadings)
+    {
+        DiagnosticRun     run   = MakeRun (DriveTestKind::Speed, End::Complete);
+        RunPageModel      page;
+        DiagnosticReport  speed = run.reports[0];
+
+
+
+        run.kind = DiagnosticRunKind::Suite;
+        run.reports.clear();
+        run.reports.push_back (MakeSuiteText (DriveSuite::kCheckTestId, "The disk was checked and track 0 was formatted."));
+        run.reports.push_back (speed);
+        run.reports.push_back (MakeSuiteText (DriveSuite::kResultTestId, "The suite finished."));
+
+        page = MakePage (run);
+
+        Assert::AreEqual (std::wstring (L"Full suite, 2026-12-13 10:20"), page.GetHeader().title);
+        Assert::AreEqual<size_t> (3, page.GetSections().size());
+        Assert::AreEqual (std::wstring (L"Disk check"),         page.GetSections()[0].heading);
+        Assert::AreEqual (std::wstring (L"The disk was checked and track 0 was formatted."), page.GetSections()[0].summaryText);
+        Assert::AreEqual (std::wstring (L"Full suite result"), page.GetSections()[2].heading);
+        Assert::AreEqual (std::wstring (L"The suite finished."), page.GetSections()[2].summaryText);
+    }
+
+
+
+    TEST_METHOD (Suite_HealthIsTheWorstOfItsSections)
+    {
+        DiagnosticRun     run   = MakeRun (DriveTestKind::Verify, End::Complete);
+        DiagnosticReport  speed = MakeRun (DriveTestKind::Speed, End::Complete).reports[0];
+        RunPageModel      page;
+
+
+
+        run.kind = DiagnosticRunKind::Suite;
+        run.reports.push_back (speed);
+
+        page = MakePage (run);
+
+        Assert::AreEqual<size_t> (2, page.GetSections().size());
+        Assert::IsTrue (page.GetHealth() == DriveTestTreeModel::GetWorstHealth ({ page.GetSections()[0].health, page.GetSections()[1].health }));
     }
 };

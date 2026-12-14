@@ -33,7 +33,7 @@ enum class DriveCheck : Byte
 //
 //  DriveAction
 //
-//  The commands of a drive's page. FullSuite has no button yet.
+//  The commands of a drive's page. FullSuite is the primary button, before the single tests.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -137,6 +137,7 @@ private:
     void  BuildHeader          ();
     void  BuildTiles           ();
     void  BuildButtons         ();
+    void  AddSuiteButton       ();
     void  AddSingleTestButtons ();
 
     std::string                    m_driveId;

@@ -1,0 +1,57 @@
+#include "Pch.h"
+
+#include "CassoExplorer/Window/DriveTestPromptPresenter.h"
+#include "CassoExplorer/Model/DriveTestPrompt.h"
+#include "CassoExplorer/Window/ExplorerContext.h"
+#include "Core/TextEncoding.h"
+#include "Seams/IMessageBoxes.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPromptPresenter::Show
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPromptPresenter::Show (ExplorerContext & context, HWND hwnd, DriveTestPrompt & prompt, const std::wstring & title)
+{
+    DriveTestPrompt::Request  request;
+    std::wstring              text;
+    int                       answer = IDCANCEL;
+    UINT                      icon   = MB_ICONWARNING;
+
+
+
+    if (m_isPrompting)
+    {
+        return;
+    }
+
+    m_isPrompting = true;
+
+    while (prompt.TryTakeRequest (request))
+    {
+        text = TextEncoding::NarrowToWide (request.text);
+
+        if (request.kind == DriveTestPrompt::Kind::Confirm)
+        {
+            answer = context.messageBoxes.Show (hwnd, context.theme, text, title,
+                                                MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2, { L"Erase and test", L"Cancel" }, 0);
+            prompt.Answer (answer == IDOK);
+            continue;
+        }
+
+        icon = (request.kind == DriveTestPrompt::Kind::Blocked) ? MB_ICONERROR : MB_ICONWARNING;
+        context.messageBoxes.Show (hwnd, context.theme, text, title, MB_OK | icon, {}, -1);
+    }
+
+    m_isPrompting = false;
+}
+
+
+
+
+

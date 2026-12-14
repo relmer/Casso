@@ -1,0 +1,346 @@
+#include "Pch.h"
+
+#include "CassoExplorer/Model/DriveSuiteSteps.h"
+#include "CassoExplorer/Model/DriveSpeedFeed.h"
+#include "CassoExplorer/Model/DriveTestPrompt.h"
+#include "CassoExplorer/Model/DriveTestTreeModel.h"
+#include "CassoLink/Diagnostics/DiagnosticReport.h"
+#include "CassoLink/Diagnostics/StepperTest.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteSteps::DriveSuiteSteps
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveSuiteSteps::DriveSuiteSteps (
+    CassoLinkHost              & host,
+    int                          drive,
+    const DriveSuiteSettings   & settings,
+    DriveTestPrompt            & prompt,
+    FeedList                     feeds,
+    DriveTestRuns::ReportFn      report,
+    DriveTestRuns::CanceledFn    isCanceled)
+    : m_host       (host),
+      m_drive      (drive),
+      m_settings   (settings),
+      m_prompt     (prompt),
+      m_feeds      (std::move (feeds)),
+      m_report     (std::move (report)),
+      m_isCanceled (std::move (isCanceled)),
+      m_diskId     (DriveTestRuns::MakeDiskId())
+{
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteSteps::RunStep
+//
+//  The step's feed ends when the step does, so the page that drains the feed
+//  gets the end of every step. A step that has no feed is a plan the caller built
+//  wrong.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveSuiteSteps::RunStep (size_t index, const DriveSuiteStep & step, DriveSuiteStepResult & outResult)
+{
+    HRESULT  hr      = S_OK;
+    bool     hasFeed = index < m_feeds.size() && m_feeds[index] != nullptr;
+
+
+
+    outResult = {};
+
+    CBRAEx (hasFeed, E_INVALIDARG);
+
+    m_prompt.SetOnRequest ([this] () { m_report (0); });
+
+    switch (step.kind)
+    {
+        case DriveSuiteStepKind::CheckAndFormat: hr = RunCheckAndFormat (*m_feeds[index], outResult);   break;
+        case DriveSuiteStepKind::Speed:          hr = RunSpeed          (*m_feeds[index], outResult);   break;
+        case DriveSuiteStepKind::Stepper:        hr = RunStepper        (*m_feeds[index], outResult);   break;
+        case DriveSuiteStepKind::Verify:         hr = RunVerify         (step, *m_feeds[index], outResult); break;
+        case DriveSuiteStepKind::Leave:          hr = RunLeave          (*m_feeds[index], outResult);   break;
+    }
+
+    m_prompt.SetOnRequest (nullptr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteSteps::RunCheckAndFormat
+//
+//  The disk check and its confirmation, then track 0 formatted with the
+//  suite's disk ID. A disk the check stops is DiskStopped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveSuiteSteps::RunCheckAndFormat (DriveSpeedFeed & feed, DriveSuiteStepResult & outResult)
+{
+    HRESULT                hr = S_OK;
+    DriveTestRuns::Ending  ending;
+
+
+
+    hr = DriveTestRuns::RunFormatTrack0 (m_host, m_drive, m_diskId, m_prompt, feed, m_report, ending);
+
+    feed.Finish (hr, ending.status);
+    m_report (0);
+
+    return Judge (hr, ending, outResult);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteSteps::RunSpeed
+//
+//  The speed test for DriveSuite::kSpeedSeconds of the Apple's time.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveSuiteSteps::RunSpeed (DriveSpeedFeed & feed, DriveSuiteStepResult & outResult)
+{
+    HRESULT                       hr     = S_OK;
+    DriveTestRuns::TimedSpeed     speed;
+    DriveTestRuns::Ending         ending;
+
+
+
+    ending.outcome = DiskCheckOutcome::Go;
+
+    hr = DriveTestRuns::RunTimedSpeedTest (m_host, m_drive, (double) DriveSuite::kSpeedMs, feed, m_report, speed);
+
+    outResult.hasSpeed = speed.count > 0;
+    outResult.meanRpm  = speed.meanRpm;
+
+    return Judge (hr, ending, outResult);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteSteps::RunStepper
+//
+//  The stepper test's two stages over the settings' tracks, then the
+//  results area, whose health is the step's state.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveSuiteSteps::RunStepper (DriveSpeedFeed & feed, DriveSuiteStepResult & outResult)
+{
+    HRESULT                         hr = S_OK;
+    DriveTestRuns::StepperSpec      spec;
+    DriveTestRuns::Ending           ending;
+    std::vector<Byte>               area;
+
+
+
+    spec.drive       = m_drive;
+    spec.firstTrack  = m_settings.firstTrack;
+    spec.lastTrack   = m_settings.lastTrack;
+    spec.isConfirmed = true;
+
+    hr = DriveTestRuns::RunStepperStages (m_host, spec, m_prompt, feed, m_report, m_isCanceled, ending);
+
+    DriveTestRuns::ReadResults (m_host, hr, feed, &area);
+    feed.Finish (hr, ending.status);
+    m_report (0);
+
+    hr = Judge (hr, ending, outResult);
+
+    SetHealthState (StepperTest::kTestId, area, outResult);
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteSteps::RunVerify
+//
+//  The passes of one pattern, the first straight to the Apple since the
+//  suite's disk ID is on the disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveSuiteSteps::RunVerify (const DriveSuiteStep & step, DriveSpeedFeed & feed, DriveSuiteStepResult & outResult)
+{
+    HRESULT                       hr = S_OK;
+    DriveTestRuns::VerifySpec     spec;
+    DriveTestRuns::Ending         ending;
+    std::vector<Byte>             area;
+
+
+
+    spec.drive             = m_drive;
+    spec.passes            = m_settings.passes;
+    spec.pattern           = (Byte) (step.pattern | (m_settings.isNeighborCheck ? TrackVerifyTest::kNeighborCheckBit : 0));
+    spec.diskId            = m_diskId;
+    spec.firstTrack        = m_settings.firstTrack;
+    spec.lastTrack         = m_settings.lastTrack;
+    spec.isFirstPassDirect = true;
+
+    hr = DriveTestRuns::RunVerifyPasses (m_host, spec, m_prompt, feed, m_report, m_isCanceled, ending);
+
+    DriveTestRuns::ReadResults (m_host, hr, feed, &area);
+    feed.Finish (hr, ending.status);
+    m_report (0);
+
+    hr = Judge (hr, ending, outResult);
+
+    SetHealthState (TrackVerifyTest::kTestId, area, outResult);
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteSteps::RunLeave
+//
+//  The pass that leaves the disk formatted, after the last pattern's
+//  passes. Its tracks are in the feed of its step.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveSuiteSteps::RunLeave (DriveSpeedFeed & feed, DriveSuiteStepResult & outResult)
+{
+    HRESULT                hr = S_OK;
+    DriveTestRuns::Ending  ending;
+
+
+
+    hr = DriveTestRuns::RunLeavePass (m_host, m_drive, (std::max) (m_settings.passes + 1, DriveTestRuns::kFirstLaterPass), false, m_diskId, m_settings.leave,
+                                      m_prompt, feed, m_report, ending.status, ending.outcome);
+
+    ending.isDone = DriveTestRuns::IsRunDone (hr, ending.status, ending.outcome, m_isCanceled);
+
+    feed.Finish (hr, ending.status);
+    m_report (0);
+
+    return Judge (hr, ending, outResult);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteSteps::Judge
+//
+//  How the step ended, for the sequence. A step the user stopped is
+//  Canceled; a disk check that stops it, or a confirmation declined, is
+//  DiskStopped; an Apple that has no disk or no drive is DriveError. A link
+//  that failed is the HRESULT. Any other status error is a step that
+//  failed and the suite goes on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveSuiteSteps::Judge (HRESULT hr, const DriveTestRuns::Ending & ending, DriveSuiteStepResult & outResult) const
+{
+    HRESULT  hrOut        = S_OK;
+    bool     isCanceled   = m_isCanceled && m_isCanceled();
+    bool     isLinkError  = FAILED (hr) && hr != HRESULT_FROM_WIN32 (ERROR_CANCELLED);
+    bool     isRefused    = ending.outcome == DiskCheckOutcome::Blocked || ending.outcome == DiskCheckOutcome::WriteProtected ||
+                            ending.outcome == DiskCheckOutcome::Declined || ending.status.error == CassoLinkHost::kErrorWriteProtected ||
+                            hr == HRESULT_FROM_WIN32 (ERROR_CANCELLED);
+    bool     isNoDrive    = ending.outcome == DiskCheckOutcome::CheckFailed || ending.status.error == CassoLinkHost::kErrorNotFound ||
+                            ending.status.error == CassoLinkHost::kErrorDrive;
+    bool     hasError     = ending.status.error != CassoLinkHost::kErrorNone;
+
+
+
+    outResult.state = DriveSuiteStepState::Passed;
+
+    if (isLinkError)
+    {
+        hrOut = hr;
+    }
+    else if (isCanceled)
+    {
+        outResult.end = DriveSuiteStepEnd::Canceled;
+    }
+    else if (isRefused)
+    {
+        outResult.end = DriveSuiteStepEnd::DiskStopped;
+    }
+    else if (isNoDrive)
+    {
+        outResult.end = DriveSuiteStepEnd::DriveError;
+    }
+    else if (hasError)
+    {
+        outResult.state = DriveSuiteStepState::Failed;
+    }
+
+    return hrOut;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteSteps::SetHealthState
+//
+//  The state of a step that ran to its end, from its results area.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveSuiteSteps::SetHealthState (Byte testId, const std::vector<Byte> & area, DriveSuiteStepResult & ioResult) const
+{
+    DiagnosticReport  report;
+    DriveHealth       health = DriveHealth::Untested;
+
+
+
+    if (ioResult.end != DriveSuiteStepEnd::Done || ioResult.state == DriveSuiteStepState::Failed || area.empty())
+    {
+        return;
+    }
+
+    report.testId  = testId;
+    report.status  = DiagnosticStatus::Complete;
+    report.results = area;
+    health         = DriveTestTreeModel::GetReportHealth (report);
+
+    ioResult.state = (health == DriveHealth::Bad)     ? DriveSuiteStepState::Failed
+                   : (health == DriveHealth::Warning) ? DriveSuiteStepState::Warning
+                                                      : DriveSuiteStepState::Passed;
+}
+
+
+
+
+

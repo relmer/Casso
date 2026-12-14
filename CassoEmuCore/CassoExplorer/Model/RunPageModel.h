@@ -110,11 +110,12 @@ public:
     static RunSection  MakeSection (const DiagnosticReport & report);
 
 private:
-    static void  FillSpeed   (const DiagnosticReport & report, RunSection & section);
-    static void  FillVerify  (const DiagnosticReport & report, RunSection & section);
-    static void  FillCapture (const DiagnosticReport & report, RunSection & section);
-    static void  FillStepper (const DiagnosticReport & report, RunSection & section);
-    static void  FillOutcome (const DiagnosticReport & report, RunSection & section);
+    static void  FillSpeed     (const DiagnosticReport & report, RunSection & section);
+    static void  FillVerify    (const DiagnosticReport & report, RunSection & section);
+    static void  FillCapture   (const DiagnosticReport & report, RunSection & section);
+    static void  FillStepper   (const DiagnosticReport & report, RunSection & section);
+    static void  FillOutcome   (const DiagnosticReport & report, RunSection & section);
+    static void  FillSuiteText (const wchar_t * heading, const DiagnosticReport & report, RunSection & section);
 
     DriveHeaderModel         m_header;
     std::vector<RunSection>  m_sections;

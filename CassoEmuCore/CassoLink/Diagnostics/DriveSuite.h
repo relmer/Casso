@@ -1,0 +1,279 @@
+#pragma once
+
+#include "Pch.h"
+
+#include "CassoLink/Diagnostics/TrackVerifyTest.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteStepKind
+//
+//  The kinds of step in the full suite. CheckAndFormat is the disk check and
+//  the format of track 0; Verify is format and verify with one pattern, for
+//  the passes setting's number of passes; Leave is the pass that leaves the
+//  disk formatted as an empty volume.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class DriveSuiteStepKind : Byte
+{
+    CheckAndFormat,
+    Speed,
+    Stepper,
+    Verify,
+    Leave
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteStepState
+//
+//  Where a step is. A step that was stopped by Cancel, or never started, is
+//  Skipped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class DriveSuiteStepState : Byte
+{
+    Waiting,
+    Running,
+    Passed,
+    Warning,
+    Failed,
+    Skipped
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteStepEnd
+//
+//  How a step ended, as the sequence treats it. Done is any step that ran to its
+//  end, with any result. Canceled is a step the user stopped. DiskStopped is
+//  a disk check that stopped the step: a blocked disk, a write-protected
+//  disk, or a confirmation the user declined. DriveError is an Apple that
+//  returned no drive, no disk, or an unformatted disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class DriveSuiteStepEnd : Byte
+{
+    Done,
+    Canceled,
+    DiskStopped,
+    DriveError
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteEnd
+//
+//  How the suite ended. Running is a suite that has not ended. SpeedRed is a
+//  suite that stopped after the speed measurement, and LinkFailed is a suite
+//  whose link to the Apple failed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class DriveSuiteEnd : Byte
+{
+    Running,
+    Complete,
+    Canceled,
+    SpeedRed,
+    DiskStopped,
+    DriveError,
+    LinkFailed
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteStep
+//
+//  One step of the plan. pattern is the pattern of a Verify step.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct DriveSuiteStep
+{
+    DriveSuiteStepKind  kind    = DriveSuiteStepKind::CheckAndFormat;
+    Byte                pattern = 0;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteSettings
+//
+//  What the user sets before the suite starts: the passes of each pattern,
+//  the neighbor-track check, and "Leave the disk formatted as". firstTrack and
+//  lastTrack are the tracks the stepper test and format and verify cover,
+//  all 35 for a suite that is run by a user; a test sets fewer to run the
+//  suite in less time.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct DriveSuiteSettings
+{
+    static constexpr int  kMinPasses     = 1;
+    static constexpr int  kMaxPasses     = 10;
+    static constexpr int  kDefaultPasses = 2;
+
+    int             passes          = kDefaultPasses;
+    bool            isNeighborCheck = true;
+    VerifyFindings  leave;
+    int             firstTrack      = 0;
+    int             lastTrack       = TrackVerifyTest::kTrackCount - 1;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteStepResult
+//
+//  What a step reports to the sequence. state is the step's result when it
+//  is Done: Passed, Warning, or Failed. meanRpm is the mean of a speed
+//  step's readings, which hasSpeed indicates.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct DriveSuiteStepResult
+{
+    DriveSuiteStepEnd    end      = DriveSuiteStepEnd::Done;
+    DriveSuiteStepState  state    = DriveSuiteStepState::Passed;
+    double               meanRpm  = 0.0;
+    bool                 hasSpeed = false;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IDriveSuiteSteps
+//
+//  The work of each step, which the sequence calls in order. A failed
+//  HRESULT is a link that failed, and ends the suite. ERROR_CANCELLED is
+//  the user's Cancel.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class IDriveSuiteSteps
+{
+public:
+    virtual ~IDriveSuiteSteps() = default;
+
+    virtual HRESULT  RunStep (size_t index, const DriveSuiteStep & step, DriveSuiteStepResult & outResult) = 0;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuite
+//
+//  The full suite's sequence. The steps, in order: the disk check and the
+//  format of track 0, the speed measurement, the stepper test, format and
+//  verify with each pattern, and the pass that leaves the disk formatted when
+//  the settings have one. The disk check and its confirmation happen once,
+//  in the first step.
+//
+//  The suite stops, and every step after it is Skipped, at a Cancel, at a
+//  disk check that stops a step, at an Apple that returns no drive or no
+//  disk, at a failed link, and after a speed measurement whose mean is in the
+//  red band. A step whose results are bad, such as a failing stepper test or
+//  failing sectors, does not stop the suite.
+//
+//  Run is called on the link's thread. GetSnapshot is called on any thread.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class DriveSuite
+{
+public:
+    static constexpr int     kSpeedSeconds  = 10;
+    static constexpr int     kSpeedMs       = kSpeedSeconds * 1000;
+    static constexpr int     kPatternCount  = TrackVerifyTest::kPatternAlternating + 1;
+    static constexpr double  kNominalRpm    = 300.0;
+    static constexpr double  kGreenBandRpm  = 3.0;
+    static constexpr double  kYellowBandRpm = 6.0;
+
+    //  The test ids of the sections that are not a test's results.
+    static constexpr Byte    kCheckTestId   = 4;
+    static constexpr Byte    kResultTestId  = 9;
+
+    using ChangedFn = std::function<void()>;
+
+    struct Snapshot
+    {
+        std::vector<DriveSuiteStepState>  states;
+        size_t                            current = 0;
+        DriveSuiteEnd                     end     = DriveSuiteEnd::Running;
+        HRESULT                           hr      = S_OK;
+    };
+
+    explicit DriveSuite (const DriveSuiteSettings & settings);
+
+    const DriveSuiteSettings          & GetSettings () const { return m_settings; }
+    const std::vector<DriveSuiteStep> & GetPlan     () const { return m_plan; }
+
+    //  Called after each step starts or ends, on the thread of Run.
+    void  SetOnChanged (ChangedFn fn) { m_onChanged = std::move (fn); }
+
+    //  Runs every step of the plan, or until one stops the suite. isCanceled
+    //  is checked before each step. Returns the HRESULT of a failed link, and
+    //  S_OK for any other end.
+    HRESULT  Run (IDriveSuiteSteps & steps, const std::function<bool()> & isCanceled);
+
+    Snapshot  GetSnapshot () const;
+
+    static std::vector<DriveSuiteStep>  BuildPlan (const DriveSuiteSettings & settings);
+
+    //  Passed within 3 RPM of 300, Warning within 6, and Failed beyond.
+    static DriveSuiteStepState  ClassifySpeed (double meanRpm);
+
+    //  True for any end but Complete and Running.
+    static bool  HasStoppedEarly (DriveSuiteEnd end);
+
+private:
+    DriveSuiteEnd  Judge (const DriveSuiteStep & step, HRESULT hr, const DriveSuiteStepResult & result, DriveSuiteStepState & outState) const;
+    void           SetState (size_t index, DriveSuiteStepState state);
+    void           SetEnd   (DriveSuiteEnd end, HRESULT hr);
+
+    DriveSuiteSettings           m_settings;
+    std::vector<DriveSuiteStep>  m_plan;
+    ChangedFn                    m_onChanged;
+
+    mutable std::mutex                m_lock;
+    std::vector<DriveSuiteStepState>  m_states;
+    size_t                            m_current = 0;
+    DriveSuiteEnd                     m_end     = DriveSuiteEnd::Running;
+    HRESULT                           m_hr      = S_OK;
+};

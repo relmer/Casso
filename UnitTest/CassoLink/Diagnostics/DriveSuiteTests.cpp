@@ -1,0 +1,488 @@
+#include "Pch.h"
+
+#include "../../EhmTestHelper.h"
+#include "CassoLink/Diagnostics/DriveSuite.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteTests
+//
+//  The full suite's sequence with the steps faked: the order of the steps,
+//  the red speed that stops the suite, and each other stop and continue
+//  rule.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (DriveSuiteTests)
+{
+public:
+
+    //  Steps that return a scripted result for each index, and log the
+    //  index of each step they are called with.
+    class FakeSteps : public IDriveSuiteSteps
+    {
+    public:
+        std::map<size_t, DriveSuiteStepResult>  results;
+        std::map<size_t, HRESULT>               hrs;
+        std::vector<size_t>                     called;
+        std::function<void (size_t)>            onStep;
+
+
+        HRESULT  RunStep (size_t index, const DriveSuiteStep &, DriveSuiteStepResult & outResult) override
+        {
+            called.push_back (index);
+
+            if (onStep)
+            {
+                onStep (index);
+            }
+
+            outResult = results.count (index) ? results[index] : DriveSuiteStepResult();
+
+            return hrs.count (index) ? hrs[index] : S_OK;
+        }
+    };
+
+
+    static constexpr size_t  kSpeed   = 1;
+    static constexpr size_t  kStepper = 2;
+    static constexpr size_t  kVerify0 = 3;
+
+
+    static DriveSuiteStepResult  MakeSpeed (double meanRpm)
+    {
+        DriveSuiteStepResult  result;
+
+
+
+        result.hasSpeed = true;
+        result.meanRpm  = meanRpm;
+
+        return result;
+    }
+
+
+    static DriveSuiteStepResult  MakeEnd (DriveSuiteStepEnd end)
+    {
+        DriveSuiteStepResult  result;
+
+
+
+        result.end   = end;
+        result.state = DriveSuiteStepState::Failed;
+
+        return result;
+    }
+
+
+    static std::vector<DriveSuiteStepKind>  GetKinds (const std::vector<DriveSuiteStep> & plan)
+    {
+        std::vector<DriveSuiteStepKind>  kinds;
+
+
+
+        for (const DriveSuiteStep & step : plan)
+        {
+            kinds.push_back (step.kind);
+        }
+
+        return kinds;
+    }
+
+
+    static void  AssertStates (const DriveSuite & suite, size_t first, DriveSuiteStepState expected, const wchar_t * what)
+    {
+        DriveSuite::Snapshot  snapshot = suite.GetSnapshot();
+
+
+
+        Assert::IsTrue (first <= snapshot.states.size(), what);
+
+        for (size_t index = first; index < snapshot.states.size(); index++)
+        {
+            Assert::IsTrue (snapshot.states[index] == expected, std::format (L"{}: step {}", what, index).c_str());
+        }
+    }
+
+
+
+    TEST_METHOD (BuildPlan_Default_HasTheStepsInOrder_AndNoLeaveStep)
+    {
+        DriveSuiteSettings               settings;
+        std::vector<DriveSuiteStep>      plan = DriveSuite::BuildPlan (settings);
+        std::vector<DriveSuiteStepKind>  expected =
+        {
+            DriveSuiteStepKind::CheckAndFormat, DriveSuiteStepKind::Speed, DriveSuiteStepKind::Stepper,
+            DriveSuiteStepKind::Verify, DriveSuiteStepKind::Verify, DriveSuiteStepKind::Verify, DriveSuiteStepKind::Verify, DriveSuiteStepKind::Verify,
+        };
+
+
+
+        Assert::IsTrue (GetKinds (plan) == expected);
+    }
+
+
+
+    TEST_METHOD (BuildPlan_Verify_HasEveryPatternOnce)
+    {
+        DriveSuiteSettings           settings;
+        std::vector<DriveSuiteStep>  plan = DriveSuite::BuildPlan (settings);
+        std::vector<Byte>            patterns;
+
+
+
+        for (const DriveSuiteStep & step : plan)
+        {
+            if (step.kind == DriveSuiteStepKind::Verify)
+            {
+                patterns.push_back (step.pattern);
+            }
+        }
+
+        Assert::IsTrue (patterns == std::vector<Byte> { 0, 1, 2, 3, 4 });
+    }
+
+
+
+    TEST_METHOD (BuildPlan_WithALeaveFormat_EndsWithTheLeaveStep)
+    {
+        DriveSuiteSettings           settings;
+        std::vector<DriveSuiteStep>  plan;
+
+
+
+        settings.leave.leaveFormat = VerifyLeaveFormat::ProDos;
+        plan                       = DriveSuite::BuildPlan (settings);
+
+        Assert::IsTrue (plan.size() > 1);
+        Assert::IsTrue (plan.back().kind == DriveSuiteStepKind::Leave);
+        Assert::IsTrue (plan[plan.size() - 2].kind == DriveSuiteStepKind::Verify);
+    }
+
+
+
+    TEST_METHOD (Settings_Default_HasTwoPassesAndTheNeighborCheck)
+    {
+        DriveSuiteSettings  settings;
+
+
+
+        Assert::AreEqual (2, settings.passes);
+        Assert::IsTrue (settings.isNeighborCheck);
+        Assert::AreEqual (0, settings.firstTrack);
+        Assert::AreEqual (34, settings.lastTrack);
+    }
+
+
+
+    TEST_METHOD (Snapshot_BeforeRun_HasEveryStepWaiting)
+    {
+        DriveSuite  suite { DriveSuiteSettings() };
+
+
+
+        Assert::IsTrue (suite.GetSnapshot().end == DriveSuiteEnd::Running);
+        Assert::IsFalse (suite.GetPlan().empty());
+
+        AssertStates (suite, 0, DriveSuiteStepState::Waiting, L"Before the run");
+    }
+
+
+
+    TEST_METHOD (Run_EveryStepPasses_CallsEachInOrder_AndEndsComplete)
+    {
+        DriveSuite  suite { DriveSuiteSettings() };
+        FakeSteps   steps;
+        HRESULT     hr = S_OK;
+
+
+
+        steps.results[kSpeed] = MakeSpeed (300.0);
+
+        hr = suite.Run (steps, nullptr);
+
+        AssertSucceeded (hr);
+        Assert::AreEqual (suite.GetPlan().size(), steps.called.size());
+
+        for (size_t index = 0; index < steps.called.size(); index++)
+        {
+            Assert::AreEqual (index, steps.called[index], L"Steps are called in the order of the plan");
+        }
+
+        Assert::IsTrue (suite.GetSnapshot().end == DriveSuiteEnd::Complete);
+
+        AssertStates (suite, 0, DriveSuiteStepState::Passed, L"After a clean run");
+    }
+
+
+
+    TEST_METHOD (Run_SpeedInTheRedBand_StopsAfterTheSpeed_AndSkipsTheRest)
+    {
+        DriveSuite  suite { DriveSuiteSettings() };
+        FakeSteps   steps;
+
+
+
+        steps.results[kSpeed] = MakeSpeed (290.0);
+
+        AssertSucceeded (suite.Run (steps, nullptr));
+
+        Assert::IsTrue (steps.called == std::vector<size_t> { 0, kSpeed }, L"The stepper test and the verifies don't run");
+        Assert::IsTrue (suite.GetSnapshot().end == DriveSuiteEnd::SpeedRed);
+        Assert::IsTrue (suite.GetSnapshot().states[kSpeed] == DriveSuiteStepState::Failed);
+
+        AssertStates (suite, kStepper, DriveSuiteStepState::Skipped, L"After a red speed");
+    }
+
+
+
+    TEST_METHOD (Run_SpeedInTheYellowBand_WarnsAndContinues)
+    {
+        DriveSuite  suite { DriveSuiteSettings() };
+        FakeSteps   steps;
+
+
+
+        steps.results[kSpeed] = MakeSpeed (296.0);
+
+        AssertSucceeded (suite.Run (steps, nullptr));
+
+        Assert::AreEqual (suite.GetPlan().size(), steps.called.size());
+        Assert::IsTrue (suite.GetSnapshot().states[kSpeed] == DriveSuiteStepState::Warning);
+        Assert::IsTrue (suite.GetSnapshot().end == DriveSuiteEnd::Complete);
+    }
+
+
+
+    TEST_METHOD (Run_SpeedAboveTheRedBoundary_StopsToo)
+    {
+        DriveSuite  suite { DriveSuiteSettings() };
+        FakeSteps   steps;
+
+
+
+        steps.results[kSpeed] = MakeSpeed (306.5);
+
+        AssertSucceeded (suite.Run (steps, nullptr));
+
+        Assert::IsTrue (suite.GetSnapshot().end == DriveSuiteEnd::SpeedRed);
+    }
+
+
+
+    TEST_METHOD (ClassifySpeed_BandEdges_AreGreenYellowAndRed)
+    {
+        Assert::IsTrue (DriveSuite::ClassifySpeed (297.0) == DriveSuiteStepState::Passed,  L"297 is green");
+        Assert::IsTrue (DriveSuite::ClassifySpeed (303.0) == DriveSuiteStepState::Passed,  L"303 is green");
+        Assert::IsTrue (DriveSuite::ClassifySpeed (296.9) == DriveSuiteStepState::Warning, L"296.9 is yellow");
+        Assert::IsTrue (DriveSuite::ClassifySpeed (294.0) == DriveSuiteStepState::Warning, L"294 is yellow");
+        Assert::IsTrue (DriveSuite::ClassifySpeed (306.0) == DriveSuiteStepState::Warning, L"306 is yellow");
+        Assert::IsTrue (DriveSuite::ClassifySpeed (293.9) == DriveSuiteStepState::Failed,  L"293.9 is red");
+        Assert::IsTrue (DriveSuite::ClassifySpeed (306.1) == DriveSuiteStepState::Failed,  L"306.1 is red");
+    }
+
+
+
+    TEST_METHOD (Run_TheDiskCheckStopsTheFirstStep_SkipsEverythingAfter)
+    {
+        DriveSuite  suite { DriveSuiteSettings() };
+        FakeSteps   steps;
+
+
+
+        steps.results[0] = MakeEnd (DriveSuiteStepEnd::DiskStopped);
+
+        AssertSucceeded (suite.Run (steps, nullptr));
+
+        Assert::IsTrue (steps.called == std::vector<size_t> { 0 });
+        Assert::IsTrue (suite.GetSnapshot().end == DriveSuiteEnd::DiskStopped);
+        Assert::IsTrue (suite.GetSnapshot().states[0] == DriveSuiteStepState::Failed);
+
+        AssertStates (suite, 1, DriveSuiteStepState::Skipped, L"After a disk check that stops the suite");
+    }
+
+
+
+    TEST_METHOD (Run_NoDiskOrNoDrive_StopsTheSuite)
+    {
+        DriveSuite  suite { DriveSuiteSettings() };
+        FakeSteps   steps;
+
+
+
+        steps.results[0] = MakeEnd (DriveSuiteStepEnd::DriveError);
+
+        AssertSucceeded (suite.Run (steps, nullptr));
+
+        Assert::IsTrue (suite.GetSnapshot().end == DriveSuiteEnd::DriveError);
+
+        AssertStates (suite, 1, DriveSuiteStepState::Skipped, L"After no disk");
+    }
+
+
+
+    TEST_METHOD (Run_AFailingStepperTest_ContinuesToTheVerifies)
+    {
+        DriveSuite  suite { DriveSuiteSettings() };
+        FakeSteps   steps;
+
+
+
+        steps.results[kSpeed]          = MakeSpeed (300.0);
+        steps.results[kStepper].state  = DriveSuiteStepState::Failed;
+
+        AssertSucceeded (suite.Run (steps, nullptr));
+
+        Assert::AreEqual (suite.GetPlan().size(), steps.called.size());
+        Assert::IsTrue (suite.GetSnapshot().states[kStepper] == DriveSuiteStepState::Failed);
+        Assert::IsTrue (suite.GetSnapshot().states[kVerify0] == DriveSuiteStepState::Passed);
+        Assert::IsTrue (suite.GetSnapshot().end == DriveSuiteEnd::Complete);
+    }
+
+
+
+    TEST_METHOD (Run_AVerifyThatFails_DoesNotStopTheNextPattern)
+    {
+        DriveSuite  suite { DriveSuiteSettings() };
+        FakeSteps   steps;
+
+
+
+        steps.results[kSpeed]          = MakeSpeed (300.0);
+        steps.results[kVerify0].state  = DriveSuiteStepState::Failed;
+
+        AssertSucceeded (suite.Run (steps, nullptr));
+
+        Assert::AreEqual (suite.GetPlan().size(), steps.called.size());
+        Assert::IsTrue (suite.GetSnapshot().states[kVerify0 + 1] == DriveSuiteStepState::Passed);
+    }
+
+
+
+    TEST_METHOD (Run_CanceledBetweenSteps_StopsAtOnce)
+    {
+        DriveSuite  suite { DriveSuiteSettings() };
+        FakeSteps   steps;
+        bool        isCanceled = false;
+
+
+
+        steps.results[kSpeed] = MakeSpeed (300.0);
+        steps.onStep          = [&isCanceled] (size_t index) { isCanceled = index == kSpeed; };
+
+        AssertSucceeded (suite.Run (steps, [&isCanceled]() { return isCanceled; }));
+
+        Assert::IsTrue (steps.called == std::vector<size_t> { 0, kSpeed }, L"No step starts after the Cancel");
+        Assert::IsTrue (suite.GetSnapshot().end == DriveSuiteEnd::Canceled);
+        Assert::IsTrue (suite.GetSnapshot().states[kSpeed] == DriveSuiteStepState::Passed);
+
+        AssertStates (suite, kStepper, DriveSuiteStepState::Skipped, L"After a Cancel");
+    }
+
+
+
+    TEST_METHOD (Run_AStepTheUserStopped_EndsTheSuiteCanceled)
+    {
+        DriveSuite  suite { DriveSuiteSettings() };
+        FakeSteps   steps;
+
+
+
+        steps.results[kStepper] = MakeEnd (DriveSuiteStepEnd::Canceled);
+        steps.results[kSpeed]   = MakeSpeed (300.0);
+
+        AssertSucceeded (suite.Run (steps, nullptr));
+
+        Assert::IsTrue (suite.GetSnapshot().end == DriveSuiteEnd::Canceled);
+        Assert::IsTrue (suite.GetSnapshot().states[kStepper] == DriveSuiteStepState::Skipped);
+
+        AssertStates (suite, kVerify0, DriveSuiteStepState::Skipped, L"After a stop in the stepper test");
+    }
+
+
+
+    TEST_METHOD (Run_ALinkThatFails_EndsTheSuiteWithItsResult)
+    {
+        DriveSuite  suite { DriveSuiteSettings() };
+        FakeSteps   steps;
+        HRESULT     hr = S_OK;
+
+
+
+        steps.hrs[kStepper]   = HRESULT_FROM_WIN32 (ERROR_BROKEN_PIPE);
+        steps.results[kSpeed] = MakeSpeed (300.0);
+
+        hr = suite.Run (steps, nullptr);
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_BROKEN_PIPE), hr);
+        Assert::IsTrue (suite.GetSnapshot().end == DriveSuiteEnd::LinkFailed);
+        Assert::IsTrue (suite.GetSnapshot().states[kStepper] == DriveSuiteStepState::Failed);
+
+        AssertStates (suite, kVerify0, DriveSuiteStepState::Skipped, L"After a failed link");
+    }
+
+
+
+    TEST_METHOD (Run_WithALeaveFormat_CallsTheLeaveStepLast)
+    {
+        DriveSuiteSettings  settings;
+        FakeSteps           steps;
+
+
+
+        settings.leave.leaveFormat = VerifyLeaveFormat::Dos33;
+
+        DriveSuite  suite { settings };
+
+        steps.results[kSpeed] = MakeSpeed (300.0);
+
+        AssertSucceeded (suite.Run (steps, nullptr));
+
+        Assert::AreEqual (suite.GetPlan().size(), steps.called.size());
+        Assert::IsTrue (suite.GetPlan()[steps.called.back()].kind == DriveSuiteStepKind::Leave);
+    }
+
+
+
+    TEST_METHOD (Run_ReportsEachChange_AndTheSnapshotIsReadableInTheReport)
+    {
+        DriveSuite  suite { DriveSuiteSettings() };
+        FakeSteps   steps;
+        int         changes = 0;
+        bool        isRead  = true;
+
+
+
+        steps.results[kSpeed] = MakeSpeed (300.0);
+
+        suite.SetOnChanged ([&]()
+        {
+            changes++;
+            isRead = isRead && suite.GetSnapshot().states.size() == suite.GetPlan().size();
+        });
+
+        AssertSucceeded (suite.Run (steps, nullptr));
+
+        Assert::IsTrue (changes > (int) suite.GetPlan().size(), L"Each step reports when it starts and when it ends");
+        Assert::IsTrue (isRead);
+    }
+
+
+
+    TEST_METHOD (HasStoppedEarly_IsTrueForEveryEndButCompleteAndRunning)
+    {
+        Assert::IsFalse (DriveSuite::HasStoppedEarly (DriveSuiteEnd::Running));
+        Assert::IsFalse (DriveSuite::HasStoppedEarly (DriveSuiteEnd::Complete));
+
+        for (DriveSuiteEnd end : { DriveSuiteEnd::Canceled, DriveSuiteEnd::SpeedRed, DriveSuiteEnd::DiskStopped, DriveSuiteEnd::DriveError, DriveSuiteEnd::LinkFailed })
+        {
+            Assert::IsTrue (DriveSuite::HasStoppedEarly (end));
+        }
+    }
+};

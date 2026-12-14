@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/ComputerPage.h"
+#include "CassoExplorer/Model/DriveSuiteQueue.h"
 #include "CassoExplorer/Model/DriveTestConnections.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
 #include "Core/TextEncoding.h"
@@ -85,6 +86,7 @@ void ComputerPage::CreateControls()
     m_menuCommands.clear();
 
     m_statusDot     = nullptr;
+    m_testAll       = nullptr;
     m_statusText    = nullptr;
     m_drivesHeading = nullptr;
 
@@ -122,6 +124,43 @@ void ComputerPage::CreateControls()
     {
         m_rules.push_back (m_panel->CreateChild<DxuiDivider>());
     }
+
+    CreateTestAll();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ComputerPage::CreateTestAll
+//
+//  The button that runs the full suite on each drive of the computer in
+//  turn. It is enabled while the computer is connected and has a drive to
+//  test.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ComputerPage::CreateTestAll()
+{
+    bool  isConnected = m_services.connections->GetConnectedComputerIds().contains (m_computerId);
+    bool  hasDrives   = !DriveSuiteQueue::ListDrives (m_services.store->GetCatalog(), m_computerId, isConnected).empty();
+
+
+
+    m_testAll = m_panel->CreateChild<DxuiButton> (L"Test all drives");
+    m_testAll->SetVariant (DxuiButton::Variant::Primary);
+    m_testAll->SetEnabled (hasDrives);
+    m_testAll->SetOnClick ([this]()
+    {
+        if (m_onTestAll)
+        {
+            m_onTestAll (m_computerId);
+        }
+    });
+
+    AddStop (*m_testAll);
 }
 
 
@@ -246,6 +285,13 @@ void ComputerPage::PlaceControls (int left, int right, int top)
         {
             PlaceRule (index + 1, left, tableRight, top - gap);
         }
+    }
+
+    if (m_testAll != nullptr)
+    {
+        top += ToPx (kSectionGapDip) - gap;
+
+        m_panel->PlaceChild (*m_testAll, RECT { left, top, left + GetButtonWidthPx (L"Test all drives"), top + rowH });
     }
 }
 

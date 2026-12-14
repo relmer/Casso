@@ -1,0 +1,305 @@
+#include "Pch.h"
+
+#include "CassoLink/Diagnostics/DriveSuite.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuite::DriveSuite
+//
+//  The plan is built once, and every step starts Waiting.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveSuite::DriveSuite (const DriveSuiteSettings & settings)
+    : m_settings (settings),
+      m_plan     (BuildPlan (settings))
+{
+    m_states.assign (m_plan.size(), DriveSuiteStepState::Waiting);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuite::BuildPlan
+//
+//  The disk check with the format of track 0, the speed, the stepper test, a
+//  format and verify for each pattern, and the pass that leaves the disk
+//  formatted when the settings have one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DriveSuiteStep> DriveSuite::BuildPlan (const DriveSuiteSettings & settings)
+{
+    std::vector<DriveSuiteStep>  plan;
+
+
+
+    plan.push_back (DriveSuiteStep { DriveSuiteStepKind::CheckAndFormat, 0 });
+    plan.push_back (DriveSuiteStep { DriveSuiteStepKind::Speed,          0 });
+    plan.push_back (DriveSuiteStep { DriveSuiteStepKind::Stepper,        0 });
+
+    for (int pattern = 0; pattern < kPatternCount; pattern++)
+    {
+        plan.push_back (DriveSuiteStep { DriveSuiteStepKind::Verify, (Byte) pattern });
+    }
+
+    if (settings.leave.leaveFormat != VerifyLeaveFormat::None)
+    {
+        plan.push_back (DriveSuiteStep { DriveSuiteStepKind::Leave, 0 });
+    }
+
+    return plan;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuite::ClassifySpeed
+//
+//  The bands of the speed gauge: green within 3 RPM of 300, yellow within 6,
+//  and red beyond.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveSuiteStepState DriveSuite::ClassifySpeed (double meanRpm)
+{
+    double  deviation = std::abs (meanRpm - kNominalRpm);
+
+
+
+    return (deviation <= kGreenBandRpm)  ? DriveSuiteStepState::Passed
+         : (deviation <= kYellowBandRpm) ? DriveSuiteStepState::Warning
+                                         : DriveSuiteStepState::Failed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuite::HasStoppedEarly
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveSuite::HasStoppedEarly (DriveSuiteEnd end)
+{
+    return end != DriveSuiteEnd::Complete && end != DriveSuiteEnd::Running;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuite::Run
+//
+//  Each step is started, judged, and its state set, in order. Once a step
+//  stops the suite, the steps after it are set Skipped without being called.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveSuite::Run (IDriveSuiteSteps & steps, const std::function<bool()> & isCanceled)
+{
+    HRESULT               hr        = S_OK;
+    HRESULT               hrStep    = S_OK;
+    DriveSuiteEnd         end       = DriveSuiteEnd::Complete;
+    DriveSuiteEnd         judged    = DriveSuiteEnd::Running;
+    DriveSuiteStepResult  result;
+    DriveSuiteStepState   state     = DriveSuiteStepState::Waiting;
+    bool                  isStopped = false;
+    bool                  isAsked   = false;
+
+
+
+    for (size_t index = 0; index < m_plan.size(); index++)
+    {
+        if (isStopped)
+        {
+            SetState (index, DriveSuiteStepState::Skipped);
+            continue;
+        }
+
+        isAsked = isCanceled && isCanceled();
+
+        if (isAsked)
+        {
+            end       = DriveSuiteEnd::Canceled;
+            isStopped = true;
+
+            SetState (index, DriveSuiteStepState::Skipped);
+            continue;
+        }
+
+        SetState (index, DriveSuiteStepState::Running);
+
+        result = {};
+        hrStep = steps.RunStep (index, m_plan[index], result);
+        judged = Judge (m_plan[index], hrStep, result, state);
+
+        if (judged != DriveSuiteEnd::Running)
+        {
+            end       = judged;
+            isStopped = true;
+            hr        = (judged == DriveSuiteEnd::LinkFailed) ? hrStep : hr;
+        }
+
+        SetState (index, state);
+    }
+
+    SetEnd (end, hr);
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuite::Judge
+//
+//  The state of a step that was called, and the end it brings: Running when
+//  the suite goes on. A step Done with a red speed ends the suite after the
+//  speed measurement.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveSuiteEnd DriveSuite::Judge (const DriveSuiteStep & step, HRESULT hr, const DriveSuiteStepResult & result, DriveSuiteStepState & outState) const
+{
+    DriveSuiteEnd  end        = DriveSuiteEnd::Running;
+    bool           isCanceled = hr == HRESULT_FROM_WIN32 (ERROR_CANCELLED) || result.end == DriveSuiteStepEnd::Canceled;
+    bool           hasFailed  = FAILED (hr) && hr != HRESULT_FROM_WIN32 (ERROR_CANCELLED);
+    bool           isSpeed    = step.kind == DriveSuiteStepKind::Speed && result.hasSpeed;
+
+
+
+    outState = result.state;
+
+    if (hasFailed)
+    {
+        outState = DriveSuiteStepState::Failed;
+        end      = DriveSuiteEnd::LinkFailed;
+    }
+    else if (isCanceled)
+    {
+        outState = DriveSuiteStepState::Skipped;
+        end      = DriveSuiteEnd::Canceled;
+    }
+    else if (result.end == DriveSuiteStepEnd::DiskStopped)
+    {
+        outState = DriveSuiteStepState::Failed;
+        end      = DriveSuiteEnd::DiskStopped;
+    }
+    else if (result.end == DriveSuiteStepEnd::DriveError)
+    {
+        outState = DriveSuiteStepState::Failed;
+        end      = DriveSuiteEnd::DriveError;
+    }
+    else if (isSpeed)
+    {
+        outState = ClassifySpeed (result.meanRpm);
+        end      = (outState == DriveSuiteStepState::Failed) ? DriveSuiteEnd::SpeedRed : DriveSuiteEnd::Running;
+    }
+
+    return end;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuite::SetState
+//
+//  A change is reported after the lock is released, so the function it calls
+//  may call GetSnapshot.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveSuite::SetState (size_t index, DriveSuiteStepState state)
+{
+    {
+        std::lock_guard<std::mutex>  lock (m_lock);
+
+
+
+        m_states[index] = state;
+        m_current       = index;
+    }
+
+    if (m_onChanged)
+    {
+        m_onChanged();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuite::SetEnd
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveSuite::SetEnd (DriveSuiteEnd end, HRESULT hr)
+{
+    {
+        std::lock_guard<std::mutex>  lock (m_lock);
+
+
+
+        m_end = end;
+        m_hr  = hr;
+    }
+
+    if (m_onChanged)
+    {
+        m_onChanged();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuite::GetSnapshot
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveSuite::Snapshot DriveSuite::GetSnapshot() const
+{
+    std::lock_guard<std::mutex>  lock (m_lock);
+    Snapshot                     snapshot;
+
+
+
+    snapshot.states  = m_states;
+    snapshot.current = m_current;
+    snapshot.end     = m_end;
+    snapshot.hr      = m_hr;
+
+    return snapshot;
+}
+
+
+
+
+

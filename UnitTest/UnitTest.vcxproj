@@ -674,6 +674,7 @@
     <ClCompile Include="CassoLink\Diagnostics\DriveAssignmentTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiskCheckTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\HealthReportTests.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\DriveSuiteTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiskCheckGateTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveTestPromptTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiagnosticCatalogTests.cpp" />
@@ -682,6 +683,9 @@
     <ClCompile Include="CassoExplorer\DriveTestTreeModelTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveTestTreeActionsTests.cpp" />
     <ClCompile Include="CassoExplorer\ComputerPageModelTests.cpp" />
+    <ClCompile Include="CassoExplorer\DriveSuitePageTests.cpp" />
+    <ClCompile Include="CassoExplorer\DriveSuiteQueueTests.cpp" />
+    <ClCompile Include="CassoExplorer\DriveSuiteRunTests.cpp" />
     <ClCompile Include="CassoExplorer\DrivePageModelTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveRunBuilderTests.cpp" />
     <ClCompile Include="CassoExplorer\RunPageModelTests.cpp" />

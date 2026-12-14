@@ -610,7 +610,10 @@
     <ClCompile Include="CassoExplorer\Window\Panes\ExplorerListBars.cpp" />
     <ClCompile Include="CassoExplorer\Window\Panes\CassoLinkConnectPicture.cpp" />
     <ClCompile Include="CassoExplorer\Window\Panes\CassoLinkEmptyState.cpp" />
+    <ClCompile Include="CassoExplorer\Window\DriveSuitePage.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveTestPage.cpp" />
+    <ClCompile Include="CassoExplorer\Window\DriveTestPromptPresenter.cpp" />
+    <ClCompile Include="CassoExplorer\Model\DriveSuiteQueue.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveTestWindow.cpp" />
     <ClCompile Include="CassoExplorer\Window\ComputerPage.cpp" />
     <ClCompile Include="CassoExplorer\Window\DrivePage.cpp" />
@@ -624,6 +627,10 @@
     <ClCompile Include="CassoExplorer\Model\DriveRunBuilder.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveReportExport.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveRunRecorder.cpp" />
+    <ClCompile Include="CassoExplorer\Model\DriveSuiteRun.cpp" />
+    <ClCompile Include="CassoExplorer\Model\DriveSuiteSteps.cpp" />
+<ClCompile Include="CassoExplorer\Model\DriveTestRuns.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\DriveSuite.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\ResultsBytes.cpp" />
     <ClCompile Include="CassoExplorer\Model\ComputerPageModel.cpp" />
     <ClCompile Include="CassoExplorer\Model\DrivePageModel.cpp" />
@@ -2069,7 +2076,10 @@
     <ClInclude Include="CassoExplorer\Window\Panes\ExplorerListBars.h" />
     <ClInclude Include="CassoExplorer\Window\Panes\CassoLinkConnectPicture.h" />
     <ClInclude Include="CassoExplorer\Window\Panes\CassoLinkEmptyState.h" />
+    <ClInclude Include="CassoExplorer\Window\DriveSuitePage.h" />
     <ClInclude Include="CassoExplorer\Window\DriveTestPage.h" />
+    <ClInclude Include="CassoExplorer\Window\DriveTestPromptPresenter.h" />
+    <ClInclude Include="CassoExplorer\Model\DriveSuiteQueue.h" />
     <ClInclude Include="CassoExplorer\Window\DriveTestWindow.h" />
     <ClInclude Include="CassoExplorer\Window\ComputerPage.h" />
     <ClInclude Include="CassoExplorer\Window\DrivePage.h" />
@@ -2083,6 +2093,10 @@
     <ClInclude Include="CassoExplorer\Model\DriveRunBuilder.h" />
     <ClInclude Include="CassoExplorer\Model\DriveReportExport.h" />
     <ClInclude Include="CassoExplorer\Model\DriveRunRecorder.h" />
+    <ClInclude Include="CassoExplorer\Model\DriveSuiteRun.h" />
+    <ClInclude Include="CassoExplorer\Model\DriveSuiteSteps.h" />
+<ClInclude Include="CassoExplorer\Model\DriveTestRuns.h" />
+    <ClInclude Include="CassoLink\Diagnostics\DriveSuite.h" />
     <ClInclude Include="CassoLink\Diagnostics\ResultsBytes.h" />
     <ClInclude Include="CassoExplorer\Model\ComputerPageModel.h" />
     <ClInclude Include="CassoExplorer\Model\DrivePageModel.h" />

@@ -74,6 +74,52 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveRunRecorder::RecordRun
+//
+//  The run's computer and drive are set from the connection and the drive
+//  number, and the run's id is assigned by the store.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveRunRecorder::RecordRun (const std::string & link, int driveNumber, DiagnosticRun & run, std::string & outDriveId)
+{
+    HRESULT          hr          = S_OK;
+    std::string      computerId  = m_connections.FindComputerOfLink (link);
+    const Drive    * drive       = nullptr;
+    bool             hasComputer = !computerId.empty();
+    bool             hasDrive    = false;
+
+
+
+    outDriveId.clear();
+
+    CBREx (hasComputer, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+
+    drive    = FindDrive (computerId, driveNumber);
+    hasDrive = drive != nullptr;
+    CBREx (hasDrive, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+
+    run.computerId = computerId;
+    run.driveId    = drive->id;
+
+    hr = m_store.SaveRun (run);
+    CHR (hr);
+
+    hr = m_store.Save();
+    CHR (hr);
+
+    outDriveId = run.driveId;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveRunRecorder::FindDrive
 //
 //  The computer's drive with the number, or null.

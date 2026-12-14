@@ -3,10 +3,12 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/DriveRunRecorder.h"
+#include "CassoExplorer/Model/DriveSuiteQueue.h"
 #include "CassoExplorer/Model/DriveTestConnections.h"
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
 #include "CassoExplorer/Window/ComputerPage.h"
 #include "CassoExplorer/Window/DrivePage.h"
+#include "CassoExplorer/Window/DriveSuitePage.h"
 #include "CassoExplorer/Window/DriveTestPage.h"
 #include "CassoExplorer/Window/DriveTestServices.h"
 #include "CassoExplorer/Window/DriveTestTreeEditor.h"
@@ -37,7 +39,11 @@ struct ExplorerContext;
 //  for those nodes only. Ctrl+Shift+E presses it.
 //
 //  A test that ends, fails, or is canceled is saved under the drive it ran
-//  on, and the tree lists it at once.
+//  on, and the tree lists it at once. The drive page's Run full suite opens
+//  the suite's page under a Back button, and the suite is saved as one run
+//  when it ends, which the window then opens. The computer page's Test all
+//  drives prompts for a scratch disk before each of the computer's drives
+//  and runs the suite on it, one drive after another.
 //
 //  The tree's nodes are renamed in place with F2, deleted with Delete, and
 //  have a context menu, and a drive can be dragged onto a computer. Those are
@@ -112,7 +118,7 @@ private:
     static constexpr WPARAM    kExportKey   = 'E';
 
     using Zone = DriveTestZone;
-    enum class View { None, Computer, Drive, Run, Test };
+    enum class View { None, Computer, Drive, Run, Test, Suite };
 
     void                   Animate        ();
     static void  CALLBACK  OnTickTimer    (HWND hwnd, UINT message, UINT_PTR timerId, DWORD nowMs);
@@ -125,6 +131,10 @@ private:
     void  ExpandAncestors (const DriveTestSelection & selection);
     void  HideAllPages    ();
     void  OpenTest        (DriveAction action);
+    bool  OpenSuite       (const std::string & driveId);
+    void  StartTestAll    (const std::string & computerId);
+    void  RunQueuedDrive  ();
+    void  RecordSuite     (const std::string & link, DriveSuiteRun & run);
     void  GoBack          ();
     void  SetZone         (Zone zone);
     void  EnterPage       (bool forward);
@@ -166,6 +176,8 @@ private:
     DriveRunRecorder       m_recorder;
     Host                   m_host           { *this };
     DriveTestPage          m_testPage;
+    DriveSuitePage         m_suitePage;
+    DriveSuiteQueue        m_queue;
     ComputerPage           m_computerPage;
     DrivePage              m_drivePage;
     RunPage                m_runPage;
