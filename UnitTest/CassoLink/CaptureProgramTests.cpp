@@ -14,6 +14,7 @@
 #include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Core/TextEncoding.h"
+#include "Version.h"
 #include "Devices/Disk/DiskFieldFormat.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/Stamp/FormatStamp.h"
@@ -793,6 +794,392 @@ public:
         }
 
         Assert::AreEqual (kPages, fields, L"Every field is checked");
+    }
+
+
+    //  A track of pages that each end in a run of kSyncRun FF, read as a //c's
+    //  IWM marks bytes, with `zeroBitReads` reads at 10 cycles. The run's last
+    //  byte and the byte at kPlainInRun are plain FF, which the reads mark as
+    //  they mark a byte with no zero bits after it; the others are sync bytes.
+    static constexpr size_t  kSyncRun    = 8;
+    static constexpr size_t  kPlainInRun = 3;
+
+    static CassoLinkCapture::Position  MakeSyncRunPosition (int zeroBitReads)
+    {
+        static constexpr size_t  kSyncs     = 40;
+        static constexpr size_t  kPages     = 11;
+        static constexpr size_t  kPageBytes = 500;
+        static constexpr size_t  kReadBytes = 12000;
+
+        std::vector<Byte>           revolution;
+        std::vector<int>            share8;
+        std::vector<int>            share12;
+        std::vector<int>            share10;
+        CassoLinkCapture::Position  position;
+        uint32_t                    seed     = 2468;
+
+
+
+        auto  next = [&seed] () { seed = seed * 1103515245u + 12345u; return (int) ((seed >> 16) % 100); };
+
+        auto  add = [&revolution, &share8, &share12, &share10] (Byte value, int at8, int at12, int at10)
+        {
+            revolution.push_back (value);
+            share8.push_back (at8);
+            share12.push_back (at12);
+            share10.push_back (at10);
+        };
+
+        for (size_t each = 0; each < kSyncs; each++)
+        {
+            add (0xFF, 98, 56, 94);
+        }
+
+        for (size_t page = 0; page < kPages; page++)
+        {
+            for (size_t each = 0; each < kPageBytes; each++)
+            {
+                seed = seed * 1103515245u + 12345u;
+                add (s_kDiskBytes[(seed >> 16) % (std::size (s_kDiskBytes) - 1)], 10, 0, 0);
+            }
+
+            for (size_t each = 0; each < kSyncRun; each++)
+            {
+                bool  plain = each == kPlainInRun || each == kSyncRun - 1;
+
+                add (0xFF, plain ? 10 : 98, plain ? 0 : 56, plain ? 0 : 94);
+            }
+        }
+
+        for (int each = 0; each < CassoLinkCapture::kWholeReads + zeroBitReads; each++)
+        {
+            bool               zeroBits = each >= CassoLinkCapture::kWholeReads;
+            Byte               delay    = zeroBits ? CassoLinkCapture::kZeroBitDelay : CassoLinkCapture::kWholeDelays[each];
+            std::vector<Byte>  read;
+
+            for (size_t at = 0; at < kReadBytes; at++)
+            {
+                size_t  in     = at % revolution.size();
+                bool    marked = next() < (zeroBits ? share10[in] : (delay == 0 ? share8[in] : share12[in]));
+
+                read.push_back (marked ? (Byte) (revolution[in] & 0x7F) : revolution[in]);
+            }
+
+            position.reads.push_back (read);
+            position.delays.push_back (delay);
+        }
+
+        return position;
+    }
+
+
+    //  The zero bits after each byte of each run of kSyncRun FF in a WOZ's
+    //  track 0.
+    static std::vector<std::vector<size_t>>  GetSyncRunZeros (const std::vector<Byte> & woz)
+    {
+        std::vector<std::pair<Byte, size_t>>  framed = FrameTrack (woz);
+        std::vector<std::vector<size_t>>      runs;
+        size_t                                at     = 0;
+
+
+
+        while (at < framed.size())
+        {
+            size_t  end = at;
+
+            while (end < framed.size() && framed[end].first == 0xFF)
+            {
+                end++;
+            }
+
+            if (end - at == kSyncRun && end < framed.size())
+            {
+                runs.emplace_back();
+
+                for (size_t each = at; each < end; each++)
+                {
+                    runs.back().push_back (framed[each].second);
+                }
+            }
+
+            at = std::max (end, at + 1);
+        }
+
+        return runs;
+    }
+
+
+    //  A plain FF in a run of sync bytes, as the last byte before a field
+    //  often is, is written with no zero bits after it when its reads at 10
+    //  cycles mark it as a byte with none, wherever it is in the run. The
+    //  run's sync bytes are written with two.
+    TEST_METHOD (ASyncRunsPlainFFs_AreWrittenWithNoZeroBits)
+    {
+        static constexpr size_t  kPages = 11;
+
+        CassoLinkCapture::Result          result;
+        std::vector<std::vector<size_t>>  runs;
+
+
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ MakeSyncRunPosition (2 * CassoLinkCapture::kZeroBitReads) }, 0, "2026-12-12T00:00:00Z", 1, result));
+
+        runs = GetSyncRunZeros (result.woz);
+
+        //  The track's start can split one run.
+        Assert::IsTrue (runs.size() + 1 >= kPages, L"Every page's run is in the track");
+
+        for (const std::vector<size_t> & run : runs)
+        {
+            for (size_t each = 0; each < kSyncRun; each++)
+            {
+                bool  plain = each == kPlainInRun || each == kSyncRun - 1;
+
+                Assert::AreEqual (plain ? (size_t) 0 : (size_t) 2, run[each], std::format (L"Byte {} of the run", each).c_str());
+            }
+        }
+    }
+
+
+    //  With fewer than kZeroBitReads catches at 10 cycles, a plain FF in a run
+    //  of sync bytes is counted with the run, and written with its two zero bits.
+    TEST_METHOD (ASyncRunsPlainFF_WithFewReadsAt10Cycles_IsCountedWithTheRun)
+    {
+        static constexpr int  kFewReads = 2;
+
+        CassoLinkCapture::Result          result;
+        std::vector<std::vector<size_t>>  runs;
+
+
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ MakeSyncRunPosition (kFewReads) }, 0, "2026-12-12T00:00:00Z", 1, result));
+
+        runs = GetSyncRunZeros (result.woz);
+
+        Assert::IsFalse (runs.empty(), L"The track has the runs");
+
+        for (const std::vector<size_t> & run : runs)
+        {
+            Assert::AreEqual ((size_t) 2, run[kSyncRun - 1], L"The run's last byte has two zero bits");
+        }
+    }
+
+
+    //  The cutoff between one zero bit and two is where a share is as likely
+    //  from either, for the sync bytes' share, clamped from 0.6 to 0.85. A
+    //  sync share under 0.8 is not a two-zero-bit share, and the cutoff is 0.7.
+    TEST_METHOD (TheTwoZeroBitCutoff_FollowsTheSyncBytesShare)
+    {
+        static constexpr double  kCatches   = 1000.0;
+        static constexpr double  kTolerance = 0.005;
+
+        auto  cutoff = [] (double share) { return CassoLinkCapture::GetTwoZeroBitCutoff (share * kCatches, kCatches); };
+
+
+
+        Assert::AreEqual (0.819, cutoff (0.99), kTolerance, L"An emulated //c's share");
+        Assert::AreEqual (0.708, cutoff (0.92), kTolerance, L"A real //c's share");
+        Assert::AreEqual (0.648, cutoff (0.85), kTolerance, L"An emulated //e's share");
+        Assert::AreEqual (cutoff (0.99), cutoff (1.0), kTolerance, L"A share over 0.99 counts as 0.99");
+        Assert::AreEqual (0.613, cutoff (0.8), kTolerance, L"A share of 0.8");
+        Assert::AreEqual (0.7, cutoff (0.79), kTolerance, L"A share under 0.8");
+        Assert::AreEqual (0.7, cutoff (0.3), kTolerance, L"A share under a one-zero-bit byte's");
+    }
+
+
+    //  With too few catches of the sync bytes, the cutoff is 0.7.
+    TEST_METHOD (TheTwoZeroBitCutoff_WithFewSyncCatches_Is07)
+    {
+        static constexpr double  kFewCatches = 100.0;
+        static constexpr double  kTolerance  = 1e-9;
+
+
+
+        Assert::AreEqual (0.7, CassoLinkCapture::GetTwoZeroBitCutoff (kFewCatches, kFewCatches),     kTolerance, L"Every catch marked");
+        Assert::AreEqual (0.7, CassoLinkCapture::GetTwoZeroBitCutoff (0.0, 0.0),                     kTolerance, L"No catches");
+    }
+
+
+    //  A share within 0.05 of the cutoff is unsure, and one farther off isn't.
+    TEST_METHOD (AShareNearTheCutoff_IsUnsure)
+    {
+        static constexpr double  kCutoff = 0.7;
+        static constexpr int     kReads  = 20;
+
+
+
+        Assert::IsTrue  (CassoLinkCapture::IsShareNearCutoff (14, kReads, kCutoff), L"At the cutoff");
+        Assert::IsTrue  (CassoLinkCapture::IsShareNearCutoff (13, kReads, kCutoff), L"0.05 under it");
+        Assert::IsTrue  (CassoLinkCapture::IsShareNearCutoff (15, kReads, kCutoff), L"0.05 over it");
+        Assert::IsFalse (CassoLinkCapture::IsShareNearCutoff (12, kReads, kCutoff), L"0.1 under it");
+        Assert::IsFalse (CassoLinkCapture::IsShareNearCutoff (16, kReads, kCutoff), L"0.1 over it");
+        Assert::IsFalse (CassoLinkCapture::IsShareNearCutoff (8,  kReads, kCutoff), L"A one-zero-bit byte's share");
+        Assert::IsFalse (CassoLinkCapture::IsShareNearCutoff (19, kReads, kCutoff), L"A two-zero-bit byte's share");
+    }
+
+
+
+    //  A captured image's META identifies the Casso build, and the link
+    //  program and capture module when the capture ran over the link.
+    TEST_METHOD (TheBuildAndLinkVersions_AreFormattedForMeta)
+    {
+        std::string  build    = CassoLinkCapture::FormatBuild();
+        std::string  expected = std::format ("program {}, capture module {}", LinkProgram::kProgramVersion, LinkProgram::kCaptureCardVersion);
+
+
+
+        Assert::IsTrue   (build.starts_with (std::string ("Casso ") + VERSION_STRING + " ("), L"The version comes first");
+        Assert::IsTrue   (build.ends_with (")") && build.size() > std::string ("Casso " VERSION_STRING " ()").size(), L"Then the commit, in parentheses");
+        Assert::AreEqual (expected, CassoLinkCapture::FormatLinkVersions (LinkProgram::kCaptureCardVersion));
+        Assert::IsTrue   (CassoLinkCapture::FormatLinkVersions (0).empty(), L"No link versions for an image built from saved reads");
+    }
+
+
+    //  A track as AZeroBitTracksMarkedBytes_AreWrittenWithAZeroBit has, its
+    //  sync bytes marked at 10 cycles in `sync10` catches of a hundred and
+    //  each of kTargetPages pages' B7 in `target10`.
+    static constexpr size_t  kTargetPages = 11;
+
+    static CassoLinkCapture::Position  MakeTargetPosition (int sync10, int target10)
+    {
+        static constexpr size_t  kSyncs     = 40;
+        static constexpr size_t  kPageBytes = 512;
+        static constexpr size_t  kReadBytes = 288000;
+        static constexpr int     kReads     = CassoLinkCapture::kWholeReads + 2 * CassoLinkCapture::kZeroBitReads;
+
+        std::vector<Byte>                        revolution;
+        std::vector<int>                         share8;
+        std::vector<int>                         share12;
+        std::vector<int>                         share10;
+        CassoLinkCapture::Position               position;
+        uint32_t                                 seed    = 1357;
+
+
+
+        auto  next = [&seed] () { seed = seed * 1103515245u + 12345u; return (int) ((seed >> 16) % 100); };
+
+        auto  add = [&revolution, &share8, &share12, &share10] (Byte value, int at8, int at12, int at10)
+        {
+            revolution.push_back (value);
+            share8.push_back (at8);
+            share12.push_back (at12);
+            share10.push_back (at10);
+        };
+
+        for (size_t each = 0; each < kSyncs; each++)
+        {
+            add (0xFF, 98, 56, sync10);
+        }
+
+        for (size_t page = 0; page < kTargetPages; page++)
+        {
+            for (size_t each = 0; each < kPageBytes; each++)
+            {
+                Byte  value = 0;
+
+                seed  = seed * 1103515245u + 12345u;
+                value = s_kDiskBytes[(seed >> 16) % (std::size (s_kDiskBytes) - 1)];
+
+                //  The only B7 is the page's last byte.
+                add (value == 0xB7 ? (Byte) 0xB6 : value, 10, 0, 0);
+            }
+
+            add (0xB7, 80, 10, target10);
+        }
+
+        for (int each = 0; each < kReads; each++)
+        {
+            bool               zeroBits = each >= CassoLinkCapture::kWholeReads;
+            Byte               delay    = zeroBits ? CassoLinkCapture::kZeroBitDelay : CassoLinkCapture::kWholeDelays[each];
+            std::vector<Byte>  read;
+
+            for (size_t at = 0; at < kReadBytes; at++)
+            {
+                size_t  in     = at % revolution.size();
+                bool    marked = next() < (zeroBits ? share10[in] : (delay == 0 ? share8[in] : share12[in]));
+
+                read.push_back (marked ? (Byte) (revolution[in] & 0x7F) : revolution[in]);
+            }
+
+            position.reads.push_back (read);
+            position.delays.push_back (delay);
+        }
+
+        return position;
+    }
+
+
+    //  The zero bits after each B7 of MakeTargetPosition's track.
+    static std::vector<size_t>  CountTargetZeros (int sync10, int target10)
+    {
+        CassoLinkCapture::Result  result;
+        std::vector<size_t>       zeros;
+
+
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ MakeTargetPosition (sync10, target10) }, 0, "2026-12-12T00:00:00Z", 1, result));
+
+        for (const auto & [value, count] : FrameTrack (result.woz))
+        {
+            if (value == 0xB7)
+            {
+                zeros.push_back (count);
+            }
+        }
+
+        Assert::AreEqual (kTargetPages, zeros.size(), L"Every B7 is in the track");
+        return zeros;
+    }
+
+
+    //  On a track whose sync bytes are marked at 10 cycles nearly always, as
+    //  an emulated //c marks them, a byte marked in 0.72 of its catches there
+    //  is followed by one zero bit.
+    TEST_METHOD (AByteUnderTheCutoffOfATrackMarkedNearlyAlways_HasOneZeroBit)
+    {
+        static constexpr int  kSync10   = 99;
+        static constexpr int  kTarget10 = 72;
+
+
+
+        for (size_t zeros : CountTargetZeros (kSync10, kTarget10))
+        {
+            Assert::AreEqual ((size_t) 1, zeros, L"The B7 has one zero bit");
+        }
+    }
+
+
+    //  On a track whose sync bytes are marked at 10 cycles nearly always, the
+    //  cutoff is about 0.82. A B7 marked in 0.82 of its catches there is
+    //  within 0.05 of it, and each one adds to the stream's unsure bytes; one
+    //  marked in 0.74 of them is 0.08 away, and none does.
+    TEST_METHOD (AByteNearTheCutoff_IsUnsure)
+    {
+        static constexpr int  kSync10 = 99;
+        static constexpr int  kNear10 = 82;
+        static constexpr int  kFar10  = 74;
+
+
+
+        Assert::AreEqual (kTargetPages, CassoLinkCapture::CountUnsure (MakeTargetPosition (kSync10, kNear10)), L"Every B7 near the cutoff is unsure");
+        Assert::AreEqual ((size_t) 0,   CassoLinkCapture::CountUnsure (MakeTargetPosition (kSync10, kFar10)),  L"No B7 0.08 from it is");
+    }
+
+
+    //  On a track whose sync bytes are marked at 10 cycles in 0.82 of their
+    //  catches, a byte marked in 0.67 of its catches there is followed by two
+    //  zero bits.
+    TEST_METHOD (AByteOverTheCutoffOfATrackMarkedLessOften_HasTwoZeroBits)
+    {
+        static constexpr int  kSync10   = 82;
+        static constexpr int  kTarget10 = 67;
+
+
+
+        for (size_t zeros : CountTargetZeros (kSync10, kTarget10))
+        {
+            Assert::AreEqual ((size_t) 2, zeros, L"The B7 has two zero bits");
+        }
     }
 
 

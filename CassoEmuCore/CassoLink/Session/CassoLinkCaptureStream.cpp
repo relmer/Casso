@@ -1021,10 +1021,14 @@ bool CassoLinkCapture::IsSameStream (std::span<const Byte> a, std::span<const By
 //  single run has too few marks: three zero bits when nearly all are set at
 //  12 cycles, two when more are set at 12 than the baseline allows, one when
 //  more are set at 8, and none otherwise. Runs with no read at 12 and more
-//  set at 8 are runs of sync bytes, two. Any other byte is counted as 0,
-//  as is an FF among an address field's values, which a volume or checksum
-//  of $FF has, or in a data field's nibbles: a byte the latch reads again
-//  before the next one starts is read twice.
+//  set at 8 are runs of sync bytes, two. A byte of a run that its reads at
+//  10 cycles count no zero bits after is counted alone. On a track that
+//  isn't quiet, the pooled sync bytes' marks at 10 cycles set the share
+//  from which a byte counted alone has two zero bits (GetTwoZeroBitCutoff),
+//  and a byte whose share is near it is unsure (IsNearCutoff). Any other
+//  byte is counted as 0, as is an FF among an address field's values, which a
+//  volume or checksum of $FF has, or in a data field's nibbles: a byte the
+//  latch reads again before the next one starts is read twice.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1046,6 +1050,9 @@ void CassoLinkCapture::CountZeros (const std::vector<Byte> & bytes, const std::v
     bool                                    quiet     = false;
     bool                                    isIwm     = false;
     size_t                                  shortest  = fine ? s_kShortestRun : s_kPooledRun;
+    double                                  syncSet   = 0.0;
+    double                                  syncRead  = 0.0;
+    double                                  cutoff    = s_kTwoZeroBitShare;
 
 
 
@@ -1184,7 +1191,31 @@ void CassoLinkCapture::CountZeros (const std::vector<Byte> & bytes, const std::v
         //  The last byte of a run, before the field it frames, can be a
         //  plain FF that fewer than half the reads at 8 and at 12 cycles mark.
         pooled[end - 1] = !quiet || marks.read[0][end - 1] == 0 || marks.set[0][end - 1] * 2 >= marks.read[0][end - 1] || (marks.read[1][end - 1] > 0 && marks.set[1][end - 1] * 2 >= marks.read[1][end - 1]);
+
+        //  On a track that isn't quiet, the reads at 10 cycles mark a sync
+        //  byte nearly every time and a plain FF almost never, as the last
+        //  byte before a field often is. A byte of the run with kZeroBitReads
+        //  catches there that count no zero bits after it (CountZeroBits) is
+        //  counted alone.
+        for (size_t each = first; isIwm && each < end; each++)
+        {
+            pooled[each] = pooled[each] && !(marks.read[2][each] >= kZeroBitReads && CountZeroBits (bytes, marks, each, s_kTwoZeroBitShare) == 0);
+        }
     }
+
+    //  On a track that isn't quiet, the share of catches at 10 cycles that
+    //  mark a byte followed by two zero bits is taken from the track's
+    //  sync bytes, the pooled bytes of its runs counted as two.
+    for (const auto & [first, end] : runs)
+    {
+        for (size_t each = first; isIwm && zeros == 2 && each < end; each++)
+        {
+            syncSet  += pooled[each] ? marks.set[2][each]  : 0;
+            syncRead += pooled[each] ? marks.read[2][each] : 0;
+        }
+    }
+
+    cutoff = GetTwoZeroBitCutoff (syncSet, syncRead);
 
     //  A byte no read marks has no zero bits after it, whatever the moments
     //  of its catches allow. On a track read kWholeReads times, a byte its
@@ -1198,10 +1229,11 @@ void CassoLinkCapture::CountZeros (const std::vector<Byte> & bytes, const std::v
         bool  unsure = false;
 
         outZeros[each] = (alone && quiet) ? CountByteZeros (marks, each, single)   : outZeros[each];
-        outZeros[each] = (alone && isIwm) ? CountZeroBits (bytes, marks, each) : outZeros[each];
+        outZeros[each] = (alone && isIwm) ? CountZeroBits (bytes, marks, each, cutoff) : outZeros[each];
         outZeros[each] = known ? (uint8_t) timed[each] : outZeros[each];
         unsure         = !fine && alone && base[0] <= s_kQuietBase && (IsMarkedOften (marks.set[0][each], marks.read[0][each], base[0]) || IsMarkedOften (marks.set[1][each], marks.read[1][each], base[1]));
         unsure         = unsure || (alone && base[0] > s_kQuietBase && IsZeroBitCandidate (marks, each));
+        unsure         = unsure || (alone && base[0] > s_kQuietBase && IsNearCutoff (bytes, marks, each, cutoff));
 
         outUnsure     += unsure ? 1 : 0;
         outUnsureData += (unsure && inData[each]) ? 1 : 0;
@@ -1324,27 +1356,138 @@ uint8_t CassoLinkCapture::CountByteZeros (const Marks & marks, size_t at, const 
 //  often between some pairs of bytes, so those catches count nothing. At 10
 //  cycles it marks such a byte in about one catch of a hundred thousand, a
 //  byte followed by one zero bit in about three of eight, and one followed
-//  by two in more than nine of ten. At 12 it marks a byte with none never,
+//  by two in more than eight of ten. At 12 it marks a byte with none never,
 //  and one followed by a zero bit in about one catch of twelve. So a byte
 //  has a zero bit after it with s_kZeroBitMarks marks at 10 cycles, or with
-//  one there and one at 12, and two zero bits when s_kTwoZeroBitShare tenths
-//  of kZeroBitReads catches or more at 10 mark it. An FF outside a run of sync
-//  bytes is data, such as Karateka's track 0 field has, and gets one zero
-//  bit at most: with two, a loader that reads the field as fast as the
-//  bytes arrive reads the FF twice.
+//  one there and one at 12, and two zero bits when the share of its
+//  kZeroBitReads catches or more at 10 that mark it is `cutoff` or more, the
+//  track's (GetTwoZeroBitCutoff). An FF outside a run of sync bytes is
+//  data, such as Karateka's track 0 field has, and gets one zero bit at
+//  most: with two, a loader that reads the field as fast as the bytes
+//  arrive reads the FF twice.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-uint8_t CassoLinkCapture::CountZeroBits (const std::vector<Byte> & bytes, const Marks & marks, size_t at)
+uint8_t CassoLinkCapture::CountZeroBits (const std::vector<Byte> & bytes, const Marks & marks, size_t at, double cutoff)
 {
     int   set10  = marks.set[2][at];
     int   read10 = marks.read[2][at];
     bool  one    = set10 >= s_kZeroBitMarks || (set10 > 0 && marks.set[1][at] > 0);
-    bool  two    = one && read10 >= kZeroBitReads && set10 * s_kTenths >= read10 * s_kTwoZeroBitShare && (bytes[at] | 0x80) != s_kSyncByte;
+    bool  two    = one && read10 >= kZeroBitReads && set10 >= read10 * cutoff - s_kShareSlack && (bytes[at] | 0x80) != s_kSyncByte;
 
 
 
     return one ? (two ? 2 : 1) : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::GetTwoZeroBitCutoff
+//
+//  The share of a byte's catches at 10 cycles from which it is counted with
+//  two zero bits after it, for a track whose sync bytes, counted as two,
+//  have `syncSet` marks in `syncRead` catches there. Reads mark a byte
+//  followed by two zero bits about 0.99 of the time on an emulated //c,
+//  0.90 to 0.93 on a real one and 0.85 on an emulated //e, and one
+//  followed by one zero bit about s_kOneZeroBitShare of the time, so a
+//  fixed share is wrong for some machine. The cutoff is where a byte's
+//  share is as likely from one zero bit as from two, with the sync bytes'
+//  share as the second, at most s_kMostTwoZeroBitShare, and clamped from
+//  s_kLowestCutoff to s_kHighestCutoff. With fewer than s_kCutoffCatches
+//  catches, or a share under s_kLeastTwoZeroBitShare, it is
+//  s_kTwoZeroBitShare: the sync bytes of a 13-sector disk have one zero bit
+//  after them, and those of a protected disk can have either, so their
+//  share is not a two-zero-bit share.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+double CassoLinkCapture::GetTwoZeroBitCutoff (double syncSet, double syncRead)
+{
+    double  p1     = s_kOneZeroBitShare;
+    double  p2     = (syncRead > 0.0) ? std::min (syncSet / syncRead, s_kMostTwoZeroBitShare) : 0.0;
+    double  misses = 0.0;
+    double  hits   = 0.0;
+
+
+
+    if (syncRead < s_kCutoffCatches || p2 < s_kLeastTwoZeroBitShare - s_kShareSlack)
+    {
+        return s_kTwoZeroBitShare;
+    }
+
+    misses = std::log ((1.0 - p1) / (1.0 - p2));
+    hits   = std::log (p2 / p1);
+
+    return std::clamp (misses / (hits + misses), s_kLowestCutoff, s_kHighestCutoff);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::IsNearCutoff
+//
+//  Whether a byte outside the sync bytes, counted with a zero bit after it
+//  from kZeroBitReads catches or more at 10 cycles, has a share of marks
+//  there within s_kCutoffBand of `cutoff`: more reads can settle whether
+//  it is followed by one zero bit or two, as a read marks a byte's zero
+//  bits in all its catches or in none of them more often than by chance.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::IsNearCutoff (const std::vector<Byte> & bytes, const Marks & marks, size_t at, double cutoff)
+{
+    int   set10  = marks.set[2][at];
+    int   read10 = marks.read[2][at];
+    bool  one    = set10 >= s_kZeroBitMarks || (set10 > 0 && marks.set[1][at] > 0);
+
+
+
+    return one && read10 >= kZeroBitReads && (bytes[at] | 0x80) != s_kSyncByte && IsShareNearCutoff (set10, read10, cutoff);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::IsShareNearCutoff
+//
+//  Whether `set` marks in `read` catches are within s_kCutoffBand of
+//  `cutoff`.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::IsShareNearCutoff (int set, int read, double cutoff)
+{
+    return read > 0 && std::abs ((double) set / read - cutoff) <= s_kCutoffBand + s_kShareSlack;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::CountUnsure
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t CassoLinkCapture::CountUnsure (const Position & position)
+{
+    Stream  stream;
+    bool    unstable = false;
+
+
+
+    return MakeStream (position, stream, unstable, true) ? stream.unsure : 0;
 }
 
 

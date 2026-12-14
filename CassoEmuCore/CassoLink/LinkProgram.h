@@ -107,7 +107,7 @@ class LinkProgram
 {
 public:
     static constexpr Word    kProgramVersion    = 126;
-    static constexpr Byte    kShimVersion       = 14;
+    static constexpr Byte    kShimVersion       { 14 };
     static constexpr Word    kShimAddress       = 0x3A00;
 
     //  No interface runs at kIIgsBaud: the program sends a NAK for it, and
@@ -160,11 +160,11 @@ public:
     //  The block module's id and version in its header. The SOS build
     //  reports them as loaded, as the block requests are in it.
     static constexpr Byte    kBlockModuleId      = 2;
-    static constexpr Byte    kBlockModuleVersion = 9;
+    static constexpr Byte    kBlockModuleVersion { 9 };
 
     //  The Sider module's id and version in its header (Sider.s).
     static constexpr Byte    kSiderModuleId      = 5;
-    static constexpr Byte    kSiderModuleVersion = 1;
+    static constexpr Byte    kSiderModuleVersion { 1 };
 
     //  The drive test module's id and version in its header (DriveTest.s).
     static constexpr Byte    kDriveTestModuleId      = 6;
@@ -183,8 +183,13 @@ public:
     //  has the same id and kCaptureCardVersion; its reads are
     //  CassoLinkCodec::kCaptureCardPages long.
     static constexpr Byte    kCaptureModuleId      = 1;
-    static constexpr Byte    kCaptureModuleVersion = 15;
-    static constexpr Byte    kCaptureCardVersion   = 17;
+    static constexpr Byte    kCaptureModuleVersion { 19 };
+    static constexpr Byte    kCaptureCardVersion   { 20 };
+
+    //  A version is one byte in a module's header, so the braces fail the
+    //  build for a version past 255. The host tells the two capture builds
+    //  apart by their versions alone.
+    static_assert (kCaptureModuleVersion != kCaptureCardVersion);
 
     //  Ready's drive map bit for a language card that is present and free
     //  (Program.s, lccheck). A program before version 118 never sets it.
