@@ -1404,6 +1404,8 @@ bool DxuiTabGroup::OnKey (const DxuiKeyEvent & ev)
 {
     static constexpr TitleButton  kButtons[] = { TitleButton::Menu, TitleButton::Pin, TitleButton::Close };
 
+
+
     int   count = (int) m_tabs.size();
     int   next  = -1;
     RECT  rect  = {};

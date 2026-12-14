@@ -730,14 +730,14 @@ bool HeatMapPainter::IsCenterOnMap (const RECT & cell) const
 
 void HeatMapPainter::PaintHover (IDxuiTextRenderer & text, const IDxuiTheme & theme, bool isKeyFrame) const
 {
-    constexpr int                         kKeyRingDip   = 14;
+    constexpr int                         kKeyRingDip    = 14;
     constexpr int                         kKeyRingPenDip = 2;
     std::optional<HeatMapPicker::Merged>  merged;
     std::vector<RECT>                     rects;
-    float                                 tall   = (float) (m_grid.GetCellPx() + 2 * HeatMapSections::kStreetPx);
-    float                                 line   = (float) HeatMapSections::kStreetPx;
-    uint32_t                              color  = theme.Foreground();
-    HRESULT                               hr     = S_OK;
+    float                                 tall           = (float) (m_grid.GetCellPx() + 2 * HeatMapSections::kStreetPx);
+    float                                 line           = (float) HeatMapSections::kStreetPx;
+    uint32_t                              color          = theme.Foreground();
+    HRESULT                               hr             = S_OK;
 
 
 

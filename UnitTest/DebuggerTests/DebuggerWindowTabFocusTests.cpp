@@ -513,7 +513,7 @@ namespace DebuggerTabFocusTests
             std::vector<IDxuiControl *>   backward;
             std::vector<std::wstring>     panes;
             IDxuiControl                * start  = nullptr;
-            DxuiDockSite                  * site   = nullptr;
+            DxuiDockSite                * site   = nullptr;
             std::vector<POINT>            placed;
             auto                          IsAhead = [] (POINT lhs, POINT rhs) { return (lhs.y != rhs.y) ? lhs.y < rhs.y : lhs.x < rhs.x; };
 
@@ -556,6 +556,7 @@ namespace DebuggerTabFocusTests
             {
                 Assert::AreEqual ((ptrdiff_t) 1, std::ranges::count (panes, pane), std::format (L"{} is reached once a walk", pane).c_str());
             }
+
             //  Reading order: by each pane's top, then its left edge, from the
             //  pane at the top left around to the walk's start.
             site = window.FindDockSite();

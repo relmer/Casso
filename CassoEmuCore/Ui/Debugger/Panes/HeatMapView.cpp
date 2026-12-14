@@ -413,12 +413,12 @@ bool HeatMapView::OnKey (const DxuiKeyEvent & ev)
 
 std::optional<HeatMapBands::Place> HeatMapView::GetKeyTarget (const DxuiKeyEvent & ev) const
 {
-    std::optional<HeatMapBands::Place>    from    = m_grid.GetHoverPlace();
+    std::optional<HeatMapBands::Place>    from     = m_grid.GetHoverPlace();
     std::optional<HeatMapPicker::Merged>  merged;
-    long                                  columns = 0;
-    long                                  count   = 0;
-    long                                  page    = 0;
-    long                                  offset  = 0;
+    long                                  columns  = 0;
+    long                                  count    = 0;
+    long                                  page     = 0;
+    long                                  offset   = 0;
     bool                                  vertical = ev.vk == VK_UP || ev.vk == VK_DOWN || ev.vk == VK_PRIOR || ev.vk == VK_NEXT;
     HeatMapBands::Place                   target;
 

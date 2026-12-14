@@ -147,6 +147,7 @@ public:
         m_onTitleExtra      = std::move (press);
         m_onTitleExtraFocus = std::move (focus);
     }
+
     void  SetOnClosePane  (PaneFn fn, PaneTestFn canClose);
 
     //  The site of a floating window, as Visual Studio draws one: each group

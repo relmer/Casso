@@ -600,10 +600,10 @@ bool DxuiTextView::IsCaretOn() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DxuiTextView::GetCaretCellBase / GetCaretCellSize
+//  DxuiTextView::GetCaretCellBase
 //
-//  Where the caret cell starts in a row's characters, and its length; 0 for
-//  a row without the cell.
+//  Where the caret cell starts in a row's characters; 0 for a row without
+//  the cell.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -617,6 +617,17 @@ int DxuiTextView::GetCaretCellBase (int row) const
 }
 
 
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextView::GetCaretCellSize
+//
+//  The caret cell's length in a row's characters; 0 for a row without the
+//  cell.
+//
+////////////////////////////////////////////////////////////////////////////////
 
 int DxuiTextView::GetCaretCellSize (int row) const
 {
@@ -1124,6 +1135,7 @@ bool DxuiTextView::SetHoverPoint (POINT point)
 
 
 
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  DxuiTextView::PaintLines
@@ -1163,7 +1175,6 @@ void DxuiTextView::PaintLines (
     hr = text.PopClipRect();
     IGNORE_RETURN_VALUE (hr, S_OK);
 }
-
 
 
 
