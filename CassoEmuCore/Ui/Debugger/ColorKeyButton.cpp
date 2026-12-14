@@ -110,6 +110,7 @@ void ColorKeyButton::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
     if (m_isInTitleBar)
     {
         PaintInTitleBar (painter, text, theme);
+        PaintFocusCue   (painter, theme);
         return;
     }
 
@@ -125,6 +126,36 @@ void ColorKeyButton::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
     hr = text.DrawString (s_kpszMdl2Info, left, top, width, height, ink, m_scaler.ToPxf (kGlyphDip),
                           DxuiToolbar::kMdl2IconFace, DxuiTextHAlign::Center, DxuiTextVAlign::Center);
     IGNORE_RETURN_VALUE (hr, S_OK);
+
+    PaintFocusCue (painter, theme);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ColorKeyButton::PaintFocusCue
+//
+//  The focus outline, while the keyboard put the focus on the button.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ColorKeyButton::PaintFocusCue (IDxuiPainter & painter, const IDxuiTheme & theme) const
+{
+    float  pen = (float) (std::max) (1, m_scaler.ToPx (1));
+
+
+
+    if (!m_isFocused || !IsFocusCueVisible())
+    {
+        return;
+    }
+
+    painter.OutlineRoundedRect ((float) m_boundsDip.left + pen, (float) m_boundsDip.top + pen,
+                                (float) (m_boundsDip.right - m_boundsDip.left) - pen * 2.0f, (float) (m_boundsDip.bottom - m_boundsDip.top) - pen * 2.0f,
+                                m_scaler.ToPxf (DxuiTheme::kCornerRadiusDip), pen, theme.FocusRing());
 }
 
 

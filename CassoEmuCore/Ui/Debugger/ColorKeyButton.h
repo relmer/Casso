@@ -64,6 +64,7 @@ public:
 
 private:
     void  PaintInTitleBar (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) const;
+    void  PaintFocusCue   (IDxuiPainter & painter, const IDxuiTheme & theme) const;
 
     std::wstring       m_pane;
     ColorLegend::Pane  m_legend       = ColorLegend::Pane::Disassembly;
