@@ -2,6 +2,7 @@
 
 #include "Machines/Apple2/Common/Disk2NibbleEngine.h"
 #include "Devices/Disk/DiskImage.h"
+#include "Machines/Apple2/Common/DriveFaultModel.h"
 
 
 
@@ -609,6 +610,7 @@ uint8_t Disk2NibbleEngine::StepCell (bool isWriting, uint8_t bit)
     constexpr int  kLssClocksPerCell = 8;
     bool           hasTrack          = false;
     bool           writing           = false;
+    uint8_t        rawBit            = 0;
     uint8_t        pulse             = 0;
     size_t         trackBits         = 0;
 
@@ -652,7 +654,15 @@ uint8_t Disk2NibbleEngine::StepCell (bool isWriting, uint8_t bit)
     }
     else if (hasTrack)
     {
-        pulse = ApplyHeadWindow (m_disk->ReadBit (m_slot, m_bitPos));
+        rawBit = m_disk->ReadBit (m_slot, m_bitPos);
+
+        if (m_faults != nullptr)
+        {
+            rawBit  = m_faults->FilterReadBit (m_currentTrack, m_bitPos, rawBit);
+            writing = writing && m_faults->IsWritable (m_currentTrack, m_bitPos);
+        }
+
+        pulse = ApplyHeadWindow (rawBit);
 
         if (writing)
         {
@@ -713,6 +723,7 @@ void Disk2NibbleEngine::StepLss()
     bool     hasTrack  = false;
     bool     writing   = false;
     bool     prevMsb   = false;
+    uint8_t  rawBit    = 0;
     uint8_t  pulse     = 0;
     uint8_t  outBit    = 0;
     uint8_t  command   = 0;
@@ -749,7 +760,14 @@ void Disk2NibbleEngine::StepLss()
     }
     else if (readClock)
     {
-        pulse = ApplyHeadWindow (hasTrack ? m_disk->ReadBit (m_slot, m_bitPos) : 0);
+        rawBit = hasTrack ? m_disk->ReadBit (m_slot, m_bitPos) : 0;
+
+        if (m_faults != nullptr)
+        {
+            rawBit = m_faults->FilterReadBit (m_currentTrack, m_bitPos, rawBit);
+        }
+
+        pulse = ApplyHeadWindow (rawBit);
     }
 
     // The sequencer: index the P6 ROM by {state, Q7, Q6, latch MSB, no pulse}
@@ -822,7 +840,7 @@ void Disk2NibbleEngine::StepLss()
         }
         else if (hasTrack)
         {
-            if (writing)
+            if (writing && (m_faults == nullptr || m_faults->IsWritable (m_currentTrack, m_bitPos)))
             {
                 m_disk->WriteBit (m_slot, m_bitPos, outBit);
             }
@@ -842,11 +860,17 @@ void Disk2NibbleEngine::StepLss()
         }
     }
 
-    // A read lag inserts one extra clock after every Nth cell's last clock.
+    // A read lag inserts one extra clock after every Nth cell's last clock. A
+    // negative one leaves out the last clock of every Nth cell of a bit track.
     if (m_lssClock == kLssMaxClock && !m_writeMode && m_readLagCells > 0 && ++m_lagCellCount >= m_readLagCells)
     {
         m_lagCellCount = 0;
         m_lssClock     = kLssLagClock;
+    }
+    else if (m_lssClock == kLssMaxClock - 1 && m_readLagCells < 0 && !m_writeMode && !m_isFluxSlot && ++m_lagCellCount >= -m_readLagCells)
+    {
+        m_lagCellCount = 0;
+        m_lssClock     = 0;
     }
     else if (++m_lssClock > kLssMaxClock)
     {

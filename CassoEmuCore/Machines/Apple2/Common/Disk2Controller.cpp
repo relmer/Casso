@@ -94,8 +94,107 @@ void Disk2Controller::SetDriveLag (bool isOn)
 
     for (drive = 0; drive < kDriveCount; drive++)
     {
-        m_engine[drive].SetReadLagCells (isOn ? kDriveLagCells : 0);
+        ApplyReadLag (drive);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplyReadLag
+//
+//  Sets a drive engine's read lag: the speed fault's when the drive has
+//  one, else the drive lag.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2Controller::ApplyReadLag (int drive)
+{
+    const DriveFaultModel  & faults = m_faults[(size_t) drive];
+    int                      cells  = m_isDriveLagOn ? kDriveLagCells : 0;
+
+
+
+    if (faults.HasSpeedOffset())
+    {
+        cells = faults.GetReadLagCells();
+    }
+
+    m_engine[drive].SetReadLagCells (cells);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetDriveFaults
+//
+//  Sets a drive's faults for a test. The engine filters bits only while
+//  the drive has bit faults, so a drive without them reads at full speed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2Controller::SetDriveFaults (int drive, const DriveFaultModel & faults)
+{
+    size_t  index = static_cast<size_t> (std::clamp (drive, 0, kDriveCount - 1));
+
+
+
+    m_faults[index]    = faults;
+    m_headState[index] = {};
+
+    m_engine[index].SetFaults (m_faults[index].HasBitFaults() ? &m_faults[index] : nullptr);
+    m_engine[index].SetCurrentTrack (GetHeadQuarterTrack ((int) index));
+    ApplyReadLag ((int) index);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetHeadQuarterTrack
+//
+//  Where a drive's head is: the stepper position, moved by the head faults.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int Disk2Controller::GetHeadQuarterTrack (int drive) const
+{
+    return m_faults[(size_t) drive].GetEffectiveQuarterTrack (m_quarterTrack[drive], m_headState[(size_t) drive]);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetDriveCellNs
+//
+//  An IWM drive's cell length: the speed fault's while reading when the
+//  drive has one, else the IWM's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t Disk2Controller::GetDriveCellNs (int drive) const
+{
+    const DriveFaultModel  & faults = m_faults[(size_t) drive];
+
+
+
+    if (faults.HasSpeedOffset() && !m_iwm.IsWriting())
+    {
+        return faults.GetCellNs (kIwmCellNs);
+    }
+
+    return GetIwmCellNs();
 }
 
 
@@ -891,7 +990,12 @@ void Disk2Controller::HandlePhase (int phase, bool on)
     postRaw      = prevQt + qtDelta;
     quarterTrack = std::clamp (postRaw, 0, kMaxQuarterTrack);
 
-    m_engine[m_activeDrive].SetCurrentTrack (quarterTrack);
+    if (quarterTrack != prevQt)
+    {
+        m_headState[(size_t) m_activeDrive] = m_faults[(size_t) m_activeDrive].AdvanceHead (m_headState[(size_t) m_activeDrive], prevQt, quarterTrack);
+    }
+
+    m_engine[m_activeDrive].SetCurrentTrack (GetHeadQuarterTrack (m_activeDrive));
 
     //  Each arrival at a quarter track counts once per drive, for the
     //  inspector's Reads marks.
@@ -1016,7 +1120,7 @@ void Disk2Controller::UpdateEngineSelection()
 
     m_engine[other].SetMotorOn (false);
     m_engine[m_activeDrive].SetMotorOn (m_motorOn);
-    m_engine[m_activeDrive].SetCurrentTrack (m_quarterTrack[m_activeDrive]);
+    m_engine[m_activeDrive].SetCurrentTrack (GetHeadQuarterTrack (m_activeDrive));
     m_engine[m_activeDrive].SetShiftLoadMode (m_q6);
     UpdateEngineWriteMode();
 }
@@ -1562,6 +1666,7 @@ void Disk2Controller::Reset()
     for (i = 0; i < kDriveCount; i++)
     {
         m_quarterTrack[i] = 0;
+        m_headState[(size_t) i] = {};
 
         m_engine[i].Reset();
         m_engine[i].SetDiskImage (m_activeDisk[i]);

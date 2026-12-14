@@ -11,6 +11,7 @@
 #include "Machines/Apple2/Common/Disk2NibbleEngine.h"
 #include "Machines/Apple2/Common/Disk2AddressMarkWatcher.h"
 #include "Machines/Apple2/Common/DiskAccessLog.h"
+#include "Machines/Apple2/Common/DriveFaultModel.h"
 #include "Machines/Apple2/Common/IDiskPortHook.h"
 
 
@@ -211,6 +212,11 @@ public:
     // probes for a drive by watching the data latch doesn't find one.
     void      SetDriveAttached (int drive, bool isAttached);
 
+    // Faults for one drive, set only by tests. A default-constructed
+    // DriveFaultModel has no faults set. Replaces the drive's faults and clears its
+    // step history.
+    void      SetDriveFaults   (int drive, const DriveFaultModel & faults);
+
     static unique_ptr<MemoryDevice> Create (const DeviceConfig & config, MemoryBus & bus);
 
 private:
@@ -228,6 +234,11 @@ private:
     // How far the energized phases move a head at a quarter track.
     static int  GetPull (uint8_t phases, int quarterTrack);
 
+    // A drive's head position and read speed with its faults applied.
+    int       GetHeadQuarterTrack (int drive) const;
+    void      ApplyReadLag        (int drive);
+    uint32_t  GetDriveCellNs      (int drive) const;
+
     // Offers the idle callback a turn, at most once per emulated frame.
     void   PumpIdleCallback (uint32_t cpuCycles);
 
@@ -240,6 +251,10 @@ private:
     // head stays where it was.
     uint8_t              m_phases                    = 0;
     int                  m_quarterTrack[kDriveCount] = { 0, 0 };
+
+    // Each drive's faults, and the step history its head faults depend on.
+    std::array<DriveFaultModel, kDriveCount>  m_faults;
+    std::array<FaultHeadState, kDriveCount>   m_headState = {};
 
     bool                 m_motorOn      = false;
 
@@ -284,7 +299,7 @@ private:
         Byte      ReadCell   (uint64_t cellEndNs) override;
         void      WriteCell  (Byte bit, uint64_t cellEndNs) override;
         void      Advance    (uint64_t elapsedNs) override { (void) elapsedNs; }
-        uint32_t  GetCellNs  () const override { return m_controller.GetIwmCellNs(); }
+        uint32_t  GetCellNs  () const override { return m_controller.GetDriveCellNs (m_drive); }
         void      SetEnabled (bool isEnabled) override;
 
     private:
