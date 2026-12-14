@@ -1893,6 +1893,14 @@ bool DxuiListView::OnKey (const DxuiKeyEvent & ev)
     {
         handled = m_kbColResize ? m_header.OnKeyColumnResizeNav (ev) : m_header.OnKeyBodyHeaderNav (ev);
     }
+    else if (ev.kind == DxuiKeyEventKind::Down && ev.vk == VK_RETURN && !ev.ctrl && !ev.alt && !ev.shift &&
+             GetSelectedRow() >= 0 && m_onActivateRow)
+    {
+        //  Enter activates the selected row, as a double-click does, in a
+        //  list without keyboard column navigation too.
+        m_onActivateRow (GetSelectedRow());
+        handled = true;
+    }
 
     return handled;
 }

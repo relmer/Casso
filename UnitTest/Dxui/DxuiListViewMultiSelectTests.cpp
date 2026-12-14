@@ -319,6 +319,24 @@ public:
     }
 
 
+    //  A list without keyboard column navigation, as the debugger's call
+    //  stack, activates its selected row on Enter too.
+    TEST_METHOD (Enter_ActivatesTheRowWithoutColumnNavigation)
+    {
+        DxuiListView  list;
+        int           activated = -1;
+
+        ConfigureList (list, 10);
+        list.SetKeyboardColumnNav (false);
+        list.SetOnActivateRow ([&activated] (int row) { activated = row; });
+
+        list.ClickRow (2, false, false);
+
+        Assert::IsTrue   (list.OnKey (MakeKey (VK_RETURN)));
+        Assert::AreEqual (2, activated);
+    }
+
+
     TEST_METHOD (HeaderEnter_ReportsSortColumnWithoutReorderingRows)
     {
         DxuiListView  list;
