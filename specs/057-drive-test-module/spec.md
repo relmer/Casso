@@ -53,17 +53,66 @@ utilities."
   encoding, not by the data. An optional neighbor-track check rereads each
   track after both of its neighbors are written.
 
+### Session 2026-12-13
+
+After the first walk through the drive test on the emulator and the owner's
+//c, the design changed. Where an entry below differs from an earlier one, the entry below applies.
+
+- Q: Where does the drive test open? → A: In one drive test window, opened by
+  "Drive test..." on the right-click menu of a connection or a drive. The
+  window has a tree of computers, their drives, and each drive's saved runs,
+  with a page for the selected item.
+- Q: Is the quarter-track scan in the drive test? → A: No. On a healthy drive most of its
+  map was noise, so a typical run had nothing a user could act on. Two tests
+  replace it: a stepper test on a scratch disk, and an alignment test on a disk
+  written by a good drive.
+- Q: Which tests run in the full suite? → A: Speed, the stepper test, and
+  format and verify, in that order, on one scratch disk. The alignment test
+  runs alone, because it needs a different disk.
+- Q: How does a writing test protect a disk left in the drive by accident? → A:
+  It reads every track first. The CassoLink disk, the DOS 3.3 System Master,
+  and the ProDOS User's Disk are blocked. Any other disk with readable data
+  needs confirmation. A disk with no readable data is written without one.
+- Q: Does "a disk with data" depend on finding files? → A: No. Pascal, CP/M,
+  and copy-protected disks store their directories in other places or not at
+  all, so the rule is any readable address field on any track.
+- Q: Can the disk be usable after the tests? → A: Yes. A "Leave the disk
+  formatted as" option writes an empty ProDOS or DOS 3.3 volume as one more
+  verified pass after the test patterns. Pascal and CP/M are not offered.
+- Q: Are results saved by the user? → A: No. Every run is saved when it ends.
+  An export command writes a health report for a drive from its latest
+  results.
+- Q: How are computers and drives identified? → A: By the user. An Apple has no
+  serial number, and a Disk ][ is electrically the same as an Apple 5.25
+  Drive. Casso detects the model, the controller, the slot, the drive number,
+  and whether a drive is built in. The user labels the computer and each
+  external drive.
+- Q: Which drives does a connection get? → A: The same drives as the last time
+  that computer connected, with no prompt. The user changes an assignment on
+  the computer's page, by drag and drop in the tree, or with "Move to...".
+- Q: Does a labeled drive's history stay with one computer? → A: No. An
+  external drive can move between computers, and its history moves with it.
+- Q: Can the tests find a bad disk? → A: Yes, in two ways. On a drive that is
+  not yet verified, a second scratch disk separates disk faults from drive
+  faults. On a verified drive, a disk test reports on the disk: a surface test
+  that erases it, or a read-only scan that can also recover its data.
+- Q: How is a drive verified? → A: By passing the full suite, and then either
+  the alignment test or a cross-check against a second drive.
+- Q: Are 3.5-inch drives tested? → A: No. A 3.5-inch drive is listed in the
+  tree with no tests, so that later tests fit the saved data.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Set the drive speed (Priority: P1)
 
 A user has just acquired an old Disk ][ and has their Apple connected to Casso
-over CassoLink. They open the drive test, pick the drive, insert any formatted
-disk, and start the speed test. The PC displays the spindle speed on a gauge, updated
-about once a second, against the 300 RPM target, with a strip chart of the last
-minute of readings. With the drive's cover off, they turn the speed trimpot and
-watch the gauge settle inside the green band. They stop the test and the drive
-motor turns off.
+over CassoLink. They open the drive test, select the drive, insert any
+formatted disk, and start the speed test. The PC displays the spindle speed on
+a gauge, updated about once a second, against the 300 RPM target, with a strip
+chart of the last minute of readings. The gauge is green within 1% of 300 RPM,
+yellow within 2%, and red beyond that. With the drive's cover off, they turn
+the speed trimpot and watch the gauge settle in the green band. They stop the
+test and the drive motor turns off.
 
 **Why this priority**: Wrong speed is the most common fault on these drives, the
 fix needs only a screwdriver, and every other test is misleading on a
@@ -81,25 +130,143 @@ compare the readings.
 2. **Given** the speed test is running, **When** the drive's speed changes, **Then**
    the change appears on the gauge and strip chart within 2 seconds.
 3. **Given** the speed test is running, **When** the user stops it or closes the
-   window, **Then** the drive motor turns off and the CassoLink connection works
-   for other tasks.
+   window, **Then** the drive motor turns off, the Apple returns to CassoLink,
+   and the connection works for other tasks.
 4. **Given** the drive is empty or its disk is unformatted, **When** the user starts
    the speed test, **Then** a message states that the test needs a formatted disk.
+5. **Given** a reading of 297 to 303 RPM, **Then** the gauge is green. **Given**
+   294 to 306 RPM outside that band, **Then** it is yellow. **Given** any other
+   reading, **Then** it is red.
 
 ---
 
-### User Story 2 - Check every track writes and reads back (Priority: P2)
+### User Story 2 - Browse computers, drives, and past runs (Priority: P1)
 
-The user inserts a scratch disk and chooses Format and verify. A warning states
-that everything on the disk is erased, with a button to confirm. After they
-confirm, the Apple formats tracks 0 through 34, writes a known pattern to every
-sector, and reads each one back. A grid of 35 tracks by 16 sectors fills in as
-the test runs. Each cell indicates a pass, or the kind of failure: an unreadable
-address field, a bad data checksum, data that read back different from what was
-written, or a missing sector. The user can run more passes to catch
-intermittent errors, pick a pattern that stresses the drive differently, and
-turn on a neighbor-track check that finds a head that damages the tracks next
-to the one it writes.
+The user opens the drive test from a connection's right-click menu. The window
+has a tree on the left: each computer, the drives on it, and the saved runs
+under each drive by date. Selecting a computer displays its page: its label,
+model, and connection, and one row for each drive position with a dropdown of
+the user's labeled drives. Selecting a drive displays its page: its label and
+kind, the date of its last test, the health of each check, and buttons to run
+the full suite or one test. Selecting a run displays that run's results. The
+user labels their drives "Original Disk ][", "Apple 5.25", and "Disk ][ from
+Doug", and later moves one to another computer by dragging it in the tree.
+
+**Why this priority**: Every other story starts from this window, and a result
+is only useful when it is filed under the right drive.
+
+**Independent Test**: Connect two emulated Apples of different models, label
+their drives, run a test on each, close and reopen Casso Explorer, and check
+the tree, the labels, and the runs.
+
+**Acceptance Scenarios**:
+
+1. **Given** a computer that connected before, **When** it connects again,
+   **Then** each drive position has the drive it had last time, with no prompt.
+2. **Given** a detected drive at a position with no history, **Then** a new
+   drive is created there, labeled by its position.
+3. **Given** a drive from last time that is not detected, **Then** it is listed
+   under its computer, dimmed, and marked "not detected", and its runs can be
+   opened.
+4. **Given** the computer's page, **When** the user picks a drive in a
+   position's dropdown that is on another computer, **Then** the drive moves to
+   this position with its runs, and its old position is empty.
+5. **Given** a built-in drive, **Then** its position has no dropdown and it
+   can't be dragged.
+6. **Given** a drive in the tree, **When** the user drags it to another
+   computer, to a position, or to "Not attached", or uses "Move to...",
+   **Then** the result is the same as the dropdown's.
+7. **Given** a test ends, **Then** its run appears under its drive without a
+   save step.
+8. **Given** a run filed under the wrong drive, **When** the user chooses
+   "Move to another drive...", **Then** the run moves.
+9. **Given** a drive, **When** the user chooses Export report, **Then** a
+   health report is written from the latest result of each check.
+10. **Given** "Drive test..." chosen on a drive's right-click menu, **Then**
+    the window opens with that drive selected.
+
+---
+
+### User Story 3 - Run the full suite (Priority: P2)
+
+The user inserts a scratch disk, opens a drive's page, and chooses Full suite.
+Casso reads the disk first, to make sure it is safe to erase. Then it runs the
+speed test, the stepper test, and format and verify with each pattern, without
+further input. When the suite ends, the full results page is displayed, with
+one section for each test, and the drive's page has the new health of each
+check.
+
+**Why this priority**: One step determines whether a drive is healthy.
+
+**Independent Test**: Run the suite in the emulator on a clean drive and on
+drives with one injected fault each (speed, a short step, a bad sector), and
+check each fault lands in the right section.
+
+**Acceptance Scenarios**:
+
+1. **Given** a blank disk, **When** the suite starts, **Then** it formats track
+   0 and measures the speed for 10 seconds before any other test.
+2. **Given** the speed is in the red band, **Then** the suite stops and reports
+   that the speed must be set first.
+3. **Given** the default settings, **Then** format and verify runs 2 passes of
+   each pattern with the neighbor-track check on.
+4. **Given** the suite ends, **Then** the full results page is displayed and
+   the run is saved under the drive.
+5. **Given** the user cancels, **Then** the suite stops at the end of the
+   current track, the motor turns off, and the finished tests are saved.
+6. **Given** a computer's page, **When** the user chooses "Test all drives",
+   **Then** the suite runs on each attached 5.25-inch drive in turn, with a
+   request for a scratch disk before each one.
+
+---
+
+### User Story 4 - Keep a disk with data from being erased (Priority: P2)
+
+The user starts a writing test with the wrong disk in the drive. Before
+anything is written, the Apple reads every track. For the CassoLink disk, the
+DOS 3.3 System Master, or the ProDOS User's Disk, the test stops with a message
+and can't be continued. For any other disk with readable data, a
+confirmation states what the disk is, for example "This is a Pascal disk, volume
+APPLE1:", and its default button cancels. For a disk with no readable data, the
+test starts.
+
+**Why this priority**: The writing tests erase a disk in seconds, and a disk
+left in the drive is the likely mistake.
+
+**Independent Test**: In the emulator, start a writing test on images of each
+blocked disk, of a disk in each recognized format, of a disk with data on one
+track only, and of a blank disk.
+
+**Acceptance Scenarios**:
+
+1. **Given** a write-protected disk, **Then** the test stops before writing with
+   a request for a scratch disk.
+2. **Given** a blocked disk or a copy of one, **Then** the test stops and
+   nothing is written.
+3. **Given** a disk with a readable address field on any of its 35 tracks, in
+   the 16-sector or the 13-sector format, **Then** a confirmation appears
+   before anything is written.
+4. **Given** a DOS 3.3, DOS 3.2, ProDOS, Pascal, or CP/M disk, **Then** the
+   confirmation states the format and the volume name when the format has one.
+5. **Given** readable data in no recognized format, **Then** the confirmation
+   states that the disk has data in a format Casso doesn't recognize.
+6. **Given** the check passes, **Then** the first write follows without the
+   motor turning off in between.
+
+---
+
+### User Story 5 - Check every track writes and reads back (Priority: P2)
+
+The user inserts a scratch disk and chooses Format and verify. After the disk
+check, the Apple formats tracks 0 through 34 once, then for each pass rewrites
+the data of every sector in place with a known pattern and reads each one back.
+A grid of 35 tracks by 16 sectors fills in as the test runs. While a track is
+written its column has the writing color, and while it is read back it has the
+reading color, the same two colors Full Send uses. Each cell then indicates a
+pass, or the kind of failure: an unreadable address field, a bad data checksum,
+data that read back different from what was written, a missing sector, or
+neighbor damage. With "Leave the disk formatted as" on, one more pass writes an
+empty ProDOS or DOS 3.3 volume and verifies it.
 
 **Why this priority**: This is the direct answer to "does this drive read and write
 on all tracks". Its results are trustworthy only after the speed test.
@@ -109,50 +276,219 @@ sectors injected, and against a real drive with a known-good disk.
 
 **Acceptance Scenarios**:
 
-1. **Given** the user chooses Format and verify, **When** the confirmation appears,
-   **Then** the default button cancels, and nothing is written until the user
-   confirms.
-2. **Given** the disk is write-protected, **When** the test starts, **Then** it stops
-   before writing and reports that the disk is write-protected.
-3. **Given** a test is running, **When** each track finishes, **Then** its row in the
-   grid updates before the next track starts.
-4. **Given** the test finishes, **Then** a summary lists how many sectors passed and
+1. **Given** a test is running, **When** each track finishes, **Then** its row
+   in the grid updates before the next track starts.
+2. **Given** a test is running, **Then** the grid has the writing color on the
+   track being written, the reading color on the track being read, and a third
+   state for the reread of the neighbor-track check.
+3. **Given** passes after the first, **Then** each sector is at the same place
+   on the disk as in the pass before.
+4. **Given** the run is half done, **Then** each track is formatted again with
+   every sector moved by half a sector, and the results of the two halves are
+   listed apart.
+5. **Given** the test finishes, **Then** a summary lists how many sectors passed and
    lists each failing track and sector with its kind of failure.
-5. **Given** a test is running, **When** the user cancels, **Then** the test stops at
+6. **Given** "Leave the disk formatted as ProDOS" with the volume name BLANK,
+   **When** the last pass verifies, **Then** the disk mounts as the empty
+   volume /BLANK, and the result states that.
+7. **Given** the last pass has a failure, **Then** the disk is not reported as
+   ready to use.
+8. **Given** a test is running, **When** the user cancels, **Then** the test stops at
    the end of the current track and the disk is partly formatted.
+9. **Given** read errors grow from pass to pass on tracks that passed earlier,
+   **Then** the result warns that the disk may be shedding oxide, and suggests
+   cleaning the head and another scratch disk.
 
 ---
 
-### User Story 3 - Scan quarter tracks for alignment and stepper faults (Priority: P3)
+### User Story 6 - Check that every step lands (Priority: P3)
 
-The user inserts a commercial disk, or a disk written on a drive they trust, and
-starts a quarter-track scan. Nothing is written to the disk. The head steps
-through every quarter-track position from 0 to 34.75, and at each position the
-Apple measures how much of the track is readable. On a heat map, a healthy drive has strong
-signal on the whole tracks and weak signal between them. On a
-drive with an aligned head, the strongest signal sits exactly on each whole
-track. On a slipping stepper, the pattern breaks partway in.
+The user starts the stepper test on a scratch disk. The same head writes and
+reads, so alignment has no effect on it; the test finds steps that land short, long,
+or differently from one direction than from the other. In the first stage the
+Apple writes all 35 whole tracks, then reads each one at its position and a
+quarter step to each side. In the second stage it visits each of the 140
+quarter-step positions: it erases the positions half a track to each side,
+writes at the position, reads there and a quarter step to each side, moves
+away, returns from the other direction, and reads again. Every sector written
+has its position in its address field, so each read identifies where the head
+is. A map of 35 tracks by 4 quarter steps fills in green, yellow, or red.
 
-**Why this priority**: It finds alignment and stepper faults that format and verify
-misses, because a misaligned drive reads back what it wrote without error.
+**Why this priority**: A stepper fault produces read errors that look like a bad
+disk or bad alignment, and format and verify can pass on a drive that has one.
 
-**Independent Test**: Scan a disk image in the emulator with data on known quarter
-tracks, and compare the heat map with the image's track map.
+**Independent Test**: Run it in the emulator on a drive with a short step
+injected at one position and on a drive with backlash injected.
+
+**Acceptance Scenarios**:
+
+1. **Given** a healthy drive, **Then** every read returns the address of the
+   position that was written, and the result is "Every step lands correctly".
+2. **Given** a read that returns the address of another position, **Then** that
+   position is reported as a missed step.
+3. **Given** a position where the read a quarter step to one side fails and the
+   other side passes, **Then** it is reported as a short or long step.
+4. **Given** a position that reads differently after arriving from the other
+   direction, **Then** it is reported as backlash.
+5. **Given** track 0 read at the start and again at the end, **Then** a
+   difference is reported as a track 0 fault.
+6. **Given** the stepper test runs alone with "Leave the disk formatted as"
+   on, **Then** one whole-track pass at the end writes and verifies the volume.
+
+---
+
+### User Story 7 - Check head alignment against a good disk (Priority: P3)
+
+The user inserts a commercial disk without copy protection, or a disk written
+on a drive known to be aligned, and starts the alignment test. Nothing is
+written. On a spread of tracks from the outside of the disk to the inside, the
+Apple reads at the track, a quarter step to each side, and half a track to each
+side, arriving from each direction. Halfway between two tracks, a centered head
+reads the two about equally, and an off-center head reads one of them far more
+often. The result is three lines, each green, yellow, or red: head centering
+with an estimate of the offset and its direction, whether the stepper lands the
+same from both directions, and whether track 0 is consistent. A chart for each
+test track has the details.
+
+**Why this priority**: A misaligned drive passes every test that reads only what
+it wrote, and fails on disks written elsewhere.
+
+**Independent Test**: Run it in the emulator on a drive with a chosen head
+offset in each direction, and on a centered drive.
+
+**Acceptance Scenarios**:
+
+1. **Given** any disk, **When** the test runs, **Then** no write occurs.
+2. **Given** a centered drive, **Then** the result is "Head is centered".
+3. **Given** a drive with its head off center, **Then** the result states the
+   direction and an estimate of the offset as a fraction of a track.
+4. **Given** a disk with no readable 16-sector tracks, or with tracks the test
+   can't use, **Then** the test stops with a request for an unprotected disk written
+   by a good drive.
+
+---
+
+### User Story 8 - Cross-check two drives (Priority: P4)
+
+A user with two drives and no commercial disk chooses Cross-check. Drive A
+formats a scratch disk, the user moves the disk to drive B, and B reads it,
+with the same reads as the alignment test. Then B formats a disk and A reads
+it. When each drive reads the other's disk cleanly and centered, and both
+speeds are in the green band, both drives are verified.
+
+**Why this priority**: It verifies alignment with equipment the user already has.
+
+**Acceptance Scenarios**:
+
+1. **Given** two drives that each read the other's disk cleanly, **Then** both are verified.
+2. **Given** two drives where either read fails, **Then** neither is verified, and the
+   result states that a third drive or a commercial disk is needed to find
+   which one is off.
+3. **Given** cross-check results among three or more drives, **Then** a drive
+   whose results differ from the others is reported.
+
+---
+
+### User Story 9 - Find out whether a disk or the drive is bad (Priority: P3)
+
+A writing test fails, and the cause could be the disk or the drive. The result has
+one line of diagnosis from the pattern of the failures. A failure at the same
+sector of a track on every pass, which moves to the neighboring sector when the
+track is formatted half a sector later, is a bad spot on the disk. A failure
+with the same sector number after that move, or that wanders from pass to
+pass, is the drive. Errors that clear after the disk is taken out and put back
+are a disk that sat off center. When the pattern doesn't settle it, the result
+requests a second scratch disk. Format writes a hidden ID on each scratch disk,
+so that Casso recognizes a disk it has tested before and the health report
+compares results across disks.
+
+**Why this priority**: Without it, a user with one bad scratch disk replaces a
+good drive.
+
+**Acceptance Scenarios**:
+
+1. **Given** failures that follow a place on the disk across the half-sector
+   move, **Then** the diagnosis is a bad spot on the disk.
+2. **Given** failures with the same sector number after the move, or change
+   from pass to pass, **Then** the diagnosis is the drive.
+3. **Given** runs of one drive on two disks, where errors appear on one disk
+   only, **Then** the health report states that the disk is likely bad.
+4. **Given** runs on two disks with the same errors, **Then** the health report
+   states that the drive is likely bad.
+5. **Given** a disk that Casso formatted before, **Then** a run on it is
+   saved with that disk's ID and label.
+
+---
+
+### User Story 10 - Test a disk on a verified drive (Priority: P3)
+
+The user has a suspect disk and a drive that is verified. They choose
+Test a disk on the drive's page and pick the surface test, which erases the
+disk. It formats every track, runs each stress pattern over several passes with
+several reads of each write, and moves the sectors by half a sector partway
+through. The verdict is one of: the disk is good, the disk has bad spots at
+these tracks and sectors, or the disk fails across its surface. During the run
+the test also watches the drive: its speed against its last good result, and
+the track number in every address field. A change there is reported as a drive
+fault, and the drive is no longer verified.
+
+**Why this priority**: It confirms a suspect disk, and it catches a verified
+drive that has gone bad.
+
+**Acceptance Scenarios**:
+
+1. **Given** a drive that has not passed the full suite, **Then** the surface
+   test is offered with a warning that the verdict can't separate the disk
+   from the drive.
+2. **Given** a disk with an injected bad spot, **Then** the verdict lists that
+   track and sector, and no others.
+3. **Given** the drive's speed during the run differs from its last good
+   result by more than 1%, **Then** the result reports a drive fault.
+4. **Given** a scratch disk the user marked as their reference disk, **When** a
+   disk test ends without a clear verdict, **Then** the result requests a
+   check on the reference disk, and a failure there removes the drive's
+   verified state.
+5. **Given** the surface test, **Then** the disk check of User Story 4 runs
+   first.
+
+---
+
+### User Story 11 - Recover what a failing disk has (Priority: P4)
+
+The user has a disk with data to save, and the disk may be failing. They
+choose the read-only scan. Nothing is written. The Apple first reads every
+sector once, so that the easy data is safe before a weak disk is worn further.
+It then rereads only the sectors that failed, and for those that fail again it
+captures the raw track many times, at the track and a quarter step to each
+side. Casso combines the captures of each sector. A map has each sector as
+good, recovered, reconstructed, or unreadable, and the user saves a disk image
+of everything that was read.
+
+**Why this priority**: It is the only test that helps with a disk the user can't
+afford to erase.
 
 **Acceptance Scenarios**:
 
 1. **Given** any disk, **When** the scan runs, **Then** no write occurs.
-2. **Given** the scan finishes, **Then** the heat map has a value for every
-   quarter-track position from 0 to 34.75.
-3. **Given** a whole track reads weaker than its neighboring quarter track, **Then**
-   the result flags that track as possibly off-center.
-4. **Given** the scan began at track 0, **When** the scan steps back to track 0 at the
-   end, **Then** the reading there matches the first reading, and a mismatch is
-   reported as possible stepper slip.
+2. **Given** a sector with two reads that pass their checksum and match,
+   **Then** it is good.
+3. **Given** a sector that no single read returns whole, **When** the combined
+   captures produce data that passes the checksum, **Then** it is recovered
+   when two separate combinations match, and reconstructed when only the
+   checksum confirms it.
+4. **Given** a sector whose address field is damaged and whose data field
+   reads, **Then** the sector is identified by its place after the sector
+   before it.
+5. **Given** the user stops the scan, **Then** everything recovered so far can
+   be saved.
+6. **Given** a finished scan, **Then** the saved image has zeros in each
+   unreadable sector, and the result lists those sectors.
+7. **Given** a drive that is not verified, **Then** the scan runs, and the
+   result states that failures may come from the drive.
 
 ---
 
-### User Story 4 - Capture a raw track (Priority: P4)
+### User Story 12 - Capture a raw track (Priority: P4)
 
 The user picks a track and quarter-track position and captures it. The Apple reads
 the raw nibble stream from at least one full revolution and sends it to the PC.
@@ -183,10 +519,21 @@ the image's nibbles for that track.
 - The Apple is reset or powered off during a destructive test.
 - The disk is write-protected when a destructive test starts.
 - Two copies of Casso connect to the same Apple.
+- The user swaps the disk between the disk check and the first write. The
+  drive can't detect a swap, so the check and the first write share one
+  motor-on session.
+- A disk has data on one track only, or only in the 13-sector format.
+- A copy of a blocked disk, or a blocked disk with files added or deleted.
+- Two computers of the same model connect at the same time.
+- A drive is moved to another computer while a run on it is in progress.
+- A scratch disk's hidden ID is erased by another program.
+- The suite's disk fails during the stepper test, before format and verify.
 
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
+
+**Connection and drives**
 
 - **FR-001**: The drive test MUST run over an existing CassoLink connection. Its
   Apple-side program MUST download into memory over that connection and run
@@ -196,71 +543,224 @@ the image's nibbles for that track.
   II controller in any slot, the //c's internal drive, a 5.25-inch drive on the
   //c's external disk port, and a 5.25-inch drive on a IIgs. It MUST test one
   drive at a time.
-- **FR-003**: The speed test MUST report spindle speed to within ±0.5 RPM at least
-  once a second, and MUST display the last 60 seconds of readings.
-- **FR-004**: Format and verify MUST require confirmation before writing, MUST cancel
-  by default, and MUST NOT run automatically or as part of any other test.
-- **FR-005**: Format and verify MUST cover tracks 0 to 34 and all 16 sectors per
-  track, and MUST record each failure as an unreadable address field, a bad data
-  checksum, a data mismatch, or a missing sector.
-- **FR-006**: Format and verify MUST support repeated passes and MUST total failures
-  across passes.
-- **FR-006a**: Format and verify MUST offer four patterns: track identity, which
-  mixes the track, sector, and pass into the data, and is the default; dense,
-  where most disk bytes written are `$FF`; sparse, where most disk bytes
-  written have the most zero bits that encoding allows; and random, seeded by
-  the track, sector, and pass. Dense and sparse MUST be chosen by the disk bytes
-  after 6-and-2 encoding.
-- **FR-006b**: Format and verify MUST offer a neighbor-track check, off by
-  default. With it on, each track is read again after the tracks on both sides
-  are written, and a sector that fails only then is reported as neighbor
-  damage.
-- **FR-007**: The quarter-track scan MUST NOT write to the disk.
-- **FR-008**: The quarter-track scan MUST measure every quarter-track position from 0
-  to 34.75 and MUST flag positions where the strongest signal lies off a whole
-  track.
-- **FR-009**: Raw track capture MUST cover at least one full revolution and MUST be
-  saved in a form that Casso's disk tools can open.
 - **FR-010**: During a measurement, the drive test MUST pause other CassoLink traffic,
   and MUST restore it when the measurement ends, fails, or is canceled.
 - **FR-011**: When any test ends, fails, or is canceled, the drive motor MUST turn
-  off.
-- **FR-012**: If the connection drops during format and verify, the quarter-track
-  scan, or a track capture, the Apple MUST finish the test, store its results in
-  memory, and send them when CassoLink reconnects. The PC MUST then display them
-  as a completed run. If the connection drops during the speed test, the Apple
-  MUST stop the test and turn off the motor.
+  off, and the Apple MUST return to CassoLink's command loop.
+- **FR-012**: If the connection drops during a test other than the speed test,
+  the Apple MUST finish the test, store its results in memory, and send them
+  when CassoLink reconnects. The PC MUST then display them as a completed run.
+  If the connection drops during the speed test, the Apple MUST stop the test
+  and turn off the motor.
 - **FR-013**: The Apple-side program MUST be written for Casso from Apple's documented
   controller behavior, and MUST NOT contain code or data from commercial disk
-  utilities.
-- **FR-014**: Results of each test MUST be savable with the date, the slot, the
-  drive number, and the drive type, so that a user can compare a drive before and after a repair.
+  utilities. A volume written by "Leave the disk formatted as" MUST NOT contain
+  Apple's boot code.
 - **FR-015**: Every control in the drive test MUST be reachable and usable from the
-  keyboard.
-- **FR-016**: The drive test MUST open as a page in Casso Explorer's CassoLink
-  folder.
+  keyboard, including moving a drive, renaming, and every command on a
+  right-click menu.
 - **FR-017**: The drive tests MUST be the first members of a set of Apple
-  diagnostics. A later test, such as a memory test, MUST be able to join the set,
-  appear on the same page, and use the same download, results, and save paths
-  without changes to the drive tests.
+  diagnostics. A later test, such as a memory test, MUST be able to join the set
+  and use the same download, results, and save paths without changes to the
+  drive tests.
 - **FR-018**: Each test's Apple-side code MUST run its measurement without the PC
   and produce its results in memory. Sending the results over CassoLink MUST be a
   separate step, so that a later offline disk can run the same code and display
   the results on the Apple's screen.
 
+**Window, computers, and drives**
+
+- **FR-016**: The drive test MUST open in one window, from "Drive test..." on the
+  right-click menu of a connection or of a drive, in the tree and in the list.
+  Opened from a drive, the window MUST select that drive.
+- **FR-019**: The window MUST have a tree of computers, the drives on each, and
+  the saved runs of each drive by date, plus a "Not attached" group of drives
+  that are on no computer.
+- **FR-020**: A computer MUST have a label the user can edit, and its detected
+  model. A connection MUST be matched to the computer that last connected with
+  that model, and the computer's page MUST offer a choice of another known
+  computer of that model or a new one.
+- **FR-021**: A drive MUST have a label the user can edit, a kind, and a
+  position: built in, external, or a slot and drive number. A built-in drive
+  MUST be created with its computer and MUST NOT move.
+- **FR-022**: On connection, each position MUST get the drive it had the last
+  time that computer connected, with no prompt. A detected drive at a position
+  with no drive from last time MUST get a new drive labeled by its position.
+- **FR-023**: The computer's page MUST list each position with a dropdown of the
+  user's drives that fit it, each with its current place, and "New drive...".
+  Picking a drive MUST move it there with its runs.
+- **FR-024**: A drive MUST also move by drag and drop in the tree and by a
+  "Move to..." command. A drive MUST be deletable, with a confirmation, since
+  its runs are deleted with it.
+- **FR-025**: The drive's page MUST display the date of the last test, the
+  latest health of each check as green, yellow, red, or untested, whether the
+  drive is verified, and commands for the full suite and for each test.
+- **FR-026**: The tree MUST dim a computer that is not connected and a drive
+  that is not detected, and both MUST remain browsable.
+- **FR-027**: A 3.5-inch drive MUST be listed with its kind and no tests.
+- **FR-014**: Every run MUST be saved when it ends, fails, or is canceled, with
+  the date, the computer, the drive, the disk's ID when it has one, and the
+  results. A run MUST be movable to another drive.
+- **FR-028**: Export report MUST write a health report for one drive from the
+  latest result of each check, as one self-contained HTML file.
+
+**Speed**
+
+- **FR-003**: The speed test MUST report spindle speed to within ±0.5 RPM at least
+  once a second, and MUST display the last 60 seconds of readings.
+- **FR-029**: The gauge MUST be green from 297 to 303 RPM, yellow from 294 to
+  306 RPM outside that, and red beyond. The drive's speed health MUST use the
+  same bands.
+
+**Disk check**
+
+- **FR-030**: Every test that writes MUST first read all 35 tracks of the disk
+  and MUST write nothing when the disk is write-protected.
+- **FR-031**: A writing test MUST stop, with no way to continue, on the
+  CassoLink disk, the DOS 3.3 System Master, and the ProDOS User's Disk. The
+  DOS 3.3 System Master MUST be recognized by its catalog, and the ProDOS
+  User's Disk by its volume name and its files, so that copies are blocked too.
+- **FR-032**: For any other disk with a readable address field on any track, in
+  the 16-sector or 13-sector format, a writing test MUST require confirmation,
+  with Cancel as the default. The confirmation MUST state the format and the
+  volume name for DOS 3.3, DOS 3.2, ProDOS, Pascal, and CP/M disks.
+- **FR-033**: The disk check and the first write MUST share one motor-on
+  session.
+
+**Format and verify**
+
+- **FR-004**: Format and verify MUST NOT start without the disk check of FR-030
+  to FR-033.
+- **FR-005**: Format and verify MUST cover tracks 0 to 34 and all 16 sectors per
+  track, and MUST record each failure as an unreadable address field, a bad data
+  checksum, a data mismatch, or a missing sector.
+- **FR-006**: Format and verify MUST support repeated passes and MUST total failures
+  across passes.
+- **FR-006a**: Format and verify MUST offer these patterns: track identity, which
+  mixes the track, sector, and pass into the data; dense, where most disk bytes
+  written are `$FF`; sparse, where most disk bytes written have the most zero
+  bits that encoding allows; alternating, which switches between dense and
+  sparse within a sector; and random, seeded by the track, sector, and pass.
+  Dense, sparse, and alternating MUST be chosen by the disk bytes after
+  6-and-2 encoding.
+- **FR-006b**: Format and verify MUST offer a neighbor-track check. With it on,
+  each track is read again after the tracks on both sides are written, and a
+  sector that fails only then is reported as neighbor damage.
+- **FR-034**: After the first format, each pass MUST rewrite only the data
+  fields, so that a sector is at one place on the disk across passes. Halfway
+  through the run, each track MUST be formatted again starting half a sector
+  after the old sector 0.
+- **FR-035**: The grid MUST mark the track being written and the track being
+  read with Full Send's writing and reading colors.
+- **FR-036**: "Leave the disk formatted as" MUST offer ProDOS and DOS 3.3 and a
+  volume name, BLANK by default for ProDOS. It MUST add one pass after the
+  patterns that writes the empty volume and verifies every sector of it. The
+  disk MUST be reported as ready only when that pass has no failure.
+- **FR-037**: Format MUST write a disk ID where neither DOS 3.3 nor ProDOS
+  stores data, and every test MUST read it when the disk has one.
+- **FR-038**: A writing test MUST warn of oxide shedding when read failures on
+  tracks that passed earlier grow from pass to pass.
+
+**Stepper test**
+
+- **FR-007**: The stepper test MUST write all 35 whole tracks and read each at
+  its position and a quarter step to each side.
+- **FR-008**: The stepper test MUST then, at each quarter-step position from 0
+  to 34.75, erase the positions half a track to each side, write at the
+  position, read there and a quarter step to each side, and read again after
+  arriving from the other direction.
+- **FR-039**: Every sector the stepper test writes MUST have its quarter-step
+  position in its address field. A read that returns another position MUST be
+  reported as a missed step, a one-sided failure as a short or long step, and
+  a difference between directions as backlash.
+- **FR-040**: The stepper test MUST read track 0 at its start and end and
+  report a difference.
+
+**Full suite**
+
+- **FR-041**: The full suite MUST run the disk check, a 10-second speed
+  measurement on a freshly formatted track 0, the stepper test, and format and
+  verify with every pattern, 2 passes each by default, with the neighbor-track
+  check on. The passes count MUST be a setting.
+- **FR-042**: The suite MUST stop after the speed measurement when the speed is
+  in the red band.
+- **FR-043**: When the suite ends, the full results page MUST be displayed,
+  with a section for each test.
+
+**Alignment and cross-check**
+
+- **FR-044**: The alignment test MUST NOT write. It MUST read a spread of tracks
+  at the track, a quarter step to each side, and half a track to each side,
+  from both directions, and MUST estimate centering from which of two
+  neighboring tracks is read halfway between them.
+- **FR-045**: The alignment test MUST report head centering, stepper
+  repeatability, and track 0 consistency, each as green, yellow, or red.
+- **FR-046**: The cross-check MUST have each of two drives format a disk and
+  the other read it with the reads of the alignment test, and MUST compare
+  their speeds.
+
+**Verified drives**
+
+- **FR-047**: A drive MUST be verified when it has passed the full suite and
+  either the alignment test or a cross-check. A later failure of any of those,
+  a drive fault reported during a disk test, or a failed check on the
+  reference disk MUST remove that state.
+- **FR-048**: The user MUST be able to mark one scratch disk as their reference
+  disk.
+
+**Disk diagnosis and disk tests**
+
+- **FR-049**: The result of a writing test with failures MUST include a
+  diagnosis: a bad spot on the disk, the drive, a disk that sat off center, or
+  undetermined with a request for a second scratch disk.
+- **FR-050**: The health report MUST compare a drive's runs across disks by
+  disk ID.
+- **FR-051**: The surface test MUST run every pattern over several passes with
+  several reads of each write and the half-sector move, and MUST end with a
+  verdict of good, bad spots at listed tracks and sectors, or failing across
+  the surface.
+- **FR-052**: A disk test MUST compare the drive's speed with its last good
+  result and check the track number of every address field, and MUST report a
+  difference as a drive fault.
+- **FR-053**: The read-only scan MUST NOT write. It MUST read every sector once
+  before any retry, then retry failed sectors, then capture raw revolutions
+  only for sectors that fail again, at the track and a quarter step to each
+  side, up to a limit of 50 revolutions a track by default.
+- **FR-054**: The read-only scan MUST class each sector as good, recovered,
+  reconstructed, or unreadable, as in User Story 11, and MUST align captures
+  bit by bit, since a weak spot shifts the bytes after it.
+- **FR-055**: The read-only scan MUST save a `.dsk` or `.po` image, with zeros
+  in unreadable sectors, at any time after the first pass.
+
+**Raw capture**
+
+- **FR-009**: Raw track capture MUST cover at least one full revolution and MUST be
+  saved in a form that Casso's disk tools can open.
+
 ### Key Entities
 
-- **Drive under test**: the slot or port, the drive number, the kind of
-  controller, and the drive type, so that a later 3.5-inch test fits the same
-  report.
+- **Computer**: a label, a model, and the connection it was last seen on.
+- **Drive**: a label, a kind, whether it is built in, the computer and position
+  it is on or "Not attached", its verified state, and its runs.
+- **Position**: built in, external, or a slot and drive number, with the kind
+  of controller.
+- **Disk**: an ID, an optional label, and whether it is the reference disk.
+- **Run**: one test or one suite, with its date, computer, drive, disk, status,
+  and results.
 - **Speed reading**: a time and an RPM value.
-- **Sector result**: a track, a sector, a pass number, the pattern, and a pass or
-  one kind of failure, neighbor damage included.
-- **Quarter-track sample**: a quarter-track position and the readable-signal
-  measures taken there.
+- **Sector result**: a track, a sector, a pass number, the pattern, which half
+  of the run it is from, and a pass or one kind of failure.
+- **Step result**: a quarter-step position, the address read at it and to each
+  side from each direction, and a finding.
+- **Alignment result**: for each test track, the reads at each offset from
+  each direction, and the three findings.
+- **Disk check result**: write protection, whether any track has readable
+  data, the format, the volume name, and whether the disk is blocked.
+- **Recovered sector**: a track, a sector, its class, and its data.
 - **Track capture**: a quarter-track position, the raw nibble stream, and the time
   of one revolution.
-- **Test report**: one test run with its drive, its date, and its results.
+- **Health report**: for one drive, the latest result of each check and the
+  comparison across disks.
 
 ## Success Criteria *(mandatory)*
 
@@ -272,25 +772,53 @@ the image's nibbles for that track.
   speed test alone, in under 5 minutes.
 - **SC-003**: A full single-pass format and verify of 35 tracks finishes in under 3
   minutes.
-- **SC-004**: A quarter-track scan of 140 positions finishes in under 5 minutes.
+- **SC-004**: The full suite with default settings finishes in under 20 minutes.
 - **SC-005**: Against a disk image with injected faults in the emulator, format and
   verify reports every injected fault at its track and sector, with the right kind
   of failure, and doesn't report faults that were not injected.
 - **SC-006**: After any test ends, fails, or is canceled, other CassoLink tasks work
   without reconnecting.
+- **SC-007**: In the emulator, a writing test started on each blocked disk and on
+  a disk in each recognized format writes nothing before the user confirms.
+- **SC-008**: On the owner's //c, a healthy drive has no stepper findings in 5
+  runs out of 5.
+- **SC-009**: In the emulator, the alignment test reports the direction of an
+  injected head offset of a quarter track, and reports a centered drive as
+  centered.
+- **SC-010**: In the emulator, a disk image with one injected bad spot gets the
+  diagnosis "bad spot on the disk", and a drive with an injected intermittent
+  fault gets "the drive".
+- **SC-011**: After Casso Explorer restarts, every computer, drive, label, and
+  run is in the tree as it was.
+- **SC-012**: A user can move a drive to another computer in one action, by
+  mouse and by keyboard.
 
 ## Assumptions
 
 - The user already has a working CassoLink connection, set up by the Getting
   started with CassoLink wizard.
-- Only 5.25-inch drives that the Apple steps and reads directly are in scope.
+- Only 5.25-inch drives that the Apple steps and reads directly are tested.
   The Apple ///'s built-in drive needs CassoLink's SOS build to load modules
   first. The Apple 3.5 Drive has speed zones, two sides, and a different encoding.
   The UniDisk 3.5 has a controller inside the drive, so only a block-level check applies.
   Each is a later module, added through FR-017.
 - Head alignment is checked by comparing positions on a trusted disk. Absolute
   alignment against an analog alignment disk with an oscilloscope is out of scope.
+- The stepper's finest position is a quarter step, so the centering estimate
+  separates "fine", "needs a look", and "clearly off", and is no finer.
+- The pass thresholds of the stepper and alignment tests are set from runs on
+  the owner's //c. The emulator's drive doesn't model a head that reads two
+  neighboring positions at once, so it tests the logic and not the thresholds.
+- The speed bands of FR-029 are provisional until compared with Apple's
+  service figures.
+- The Apple reads through the controller's data latch, which delivers whole
+  bytes. Recovery combines many reads of marginal bits. It can't restore a
+  place with no signal, and it is not a flux-level tool.
+- The read-only scan recovers disks in the standard 16-sector format.
+  Copy-protected disks are out of scope.
 - Memory tests, other system tests, and a bootable offline test disk are out of
   scope. Each one is planned as a separate spec, built on FR-017 and FR-018.
 - The emulator's Disk II and IWM emulation is used for automated testing of every
-  test. A real drive is used for final validation on the owner's //c.
+  test, with faults injected into its drive: a speed offset, a head offset, a
+  short step, backlash, and bad spots. A real drive is used for final
+  validation on the owner's //c.
