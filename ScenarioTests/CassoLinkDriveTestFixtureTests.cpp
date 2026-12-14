@@ -100,6 +100,32 @@ public:
     }
 
 
+    //  Whether two WOZ files have the same contents apart from the creator
+    //  text, which has Casso's version, and the file checksum over it.
+    static bool  IsSameDisk (const std::vector<Byte> & first, const std::vector<Byte> & second)
+    {
+        static constexpr size_t  kCrcStart     = 8;
+        static constexpr size_t  kCrcEnd       = 12;
+        static constexpr size_t  kCreatorStart = 25;
+        static constexpr size_t  kCreatorEnd   = 57;
+
+        bool  isSame = first.size() == second.size() && first.size() >= kCreatorEnd;
+
+
+
+        for (size_t at = 0; isSame && at < first.size(); at++)
+        {
+            bool  isSkipped = (at >= kCrcStart && at < kCrcEnd) || (at >= kCreatorStart && at < kCreatorEnd);
+
+
+
+            isSame = isSkipped || first[at] == second[at];
+        }
+
+        return isSame;
+    }
+
+
     static void  BuildFixture (int nibbles, int bits, std::vector<Byte> & outWoz)
     {
         BlankDiskSpec            spec;
@@ -499,8 +525,8 @@ public:
         BuildFixture (kNibblesLong,  kBitsLong,  builtLong);
         BuildFixture (kNibblesShort, kBitsShort, builtShort);
 
-        Assert::IsTrue (checkedInLong  == builtLong,  L"the 52,243-bit fixture matches");
-        Assert::IsTrue (checkedInShort == builtShort, L"the 51,024-bit fixture matches");
+        Assert::IsTrue (IsSameDisk (checkedInLong, builtLong),  L"the 52,243-bit fixture matches");
+        Assert::IsTrue (IsSameDisk (checkedInShort, builtShort), L"the 51,024-bit fixture matches");
     }
 
 
@@ -547,7 +573,7 @@ public:
 
         BuildFaultFixture (built);
 
-        Assert::IsTrue (checkedIn == built, L"the fault fixture matches");
+        Assert::IsTrue (IsSameDisk (checkedIn, built), L"the fault fixture matches");
     }
 
 
@@ -605,8 +631,8 @@ public:
         BuildWholeTrackFixture (builtWhole);
         BuildOffCenterFixture  (builtOffCenter);
 
-        Assert::IsTrue (checkedInWhole     == builtWhole,     L"the whole-track fixture matches");
-        Assert::IsTrue (checkedInOffCenter == builtOffCenter, L"the off-center fixture matches");
+        Assert::IsTrue (IsSameDisk (checkedInWhole, builtWhole),     L"the whole-track fixture matches");
+        Assert::IsTrue (IsSameDisk (checkedInOffCenter, builtOffCenter), L"the off-center fixture matches");
     }
 
 
