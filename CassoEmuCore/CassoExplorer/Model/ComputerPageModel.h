@@ -107,7 +107,9 @@ struct ComputerPickResult
 //  A computer's page as data: its header, a line that sums up the health of
 //  its drives, one row for each drive position, and the entries of the list
 //  of other computers. A position's rows are the positions a connection
-//  reported and the positions of the drives attached to the computer.
+//  reported and the positions of the drives attached to the computer. The
+//  header's connection text is the connection's displayed text, such as
+//  "Serial (COM3)".
 //
 ////////////////////////////////////////////////////////////////////////////////
 

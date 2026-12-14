@@ -124,6 +124,7 @@ void DriveTestWindow::OnCreate()
     m_tree = CreateChild<DxuiTreeView>();
     m_tree->SetShowCheckboxes (false);
     m_tree->SetHorizontalScrollEnabled (false);
+    m_tree->SetLeftPadDip (kTreeLeftPadDip);
     m_tree->SetOnSelect ([this] (const std::wstring & id) { ShowNode (id); });
     m_tree->SetDotColorFn ([] (int dot, const IDxuiTheme & theme) { return DriveTestTreeModel::GetHealthColor (DriveTestTreeModel::GetDotHealth (dot), theme); });
 
@@ -144,7 +145,7 @@ void DriveTestWindow::OnCreate()
     m_drivePage.SetOnAction ([this] (DriveAction action) { OpenTest (action); });
 
     LoadRuns();
-    m_tree->SetNodes (DriveTestTreeModel::Build (m_store.GetCatalog(), m_connections.GetLinksByComputer(), m_runs));
+    m_tree->SetNodes (DriveTestTreeModel::Build (m_store.GetCatalog(), m_connections.GetLinkTextsByComputer(), m_runs));
 
     if (!m_tree->GetNodes().empty())
     {
@@ -367,7 +368,7 @@ void DriveTestWindow::RefreshTree (bool reloadRuns)
         LoadRuns();
     }
 
-    m_tree->ReplaceRoots (DriveTestTreeModel::Build (m_store.GetCatalog(), m_connections.GetLinksByComputer(), m_runs));
+    m_tree->ReplaceRoots (DriveTestTreeModel::Build (m_store.GetCatalog(), m_connections.GetLinkTextsByComputer(), m_runs));
 
     Invalidate();
 }
@@ -827,6 +828,38 @@ void DriveTestWindow::Layout (const RECT & boundsPx, const DxuiDpiScaler & scale
     m_drivePage.Layout (page);
     m_runPage.Layout (page);
     m_testPage.Layout (below);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::Paint
+//
+//  The tree is a content surface, as Explorer's navigation pane is, and the
+//  page beside it is the panel color tinted toward the text color, so the
+//  cards on it, which use the control fill, read as raised in light and dark
+//  themes. A line in the content edge color runs down the page's left edge.
+//  Both fills are drawn before the children, which draw over them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
+{
+    RECT   page  = m_pageRect;
+    RECT   tree  = (m_tree != nullptr) ? m_tree->GetBounds() : RECT {};
+    float  lineW = (float) (std::max) (1, GetScaler()->ToPx (1));
+
+
+
+    painter.FillRect ((float) tree.left, (float) tree.top, (float) (tree.right - tree.left), (float) (tree.bottom - tree.top), theme.ContentBackground());
+    painter.FillRect ((float) page.left, (float) page.top, (float) (page.right - page.left), (float) (page.bottom - page.top),
+                      DxuiColor::Mix (theme.Background(), theme.Foreground(), kPageTint));
+    painter.FillRect ((float) page.left, (float) page.top, lineW, (float) (page.bottom - page.top), theme.ContentEdge());
+
+    DxuiWindow::Paint (painter, text, theme);
 }
 
 

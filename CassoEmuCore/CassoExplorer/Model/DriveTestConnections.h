@@ -14,15 +14,18 @@ class DiagnosticStore;
 //
 //  DriveTestLinkInfo
 //
-//  What the drive test needs of one CassoLink connection: its name, the model
-//  its Apple reported, and the drives that Apple reported. isReady is false
-//  until the Apple has replied.
+//  What the drive test needs of one CassoLink connection: its name, the text
+//  the CassoLink tree displays for it, the model its Apple reported, and the
+//  drives that Apple reported. isReady is false until the Apple has replied.
+//  displayText has the open port in place of "any port", as "Serial (COM3)".
+//  When it is empty, the name is displayed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 struct DriveTestLinkInfo
 {
     std::string                    link;
+    std::string                    displayText;
     std::string                    model;
     bool                           isReady = false;
     std::vector<DetectedPosition>  positions;
@@ -65,6 +68,16 @@ public:
     std::map<std::string, std::string>  GetLinksByComputer () const;
 
     std::string                    FindLinkOfComputer      (const std::string & computerId) const;
+
+    //  The displayed text of a connection, or of the connection that has a
+    //  computer. It is the connection's name when no other text was reported.
+    std::string                    GetLinkText             (const std::string & link) const;
+    std::string                    FindLinkTextOfComputer  (const std::string & computerId) const;
+
+    //  The displayed text of the connection of each connected computer, by
+    //  the computer's id.
+    std::map<std::string, std::string>  GetLinkTextsByComputer () const;
+
     std::string                    FindComputerOfLink      (const std::string & link) const;
     std::vector<DetectedPosition>  GetPositionsOfComputer  (const std::string & computerId) const;
 
@@ -95,6 +108,7 @@ private:
     HRESULT      Attach           (const DriveTestLinkInfo & info, const std::string & now);
     void         Detach           (const std::string & link, const std::string & now);
 
-    DiagnosticStore                & m_store;
-    std::map<std::string, Active>    m_active;
+    DiagnosticStore                     & m_store;
+    std::map<std::string, Active>         m_active;
+    std::map<std::string, std::string>    m_linkText;
 };

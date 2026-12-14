@@ -299,6 +299,8 @@ public:
         Assert::AreEqual (std::wstring (L"Den"), DriveTestTreeModel::GetComputerText (computer, ""));
         Assert::AreEqual (std::wstring (L"Den (COM3)"), DriveTestTreeModel::GetComputerText (computer, "COM3"));
         Assert::AreEqual (std::wstring (L"Den (port 6502)"), DriveTestTreeModel::GetComputerText (computer, "Casso on port 6502"));
+        Assert::AreEqual (std::wstring (L"Den (COM3)"), DriveTestTreeModel::GetComputerText (computer, "Serial (COM3)"));
+        Assert::AreEqual (std::wstring (L"Den (COM3)"), DriveTestTreeModel::GetComputerText (computer, "My //c (COM3)"));
     }
 
 

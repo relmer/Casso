@@ -107,6 +107,10 @@ public:
         Assert::AreEqual (std::wstring (L"Apple //e \u00B7 Connected through Home \u00B7 "), model.GetHeader().GetSubtitleText());
         Assert::AreEqual (std::wstring (L"Not this computer?"), model.GetHeader().linkText);
         Assert::IsTrue (model.IsConnected());
+
+        Set (model, store, den, "Serial (COM3)", {});
+
+        Assert::AreEqual (std::wstring (L"Connected through Serial (COM3)"), model.GetConnectionText());
     }
 
 

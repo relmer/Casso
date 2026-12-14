@@ -1026,11 +1026,12 @@ void CassoLinkManager::SyncDriveTest()
         state      = session->GetState();
         controller = DriveTestPageModel::GetControllerType (session->GetClient(), DriveTestConnections::kDiskSlot);
 
-        info          = DriveTestLinkInfo();
-        info.link     = settings.name;
-        info.model    = TextEncoding::WideToUtf8 (session->GetModelName());
-        info.isReady  = state == LinkState::Ready || state == LinkState::Busy;
-        info.positions = DriveTestConnections::GetDetectedPositions (info.model, controller, session->GetDriveMap());
+        info             = DriveTestLinkInfo();
+        info.link        = settings.name;
+        info.displayText = TextEncoding::WideToUtf8 (CassoLinkConnectionText::DescribeName (settings, m_context.app.links->GetOpenPort (settings.name)));
+        info.model       = TextEncoding::WideToUtf8 (session->GetModelName());
+        info.isReady     = state == LinkState::Ready || state == LinkState::Busy;
+        info.positions   = DriveTestConnections::GetDetectedPositions (info.model, controller, session->GetDriveMap());
 
         infos.push_back (info);
     }

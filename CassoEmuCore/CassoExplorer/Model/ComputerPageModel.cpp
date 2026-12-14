@@ -44,7 +44,7 @@ void ComputerPageModel::Set (
     m_computerId     = found->id;
     m_label          = found->label;
     m_modelText      = TextEncoding::Utf8ToWide (found->model);
-    m_connectionText = m_isConnected ? L"Connected through " + TextEncoding::Utf8ToWide (DriveTestConnections::GetShortLinkText (connectedLink)) : std::wstring (L"Not connected");
+    m_connectionText = m_isConnected ? L"Connected through " + TextEncoding::Utf8ToWide (connectedLink) : std::wstring (L"Not connected");
 
     AddRows (catalog, detected, runs);
     BuildHeader();

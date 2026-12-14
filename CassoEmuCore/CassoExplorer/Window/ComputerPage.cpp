@@ -74,13 +74,14 @@ void ComputerPage::Refresh()
 
 void ComputerPage::CreateControls()
 {
-    std::string                link     = m_services.connections->FindLinkOfComputer (m_computerId);
+    std::string                link     = m_services.connections->FindLinkTextOfComputer (m_computerId);
     std::vector<std::wstring>  headings = ComputerPageModel::GetColumnHeadings();
 
 
 
     m_rows.clear();
     m_columns.clear();
+    m_rules.clear();
     m_menuCommands.clear();
 
     m_statusDot     = nullptr;
@@ -114,6 +115,12 @@ void ComputerPage::CreateControls()
     for (size_t index = 0; index < m_model.GetRows().size(); index++)
     {
         CreateDriveRow (m_model.GetRows()[index], index);
+    }
+
+    //  One rule under the headings and one between each pair of rows.
+    for (size_t index = 0; index < (std::max) ((size_t) 1, m_model.GetRows().size()); index++)
+    {
+        m_rules.push_back (m_panel->CreateChild<DxuiDivider>());
     }
 }
 
@@ -186,14 +193,15 @@ void ComputerPage::CreateDriveRow (const ComputerDriveRow & row, size_t index)
 
 void ComputerPage::PlaceControls (int left, int right, int top)
 {
-    int  gap       = ToPx (kRowGapDip);
-    int  columnGap = ToPx (kColumnGapDip);
-    int  rowH      = ToPx (kRowHeightDip);
-    int  dotGap    = ToPx (kDotGapDip);
-    int  dotPx     = (int) std::ceil (DxuiStatusDot::GetDiameterPx (m_host.GetScaler()));
-    int  fixed     = ToPx (kPositionWidthDip) + ToPx (kHealthWidthDip) + ToPx (kLastTestWidthDip) + 3 * columnGap;
-    int  driveW    = (std::max) (ToPx (kDriveMinDip), (std::min) (ToPx (kDriveMaxDip), right - left - fixed));
-    int  x         = 0;
+    int  gap        = ToPx (kRowGapDip);
+    int  columnGap  = ToPx (kColumnGapDip);
+    int  rowH       = ToPx (kRowHeightDip);
+    int  dotGap     = ToPx (kDotGapDip);
+    int  dotPx      = (int) std::ceil (DxuiStatusDot::GetDiameterPx (m_host.GetScaler()));
+    int  fixed      = ToPx (kPositionWidthDip) + ToPx (kHealthWidthDip) + ToPx (kLastTestWidthDip) + 3 * columnGap;
+    int  driveW     = (std::max) (ToPx (kDriveMinDip), (std::min) (ToPx (kDriveMaxDip), right - left - fixed));
+    int  tableRight = left + fixed + driveW;
+    int  x          = 0;
 
 
 
@@ -211,10 +219,14 @@ void ComputerPage::PlaceControls (int left, int right, int top)
     m_panel->PlaceChild (*m_drivesHeading, RECT { left, top, right, top + ToPx (kHeadingHeightDip) });
     top += ToPx (kHeadingHeightDip);
 
-    top = PlaceTableHeadings (left, driveW, top);
+    top = PlaceTableHeadings (left, tableRight, driveW, top);
 
-    for (const DriveRowControls & row : m_rows)
+    for (size_t index = 0; index < m_rows.size(); index++)
     {
+        const DriveRowControls & row = m_rows[index];
+
+
+
         x = left;
 
         m_panel->PlaceChild (*row.position, RECT { x, top, x + ToPx (kPositionWidthDip), top + rowH });
@@ -229,6 +241,11 @@ void ComputerPage::PlaceControls (int left, int right, int top)
 
         m_panel->PlaceChild (*row.lastTest, RECT { x, top, x + ToPx (kLastTestWidthDip), top + rowH });
         top += rowH + gap;
+
+        if (index + 1 < m_rows.size())
+        {
+            PlaceRule (index + 1, left, tableRight, top - gap);
+        }
     }
 }
 
@@ -240,12 +257,12 @@ void ComputerPage::PlaceControls (int left, int right, int top)
 //
 //  ComputerPage::PlaceTableHeadings
 //
-//  The column headings over the columns of the rows. Returns the top of the
-//  first row.
+//  The column headings over the columns of the rows, and the rule under them.
+//  Returns the top of the first row.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int ComputerPage::PlaceTableHeadings (int left, int driveWidth, int top)
+int ComputerPage::PlaceTableHeadings (int left, int right, int driveWidth, int top)
 {
     int  columnGap = ToPx (kColumnGapDip);
     int  height    = ToPx (kColumnHeightDip);
@@ -260,7 +277,35 @@ int ComputerPage::PlaceTableHeadings (int left, int driveWidth, int top)
         x += widths[index] + columnGap;
     }
 
+    PlaceRule (0, left, right, top + height);
+
     return top + height + ToPx (kRowGapDip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ComputerPage::PlaceRule
+//
+//  The rule is one DIP thick and centered in the gap that starts at `top`.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ComputerPage::PlaceRule (size_t index, int left, int right, int top)
+{
+    int  ruleH = ToPx (1);
+    int  gap   = ToPx (kRowGapDip);
+    int  y     = top + (gap - ruleH) / 2;
+
+
+
+    if (index < m_rules.size())
+    {
+        m_panel->PlaceChild (*m_rules[index], RECT { left, y, right, y + ruleH });
+    }
 }
 
 

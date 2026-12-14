@@ -44,7 +44,7 @@ void DriveTestTile::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler
 //
 //  DriveTestTile::Paint
 //
-//  A card with the content surface's fill and edge. The two lines are
+//  A card with the control fill and the content edge. The two lines are
 //  centered in the card, with the dot at the first one's left, and the
 //  second line starts under the first one's text.
 //
@@ -69,7 +69,7 @@ void DriveTestTile::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
 
 
 
-    painter.FillRoundedRect    (x, y, w, h, radius, theme.ContentBackground());
+    painter.FillRoundedRect    (x, y, w, h, radius, theme.ControlBackground());
     painter.OutlineRoundedRect (x, y, w, h, radius, edgePx, theme.ContentEdge());
 
     DxuiStatusDot::Draw (painter, m_scaler, x + pad + dotPx * kHalf, top + lineH * kHalf, DriveTestTreeModel::GetHealthColor (m_health, theme));

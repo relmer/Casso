@@ -48,6 +48,8 @@ public:
     static constexpr int   kTreeWidthDip    = 280;
     static constexpr int   kHeaderHeightDip = 44;
     static constexpr int   kHeaderGapDip    = 8;
+    static constexpr float kTreeLeftPadDip  = 12.0f;
+    static constexpr float kPageTint        = 0.035f;
     static constexpr int   kBackWidthDip    = 80;
     static constexpr UINT  kFrameMs         = 16;
     static constexpr int   kAnimateMs       = 500;
@@ -77,6 +79,7 @@ public:
     DiagnosticStore  & GetStore    () { return m_store; }
 
     void  Layout  (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
+    void  Paint   (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     bool  OnKey   (const DxuiKeyEvent & ev) override;
     bool  OnMouse (const DxuiMouseEvent & ev) override;
 

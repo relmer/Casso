@@ -287,6 +287,69 @@ public:
 
 
 
+    TEST_METHOD (GetLinkTextsByComputer_HasTheDisplayedTextOfEachConnectedLink)
+    {
+        InMemoryFileSystem    fs;
+        DiagnosticStore       store (fs, kRoot);
+        DriveTestConnections  connections (store);
+        DriveTestLinkInfo     info      = MakeLink ("Serial (any port)", "Apple //c", 0x03);
+        bool                  isChanged = false;
+
+
+
+        info.displayText = "Serial (COM3)";
+
+        Assert::AreEqual (S_OK, connections.Sync ({ info }, kNow1, isChanged));
+
+        Assert::AreEqual<size_t> (1, connections.GetLinkTextsByComputer().size());
+        Assert::AreEqual (std::string ("Serial (COM3)"), connections.GetLinkTextsByComputer().at (store.GetCatalog().computers[0].id));
+        Assert::AreEqual (std::string ("Serial (COM3)"), connections.FindLinkTextOfComputer (store.GetCatalog().computers[0].id));
+        Assert::AreEqual (std::string ("Serial (any port)"), connections.FindLinkOfComputer (store.GetCatalog().computers[0].id));
+    }
+
+
+
+    TEST_METHOD (GetLinkText_WithoutDisplayText_IsTheLinkName)
+    {
+        InMemoryFileSystem    fs;
+        DiagnosticStore       store (fs, kRoot);
+        DriveTestConnections  connections (store);
+        bool                  isChanged = false;
+
+
+
+        Assert::AreEqual (S_OK, connections.Sync ({ MakeLink ("Home", "Apple //e", 0x03) }, kNow1, isChanged));
+
+        Assert::AreEqual (std::string ("Home"), connections.GetLinkText ("Home"));
+        Assert::AreEqual (std::string(), connections.FindLinkTextOfComputer ("none"));
+    }
+
+
+
+    TEST_METHOD (Sync_ChangedDisplayText_IsReportedAsAChange)
+    {
+        InMemoryFileSystem    fs;
+        DiagnosticStore       store (fs, kRoot);
+        DriveTestConnections  connections (store);
+        DriveTestLinkInfo     info      = MakeLink ("Serial (any port)", "Apple //c", 0x03);
+        bool                  isChanged = false;
+
+
+
+        info.displayText = "Serial (any port)";
+
+        Assert::AreEqual (S_OK, connections.Sync ({ info }, kNow1, isChanged));
+        Assert::AreEqual (S_OK, connections.Sync ({ info }, kNow1, isChanged));
+        Assert::IsFalse (isChanged);
+
+        info.displayText = "Serial (COM3)";
+
+        Assert::AreEqual (S_OK, connections.Sync ({ info }, kNow1, isChanged));
+        Assert::IsTrue (isChanged);
+    }
+
+
+
     TEST_METHOD (GetLinksByComputer_HasTheLinkOfEachConnectedComputer)
     {
         InMemoryFileSystem    fs;

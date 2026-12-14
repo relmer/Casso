@@ -69,7 +69,8 @@ private:
 
     void  CreateDriveRow     (const ComputerDriveRow & row, size_t index);
     void  ShowComputerMenu   ();
-    int   PlaceTableHeadings (int left, int driveWidth, int top);
+    int   PlaceTableHeadings (int left, int right, int driveWidth, int top);
+    void  PlaceRule          (size_t index, int left, int right, int top);
 
     static std::wstring  EscapeAmpersands (const std::wstring & text);
 
@@ -80,6 +81,7 @@ private:
     DxuiLabel                                * m_statusText    = nullptr;
     DxuiLabel                                * m_drivesHeading = nullptr;
     std::vector<DxuiLabel *>                   m_columns;
+    std::vector<DxuiDivider *>                 m_rules;
     std::vector<DriveRowControls>              m_rows;
     std::vector<std::shared_ptr<DxuiCommand>>  m_menuCommands;
 };

@@ -28,7 +28,8 @@ DriveTestConnections::DriveTestConnections (DiagnosticStore & store)
 //
 //  Each ready connection is attached when it is new or its model or drives
 //  changed. A connection that is gone or not ready is detached. The store is
-//  saved when anything changed.
+//  saved when anything changed. A change in the text displayed for an
+//  attached connection is reported as a change, and does not save the store.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -38,6 +39,8 @@ HRESULT DriveTestConnections::Sync (const std::vector<DriveTestLinkInfo> & links
     std::set<std::string>      present;
     std::vector<std::string>   gone;
     bool                       isChanged = false;
+    bool                       isTextNew = false;
+    std::string                text;
 
 
 
@@ -48,6 +51,11 @@ HRESULT DriveTestConnections::Sync (const std::vector<DriveTestLinkInfo> & links
         auto  found = m_active.find (info.link);
 
 
+
+        text      = info.displayText.empty() ? info.link : info.displayText;
+        isTextNew = isTextNew || (found != m_active.end() && GetLinkText (info.link) != text);
+
+        m_linkText[info.link] = text;
 
         if (!info.isReady || info.model.empty())
         {
@@ -88,7 +96,7 @@ HRESULT DriveTestConnections::Sync (const std::vector<DriveTestLinkInfo> & links
         CHR (hr);
     }
 
-    outChanged = isChanged;
+    outChanged = isChanged || isTextNew;
 
 Error:
     return hr;
@@ -354,6 +362,68 @@ std::map<std::string, std::string> DriveTestConnections::GetLinksByComputer() co
     }
 
     return links;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestConnections::GetLinkText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DriveTestConnections::GetLinkText (const std::string & link) const
+{
+    auto  found = m_linkText.find (link);
+
+
+
+    return found != m_linkText.end() ? found->second : link;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestConnections::FindLinkTextOfComputer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DriveTestConnections::FindLinkTextOfComputer (const std::string & computerId) const
+{
+    std::string  link = FindLinkOfComputer (computerId);
+
+
+
+    return link.empty() ? link : GetLinkText (link);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestConnections::GetLinkTextsByComputer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::map<std::string, std::string> DriveTestConnections::GetLinkTextsByComputer() const
+{
+    std::map<std::string, std::string>  texts;
+
+
+
+    for (const auto & [link, active] : m_active)
+    {
+        texts[active.computerId] = GetLinkText (link);
+    }
+
+    return texts;
 }
 
 
