@@ -2034,16 +2034,22 @@ earlier one, as for any two debug files.
 
 ### C watches and locals
 
-While the PC is in C code with debug info, the Watches pane has a **Locals**
-section: the parameters and locals in scope at the PC of the selected frame,
+While the PC is in C code with debug info, the **Locals** pane has the
+parameters and locals in scope at the PC of the selected frame,
 the inlined function's when the PC is in one. A block's variables are listed
 only while the PC is inside the block. Each row has the variable's C type in
 the Type column, and its value read from wherever the compiler put it at the
 PC: a register, a zero-page byte, a soft stack slot, or a constant.
 
+The Locals pane is a tab beside Watches. It appears when the debug info of an
+llvm-mos ELF file loads and goes away when no C debug info is loaded, as the
+Imaginary registers and Soft stack panes do. A pane closed while the info is
+loaded stays closed until the next ELF file loads; **View > Locals** opens it
+again. It has no add row, so a C watch is typed into the Watches pane.
+
 - A struct, union or array has a triangle in a slot before its name. A row
   with no triangle has the same slot blank, so names at one depth line up with
-  each other and with the names of the Auto rows. The Right arrow opens it and
+  each other. The Right arrow opens it and
   the Left arrow closes it; so do one click on the slot, which is at least a
   row high, Enter and a double-click. Its members or elements are listed under
   it, one step in. A pointer opens to what it points to. The Left arrow on a

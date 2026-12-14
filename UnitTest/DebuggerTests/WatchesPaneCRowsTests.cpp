@@ -2,9 +2,11 @@
 
 #include "CaptureTests/FakeHostDialogs.h"
 #include "Core/UnicodeSymbols.h"
+#include "Debugger/CDebug/CDebugInfo.h"
 #include "Ui/Chrome/CassoTheme.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerWindow.h"
+#include "Ui/Debugger/Panes/LocalsPane.h"
 
 #include "CppUnitTest.h"
 #include "Ui/Debugger/Panes/WatchesPane.h"
@@ -19,9 +21,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  WatchesPaneCRowsTests
 //
-//  The Watches pane's C rows: the Locals heading and the rows under it, a C
-//  watch's rows below the watch, and the triangle and indent of each row
-//  that expands, from snapshots built in the test.
+//  The C rows of the Locals pane (the frame's parameters and locals) and of
+//  the Watches pane (a C watch's rows below the watch): the triangle and
+//  indent of each row that expands, from snapshots built in the test.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -81,6 +83,7 @@ namespace WatchesPaneCRowsTests
         using DebuggerWindow::OnCreate;
         using DebuggerWindow::Layout;
         using DebuggerWindow::GetWatchesPane;
+        using DebuggerWindow::FindPaneForTest;
         using DebuggerWindow::TakeSnapshot;
     };
 
@@ -124,10 +127,28 @@ namespace WatchesPaneCRowsTests
             CRowsWindow                            window   { theme, host };
             DxuiDpiScaler                          scaler;
             std::shared_ptr<DebuggerViewSnapshot>  snapshot = std::make_shared<DebuggerViewSnapshot>();
+            bool                                   isLocals = false;
+
+            explicit Rig (bool locals = false) : isLocals (locals)
+            {
+            }
+
+            //  The Locals pane or the Watches pane, by what the rig is for.
+            WatchesPane &  GetPane()
+            {
+                return isLocals ? *static_cast<WatchesPane *> (window.FindPaneForTest (DebuggerLayout::kLocals)) : window.GetWatchesPane();
+            }
 
             void  Apply()
             {
                 scaler.SetDpi (96);
+
+                //  The Locals pane is shown while C debug info is loaded.
+                if (isLocals)
+                {
+                    snapshot->cInfo = std::make_shared<CDebugInfo>();
+                }
+
                 window.OnCreate();
                 window.Layout (RECT { 0, 0, kPaneWidth, kPaneHeight }, scaler);
                 window.TakeSnapshot (snapshot);
@@ -135,7 +156,7 @@ namespace WatchesPaneCRowsTests
 
             DxuiEditableGrid *  GetGrid()
             {
-                return static_cast<DxuiEditableGrid *> (window.GetWatchesPane().GetList());
+                return static_cast<DxuiEditableGrid *> (GetPane().GetList());
             }
 
             std::wstring  GetText (int row, int column)
@@ -223,7 +244,7 @@ namespace WatchesPaneCRowsTests
                 press.kind        = DxuiMouseEventKind::Down;
                 press.button      = DxuiMouseButton::Left;
                 press.positionDip = { GetGrid()->GetBounds().left + x, GetGrid()->GetBounds().top + (cell.top + cell.bottom) / 2 };
-                return window.GetWatchesPane().RouteContentMouse (press);
+                return GetPane().RouteContentMouse (press);
             }
 
             //  A press of an arrow key with the row selected and the list
@@ -238,7 +259,7 @@ namespace WatchesPaneCRowsTests
                 grid->SetSelectedRow (row);
                 key.kind = DxuiKeyEventKind::Down;
                 key.vk   = vk;
-                return window.GetWatchesPane().RouteEditKey (key, grid);
+                return GetPane().RouteEditKey (key, grid);
             }
 
             //  The list row whose Watch cell has the text, or -1.
@@ -274,12 +295,12 @@ namespace WatchesPaneCRowsTests
         }
 
 
-        //  A frame's locals are listed under a Locals heading, a value that
-        //  expands is closed with its members out of sight, and a scalar has
-        //  a blank where the triangle would be.
-        TEST_METHOD (LocalsAreListedUnderAHeadingAndExpandableOnesStartClosed)
+        //  A frame's locals are the Locals pane's rows, a value that expands
+        //  is closed with its members out of sight, and a scalar has a blank
+        //  where the triangle would be.
+        TEST_METHOD (LocalsAreTheLocalsPanesRowsAndExpandableOnesStartClosed)
         {
-            Rig  rig;
+            Rig  rig (true);
 
 
 
@@ -289,26 +310,39 @@ namespace WatchesPaneCRowsTests
                                       MakeRow ("count", "uint8_t", "7",    0, false) };
             rig.Apply();
 
-            Assert::AreEqual (std::wstring (L"Locals"), rig.GetText (0, 1), L"the heading is first");
-            Assert::AreEqual (4, rig.GetGrid()->GetRowCount(), L"the heading, b, count, and the add row");
-            Assert::AreEqual (GetClosed (L"b"),    rig.GetName (1));
-            Assert::AreEqual (GetLeaf   (L"count"), rig.GetName (2), L"the members of b are hidden");
-            Assert::AreEqual (std::wstring (L"$0FF0"), rig.GetText (1, kValueCell));
-            Assert::AreEqual (std::wstring (L"ball *"), rig.GetText (1, kTypeCell));
-            Assert::AreEqual (std::wstring (L"7"),      rig.GetText (2, kValueCell));
+            Assert::AreEqual (2, rig.GetGrid()->GetRowCount(), L"b and count, with no heading and no add row");
+            Assert::AreEqual (GetClosed (L"b"),     rig.GetName (0));
+            Assert::AreEqual (GetLeaf   (L"count"), rig.GetName (1), L"the members of b are hidden");
+            Assert::AreEqual (std::wstring (L"$0FF0"),  rig.GetText (0, kValueCell));
+            Assert::AreEqual (std::wstring (L"ball *"), rig.GetText (0, kTypeCell));
+            Assert::AreEqual (std::wstring (L"7"),      rig.GetText (1, kValueCell));
         }
 
 
-        //  A frame with no locals has no Locals heading.
-        TEST_METHOD (NoLocalsHaveNoHeading)
+        //  The Watches pane has no locals: a frame's locals are in the Locals pane.
+        TEST_METHOD (TheWatchesPaneHasNoLocals)
         {
             Rig  rig;
 
 
 
+            rig.snapshot->cLocals = { MakeRow ("count", "uint8_t", "7", 0, false) };
             rig.Apply();
 
             Assert::AreEqual (1, rig.GetGrid()->GetRowCount(), L"only the add row");
+        }
+
+
+        //  A frame with no locals has no rows, and the Locals pane has no add row.
+        TEST_METHOD (NoLocalsHaveNoRows)
+        {
+            Rig  rig (true);
+
+
+
+            rig.Apply();
+
+            Assert::AreEqual (0, rig.GetGrid()->GetRowCount());
         }
 
 
@@ -316,7 +350,7 @@ namespace WatchesPaneCRowsTests
         //  it, indented a level, and activating it again closes it.
         TEST_METHOD (ActivatingAnExpandableRowOpensAndClosesIt)
         {
-            Rig  rig;
+            Rig  rig (true);
             int  row = 0;
 
 
@@ -346,7 +380,7 @@ namespace WatchesPaneCRowsTests
         //  closes an open one.
         TEST_METHOD (RightOpensAndLeftClosesAnExpandableRow)
         {
-            Rig  rig;
+            Rig  rig (true);
             int  row = 0;
 
 
@@ -374,7 +408,7 @@ namespace WatchesPaneCRowsTests
         //  does nothing; the Left arrow on a member selects its parent.
         TEST_METHOD (LeftOnAMemberSelectsItsParent)
         {
-            Rig  rig;
+            Rig  rig (true);
             int  row = 0;
 
 
@@ -427,7 +461,7 @@ namespace WatchesPaneCRowsTests
         //  error color.
         TEST_METHOD (AnErrorRowsValueIsInTheErrorColor)
         {
-            Rig       rig;
+            Rig       rig (true);
             CWatchRow bad = MakeRow ("pos", "point", "optimized out", 0, false);
 
 
@@ -436,9 +470,9 @@ namespace WatchesPaneCRowsTests
             rig.snapshot->cLocals = { bad, MakeRow ("count", "uint8_t", "7", 0, false) };
             rig.Apply();
 
-            Assert::AreEqual (std::wstring (L"optimized out"), rig.GetText (1, kValueCell));
-            Assert::AreEqual (rig.theme.ErrorForeground(), rig.GetGrid()->GetCellsOfRow (1)[kValueCell].argb);
-            Assert::AreNotEqual (rig.theme.ErrorForeground(), rig.GetGrid()->GetCellsOfRow (2)[kValueCell].argb, L"a value is not");
+            Assert::AreEqual (std::wstring (L"optimized out"), rig.GetText (0, kValueCell));
+            Assert::AreEqual (rig.theme.ErrorForeground(), rig.GetGrid()->GetCellsOfRow (0)[kValueCell].argb);
+            Assert::AreNotEqual (rig.theme.ErrorForeground(), rig.GetGrid()->GetCellsOfRow (1)[kValueCell].argb, L"a value is not");
         }
 
 
@@ -499,34 +533,28 @@ namespace WatchesPaneCRowsTests
             Assert::AreEqual (std::wstring (L"unsigned int"), rig.GetText (0, kTypeCell));
         }
 
-        //  Name cells at one depth start at the same x whatever the row is: an Auto
-        //  row, a local that expands, and one that does not. A member is one
-        //  step in, and the expander is in the step before the name.
+        //  Name cells at one depth start at the same x whether the local
+        //  expands or not. A member is one step in, and the expander is in the
+        //  step before the name.
         TEST_METHOD (NamesAtOneDepthLineUpAndMembersAreOneStepIn)
         {
-            Rig                                       rig;
-            DebuggerViewSnapshot::AutoWatchLine       autoLine;
-            int                                       step = 0;
+            Rig  rig (true);
+            int  step = 0;
 
 
 
-            autoLine.key   = "A:1";
-            autoLine.label = "A";
-            autoLine.value = "00";
-            rig.snapshot->autoWatches = { autoLine };
-            rig.snapshot->cLocals     = { MakeRow ("b",     "ball *",  "$0FF0", 0, true),
-                                          MakeRow ("x",     "uint8_t", "5",     1, false),
-                                          MakeRow ("count", "uint8_t", "7",     0, false) };
+            rig.snapshot->cLocals = { MakeRow ("b",     "ball *",  "$0FF0", 0, true),
+                                      MakeRow ("x",     "uint8_t", "5",     1, false),
+                                      MakeRow ("count", "uint8_t", "7",     0, false) };
             rig.Apply();
 
             step = rig.GetGrid()->GetTreeStepPx();
 
-            Assert::AreEqual (rig.GetNameLeft (0), rig.GetNameLeft (2), L"the Auto row and the local that expands");
-            Assert::AreEqual (rig.GetNameLeft (0), rig.GetNameLeft (3), L"and the local that does not");
+            Assert::AreEqual (rig.GetNameLeft (0), rig.GetNameLeft (1), L"the local that expands and the one that does not");
 
-            rig.Press (2, rig.GetNameLeft (2) - step / 2);
+            rig.Press (0, rig.GetNameLeft (0) - step / 2);
 
-            Assert::AreEqual (rig.GetNameLeft (0) + step, rig.GetNameLeft (3), L"the member is one step in");
+            Assert::AreEqual (rig.GetNameLeft (0) + step, rig.GetNameLeft (1), L"the member is one step in");
         }
 
 
@@ -535,7 +563,7 @@ namespace WatchesPaneCRowsTests
         //  does not.
         TEST_METHOD (APressOnTheExpanderTogglesTheRow)
         {
-            Rig   rig;
+            Rig   rig (true);
             int   row  = 0;
             int   left = 0;
             RECT  cell = {};
@@ -564,14 +592,14 @@ namespace WatchesPaneCRowsTests
         //  A scalar has no expander to press.
         TEST_METHOD (APressBeforeAScalarsNameDoesNothing)
         {
-            Rig  rig;
+            Rig  rig (true);
 
 
 
             rig.snapshot->cLocals = { MakeRow ("count", "uint8_t", "7", 0, false) };
             rig.Apply();
 
-            Assert::IsFalse (rig.Press (1, rig.GetNameLeft (1) - 1));
+            Assert::IsFalse (rig.Press (0, rig.GetNameLeft (0) - 1));
         }
     };
 }

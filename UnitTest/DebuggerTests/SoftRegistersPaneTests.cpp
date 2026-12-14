@@ -6,6 +6,7 @@
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerWindow.h"
 #include "Ui/Debugger/Panes/CInfoVisibility.h"
+#include "Ui/Debugger/Panes/LocalsPane.h"
 #include "Ui/Debugger/Panes/MemoryPane.h"
 #include "Ui/Debugger/Panes/MemoryWindows.h"
 #include "Ui/Debugger/Panes/SoftRegistersPane.h"
@@ -156,6 +157,7 @@ namespace SoftRegistersPaneTests
         }
 
         SoftRegistersPane * GetSoftRegisters() const { return static_cast<SoftRegistersPane *> (FindPaneForTest (DebuggerLayout::kSoftRegisters)); }
+        LocalsPane        * GetLocals()        const { return static_cast<LocalsPane *>        (FindPaneForTest (DebuggerLayout::kLocals)); }
         SoftStackPane     * GetSoftStack()     const { return static_cast<SoftStackPane *>     (FindPaneForTest (DebuggerLayout::kSoftStack)); }
     };
 
@@ -516,6 +518,44 @@ namespace SoftRegistersPaneTests
             Assert::IsTrue (std::ranges::find (ids, std::wstring (DebuggerLayout::kSoftStack)) != ids.end());
             Assert::IsTrue (DebuggerLayout::MakeDefault().Contains (DebuggerLayout::kSoftRegisters));
             Assert::IsTrue (DebuggerLayout::MakeDefault().Contains (DebuggerLayout::kSoftStack));
+        }
+
+
+        //  The Locals pane follows the C debug info as the soft panes do: it has a
+        //  View menu row while the info is loaded, shows when an ELF file loads,
+        //  hides without it, and stays closed after a close until the next load.
+        TEST_METHOD (TheLocalsPaneFollowsTheCDebugInfoLikeTheSoftPanes)
+        {
+            CassoTheme     theme;
+            PaneHost       host;
+            PaneWindow     window (theme, host);
+            bool           isShown = true;
+
+
+
+            window.OnCreate();
+
+            Assert::IsNotNull (window.GetLocals());
+            Assert::IsTrue    (window.GetLocals()->TryGetOpened (isShown));
+            Assert::IsFalse   (isShown, L"hidden before any program");
+            Assert::IsFalse   (window.GetLocals()->GetViewMenuRank (MakeSnapshot (false).get()).has_value());
+            Assert::IsTrue    (window.GetLocals()->GetViewMenuRank (MakeSnapshot (true).get()).has_value());
+
+            window.GetLocals()->Apply (*MakeSnapshot (true));
+            (void) window.GetLocals()->TryGetOpened (isShown);
+            Assert::IsTrue (isShown);
+
+            Assert::IsTrue (window.GetLocals()->RequestClose());
+            (void) window.GetLocals()->TryGetOpened (isShown);
+            Assert::IsFalse (isShown);
+
+            window.GetLocals()->Apply (*MakeSnapshot (true));
+            (void) window.GetLocals()->TryGetOpened (isShown);
+            Assert::IsTrue (isShown, L"the next ELF file");
+
+            window.GetLocals()->Apply (*MakeSnapshot (false));
+            (void) window.GetLocals()->TryGetOpened (isShown);
+            Assert::IsFalse (isShown, L"no C debug info");
         }
 
 

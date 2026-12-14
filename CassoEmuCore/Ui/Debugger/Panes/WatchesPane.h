@@ -23,6 +23,9 @@ class MemoryWindowGroup;
 //  grid as the heat map's ranges, and the pane's undo is its own, apart from
 //  every memory window's.
 //
+//  A C frame's parameters and locals are in the Locals pane, which is this
+//  pane with only those rows.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class WatchesPane : public UndoListPane
@@ -63,7 +66,12 @@ public:
     static std::wstring          GetWatchType      (const DebuggerViewSnapshot::WatchLine & watch);
 
 protected:
+    //  The pane of a C frame's locals is this pane showing only those rows:
+    //  `isLocals`, with its own id and title.
+    WatchesPane (const DebuggerPaneParts & parts, MemoryWindowGroup & memory, const wchar_t * pszId, const wchar_t * pszTitle, bool isLocals);
+
     DxuiListView *                 CreateList     () override;
+    void                           ApplyRows      (const DebuggerViewSnapshot & snapshot);
 
 private:
     //  The dialog for a zero-page pointer to watch, as Add pointer watch...
@@ -101,11 +109,12 @@ private:
     static constexpr int  kAddedWaitMs      = 2000;   // the milliseconds after a Tab's add before its value edit is dropped
     static constexpr int  kDeleteId         = 3;      // the bar's Delete, after UndoBarCommands' ids
 
-    std::vector<DxuiListView::Cell>  MakeHeading    (const std::wstring & title) const;
-    DxuiListView::Cell               MakeIdCell     (const std::wstring & text) const;
-    DxuiListView::Cell               MakeTypeCell   (const std::wstring & text) const;
-    static bool                      IsInRom        (Word pc);
-    void                             ApplyRows      (const DebuggerViewSnapshot & snapshot);
+    std::vector<DxuiListView::Cell>  MakeHeading      (const std::wstring & title) const;
+    DxuiListView::Cell               MakeIdCell       (const std::wstring & text) const;
+    DxuiListView::Cell               MakeTypeCell     (const std::wstring & text) const;
+    static bool                      IsInRom          (Word pc);
+    void                             ApplyLocalRows   (const DebuggerViewSnapshot & snapshot);
+    void                             AddExpanderSlots (std::vector<DxuiEditableGrid::GridRow> & rows) const;
 
     //  C rows from `first` on, each listed while every row above it at a
     //  lesser depth is expanded; `key` starts each row's expansion key. A
@@ -168,6 +177,7 @@ private:
     Clock                          m_clock                    = [] { return GetTickCount64(); };
     std::vector<Row>               m_rows;
     Edit                           m_edit;
+    bool                           m_isLocals                 = false;
     bool                           m_isBasicVariablesExpanded = false;
     BasicAutoWatches               m_basicAutos;
     std::vector<CWatchRow>         m_cRows;

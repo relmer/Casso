@@ -27,7 +27,22 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 WatchesPane::WatchesPane (const DebuggerPaneParts & parts, MemoryWindowGroup & memory) :
-    UndoListPane (parts, DebuggerLayout::kWatches, L"Watches", ColorLegend::Pane::Watch),
+    WatchesPane (parts, memory, DebuggerLayout::kWatches, L"Watches", false)
+{
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPane::WatchesPane
+//
+////////////////////////////////////////////////////////////////////////////////
+
+WatchesPane::WatchesPane (const DebuggerPaneParts & parts, MemoryWindowGroup & memory, const wchar_t * pszId, const wchar_t * pszTitle, bool isLocals) :
+    UndoListPane (parts, pszId, pszTitle, ColorLegend::Pane::Watch),
     m_paneWindow (parts.window),
     m_paneLayout (parts.layout),
     m_paneRouting (parts.routing),
@@ -35,7 +50,8 @@ WatchesPane::WatchesPane (const DebuggerPaneParts & parts, MemoryWindowGroup & m
     m_paneCommands (parts.commands),
     m_memory (memory),
     m_latest (parts.latest),
-    m_look (parts.look)
+    m_look (parts.look),
+    m_isLocals (isLocals)
 {
 }
 
@@ -124,22 +140,26 @@ void WatchesPane::Configure()
 
     UndoListPane::Configure();
 
-    //  Delete, then the pane's Undo and Redo.
-    m_deleteCommand            = std::make_shared<DxuiCommand>();
-    m_deleteCommand->id        = kDeleteId;
-    m_deleteCommand->label     = L"Delete";
-    m_deleteCommand->glyph     = s_kpszMdl2Delete;
-    m_deleteCommand->tip       = L"Delete the selected watches";
-    m_deleteCommand->dispatch  = [this] { RemoveSelected(); m_paneLayout.Repaint(); };
-    m_deleteCommand->isEnabled = [this] { return !GetRemovableSelection().empty(); };
+    //  Delete, then the pane's Undo and Redo. The Locals pane has no watch to
+    //  delete.
+    if (!m_isLocals)
+    {
+        m_deleteCommand            = std::make_shared<DxuiCommand>();
+        m_deleteCommand->id        = kDeleteId;
+        m_deleteCommand->label     = L"Delete";
+        m_deleteCommand->glyph     = s_kpszMdl2Delete;
+        m_deleteCommand->tip       = L"Delete the selected watches";
+        m_deleteCommand->dispatch  = [this] { RemoveSelected(); m_paneLayout.Repaint(); };
+        m_deleteCommand->isEnabled = [this] { return !GetRemovableSelection().empty(); };
 
-    remove.command  = m_deleteCommand;
-    remove.kind     = DxuiToolbar::Kind::Command;
-    remove.iconOnly = true;
+        remove.command  = m_deleteCommand;
+        remove.kind     = DxuiToolbar::Kind::Command;
+        remove.iconOnly = true;
 
-    entries = m_commands->BuildEntries();
-    entries.insert (entries.begin(), std::move (remove));
-    m_bar.GetBar()->SetEntries (std::move (entries));
+        entries = m_commands->BuildEntries();
+        entries.insert (entries.begin(), std::move (remove));
+        m_bar.GetBar()->SetEntries (std::move (entries));
+    }
 
     m_list->SetMultiSelect (true);
 
@@ -165,11 +185,12 @@ void WatchesPane::Configure()
 
     //  Every column fits its text and the last takes the room left, so Type
     //  is beside the values rather than at the pane's far edge.
-    m_grid->SetGridColumns ({ { { L"ID",    0, false, DxuiTextHAlign::Left }, false, false },
-                              { { L"Watch", 0, false, DxuiTextHAlign::Left }, true,  true  },
+    m_grid->SetGridColumns ({ { { m_isLocals ? L"" : L"ID",     0, false, DxuiTextHAlign::Left }, false, false },
+                              { { m_isLocals ? L"Name" : L"Watch", 0, false, DxuiTextHAlign::Left }, true,  true  },
                               { { L"Value", 0, false, DxuiTextHAlign::Left }, true,  false },
                               { { L"Type",  0, true,  DxuiTextHAlign::Left }, false, false } });
 
+    m_grid->SetHasAddRow       (!m_isLocals);
     m_grid->SetAddRowText      (L"Add new watch");
     m_grid->SetAddsOnFirstField (true);
     m_grid->SetReopensAddRow    (true);
@@ -362,6 +383,12 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
 
 
 
+    if (m_isLocals)
+    {
+        ApplyLocalRows (snapshot);
+        return;
+    }
+
     m_rows.clear();
     m_cRows.clear();
     m_cKeys.clear();
@@ -438,15 +465,6 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
             rows.push_back ({ { MakeIdCell (L"Auto"), name, value, MakeTypeCell (GetAutoType (line.key, line.label)) }, {}, false, { true, true, false, true } });
             m_rows.push_back ({ RowKind::Automatic, (int) i });
         }
-    }
-
-    //  The C frame's parameters and locals under a Locals heading, each
-    //  struct, union, array, and pointer expanding to what is in it.
-    if (!snapshot.cLocals.empty())
-    {
-        rows.push_back ({ MakeHeading (L"Locals"), {}, true });
-        m_rows.push_back ({ RowKind::Heading, 0 });
-        AddCRows (snapshot.cLocals, 0, "L:", rows);
     }
 
     for (const DebuggerViewSnapshot::WatchLine & watch : snapshot.watches)
@@ -572,8 +590,57 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
         }
     }
 
-    //  Every row's name cell has the expander's slot, so the text of all rows
-    //  at the first depth starts at one x.
+    AddExpanderSlots (rows);
+
+    //  As in Visual Studio, the grid's last row adds a watch: an expression
+    //  typed into it in place becomes one.
+    m_grid->SetGridRows (std::move (rows));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPane::ApplyLocalRows
+//
+//  The Locals pane: the C frame's parameters and locals, each struct, union,
+//  array, and pointer expanding to what is in it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WatchesPane::ApplyLocalRows (const DebuggerViewSnapshot & snapshot)
+{
+    std::vector<DxuiEditableGrid::GridRow>  rows;
+
+
+
+    m_rows.clear();
+    m_cRows.clear();
+    m_cKeys.clear();
+
+    AddCRows (snapshot.cLocals, 0, "L:", rows);
+    AddExpanderSlots (rows);
+
+    m_grid->SetGridRows (std::move (rows));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPane::AddExpanderSlots
+//
+//  Every row's name cell has the expander's slot, so the text of all rows at
+//  the first depth starts at one x.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WatchesPane::AddExpanderSlots (std::vector<DxuiEditableGrid::GridRow> & rows) const
+{
     for (size_t i = 0; i < rows.size() && i < m_rows.size(); i++)
     {
         bool  isHeading = m_rows[i].kind == RowKind::Heading || m_rows[i].kind == RowKind::BasicHeading;
@@ -585,10 +652,6 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
             rows[i].cells[kFirstFieldColumn].treeDepth = 0;
         }
     }
-
-    //  As in Visual Studio, the grid's last row adds a watch: an expression
-    //  typed into it in place becomes one.
-    m_grid->SetGridRows (std::move (rows));
 }
 
 
@@ -1682,6 +1745,17 @@ bool WatchesPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & it
 
     if (snapshot == nullptr)
     {
+        return true;
+    }
+
+    //  The Locals pane's rows have Copy alone.
+    if (m_isLocals)
+    {
+        if (row >= 0 && row < (int) m_rows.size())
+        {
+            items.push_back ({ L"Copy", [this] { DxuiClipboard::SetText (m_paneRouting.GetOwnerHwnd(), m_list->GetSelectionText()); } });
+        }
+
         return true;
     }
 

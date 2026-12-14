@@ -100,6 +100,23 @@ namespace DebuggerLayoutTests
         }
 
 
+        TEST_METHOD (TheLocalsPaneIsATabBesideWatchesAndASavedLayoutWithoutItGetsOneThere)
+        {
+            DxuiPaneLayout  saved = DebuggerLayout::MakeDefault();
+            DxuiPaneLayout  restored;
+
+
+
+            Assert::IsTrue (IsInGroup (saved, DebuggerLayout::kWatches, DebuggerLayout::kLocals));
+
+            saved.DropUnknown ([] (const std::wstring & pane) { return pane != DebuggerLayout::kLocals; });
+            restored = DebuggerLayout::Restore (saved.ToText());
+
+            Assert::IsFalse (saved.Contains (DebuggerLayout::kLocals));
+            Assert::IsTrue  (IsInGroup (restored, DebuggerLayout::kWatches, DebuggerLayout::kLocals));
+        }
+
+
         TEST_METHOD (PanesSitWhereTheyDidBeforeDocking)
         {
             DxuiPaneLayout                          layout = DebuggerLayout::MakeDefault();

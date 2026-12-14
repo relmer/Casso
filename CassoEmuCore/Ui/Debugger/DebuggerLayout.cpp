@@ -144,7 +144,7 @@ bool DebuggerLayout::TryGetDiagnosticsId (const std::wstring & pane, std::string
 std::vector<std::wstring> DebuggerLayout::GetPaneIds()
 {
     std::vector<std::wstring>  ids = { kCode, kSource, kConsole, kRegisters, kBreakpoints, kWatches, kStack, kCallStack, kTrace, kHeatMap, kHeatRanges, kDiskLog, kInputLog,
-                                       kVideoLog, kSoundLog, kSerialLog, kNetworkLog, kBasicProgram, kSymbols, kMachineSymbols, kBookmarks, kStepFilters, kProfiler, kDataBlocks, kSoftRegisters, kSoftStack };
+                                       kVideoLog, kSoundLog, kSerialLog, kNetworkLog, kBasicProgram, kSymbols, kMachineSymbols, kBookmarks, kStepFilters, kProfiler, kDataBlocks, kLocals, kSoftRegisters, kSoftStack };
 
 
 
@@ -355,9 +355,14 @@ std::wstring DebuggerLayout::GetDefaultTabHost (const DxuiPaneLayout & layout, c
         return kStack;
     }
 
-    //  A layout saved before the imaginary registers and the soft stack had
-    //  panes gets them as tabs beside the registers and the stack, so the
-    //  panes already placed keep their sizes.
+    //  A layout saved before the locals, the imaginary registers and the soft
+    //  stack had panes gets them as tabs beside the watches, the registers and
+    //  the stack, so the panes already placed keep their sizes.
+    if (pane == kLocals && layout.Contains (kWatches))
+    {
+        return kWatches;
+    }
+
     if (pane == kSoftRegisters && layout.Contains (kRegisters))
     {
         return kRegisters;
@@ -449,8 +454,9 @@ std::optional<int> DebuggerLayout::GetViewMenuRank (const std::wstring & pane)
         { kRegisters,     100 },
         { kStack,         101 },
         { kWatches,       102 },
-        { kSoftRegisters, 103 },
-        { kSoftStack,     104 },
+        { kLocals,        103 },
+        { kSoftRegisters, 104 },
+        { kSoftStack,     105 },
         { kDataBlocks,    120 },
         { kHeatMap,       121 },
         { kHeatRanges,    122 },
@@ -721,6 +727,7 @@ DxuiPaneLayout DebuggerLayout::MakeDefault()
     layout.Add        (kRegisters,   L"");
     layout.Add        (kWatches,     L"");
     layout.DockToSide (kWatches,     kRegisters,   DxuiDockSide::Bottom);
+    layout.Add        (kLocals,      kWatches);
     layout.Add        (kCallStack,   L"");
     layout.DockToSide (kCallStack,   kWatches,     DxuiDockSide::Bottom);
     layout.Add        (kBreakpoints, L"");
