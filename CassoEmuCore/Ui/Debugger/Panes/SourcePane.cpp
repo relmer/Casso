@@ -132,6 +132,22 @@ void SourcePane::SetHeat (const std::optional<HeatMapView::Palette> & palette)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SourcePane::SetLineNumbersShown
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SourcePane::SetLineNumbersShown (bool shown)
+{
+    m_isStyleStale       = m_isStyleStale || shown != m_isLineNumbersShown;
+    m_isLineNumbersShown = shown;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SourcePane::SetAssembler
 //
 //  The user's choice of whose grammar colors this document, or Any to go by
@@ -427,6 +443,7 @@ void SourcePane::Rebuild()
     std::wstring                          bannerText;
     std::wstring                          elsewhere;
     std::vector<DxuiTextView::Row>        rows;
+    std::vector<int>                      rowLines;
     auto                                  heat         = (m_heatPalette.has_value() && !m_isLoose && m_state->lineRanges != nullptr) ? m_heatLevels : nullptr;
     std::set<std::pair<int, int>>         unmatched    = (m_state->unmatchedLines != nullptr) ? *m_state->unmatchedLines : std::set<std::pair<int, int>>();
 
@@ -501,6 +518,16 @@ void SourcePane::Rebuild()
             }
         }
 
+        rowLines = SourceRows::GetRowLines (rows);
+
+        for (DxuiTextView::Row & row : rows)
+        {
+            if (!m_isLineNumbersShown && row.cells.size() > (size_t) SourceRows::kNumberCell)
+            {
+                row.cells[(size_t) SourceRows::kNumberCell].clear();
+            }
+        }
+
         if (heat != nullptr)
         {
             SourceRows::AddHeatStrips (rows, m_fileId, *m_state->lineRanges, *heat, *m_heatPalette, m_state->unmatchedLines.get());
@@ -519,7 +546,7 @@ void SourcePane::Rebuild()
 
         m_rowsHeatLevels   = heat;
         m_rowsUnmatched    = std::move (unmatched);
-        m_rowLines         = SourceRows::GetRowLines (m_view->GetRows());
+        m_rowLines         = std::move (rowLines);
         m_rowsDisabled     = disabled;
         m_rowsLineOperands = m_state->lineOperands;
         m_rowsHover        = m_hoverLine;
@@ -1470,13 +1497,14 @@ std::wstring SourcePane::GetWordAt (POINT atDip) const
 //
 //  SourcePane::FindMacroLine
 //
-//  A row's second cell is its line's number.
+//  The line of each row is in m_rowLines, since the number cell is blank
+//  while line numbers are off.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::optional<int> SourcePane::FindMacroLine (const std::wstring & name) const
 {
-    int  number = 0;
+    const std::vector<DxuiTextView::Row>  & rows = m_view->GetRows();
 
 
 
@@ -1485,18 +1513,12 @@ std::optional<int> SourcePane::FindMacroLine (const std::wstring & name) const
         return std::nullopt;
     }
 
-    for (const DxuiTextView::Row & row : m_view->GetRows())
+    for (size_t i = 0; i < rows.size() && i < m_rowLines.size(); i++)
     {
-        if (row.cells.size() <= (size_t) SourceRows::kTextCell || !SourceLineText::IsMacroDefinition (row.cells[(size_t) SourceRows::kTextCell], name))
+        if (rows[i].cells.size() > (size_t) SourceRows::kTextCell && m_rowLines[i] > 0 &&
+            SourceLineText::IsMacroDefinition (rows[i].cells[(size_t) SourceRows::kTextCell], name))
         {
-            continue;
-        }
-
-        number = _wtoi (row.cells[1].c_str());
-
-        if (number > 0)
-        {
-            return number;
+            return m_rowLines[i];
         }
     }
 

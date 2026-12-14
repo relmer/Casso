@@ -922,6 +922,10 @@ private:
     DxuiToolbar::Entry                      GetFindEntry         (const std::wstring & pane) override { return MakeFindEntry (pane); }
     void                                    SaveOpenViews        () override { KeepOpenViews(); }
     bool                                    IsCodeHeatOn         () const override;
+    bool                                    IsSourceHeatOn       () const override;
+    bool                                    IsSourceLineNumbersOn () const override;
+    void                                    ToggleSourceHeat     () override;
+    void                                    ToggleSourceLineNumbers () override;
     bool                                    RunKeyAction         (DebuggerKeySchemes::Action action) override { return OnMappedCommand ((int) action); }
 
     Word                 GetCursorAddress       () const;

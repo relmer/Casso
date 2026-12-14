@@ -8,6 +8,7 @@
 #include "Core/TextEncoding.h"
 #include "Core/UnicodeSymbols.h"
 #include "Ui/Debugger/DebuggerFilePicker.h"
+#include "Ui/Debugger/DebuggerIcons.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DisassemblyCells.h"
 #include "Ui/Debugger/DroppedFiles.h"
@@ -125,16 +126,63 @@ void SourceDocumentPane::CreateControls()
 //
 //  SourceDocumentPane::Configure
 //
-//  The toolbar has the search button.
+//  The toolbar has toggles for line numbers and heat, Go to disassembly for
+//  the focused line, the macro body switch, and the search button.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SourceDocumentPane::Configure()
 {
+    std::vector<DxuiToolbar::Entry>  entries;
+    auto                             AddEntry = [&entries] (std::shared_ptr<DxuiCommand> command, DxuiToolbar::Kind kind, const wchar_t * face, const DxuiVectorIcon * icon)
+    {
+        DxuiToolbar::Entry  entry;
+
+        command->tip     = command->label;
+        entry.command    = std::move (command);
+        entry.kind       = kind;
+        entry.iconOnly   = true;
+        entry.faceText   = face;
+        entry.vectorIcon = icon;
+        entries.push_back (std::move (entry));
+    };
+    auto                             lines    = std::make_shared<DxuiCommand>();
+    auto                             heat     = std::make_shared<DxuiCommand>();
+    auto                             toCode   = std::make_shared<DxuiCommand>();
+    auto                             body     = std::make_shared<DxuiCommand>();
+
+
+
     m_model->Configure (m_paneRouting.GetOwnerHwnd());
 
+    lines->id         = kLineNumbersEntry;
+    lines->label      = L"Show line numbers";
+    lines->dispatch   = [this] { m_paneViews.ToggleSourceLineNumbers(); };
+    lines->isChecked  = [this] { return m_paneViews.IsSourceLineNumbersOn(); };
+
+    heat->id          = kHeatEntry;
+    heat->label       = L"Show heat";
+    heat->dispatch    = [this] { m_paneViews.ToggleSourceHeat(); };
+    heat->isChecked   = [this] { return m_paneViews.IsSourceHeatOn(); };
+
+    toCode->id        = kGoToCodeEntry;
+    toCode->label     = L"Go to disassembly";
+    toCode->dispatch  = [this] { m_paneNavigator.GoToCode (m_model->GetFocusAddress()); };
+    toCode->isEnabled = [this] { return m_model->GetFocusAddress().has_value(); };
+
+    body->id          = kMacroBodyEntry;
+    body->label       = L"Show macro body";
+    body->dispatch    = [this] { m_model->ToggleBody(); };
+    body->isEnabled   = [this] { return m_model->CanToggleBody(); };
+
+    AddEntry (lines,  DxuiToolbar::Kind::Toggle,  L"#",   nullptr);
+    AddEntry (heat,   DxuiToolbar::Kind::Toggle,  nullptr, &DebuggerIcons::s_kHeat);
+    AddEntry (toCode, DxuiToolbar::Kind::Command, nullptr, &DebuggerIcons::s_kGoToCode);
+    AddEntry (body,   DxuiToolbar::Kind::Command, L"{ }", nullptr);
+    entries.push_back (m_paneBars.GetFindEntry (GetId()));
+
     m_bar.Configure();
-    m_bar.GetBar()->SetEntries ({ m_paneBars.GetFindEntry (GetId()) });
+    m_bar.GetBar()->SetEntries (std::move (entries));
 }
 
 
@@ -402,7 +450,8 @@ bool SourceDocumentPane::ApplyDocument (const DebuggerViewSnapshot & snapshot, i
                               m_look.GetHoverBreakpointIcon() });
     m_model->SetFile       (fileId);
     m_model->SetMacroLevel (macroLevel);
-    m_model->SetHeat       (m_paneViews.IsCodeHeatOn() ? std::optional<HeatMapView::Palette> (m_look.GetHeatPalette()) : std::nullopt);
+    m_model->SetHeat       (m_paneViews.IsSourceHeatOn() ? std::optional<HeatMapView::Palette> (m_look.GetHeatPalette()) : std::nullopt);
+    m_model->SetLineNumbersShown (m_paneViews.IsSourceLineNumbersOn());
 
     m_model->SetBookmarkMark (m_look.GetBookmarkMark (nullptr));
 

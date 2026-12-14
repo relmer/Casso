@@ -78,6 +78,10 @@ public:
     //  line produced in the gutter, after the glyph margin.
     void  SetHeat       (const std::optional<HeatMapView::Palette> & palette);
 
+    //  Whether the line number cell is drawn; rows are rebuilt when it
+    //  changes.
+    void  SetLineNumbersShown (bool shown);
+
     //  The outline drawn in the glyph margin of a line a bookmark is on,
     //  around the line's breakpoint when it has one.
     void  SetBookmarkMark (std::shared_ptr<const DxuiIconImage> mark) { m_bookmarkMark = std::move (mark); }
@@ -172,6 +176,7 @@ public:
     //  Between the invocation and the body line, inside a macro: the window's
     //  to switch, through SetOnToggleBody.
     void  ToggleBody    ();
+    bool  CanToggleBody () const { return m_state.has_value() && m_state->depth > 0 && m_onToggleBody != nullptr; }
 
     //  The file and line the PC is at, the body's when it is shown.
     int   GetShownFileId () const;
@@ -251,6 +256,7 @@ private:
     std::shared_ptr<const DebuggerViewSnapshot::HeatColumnLevels>  m_rowsHeatLevels;
     std::set<std::pair<int, int>>                                  m_rowsUnmatched;   // the unmatched lines the rows were built with
     bool                                                           m_isStyleStale     = false;
+    bool                                                           m_isLineNumbersShown = true;
     bool                                                           m_isLoose          = false;
     bool                                                           m_isLooseSource    = false;
     SourceSyntax::Assembler                                        m_assemblerChoice  = SourceSyntax::Assembler::Any;

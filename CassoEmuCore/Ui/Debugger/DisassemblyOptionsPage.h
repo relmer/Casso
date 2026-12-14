@@ -46,9 +46,13 @@ private:
 
     static RECT  MakeRect (int l, int t, int w, int h);
 
-    std::array<DxuiCheckbox, DisassemblyOptions::kOptionCount>  m_checks;
+    std::array<DxuiCheckbox, DisassemblyOptions::kPageOptionCount>  m_checks;
     DxuiLabel                                                   m_dimLabel;
     DxuiRadioGroup                                              m_dim;
     DxuiLabel                                                   m_previewLabel;
     DisassemblyPreview                                          m_preview;
+
+    //  The options last set, for the source documents' options, which have
+    //  no check box on the page.
+    DisassemblyOptions                                          m_loaded;
 };

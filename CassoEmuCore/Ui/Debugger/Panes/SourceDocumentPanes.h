@@ -69,7 +69,14 @@ public:
     static bool  HasPcMark           (bool hadMark, bool isPaused, bool isPcInFile) { return isPaused ? isPcInFile : hadMark; }
     void         AddContentMenuItems (POINT clientPx, PaneMenuItems & items) override;
 
+    //  The toolbar's command ids.
+    static constexpr int  kLineNumbersEntry = 101;
+    static constexpr int  kHeatEntry        = 102;
+    static constexpr int  kGoToCodeEntry    = 103;
+    static constexpr int  kMacroBodyEntry   = 104;
+
 private:
+
     IDebuggerWindowHost * const         & m_windowHost;
     DxuiWindow                          & m_paneWindow;
     IPaneViews                          & m_paneViews;

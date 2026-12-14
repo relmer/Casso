@@ -516,6 +516,30 @@ namespace SourceDocumentInputTests
         }
 
 
+        //  Line numbers are on by default. With line numbers off the
+        //  number cells are blank, and the cursor reports the line number.
+        TEST_METHOD (TheLineNumbersButtonHidesTheNumbers)
+        {
+            CassoTheme       theme  = CassoTheme::MakeSkeuomorphic();
+            SourceHost       host;
+            SourceWindow     window (theme, host);
+            DxuiTextView   * view   = OpenDocument (window, MakeSnapshot());
+            RECT             bounds = view->GetBounds();
+            RECT             button = {};
+
+
+
+            Assert::IsFalse (view->GetRows()[1].cells[(size_t) SourceRows::kNumberCell].empty());
+            Assert::IsTrue  (window.GetSourceGroup().GetDocument (0).GetBar()->TryGetEntryRect (SourceDocumentPane::kLineNumbersEntry, button));
+
+            Press (window, POINT { (button.left + button.right) / 2, (button.top + button.bottom) / 2 });
+            Assert::IsTrue  (view->GetRows()[1].cells[(size_t) SourceRows::kNumberCell].empty(), L"the number cell is blank");
+
+            Press (window, POINT { bounds.left + kMenuX, bounds.top + GetRowY (1) });
+            Assert::AreEqual (2, window.GetSourceCursor()->first, L"the cursor is on line 2");
+        }
+
+
         //  The status bar has the focused line's number and the caret's
         //  column, and is empty before a line is focused.
         TEST_METHOD (TheStatusBarShowsTheCursorsLineAndColumn)
