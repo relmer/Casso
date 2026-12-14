@@ -588,8 +588,9 @@ void DebuggerViewCommands::ImportBreakpoints (
     CHRF (hr, lines.push_back (std::format ("{} could not be read.", path)));
 
     skipped = BreakpointImport::Run (session, script, run);
-    line    = std::format ("Imported the breakpoints{}; skipped {} line{} that {} not breakpoints.",
-                           session.GetHostFiles().GetPathEcho (path, "from"), skipped, skipped == 1 ? "" : "s", skipped == 1 ? "is" : "are");
+    line    = skipped == 0 ? std::format ("Imported the breakpoints{}.", session.GetHostFiles().GetPathEcho (path, "from"))
+                           : std::format ("Imported the breakpoints{}; skipped {} line{} that {} not breakpoints.",
+                                          session.GetHostFiles().GetPathEcho (path, "from"), skipped, skipped == 1 ? "" : "s", skipped == 1 ? "is" : "are");
     lines.push_back (ConsoleLinks::LinkFiles (line, { TextEncoding::WideToNarrow (session.GetHostFiles().ResolvePath (path)) }));
 
 Error:
