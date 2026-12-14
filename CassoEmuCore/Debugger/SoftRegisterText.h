@@ -27,7 +27,8 @@ public:
     static bool                      IsRegisterName (const std::string & only);
 
 private:
-    static constexpr size_t  kPerLine = 8;
+    static constexpr size_t  kPerLine        = 8;
+    static constexpr char    kNoBreakSpace[] = "\xC2\xA0";   // U+00A0 in UTF-8
 
     static std::string  GetCase       (const std::string & text, bool isLower);
     static std::string  GetOneLine    (const CSoftRegisters::Bytes & bytes, const CRegister & reg, char separator, bool isLower);

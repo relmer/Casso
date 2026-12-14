@@ -116,7 +116,9 @@ std::string SoftRegisterText::GetOneLine (const CSoftRegisters::Bytes & bytes, c
 //  Eight registers, each with its own label and padded so the labels of RC0
 //  and RC10 line up: `RC0:  00    RC1:  11    RC2:  22`. An RS cell is two
 //  digits wider than an RC cell, so its gap is two spaces narrower and the RS
-//  columns line up under the RC columns.
+//  columns line up under the RC columns. A label, its padding and its value
+//  are joined by no-break spaces, so a console that wraps the line breaks only
+//  in the gaps between registers.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -129,15 +131,27 @@ std::string SoftRegisterText::GetGroupLine (const CSoftRegisters::Bytes & bytes,
     const char             * gap         = isWord ? kRsGap : kRcGap;
     std::string              line;
     std::string              label;
+    std::string              value;
+    size_t                   padCount    = 0;
 
 
 
     for (size_t i = first; i < first + kPerLine; i++)
     {
-        label = std::format ("{}{}{}", prefix, i, separator);
+        label    = std::format ("{}{}{}", prefix, i, separator);
+        value    = isWord ? std::format ("{:04X}", CSoftRegisters::GetPair (bytes, i))
+                          : std::format ("{:02X}", bytes[i]);
+        padCount = (kLabelWidth > label.size() ? kLabelWidth - label.size() : 0) + 1;
+
         line += (i == first) ? "" : gap;
-        line += isWord ? std::format ("{:<{}} {:04X}", label, kLabelWidth, CSoftRegisters::GetPair (bytes, i))
-                       : std::format ("{:<{}} {:02X}", label, kLabelWidth, bytes[i]);
+        line += label;
+
+        for (size_t pad = 0; pad < padCount; pad++)
+        {
+            line += kNoBreakSpace;
+        }
+
+        line += value;
     }
 
     return GetCase (line, isLower);
