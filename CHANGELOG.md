@@ -29,6 +29,8 @@ Entries before versioning was introduced use dates only.
 - Add the boot disk picker's folder to the Casso disk folders.
 - Fit the scene and window, as Ctrl+0 does, after changing the monitor frame,
   auto-hide drives, or where the drives sit.
+- Turn Load at real speed on or off for a WOZ disk without a warning that
+  the disk was modified outside Casso.
 
 #### Casso Explorer
 
