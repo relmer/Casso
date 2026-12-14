@@ -80,6 +80,9 @@ public:
     static CRegister  GetRegister (uint32_t dwarfNumber);
     static uint32_t   GetSize     (const CRegister & reg);
 
+    //  The register's name: A, X, Y, P, RC3, RS2, and RC3.1 for a bit.
+    static std::string  GetName   (const CRegister & reg);
+
     //  The register an upper-case name specifies: RC0 to RC31, or RS0 to RS15.
     //  Returns false for any other text.
     static bool       TryParseName (std::string_view name, CRegister & reg);

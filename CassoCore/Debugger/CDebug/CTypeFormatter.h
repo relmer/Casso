@@ -31,6 +31,13 @@ public:
     static constexpr const char  * kpszOptimizedOut = "optimized out";
     static constexpr const char  * kpszNotAvailable = "not available";
 
+    //  The placeholder texts for a variable with no value at the PC. The
+    //  first form is for a variable that is in a register or memory at
+    //  other addresses (`not live here (in RC3 from $20F0 to $20FB)`), the
+    //  second for one the compiler gave no location at all.
+    static constexpr const char  * kpszNotLiveFormat = "not live here (in {} from ${:04X} to ${:04X})";
+    static constexpr const char  * kpszNotKept       = "not kept by the compiler";
+
     //  The type under any typedef, const, and volatile; -1 for void.
     static int          GetUnderlyingType (const CDebugInfo & info, int type);
     static std::string  GetTypeName       (const CDebugInfo & info, int type);
@@ -47,6 +54,10 @@ public:
     //  "optimized out" or "not available" when any byte is, for a value that
     //  is not a struct, union, or array; empty when every byte is there.
     static std::string  GetMissingText    (const CValueBytes & value);
+
+    //  The text for a variable with no value at a PC: where it is live at
+    //  other addresses, or that the compiler never kept it.
+    static std::string  GetOptimizedOutText (const CVariableLocation & location, uint32_t pc);
 
     static std::string  FormatValue       (const CDebugInfo & info, int type, const CValueBytes & value, const SymbolLookup & lookup);
 
@@ -80,6 +91,7 @@ private:
     static std::string  FormatAggregate   (const CDebugInfo & info, const CType & type, const CValueBytes & value, const SymbolLookup & lookup);
     static std::string  FormatArray       (const CDebugInfo & info, int arrayType, const CValueBytes & value, const SymbolLookup & lookup);
     static CValueBytes  Slice             (const CValueBytes & value, uint32_t offset, uint32_t size);
+    static std::string  GetPlaceText      (const CLocationExpression & expression);
     static std::string  GetDeclaratorName (const CDebugInfo & info, int type, const std::string & inner);
     static std::string  GetParameterList  (const CDebugInfo & info, const CType & function);
 };

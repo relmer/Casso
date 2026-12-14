@@ -2,6 +2,7 @@
 
 #include "Debugger/CWatchContext.h"
 #include "Debugger/CDebug/CDebugInfo.h"
+#include "Debugger/CDebug/CTypeFormatter.h"
 #include "Debugger/CDebug/DwarfLocation.h"
 #include "Debugger/IDebugTarget.h"
 
@@ -306,6 +307,11 @@ HRESULT CWatchContext::Read (const CVariableLocation & location, uint32_t size, 
     {
         hr = DwarfLocation::Read (*expression, size, *this, out);
         CHR (hr);
+    }
+
+    if (std::ranges::find (out.states, CByteState::OptimizedOut) != out.states.end())
+    {
+        out.missingText = CTypeFormatter::GetOptimizedOutText (location, m_frame.pc);
     }
 
 Error:

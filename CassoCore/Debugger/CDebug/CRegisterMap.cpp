@@ -87,6 +87,41 @@ uint32_t CRegisterMap::GetSize (const CRegister & reg)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string CRegisterMap::GetName (const CRegister & reg)
+{
+    std::string  name;
+
+
+
+    switch (reg.kind)
+    {
+        case CRegisterKind::A:  name = "A";                               break;
+        case CRegisterKind::X:  name = "X";                               break;
+        case CRegisterKind::Y:  name = "Y";                               break;
+        case CRegisterKind::P:  name = "P";                               break;
+        case CRegisterKind::Rc: name = std::format ("RC{}", reg.index);   break;
+        case CRegisterKind::Rs: name = std::format ("RS{}", reg.index);   break;
+        default:                                                          break;
+    }
+
+    if (reg.isBit && !name.empty())
+    {
+        name += std::format (".{}", reg.bit);
+    }
+
+    return name;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TryParseName
 //
 //  RC0-RC31 and RS0-RS15, spelled in upper case with no leading zero.

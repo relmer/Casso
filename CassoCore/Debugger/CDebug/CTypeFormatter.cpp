@@ -284,7 +284,96 @@ std::string CTypeFormatter::GetMissingText (const CValueBytes & value)
 
 
 
+    if (isOptimizedOut && !value.missingText.empty())
+    {
+        return value.missingText;
+    }
+
     return isOptimizedOut ? kpszOptimizedOut : isNotAvailable ? kpszNotAvailable : "";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CTypeFormatter::GetOptimizedOutText
+//
+//  The place is the first location list entry with a piece in a register or
+//  memory. A variable the list never puts anywhere reads as not kept.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string CTypeFormatter::GetOptimizedOutText (const CVariableLocation & location, uint32_t pc)
+{
+    std::string  where;
+
+
+
+    for (const CLocationListEntry & entry : location.list.entries)
+    {
+        where = GetPlaceText (entry.expression);
+
+        if (!where.empty() && !(pc >= entry.begin && pc < entry.end))
+        {
+            return std::format (kpszNotLiveFormat, where, entry.begin, entry.end);
+        }
+    }
+
+    return kpszNotKept;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CTypeFormatter::GetPlaceText
+//
+//  The registers and memory of an expression's pieces, `RC4 and X`; empty
+//  when every piece is empty or has no place.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string CTypeFormatter::GetPlaceText (const CLocationExpression & expression)
+{
+    std::string  text;
+
+
+
+    for (const CLocationPiece & piece : expression.pieces)
+    {
+        std::string  place;
+
+        switch (piece.kind)
+        {
+            case CPieceKind::Register:
+                place = CRegisterMap::GetName (piece.reg);
+                break;
+
+            case CPieceKind::Address:
+                place = std::format ("${:04X}", piece.address);
+                break;
+
+            case CPieceKind::FrameOffset:
+            case CPieceKind::RegisterOffset:
+            case CPieceKind::ComputedAddress:
+                place = "the stack";
+                break;
+
+            default:
+                break;
+        }
+
+        if (!place.empty() && text.find (place) == std::string::npos)
+        {
+            text += (text.empty() ? "" : " and ") + place;
+        }
+    }
+
+    return text;
 }
 
 
@@ -682,6 +771,8 @@ CValueBytes CTypeFormatter::Slice (const CValueBytes & value, uint32_t offset, u
     CValueBytes  part;
 
 
+
+    part.missingText = value.missingText;
 
     for (uint32_t i = offset; i < offset + size; i++)
     {

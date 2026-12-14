@@ -131,7 +131,8 @@ struct CVariableLocation
 //
 //  A value read from its location, byte by byte, with the state of each
 //  byte: a byte from an empty piece is optimized out, and a byte from an
-//  unreadable register or memory is not available.
+//  unreadable register or memory is not available. `missingText` is the
+//  text for optimized-out bytes when the location says more than that.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -148,4 +149,5 @@ struct CValueBytes
 {
     std::vector<Byte>        bytes;
     std::vector<CByteState>  states;
+    std::string              missingText;
 };

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/CDebug/CDebugInfo.h"
+#include "Debugger/CDebug/CTypeFormatter.h"
 #include "Debugger/CWatchContext.h"
 #include "DebuggerTests/MockDebugTarget.h"
 #include "HResultAssert.h"
@@ -269,6 +270,37 @@ namespace DebuggerTests
 
             AssertSucceeded (context.Read (listed, 1, value));
             Assert::IsTrue (value.states[0] == CByteState::OptimizedOut, L"no entry covers the PC");
+        }
+
+
+
+        //  A variable with no location reads as not kept by the compiler. One
+        //  whose location list has no entry for the PC reads as live
+        //  elsewhere, in the pieces of the first entry that has a place.
+        TEST_METHOD (OptimizedOutTextSaysWhereTheVariableLivesElsewhere)
+        {
+            Rig                rig;
+            CWatchContext      context = rig.MakeContext();
+            CValueBytes        value;
+            CVariableLocation  none;
+            CVariableLocation  listed;
+            CVariableLocation  empty;
+
+
+
+            AssertSucceeded (context.Read (none, 1, value));
+            Assert::AreEqual (std::string (CTypeFormatter::kpszNotKept), CTypeFormatter::GetMissingText (value));
+
+            listed.kind = CLocationKind::List;
+            listed.list.entries.push_back ({ .begin = kPc + 0x10, .end = kPc + 0x20,
+                                             .expression = { { MakeRegister (CRegisterMap::kDwarfRcBase + 4), MakeRegister (CRegisterMap::kDwarfX) } } });
+            AssertSucceeded (context.Read (listed, 2, value));
+            Assert::AreEqual (std::string ("not live here (in RC4 and X from $2110 to $2120)"), CTypeFormatter::GetMissingText (value));
+
+            empty.kind = CLocationKind::List;
+            empty.list.entries.push_back ({ .begin = kPc, .end = kPc + 0x10, .expression = { { { .kind = CPieceKind::Empty } } } });
+            AssertSucceeded (context.Read (empty, 1, value));
+            Assert::AreEqual (std::string (CTypeFormatter::kpszNotKept), CTypeFormatter::GetMissingText (value), L"an entry with only empty pieces places it nowhere");
         }
 
 

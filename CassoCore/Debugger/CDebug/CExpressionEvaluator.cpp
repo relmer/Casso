@@ -1080,7 +1080,8 @@ CValue CExpressionEvaluator::GetSlice (const CValue & value, uint32_t offset, ui
 
 
 
-    part.type = value.type;
+    part.type               = value.type;
+    part.bytes.missingText  = value.bytes.missingText;
 
     for (uint32_t i = offset; i < offset + size; i++)
     {
