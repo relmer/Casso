@@ -97,6 +97,7 @@ public:
     void  SetShiftLoadMode (bool q6);
     void  SetCurrentTrack  (int track);
     void  SetReadLagCells  (int cells);
+    void  SetSplitTrack    (int track)                { m_splitTrack = track; }
     void  SetFaults        (DriveFaultModel * faults) { m_faults = faults; }
     void  Reset            ();
 
@@ -240,9 +241,14 @@ private:
     uint8_t  StepFluxPulse      ();
     void     RecordFluxWriteBit (uint8_t bit);
     void     PrepareWrite       ();
+    void     SwapSplitTrack     ();
 
     DiskImage *  m_disk          = nullptr;
     int          m_currentTrack  = 0;
+
+    // A test's second track under a head halfway between two, read on
+    // alternate revolutions; -1 for none (DriveFaultModel::GetReadTracks).
+    int          m_splitTrack    = -1;
     bool         m_motorOn       = false;
     bool         m_writeMode     = false;
     bool         m_shiftLoadMode = false;

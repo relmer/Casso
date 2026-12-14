@@ -69,6 +69,7 @@ public:
     void  SetReadFault  (int firstQuarterTrack, int lastQuarterTrack, double fraction);
     void  AddBadSpot    (const DriveBadSpot & spot)                    { m_badSpots.push_back (spot); }
     void  SetSeed       (uint32_t seed);
+    void  SetHalfTracks (bool isOn)                                    { m_isHalfTrackOn = isOn; }
 
     bool  HasSpeedOffset () const { return m_speedRpm > 0 && m_speedRpm != kNominalRpm; }
     bool  HasBitFaults   () const { return m_flipThreshold > 0 || !m_badSpots.empty(); }
@@ -82,6 +83,11 @@ public:
     FaultHeadState  AdvanceHead              (const FaultHeadState & state, int fromQuarterTrack, int toQuarterTrack) const;
     int             GetEffectiveQuarterTrack (int stepperQuarterTrack, const FaultHeadState & state) const;
 
+    // The quarter tracks a head reads. With half tracks on, a head reads the
+    // nearer whole track, and halfway between two it reads each of them on
+    // alternate revolutions: outSplitTrack is the second one, or -1.
+    void  GetReadTracks (int headQuarterTrack, int & outTrack, int & outSplitTrack) const;
+
     // Bit faults, by the quarter track under the head and the bit index.
     bool     IsInBadSpot   (int quarterTrack, size_t bitPos) const;
     bool     IsWritable    (int quarterTrack, size_t bitPos) const { return !IsInBadSpot (quarterTrack, bitPos); }
@@ -94,6 +100,7 @@ private:
     int                   m_headOffset     = 0;
     int                   m_shortStepQt    = -1;
     bool                  m_isBacklashOn   = false;
+    bool                  m_isHalfTrackOn  = false;
     int                   m_readFaultFirst = 0;
     int                   m_readFaultLast  = -1;
     uint64_t              m_flipThreshold  = 0;

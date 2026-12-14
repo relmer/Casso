@@ -238,6 +238,7 @@ private:
     int       GetHeadQuarterTrack (int drive) const;
     void      ApplyReadLag        (int drive);
     uint32_t  GetDriveCellNs      (int drive) const;
+    void      UpdateEngineTrack   (int drive);
 
     // Offers the idle callback a turn, at most once per emulated frame.
     void   PumpIdleCallback (uint32_t cpuCycles);

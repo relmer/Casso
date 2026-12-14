@@ -6,8 +6,7 @@
 ; The commands are CMDDTSCAN, CMDDTSCANR, CMDSTSTEP, CMDSTSTEPR, CMDSTALIGN,
 ; CMDSTALIGNR, CMDDTCHECK, CMDDTCHECKR, CMDDTGO, CMDDTRESULTS and CMDDTPAGE.
 ; They are assigned ahead of this source by LinkProgram, from
-; CassoLinkCodec::kCommands. CMDSTALIGN is not run yet: it ends with status
-; 6 (dtnotsup).
+; CassoLinkCodec::kCommands.
 ;
 ; The results area, its header, Send results, the controller check and the
 ; disk check are in DiagCommon.s.
@@ -44,6 +43,18 @@ STMAXF     = 32                 ; the address fields' track bytes stread stores
 STGAP1     = 608                ; self-sync bytes before sector 0, as the format's
 STGAP2     = 5                  ; and between an address field and its data field
 STGAP3     = 10                 ; and after each data field
+
+; The alignment reads.
+ALTRKS     = 8                  ; the test tracks, in altrks
+ALOFFS     = 5                  ; the positions read for each, -2 to +2 quarter steps
+ALREADLEN  = 5                  ; a read's bytes: fields of the track below, the track and the track above, others, and prologues
+ALTRKLEN   = 2 * ALOFFS * ALREADLEN ; a track's reads, from below and from above
+ALREREAD   = ALTRKS * ALTRKLEN  ; the read of track 0 at the end, after the tracks' reads
+ALUSEAT    = 2 * ALREADLEN + 1  ; in a track's reads, the track's fields at its position from below
+ALUSE      = 16                 ; the fewest of those for a usable disk: a revolution's
+ALFIELDS   = 64                 ; alread's prologues: 4 revolutions of 16 sectors
+ALREADLIM  = 112                ; and its nibbles, in 256s: 28,672, about 4.5 revolutions
+ALEND      = $FF                ; CMDSTALIGNR's track for the read of track 0 at the end
 
         .org $5000
         .byte 'C', 'M', 7, 1    ; step test, version 1
@@ -774,10 +785,266 @@ sedone: lda p_Q7L,x             ; read mode
         plp
         rts
 
-; Alignment reads (CMDSTALIGN): the drive. Not run yet: the test ends with
-; status 6.
+; Alignment reads (CMDSTALIGN): the drive. Nothing is written, so no disk
+; check comes first: no code of the alignment reads touches a soft switch but
+; the phases, the motor through the program, and Q6L to read (Sather,
+; Understanding the Apple IIe, chapter 9).
+;
+; Each test track of altrks is read at 5 positions: 2 quarter steps below it,
+; 1 below, at it, 1 above, and 2 above. First from below: the arm goes
+; STBACK below the first position and steps up through the 5, with a read
+; (alread) at each. Then from above: the arm goes STBACK above the last
+; position and steps down through the 5. A position below 0 or past STMAXQ
+; isn't read, and its read is $FF 5 times. A read is 5 bytes: the address
+; fields with a good checksum whose track byte is the track below, the
+; track, and the track above, those with any other track byte, and the
+; prologues. A track's 10 reads, from below and then from above, each in
+; the order of the positions, are stored at DTDATA plus ALTRKLEN times the
+; track's place in altrks and sent as a CMDSTALIGNR of the track and the 50
+; bytes. Cancel is taken between tracks.
+;
+; A track whose read at its position from below has fewer than ALUSE fields
+; of the track ends the test with status 4, as does no nibble from the drive
+; at track 0: the disk can't be used. After the last track, the arm returns
+; to track 0 and reads it again, stored at ALREREAD and sent as a
+; CMDSTALIGNR of ALEND and its 5 bytes. The arm ends at the half track
+; nearest it, with its phases off (stpark).
 stalign: lda #STALIGNID
-        jmp dtnotsup
+        jsr dtbegin
+        jsr p_motoron
+        ldx p_drive             ; the arm to track 0, from as far out as it can be when unknown
+        lda p_curhalf-1,x
+        cmp #$FF
+        bne agknown
+        lda #80
+        sta p_curhalf-1,x
+agknown: lda #0
+        sta p_target
+        sta scur
+        jsr p_stepto
+        ldx p_diskx
+        jsr dsany
+        bcc agdisk
+        lda #DTNODISK
+        jmp stend
+agdisk: lda #<(dtarea+DTDATA)
+        sta stbase
+        lda #>(dtarea+DTDATA)
+        sta stbase+1
+        lda #0
+        sta alix
+agloop: ldx alix
+        lda altrks,x
+        sta altrk
+        asl a
+        asl a
+        sta alctr
+        ldx #ALTRKLEN-1         ; every read not made yet
+        lda #$FF
+agclr:  sta alres,x
+        dex
+        bpl agclr
+        lda alctr               ; from below
+        sec
+        sbc #2+STBACK
+        bcs agbelow
+        lda #0
+agbelow: jsr stgo
+        lda #0
+        sta aldir
+        sta aloff
+agup:   jsr alat
+        inc aloff
+        lda aloff
+        cmp #ALOFFS
+        bne agup
+        lda alres+ALUSEAT       ; the track's fields at its position, from below
+        cmp #ALUSE
+        bcs aguse
+        lda #DTNODISK
+        jmp stend
+aguse:  lda alctr               ; from above
+        clc
+        adc #2+STBACK
+        cmp #STMAXQ+1
+        bcc agabove
+        lda #STMAXQ
+agabove: jsr stgo
+        lda #ALOFFS*ALREADLEN
+        sta aldir
+        lda #ALOFFS-1
+        sta aloff
+agdown: jsr alat
+        dec aloff
+        bpl agdown
+        lda #ALTRKLEN
+        sta sreclen
+        lda alix
+        jsr stplace
+        lda altrk
+        jsr alsend
+        jsr stdone
+        jsr dtpoll
+        bcc agnext
+        jmp sscancel
+agnext: inc alix
+        lda alix
+        cmp #ALTRKS
+        beq agzero
+        jmp agloop
+agzero: lda #0                  ; track 0 read again
+        sta altrk
+        jsr stgo
+        jsr alread
+        ldy #0
+        jsr alput
+        lda #ALREADLEN
+        sta sreclen
+        lda #<(dtarea+DTDATA+ALREREAD)
+        sta stp
+        lda #>(dtarea+DTDATA+ALREREAD)
+        sta stp+1
+        lda #ALEND
+        jsr alsend
+        lda #DTOK
+        jmp stend
+
+; alat: the read at the position aloff quarter steps above the track's
+; position less 2, stored in alres at aldir plus 5 times aloff. A position
+; below 0 or past STMAXQ isn't read.
+alat:   lda alctr
+        clc
+        adc aloff               ; the position plus 2
+        cmp #2
+        bcc alatend
+        sbc #2                  ; C set
+        cmp #STMAXQ+1
+        bcs alatend
+        jsr stgo
+        jsr alread
+        lda aloff
+        asl a
+        asl a
+        adc aloff               ; C clear: aloff is at most 4
+        adc aldir
+        tay
+        jsr alput
+alatend: rts
+
+; alput: alread's 5 counts into alres at Y.
+alput:  lda allo
+        sta alres,y
+        lda althis
+        sta alres+1,y
+        lda alhi
+        sta alres+2,y
+        lda aloth
+        sta alres+3,y
+        lda alpro
+        sta alres+4,y
+        rts
+
+; alsend: sreclen bytes of alres stored at stp and sent as CMDSTALIGNR,
+; after the track in A.
+alsend: sta dtpkt
+        ldy #0
+alscopy: lda alres,y
+        sta (stp),y
+        sta dtpkt+1,y
+        iny
+        cpy sreclen
+        bne alscopy
+        iny
+        tya
+        tax
+        lda #CMDSTALIGNR
+        jmp dtsend
+
+; alread: the position under the head read, with interrupts off, until
+; ALFIELDS address field prologues, about 4 revolutions of a 16-sector
+; track, or ALREADLIM * 256 nibbles. Each address field with a good
+; checksum, of any volume, is counted by its track byte: allo for the track
+; below altrk, althis for altrk, alhi for the track above, and aloth for
+; any other. alpro counts the prologues. Nibbles are counted as in srscan,
+; and at the limit vrcount ends alread through vrend. No nibble from the
+; drive in about 0.1 seconds (dsany) ends it with every count 0.
+;
+; From an address field's last nibble to the next poll is about 90 cycles,
+; under 3 nibbles of 32 cycles: the field's epilogue, so no prologue is
+; missed.
+alread: lda #0
+        sta allo
+        sta althis
+        sta alhi
+        sta aloth
+        sta alpro
+        sta vrl
+        lda #ALREADLIM
+        sta vrh
+        php
+        sei
+        ldx p_diskx
+        jsr dsany
+        bcc lrc                 ; with the first nibble
+lrend:  plp
+        rts
+lrnext: dec vrl
+        bne lrw
+        dec vrh
+        beq lrend
+lrw:    lda p_Q6L,x
+        bpl lrw
+lrc:    cmp #$D5
+        bne lrnext
+lr2:    lda p_Q6L,x
+        bpl lr2
+        cmp #$AA
+        bne lrc
+lr3:    lda p_Q6L,x
+        bpl lr3
+        cmp #$96
+        bne lrc
+        inc alpro
+        ldy #0
+lra1:   lda p_Q6L,x             ; volume, track, sector and checksum, 4 and 4
+        bpl lra1
+        sec
+        rol a
+        sta vtmp
+lra2:   lda p_Q6L,x
+        bpl lra2
+        and vtmp
+        sta vaddr,y
+        iny
+        cpy #4
+        bne lra1
+        lda #11
+        jsr vrcount
+        lda vaddr
+        eor vaddr+1
+        eor vaddr+2
+        eor vaddr+3
+        bne lrlim               ; a bad checksum isn't counted
+        lda vaddr+1
+        sec
+        sbc altrk
+        beq lrthis
+        cmp #1
+        beq lrhi
+        cmp #$FF
+        beq lrlo
+        inc aloth
+        jmp lrlim
+lrthis: inc althis
+        jmp lrlim
+lrhi:   inc alhi
+        jmp lrlim
+lrlo:   inc allo
+lrlim:  lda alpro
+        cmp #ALFIELDS
+        bcs lrstop
+        jmp lrnext
+lrstop: jmp lrend
 
 ; ---------------------------------------------------------------------------
 ; The quarter-track scan
@@ -1122,6 +1389,18 @@ sreclen: .byte 0                ; stsend: the bytes of a record
 stbase:  .word 0                ; stplace: the first record of the stage
 sttrk:   .ds STMAXF             ; stread: each field's track byte
 sres:    .ds STS1LEN            ; a position's reads, 2 bytes each
+altrks:  .byte 0, 1, 2, 16, 17, 32, 33, 34 ; stalign: the test tracks
+alix:    .byte 0                ; and the place of the track being read
+altrk:   .byte 0                ; and the track
+alctr:   .byte 0                ; and its position
+aloff:   .byte 0                ; alat: the position read, 0 to 4 for -2 to +2
+aldir:   .byte 0                ; and its direction's place in alres, 0 from below
+allo:    .byte 0                ; alread: the fields of the track below
+althis:  .byte 0                ; and of the track
+alhi:    .byte 0                ; and of the track above
+aloth:   .byte 0                ; and with another track byte
+alpro:   .byte 0                ; and the prologues
+alres:   .ds ALTRKLEN           ; a track's reads, 5 bytes each
 
 ; The results area, at a page's start, so each page packet is one page.
          .align 256

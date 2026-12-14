@@ -303,6 +303,7 @@
     <ClCompile Include="CassoLink\CassoLinkHostTextForm.cpp" />
     <ClCompile Include="CassoLink\CassoLinkPacketText.cpp" />
     <ClCompile Include="CassoLink\Host\BlockStrideTuner.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\AlignmentTest.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiagnosticCatalog.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiagnosticReport.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiagnosticStore.cpp" />
@@ -2526,6 +2527,7 @@
     <ClInclude Include="CassoLink\CassoLinkHost.h" />
     <ClInclude Include="CassoLink\CassoLinkPacketText.h" />
     <ClInclude Include="CassoLink\Host\BlockStrideTuner.h" />
+    <ClInclude Include="CassoLink\Diagnostics\AlignmentTest.h" />
     <ClInclude Include="CassoLink\Diagnostics\DiagnosticCatalog.h" />
     <ClInclude Include="CassoLink\Diagnostics\DiagnosticReport.h" />
     <ClInclude Include="CassoLink\Diagnostics\DiagnosticCatalogModel.h" />

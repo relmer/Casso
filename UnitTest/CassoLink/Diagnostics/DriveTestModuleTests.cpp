@@ -173,9 +173,13 @@ public:
     }
 
 
-    TEST_METHOD (StepTestAlign_NotRunYet_EndsWithErrLink)
+    //  The alignment reads write nothing and need no disk check. With no
+    //  disk in the drive they end before any track is read, with status 4.
+    TEST_METHOD (StepTestAlign_WithNoDisk_EndsNoDisk)
     {
-        const Byte         request[] = { 1 };
+        static constexpr Byte  kStatusNoDisk = 4;
+
+        const Byte         request[] = { 2 };
         CassoLinkStatus    status;
         std::vector<Byte>  results;
 
@@ -183,9 +187,9 @@ public:
 
         RunCommand (CassoLinkCodec::kStepTestAlign, request, LinkProgram::kStepTestModuleId, status, results);
 
-        Assert::AreEqual<int> (CassoLinkHost::kErrorLink, status.error, L"the Status");
-        Assert::AreEqual<int> (kAlignmentId,     results.at (kTestOffset),   L"the test id");
-        Assert::AreEqual<int> (kStatusNotRunYet, results.at (kStatusOffset), L"the test status");
+        Assert::AreEqual<int> (CassoLinkHost::kErrorNotFound, status.error, L"the Status");
+        Assert::AreEqual<int> (kAlignmentId,  results.at (kTestOffset),   L"the test id");
+        Assert::AreEqual<int> (kStatusNoDisk, results.at (kStatusOffset), L"the test status");
     }
 
 

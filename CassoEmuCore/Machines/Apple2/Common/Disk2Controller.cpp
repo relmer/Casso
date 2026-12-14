@@ -149,7 +149,7 @@ void Disk2Controller::SetDriveFaults (int drive, const DriveFaultModel & faults)
     m_headState[index] = {};
 
     m_engine[index].SetFaults (m_faults[index].HasBitFaults() ? &m_faults[index] : nullptr);
-    m_engine[index].SetCurrentTrack (GetHeadQuarterTrack ((int) index));
+    UpdateEngineTrack ((int) index);
     ApplyReadLag ((int) index);
 }
 
@@ -168,6 +168,31 @@ void Disk2Controller::SetDriveFaults (int drive, const DriveFaultModel & faults)
 int Disk2Controller::GetHeadQuarterTrack (int drive) const
 {
     return m_faults[(size_t) drive].GetEffectiveQuarterTrack (m_quarterTrack[drive], m_headState[(size_t) drive]);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UpdateEngineTrack
+//
+//  Moves a drive's engine to the quarter tracks its head reads.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2Controller::UpdateEngineTrack (int drive)
+{
+    int  track      = 0;
+    int  splitTrack = -1;
+
+
+
+    m_faults[(size_t) drive].GetReadTracks (GetHeadQuarterTrack (drive), track, splitTrack);
+
+    m_engine[drive].SetCurrentTrack (track);
+    m_engine[drive].SetSplitTrack   (splitTrack);
 }
 
 
@@ -995,7 +1020,7 @@ void Disk2Controller::HandlePhase (int phase, bool on)
         m_headState[(size_t) m_activeDrive] = m_faults[(size_t) m_activeDrive].AdvanceHead (m_headState[(size_t) m_activeDrive], prevQt, quarterTrack);
     }
 
-    m_engine[m_activeDrive].SetCurrentTrack (GetHeadQuarterTrack (m_activeDrive));
+    UpdateEngineTrack (m_activeDrive);
 
     //  Each arrival at a quarter track counts once per drive, for the
     //  inspector's Reads marks.
@@ -1120,7 +1145,7 @@ void Disk2Controller::UpdateEngineSelection()
 
     m_engine[other].SetMotorOn (false);
     m_engine[m_activeDrive].SetMotorOn (m_motorOn);
-    m_engine[m_activeDrive].SetCurrentTrack (GetHeadQuarterTrack (m_activeDrive));
+    UpdateEngineTrack (m_activeDrive);
     m_engine[m_activeDrive].SetShiftLoadMode (m_q6);
     UpdateEngineWriteMode();
 }

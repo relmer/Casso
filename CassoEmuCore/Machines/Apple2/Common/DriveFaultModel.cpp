@@ -185,6 +185,59 @@ int DriveFaultModel::GetEffectiveQuarterTrack (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetReadTracks
+//
+//  The quarter tracks the head reads at a position. Without half tracks the
+//  head reads the position itself. With them, a head a quarter step from a
+//  whole track reads that track, and a head halfway between two whole
+//  tracks reads the lower one, with the higher one as outSplitTrack for the
+//  engine to alternate with each revolution. A sector image has data only
+//  at whole tracks; with this, a head off center changes what is read
+//  halfway between two of them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveFaultModel::GetReadTracks (
+    int    headQuarterTrack,
+    int  & outTrack,
+    int  & outSplitTrack) const
+{
+    constexpr int  kPerTrack = 4;
+    constexpr int  kHalfway  = 2;
+    int            whole     = headQuarterTrack - headQuarterTrack % kPerTrack;
+    int            offset    = headQuarterTrack % kPerTrack;
+
+
+
+    outTrack      = headQuarterTrack;
+    outSplitTrack = -1;
+
+    if (!m_isHalfTrackOn)
+    {
+        return;
+    }
+
+    if (offset < kHalfway)
+    {
+        outTrack = whole;
+    }
+    else if (offset > kHalfway)
+    {
+        outTrack = std::min (whole + kPerTrack, kLastQuarterTrack);
+    }
+    else
+    {
+        outTrack      = whole;
+        outSplitTrack = std::min (whole + kPerTrack, kLastQuarterTrack);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  IsInBadSpot
 //
 ////////////////////////////////////////////////////////////////////////////////

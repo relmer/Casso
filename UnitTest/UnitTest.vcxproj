@@ -677,6 +677,7 @@
     <ClCompile Include="CassoLink\Diagnostics\DriveSuiteTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiskCheckGateTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveTestPromptTests.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\AlignmentTestTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiagnosticCatalogTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DriveSpeedTestTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveTestPageModelTests.cpp" />

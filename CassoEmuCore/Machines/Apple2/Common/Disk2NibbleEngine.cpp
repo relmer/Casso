@@ -230,6 +230,28 @@ void Disk2NibbleEngine::RefreshSlot()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SwapSplitTrack
+//
+//  At the start of a revolution, a head halfway between two tracks moves on
+//  to the other of them, so each is read on alternate revolutions. The head
+//  stays at the start of the revolution.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2NibbleEngine::SwapSplitTrack()
+{
+    std::swap (m_currentTrack, m_splitTrack);
+
+    ResolveSlot();
+    m_bitPos = 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetAngle
 //
 //  How far round the revolution the head is, from 0 up to 1.
@@ -675,6 +697,11 @@ uint8_t Disk2NibbleEngine::StepCell (bool isWriting, uint8_t bit)
         {
             m_bitPos = (m_bitPos + 1) % trackBits;
         }
+
+        if (m_bitPos == 0 && m_splitTrack >= 0 && !writing)
+        {
+            SwapSplitTrack();
+        }
     }
     else
     {
@@ -850,6 +877,11 @@ void Disk2NibbleEngine::StepLss()
             if (trackBits > 0)
             {
                 m_bitPos = (m_bitPos + 1) % trackBits;
+            }
+
+            if (m_bitPos == 0 && m_splitTrack >= 0 && !writing)
+            {
+                SwapSplitTrack();
             }
         }
         else if (m_disk != nullptr)

@@ -231,6 +231,36 @@ namespace DriveFaultModelTests
             Assert::AreEqual (0, model.GetEffectiveQuarterTrack (1, state));
         }
 
+        //  Without half tracks a head reads its own quarter track. With them
+        //  it reads the nearer whole track, and halfway between two it reads
+        //  the lower with the higher as the second track.
+        TEST_METHOD (HalfTracks_ReadTheNearerTrack_AndBothHalfway)
+        {
+            DriveFaultModel  model;
+            int              track      = 0;
+            int              splitTrack = 0;
+
+
+
+            model.GetReadTracks (66, track, splitTrack);
+            Assert::AreEqual (66, track, L"off: the position");
+            Assert::AreEqual (-1, splitTrack, L"off: no second track");
+
+            model.SetHalfTracks (true);
+
+            model.GetReadTracks (65, track, splitTrack);
+            Assert::AreEqual (64, track, L"a quarter above track 16");
+            Assert::AreEqual (-1, splitTrack);
+
+            model.GetReadTracks (67, track, splitTrack);
+            Assert::AreEqual (68, track, L"a quarter below track 17");
+            Assert::AreEqual (-1, splitTrack);
+
+            model.GetReadTracks (66, track, splitTrack);
+            Assert::AreEqual (64, track, L"halfway: track 16");
+            Assert::AreEqual (68, splitTrack, L"halfway: and track 17");
+        }
+
         TEST_METHOD (ShortStepLandsOneQuarterStepShortFromEitherSide)
         {
             constexpr int    kShortQt = 8;
