@@ -232,12 +232,51 @@ DxuiPaneLayout DebuggerLayout::Restore (const std::wstring & text)
 
     //  The Autos tab reads first among its neighbors, and is the one in
     //  front when a saved layout gets it.
-    if (addedAutos)
+    if (addedAutos || FixVariableTabOrder (layout))
     {
         layout.Activate (kAutos);
     }
 
     return layout;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerLayout::FixVariableTabOrder
+//
+//  A layout saved before the Autos tab moved ahead of Locals and Watches
+//  restores them as Watches, Locals, Autos. That exact order is put back to
+//  Autos, Locals, Watches; any other order is a user's arrangement and is
+//  left alone. Returns true when the tabs moved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerLayout::FixVariableTabOrder (DxuiPaneLayout & layout)
+{
+    std::vector<std::wstring>  group   = layout.GetGroup (kAutos);
+    int                        autos   = 0;
+    int                        locals  = 0;
+    int                        watches = 0;
+
+
+
+    autos   = (int) (std::find (group.begin(), group.end(), kAutos)   - group.begin());
+    locals  = (int) (std::find (group.begin(), group.end(), kLocals)  - group.begin());
+    watches = (int) (std::find (group.begin(), group.end(), kWatches) - group.begin());
+
+    if (locals == (int) group.size() || watches == (int) group.size() || !(watches < locals && locals < autos))
+    {
+        return false;
+    }
+
+    layout.TabWithAt (kAutos,   kLocals, watches);
+    layout.TabWithAt (kWatches, kLocals, autos + 1);
+
+    return true;
 }
 
 

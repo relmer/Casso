@@ -135,4 +135,7 @@ private:
 
     //  The pane a missing pane goes ahead of in its tab group, or none.
     static std::wstring  GetDefaultTabSuccessor (const DxuiPaneLayout & layout, const std::wstring & pane);
+
+    //  Watches, Locals, Autos from an older saved layout, put back in order.
+    static bool          FixVariableTabOrder    (DxuiPaneLayout & layout);
 };
