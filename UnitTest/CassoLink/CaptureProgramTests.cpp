@@ -2531,6 +2531,105 @@ public:
         Assert::AreEqual (plainWoz.GetTrackBitCount (plainWoz.ResolveQuarterTrack (0)), zeroBitsWoz.GetTrackBitCount (zeroBitsWoz.ResolveQuarterTrack (0)), L"And is as long");
     }
 
+
+    //  A track whose sector kSame has the data of the sector two before it,
+    //  read once with two other sectors' data misread so that read doesn't
+    //  align, is aligned as noisy. Its first read starts at sector kSame's
+    //  data field, whose bytes repeat two sectors short of a revolution, at
+    //  the earlier sector's copy. The WOZ has every sector, and a revolution
+    //  of bits or more.
+    TEST_METHOD (ATrackWithASectorLikeOneTwoBefore_KeepsEverySector)
+    {
+        static constexpr int     kSectors   = 16;
+        static constexpr int     kSame      = 5;
+        static constexpr int     kApart     = 2;
+        static constexpr int     kMisread   = 10;
+        static constexpr size_t  kSyncs     = 8;
+        static constexpr size_t  kProlog    = 3;
+        static constexpr size_t  kTenths    = 22;
+        static constexpr size_t  kOtherRead = 997;
+        static constexpr Byte    kFlip      = 0x15;
+
+        std::vector<Byte>                        revolution = MakeStandardRevolution (0);
+        std::vector<Byte>                        misread;
+        std::vector<CassoLinkCapture::Position>  positions (1);
+        CassoLinkCapture::Result                 result;
+        std::vector<Byte>                        nibbles;
+        std::set<int>                            sectors;
+        DiskImage                                woz;
+        size_t                                   length     = 0;
+
+
+
+        std::copy_n (revolution.begin() + (ptrdiff_t) GetDataAt (kSame - kApart), NibbleFormat::kDataNibbleCount, revolution.begin() + (ptrdiff_t) GetDataAt (kSame));
+
+        misread = revolution;
+
+        for (int sector : { kMisread, kMisread + 1 })
+        {
+            for (size_t at = GetDataAt (sector); at < GetDataAt (sector) + NibbleFormat::kDataNibbleCount; at++)
+            {
+                misread[at] = (Byte) (misread[at] ^ kFlip);
+            }
+        }
+
+        length                = revolution.size();
+        positions[0].position = 0;
+
+        for (size_t read = 0; read < CassoLinkCapture::kWholeReads; read++)
+        {
+            const std::vector<Byte>  & source = (read == 1) ? misread : revolution;
+            size_t                     first  = (read == 0) ? GetDataAt (kSame) - kProlog - kSyncs : read * kOtherRead;
+            std::vector<Byte>          bytes;
+
+            for (size_t at = 0; at < length * kTenths / 10; at++)
+            {
+                bytes.push_back (source[(first + at) % length]);
+            }
+
+            positions[0].reads.push_back (std::move (bytes));
+            positions[0].delays.push_back (CassoLinkCapture::kWholeDelays[read]);
+        }
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 0, "2026-12-14T00:00:00Z", 1, result));
+        AssertSucceeded (WozLoader::Load (result.woz, woz));
+
+        for (const auto & [value, zeros] : FrameTrack (result.woz))
+        {
+            nibbles.push_back (value);
+        }
+
+        for (size_t at = 0; at + 11 < nibbles.size(); at++)
+        {
+            if (nibbles[at] == 0xD5 && nibbles[at + 1] == 0xAA && nibbles[at + 2] == 0x96)
+            {
+                sectors.insert (((nibbles[at + 7] << 1) | 1) & nibbles[at + 8]);
+            }
+        }
+
+        Assert::AreEqual ((size_t) kSectors, sectors.size(), L"The WOZ has every sector");
+        Assert::IsTrue   (woz.GetTrackBitCount (woz.ResolveQuarterTrack (0)) >= length * 8, L"And a revolution of bits or more");
+    }
+
+
+    //  A whole track's stream two sectors short has lost sectors; its first
+    //  read's revolution, and a stream with every sector, haven't.
+    TEST_METHOD (AStreamTwoSectorsShort_HasLostSectors)
+    {
+        static constexpr int  kCut = 6;
+
+        CassoLinkCapture::Position  position   = MakeStandardPosition (0);
+        std::vector<Byte>           revolution = MakeStandardRevolution (0);
+        std::vector<Byte>           shorter    = revolution;
+
+
+
+        shorter.erase (shorter.begin() + (ptrdiff_t) GetDataAt (kCut), shorter.begin() + (ptrdiff_t) GetDataAt (kCut + 2));
+
+        Assert::IsTrue  (CassoLinkCapture::HasLostSectors (position, shorter),    L"Two sectors short");
+        Assert::IsFalse (CassoLinkCapture::HasLostSectors (position, revolution), L"Every sector");
+    }
+
     //  Whole reads at 8 cycles marked as a //c's IWM marks them: a byte with
     //  no zero bits after it one time in ten, and a sync byte nearly always.
     static void  MarkAsIwm (CassoLinkCapture::Position & ioPosition)

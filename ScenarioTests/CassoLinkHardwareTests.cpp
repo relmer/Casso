@@ -530,6 +530,14 @@ public:
 
 
 
+        //  A 13-sector disk's sectors aren't a 16-sector image, and a //c's
+        //  boot ROM reads only 16-sector disks, so such a disk isn't booted.
+        if (sectors.size() != GuestSession::kImageBytes)
+        {
+            Logger::WriteMessage (std::format ("Not booting {}: its sectors are {} bytes, not a 16-sector disk's {}.\n", what, sectors.size(), GuestSession::kImageBytes).c_str());
+            return;
+        }
+
         if (fromWoz)
         {
             GuestSession::MountWoz (machine, woz, sectors);
