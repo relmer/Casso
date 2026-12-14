@@ -553,7 +553,8 @@ on, as it is while the heat map is visible.
 Every kind of breakpoint is a row of the [Breakpoints pane](#the-breakpoints-pane)
 and of `BPL`. `BPL`, `BPC`, `BPD`, `BPE`, `BPCHANGE`, `BPEDIT` and `BPSAVE`
 treat every kind alike; their syntax is in
-[Debugger-Commands.md](Debugger-Commands.md). Watches (`W`, `WL`, `WC`) are in
+[Debugger-Commands.md](Debugger-Commands.md). `BPLOAD` runs a script `BPSAVE`
+wrote, which replaces the breakpoints with the saved ones. Watches (`W`, `WL`, `WC`) are in
 [watches](#watches), the Applesoft breakpoints in
 [BASIC breakpoints and steps](#basic-breakpoints-and-steps), and the break on
 a read of unwritten RAM in

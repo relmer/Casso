@@ -52,6 +52,7 @@ AppleWin commands:
     BPGROUP [name #[,#...]|! #[,#...]|cmd name]
                               List breakpoint groups, put breakpoints in one or take them out, or act on one
     BPL                       List the breakpoints
+    BPLOAD file               Replace the breakpoints with the ones a BPSAVE script sets
     BPLOG # [GO] "text {expr}" | CLEAR
                               Write a message at each hit, {expr} evaluated; GO runs on instead of stopping
     BPLOGS [n]                List the last n messages logging breakpoints wrote, 20 by default, up to 1000
@@ -399,6 +400,7 @@ Casso commands:
     /BPGROUP [name #[,#...]|! #[,#...]|cmd name]
                               List breakpoint groups, put breakpoints in one or take them out, or act on one
     /BPL                      List the breakpoints
+    /BPLOAD file              Replace the breakpoints with the ones a BPSAVE script sets
     /BPLOG # [GO] "text {expr}" | CLEAR
                               Write a message at each hit, {expr} evaluated; GO runs on instead of stopping
     /BPLOGS [n]               List the last n messages logging breakpoints wrote, 20 by default, up to 1000
@@ -698,6 +700,7 @@ Casso commands:
     BPGROUP [name #[,#...]|! #[,#...]|cmd name]
                               List breakpoint groups, put breakpoints in one or take them out, or act on one
     BPL                       List the breakpoints
+    BPLOAD file               Replace the breakpoints with the ones a BPSAVE script sets
     BPLOG # [GO] "text {expr}" | CLEAR
                               Write a message at each hit, {expr} evaluated; GO runs on instead of stopping
     BPLOGS [n]                List the last n messages logging breakpoints wrote, 20 by default, up to 1000
@@ -949,6 +952,7 @@ Casso commands:
     !BPEDIT # definition      Replace a breakpoint with a new definition
     !BPGROUP [name #[,#...]|! #[,#...]|cmd name]
                               List breakpoint groups, put breakpoints in one or take them out, or act on one
+    !BPLOAD file              Replace the breakpoints with the ones a BPSAVE script sets
     !BPLOG # [GO] "text {expr}" | CLEAR
                               Write a message at each hit, {expr} evaluated; GO runs on instead of stopping
     !BPLOGS [n]               List the last n messages logging breakpoints wrote, 20 by default, up to 1000
@@ -1185,6 +1189,7 @@ Casso commands:
     BPGROUP [name #[,#...]|! #[,#...]|cmd name]
                               List breakpoint groups, put breakpoints in one or take them out, or act on one
     BPL                       List the breakpoints
+    BPLOAD file               Replace the breakpoints with the ones a BPSAVE script sets
     BPLOG # [GO] "text {expr}" | CLEAR
                               Write a message at each hit, {expr} evaluated; GO runs on instead of stopping
     BPLOGS [n]                List the last n messages logging breakpoints wrote, 20 by default, up to 1000
