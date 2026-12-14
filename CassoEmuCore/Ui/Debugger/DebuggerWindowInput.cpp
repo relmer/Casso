@@ -393,6 +393,12 @@ bool DebuggerWindow::OnMappedCommand (int commandId)
         return true;
     }
 
+    if (action == DebuggerKeySchemes::Action::ShowNextStatement)
+    {
+        RunCommandBarEntry (DebuggerCommands::kShowNext);
+        return true;
+    }
+
     if (action == DebuggerKeySchemes::Action::Reset || action == DebuggerKeySchemes::Action::PowerCycle || action == DebuggerKeySchemes::Action::Reboot)
     {
         if (m_host != nullptr)

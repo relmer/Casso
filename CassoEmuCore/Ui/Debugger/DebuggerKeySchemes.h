@@ -106,8 +106,12 @@ public:
         //  history: the one button on the command bar, and Pause/Break.
         RunOrPause,
 
+        //  The code panes brought to the PC: the disassembly, and the source
+        //  line when the PC has one.
+        ShowNextStatement,
+
         First = Run,
-        Last  = RunOrPause,
+        Last  = ShowNextStatement,
     };
 
     static constexpr DebuggerKeyScheme  kDefault = DebuggerKeyScheme::VisualStudio;

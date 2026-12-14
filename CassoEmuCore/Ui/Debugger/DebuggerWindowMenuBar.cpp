@@ -98,7 +98,7 @@ std::shared_ptr<DxuiCommand> DebuggerWindow::MakeKeyedMenuCommand (int id, const
 
     command->id          = id;
     command->label       = label;
-    command->accelerator = DebuggerKeySchemes::GetMap (m_keyScheme).GetChordText (id);
+    command->accelerator = DebuggerKeySchemes::GetMap (m_keyScheme).GetChordText ((id == DebuggerCommands::kShowNext) ? (int) DebuggerKeySchemes::Action::ShowNextStatement : id);
     command->dispatch    = [this, id] { RunCommandBarEntry (id); };
     command->isEnabled   = [this, id] { return IsCommandBarEntryEnabled (id); };
 

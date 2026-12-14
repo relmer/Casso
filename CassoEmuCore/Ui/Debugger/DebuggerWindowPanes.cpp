@@ -648,10 +648,8 @@ bool DebuggerWindow::IsCodeHeatOn() const
 //
 //  DebuggerWindow::ShowNextStatement
 //
-//  Bring the view of the step mode forward, at the PC. The step mode follows
-//  the view last used: the PC's line in its source file while steps go by
-//  source line, and the PC in the disassembly while they go by instruction
-//  or when the PC has no source line.
+//  Bring the code panes to the PC: the disassembly, and the PC's line in its
+//  source file when it has one. The view of the step mode comes forward.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -661,10 +659,15 @@ void DebuggerWindow::ShowNextStatement()
 
 
 
-    if (!isBySource || !m_sources->ShowPc())
+    if (isBySource)
     {
         ShowCode (std::nullopt);
+        (void) m_sources->ShowPc();
+        return;
     }
+
+    (void) m_sources->ShowPc();
+    ShowCode (std::nullopt);
 }
 
 
