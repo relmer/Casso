@@ -64,8 +64,9 @@ public:
 
     static DiagnosticRun  MakeRun (DriveTestKind kind, End end, const char * id = "r1")
     {
-        DriveTestPageModel  model = (kind == DriveTestKind::Speed) ? DriveRunFixtures::MakeSpeed (end) :
-                                    (kind == DriveTestKind::Verify) ? DriveRunFixtures::MakeVerify (end) : DriveRunFixtures::MakeCapture (end);
+        DriveTestPageModel  model = (kind == DriveTestKind::Speed)   ? DriveRunFixtures::MakeSpeed (end)   :
+                                    (kind == DriveTestKind::Verify)  ? DriveRunFixtures::MakeVerify (end)  :
+                                    (kind == DriveTestKind::Stepper) ? DriveRunFixtures::MakeStepper (end) : DriveRunFixtures::MakeCapture (end);
         DiagnosticRun       run;
 
 
@@ -115,6 +116,7 @@ public:
     {
         Assert::AreEqual (std::wstring (L"Format and verify, 2026-12-13 10:20"),  MakePage (MakeRun (DriveTestKind::Verify,  End::Complete)).GetHeader().title);
         Assert::AreEqual (std::wstring (L"Raw track capture, 2026-12-13 10:20"), MakePage (MakeRun (DriveTestKind::Capture, End::Complete)).GetHeader().title);
+        Assert::AreEqual (std::wstring (L"Stepper test, 2026-12-13 10:20"),      MakePage (MakeRun (DriveTestKind::Stepper, End::Complete)).GetHeader().title);
     }
 
 
@@ -321,5 +323,40 @@ public:
         page.Set (drive, &computer, true, runs);
 
         Assert::IsTrue (page.GetTiles()[0].health == DriveHealth::Good);
+    }
+
+
+
+    TEST_METHOD (Stepper_HasTheReadsSummaryFindingsAndHealth)
+    {
+        RunSection  section = MakePage (MakeRun (DriveTestKind::Stepper, End::Complete)).GetSections()[0];
+
+
+
+        Assert::IsTrue (section.kind == RunSectionKind::Stepper);
+        Assert::AreEqual (std::wstring (L"Stepper test"), section.heading);
+        Assert::IsTrue (section.stepper.tracks[DriveRunFixtures::kSteppedTrack].isTested);
+        Assert::AreEqual (std::wstring (L"1 track and 1 position tested."), section.summaryText);
+        Assert::AreEqual (std::wstring (L"Every step lands correctly."), section.failuresText);
+        Assert::IsTrue (section.hasHealth);
+        Assert::IsTrue (section.health == DriveHealth::Good);
+    }
+
+
+
+    TEST_METHOD (DrivePage_AfterAStepperTest_HasTheStepperTileHealth)
+    {
+        DrivePageModel              page;
+        Drive                       drive    = MakeDrive();
+        Computer                    computer = MakeComputer();
+        std::vector<DiagnosticRun>  runs;
+
+
+
+        runs.push_back (MakeRun (DriveTestKind::Stepper, End::Complete));
+        page.Set (drive, &computer, true, runs);
+
+        Assert::AreEqual (std::wstring (L"Stepper"), page.GetTiles()[1].name);
+        Assert::IsTrue (page.GetTiles()[1].health == DriveHealth::Good, L"the stepper tile");
     }
 };

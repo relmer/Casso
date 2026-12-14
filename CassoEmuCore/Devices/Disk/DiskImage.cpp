@@ -171,9 +171,9 @@ int DiskImage::GetMappedSlot (int quarterTrack) const
 //  not their centers. On a sector image every quarter track of a whole track
 //  maps to one slot, and a write at 2.5 into it would replace track 2. Here a
 //  write gets a new slot when its slot is also mapped from two or more
-//  quarter tracks away. A head on either side of a write reads mostly what
-//  was written, so those quarter tracks map to its slot, except one a write
-//  was centered on: a head there reads that band.
+//  quarter tracks away. A head a quarter track to either side of a write
+//  reads mostly what was last written there, so those quarter tracks map to
+//  the write's slot, even one an earlier write was centered on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -230,12 +230,9 @@ int DiskImage::PrepareQuarterTrackWrite (int quarterTrack, size_t blankBitCount)
             continue;
         }
 
-        if (GetSlotCenter (ResolveQuarterTrack (neighbor)) != neighbor)
-        {
-            m_quarterTrackMap[neighbor] = slot;
-            m_isWriteCenter[neighbor]   = false;
-            changed                     = true;
-        }
+        m_quarterTrackMap[neighbor] = slot;
+        m_isWriteCenter[neighbor]   = false;
+        changed                     = true;
     }
 
     if (changed)
@@ -332,7 +329,9 @@ bool DiskImage::IsSlotWithinBand (int slot, int quarterTrack) const
 //
 //  The new slot goes after the last. A sector image's map has entries for
 //  whole tracks with no slot, past the last one. Entries for the new slot's
-//  index are cleared first, or those quarter tracks would read it.
+//  index are cleared first, or those quarter tracks would read it. With
+//  kQuarterTrackCount slots, a slot no quarter track maps to any more, one
+//  every write near it has replaced, is used again; with none, -1.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -345,7 +344,12 @@ int DiskImage::CreateWriteSlot (int fromSlot, size_t blankBitCount)
 
     if (slot >= kQuarterTrackCount)
     {
-        return -1;
+        slot = FindUnmappedSlot (fromSlot);
+
+        if (slot < 0)
+        {
+            return -1;
+        }
     }
 
     for (qt = 0; qt < static_cast<int> (m_quarterTrackMap.size()); qt++)
@@ -374,6 +378,39 @@ int DiskImage::CreateWriteSlot (int fromSlot, size_t blankBitCount)
     MarkTrackDirty (slot);
 
     return slot;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindUnmappedSlot
+//
+//  The last slot past the whole tracks that no quarter track maps to, other
+//  than `exceptSlot`, or -1 for none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DiskImage::FindUnmappedSlot (int exceptSlot) const
+{
+    int   slot     = 0;
+    bool  isMapped = false;
+
+
+
+    for (slot = GetTrackCount() - 1; slot >= kDefaultTrackCount; slot--)
+    {
+        isMapped = slot == exceptSlot || std::find (m_quarterTrackMap.begin(), m_quarterTrackMap.end(), slot) != m_quarterTrackMap.end();
+
+        if (!isMapped)
+        {
+            return slot;
+        }
+    }
+
+    return -1;
 }
 
 

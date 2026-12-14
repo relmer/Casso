@@ -4,6 +4,9 @@
 
 #include "CassoLink/Diagnostics/DiagnosticCatalogModel.h"
 
+struct StepResult;
+struct StepperRun;
+
 
 
 
@@ -148,12 +151,22 @@ public:
     //  is untested. The speed test is good for a mean within 3 RPM of 300,
     //  warning within 6, and bad beyond, as the gauge's bands are. The verify
     //  is good with no failures, warning when no more sectors than a track's
-    //  failed, and bad beyond. Any other test is untested.
+    //  failed, and bad beyond. The stepper test is as GetStepperHealth has
+    //  it. Any other test is untested.
     static DriveHealth  GetReportHealth (const DiagnosticReport & report);
+
+    //  The stepper test's health: untested with nothing tested, good with no
+    //  findings, bad with a missed step, a position that can't be read, or a
+    //  track 0 fault, and warning otherwise. A track's or a position's is the
+    //  same for its own findings, and warning when it reads differently by
+    //  direction.
+    static DriveHealth  GetStepperHealth (const StepperRun & run);
+    static DriveHealth  GetStepHealth    (const StepResult & result);
 
     //  A run is as healthy as its worst report. The latest health of a test
     //  is of the newest run that has a report of it with a result, and a
-    //  drive is as healthy as the worse of the speed test's and the verify's.
+    //  drive is as healthy as the worst of the speed test's, the verify's,
+    //  and the stepper test's.
     static DriveHealth  GetRunHealth        (const DiagnosticRun & run);
     static DriveHealth  GetLatestTestHealth (Byte testId, const std::vector<DiagnosticRun> & runs);
     static DriveHealth  GetDriveHealth      (const Drive & drive, const std::vector<DiagnosticRun> & runs);

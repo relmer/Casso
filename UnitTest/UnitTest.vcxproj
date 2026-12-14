@@ -692,6 +692,7 @@
     <ClCompile Include="CassoLink\Diagnostics\TrackVerifyTestTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TrackCaptureTestTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\QuarterTrackScanTests.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\StepperTestTests.cpp" />
     <ClCompile Include="CassoLink\DriveProbeTests.cpp" />
     <ClCompile Include="CassoLink\CaptureProgramTests.cpp" />
     <ClCompile Include="CassoLink\ProgramDriveTests.cpp" />

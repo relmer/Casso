@@ -102,7 +102,7 @@ public:
 
     TEST_METHOD (RunPage_EachKindAndEnd_OpensAndLaysOut)
     {
-        for (DriveTestKind kind : { DriveTestKind::Speed, DriveTestKind::Verify, DriveTestKind::Capture })
+        for (DriveTestKind kind : { DriveTestKind::Speed, DriveTestKind::Verify, DriveTestKind::Capture, DriveTestKind::Stepper })
         {
             for (End end : { End::Complete, End::Canceled, End::Failed })
             {
@@ -310,7 +310,8 @@ public:
 
                     if (hasRun)
                     {
-                        fixture.Save (DriveTestKind::Speed, End::Complete);
+                        fixture.Save (DriveTestKind::Speed,   End::Complete);
+                        fixture.Save (DriveTestKind::Stepper, End::Complete);
                     }
 
                     page.Create();
@@ -347,7 +348,7 @@ public:
 
     TEST_METHOD (Walk_RunPage_EachKind_StopsAtTheLinkOnly)
     {
-        for (DriveTestKind kind : { DriveTestKind::Speed, DriveTestKind::Verify, DriveTestKind::Capture })
+        for (DriveTestKind kind : { DriveTestKind::Speed, DriveTestKind::Verify, DriveTestKind::Capture, DriveTestKind::Stepper })
         {
             Fixture            fixture;
             FakeDriveTestHost  host;

@@ -1,6 +1,7 @@
 #include "Pch.h"
 #include "CassoExplorer/Model/DriveSpeedFeed.h"
 #include "CassoExplorer/Model/DriveTestPageModel.h"
+#include "CassoExplorer/Model/DriveTestTreeModel.h"
 #include "CassoExplorer/Window/DriveSpeedGauge.h"
 #include "CassoExplorer/Window/DriveVerifyGrid.h"
 #include "CassoLink/CassoLinkClient.h"
@@ -283,7 +284,8 @@ public:
         Assert::IsFalse (model.IsStopAvailable (Stop::DrivePicker));
         Assert::IsFalse (model.IsStopAvailable (Stop::Scan));
         Assert::IsFalse (model.IsStopAvailable (Stop::HeatMap));
-        Assert::IsTrue (model.GetTabStop (Stop::Verify, false)  == Stop::CaptureTrack, L"the walk goes from the verify section to the capture section");
+        Assert::IsTrue (model.GetTabStop (Stop::Verify, false)  == Stop::StepperStart, L"the walk goes from the verify section to the stepper section");
+        Assert::IsTrue (model.GetTabStop (Stop::StepperStart, false) == Stop::CaptureTrack, L"the stepper's Stop is disabled, so the walk goes on to the capture section");
         Assert::IsTrue (model.GetEntryStop (false)              == Stop::Capture);
     }
 
@@ -298,7 +300,8 @@ public:
         Assert::IsTrue (model.GetEntryStop (true)                   == Stop::DrivePicker);
         Assert::IsTrue (model.GetTabStop (Stop::DrivePicker, false) == Stop::Start);
         Assert::IsTrue (model.GetTabStop (Stop::Start, false)       == Stop::Passes, L"Stop is disabled, so the walk goes on to the verify");
-        Assert::IsTrue (model.GetTabStop (Stop::Verify, false)      == Stop::Scan, L"the verify's Stop is disabled, so the walk goes on to the scan");
+        Assert::IsTrue (model.GetTabStop (Stop::Verify, false)      == Stop::StepperStart, L"the verify's Stop is disabled, so the walk goes on to the stepper test");
+        Assert::IsTrue (model.GetTabStop (Stop::StepperStart, false) == Stop::Scan, L"the stepper's Stop is disabled, so the walk goes on to the scan");
         Assert::IsTrue (model.GetTabStop (Stop::Scan, false)        == Stop::HeatMap, L"the scan's Stop is disabled");
         Assert::IsTrue (model.GetTabStop (Stop::Capture, false)     == Stop::Count, L"Save is disabled with no capture, so Tab moves out of the page");
         Assert::IsTrue (model.GetEntryStop (false)                  == Stop::Capture);
@@ -863,6 +866,7 @@ public:
     static constexpr Byte             kRunning      = 0;
     static constexpr int              kFailedTrack  = 5;
     static constexpr int              kFailedSector = 3;
+    static constexpr Byte             kStepFields   = 16;
     static constexpr const char     * kTimestamp    = "2026-12-11T10:20:30Z";
     static constexpr const wchar_t  * kReportPath   = L"C:\\Reports\\drive.cassodiag";
 
@@ -1138,5 +1142,164 @@ public:
 
         Assert::AreEqual (DriveSpeedTest::kResultsHeaderSize, feed.TakeResults().size());
         Assert::IsTrue (feed.TakeResults().empty(), L"taken once");
+    }
+
+
+    //  A stepper test's reply of a track read well at each place, or of a
+    //  position read well from above and below.
+    static std::vector<Byte>  MakeStepTrack (Byte track)
+    {
+        Byte  at = (Byte) (track * StepperTest::kPositionsPerTrack);
+
+
+
+        return { track, kStepFields, at, kStepFields, at, kStepFields, at };
+    }
+
+    static std::vector<Byte>  MakeStepPosition (Byte position)
+    {
+        return { position, kStepFields, position, kStepFields, position, kStepFields, position,
+                           kStepFields, position, kStepFields, position, kStepFields, position };
+    }
+
+
+    TEST_METHOD (Stepper_Start_LoadsThenRunsWithEachReply)
+    {
+        DriveTestPageModel  model;
+
+
+
+        model.SetDriveMap (kBothDrives);
+        model.StartStepper();
+
+        Assert::IsTrue (model.GetKind() == DriveTestKind::Stepper);
+        Assert::IsTrue (model.GetState() == DriveTestState::LoadingModule);
+        Assert::IsTrue (model.CanStopStepper());
+        Assert::IsFalse (model.CanStopVerify(), L"the verify's Stop is for the verify");
+
+        model.AddStepReplies ({ MakeStepTrack (3) });
+
+        Assert::IsTrue (model.GetState() == DriveTestState::Running);
+        Assert::IsTrue (model.GetStepperRun().tracks[3].isTested);
+        Assert::AreEqual (std::wstring (L"Whole tracks: 1 of 35 read."), model.GetStepperStateText());
+
+        model.AddStepReplies ({ MakeStepPosition (12) });
+
+        Assert::AreEqual (std::wstring (L"Quarter tracks: 1 of 140 read."), model.GetStepperStateText());
+        Assert::IsTrue (model.GetStepperFindingsText().empty(), L"no findings until the test ends");
+    }
+
+
+    TEST_METHOD (Stepper_ARunWithGoodReads_IsHealthy)
+    {
+        DriveTestPageModel  model;
+
+
+
+        model.SetDriveMap (kBothDrives);
+        model.StartStepper();
+        model.AddStepReplies ({ MakeStepTrack (3), MakeStepPosition (12) });
+        model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
+
+        Assert::AreEqual (std::wstring (L"The stepper test ended."), model.GetStepperStateText());
+        Assert::AreEqual (std::wstring (L"Every step lands correctly."), model.GetStepperFindingsText());
+        Assert::AreEqual (std::wstring (L"1 track and 1 position tested."), DriveTestPageModel::FormatStepperSummary (model.GetStepperRun()));
+        Assert::IsTrue (DriveTestTreeModel::GetStepperHealth (model.GetStepperRun()) == DriveHealth::Good);
+    }
+
+
+    TEST_METHOD (Stepper_APositionReadAsItsNeighbor_IsAFinding)
+    {
+        DriveTestPageModel  model;
+        std::vector<Byte>   reply = MakeStepPosition (12);
+
+
+
+        reply[1 + StepResult::kAt * StepperTest::kReadSize + 1] = 13;
+
+        model.SetDriveMap (kBothDrives);
+        model.StartStepper();
+        model.AddStepReplies ({ reply });
+        model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
+
+        Assert::IsFalse (model.GetStepperFindingsText().empty());
+        Assert::AreNotEqual (std::wstring (L"Every step lands correctly."), model.GetStepperFindingsText());
+        Assert::IsTrue (DriveTestTreeModel::GetStepperHealth (model.GetStepperRun()) != DriveHealth::Good);
+    }
+
+
+    TEST_METHOD (Stepper_RepliesAfterTheEnd_AreDropped)
+    {
+        DriveTestPageModel  model;
+
+
+
+        model.SetDriveMap (kBothDrives);
+        model.StartStepper();
+        model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
+        model.AddStepReplies ({ MakeStepTrack (3) });
+
+        Assert::IsFalse (model.GetStepperRun().tracks[3].isTested);
+        Assert::IsTrue (model.GetStepperFindingsText().empty(), L"nothing tested, so no findings");
+    }
+
+
+    TEST_METHOD (Stepper_Running_TabGoesToItsStop)
+    {
+        DriveTestPageModel  model;
+
+
+
+        model.SetDriveMap (kBothDrives);
+        model.StartStepper();
+
+        Assert::IsTrue (model.GetEntryStop (true) == Stop::StepperStop);
+        Assert::IsFalse (model.IsStopAvailable (Stop::StepperStart));
+        Assert::IsFalse (model.IsStopAvailable (Stop::VerifyStop));
+    }
+
+
+    TEST_METHOD (Stepper_PromptTitle_IsTheWritingTest)
+    {
+        DriveTestPageModel  model;
+
+
+
+        model.SetDriveMap (kBothDrives);
+        model.StartVerify();
+        Assert::AreEqual (std::wstring (L"Format and verify"), model.GetPromptTitle());
+
+        model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
+        model.StartStepper();
+        Assert::AreEqual (std::wstring (L"Stepper test"), model.GetPromptTitle());
+    }
+
+
+    TEST_METHOD (Stepper_StoredResults_AreApplied_AndReported)
+    {
+        DriveTestPageModel  model;
+        StepperRun          run;
+        std::vector<Byte>   area;
+        DiagnosticReport    report;
+        HRESULT             hr = S_OK;
+
+
+
+        StepperTest::InitRun (run);
+        hr = StepperTest::DecodeReply (MakeStepPosition (12), run);
+        Assert::IsTrue (SUCCEEDED (hr));
+
+        StepperTest::BuildResults (run, kComplete, kSlot6, kDrive1, area);
+
+        model.SetDriveMap (kBothDrives);
+        Assert::IsTrue (model.ApplyStoredResults (area));
+        Assert::IsTrue (model.GetKind() == DriveTestKind::Stepper);
+        Assert::IsTrue (model.GetStepperRun().positions[12].isTested);
+        Assert::IsTrue (model.CanSaveReport (DriveTestKind::Stepper));
+
+        hr = model.BuildReport (DriveTestKind::Stepper, kTimestamp, report);
+        Assert::IsTrue (SUCCEEDED (hr));
+        Assert::AreEqual (StepperTest::kTestId, report.testId);
+        Assert::IsTrue (model.GetReportFileName (DriveTestKind::Stepper).find (L"stepper") != std::wstring::npos);
     }
 };

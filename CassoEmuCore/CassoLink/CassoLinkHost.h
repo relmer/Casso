@@ -552,7 +552,7 @@ public:
     //  ReadDriveTestResults reads the results area of the module loaded,
     //  which must be a diagnostics module: kDriveTestResultsPages pages, each
     //  checked against its CRC.
-    static constexpr size_t  kDriveTestResultsPages = 5;
+    static constexpr size_t  kDriveTestResultsPages = 8;
 
     using DriveTestReplyFn = std::function<void (const CassoLinkPacket & packet)>;
 

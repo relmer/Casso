@@ -140,19 +140,36 @@ public:
     //  in their modules and not run yet: each loads its module and ends with
     //  a Status of ERRLINK, and the results area's header has the test's id
     //  and status 6.
-    TEST_METHOD (StepTestStep_NotRunYet_EndsWithErrLink)
+    //  The stepper test writes, so without a disk check it ends before it
+    //  writes, as format and verify does.
+    TEST_METHOD (StepTestStep_WithoutADiskCheck_EndsNotChecked_AndWritesNothing)
     {
-        const Byte         request[] = { 1, 0, 0, 139 };
+        static constexpr Byte  kStatusNotChecked = 7;
+
+        ProgramRig         rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
+        const Byte         request[] = { 1, 0, 0, 34 };
         CassoLinkStatus    status;
+        CassoLinkStatus    resultsStatus;
         std::vector<Byte>  results;
+        std::vector<Byte>  before;
+        std::vector<Byte>  after;
+        size_t             replies   = 0;
 
 
 
-        RunCommand (CassoLinkCodec::kStepTestStep, request, LinkProgram::kStepTestModuleId, status, results);
+        before = rig.Sectors();
 
-        Assert::AreEqual<int> (CassoLinkHost::kErrorLink, status.error, L"the Status");
-        Assert::AreEqual<int> (kStepTestId,      results.at (kTestOffset),   L"the test id");
-        Assert::AreEqual<int> (kStatusNotRunYet, results.at (kStatusOffset), L"the test status");
+        AssertSucceeded (rig.host->RunDriveTest (CassoLinkCodec::kStepTestStep, request, [&replies] (const CassoLinkPacket &) { replies++; }, status));
+        AssertSucceeded (rig.host->ReadDriveTestResults (results, resultsStatus));
+
+        Assert::AreEqual<size_t> (0, replies, L"no position is tested");
+        Assert::AreEqual<int> (CassoLinkHost::kErrorWriteProtected, status.error, L"the Status");
+        Assert::AreEqual<int> (kStepTestId,       results.at (kTestOffset),   L"the test id");
+        Assert::AreEqual<int> (kStatusNotChecked, results.at (kStatusOffset), L"the test status");
+        Assert::IsFalse (rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0)->IsDirty(), L"the disk has no writes");
+
+        after = rig.Sectors();
+        Assert::IsTrue (before == after, L"the disk's sectors are the same");
     }
 
 
@@ -188,31 +205,37 @@ public:
     }
 
 
-    //  The drive test module's buffers after its bytes end inside the module
-    //  area, below the program's tables at its end.
+    //  Each diagnostics module's buffers after its bytes end inside the
+    //  module area, below the program's tables at its end. Each module has
+    //  the disk check's buffers.
     TEST_METHOD (DriveTestBuffers_EndInsideTheModuleArea)
     {
         std::unordered_map<std::string, Word>  symbols;
         std::vector<Byte>                      bytes;
         std::string                            errors;
-        size_t                                 checked = 0;
+        size_t                                 checked   = 0;
+        const std::string                      sources[] = { LinkProgram::GetDriveTestModuleSource(), LinkProgram::GetStepTestModuleSource(), LinkProgram::GetDiskScanModuleSource() };
 
 
 
-        for (LinkChip chip : { LinkChip::Acia, LinkChip::W5100, LinkChip::Cassette, LinkChip::Network })
+        for (const std::string & source : sources)
         {
-            HRESULT  assembled = LinkProgram::AssembleModule (LinkProgram::GetDriveTestModuleSource(), bytes, errors, chip, false, &symbols);
+            for (LinkChip chip : { LinkChip::Acia, LinkChip::W5100, LinkChip::Cassette, LinkChip::Network })
+            {
+                HRESULT  assembled = LinkProgram::AssembleModule (source, bytes, errors, chip, false, &symbols);
 
-            Assert::IsTrue (SUCCEEDED (assembled), TextEncoding::NarrowToWide (errors).c_str());
-            Assert::IsTrue (symbols.contains ("DTEND"), L"the buffers' end");
+                Assert::IsTrue (SUCCEEDED (assembled), TextEncoding::NarrowToWide (errors).c_str());
+                Assert::IsTrue (symbols.contains ("DTEND"), L"the buffers' end");
 
-            Logger::WriteMessage (std::format (L"chip {}: {} bytes, buffers end at ${:04X}\n", (int) chip, bytes.size(), symbols["DTEND"]).c_str());
-            Assert::IsTrue ((size_t) symbols["DTEND"] <= LinkProgram::kModuleAddress + LinkProgram::kModuleLimit, std::format (L"chip {}", (int) chip).c_str());
+                Logger::WriteMessage (std::format (L"module {}, chip {}: {} bytes, buffers end at ${:04X}\n", (int) bytes.at (2), (int) chip, bytes.size(), symbols["DTEND"]).c_str());
+                Assert::IsTrue (bytes.size() <= LinkProgram::kModuleLimit, std::format (L"chip {}", (int) chip).c_str());
+                Assert::IsTrue ((size_t) symbols["DTEND"] <= LinkProgram::kModuleAddress + LinkProgram::kModuleLimit, std::format (L"chip {}", (int) chip).c_str());
 
-            checked++;
+                checked++;
+            }
         }
 
-        Assert::AreEqual<size_t> (kChipCount, checked, L"chips checked");
+        Assert::AreEqual<size_t> (std::size (sources) * kChipCount, checked, L"modules and chips checked");
     }
 
 

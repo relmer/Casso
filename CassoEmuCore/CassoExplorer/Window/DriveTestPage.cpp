@@ -8,6 +8,7 @@
 #include "CassoExplorer/Model/DriveTestPrompt.h"
 #include "CassoExplorer/Model/TreeModel.h"
 #include "CassoExplorer/Window/DriveSpeedGauge.h"
+#include "CassoExplorer/Window/DriveStepperMap.h"
 #include "CassoExplorer/Window/DriveVerifyGrid.h"
 #include "CassoExplorer/Window/ExplorerContext.h"
 #include "CassoLink/CassoLinkCodec.h"
@@ -15,6 +16,7 @@
 #include "CassoLink/CassoLinkSession.h"
 #include "CassoLink/Diagnostics/DiskCheckGate.h"
 #include "CassoLink/Diagnostics/QuarterTrackScan.h"
+#include "CassoLink/Diagnostics/StepperTest.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/IDiskFileIo.h"
@@ -174,9 +176,53 @@ void DriveTestPage::Create()
     m_failures = m_panel->CreateChild<DxuiLabel>();
     m_failures->SetTextRole (DxuiTextRole::Body);
 
+    CreateStepper();
     CreateScanAndCapture();
 
     SetVisible (false);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::CreateStepper
+//
+//  The stepper test's controls. The health dot's color is the health of the
+//  last stepper test ApplyStepper set.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPage::CreateStepper()
+{
+    m_stepperHeading = m_panel->CreateChild<DxuiLabel>();
+    m_stepperHeading->SetText        (L"Stepper test");
+    m_stepperHeading->SetTextRole    (DxuiTextRole::Heading);
+    m_stepperHeading->SetFontSizeDip (kHeadingFontDip);
+    m_stepperHeading->SetFontWeight  (DxuiFontWeight::SemiBold);
+
+    m_stepperStart = m_panel->CreateChild<DxuiButton> (L"Start");
+    m_stepperStart->SetVariant (DxuiButton::Variant::Primary);
+    m_stepperStart->SetOnClick ([this]() { StartStepper(); });
+
+    m_stepperStop = m_panel->CreateChild<DxuiButton> (L"Stop");
+    m_stepperStop->SetOnClick ([this]() { StopTest(); });
+
+    m_stepperState = m_panel->CreateChild<DxuiLabel>();
+    m_stepperState->SetTextRole (DxuiTextRole::Body);
+
+    m_stepperMap = m_panel->CreateChild<DriveStepperMap>();
+
+    m_stepperDot = m_panel->CreateChild<DxuiStatusDot>();
+    m_stepperDot->SetColorFn ([this] (const IDxuiTheme & theme) { return DriveTestTreeModel::GetHealthColor (m_stepHealth, theme); });
+
+    m_stepperWord = m_panel->CreateChild<DxuiLabel>();
+    m_stepperWord->SetTextRole (DxuiTextRole::Body);
+
+    m_stepFindings = m_panel->CreateChild<DxuiLabel>();
+    m_stepFindings->SetTextRole (DxuiTextRole::Body);
 }
 
 
@@ -312,6 +358,9 @@ void DriveTestPage::Layout (const RECT & content)
     m_sectionTops[(size_t) Section::Verify] = top - content.top - pad;
     top = LayoutVerify  (left, right, top);
 
+    m_sectionTops[(size_t) Section::Stepper] = top - content.top - pad;
+    top = LayoutStepper (left, right, top);
+
     m_sectionTops[(size_t) Section::Capture] = top - content.top - pad;
     top = LayoutCapture (left, right, top);
 
@@ -419,6 +468,58 @@ int DriveTestPage::LayoutVerify (int left, int right, int top)
 
     m_panel->PlaceChild (*m_failures, RECT { left, top, right, top + GetLineCount (*m_failures) * labelH });
     top += GetLineCount (*m_failures) * labelH + scaler.ToPx (kSectionGapDip);
+
+    return top;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::LayoutStepper
+//
+//  The stepper section from `top` down; returns where the next section goes.
+//  The health line and the findings take no room until the test ends, and
+//  the findings are as tall as their text.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DriveTestPage::LayoutStepper (int left, int right, int top)
+{
+    const DxuiDpiScaler  & scaler  = m_host.GetScaler();
+    int                    gap     = scaler.ToPx (kRowGapDip);
+    int                    labelH  = scaler.ToPx (kLabelHeightDip);
+    int                    buttonW = scaler.ToPx (kButtonWidthDip);
+    int                    buttonH = scaler.ToPx (kButtonHeightDip);
+    int                    dotPx   = (int) std::ceil (DxuiStatusDot::GetDiameterPx (scaler));
+    int                    lines   = GetLineCount (*m_stepFindings);
+
+
+
+    m_panel->PlaceChild (*m_stepperHeading, RECT { left, top, right, top + scaler.ToPx (kHeadingHeightDip) });
+    top += scaler.ToPx (kHeadingHeightDip) + gap;
+
+    m_panel->PlaceChild (*m_stepperStart, RECT { left, top, left + buttonW, top + buttonH });
+    m_panel->PlaceChild (*m_stepperStop,  RECT { left + buttonW + gap, top, left + 2 * buttonW + gap, top + buttonH });
+    top += buttonH + gap;
+
+    m_panel->PlaceChild (*m_stepperState, RECT { left, top, right, top + labelH });
+    top += labelH + gap;
+
+    m_panel->PlaceChild (*m_stepperMap, RECT { left, top, right, top + scaler.ToPx (kStepperMapHeightDip) });
+    top += scaler.ToPx (kStepperMapHeightDip) + gap;
+
+    if (lines > 0)
+    {
+        m_panel->PlaceChild (*m_stepperDot,  RECT { left, top + (labelH - dotPx) / 2, left + dotPx, top + (labelH - dotPx) / 2 + dotPx });
+        m_panel->PlaceChild (*m_stepperWord, RECT { left + dotPx + scaler.ToPx (kDotGapDip), top, right, top + labelH });
+        top += labelH + gap;
+    }
+
+    m_panel->PlaceChild (*m_stepFindings, RECT { left, top, right, top + lines * labelH });
+    top += lines * labelH + scaler.ToPx (kSectionGapDip);
 
     return top;
 }
@@ -638,6 +739,7 @@ void DriveTestPage::ShowSection (Section section)
     {
         case Section::Speed:   entry = Stop::Start;        break;
         case Section::Verify:  entry = Stop::Passes;       break;
+        case Section::Stepper: entry = Stop::StepperStart; break;
         case Section::Capture: entry = Stop::CaptureTrack; break;
         default:               break;
     }
@@ -728,7 +830,7 @@ void DriveTestPage::Refresh()
 
         if (run.prompt != nullptr)
         {
-            ShowPrompts (*run.prompt);
+            ShowPrompts (*run.prompt, run.model.GetPromptTitle());
         }
 
         if (run.feed == nullptr)
@@ -742,6 +844,7 @@ void DriveTestPage::Refresh()
         }
 
         run.model.AddScanSamples (run.feed->TakeSamples());
+        run.model.AddStepReplies (run.feed->TakeSteps());
 
         for (const SpeedReading & reading : run.feed->TakeReadings())
         {
@@ -819,7 +922,7 @@ void DriveTestPage::SaveEndedRun (const std::string & link, Run & run)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DriveTestPage::ShowPrompts (DriveTestPrompt & prompt)
+void DriveTestPage::ShowPrompts (DriveTestPrompt & prompt, const std::wstring & title)
 {
     DriveTestPrompt::Request  request;
     std::wstring              text;
@@ -841,14 +944,14 @@ void DriveTestPage::ShowPrompts (DriveTestPrompt & prompt)
 
         if (request.kind == DriveTestPrompt::Kind::Confirm)
         {
-            answer = m_context.messageBoxes.Show (m_host.GetHwnd(), m_context.theme, text, L"Format and verify",
+            answer = m_context.messageBoxes.Show (m_host.GetHwnd(), m_context.theme, text, title,
                                                   MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2, { L"Erase and test", L"Cancel" }, 0);
             prompt.Answer (answer == IDOK);
             continue;
         }
 
         icon = (request.kind == DriveTestPrompt::Kind::Blocked) ? MB_ICONERROR : MB_ICONWARNING;
-        m_context.messageBoxes.Show (m_host.GetHwnd(), m_context.theme, text, L"Format and verify", MB_OK | icon, {}, -1);
+        m_context.messageBoxes.Show (m_host.GetHwnd(), m_context.theme, text, title, MB_OK | icon, {}, -1);
     }
 
     m_isPrompting = false;
@@ -884,6 +987,7 @@ void DriveTestPage::SetVisible (bool visible)
     IDxuiControl  * controls[] = { m_panel, m_driveLabel, m_drives, m_speedHeading, m_rpm, m_gauge, m_chart, m_start, m_stop,
                                    m_state, m_summary, m_verifyHeading, m_passesLabel, m_passes, m_patternLabel, m_pattern, m_neighbor,
                                    m_verify, m_verifyStop, m_verifyState, m_grid, m_verifySummary, m_failures,
+                                   m_stepperHeading, m_stepperStart, m_stepperStop, m_stepperState, m_stepperMap,
                                    m_captureHeading,
                                    m_trackLabel, m_captureTrack, m_captureQuarter, m_capture, m_captureSave, m_captureState };
     IDxuiControl  * scanControls[] = { m_scanHeading, m_scan, m_scanStop, m_scanState, m_heatMap, m_readout, m_findings };
@@ -933,6 +1037,7 @@ void DriveTestPage::ApplyModel()
     Stop                        next         = Stop::Count;
     int                         failureLines = GetLineCount (*m_failures);
     int                         findingLines = GetLineCount (*m_findings);
+    int                         stepperLines = GetLineCount (*m_stepFindings);
 
 
 
@@ -998,10 +1103,11 @@ void DriveTestPage::ApplyModel()
     m_verifySummary->SetText   (model.GetVerifySummaryText());
     m_failures->SetText        (model.GetFailureListText());
 
+    ApplyStepper();
     ApplyScan();
 
     //  The failure list and the findings are as tall as their text.
-    if (failureLines != GetLineCount (*m_failures) || findingLines != GetLineCount (*m_findings))
+    if (failureLines != GetLineCount (*m_failures) || findingLines != GetLineCount (*m_findings) || stepperLines != GetLineCount (*m_stepFindings))
     {
         Layout (m_content);
     }
@@ -1013,6 +1119,44 @@ void DriveTestPage::ApplyModel()
     }
 
     m_host.Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::ApplyStepper
+//
+//  The stepper test's controls set from the page's Apple's model. The health
+//  dot and word are shown with the findings, once a stepper test ends.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPage::ApplyStepper()
+{
+    const DriveTestPageModel  & model    = GetRun().model;
+    std::wstring                findings = model.GetStepperFindingsText();
+    bool                        isShown  = m_isVisible && !findings.empty();
+
+
+
+    m_stepHealth = DriveTestTreeModel::GetStepperHealth (model.GetStepperRun());
+
+    m_stepperStart->SetEnabled (model.CanStart());
+    m_stepperStop->SetEnabled  (model.CanStopStepper());
+
+    m_stepperState->SetText     (model.GetStepperStateText());
+    m_stepperState->SetTextRole (model.GetKind() == DriveTestKind::Stepper && model.GetState() == DriveTestState::Failed ? DxuiTextRole::Error : DxuiTextRole::Body);
+
+    m_stepperMap->SetRun (model.GetStepperRun());
+
+    m_stepperWord->SetText    (DriveTestTreeModel::GetHealthText (m_stepHealth));
+    m_stepperWord->SetVisible (isShown);
+    m_stepperDot->SetVisible  (isShown);
+    m_stepFindings->SetText   (findings);
+    m_stepFindings->SetVisible (m_isVisible);
 }
 
 
@@ -1184,6 +1328,48 @@ void DriveTestPage::StartVerify()
 Error:
     ApplyModel();
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::StartStepper
+//
+//  The stepper test writes to the disk, so it starts with the disk check, as
+//  the verify does (ShowPrompts).
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPage::StartStepper()
+{
+    Run                             & run    = GetRun();
+    std::shared_ptr<DriveSpeedFeed>   feed   = std::make_shared<DriveSpeedFeed>();
+    std::shared_ptr<DriveTestPrompt>  prompt = std::make_shared<DriveTestPrompt>();
+    int                               drive  = run.model.GetSelectedDrive();
+
+
+
+    if (!run.model.CanStart() || m_context.app.links == nullptr)
+    {
+        return;
+    }
+
+    if (run.prompt != nullptr)
+    {
+        run.prompt->Abandon();
+    }
+
+    run.model.StartStepper();
+    run.feed   = feed;
+    run.prompt = prompt;
+
+    SubmitRun ([drive, feed, prompt] (CassoLinkHost & host, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)
+    {
+        return RunStepperTest (host, drive, *prompt, *feed, report, isCanceled);
+    });
 }
 
 
@@ -1516,6 +1702,81 @@ HRESULT DriveTestPage::RunVerifyTest (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestPage::RunStepperTest
+//
+//  Stage 0, the whole tracks, then stage 1, the quarter tracks, each a
+//  CMDSTSTEP through the disk check (CassoLinkHost::RunCheckedDriveTest),
+//  since the Apple turns its motor off at each stage's end. Stage 1's check
+//  doesn't confirm again for the disk stage 0 wrote. A check that stops the
+//  run ends it canceled, or write-protected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveTestPage::RunStepperTest (
+    CassoLinkHost                              & host,
+    int                                          drive,
+    DriveTestPrompt                            & prompt,
+    DriveSpeedFeed                             & feed,
+    const std::function<void (int percent)>    & report,
+    const std::function<bool()>                & isCanceled)
+{
+    HRESULT           hr      = S_OK;
+    CassoLinkStatus   status;
+    DiskCheckOutcome  outcome = DiskCheckOutcome::CheckFailed;
+    bool              isDone  = false;
+
+
+
+    prompt.SetOnRequest ([&report] () { report (0); });
+
+    for (Byte stage : { StepperTest::kStageTracks, StepperTest::kStageQuarters })
+    {
+        const Byte  last      = (stage == StepperTest::kStageTracks) ? (Byte) (StepperTest::kTrackCount - 1) : (Byte) (StepperTest::kPositionCount - 1);
+        const Byte  request[] = { (Byte) drive, stage, 0, last };
+
+
+
+        if (isDone)
+        {
+            break;
+        }
+
+        hr = host.RunCheckedDriveTest ((Byte) drive, CassoLinkCodec::kStepTestStep, request, prompt, stage != StepperTest::kStageTracks, [&feed, &report] (const CassoLinkPacket & packet)
+        {
+            if (packet.command == CassoLinkCodec::kStepTestStepReading)
+            {
+                feed.AddStep (packet.payload);
+                report (0);
+            }
+        }, status, outcome);
+
+        if (SUCCEEDED (hr) && outcome == DiskCheckOutcome::WriteProtected)
+        {
+            status.error = CassoLinkHost::kErrorWriteProtected;
+        }
+        else if (SUCCEEDED (hr) && outcome != DiskCheckOutcome::Go && status.error == CassoLinkHost::kErrorNone)
+        {
+            hr = HRESULT_FROM_WIN32 (ERROR_CANCELLED);
+        }
+
+        isDone = FAILED (hr) || outcome != DiskCheckOutcome::Go || status.error != CassoLinkHost::kErrorNone || (isCanceled && isCanceled());
+    }
+
+    prompt.SetOnRequest (nullptr);
+
+    ReadResults (host, hr, feed);
+    feed.Finish (hr, status);
+    report (0);
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestPage::RunScanTest
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1682,7 +1943,8 @@ bool DriveTestPage::HandleKey (const DxuiKeyEvent & ev)
     bool                  isArrow   = isBack || ev.vk == VK_RIGHT || ev.vk == VK_DOWN;
     bool                  isPicker  = m_focused == Stop::DrivePicker || m_focused == Stop::Passes || m_focused == Stop::Pattern || m_focused == Stop::CaptureQuarter;
     bool                  isButton  = m_focused == Stop::Start || m_focused == Stop::Stop || m_focused == Stop::Verify ||
-                                      m_focused == Stop::VerifyStop || m_focused == Stop::Scan || m_focused == Stop::ScanStop ||
+                                      m_focused == Stop::VerifyStop || m_focused == Stop::StepperStart || m_focused == Stop::StepperStop ||
+                                      m_focused == Stop::Scan || m_focused == Stop::ScanStop ||
                                       m_focused == Stop::Capture || m_focused == Stop::CaptureSave;
     bool                  isHandled = false;
     Stop                  next      = Stop::Count;
@@ -1796,6 +2058,8 @@ IDxuiControl * DriveTestPage::GetFocusedControl() const
         case Stop::NeighborCheck:  control = m_neighbor;       break;
         case Stop::Verify:         control = m_verify;         break;
         case Stop::VerifyStop:     control = m_verifyStop;     break;
+        case Stop::StepperStart:   control = m_stepperStart;   break;
+        case Stop::StepperStop:    control = m_stepperStop;    break;
         case Stop::Scan:           control = m_scan;           break;
         case Stop::ScanStop:       control = m_scanStop;       break;
         case Stop::HeatMap:        control = m_heatMap;        break;
@@ -1826,7 +2090,7 @@ void DriveTestPage::FocusStop (Stop stop)
 {
     m_focused = stop;
 
-    for (DxuiButton * button : { m_start, m_stop, m_verify, m_verifyStop, m_scan, m_scanStop, m_capture, m_captureSave })
+    for (DxuiButton * button : { m_start, m_stop, m_verify, m_verifyStop, m_stepperStart, m_stepperStop, m_scan, m_scanStop, m_capture, m_captureSave })
     {
         button->SetFocusCueVisible (true);
     }
@@ -1839,6 +2103,8 @@ void DriveTestPage::FocusStop (Stop stop)
     m_neighbor->SetFocused       (stop == Stop::NeighborCheck);
     m_verify->SetFocused         (stop == Stop::Verify);
     m_verifyStop->SetFocused     (stop == Stop::VerifyStop);
+    m_stepperStart->SetFocused   (stop == Stop::StepperStart);
+    m_stepperStop->SetFocused    (stop == Stop::StepperStop);
     m_scan->SetFocused           (stop == Stop::Scan);
     m_scanStop->SetFocused       (stop == Stop::ScanStop);
     m_heatMap->OnFocusChanged    (stop == Stop::HeatMap);
@@ -1886,6 +2152,11 @@ DriveTestPage::Stop DriveTestPage::GetButtonRow (Stop stop)
             row = Stop::Verify;
             break;
 
+        case Stop::StepperStart:
+        case Stop::StepperStop:
+            row = Stop::StepperStart;
+            break;
+
         case Stop::Scan:
         case Stop::ScanStop:
             row = Stop::Scan;
@@ -1928,6 +2199,8 @@ void DriveTestPage::ClickStop (Stop stop)
         case Stop::Stop:         m_stop->Click();         break;
         case Stop::Verify:       m_verify->Click();       break;
         case Stop::VerifyStop:   m_verifyStop->Click();   break;
+        case Stop::StepperStart: m_stepperStart->Click(); break;
+        case Stop::StepperStop:  m_stepperStop->Click();  break;
         case Stop::Scan:         m_scan->Click();         break;
         case Stop::ScanStop:     m_scanStop->Click();     break;
         case Stop::Capture:      m_capture->Click();      break;

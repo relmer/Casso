@@ -35,8 +35,8 @@ struct VerifyTrack
 //
 //  DriveSpeedFeed
 //
-//  A drive test's speed readings, verified tracks or scanned positions, and
-//  its end, added on the link's thread and taken on the window's. Each is
+//  A drive test's speed readings, verified tracks, scanned positions or
+//  stepper test replies, and its end, added on the link's thread and taken on the window's. Each is
 //  taken once.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -47,6 +47,7 @@ public:
     void  AddReading (int64_t timeMs, double rpm);
     void  AddTrack   (const VerifyTrack & track);
     void  AddSamples (const std::vector<QuarterTrackSample> & samples);
+    void  AddStep    (const std::vector<Byte> & payload);
     void  SetCapture (const TrackCaptureResult & capture);
     void  SetResults (const std::vector<Byte> & area);
     void  Finish     (HRESULT hr, const CassoLinkStatus & status);
@@ -61,8 +62,11 @@ public:
     std::vector<VerifyTrack>         TakeTracks   ();
     std::vector<QuarterTrackSample>  TakeSamples  ();
 
-    //  True once, after Finish and once the readings, tracks and samples are
-    //  taken, with its result and Status.
+    //  The stepper test's CMDSTSTEPR payloads added since the last take.
+    std::vector<std::vector<Byte>>   TakeSteps    ();
+
+    //  True once, after Finish and once the readings, tracks, samples and
+    //  steps are taken, with its result and Status.
     bool  TryTakeEnd (HRESULT & outHr, CassoLinkStatus & outStatus);
 
 private:
@@ -70,6 +74,7 @@ private:
     std::vector<SpeedReading>        m_readings;
     std::vector<VerifyTrack>         m_tracks;
     std::vector<QuarterTrackSample>  m_samples;
+    std::vector<std::vector<Byte>>   m_steps;
     TrackCaptureResult               m_capture;
     std::vector<Byte>                m_results;
     CassoLinkStatus                  m_status;

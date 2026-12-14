@@ -178,11 +178,11 @@ are the new spec's. T053 and T054 run after Phase 20.
 
 ## Phase 14: US6, stepper test (P3)
 
-- [ ] T087 [US6] In `StepTest.s`, add `CMDSTSTEP` per R14: the whole-track stage, the quarter-step stage with erased strips, both directions, and track 0 at start and end (FR-007, FR-008, FR-039, FR-040)
-- [ ] T088 [P] [US6] Add `StepperTest` with `StepResult` and the findings in `CassoEmuCore/CassoLink/Diagnostics/StepperTest.h` and `.cpp`
+- [X] T087 [US6] In `StepTest.s`, add `CMDSTSTEP` per R14: the whole-track stage, the quarter-step stage with erased strips, both directions, and track 0 at start and end (FR-007, FR-008, FR-039, FR-040)
+- [X] T088 [P] [US6] Add `StepperTest` with `StepResult` and the findings in `CassoEmuCore/CassoLink/Diagnostics/StepperTest.h` and `.cpp`
 - [ ] T089 [US6] Add the stepper page: a 35 by 4 map with row and column labels, the findings, and the "Leave the disk formatted as" pass
-- [ ] T090 [P] [US6] Unit tests for the findings in `UnitTest/CassoLink/Diagnostics/StepperTestTests.cpp`
-- [ ] T091 [US6] Scenario tests with `DriveFaultModel`: a healthy drive, a short step, and backlash
+- [X] T090 [P] [US6] Unit tests for the findings in `UnitTest/CassoLink/Diagnostics/StepperTestTests.cpp`
+- [X] T091 [US6] Scenario tests with `DriveFaultModel`: a healthy drive, a short step, and backlash
 
 ## Phase 15: US3, full suite (P2)
 

@@ -93,6 +93,7 @@ std::wstring RunPageModel::GetTitleText (const DiagnosticRun & run)
             case DriveSpeedTest::kTestId:   what = L"Speed test";         break;
             case TrackVerifyTest::kTestId:  what = L"Format and verify";  break;
             case TrackCaptureTest::kTestId: what = L"Raw track capture";  break;
+            case StepperTest::kTestId:      what = L"Stepper test";       break;
             default:                        break;
         }
     }
@@ -127,6 +128,7 @@ RunSection RunPageModel::MakeSection (const DiagnosticReport & report)
         case DriveSpeedTest::kTestId:   FillSpeed   (report, section); break;
         case TrackVerifyTest::kTestId:  FillVerify  (report, section); break;
         case TrackCaptureTest::kTestId: FillCapture (report, section); break;
+        case StepperTest::kTestId:      FillStepper (report, section); break;
         default:                        section.summaryText = TextEncoding::Utf8ToWide (report.summary); break;
     }
 
@@ -307,3 +309,31 @@ Error:
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPageModel::FillStepper
+//
+//  The reads for the map, the tracks and positions tested, and the
+//  findings, as the live page has them once the test ends.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPageModel::FillStepper (const DiagnosticReport & report, RunSection & section)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    section.kind      = RunSectionKind::Stepper;
+    section.heading   = L"Stepper test";
+    section.hasHealth = true;
+
+    hr = StepperTest::DecodeResults (report.results, section.stepper);
+    CHR (hr);
+
+    section.summaryText  = DriveTestPageModel::FormatStepperSummary  (section.stepper);
+    section.failuresText = DriveTestPageModel::FormatStepperFindings (section.stepper);
+
+Error:
+    return;
+}

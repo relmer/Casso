@@ -5,6 +5,7 @@
 #include "CassoExplorer/Model/DriveHeaderModel.h"
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
+#include "CassoLink/Diagnostics/StepperTest.h"
 #include "CassoLink/Diagnostics/TrackVerifyTest.h"
 
 
@@ -22,6 +23,7 @@ enum class RunSectionKind : Byte
     Speed,
     Verify,
     Capture,
+    Stepper,
     Other
 };
 
@@ -36,8 +38,9 @@ enum class RunSectionKind : Byte
 //  One test's part of a saved run's page, as the live test page has it. The
 //  speed section has the readings and the text of their average, lowest, and
 //  highest. The verify section has the sectors, the options, the sectors
-//  passed, and the failing sectors. The capture section has its summary. A
-//  section has a health when the test judges one. outcomeText is empty for a
+//  passed, and the failing sectors. The capture section has its summary. The
+//  stepper section has the reads, the tracks and positions tested, and the
+//  findings. A section has a health when the test judges one. outcomeText is empty for a
 //  test that completed, and otherwise is the way it ended.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -60,6 +63,8 @@ struct RunSection
     std::vector<VerifySector>   sectors;
     std::wstring                optionsText;
     std::wstring                failuresText;
+
+    StepperRun                  stepper;
 };
 
 
@@ -105,6 +110,7 @@ private:
     static void  FillSpeed   (const DiagnosticReport & report, RunSection & section);
     static void  FillVerify  (const DiagnosticReport & report, RunSection & section);
     static void  FillCapture (const DiagnosticReport & report, RunSection & section);
+    static void  FillStepper (const DiagnosticReport & report, RunSection & section);
     static void  FillOutcome (const DiagnosticReport & report, RunSection & section);
 
     DriveHeaderModel         m_header;

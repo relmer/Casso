@@ -314,6 +314,7 @@
     <ClCompile Include="CassoLink\Diagnostics\TrackVerifyTest.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TrackCaptureTest.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\QuarterTrackScan.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\StepperTest.cpp" />
     <ClCompile Include="CassoLink\Host\CassoLinkAdtProServer.cpp" />
     <ClCompile Include="CassoLink\Host\CassoLinkVirtualDrives.cpp" />
     <ClCompile Include="CassoLink\CassoLinkProDosDisk.cpp" />
@@ -632,6 +633,7 @@
     <ClCompile Include="CassoExplorer\Window\DriveTestTreeEditor.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveTestWalk.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveSpeedGauge.cpp" />
+    <ClCompile Include="CassoExplorer\Window\DriveStepperMap.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveVerifyGrid.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveTestPageModel.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveSpeedFeed.cpp" />
@@ -2093,6 +2095,7 @@
     <ClInclude Include="CassoExplorer\Window\DriveTestServices.h" />
     <ClInclude Include="CassoExplorer\Window\IDriveTestHost.h" />
     <ClInclude Include="CassoExplorer\Window\DriveSpeedGauge.h" />
+    <ClInclude Include="CassoExplorer\Window\DriveStepperMap.h" />
     <ClInclude Include="CassoExplorer\Window\DriveVerifyGrid.h" />
     <ClInclude Include="CassoExplorer\Model\DriveTestPageModel.h" />
     <ClInclude Include="CassoExplorer\Model\DriveSpeedFeed.h" />
@@ -2523,6 +2526,7 @@
     <ClInclude Include="CassoLink\Diagnostics\TrackVerifyTest.h" />
     <ClInclude Include="CassoLink\Diagnostics\TrackCaptureTest.h" />
     <ClInclude Include="CassoLink\Diagnostics\QuarterTrackScan.h" />
+    <ClInclude Include="CassoLink\Diagnostics\StepperTest.h" />
     <ClInclude Include="CassoLink\Diagnostics\IAppleDiagnostic.h" />
     <ClInclude Include="CassoLink\Host\CassoLinkAdtProServer.h" />
     <ClInclude Include="CassoLink\Host\CassoLinkVirtualDrives.h" />

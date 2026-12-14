@@ -4,12 +4,14 @@
 
 #include "CassoExplorer/Actions/LinkCompletionGuard.h"
 #include "CassoExplorer/Model/DriveTestPageModel.h"
+#include "CassoExplorer/Model/DriveTestTreeModel.h"
 #include "CassoExplorer/Window/IDriveTestHost.h"
 #include "CassoExplorer/Window/IDriveTestPane.h"
 
 class CassoLinkHost;
 class DriveSpeedFeed;
 class DriveSpeedGauge;
+class DriveStepperMap;
 class DriveTestPrompt;
 class DriveVerifyGrid;
 class DxuiHeatMap;
@@ -32,7 +34,10 @@ struct ExplorerContext;
 //  Verify and Stop, the grid of sectors, the sectors passed,
 //  and the list of failures. Verify starts with a disk check on the Apple,
 //  and a disk with data is erased only when the user confirms, with Cancel as
-//  the default button. The
+//  the default button. The stepper section under it has Start and Stop, its
+//  state, a map of the positions with the quarters and tracks labeled, and
+//  once it ends, a dot and a word for its health and its findings. It starts
+//  with the same disk check. The
 //  scan section has Scan and Stop, its state, a heat map of
 //  the positions,
 //  a quarter track a row and a track a column, the selected position's
@@ -72,6 +77,8 @@ public:
     static constexpr int    kCheckboxWidthDip    = 320;
     static constexpr int    kGridHeightDip       = 160;
     static constexpr int    kHeatMapHeightDip    = 88;
+    static constexpr int    kStepperMapHeightDip = 104;
+    static constexpr int    kDotGapDip           = 8;
     static constexpr int    kTrackPickerWidthDip = 140;
     static constexpr int    kQuarterWidthDip     = 320;
     static constexpr float  kRpmFontDip          = 28.0f;
@@ -105,7 +112,7 @@ public:
     static int  GetLineCount (const DxuiLabel & label);
 
     //  The sections the window opens a page to.
-    enum class Section { Speed, Verify, Capture, Count };
+    enum class Section { Speed, Verify, Stepper, Capture, Count };
 
     //  The page scrolled so the section's heading is at the top.
     void  ShowSection (Section section);
@@ -136,6 +143,13 @@ public:
     static HRESULT  RunVerifyTest (CassoLinkHost & host, int drive, int passes, Byte pattern, DriveTestPrompt & prompt, DriveSpeedFeed & feed,
                                    const std::function<void (int percent)> & report, const std::function<bool()> & isCanceled);
 
+    //  The stepper test's work on the link's thread: a disk check and a
+    //  CMDSTSTEP of every whole track, then another of every quarter track,
+    //  each reply added to the feed, until the last, a check that stops the
+    //  run, a Status with an error, or Cancel.
+    static HRESULT  RunStepperTest (CassoLinkHost & host, int drive, DriveTestPrompt & prompt, DriveSpeedFeed & feed,
+                                    const std::function<void (int percent)> & report, const std::function<bool()> & isCanceled);
+
     //  The scan's work on the link's thread: a CMDDTSCAN of every position,
     //  each group's samples added to the feed, until the Status that ends it.
     static HRESULT  RunScanTest (CassoLinkHost & host, int drive, DriveSpeedFeed & feed, const std::function<void (int percent)> & report);
@@ -160,18 +174,22 @@ private:
     void   Start                ();
     void   StopTest             ();
     void   CreateScanAndCapture ();
+    void   CreateStepper        ();
     void   StartVerify          ();
+    void   StartStepper         ();
     void   StartScan            ();
     void   StartCapture         ();
     void   SaveCapture          ();
     void   SaveEndedRun         (const std::string & link, Run & run);
-    void   ShowPrompts          (DriveTestPrompt & prompt);
+    void   ShowPrompts          (DriveTestPrompt & prompt, const std::wstring & title);
     void   SubmitRun            (const std::function<HRESULT (CassoLinkHost & host, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)> & work);
     void   ApplyScan            ();
+    void   ApplyStepper         ();
     void   FocusStop            (Stop stop);
     void   ClickStop            (Stop stop);
     int    LayoutSpeed          (int left, int right, int top);
     int    LayoutVerify         (int left, int right, int top);
+    int    LayoutStepper        (int left, int right, int top);
     int    LayoutCapture        (int left, int right, int top);
     bool   MovePick             (bool isBack);
 
@@ -191,6 +209,7 @@ private:
     bool                              m_isVisible     = false;
     bool                              m_isPickerShown = true;
     bool                              m_isPrompting   = false;
+    DriveHealth                       m_stepHealth    = DriveHealth::Untested;
     RunEndedFn                        m_onRunEnded;
 
     DxuiScrollPanel       * m_panel          = nullptr;
@@ -216,6 +235,14 @@ private:
     DxuiLabel             * m_verifySummary  = nullptr;
     DxuiLabel             * m_failures       = nullptr;
     DxuiLabel             * m_verifyState    = nullptr;
+    DxuiLabel             * m_stepperHeading = nullptr;
+    DxuiButton            * m_stepperStart   = nullptr;
+    DxuiButton            * m_stepperStop    = nullptr;
+    DxuiLabel             * m_stepperState   = nullptr;
+    DriveStepperMap       * m_stepperMap     = nullptr;
+    DxuiStatusDot         * m_stepperDot     = nullptr;
+    DxuiLabel             * m_stepperWord    = nullptr;
+    DxuiLabel             * m_stepFindings   = nullptr;
     DxuiLabel             * m_scanHeading    = nullptr;
     DxuiButton            * m_scan           = nullptr;
     DxuiButton            * m_scanStop       = nullptr;

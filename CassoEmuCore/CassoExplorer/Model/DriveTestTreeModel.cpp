@@ -4,6 +4,7 @@
 #include "CassoExplorer/Model/DriveTestConnections.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
 #include "CassoLink/Diagnostics/QuarterTrackScan.h"
+#include "CassoLink/Diagnostics/StepperTest.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
 #include "CassoLink/Diagnostics/TrackVerifyTest.h"
 #include "Core/TextEncoding.h"
@@ -432,6 +433,7 @@ std::wstring DriveTestTreeModel::GetTestName (Byte testId)
         case TrackVerifyTest::kTestId:  name = L"format and verify";   break;
         case QuarterTrackScan::kTestId: name = L"quarter-track scan";  break;
         case TrackCaptureTest::kTestId: name = L"track capture";       break;
+        case StepperTest::kTestId:      name = L"stepper test";        break;
         default:                        break;
     }
 
@@ -638,6 +640,7 @@ DriveHealth DriveTestTreeModel::GetReportHealth (const DiagnosticReport & report
     std::vector<SpeedReading>  readings;
     std::vector<VerifySector>  sectors;
     VerifyTotals               totals;
+    StepperRun                 stepper;
     double                     sum         = 0.0;
     double                     deviation   = 0.0;
     int                        failing     = 0;
@@ -677,6 +680,13 @@ DriveHealth DriveTestTreeModel::GetReportHealth (const DiagnosticReport & report
 
         failing = totals.sectorsTested - totals.sectorsPassed;
         health  = (failing == 0 && totals.totalFailures == 0) ? DriveHealth::Good : (failing <= TrackVerifyTest::kSectorsPerTrack) ? DriveHealth::Warning : DriveHealth::Bad;
+    }
+    else if (report.testId == StepperTest::kTestId)
+    {
+        hr = StepperTest::DecodeResults (report.results, stepper);
+        CHR (hr);
+
+        health = GetStepperHealth (stepper);
     }
 
 Error:
@@ -752,13 +762,86 @@ DriveHealth DriveTestTreeModel::GetLatestTestHealth (Byte testId, const std::vec
 //
 //  DriveTestTreeModel::GetDriveHealth
 //
-//  The worse of the latest speed result and the latest verify result.
+//  The worst of the latest speed, verify, and stepper test results.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 DriveHealth DriveTestTreeModel::GetDriveHealth (const Drive &, const std::vector<DiagnosticRun> & runs)
 {
-    return GetWorstHealth ({ GetLatestTestHealth (DriveSpeedTest::kTestId, runs), GetLatestTestHealth (TrackVerifyTest::kTestId, runs) });
+    return GetWorstHealth ({ GetLatestTestHealth (DriveSpeedTest::kTestId,  runs),
+                             GetLatestTestHealth (TrackVerifyTest::kTestId, runs),
+                             GetLatestTestHealth (StepperTest::kTestId,     runs) });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeModel::GetStepperHealth
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveHealth DriveTestTreeModel::GetStepperHealth (const StepperRun & run)
+{
+    std::vector<StepFinding>  findings;
+    DriveHealth               health   = DriveHealth::Untested;
+
+
+
+    if (StepperTest::HasTested (run))
+    {
+        StepperTest::FindFindings (run, findings);
+
+        health = findings.empty() ? DriveHealth::Good : DriveHealth::Warning;
+
+        for (const StepFinding & finding : findings)
+        {
+            if (finding.kind == StepFindingKind::MissedStep || finding.kind == StepFindingKind::Unreadable || finding.kind == StepFindingKind::TrackZero)
+            {
+                health = DriveHealth::Bad;
+            }
+        }
+    }
+
+    return health;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeModel::GetStepHealth
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveHealth DriveTestTreeModel::GetStepHealth (const StepResult & result)
+{
+    std::vector<StepFinding>  findings;
+    DriveHealth               health        = DriveHealth::Untested;
+    bool                      isDirectional = false;
+
+
+
+    if (result.isTested)
+    {
+        StepperTest::FindAtResult (result, findings, isDirectional);
+
+        health = (findings.empty() && !isDirectional) ? DriveHealth::Good : DriveHealth::Warning;
+
+        for (const StepFinding & finding : findings)
+        {
+            if (finding.kind == StepFindingKind::MissedStep || finding.kind == StepFindingKind::Unreadable)
+            {
+                health = DriveHealth::Bad;
+            }
+        }
+    }
+
+    return health;
 }
 
 

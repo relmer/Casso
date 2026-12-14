@@ -97,7 +97,7 @@ public:
 
 
 
-    TEST_METHOD (Set_A525Drive_HasTheThreeSingleTestButtons)
+    TEST_METHOD (Set_A525Drive_HasTheSingleTestButtons)
     {
         DrivePageModel  model;
         Computer        computer = MakeComputer();
@@ -106,10 +106,12 @@ public:
 
         model.Set (MakeDrive (DriveKind::Apple525, true), &computer, true, {});
 
-        Assert::AreEqual<size_t> (3, model.GetButtons().size());
+        Assert::AreEqual<size_t> (4, model.GetButtons().size());
         Assert::AreEqual (std::wstring (L"Speed"),             model.GetButtons()[0].label);
         Assert::AreEqual (std::wstring (L"Format and verify"), model.GetButtons()[1].label);
-        Assert::AreEqual (std::wstring (L"Capture a track"),   model.GetButtons()[2].label);
+        Assert::AreEqual (std::wstring (L"Stepper test"),      model.GetButtons()[2].label);
+        Assert::AreEqual (std::wstring (L"Capture a track"),   model.GetButtons()[3].label);
+        Assert::IsTrue (IsEnabled (model, DriveAction::Stepper));
         Assert::AreEqual (std::wstring (L"Single tests"),      DrivePageModel::GetSingleTestsHeadingText());
         Assert::IsTrue (IsEnabled (model, DriveAction::Speed));
         Assert::IsTrue (IsEnabled (model, DriveAction::FormatAndVerify));

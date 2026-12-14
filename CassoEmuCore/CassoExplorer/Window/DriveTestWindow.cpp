@@ -773,6 +773,7 @@ void DriveTestWindow::OpenTest (DriveAction action)
         case DriveAction::Speed:            section = DriveTestPage::Section::Speed;   break;
         case DriveAction::FormatAndVerify:  section = DriveTestPage::Section::Verify;  break;
         case DriveAction::CaptureTrack:     section = DriveTestPage::Section::Capture; break;
+        case DriveAction::Stepper:          section = DriveTestPage::Section::Stepper; break;
         default:                            break;
     }
 

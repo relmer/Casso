@@ -7,6 +7,7 @@
 #include "CassoExplorer/Window/DriveTestServices.h"
 
 class DriveSpeedGauge;
+class DriveStepperMap;
 class DriveVerifyGrid;
 class DxuiStripChart;
 
@@ -63,6 +64,7 @@ private:
         DxuiStripChart   * chart       = nullptr;
         DxuiLabel        * options     = nullptr;
         DriveVerifyGrid  * grid        = nullptr;
+        DriveStepperMap  * map         = nullptr;
         DxuiLabel        * summary     = nullptr;
         DxuiLabel        * failures    = nullptr;
     };
@@ -70,6 +72,7 @@ private:
     void  CreateSection  (const RunSection & section);
     void  CreateSpeed    (const RunSection & section, SectionView & view);
     void  CreateVerify   (const RunSection & section, SectionView & view);
+    void  CreateStepper  (const RunSection & section, SectionView & view);
     int   PlaceSection   (const SectionView & view, int left, int right, int top);
     void  ScrollBy       (int deltaPx);
     void  GoToDrive      ();

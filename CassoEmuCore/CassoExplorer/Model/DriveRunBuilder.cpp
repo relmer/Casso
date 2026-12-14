@@ -3,6 +3,7 @@
 #include "CassoExplorer/Model/DriveRunBuilder.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
 #include "CassoLink/Diagnostics/QuarterTrackScan.h"
+#include "CassoLink/Diagnostics/StepperTest.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
 #include "CassoLink/Diagnostics/TrackVerifyTest.h"
 #include "Core/TextEncoding.h"
@@ -83,6 +84,7 @@ Byte DriveRunBuilder::GetTestId (DriveTestKind kind)
         case DriveTestKind::Verify:  id = TrackVerifyTest::kTestId;  break;
         case DriveTestKind::Capture: id = TrackCaptureTest::kTestId; break;
         case DriveTestKind::Scan:    id = QuarterTrackScan::kTestId; break;
+        case DriveTestKind::Stepper: id = StepperTest::kTestId;      break;
     }
 
     return id;
@@ -124,6 +126,10 @@ std::string DriveRunBuilder::GetSummary (const DriveTestPageModel & model, Drive
     {
         text = DriveTestPageModel::FormatCaptureSummary (model.GetCapture());
     }
+    else if (kind == DriveTestKind::Stepper)
+    {
+        text = DriveTestPageModel::FormatStepperSummary (model.GetStepperRun());
+    }
 
     return TextEncoding::WideToUtf8 (text);
 }
@@ -162,6 +168,10 @@ void DriveRunBuilder::BuildArea (const DriveTestPageModel & model, DriveTestKind
             capture.position = model.GetCapturePosition();
 
             TrackCaptureTest::BuildResults (capture, status, slot, drive, outReport.results);
+            break;
+
+        case DriveTestKind::Stepper:
+            StepperTest::BuildResults (model.GetStepperRun(), status, slot, drive, outReport.results);
             break;
 
         case DriveTestKind::Scan:

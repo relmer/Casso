@@ -3,6 +3,7 @@
 #include "CassoExplorer/Model/DrivePageModel.h"
 #include "CassoLink/Diagnostics/DriveAssignment.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
+#include "CassoLink/Diagnostics/StepperTest.h"
 #include "CassoLink/Diagnostics/TrackVerifyTest.h"
 #include "Core/TextEncoding.h"
 
@@ -46,6 +47,7 @@ void DrivePageModel::Set (
 
     m_health[(size_t) DriveCheck::Speed]           = DriveTestTreeModel::GetLatestTestHealth (DriveSpeedTest::kTestId,  runs);
     m_health[(size_t) DriveCheck::FormatAndVerify] = DriveTestTreeModel::GetLatestTestHealth (TrackVerifyTest::kTestId, runs);
+    m_health[(size_t) DriveCheck::Stepper]         = DriveTestTreeModel::GetLatestTestHealth (StepperTest::kTestId,     runs);
 
     BuildHeader();
     BuildTiles();
@@ -158,7 +160,7 @@ void DrivePageModel::BuildTiles()
 //  DrivePageModel::BuildButtons
 //
 //  The single tests that work today. The primary button for the full suite,
-//  the Stepper and Alignment tests, and a group of disk tests are added here
+//  the Alignment test, and a group of disk tests are added here
 //  by separate methods, each called from this one.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -189,6 +191,7 @@ void DrivePageModel::AddSingleTestButtons()
 {
     m_buttons.push_back (DriveActionButton { DriveAction::Speed,           L"Speed",             m_canRun });
     m_buttons.push_back (DriveActionButton { DriveAction::FormatAndVerify, L"Format and verify", m_canRun });
+    m_buttons.push_back (DriveActionButton { DriveAction::Stepper,         L"Stepper test",      m_canRun });
     m_buttons.push_back (DriveActionButton { DriveAction::CaptureTrack,    L"Capture a track",   m_canRun });
 }
 

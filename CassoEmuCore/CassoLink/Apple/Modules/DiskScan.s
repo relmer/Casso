@@ -12,9 +12,9 @@
 ; in DiagCommon.s.
 ; ---------------------------------------------------------------------------
 
-; The results area: 8 bytes, then the test's data. Five pages, as
+; The results area: 8 bytes, then the test's data. Eight pages, as
 ; DriveTest.s's, so Send results is the same for every diagnostics module.
-DTRESPAGES = 5
+DTRESPAGES = 8
 DTRESLEN   = DTRESPAGES * 256
 
 ; The sector scan (dsread).
@@ -42,8 +42,20 @@ DSREADID   = 7                  ; its test id
 dsread: lda #DSREADID
         jmp dtnotsup
 
+; ckgo: the module has no writing command, and doesn't list the disk check,
+; so a go-ahead ends with status 2.
+ckgo:   lda #DTCANCELED
+        jmp dtend
+
 ; The results area, at a page's start, so each page packet is one page.
          .align 256
 dtarea:  .ds DTRESLEN
 
 modend:
+
+; The buffers of DiagCommon.s's track reads, after the module's bytes and
+; not part of them, below the module area's end at $9000.
+DTSTRM = (modend + $FF) & $FF00
+DTRTAB = DTSTRM + 27 * 256
+DTTGT  = DTRTAB + 256
+DTEND  = DTTGT + 342

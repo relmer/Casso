@@ -3,6 +3,7 @@
 #include "CassoExplorer/Window/RunPage.h"
 #include "CassoExplorer/Window/DriveSpeedGauge.h"
 #include "CassoExplorer/Window/DriveTestPage.h"
+#include "CassoExplorer/Window/DriveStepperMap.h"
 #include "CassoExplorer/Window/DriveVerifyGrid.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
 
@@ -142,6 +143,10 @@ void RunPage::CreateSection (const RunSection & section)
             CreateVerify (section, view);
             break;
 
+        case RunSectionKind::Stepper:
+            CreateStepper (section, view);
+            break;
+
         default:
             view.summary = CreateLabel (section.summaryText);
             break;
@@ -208,6 +213,32 @@ void RunPage::CreateVerify (const RunSection & section, SectionView & view)
 
     view.grid = m_panel->CreateChild<DriveVerifyGrid>();
     view.grid->SetSectors (section.sectors);
+
+    view.summary = CreateLabel (section.summaryText);
+
+    if (!section.failuresText.empty())
+    {
+        view.failures = CreateLabel (section.failuresText);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::CreateStepper
+//
+//  The map of the positions, the tracks and positions tested, and the
+//  findings, which are made only for a run that tested something.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPage::CreateStepper (const RunSection & section, SectionView & view)
+{
+    view.map = m_panel->CreateChild<DriveStepperMap>();
+    view.map->SetRun (section.stepper);
 
     view.summary = CreateLabel (section.summaryText);
 
@@ -313,6 +344,12 @@ int RunPage::PlaceSection (const SectionView & view, int left, int right, int to
 
         m_panel->PlaceChild (*view.grid, RECT { left, top, right, top + ToPx (DriveTestPage::kGridHeightDip) });
         top += ToPx (DriveTestPage::kGridHeightDip) + gap;
+    }
+
+    if (view.map != nullptr)
+    {
+        m_panel->PlaceChild (*view.map, RECT { left, top, right, top + ToPx (DriveTestPage::kStepperMapHeightDip) });
+        top += ToPx (DriveTestPage::kStepperMapHeightDip) + gap;
     }
 
     m_panel->PlaceChild (*view.summary, RECT { left, top, right, top + labelH });

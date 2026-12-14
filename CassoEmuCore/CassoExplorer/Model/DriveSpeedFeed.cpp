@@ -103,6 +103,44 @@ std::vector<QuarterTrackSample> DriveSpeedFeed::TakeSamples()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveSpeedFeed::AddStep
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveSpeedFeed::AddStep (const std::vector<Byte> & payload)
+{
+    std::lock_guard<std::mutex>  lock (m_lock);
+
+
+
+    m_steps.push_back (payload);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSpeedFeed::TakeSteps
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::vector<Byte>> DriveSpeedFeed::TakeSteps()
+{
+    std::lock_guard<std::mutex>  lock (m_lock);
+
+
+
+    return std::exchange (m_steps, {});
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveSpeedFeed::SetCapture
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -221,7 +259,7 @@ std::vector<SpeedReading> DriveSpeedFeed::TakeReadings()
 //
 //  DriveSpeedFeed::TryTakeEnd
 //
-//  False while readings, tracks or samples remain, so every one of a run is
+//  False while readings, tracks, samples or steps remain, so every one of a run is
 //  taken before its end.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -229,7 +267,7 @@ std::vector<SpeedReading> DriveSpeedFeed::TakeReadings()
 bool DriveSpeedFeed::TryTakeEnd (HRESULT & outHr, CassoLinkStatus & outStatus)
 {
     std::lock_guard<std::mutex>  lock (m_lock);
-    bool                         isEnd = m_isFinished && m_readings.empty() && m_tracks.empty() && m_samples.empty();
+    bool                         isEnd = m_isFinished && m_readings.empty() && m_tracks.empty() && m_samples.empty() && m_steps.empty();
 
 
 

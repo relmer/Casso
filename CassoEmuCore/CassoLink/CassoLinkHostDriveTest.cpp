@@ -60,8 +60,10 @@ Error:
 //
 //  CassoLinkHost::RunCheckedDriveTest
 //
-//  The check and the writing command are in the drive test module, which is
-//  loaded first. The whole run, the wait for the user's answer included, is
+//  The check is in every diagnostics module with a writing command, so the
+//  module the writing command is in is loaded first: the drive test module
+//  for format and verify, and the step test module for the stepper test. The
+//  whole run, the wait for the user's answer included, is
 //  one drive test, so no other thread sends a packet to the Apple during
 //  the wait for the go-ahead.
 //
@@ -80,7 +82,7 @@ HRESULT CassoLinkHost::RunCheckedDriveTest (
     HRESULT            hr          = S_OK;
     std::vector<Byte>  module;
     DiskCheckGate      gate (*this, prompt, &DiskCheck::Classify);
-    bool               isInModule  = command == CassoLinkCodec::kDriveTestVerify;
+    bool               isWriting   = command == CassoLinkCodec::kDriveTestVerify || command == CassoLinkCodec::kStepTestStep;
     uint32_t           cancelCount = m_cancelCount;
 
 
@@ -88,9 +90,9 @@ HRESULT CassoLinkHost::RunCheckedDriveTest (
     outStatus  = {};
     outOutcome = DiskCheckOutcome::CheckFailed;
 
-    CBRAEx (isInModule, E_INVALIDARG);
+    CBRAEx (isWriting, E_INVALIDARG);
 
-    hr = BuildDriveTestModule (module);
+    hr = BuildDiagnosticsModule (command, module);
     CHR (hr);
 
     hr = EnsureModule (module);

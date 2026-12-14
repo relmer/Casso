@@ -92,6 +92,20 @@ public:
     }
 
 
+    //  Enter presses the page's focused control.
+    static void  ClickFocused (DriveTestPage & page)
+    {
+        DxuiKeyEvent  key;
+
+
+
+        key.kind = DxuiKeyEventKind::Down;
+        key.vk   = VK_RETURN;
+
+        Assert::IsTrue (page.HandleKey (key), L"Enter presses the focused button");
+    }
+
+
     //  Waits until the link has no job queued or running, then runs the
     //  jobs' completions and refreshes the page, which takes the run's end.
     static void  AwaitEnd (Rig & rig, DriveTestPage & page)
@@ -113,7 +127,7 @@ public:
 
 
     //  The drive test page idle, then while and after the speed test, the
-    //  verify, and a capture run: in each, Tab moves the focus to every
+    //  verify, the stepper test, and a capture run: in each, Tab moves the focus to every
     //  control that is visible and enabled (FR-015), and the window's walk
     //  visits the tree, Back, Export report, and the page. The quarter-track
     //  scan has no section in the page.
@@ -148,6 +162,16 @@ public:
         ClickButton (page, L"Stop");
         AwaitEnd (rig, page);
         AssertTabWalk (page, L"The verify stopped");
+
+        //  The stepper section's Start has the same label as the speed
+        //  test's, so the section is focused and its Start pressed directly.
+        page.ShowSection (DriveTestPage::Section::Stepper);
+        ClickFocused (page);
+        Assert::AreEqual (size_t (0), rig.boxes->captions.size(), L"No box opens before the disk check");
+        AssertTabWalk (page, L"The stepper test running");
+        ClickButton (page, L"Stop");
+        AwaitEnd (rig, page);
+        AssertTabWalk (page, L"The stepper test stopped");
 
         ClickButton (page, L"Capture");
         AssertTabWalk (page, L"The capture running", true);

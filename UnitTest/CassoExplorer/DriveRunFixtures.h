@@ -5,6 +5,7 @@
 #include "CassoExplorer/Model/DriveTestPageModel.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/Diagnostics/QuarterTrackScan.h"
+#include "CassoLink/Diagnostics/StepperTest.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
 #include "CassoLink/Diagnostics/TrackVerifyTest.h"
 
@@ -32,6 +33,8 @@ public:
     static constexpr int   kCaptureQuarter = 2;
     static constexpr int   kFailingSector  = 5;
     static constexpr int   kVerifiedTrack  = 3;
+    static constexpr Byte  kSteppedTrack   = 4;
+    static constexpr Byte  kGoodFields     = 16;
 
 
     static CassoLinkStatus  MakeStatus (Byte error = CassoLinkHost::kErrorNone)
@@ -83,6 +86,29 @@ public:
         model.SetNeighborCheck (true);
         model.StartVerify();
         model.AddTrackResults (1, kVerifiedTrack, results);
+
+        Finish (model, end);
+        return model;
+    }
+
+
+    //  The stepper test on drive 2 with track 4 read at each place it was
+    //  tried, and its first quarter track read from above and below, ended as
+    //  `end`.
+    static DriveTestPageModel  MakeStepper (End end)
+    {
+        DriveTestPageModel  model;
+        Byte                at    = (Byte) (kSteppedTrack * StepperTest::kPositionsPerTrack);
+
+
+
+        model.SetDriveMap (kBothDrives);
+        model.SelectIndex (1);
+        model.SetSlot (kSlot);
+        model.StartStepper();
+        model.AddStepReplies ({ { kSteppedTrack, kGoodFields, at, kGoodFields, at, kGoodFields, at },
+                                { at, kGoodFields, at, kGoodFields, at, kGoodFields, at,
+                                      kGoodFields, at, kGoodFields, at, kGoodFields, at } });
 
         Finish (model, end);
         return model;

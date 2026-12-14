@@ -12,12 +12,13 @@
 ; Format and verify writes only after a disk check and its go-ahead (dtguard,
 ; in DiagCommon.s), unless its request is read only.
 ;
-; The results area, its header, Send results and the controller check are
-; in DiagCommon.s.
+; The results area, its header, Send results, the controller check and the
+; disk check are in DiagCommon.s.
 ; ---------------------------------------------------------------------------
 
-; The results area: 8 bytes, then 35 tracks of 16 results and of 16 counts.
-DTRESPAGES = 5
+; The results area: 8 bytes, then 35 tracks of 16 results and of 16 counts,
+; in eight pages, as every diagnostics module's.
+DTRESPAGES = 8
 DTRESLEN   = DTRESPAGES * 256
 
 
@@ -31,7 +32,6 @@ DSRUNLIM   = 4                  ; and in a timed revolution: 1,024
 DSCALDLY   = 4687               ; the first delay, in 32-cycle units: 149,984 cycles, a revolution at 400 RPM
 DSMARGIN   = 128                ; a delay ends this many 32-cycle units before the field: 4,096 cycles
 DSFIXED    = 401               ; a revolution's cycles not in the delay's units or dsfind's nibbles (dsacc)
-DSANYHI    = 32                 ; dsany's wait: 32 rounds of 256 polls, about 0.1 seconds
 DSIDLEMAX  = 2                  ; readings sent with no keepalive before the test stops
 DSDUMMY    = 4                  ; dssum's offset of the sums a sync pass adds to
 
@@ -58,29 +58,16 @@ dsdh     = $57                  ; and high byte
 dsleft   = $58                  ; dswindow: the revolutions left to time
 dssel    = $59                  ; dsacc: the offset into dssum, 0 or DSDUMMY
 dslim    = $5A                  ; dsfind: the nibbles it may read, in 256s
-dstl     = $5B                  ; dsany: its wait, low byte
-dsth     = $5C                  ; and high byte
-vp       = $5D                  ; and $5E: the verify's stream, a sector's raw nibbles, or results
 vq       = $5F                  ; and $60: a second pointer, to the failure counts
 
 ; Format and verify (dtverify).
 DTVERIFYID = 2                  ; its test id
-VTRACKS    = 35                 ; the tracks of a disk
 VVOL       = 254                ; the volume written in each address field
 VGAP1      = 608                ; self-sync bytes before sector 0: 768 - 16 * VGAP3
 VGAP2      = 5                  ; and between an address field and its data field
 VGAP3      = 10                 ; and after each data field
-VREADLIM   = 52                 ; vread's nibbles, in 256s: 13,312, about 2 revolutions
-VDATALIM   = 32                 ; the nibbles after an address field that the data field must start within
 VNBR       = $80                ; the pattern byte's bit for the neighbor-track check
 VRO        = $40                ; and for read only: no write, and no comparison of the data
-SECSPAN    = 344                ; a sector's raw nibbles in DTSTRM, 343 rounded up
-
-; The disk check (ckrun).
-CKFLAGWP   = 1                  ; the flags byte's bit for a write-protected disk
-CKLIM      = 25                 ; ckcount's nibbles, in 256s: 6,400, about a revolution at 300 RPM
-CKTRKS     = 5                  ; the tracks read as sectors, in cktrks
-CKREPLY    = 1 + 2 * VTRACKS    ; CMDDTCHECKR's payload: the flags, then two counts a track
 
         .include "DiagCommon.s"
 
@@ -572,6 +559,14 @@ dvdone: lda #DTOK
 dvcancel: lda #DTCANCELED
         jmp dtend
 
+; ckgo: the disk check's go-ahead, with its command in A: format and
+; verify runs, and any other command ends the check with status 2.
+ckgo:   cmp #CMDDTVERIFY
+        bne ckgono
+        jmp dtverify
+ckgono: lda #DTCANCELED
+        jmp dtend
+
 ; vcntp: vp at the failure counts.
 vcntp:  lda #<(dtarea+DTDATA+VTRACKS*16)
         sta vp
@@ -596,26 +591,6 @@ vctail: lda (vp),y
         cpy #VTRACKS*16-512
         bne vctail
         rts
-
-; vrtab: DTRTAB, the 6-and-2 read table: each disk byte's six-bit value, from
-; the program's write table, and $FF for a byte that isn't one.
-vrtab:  ldx #0
-        lda #$FF
-vrtff:  sta DTRTAB,x
-        inx
-        bne vrtff
-        ldx #63
-vrtset: lda p_wrtab,x
-        tay
-        txa
-        sta DTRTAB,y
-        dex
-        bpl vrtset
-        rts
-
-; vseek: the arm to track A.
-vseek:  sta p_track
-        jmp p_seek
 
 ; vwrite: track A formatted with the pattern: the arm moved there, the
 ; track's stream built (vbuild) and written (vplay).
@@ -699,14 +674,6 @@ vbd2:   lda DTTGT+256,x
 vbend:  lda #p_PEND
         jmp vput
 
-; vepi: an epilogue, DE AA EB, into the stream.
-vepi:   lda #$DE
-        jsr vput
-        lda #$AA
-        jsr vput
-        lda #$EB
-        jmp vput
-
 ; vputv: the six-bit value in A into the stream as its disk byte, and
 ; into vx's XOR.
 vputv:  tay
@@ -714,30 +681,6 @@ vputv:  tay
         sta vx
         lda p_wrtab,y
         jmp vput
-
-; vput44: A as two 4-and-4 nibbles: the odd bits, then the even.
-vput44: sta vtmp
-        lsr a
-        ora #$AA
-        jsr vput
-        lda vtmp
-        ora #$AA
-        jmp vput
-
-; vputn: A into the stream X times, 256 for X 0. A is preserved, and X is 0
-; at the end.
-vputn:  jsr vput
-        dex
-        bne vputn
-        rts
-
-; vput: A at vp, and vp on. A and X are preserved; Y is 0.
-vput:   ldy #0
-        sta (vp),y
-        inc vp
-        bne vputok
-        inc vp+1
-vputok: rts
 
 ; vgen: DTTGT, the 342 values of sector vsec on track vgtrk for the pass
 ; and the pattern (vgnext).
@@ -819,190 +762,6 @@ vgsparse: lda vgi
         rts
 
 vsparse: .byte 0, 2, 14, 7      ; the values written as $96, $9A, $B2 and $A6
-
-; vread: track A read, with interrupts off, for up to VREADLIM * 256
-; nibbles, about 2 revolutions, or until every sector's data field is read.
-; Each sector's state goes to vstate: 0 no address field, 1 only address
-; fields with a bad checksum, 2 its data field's 343 nibbles in its place in
-; DTSTRM (vslot), 3 no data field after its address field. An address field
-; of another track is passed over. No nibble from the drive in about 0.1
-; seconds (dsany) ends the read with every state 0.
-;
-; Nibbles are counted only while a prologue is looked for; each field read
-; is counted by its length, so the limit is a count of the track's nibbles.
-vread:  sta vrtrk
-        lda #0
-        sta vdone
-        sta vrl
-        ldx #15
-vrclr:  sta vstate,x
-        dex
-        bpl vrclr
-        lda #VREADLIM
-        sta vrh
-        php
-        sei
-        ldx p_diskx
-        jsr dsany
-        bcc vrc                 ; with the first nibble
-vrend:  plp
-        rts
-vrscan: dec vrl
-        bne vrw
-        dec vrh
-        beq vrend
-vrw:    lda p_Q6L,x
-        bpl vrw
-vrc:    cmp #$D5
-        bne vrscan
-vr2:    lda p_Q6L,x
-        bpl vr2
-        cmp #$AA
-        bne vrc
-vr3:    lda p_Q6L,x
-        bpl vr3
-        cmp #$96
-        bne vrc
-        ldy #0
-vra1:   lda p_Q6L,x             ; volume, track, sector and checksum, 4 and 4
-        bpl vra1
-        sec
-        rol a
-        sta vtmp
-vra2:   lda p_Q6L,x
-        bpl vra2
-        and vtmp
-        sta vaddr,y
-        iny
-        cpy #4
-        bne vra1
-        lda #11
-        jsr vrcount
-        lda vaddr
-        eor vaddr+1
-        eor vaddr+2
-        eor vaddr+3
-        beq vrgood
-        jmp vrbad
-vrgood: ldy vaddr+2
-        cpy #16
-        bcs vrscan
-        lda vaddr+1
-        cmp vrtrk
-        bne vrscan
-        lda vstate,y
-        cmp #2
-        beq vrscan
-        sty vsec
-        tya
-        jsr vslot
-        lda #VDATALIM
-        sta vtmp
-vd1:    dec vtmp
-        beq vdmiss
-vdw:    lda p_Q6L,x
-        bpl vdw
-vdc:    cmp #$D5
-        bne vd1
-vd2:    lda p_Q6L,x
-        bpl vd2
-        cmp #$AA
-        bne vdc
-vd3:    lda p_Q6L,x
-        bpl vd3
-        cmp #$AD
-        bne vdc
-        ldy #0
-vdr1:   lda p_Q6L,x             ; 4, the 343 nibbles as they are,
-        bpl vdr1                ; 2  17 cycles from read to read
-        sta (vp),y              ; 6
-        iny                     ; 2
-        bne vdr1                ; 3
-        inc vp+1
-vdr2:   lda p_Q6L,x
-        bpl vdr2
-        sta (vp),y
-        iny
-        cpy #87
-        bne vdr2
-        ldy vsec
-        lda #2
-        sta vstate,y
-        lda #<349
-        jsr vrcount
-        lda #>349
-        jsr vrcounthi
-        inc vdone
-        lda vdone
-        cmp #16
-        beq vrfull
-        jmp vrscan
-vrfull: jmp vrend
-vdmiss: ldy vsec
-        lda #3
-        sta vstate,y
-        jmp vrscan
-vrbad:  ldy vaddr+2
-        cpy #16
-        bcs vrnext
-        lda vstate,y
-        bne vrnext
-        lda #1
-        sta vstate,y
-vrnext: jmp vrscan
-
-; vrcount: A nibbles taken from vread's count; vrcounthi takes A * 256. At
-; the limit the read ends, from inside vread: the return address is dropped.
-vrcount: sta vtmp2
-        sec
-        lda vrl
-        sbc vtmp2
-        sta vrl
-        bcs vrcdone
-        lda #1
-vrcounthi: sta vtmp2
-        sec
-        lda vrh
-        sbc vtmp2
-        sta vrh
-        beq vrcover
-        bcs vrcdone
-vrcover: pla
-        pla
-        jmp vrend
-vrcdone: rts
-
-; vslot: vp at sector A's place in DTSTRM, A * SECSPAN, from the table
-; vsinit builds, quickly enough to be between an address field and its
-; data field. X is preserved.
-vslot:  tay
-        lda vslo,y
-        sta vp
-        lda vshi,y
-        sta vp+1
-        rts
-
-; vsinit: vslo and vshi, each sector's place in DTSTRM.
-vsinit: lda #<DTSTRM
-        sta vp
-        lda #>DTSTRM
-        sta vp+1
-        ldy #0
-vsiset: lda vp
-        sta vslo,y
-        lda vp+1
-        sta vshi,y
-        clc
-        lda vp
-        adc #<SECSPAN
-        sta vp
-        lda vp+1
-        adc #>SECSPAN
-        sta vp+1
-        iny
-        cpy #16
-        bne vsiset
-        rts
 
 ; vclass: vres, each sector's result from vread's states. A data field read
 ; is decoded: a byte not in the read table, or a checksum that isn't 0, is a
@@ -1127,270 +886,6 @@ vstnext: iny
         bne vstdone
         inc dtarea+DTDONE+1
 vstdone: rts
-
-; ---------------------------------------------------------------------------
-; The disk check
-; ---------------------------------------------------------------------------
-
-; Disk check (CMDDTCHECK), with the drive: what is on the disk, from which
-; the PC determines whether a test may write to it. The write-protect switch is
-; sensed with the motor on. Each of the 35 tracks is read for about a
-; revolution, and its address fields with a good checksum counted: those
-; with the 16-sector prologue, D5 AA 96, and those with the 13-sector
-; prologue, D5 AA B5 (ckcount). Tracks 0, 1, 2, 3, and 17 are also read as
-; 16-sector sectors (vread), and each sector that decodes is sent as a
-; CMDDTPAGE (cksend). Then CMDDTCHECKR, CKREPLY bytes: the flags, bit 0 set
-; for a write-protected disk, then for each track its 16-sector count and
-; its 13-sector count. Cancel is taken between tracks.
-;
-; The arm moves to a track read as sectors with the program's seek, which
-; checks the track against an address field, and to any other track with
-; seekto alone, which doesn't spend revolutions on a track with no address
-; fields.
-;
-; The results area isn't cleared (dtopen), so a format and verify's
-; counts remain for the pass after the check. The motor stays on through
-; the wait for the go-ahead (dtawait); with it, the go-ahead's command runs
-; with the drive's motor on since the check. Format and verify is the
-; module's only writing command; the go-ahead of any other ends the check
-; with status 2.
-ckrun:  jsr dtopen
-        jsr vrtab
-        jsr vsinit
-        jsr p_motoron
-        lda #0
-        sta dtpkt
-        jsr p_wpsense
-        bcc ckunprot
-        lda #CKFLAGWP
-        sta dtpkt
-ckunprot: lda #0
-        sta vtrack
-cktrack: jsr ckfind
-        bcs ckarm
-        lda vtrack
-        jsr vseek               ; a track read as sectors
-        jmp ckcnt
-ckarm:  lda vtrack
-        sta p_track
-        jsr p_seekto
-ckcnt:  jsr ckcount
-        lda vtrack
-        asl a
-        tax
-        lda ck16
-        sta dtpkt+1,x
-        lda ck13
-        sta dtpkt+2,x
-        jsr ckfind
-        bcs cknext
-        stx ckslot
-        lda vtrack
-        jsr vread
-        jsr cksend
-cknext: jsr dtpoll
-        bcs ckcancel
-        inc vtrack
-        lda vtrack
-        cmp #VTRACKS
-        bne cktrack
-        lda #CMDDTCHECKR
-        ldx #CKREPLY
-        jsr dtsend
-        jsr dtawait             ; returns only with the go-ahead's command in A
-        cmp #CMDDTVERIFY
-        bne ckother
-        jmp dtverify
-ckother: lda #DTCANCELED
-        jmp dtend
-ckcancel: lda #DTCANCELED
-        jmp dtend
-
-; ckfind: C clear with X vtrack's place in cktrks, or C set for a track not
-; read as sectors.
-ckfind: ldx #CKTRKS-1
-ckfloop: lda cktrks,x
-        cmp vtrack
-        beq ckfound
-        dex
-        bpl ckfloop
-        sec
-        rts
-ckfound: clc
-        rts
-
-cktrks: .byte 0, 1, 2, 3, 17    ; the tracks read as sectors, by their place
-
-; ckcount: about a revolution of the track under the head, CKLIM * 256
-; nibbles, with interrupts off: its address fields with a good checksum, D5
-; AA 96 counted in ck16 and D5 AA B5 in ck13. Nibbles are counted while a
-; prologue is looked for, and an address field by its 11 nibbles, as in
-; vread; at the limit vrcount ends ckcount through vrend, which puts the
-; processor status back and returns. No nibble from the drive in about 0.1
-; seconds (dsany) ends it with both counts 0.
-ckcount: lda #0
-        sta ck16
-        sta ck13
-        sta vrl
-        lda #CKLIM
-        sta vrh
-        php
-        sei
-        ldx p_diskx
-        jsr dsany
-        bcc ckc                 ; with the first nibble
-ckend:  plp
-        rts
-ckscan: dec vrl
-        bne ckw
-        dec vrh
-        beq ckend
-ckw:    lda p_Q6L,x
-        bpl ckw
-ckc:    cmp #$D5
-        bne ckscan
-ck2:    lda p_Q6L,x
-        bpl ck2
-        cmp #$AA
-        bne ckc
-ck3:    lda p_Q6L,x
-        bpl ck3
-        cmp #$96
-        beq ckfield
-        cmp #$B5
-        bne ckc
-ckfield: sta ckkind
-        ldy #0
-cka1:   lda p_Q6L,x             ; volume, track, sector and checksum, 4 and 4
-        bpl cka1
-        sec
-        rol a
-        sta vtmp
-cka2:   lda p_Q6L,x
-        bpl cka2
-        and vtmp
-        sta vaddr,y
-        iny
-        cpy #4
-        bne cka1
-        lda #11
-        jsr vrcount
-        lda vaddr
-        eor vaddr+1
-        eor vaddr+2
-        eor vaddr+3
-        bne ckscan              ; a bad checksum isn't counted
-        lda ckkind
-        cmp #$96
-        bne ck13up
-        inc ck16
-        jmp ckscan
-ck13up: inc ck13
-        jmp ckscan
-
-; cksend: each sector of the track at ckslot's place in cktrks whose data
-; field vread read, decoded (ckdec), and each that decodes sent as a
-; CMDDTPAGE: its sequence number is the place times 16 plus the sector, and
-; its 256 bytes the sector's data. The sector is the address field's, the
-; physical sector.
-cksend: lda #0
-        sta vsec
-cksloop: ldy vsec
-        lda vstate,y
-        cmp #2
-        bne cksnext
-        jsr ckdec
-        bcs cksnext
-        lda ckslot
-        asl a
-        asl a
-        asl a
-        asl a
-        ora vsec
-        tax
-        lda #CMDDTPAGE
-        jsr p_sendpage
-cksnext: inc vsec
-        lda vsec
-        cmp #16
-        bne cksloop
-        rts
-
-; ckdec: sector vsec's data field, its 343 nibbles in DTSTRM as vread
-; stored them, decoded into p_PAGEBUF with C clear. Each nibble's six-bit
-; value is XORed into the running value, and the running value is the value
-; stored in DTTGT: the first 86 are the two-bit groups and the next 256 each
-; byte's top six bits, as the program's encode lays them out. C is set when
-; a nibble isn't a disk byte or the checksum isn't 0.
-ckdec:  lda vsec
-        jsr vslot
-        lda #0
-        sta vx
-        tay
-ckd1:   lda (vp),y
-        tax
-        lda DTRTAB,x
-        bmi ckdbad
-        eor vx
-        sta vx
-        sta DTTGT,y
-        iny
-        bne ckd1
-        inc vp+1
-ckd2:   lda (vp),y
-        tax
-        lda DTRTAB,x
-        bmi ckdbad
-        eor vx
-        sta vx
-        cpy #86                 ; the checksum nibble, the 343rd
-        beq ckdsum
-        sta DTTGT+256,y
-        iny
-        bne ckd2                ; always
-ckdsum: lda vx
-        bne ckdbad
-        jmp ckpack
-ckdbad: sec
-        rts
-
-; ckpack: p_PAGEBUF from DTTGT's 342 values, with C clear. Byte i is its
-; six-bit value, at DTTGT+86+i, shifted left 2, and its low two bits from
-; group i mod 86: the group's bits 0 and 1 for bytes 0 to 85, 2 and 3 for 86
-; to 171, and 4 and 5 for 172 to 255, swapped as written. Each pass takes a
-; group's two low bits and shifts it right 2 for the next. The third pass
-; ends at byte 256, where the addition sets C.
-ckpack: lda #0
-        sta ckbase
-ckppass: ldx #0
-ckpbyte: txa
-        clc
-        adc ckbase
-        bcs ckpdone             ; past byte 255, in the third pass
-        tay
-        lda DTTGT+86,y
-        asl a
-        asl a
-        sta vtmp
-        lda DTTGT,x
-        lsr a                   ; bit 0 into C, bit 1 into bit 0
-        and #1
-        bcc ckpnolo
-        ora #2
-ckpnolo: ora vtmp
-        sta p_PAGEBUF,y
-        lsr DTTGT,x
-        lsr DTTGT,x
-        inx
-        cpx #86
-        bne ckpbyte
-        lda ckbase
-        clc
-        adc #86
-        sta ckbase
-        jmp ckppass
-ckpdone: clc
-        rts
 
 ; The timed code, alone on a page, so no branch in it crosses a page and
 ; adds a cycle.
@@ -1520,111 +1015,6 @@ dfadd:  clc
         inc dsn+1
 dfadded: jmp dfnext
 
-; dsany: C clear with the first nibble in A, or C set when the drive
-; doesn't return a nibble in about 0.1 seconds. 10 cycles from its entry to its first
-; poll.
-dsany:  lda #0                  ; 2
-        sta dstl                ; 3
-        lda #DSANYHI            ; 2
-        sta dsth                ; 3
-dawait: lda p_Q6L,x
-        bmi dagot
-        dec dstl
-        bne dawait
-        dec dsth
-        bne dawait
-        sec
-        rts
-dagot:  clc
-        rts
-
-; The verify's write, alone at a page's start, so no branch in it crosses a
-; page and adds a cycle.
-        .align 256
-
-; vplay: DTSTRM written to the track under the head, from its start to the
-; end mark, with interrupts off. A 0 in the stream is a self-sync byte.
-;
-; The stores are indexed, as in Apple's RWTS: an indexed store reads its
-; address in the cycle before it writes it, and the first access starts the
-; controller's write loop, so the second is taken as data (Sather,
-; Understanding the Apple IIe, chapter 9). Cycles from one store to the
-; next are whole 4-cycle bit cells: data to data 32, so a disk byte is 8
-; bits; data to sync and sync to sync 40, a self-sync byte's 8 bits and two
-; zeros; sync to data 32. Every path from a store back to vplda is 21
-; cycles, the one that steps the page included.
-;
-;   data:  sta 5, ora 4, iny 2, beq 2, 5 nop 10, jmp 3, lda 4, bpl 2     32
-;   sync:  sta 5, ora 4, iny 2, beq 2, 5 nop 10, jmp 3, lda 4, bpl 3,
-;          bne 2, bit 3, lda 2                                           40
-;   page:  sta 5, ora 4, iny 2, beq 3, inc 6, bit 3, jmp 3, lda 4, bpl 2  32
-;
-; Two self-sync bytes follow the end, 40 cycles apart, before write mode is
-; turned off. The //c's IWM writes a byte only after the one before it, so
-; a write turned off just after the last store would lose the epilogue.
-vplay:  php
-        sei
-        lda #>DTSTRM
-        sta vplda+2
-        ldy #0
-        ldx p_diskx
-        lda p_Q6H,x
-        lda p_Q7L,x
-        lda #$FF
-        sta p_Q7H,x             ; write mode, a self-sync byte loaded
-        ora p_Q6L,x             ; 4
-        jsr vdly12              ; 12
-        nop                     ; 2
-        jmp vplda               ; 3: 21 from the store
-vplda:  lda DTSTRM,y            ; 4, the page set above
-        bpl vpspec              ; 2 / 3
-        sta p_Q6H,x             ; 5: a data byte 11 after vplda
-        ora p_Q6L,x             ; 4, at once, or the latch loads twice
-        iny                     ; 2
-        beq vpcross             ; 2 / 3
-        nop                     ; 2
-        nop                     ; 2
-        nop                     ; 2
-        nop                     ; 2
-        nop                     ; 2
-        jmp vplda               ; 3: 21 from the store
-vpspec: bne vpdone              ; 2 / 3, the end mark
-        bit $00                 ; 3
-        lda #$FF                ; 2
-        sta p_Q6H,x             ; 5: a self-sync byte 19 after vplda
-        ora p_Q6L,x             ; 4
-        iny                     ; 2
-        beq vpcross             ; 2 / 3
-        nop                     ; 2
-        nop                     ; 2
-        nop                     ; 2
-        nop                     ; 2
-        nop                     ; 2
-        jmp vplda               ; 3: 21 from the store
-vpcross: inc vplda+2            ; 6
-        bit $00                 ; 3
-        jmp vplda               ; 3: 21 from the store
-vpdone: nop                     ; 31 cycles to here from the last store
-        lda #$FF                ; 2
-        sta p_Q6H,x             ; 5: 40 after the last store
-        ora p_Q6L,x             ; 4
-        jsr vdly12              ; 12
-        jsr vdly12              ; 12
-        nop                     ; 2
-        bit $00                 ; 3
-        lda #$FF                ; 2
-        sta p_Q6H,x             ; 5: 40 after the first
-        ora p_Q6L,x             ; 4
-        ldy #8                  ; about 100 cycles: both out of the IWM
-vpwait: jsr vdly12
-        dey
-        bne vpwait
-        lda p_Q7L,x             ; read mode
-        lda p_Q6L,x
-        plp
-        rts
-vdly12: rts                     ; jsr and rts: 12 cycles
-
 dsdn:    .word 0                ; dswindow: the delay, in 32-cycle units, 0 for none yet
 dsrunlim: .byte 0               ; dslim for each timed revolution
 dskshift: .byte 0               ; 0 for the revolution that finds the delay, DSREVSHIFT for a reading
@@ -1636,33 +1026,15 @@ vkeep:   .byte 0                ; dtverify: 1 when the counts are copied across 
 vpat:    .byte 0                ; the pattern, 0 to 3
 vro:     .byte 0                ; VRO for read only
 vnbr:    .byte 0                ; VNBR for the neighbor-track check
-vtrack:  .byte 0                ; the track being verified
 vlast:   .byte 0                ; and the last
 vwtrk:   .byte 0                ; vwrite: the track written
-vrtrk:   .byte 0                ; vread and vclass: the track read
 vgtrk:   .byte 0                ; vgen: the track
-vsec:    .byte 0                ; vbuild, vread and vclass: the sector; vgen's
 vgi:     .byte 0                ; vgen: the value's index, low byte
 vgbase:  .byte 0                ; and the track plus the pass
 vlfsr:   .word 0                ; and the random pattern's LFSR
-vx:      .byte 0                ; the running XOR of a data field's values
 vmis:    .byte 0                ; vclass: 1 when a value differs from the pattern
-vtmp:    .byte 0                ; a byte for the moment
-vtmp2:   .byte 0                ; vrcount: the count taken
-vdone:   .byte 0                ; vread: the sectors whose data field is read
-vrl:     .byte 0                ; and the nibbles left, low byte
-vrh:     .byte 0                ; and high byte
-vaddr:   .ds 4                  ; an address field's volume, track, sector and checksum
-vstate:  .ds 16                 ; vread: each sector's state
 vres:    .ds 16                 ; vclass: each sector's result
 vfirst:  .ds 16                 ; the results of a track's first read, for the neighbor check
-vslo:    .ds 16                 ; vslot: each sector's place in DTSTRM, low byte
-vshi:    .ds 16                 ; and high byte
-ck16:    .byte 0                ; ckcount: the address fields with the 16-sector prologue
-ck13:    .byte 0                ; and with the 13-sector prologue
-ckkind:  .byte 0                ; and the third prologue byte of the field being read
-ckslot:  .byte 0                ; cksend: the track's place in cktrks
-ckbase:  .byte 0                ; ckpack: the first byte of the pass, 0, 86 or 172
 
 ; The results area, at a page's start, so each page packet is one page.
          .align 256

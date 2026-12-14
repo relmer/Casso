@@ -456,6 +456,8 @@ bool DriveTestPageModel::IsStopAvailable (Stop stop) const
         case Stop::NeighborCheck:  isAvailable = CanSetOptions();                                      break;
         case Stop::Verify:         isAvailable = CanStart();                                           break;
         case Stop::VerifyStop:     isAvailable = CanStopVerify();                                      break;
+        case Stop::StepperStart:   isAvailable = CanStart();                                           break;
+        case Stop::StepperStop:    isAvailable = CanStopStepper();                                     break;
         case Stop::Scan:           isAvailable = m_isScanShown && CanStart();                          break;
         case Stop::ScanStop:       isAvailable = m_isScanShown && CanStopScan();                       break;
         case Stop::HeatMap:        isAvailable = m_isScanShown;                                        break;
@@ -1204,6 +1206,233 @@ std::wstring DriveTestPageModel::GetFindingsText() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestPageModel::StartStepper
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPageModel::StartStepper()
+{
+    if (!CanStart())
+    {
+        return;
+    }
+
+    StepperTest::InitRun (m_stepper);
+    m_failure.clear();
+    m_kind       = DriveTestKind::Stepper;
+    m_runDrive   = GetSelectedDrive();
+    m_state      = DriveTestState::LoadingModule;
+    m_isStopping = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::AddStepReplies
+//
+//  Replies that arrive after the run ended are dropped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPageModel::AddStepReplies (const std::vector<std::vector<Byte>> & payloads)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    if (!IsActive() || m_kind != DriveTestKind::Stepper || payloads.empty())
+    {
+        return;
+    }
+
+    for (const std::vector<Byte> & payload : payloads)
+    {
+        hr = StepperTest::DecodeReply (payload, m_stepper);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    m_state = DriveTestState::Running;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetStepperStateText
+//
+//  The test writes and reads whole tracks first, then quarter tracks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetStepperStateText() const
+{
+    std::wstring  text;
+    int           tracks    = StepperTest::CountTested (m_stepper.tracks);
+    int           positions = StepperTest::CountTested (m_stepper.positions);
+
+
+
+    if (m_kind != DriveTestKind::Stepper || m_state == DriveTestState::Idle)
+    {
+        return m_drives.empty() ? std::wstring() : std::wstring (L"The stepper test erases the disk. Use a disk you don't need.");
+    }
+
+    switch (m_state)
+    {
+        case DriveTestState::Idle:
+            break;
+
+        case DriveTestState::LoadingModule:
+            text = m_isStopping ? L"Stopping..." : L"Loading the drive test on the Apple...";
+            break;
+
+        case DriveTestState::Running:
+            text = m_isStopping     ? std::wstring (L"Stopping...")
+                 : positions == 0   ? std::format (L"Whole tracks: {} of {} read.", tracks, StepperTest::kTrackCount)
+                                    : std::format (L"Quarter tracks: {} of {} read.", positions, StepperTest::kPositionCount);
+            break;
+
+        case DriveTestState::Complete:
+            text = L"The stepper test ended.";
+            break;
+
+        case DriveTestState::Canceled:
+            text = L"Stopped.";
+            break;
+
+        case DriveTestState::Failed:
+            text = m_failure;
+            break;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetStepperFindingsText
+//
+//  Empty until a stepper test ends.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetStepperFindingsText() const
+{
+    if (m_kind != DriveTestKind::Stepper || m_state != DriveTestState::Complete)
+    {
+        return std::wstring();
+    }
+
+    return FormatStepperFindings (m_stepper);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::FormatStepperFindings
+//
+//  A line for each finding, up to kMaxFindingLines and a count of the rest,
+//  or the healthy text when there are none. Empty for a run with nothing
+//  tested.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::FormatStepperFindings (const StepperRun & run)
+{
+    std::vector<StepFinding>  findings;
+    std::wstring              text;
+    int                       listed = 0;
+
+
+
+    if (!StepperTest::HasTested (run))
+    {
+        return std::wstring();
+    }
+
+    StepperTest::FindFindings (run, findings);
+
+    if (findings.empty())
+    {
+        return TextEncoding::NarrowToWide (StepperTest::GetHealthyText()) + L".";
+    }
+
+    for (const StepFinding & finding : findings)
+    {
+        if (listed == kMaxFindingLines)
+        {
+            text += std::format (L"\nand {} more", findings.size() - (size_t) listed);
+            break;
+        }
+
+        if (!text.empty())
+        {
+            text += L"\n";
+        }
+
+        text += TextEncoding::NarrowToWide (StepperTest::GetFindingText (finding));
+        listed++;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::FormatStepperSummary
+//
+//  The tracks and positions tested, such as "35 tracks and 140 positions
+//  tested."
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::FormatStepperSummary (const StepperRun & run)
+{
+    int  tracks    = StepperTest::CountTested (run.tracks);
+    int  positions = StepperTest::CountTested (run.positions);
+
+
+
+    return std::format (L"{} {} and {} {} tested.", tracks, tracks == 1 ? L"track" : L"tracks", positions, positions == 1 ? L"position" : L"positions");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetPromptTitle
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetPromptTitle() const
+{
+    return (m_kind == DriveTestKind::Stepper) ? std::wstring (L"Stepper test") : std::wstring (L"Format and verify");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestPageModel::SelectCaptureTrack
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1441,8 +1670,9 @@ std::vector<Byte> * DriveTestPageModel::FindArea (Byte testId)
     {
         case DriveSpeedTest::kTestId:   area = &m_speedArea;  break;
         case TrackVerifyTest::kTestId:  area = &m_verifyArea; break;
-        case QuarterTrackScan::kTestId: area = &m_scanArea;   break;
-        default:                        area = nullptr;       break;
+        case QuarterTrackScan::kTestId: area = &m_scanArea;    break;
+        case StepperTest::kTestId:      area = &m_stepperArea; break;
+        default:                        area = nullptr;        break;
     }
 
     return area;
@@ -1468,10 +1698,11 @@ const std::vector<Byte> & DriveTestPageModel::GetArea (DriveTestKind kind) const
 
     switch (kind)
     {
-        case DriveTestKind::Speed:  return m_speedArea;
-        case DriveTestKind::Verify: return m_verifyArea;
-        case DriveTestKind::Scan:   return m_scanArea;
-        default:                    return kNone;
+        case DriveTestKind::Speed:   return m_speedArea;
+        case DriveTestKind::Verify:  return m_verifyArea;
+        case DriveTestKind::Scan:    return m_scanArea;
+        case DriveTestKind::Stepper: return m_stepperArea;
+        default:                     return kNone;
     }
 }
 
@@ -1507,7 +1738,7 @@ void DriveTestPageModel::SetResultsArea (const std::vector<Byte> & area)
 //
 //  DriveTestPageModel::ApplyStoredResults
 //
-//  The Apple finishes a verify or a scan when the link drops, and stores its
+//  The Apple finishes a verify, a scan, or a stepper test when the link drops, and stores its
 //  results. The area read on connect replaces the section's results, and
 //  the run ends with the area's status. A speed test's area has no
 //  readings, so it is stored for the report and the page displays nothing
@@ -1525,6 +1756,7 @@ bool DriveTestPageModel::ApplyStoredResults (const std::vector<Byte> & area)
     std::vector<VerifySector>        sectors;
     std::vector<QuarterTrackSample>  samples;
     QuarterTrackSample               reread;
+    StepperRun                       stepper;
     bool                             isActive = IsActive();
     bool                             hasEnd   = area.size() >= DriveSpeedTest::kResultsHeaderSize;
     bool                             isNew    = false;
@@ -1567,6 +1799,14 @@ bool DriveTestPageModel::ApplyStoredResults (const std::vector<Byte> & area)
 
         m_sectors = std::move (sectors);
         m_kind    = DriveTestKind::Verify;
+    }
+    else if (kept == &m_stepperArea)
+    {
+        hr = StepperTest::DecodeResults (area, stepper);
+        CHR (hr);
+
+        m_stepper = std::move (stepper);
+        m_kind    = DriveTestKind::Stepper;
     }
     else
     {
@@ -1688,9 +1928,10 @@ HRESULT DriveTestPageModel::BuildReport (DriveTestKind kind, const std::string &
 
     switch (kind)
     {
-        case DriveTestKind::Speed:  hr = DriveSpeedTest().Decode   (area, outReport); break;
-        case DriveTestKind::Verify: hr = TrackVerifyTest().Decode  (area, outReport); break;
-        default:                    hr = QuarterTrackScan().Decode (area, outReport); break;
+        case DriveTestKind::Speed:   hr = DriveSpeedTest().Decode   (area, outReport); break;
+        case DriveTestKind::Verify:  hr = TrackVerifyTest().Decode  (area, outReport); break;
+        case DriveTestKind::Stepper: hr = StepperTest().Decode      (area, outReport); break;
+        default:                     hr = QuarterTrackScan().Decode (area, outReport); break;
     }
 
     CHR (hr);
@@ -1757,7 +1998,10 @@ std::wstring DriveTestPageModel::GetReportFileName (DriveTestKind kind) const
 
     const std::vector<Byte>  & area  = GetArea (kind);
     int                        drive = area.size() > kOffsetDrive ? area[kOffsetDrive] : GetSelectedDrive();
-    const wchar_t            * test  = kind == DriveTestKind::Speed ? L"speed" : kind == DriveTestKind::Verify ? L"verify" : L"scan";
+    const wchar_t            * test  = kind == DriveTestKind::Speed   ? L"speed"
+                                     : kind == DriveTestKind::Verify  ? L"verify"
+                                     : kind == DriveTestKind::Stepper ? L"stepper"
+                                                                      : L"scan";
 
 
 

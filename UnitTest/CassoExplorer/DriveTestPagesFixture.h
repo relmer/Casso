@@ -70,8 +70,9 @@ struct DriveTestPagesFixture
     //  Saves a run of the kind and end, and returns its id.
     std::string  Save (DriveTestKind kind, End end)
     {
-        DriveTestPageModel  model = (kind == DriveTestKind::Speed)  ? DriveRunFixtures::MakeSpeed (end) :
-                                    (kind == DriveTestKind::Verify) ? DriveRunFixtures::MakeVerify (end) : DriveRunFixtures::MakeCapture (end);
+        DriveTestPageModel  model = (kind == DriveTestKind::Speed)   ? DriveRunFixtures::MakeSpeed (end)   :
+                                    (kind == DriveTestKind::Verify)  ? DriveRunFixtures::MakeVerify (end)  :
+                                    (kind == DriveTestKind::Stepper) ? DriveRunFixtures::MakeStepper (end) : DriveRunFixtures::MakeCapture (end);
         std::vector<DiagnosticRun>  saved;
         size_t                      unreadable = 0;
 

@@ -57,11 +57,13 @@ public:
 
     static DriveTestPageModel  Make (DriveTestKind kind, End end)
     {
-        return kind == DriveTestKind::Speed ? DriveRunFixtures::MakeSpeed (end) : kind == DriveTestKind::Verify ? DriveRunFixtures::MakeVerify (end) : DriveRunFixtures::MakeCapture (end);
+        return kind == DriveTestKind::Speed   ? DriveRunFixtures::MakeSpeed (end)   :
+               kind == DriveTestKind::Verify  ? DriveRunFixtures::MakeVerify (end)  :
+               kind == DriveTestKind::Stepper ? DriveRunFixtures::MakeStepper (end) : DriveRunFixtures::MakeCapture (end);
     }
 
 
-    static constexpr DriveTestKind  kKinds[] = { DriveTestKind::Speed, DriveTestKind::Verify, DriveTestKind::Capture };
+    static constexpr DriveTestKind  kKinds[] = { DriveTestKind::Speed, DriveTestKind::Verify, DriveTestKind::Capture, DriveTestKind::Stepper };
     static constexpr End            kEnds[]  = { End::Complete, End::Canceled, End::Failed };
 
 
@@ -323,5 +325,24 @@ public:
 
         Assert::AreEqual (S_OK, connections.Sync ({ info }, kNow, isChanged));
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_FOUND), recorder.Record (kLink, DriveTestKind::Speed, DriveRunFixtures::MakeSpeed (End::Complete), kNow, driveId));
+    }
+
+
+
+    TEST_METHOD (Build_TheStepperTest_HasItsReads)
+    {
+        DiagnosticRun  run;
+        StepperRun     stepper;
+        Byte           at      = (Byte) (DriveRunFixtures::kSteppedTrack * StepperTest::kPositionsPerTrack);
+
+
+
+        Assert::AreEqual (S_OK, DriveRunBuilder::Build (DriveRunFixtures::MakeStepper (End::Complete), DriveTestKind::Stepper, kNow, run));
+
+        Assert::AreEqual<int> (StepperTest::kTestId, run.reports[0].testId);
+        Assert::AreEqual (S_OK, StepperTest::DecodeResults (run.reports[0].results, stepper));
+        Assert::IsTrue (stepper.tracks[DriveRunFixtures::kSteppedTrack].isTested);
+        Assert::IsTrue (stepper.positions[at].isTested);
+        Assert::AreEqual (std::string ("1 track and 1 position tested."), run.reports[0].summary);
     }
 };

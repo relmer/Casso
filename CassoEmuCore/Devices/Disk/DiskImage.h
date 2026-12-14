@@ -317,6 +317,10 @@ private:
     // Adds a slot with a copy of `fromSlot`, or a blank one where it is -1.
     int      CreateWriteSlot  (int fromSlot, size_t blankBitCount);
 
+    // A slot past the whole tracks that no quarter track maps to, other than
+    // `exceptSlot`, or -1 for none.
+    int      FindUnmappedSlot (int exceptSlot) const;
+
     string                         m_filePath;
     vector<vector<Byte>>           m_trackBits;
     vector<size_t>                 m_trackBitCounts;

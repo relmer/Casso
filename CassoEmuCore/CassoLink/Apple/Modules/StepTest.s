@@ -4,17 +4,18 @@
 ; and the quarter-track scan's position read.
 ;
 ; The commands are CMDDTSCAN, CMDDTSCANR, CMDSTSTEP, CMDSTSTEPR, CMDSTALIGN,
-; CMDSTALIGNR, CMDDTRESULTS and CMDDTPAGE. They are assigned ahead of this
-; source by LinkProgram, from CassoLinkCodec::kCommands. CMDSTSTEP and
-; CMDSTALIGN are not run yet: each ends with status 6 (dtnotsup).
+; CMDSTALIGNR, CMDDTCHECK, CMDDTCHECKR, CMDDTGO, CMDDTRESULTS and CMDDTPAGE.
+; They are assigned ahead of this source by LinkProgram, from
+; CassoLinkCodec::kCommands. CMDSTALIGN is not run yet: it ends with status
+; 6 (dtnotsup).
 ;
-; The results area, its header, Send results and the controller check are
-; in DiagCommon.s.
+; The results area, its header, Send results, the controller check and the
+; disk check are in DiagCommon.s.
 ; ---------------------------------------------------------------------------
 
-; The results area: 8 bytes, then the test's data. Five pages, as
+; The results area: 8 bytes, then the test's data. Eight pages, as
 ; DriveTest.s's, so Send results is the same for every diagnostics module.
-DTRESPAGES = 5
+DTRESPAGES = 8
 DTRESLEN   = DTRESPAGES * 256
 
 ; The stepper test and the alignment reads (ststep and stalign).
@@ -31,14 +32,29 @@ QNOSYNC    = 1                  ; the flags' bit for a position with no prologue
 QUNITSHIFT = 5                  ; the valid nibbles are stored divided by 32
 QANYHI     = 32                 ; qany's wait: 32 rounds of 256 polls, about 0.1 seconds
 
+; The stepper test's writes, reads and results.
+STVOL      = $A5                ; the volume in each address field the stepper test writes
+STMAXQ     = 139                ; the last position the arm is taken to
+STSTEPMS   = 20                 ; ms between two quarter steps
+STSETTLE   = 25                 ; ms for the arm to settle at a position
+STBACK     = 8                  ; quarter steps past a position, two tracks, before the reads from below
+STERPAGES  = 28                 ; sterase's bytes, in 256s: 229,376 cycles, about 1.1 revolutions
+STREADLIM  = 28                 ; stread's nibbles, in 256s: 7,168, about 1.1 revolutions
+STMAXF     = 32                 ; the address fields' track bytes stread stores
+STGAP1     = 608                ; self-sync bytes before sector 0, as the format's
+STGAP2     = 5                  ; and between an address field and its data field
+STGAP3     = 10                 ; and after each data field
+
         .org $5000
         .byte 'C', 'M', 7, 1    ; step test, version 1
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
-        .byte 4
+        .byte 5
         .byte CMDDTRESULTS
         .word dtres
+        .byte CMDDTCHECK
+        .word ckrun
         .byte CMDDTSCAN
         .word dtscan
         .byte CMDSTSTEP
@@ -54,17 +70,709 @@ qtl      = $56                  ; and every nibble counted, low byte
 qlim     = $57                  ; and the 256s of them left to read
 qwl      = $58                  ; qany: its wait, low byte
 qwh      = $59                  ; and high byte
+stepg    = $5A                  ; sterase: the 256s of bytes left to write
+stp      = $52                  ; and $53, as qp, which only dtscan uses: a position's reads in the results area
 
         .include "DiagCommon.s"
+
+; The stepper test's results, after DiagCommon.s's VTRACKS.
+STS0LEN    = 6                  ; a track's reads in stage 0: three of 2 bytes
+STS1       = VTRACKS * STS0LEN  ; stage 1's reads, after stage 0's in the data
+STS1LEN    = 12                 ; a position's reads in stage 1: six of 2 bytes
+STT0       = STS1 + QPOS * STS1LEN ; the two reads of track 0, after stage 1's
+STSTART    = $FE                ; CMDSTSTEPR's position for the first read of track 0
+STEND      = $FF                ; and for the read at the end
 
 ; ---------------------------------------------------------------------------
 ; The stepper test and the alignment reads
 ; ---------------------------------------------------------------------------
 
-; Stepper test (CMDSTSTEP): drive, stage, first position and last position.
-; Not run yet: the test ends with status 6.
-ststep: lda #STSTEPID
-        jmp dtnotsup
+; Stepper test (CMDSTSTEP): drive, stage, first and last. It writes, so it
+; runs only as a disk check's go-ahead (dtguard); without one it ends with
+; status 7 before anything is written.
+;
+; Stage 0 tests whole tracks, first and last 0 to 34. Track 0 is written and
+; read, then each track from the first to the last is written, at position 4
+; times the track, then each is read from the last down to the first, a
+; quarter track above it, at it, and a quarter track below it, and track 0 is
+; read again at the end. A read is 2 bytes (stread): the address fields with
+; the stepper test's volume and a good checksum, then the track byte most of
+; them have, which is the position they were written at, or $FF for none.
+; Each track's reads go out as a CMDSTSTEPR of the track and its 6 bytes, the
+; reads below, at, and above it; the reads of track 0 as one of STSTART and
+; one of STEND with 2 bytes.
+;
+; Stage 1 tests quarter tracks, first and last 0 to 139. At each position the
+; positions 2 below and 2 above it are erased (sterase) and it is written.
+; Then it is read from above: the arm goes 2 above it and steps down, with a
+; read a quarter track above it, at it, and a quarter track below it. The arm
+; goes on down two tracks (STBACK), back up to the position, and down 2, and
+; it is read from below: a quarter track below it, at it, and a quarter track
+; above it. A read beyond the arm's travel is not made and is $FF, $FF. Each
+; position's reads go out as a CMDSTSTEPR of the position and its 12 bytes:
+; those from above, then those from below, each below, at and above it.
+;
+; The reads are stored in the results area at DTDATA: stage 0's 6 bytes a
+; track, stage 1's 12 bytes a position at STS1, and track 0's two reads at
+; STT0. A read not made is $FF, $FF. A stage 1 run after a stage 0 run doesn't
+; clear stage 0's reads. DTPASS is the stage plus 1, and DTDONE the
+; tracks or positions tested. Cancel is taken between tracks and positions.
+; The arm ends at the half track nearest it, with its phases off, and the
+; program's position for the drive is set to it.
+;
+; With the disk write-protected the test ends with status 3, and with no
+; nibble from the drive at track 0 with status 4, before anything is written.
+ststep: jsr dtguard
+        bcc ssarmed
+        lda #STSTEPID
+        jsr dtbegin
+        lda #DTNOCHECK
+        jmp dtend
+ssarmed: lda p_PKTBUF+1
+        and #1
+        sta sstage
+        beq ssfresh
+        lda dtarea+DTTEST
+        cmp #STSTEPID
+        bne ssfresh
+        lda #0                  ; stage 1 after stage 0: stage 0's reads aren't cleared
+        sta dtarea+DTSTATUS
+        jsr dtopen
+        jmp ssset
+ssfresh: lda #STSTEPID
+        jsr dtbegin
+        jsr stfill
+ssset:  lda sstage
+        clc
+        adc #1
+        sta dtarea+DTPASS
+        lda #0
+        sta dtarea+DTDONE
+        sta dtarea+DTDONE+1
+        ldx #VTRACKS-1
+        lda sstage
+        beq sslim
+        ldx #QPOS-1
+sslim:  stx stlim
+        lda p_PKTBUF+3
+        cmp stlim
+        bcc sslast
+        lda stlim
+sslast: sta slast
+        lda p_PKTBUF+2
+        cmp slast
+        bcc ssfirst
+        lda slast
+ssfirst: sta spos
+        jsr p_motoron
+        jsr p_wpsense
+        bcc sswp
+        lda #DTPROT
+        jmp dtend
+sswp:   ldx p_drive             ; the arm to track 0, from as far out as it can be when unknown
+        lda p_curhalf-1,x
+        cmp #$FF
+        bne ssknown
+        lda #80
+        sta p_curhalf-1,x
+ssknown: lda #0
+        sta p_target
+        sta scur
+        jsr p_stepto
+        ldx p_diskx
+        jsr dsany
+        bcc ssdisk
+        lda #DTNODISK
+        jmp dtend
+ssdisk: lda sstage
+        beq ss0
+        jmp ss1
+
+; Stage 0: whole tracks.
+ss0:    lda #2
+        sta sreclen
+        lda #0
+        jsr stgo
+        lda #0
+        jsr stwrite
+        jsr stclear
+        jsr stread
+        ldx #0
+        jsr stput
+        lda #<(dtarea+DTDATA+STT0)
+        sta stp
+        lda #>(dtarea+DTDATA+STT0)
+        sta stp+1
+        lda #STSTART
+        jsr stsend
+        lda #<(dtarea+DTDATA)
+        sta stbase
+        lda #>(dtarea+DTDATA)
+        sta stbase+1
+        lda #STS0LEN
+        sta sreclen
+        lda spos
+        sta stq
+s0write: lda stq                ; each track written, first to last
+        asl a
+        asl a
+        pha
+        jsr stgo
+        pla
+        jsr stwrite
+        jsr dtpoll
+        bcc s0wnext
+        jmp sscancel
+s0wnext: lda stq
+        cmp slast
+        beq s0read
+        inc stq
+        jmp s0write
+s0read: jsr stclear             ; each track read, last to first
+        lda stq
+        asl a
+        asl a
+        clc
+        adc #1
+        jsr stgo
+        jsr stread
+        ldx #4
+        jsr stput
+        lda stq
+        asl a
+        asl a
+        jsr stgo
+        jsr stread
+        ldx #2
+        jsr stput
+        lda stq
+        beq s0send              ; nothing below track 0
+        asl a
+        asl a
+        sec
+        sbc #1
+        jsr stgo
+        jsr stread
+        ldx #0
+        jsr stput
+s0send: lda stq
+        jsr stplace
+        lda stq
+        jsr stsend
+        jsr stdone
+        jsr dtpoll
+        bcc s0rnext
+        jmp sscancel
+s0rnext: lda stq
+        cmp spos
+        beq s0end
+        dec stq
+        jmp s0read
+s0end:  lda #0                  ; track 0 read again
+        jsr stgo
+        jsr stclear
+        jsr stread
+        ldx #0
+        jsr stput
+        lda #2
+        sta sreclen
+        lda #<(dtarea+DTDATA+STT0+2)
+        sta stp
+        lda #>(dtarea+DTDATA+STT0+2)
+        sta stp+1
+        lda #STEND
+        jsr stsend
+        lda #DTOK
+        jmp stend
+sscancel: lda #DTCANCELED
+        jmp stend
+
+; Stage 1: quarter tracks.
+ss1:    lda #<(dtarea+DTDATA+STS1)
+        sta stbase
+        lda #>(dtarea+DTDATA+STS1)
+        sta stbase+1
+        lda #STS1LEN
+        sta sreclen
+s1pos:  jsr stclear
+        lda spos                ; 2 below erased
+        cmp #2
+        bcc s1up
+        sbc #2
+        jsr stgo
+        jsr sterase
+s1up:   lda spos                ; and 2 above, or the last position
+        clc
+        adc #2
+        cmp #STMAXQ+1
+        bcc s1above
+        lda #STMAXQ
+        sta stq
+        jmp s1write
+s1above: sta stq
+        jsr stgo
+        jsr sterase
+s1write: lda spos               ; the position written
+        jsr stgo
+        lda spos
+        jsr stwrite
+        lda stq                 ; read from above
+        jsr stgo
+        lda spos
+        cmp #STMAXQ
+        beq s1at
+        clc
+        adc #1
+        jsr stgo
+        jsr stread
+        ldx #4
+        jsr stput
+s1at:   lda spos
+        jsr stgo
+        jsr stread
+        ldx #2
+        jsr stput
+        lda spos
+        beq s1back
+        sec
+        sbc #1
+        jsr stgo
+        jsr stread
+        ldx #0
+        jsr stput
+s1back: lda spos                ; down two tracks, back up, and down 2
+        sec
+        sbc #STBACK
+        bcs s1far
+        lda #0
+s1far:  jsr stgo
+        lda spos
+        jsr stgo
+        lda spos
+        sec
+        sbc #2
+        bcs s1low
+        lda #0
+s1low:  jsr stgo
+        lda spos                ; read from below
+        beq s1bat
+        sec
+        sbc #1
+        jsr stgo
+        jsr stread
+        ldx #6
+        jsr stput
+s1bat:  lda spos
+        jsr stgo
+        jsr stread
+        ldx #8
+        jsr stput
+        lda spos
+        cmp #STMAXQ
+        beq s1send
+        clc
+        adc #1
+        jsr stgo
+        jsr stread
+        ldx #10
+        jsr stput
+s1send: lda spos
+        jsr stplace
+        lda spos
+        jsr stsend
+        jsr stdone
+        jsr dtpoll
+        bcc s1next
+        jmp sscancel
+s1next: lda spos
+        cmp slast
+        beq s1done
+        inc spos
+        jmp s1pos
+s1done: lda #DTOK
+        jmp stend
+
+; stend: the test's end with status A, after the arm is parked (stpark).
+stend:  pha
+        jsr stpark
+        pla
+        jmp dtend
+
+; stdone: one more track or position tested.
+stdone: inc dtarea+DTDONE
+        bne stdn
+        inc dtarea+DTDONE+1
+stdn:   rts
+
+; stfill: the data of the results area $FF, every read not made.
+stfill: lda #<dtarea
+        sta stp
+        lda #>dtarea
+        sta stp+1
+        ldx #DTRESPAGES
+        ldy #DTDATA
+        lda #$FF
+stfloop: sta (stp),y
+        iny
+        bne stfloop
+        inc stp+1
+        dex
+        bne stfloop
+        rts
+
+; stclear: sres's reads $FF, not made.
+stclear: ldx #STS1LEN-1
+        lda #$FF
+stcloop: sta sres,x
+        dex
+        bpl stcloop
+        rts
+
+; stput: stread's read into sres at X.
+stput:  lda sgood
+        sta sres,x
+        lda smode
+        sta sres+1,x
+        rts
+
+; stplace: stp at record A of the stage, stbase plus A times sreclen.
+stplace: tax
+        lda stbase
+        sta stp
+        lda stbase+1
+        sta stp+1
+        cpx #0
+        beq splend
+spladd: clc
+        lda stp
+        adc sreclen
+        sta stp
+        bcc splnext
+        inc stp+1
+splnext: dex
+        bne spladd
+splend: rts
+
+; stsend: sreclen bytes of sres stored at stp and sent as CMDSTSTEPR, after
+; the position in A.
+stsend: sta dtpkt
+        ldy #0
+stscopy: lda sres,y
+        sta (stp),y
+        sta dtpkt+1,y
+        iny
+        cpy sreclen
+        bne stscopy
+        iny
+        tya
+        tax
+        lda #CMDSTSTEPR
+        jmp dtsend
+
+; stwrite: the track under the head written (vplay) with 16 sectors whose
+; address fields have the stepper test's volume and A as their track byte.
+stwrite: jsr stbuild
+        jmp vplay
+
+; stbuild: DTSTRM, the stream vplay writes: STGAP1 self-sync bytes, then for
+; each sector 0 to 15 its address field, STGAP2 self-sync bytes, a data
+; field of 342 zeros and its checksum, and STGAP3 self-sync bytes, then the
+; end mark. The track byte is A. It is the stream vbuild in DriveTest.s
+; builds, with every data value 0.
+stbuild: sta stbyte
+        lda #<DTSTRM
+        sta vp
+        lda #>DTSTRM
+        sta vp+1
+        lda #0
+        tax
+        jsr vputn               ; 256
+        jsr vputn               ; 256, with X 0 again
+        ldx #STGAP1-512
+        jsr vputn
+        lda #0
+        sta stsec
+sbsec:  lda #$D5
+        jsr vput
+        lda #$AA
+        jsr vput
+        lda #$96
+        jsr vput
+        lda #STVOL
+        jsr vput44
+        lda stbyte
+        jsr vput44
+        lda stsec
+        jsr vput44
+        lda #STVOL
+        eor stbyte
+        eor stsec
+        jsr vput44
+        jsr vepi
+        lda #0
+        ldx #STGAP2
+        jsr vputn
+        lda #$D5
+        jsr vput
+        lda #$AA
+        jsr vput
+        lda #$AD
+        jsr vput
+        lda p_wrtab             ; the disk byte of the value 0
+        ldx #0
+        jsr vputn               ; 256 of the 342 values
+        ldx #87                 ; the other 86, and the checksum, 0
+        jsr vputn
+        jsr vepi
+        lda #0
+        ldx #STGAP3
+        jsr vputn
+        inc stsec
+        lda stsec
+        cmp #16
+        bne sbsec
+        lda #p_PEND
+        jmp vput
+
+; stread: the position under the head read (srscan), then smode, the track
+; byte most of its fields have, or $FF with none. Of two bytes with as many
+; fields, the first read is smode.
+stread: jsr srscan
+        lda #$FF
+        sta smode
+        lda #0
+        sta smcount
+        ldx #0
+smi:    cpx sgood
+        bcs smdone
+        lda sttrk,x
+        ldy #0
+        sty smn
+smj:    cmp sttrk,y
+        bne smjnext
+        inc smn
+smjnext: iny
+        cpy sgood
+        bne smj
+        ldy smn
+        cpy smcount
+        bcc sminext
+        beq sminext
+        sty smcount
+        sta smode
+sminext: inx
+        jmp smi
+smdone: rts
+
+; srscan: about a revolution of the position under the head, STREADLIM * 256
+; nibbles, with interrupts off: each address field with the stepper test's
+; volume and a good checksum counted in sgood, and its track byte stored in
+; sttrk, up to STMAXF of them. Nibbles are counted as in ckcount, and at the
+; limit vrcount ends srscan through vrend. No nibble from the drive in about
+; 0.1 seconds (dsany) ends it with sgood 0.
+srscan: lda #0
+        sta sgood
+        sta vrl
+        lda #STREADLIM
+        sta vrh
+        php
+        sei
+        ldx p_diskx
+        jsr dsany
+        bcc src                 ; with the first nibble
+srend:  plp
+        rts
+srnext: dec vrl
+        bne srw
+        dec vrh
+        beq srend
+srw:    lda p_Q6L,x
+        bpl srw
+src:    cmp #$D5
+        bne srnext
+sr2:    lda p_Q6L,x
+        bpl sr2
+        cmp #$AA
+        bne src
+sr3:    lda p_Q6L,x
+        bpl sr3
+        cmp #$96
+        bne src
+        ldy #0
+sra1:   lda p_Q6L,x             ; volume, track, sector and checksum, 4 and 4
+        bpl sra1
+        sec
+        rol a
+        sta vtmp
+sra2:   lda p_Q6L,x
+        bpl sra2
+        and vtmp
+        sta vaddr,y
+        iny
+        cpy #4
+        bne sra1
+        lda #11
+        jsr vrcount
+        lda vaddr
+        eor vaddr+1
+        eor vaddr+2
+        eor vaddr+3
+        bne srnext              ; a bad checksum isn't counted
+        lda vaddr
+        cmp #STVOL
+        bne srnext
+        ldy sgood
+        cpy #STMAXF
+        bcs srnext
+        lda vaddr+1
+        sta sttrk,y
+        inc sgood
+        jmp srnext
+
+; stgo: the arm to position A, a quarter step at a time, STSTEPMS apart, then
+; STSETTLE for it to settle. An even position is a half track, under one
+; phase, which is turned off after the pause. An odd position is between two
+; half tracks, and both their phases stay on so the arm stays between
+; them (Sather, Understanding the Apple IIe, chapter 9). Before the first
+; step the phases of the position the arm is at are turned on.
+stgo:   sta starget
+        lda scur
+        lsr a
+        jsr stphon              ; the half track's phase
+        lda scur
+        lsr a
+        bcc sgloop
+        adc #0                  ; and for an odd position, the next one's
+        jsr stphon
+sgloop: lda scur
+        cmp starget
+        beq sgdone
+        bcc sgup
+        jsr stdown
+        jmp sgstep
+sgup:   jsr stup
+sgstep: lda #STSTEPMS
+        jsr p_delayms
+        jmp sgloop
+sgdone: lda #STSETTLE
+        jsr p_delayms
+        lda scur
+        lsr a
+        bcs sgodd
+        jsr stphoff
+sgodd:  rts
+
+; stup: a quarter step up. From a half track the next phase is turned on,
+; which puts the arm between the two; from between two half tracks the lower
+; one's phase is turned off.
+stup:   lda scur
+        lsr a
+        bcs suodd
+        adc #1                  ; C clear
+        jsr stphon
+        jmp suinc
+suodd:  jsr stphoff
+suinc:  inc scur
+        rts
+
+; stdown: a quarter step down. From a half track the phase before it is
+; turned on; from between two half tracks the upper one's phase is turned off.
+stdown: lda scur
+        lsr a
+        bcs sdodd
+        sbc #0                  ; C clear: the half track less 1
+        jsr stphon
+        jmp sddec
+sdodd:  adc #0                  ; C set: the half track plus 1
+        jsr stphoff
+sddec:  dec scur
+        rts
+
+; stpark: the arm to a half track, a quarter step down from between two, its
+; phase off, and the program's position for the drive set to it.
+stpark: lda scur
+        lsr a
+        bcc spkhalf
+        adc #0                  ; C set: the upper phase off
+        jsr stphoff
+        dec scur
+        lda #STSETTLE
+        jsr p_delayms
+spkhalf: lda scur
+        lsr a
+        jsr stphoff
+        ldx p_drive
+        lda scur
+        lsr a
+        sta p_curhalf-1,x
+        rts
+
+; stphon and stphoff: phase A, of the 4, on or off.
+stphon: and #3
+        asl a
+        ora p_diskx
+        tax
+        lda p_PHASEON,x
+        rts
+stphoff: and #3
+        asl a
+        ora p_diskx
+        tax
+        lda p_PHASEOFF,x
+        rts
+
+; ckgo: the disk check's go-ahead, with its command in A: the stepper test
+; runs, and any other command ends the check with status 2.
+ckgo:   cmp #CMDSTSTEP
+        bne ckgono
+        jmp ststep
+ckgono: lda #DTCANCELED
+        jmp dtend
+
+; sterase, alone at a page's start, so no branch in it crosses a page and
+; adds a cycle.
+        .align 256
+
+; sterase: about a revolution of the position under the head erased, with
+; interrupts off: STERPAGES * 256 bytes of $00 written, so no flux
+; transition is written (Sather, Understanding the Apple IIe, chapter 9). A
+; byte goes to the drive every 32 cycles, as vplay's do.
+sterase: php
+        sei
+        lda #STERPAGES
+        sta stepg
+        ldy #0
+        ldx p_diskx
+        lda p_Q6H,x
+        lda p_Q7L,x
+        lda #0
+        sta p_Q7H,x             ; write mode, $00 loaded
+        cmp p_Q6L,x             ; 4
+        jsr vdly12              ; 12
+        nop                     ; 2
+        nop                     ; 2
+        nop                     ; 2
+        nop                     ; 2
+        jmp seloop              ; 3: 27 from the store
+seloop: sta p_Q6H,x             ; 5: 32 after the last store
+        cmp p_Q6L,x             ; 4, at once, or the latch loads twice
+        dey                     ; 2
+        beq sepage              ; 2 / 3
+        jsr vdly12              ; 12
+        nop                     ; 2
+        nop                     ; 2
+        jmp seloop              ; 3: 27 from the store
+sepage: dec stepg               ; 5
+        beq sedone              ; 2 / 3
+        nop                     ; 2
+        nop                     ; 2
+        nop                     ; 2
+        nop                     ; 2
+        jmp seloop              ; 3: 27 from the store
+sedone: lda p_Q7L,x             ; read mode
+        lda p_Q6L,x
+        plp
+        rts
 
 ; Alignment reads (CMDSTALIGN): the drive. Not run yet: the test ends with
 ; status 6.
@@ -397,6 +1105,23 @@ qgood:   .byte 0                ; and the address fields with a good checksum
 qflags:  .byte 0                ; and the flags
 qtmp:    .byte 0                ; an address field's odd bits
 qfield:  .ds 4                  ; an address field's volume, track, sector and checksum
+sstage:  .byte 0                ; ststep: the stage, 0 for whole tracks, 1 for quarter tracks
+spos:    .byte 0                ; and the track or position being tested
+slast:   .byte 0                ; and the last
+stq:     .byte 0                ; and a position
+stlim:   .byte 0                ; and the last track or position of the stage
+scur:    .byte 0                ; stgo: the position the arm is at
+starget: .byte 0                ; and the one it goes to
+stbyte:  .byte 0                ; stbuild: the address fields' track byte
+stsec:   .byte 0                ; and the sector
+sgood:   .byte 0                ; stread: the address fields read with the stepper test's volume
+smode:   .byte 0                ; and the track byte most of them have, $FF for none
+smn:     .byte 0                ; and the fields with the track byte being counted
+smcount: .byte 0                ; and with smode's
+sreclen: .byte 0                ; stsend: the bytes of a record
+stbase:  .word 0                ; stplace: the first record of the stage
+sttrk:   .ds STMAXF             ; stread: each field's track byte
+sres:    .ds STS1LEN            ; a position's reads, 2 bytes each
 
 ; The results area, at a page's start, so each page packet is one page.
          .align 256
@@ -404,7 +1129,12 @@ dtarea:  .ds DTRESLEN
 
 modend:
 
-; The read table, after the module's bytes and not part of them, on a
-; page's start, below the module area's end at $9000.
-QRTAB = (modend + $FF) & $FF00
-QEND  = QRTAB + 256
+; The buffers of DiagCommon.s's track reads and writes, after the module's
+; bytes and not part of them, below the module area's end at $9000. The
+; scan's read table is DiagCommon.s's, on a page's start.
+DTSTRM = (modend + $FF) & $FF00
+DTRTAB = DTSTRM + 27 * 256
+DTTGT  = DTRTAB + 256
+DTEND  = DTTGT + 342
+QRTAB  = DTRTAB
+QEND   = QRTAB + 256

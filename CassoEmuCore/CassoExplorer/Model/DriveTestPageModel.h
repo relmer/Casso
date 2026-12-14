@@ -5,6 +5,7 @@
 #include "CassoLink/Diagnostics/DiagnosticReport.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
 #include "CassoLink/Diagnostics/QuarterTrackScan.h"
+#include "CassoLink/Diagnostics/StepperTest.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
 #include "CassoLink/Diagnostics/TrackVerifyTest.h"
 
@@ -44,7 +45,7 @@ enum class DriveTestState
 //  DriveTestKind
 //
 //  The test a run is: the speed test, format and verify, the quarter-track
-//  scan, or a raw track capture.
+//  scan, a raw track capture, or the stepper test.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -54,6 +55,7 @@ enum class DriveTestKind
     Verify,
     Scan,
     Capture,
+    Stepper,
 };
 
 
@@ -67,10 +69,11 @@ enum class DriveTestKind
 //  The drive test page's state for one linked Apple: its 5.25-inch drives,
 //  the drive picked, the state of the run, the speed test's readings, the
 //  verify's options and its grid of sector results, the scan's positions and
-//  findings, the capture's position and image, and the text for each. One
-//  test runs at a time. The page's controls are the drive picker, the speed
-//  test's Start and Stop, the verify's passes, pattern, neighbor check,
-//  Verify, and Stop, the scan's Scan, Stop, and heat map, then the capture's
+//  findings, the stepper test's reads and findings, the capture's position
+//  and image, and the text for each. One test runs at a time. The page's
+//  controls are the drive picker, the speed test's Start and Stop, the
+//  verify's passes, pattern, neighbor check, Verify, and Stop, the stepper
+//  test's Start and Stop, the scan's Scan, Stop, and heat map, then the capture's
 //  track, quarter, Capture, and Save, in that order; IsStopAvailable is true
 //  for those that can take focus.
 //
@@ -96,7 +99,7 @@ public:
     static constexpr Byte                kDefaultSlot     = 6;
 
     enum class Stop { DrivePicker, Start, Stop, Passes, Pattern, NeighborCheck, Verify, VerifyStop,
-                      Scan, ScanStop, HeatMap, CaptureTrack, CaptureQuarter, Capture, CaptureSave, Count };
+                      StepperStart, StepperStop, Scan, ScanStop, HeatMap, CaptureTrack, CaptureQuarter, Capture, CaptureSave, Count };
 
     //  The drives Ready's drive map reports, bit 0 drive 1 and bit 1 drive 2.
     //  The pick stays on its drive while the drive is in the map.
@@ -109,15 +112,16 @@ public:
     int                        GetRunDrive      () const { return m_runDrive; }
     void                       SelectIndex      (int index);
 
-    bool  IsActive      () const { return m_state == DriveTestState::LoadingModule || m_state == DriveTestState::Running; }
-    bool  CanStart      () const { return !IsActive() && !m_drives.empty(); }
-    bool  CanStop       () const { return IsActive() && !m_isStopping; }
-    bool  CanStopSpeed  () const { return CanStop() && m_kind == DriveTestKind::Speed; }
-    bool  CanStopVerify () const { return CanStop() && m_kind == DriveTestKind::Verify; }
-    bool  CanStopScan   () const { return CanStop() && m_kind == DriveTestKind::Scan; }
-    bool  CanSave       () const { return !IsActive() && !m_capture.woz.empty(); }
-    bool  CanPick       () const { return !IsActive() && m_drives.size() > 1; }
-    bool  CanSetOptions () const { return !IsActive(); }
+    bool  IsActive       () const { return m_state == DriveTestState::LoadingModule || m_state == DriveTestState::Running; }
+    bool  CanStart       () const { return !IsActive() && !m_drives.empty(); }
+    bool  CanStop        () const { return IsActive() && !m_isStopping; }
+    bool  CanStopSpeed   () const { return CanStop() && m_kind == DriveTestKind::Speed; }
+    bool  CanStopVerify  () const { return CanStop() && m_kind == DriveTestKind::Verify; }
+    bool  CanStopScan    () const { return CanStop() && m_kind == DriveTestKind::Scan; }
+    bool  CanStopStepper () const { return CanStop() && m_kind == DriveTestKind::Stepper; }
+    bool  CanSave        () const { return !IsActive() && !m_capture.woz.empty(); }
+    bool  CanPick        () const { return !IsActive() && m_drives.size() > 1; }
+    bool  CanSetOptions  () const { return !IsActive(); }
 
     //  The verify's options, which change only while no test runs: the
     //  passes, as an index into kPassChoices; the pattern, 0 track identity,
@@ -222,6 +226,25 @@ public:
 
     static std::wstring  GetPositionText (int position);
 
+    //  StartStepper clears every read; each CMDSTSTEPR payload moves Loading
+    //  module to Running and sets its track's, position's, or track 0's
+    //  reads. A payload that doesn't decode is dropped.
+    void  StartStepper    ();
+    void  AddStepReplies  (const std::vector<std::vector<Byte>> & payloads);
+
+    const StepperRun  &  GetStepperRun () const { return m_stepper; }
+
+    //  The stepper test's text: its state, and once it ends, the healthy text
+    //  or a line for each finding, up to kMaxFindingLines.
+    std::wstring  GetStepperStateText    () const;
+    std::wstring  GetStepperFindingsText () const;
+
+    static std::wstring  FormatStepperFindings (const StepperRun & run);
+    static std::wstring  FormatStepperSummary  (const StepperRun & run);
+
+    //  The title of a disk check's messages: the writing test that runs.
+    std::wstring  GetPromptTitle () const;
+
     //  The capture's position, as a track and a quarter, which change only
     //  while no test runs. StartCapture clears the last image; FinishCapture
     //  ends the run with the host's result and the image it built.
@@ -297,6 +320,7 @@ private:
     std::vector<Byte>                m_speedArea;
     std::vector<Byte>                m_verifyArea;
     std::vector<Byte>                m_scanArea;
+    std::vector<Byte>                m_stepperArea;
     std::vector<Byte>                m_lastStored;
     DriveController                  m_controller       = DriveController::DiskII;
     DiagnosticStatus                 m_endStatus        = DiagnosticStatus::Running;
@@ -305,6 +329,7 @@ private:
     std::vector<VerifySector>        m_sectors;
     std::vector<QuarterTrackSample>  m_samples          = std::vector<QuarterTrackSample> ((size_t) QuarterTrackScan::kPositionCount);
     QuarterTrackSample               m_reread;
+    StepperRun                       m_stepper;
     TrackCaptureResult               m_capture;
     std::wstring                     m_failure;
     DriveTestState                   m_state            = DriveTestState::Idle;

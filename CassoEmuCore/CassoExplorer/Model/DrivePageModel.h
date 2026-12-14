@@ -42,7 +42,8 @@ enum class DriveAction : Byte
     FullSuite,
     Speed,
     FormatAndVerify,
-    CaptureTrack
+    CaptureTrack,
+    Stepper
 };
 
 
