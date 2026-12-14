@@ -164,6 +164,11 @@ void DrivePage::PlaceControls (int left, int right, int top)
 
 
 
+    if (m_noTests == nullptr && m_singleHeading == nullptr)
+    {
+        return;
+    }
+
     top = PlaceHeader (left, right, top) + ToPx (kSectionGapDip);
 
     if (m_noTests != nullptr)
