@@ -767,6 +767,13 @@ bool DebuggerWindow::OnMouse (const DxuiMouseEvent & ev)
     m_isAfterDialog = false;
     handled         = RouteWindowMouse (ev);
 
+    //  After a press that puts the focus in a pane, the next Tab starts at
+    //  that pane's first stop.
+    if (ev.kind == DxuiMouseEventKind::Down)
+    {
+        m_clickedPane = (GetFocused() != nullptr) ? GetPaneOfControl (GetFocused()) : std::wstring();
+    }
+
     if (ev.kind == DxuiMouseEventKind::Wheel)
     {
         m_operandTips->PlaceAtPointer();
@@ -1586,6 +1593,11 @@ bool DebuggerWindow::RouteKey (const DxuiKeyEvent & ev)
         return true;
     }
 
+    if (ev.kind == DxuiKeyEventKind::Down && TryTabToClickedPane (ev))
+    {
+        return true;
+    }
+
     if (ev.kind == DxuiKeyEventKind::Down)
     {
         handled = (focused != nullptr) && focused->OnKey (ev);
@@ -1872,4 +1884,48 @@ void DebuggerWindow::RefreshCursor()
 
     cursor = GetCursorForPoint (point);
     SetCursor (LoadCursorW (nullptr, (cursor != nullptr) ? cursor : IDC_ARROW));
+}
+
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::TryTabToClickedPane
+//
+//  Tab after a press that activated a pane moves to the pane's first stop.
+//  Any other key clears the pane.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerWindow::TryTabToClickedPane (const DxuiKeyEvent & ev)
+{
+    std::wstring  pane = std::move (m_clickedPane);
+
+
+
+    m_clickedPane.clear();
+
+    if (pane.empty() || ev.vk != VK_TAB || ev.shift || ev.ctrl || ev.alt || !m_floating->GetRoutingPane().empty())
+    {
+        return false;
+    }
+
+    m_focusMgr.Rebuild();
+
+    for (size_t i = 0; i < m_focusMgr.GetTabOrderCount(); i++)
+    {
+        IDxuiControl  * control = m_focusMgr.GetTabOrderAt (i);
+
+        if (GetPaneOfControl (control) == pane)
+        {
+            FocusControl (control);
+            control->OnFocusEntered (true);
+            return true;
+        }
+    }
+
+    return false;
 }

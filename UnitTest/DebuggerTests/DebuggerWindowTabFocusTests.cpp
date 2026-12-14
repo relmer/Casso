@@ -5,6 +5,7 @@
 #include "Ui/Chrome/CassoTheme.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerWindow.h"
+#include "Ui/Debugger/Panes/BreakpointsPane.h"
 
 #include "CppUnitTest.h"
 
@@ -89,6 +90,7 @@ namespace DebuggerTabFocusTests
         using DebuggerWindow::GetConsolePane;
         using DebuggerWindow::GetColorKeys;
         using DebuggerWindow::GetPaneOfFocus;
+        using DebuggerWindow::GetBreakpointsPane;
         using DebuggerWindow::OnKey;
 
         using DebuggerWindow::GetFocused;
@@ -346,6 +348,41 @@ namespace DebuggerTabFocusTests
             Assert::IsNotNull (bar, L"Tab moves to a box a toolbar places");
             Assert::IsTrue    (box > 0 && walk[box - 1] != bar, L"no stop of the toolbar's comes ahead of the box");
             Assert::IsTrue    (box + 1 < walk.size() && walk[box + 1] == bar, L"the toolbar's buttons come right after the box");
+        }
+
+
+        //  Tab after a press in a pane's list moves to the pane's first stop,
+        //  its title bar.
+        TEST_METHOD (TabAfterAClickStartsAtThePanesFirstStop)
+        {
+            CassoTheme          theme  = CassoTheme::MakeSkeuomorphic();
+            TabFocusHost        host;
+            TabFocusWindow      window (theme, host);
+            DxuiDpiScaler       scaler;
+            DxuiMouseEvent      ev;
+            RECT                list   = {};
+
+
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+
+            list           = window.GetBreakpointsPane().GetList()->GetBounds();
+            ev.button      = DxuiMouseButton::Left;
+            ev.positionDip = POINT { (list.left + list.right) / 2, list.bottom - 4 };
+
+            for (DxuiMouseEventKind kind : { DxuiMouseEventKind::Down, DxuiMouseEventKind::Up })
+            {
+                ev.kind = kind;
+                (void) window.OnMouse (ev);
+            }
+
+            Assert::IsTrue    (window.GetPaneOfFocus() == DebuggerLayout::kBreakpoints, L"the press focuses the pane");
+
+            window.PressTab (false);
+            Assert::IsNotNull (dynamic_cast<DxuiTabGroup *> (window.GetFocused()), L"Tab moves to the title bar");
+            Assert::IsTrue    (window.GetPaneOfFocus() == DebuggerLayout::kBreakpoints, L"of the same pane");
         }
 
 
