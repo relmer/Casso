@@ -110,6 +110,10 @@ private:
     //  produced; false with the reason in the reply.
     static bool  TryResolveSourceLine (DebugSession & session, const DebugCommand & command, int & target, std::vector<std::pair<Word, Word>> & ranges, Reply & reply);
 
+    //  The id of an execution breakpoint with the condition that stops at the
+    //  address, or -1.
+    static int   GetCoveringId        (DebugSession & session, Word address, const Expression & condition);
+
     static bool       TryMakeEntry (const DebugCommand & definition, int id, const BreakpointInfo & old, Breakpoint & breakpoint, Watchpoint & watchpoint, bool & isWatchpoint);
     static WatchMode  GetMode      (const DebugCommand & command);
 };

@@ -82,6 +82,57 @@ namespace DebuggerTests
         }
 
 
+        TEST_METHOD (ASecondBreakpointOnTheSameLineIsAnError)
+        {
+            MachineHandlerRig<BreakpointHandlers>  rig;
+            Reply                                  reply;
+
+
+
+            rig.session.GetFiles().SetDebugFile (MakeFile(), L"C:\\Work\\calls.sys.elf");
+            (void) rig.RunOk ("BP calls.c:76");
+
+            reply = rig.RunFails ("BP calls.c:76", "breakpoint already set");
+
+            Assert::IsTrue (reply.text.at (1).ends_with ("Breakpoint #0 is already set at $20FA, $2101."), TextEncoding::NarrowToWide (reply.text.at (1)).c_str());
+            Assert::AreEqual ((size_t) 1, rig.session.GetBreakpoints().GetAll().size());
+        }
+
+
+        TEST_METHOD (AnAddressAlreadySetIsLeftOutOfTheLineBreakpoint)
+        {
+            MachineHandlerRig<BreakpointHandlers>  rig;
+            Reply                                  reply;
+
+
+
+            rig.session.GetFiles().SetDebugFile (MakeFile(), L"C:\\Work\\calls.sys.elf");
+            (void) rig.RunOk ("BP 20FA");
+
+            reply = rig.RunOk ("BP calls.c:76");
+
+            Assert::AreEqual ((size_t) 2, reply.text.size());
+            Assert::AreEqual (std::string ("Breakpoint #1 at $2101, calls.c line 76."), reply.text.at (0));
+            Assert::AreEqual (std::string ("$20FA is already set by breakpoint #0."), reply.text.at (1));
+            Assert::AreEqual ((size_t) 2, rig.session.GetBreakpoints().GetAll().size());
+            Assert::AreEqual ((size_t) 0, rig.session.GetBreakpoints().GetAll()[1].moreAddresses.size());
+        }
+
+
+        TEST_METHOD (ADifferentConditionIsNotADuplicate)
+        {
+            MachineHandlerRig<BreakpointHandlers>  rig;
+
+
+
+            rig.session.GetFiles().SetDebugFile (MakeFile(), L"C:\\Work\\calls.sys.elf");
+            (void) rig.RunOk ("BP calls.c:76");
+            (void) rig.RunOk ("BP calls.c:76 IF A == 1");
+
+            Assert::AreEqual ((size_t) 2, rig.session.GetBreakpoints().GetAll().size());
+        }
+
+
         TEST_METHOD (TheReplyEchoesTheCondition)
         {
             MachineHandlerRig<BreakpointHandlers>  rig;

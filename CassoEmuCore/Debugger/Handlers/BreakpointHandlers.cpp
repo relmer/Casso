@@ -380,7 +380,10 @@ void BreakpointHandlers::SetAddress (DebugSession & session, const DebugCommand 
 //  name without its folders. A line that produced no code moves to the next
 //  one that did, and the reply says so. A line that produced code in more
 //  than one place, a macro body line or a loop's condition, gets one
-//  breakpoint with each address, listed in ascending order on one line.
+//  breakpoint with each address, listed in ascending order on one line. An
+//  address that a breakpoint with the same condition already stops at is
+//  left out and the reply lists it; a line with every address already set is
+//  an error, as a single address is.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -391,7 +394,11 @@ void BreakpointHandlers::SetSourceLine (DebugSession & session, const DebugComma
     int                                   id        = 0;
     std::vector<std::pair<Word, Word>>    ranges;
     std::vector<Word>                     addresses;
+    std::vector<Word>                     fresh;
     std::string                           places;
+    std::string                           covered;
+    int                                   coverId   = -1;
+    int                                   firstId   = -1;
     MessageData                           message;
 
 
@@ -409,6 +416,36 @@ void BreakpointHandlers::SetSourceLine (DebugSession & session, const DebugComma
     std::ranges::sort (addresses);
     addresses.erase (std::unique (addresses.begin(), addresses.end()), addresses.end());
 
+    if (!command.isDuplicateAllowed)
+    {
+        for (const Word address : addresses)
+        {
+            coverId = GetCoveringId (session, address, command.expression);
+
+            if (coverId < 0)
+            {
+                fresh.push_back (address);
+                continue;
+            }
+
+            covered += std::format ("{}${:04X} is already set by breakpoint #{}", covered.empty() ? "" : ", ", address, coverId);
+            firstId  = (firstId < 0) ? coverId : firstId;
+        }
+
+        if (fresh.empty())
+        {
+            for (const Word address : addresses)
+            {
+                places += std::format ("{}${:04X}", places.empty() ? "" : ", ", address);
+            }
+
+            reply.SetError (CommandStatus::Error, "breakpoint already set", std::format ("Breakpoint #{} is already set at {}.", firstId, places));
+            return;
+        }
+
+        addresses = fresh;
+    }
+
     id = session.GetBreakpoints().AddAddresses (addresses, command.expression);
 
     for (const Word address : addresses)
@@ -424,8 +461,39 @@ void BreakpointHandlers::SetSourceLine (DebugSession & session, const DebugComma
         message.lines.push_back (GetNoCodeNotice (line, target));
     }
 
+    if (!covered.empty())
+    {
+        message.lines.push_back (covered + ".");
+    }
+
     session.OnStopConditionsChanged();
     reply.data = message;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointHandlers::GetCoveringId
+//
+//  The id of an execution breakpoint with this condition that already stops at
+//  the address, or -1.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int BreakpointHandlers::GetCoveringId (DebugSession & session, Word address, const Expression & condition)
+{
+    for (const Breakpoint & existing : session.GetBreakpoints().GetAll())
+    {
+        if (existing.kind == BreakpointKind::Address && existing.condition.text == condition.text && existing.IsExecutionAt (address))
+        {
+            return existing.id;
+        }
+    }
+
+    return -1;
 }
 
 
