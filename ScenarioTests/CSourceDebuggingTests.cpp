@@ -268,6 +268,7 @@ public:
         {
             out.bytes.assign (size, 0);
             out.states.assign (size, CByteState::OptimizedOut);
+            out.missingText = CTypeFormatter::GetOptimizedOutText (variable.location, bounce.GetPc());
             return true;
         }
 
@@ -348,7 +349,7 @@ public:
 
     //  At every statement of one inlined call of `step`, each of its
     //  parameters and locals reads what the machine has in its location, or
-    //  "optimized out" where it has no location; and `b` points at a ball whose
+    //  "not kept by the compiler" where it has no location; and `b` points at a ball whose
     //  members read the bytes there.
     TEST_METHOD (StepsVariablesMatchTheMachineAtEveryStatement)
     {
@@ -1042,8 +1043,8 @@ public:
         s.Run ("G");
         console = AppleWinFormatter::FormatStop (s.sink.last);
         Assert::AreEqual (at, s.GetPc(), L"a condition that can't be evaluated stops");
-        Assert::AreEqual (std::string ("optimized out"), s.sink.last.conditionError);
-        Assert::IsTrue   (console.find ("IF b->y == 23 && b->dy > 0 can't be evaluated: optimized out") != std::string::npos, TextEncoding::NarrowToWide (console).c_str());
+        Assert::AreEqual (std::string (CTypeFormatter::kpszNotKept), s.sink.last.conditionError);
+        Assert::IsTrue   (console.find ("IF b->y == 23 && b->dy > 0 can't be evaluated: not kept by the compiler") != std::string::npos, TextEncoding::NarrowToWide (console).c_str());
     }
 
 
