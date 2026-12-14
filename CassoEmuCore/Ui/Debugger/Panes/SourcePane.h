@@ -197,6 +197,10 @@ public:
     //  does.
     std::wstring        GetWordAt         (POINT atDip) const;
 
+    //  The C expression ending at the identifier under a point, `p->x` over
+    //  the x of that text.
+    std::wstring        GetCExpressionAt  (POINT atDip) const;
+
     //  The line under a point and the id of the file the pane shows, which a
     //  tip over a variable looks its function up by.
     std::optional<int>  GetLineAt         (POINT atDip) const;
@@ -205,6 +209,7 @@ public:
     bool                IsOperandSymbolAt (POINT atDip, const std::vector<SymbolInfo> & symbols) const;
 
 private:
+    bool                TryGetTextAt    (POINT atDip, std::wstring & text, int & ch) const;
     void                LoadFile        (int fileId);
     void                Rebuild         ();
     void                ShowLooseBanner ();

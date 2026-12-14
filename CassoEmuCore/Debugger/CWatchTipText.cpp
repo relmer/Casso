@@ -17,9 +17,10 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string CWatchTipText::Build (const std::vector<CWatchRow> & rows)
+std::string CWatchTipText::Build (std::span<const CWatchRow> rows)
 {
     std::string  text;
+    std::string  name;
 
 
 
@@ -28,11 +29,12 @@ std::string CWatchTipText::Build (const std::vector<CWatchRow> & rows)
         return text;
     }
 
-    text = std::format ("{} {} = {}", rows[0].typeName, rows[0].name, rows[0].value);
+    name = (rows[0].depth > 0 && !rows[0].path.empty()) ? rows[0].path : rows[0].name;
+    text = std::format ("{} {} = {}", rows[0].typeName, name, rows[0].value);
 
     if (rows[0].typeName.empty())
     {
-        text = std::format ("{} = {}", rows[0].name, rows[0].value);
+        text = std::format ("{} = {}", name, rows[0].value);
     }
 
     for (size_t i = 1; i < rows.size() && rows[i].depth > rows[0].depth; i++)

@@ -2,6 +2,7 @@
 
 #include "Debugger/CDebug/CDebugInfo.h"
 #include "Ui/Debugger/CVariableTips.h"
+#include "Ui/Debugger/SourceLineText.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -96,6 +97,42 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("struct point p = $0300\n    x = 1"), CVariableTips::GetCellTip (snapshot, kFile, 115, cell, atP));
             Assert::AreEqual (std::string(), CVariableTips::GetCellTip (snapshot, kFile, 115, cell, atMove), L"a function's name is no variable");
             Assert::AreEqual (std::string(), CVariableTips::GetCellTip (snapshot, kFile, 115, cell, 2),      L"the line number");
+        }
+
+
+        //  A member has the tip of its path, over the member's name.
+        TEST_METHOD (AMemberHasTheTipOfItsPath)
+        {
+            DebuggerViewSnapshot  snapshot = MakeSnapshot();
+            std::wstring          cell     = L"  115  p->x = p.y + 1;";
+            int                   atX      = (int) cell.find (L"x =");
+            int                   atY      = (int) cell.find (L"y +");
+
+
+
+            snapshot.cFrameTips[1]["p->x"] = "uint8_t p->x = 1";
+            snapshot.cFrameTips[1]["p.y"]  = "uint8_t p.y = 2";
+
+            Assert::AreEqual (std::string ("uint8_t p->x = 1"), CVariableTips::GetCellTip (snapshot, kFile, 115, cell, atX));
+            Assert::AreEqual (std::string ("uint8_t p.y = 2"),  CVariableTips::GetCellTip (snapshot, kFile, 115, cell, atY));
+        }
+
+
+        //  The expression is the identifier and what members it follows.
+        TEST_METHOD (TheExpressionAtACharacterIsTheChainOfMembers)
+        {
+            std::wstring  line = L"a[2].x = p->next->x + foo().y + 1.5;";
+
+
+
+            Assert::AreEqual (std::wstring (L"a[2].x"),      SourceLineText::GetCExpressionAt (line, (int) line.find (L"x =")));
+            Assert::AreEqual (std::wstring (L"a"),           SourceLineText::GetCExpressionAt (line, 0));
+            Assert::AreEqual (std::wstring (L"p->next->x"),  SourceLineText::GetCExpressionAt (line, (int) line.find (L"x +")));
+            Assert::AreEqual (std::wstring (L"p->next"),     SourceLineText::GetCExpressionAt (line, (int) line.find (L"next")));
+            Assert::AreEqual (std::wstring(),                SourceLineText::GetCExpressionAt (line, (int) line.find (L"y +")), L"after a call");
+            Assert::AreEqual (std::wstring(),                SourceLineText::GetCExpressionAt (line, (int) line.find (L"5;")),  L"a number");
+            Assert::AreEqual (std::wstring(),                SourceLineText::GetCExpressionAt (L"x = 1; // p->x", 12), L"a comment");
+            Assert::AreEqual (std::wstring (L"p"),           SourceLineText::GetCExpressionAt (L"p->x", 1), L"just past the identifier");
         }
 
 

@@ -44,7 +44,8 @@ std::string CVariableTips::GetTip (const DebuggerViewSnapshot & snapshot, int fi
 //
 //  CVariableTips::GetCellTip
 //
-//  The same tip as the source pane's, for a source row of a disassembly view.
+//  The same tip as the source pane's, for a source row of a disassembly view,
+//  over a member as over a variable.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -59,7 +60,7 @@ std::string CVariableTips::GetCellTip (const DebuggerViewSnapshot & snapshot, in
         return std::string();
     }
 
-    word = TextEncoding::WideToNarrow (SourceLineText::GetWordAt (cellText, ch));
+    word = TextEncoding::WideToNarrow (SourceLineText::GetCExpressionAt (cellText, ch));
 
     return word.empty() ? std::string() : GetTip (snapshot, fileId, line, word);
 }

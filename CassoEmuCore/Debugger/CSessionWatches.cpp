@@ -324,7 +324,7 @@ std::map<std::string, std::string> CSessionWatches::GetTips (DebugSession & sess
     {
         if ((variable.scope == CVariableScope::Global || variable.scope == CVariableScope::FileStatic) && !tips.contains (variable.name))
         {
-            tips[variable.name] = CWatchTipText::Build (Evaluate (session, variable.name));
+            AddRowTips (Evaluate (session, variable.name), tips);
         }
     }
 
@@ -339,8 +339,8 @@ std::map<std::string, std::string> CSessionWatches::GetTips (DebugSession & sess
 //
 //  CSessionWatches::GetFrameTips
 //
-//  The tip of each top-level row of a frame's variables, with the rows under
-//  it for a struct, array, or pointer target.
+//  The tip of each row of a frame's variables, with the rows under it for a
+//  struct, array, or pointer target.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -348,7 +348,6 @@ std::vector<std::map<std::string, std::string>> CSessionWatches::GetFrameTips (D
 {
     std::vector<std::map<std::string, std::string>>  all;
     std::vector<CWatchRow>                           rows;
-    std::vector<CWatchRow>                           one;
 
 
 
@@ -358,19 +357,37 @@ std::vector<std::map<std::string, std::string>> CSessionWatches::GetFrameTips (D
 
         rows = GetFrameRows (session, CFrameUnwinder::GetWatchFrame (frame));
 
-        for (size_t i = 0; i < rows.size(); i++)
-        {
-            if (rows[i].depth != 0)
-            {
-                continue;
-            }
-
-            one.assign (rows.begin() + (std::ptrdiff_t) i, rows.end());
-            tips[rows[i].name] = CWatchTipText::Build (one);
-        }
-
+        AddRowTips (rows, tips);
         all.push_back (std::move (tips));
     }
 
     return all;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CSessionWatches::AddRowTips
+//
+//  A member, element, or pointer target has the tip of its path, so the
+//  source view has one over `b->x` and `a[2]` as over `b`. The first row of a
+//  path has the tip, and the last row of a name, as an inner block's variable
+//  hides an outer one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CSessionWatches::AddRowTips (const std::vector<CWatchRow> & rows, std::map<std::string, std::string> & tips)
+{
+    for (size_t i = 0; i < rows.size(); i++)
+    {
+        const std::string  & key = (rows[i].depth == 0 || rows[i].path.empty()) ? rows[i].name : rows[i].path;
+
+        if (rows[i].depth == 0 || !tips.contains (key))
+        {
+            tips[key] = CWatchTipText::Build (std::span<const CWatchRow> (rows).subspan (i));
+        }
+    }
 }

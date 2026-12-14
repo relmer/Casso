@@ -1397,6 +1397,49 @@ const SymbolInfo * SourcePane::FindSymbolAt (POINT atDip, const std::vector<Symb
 
 std::wstring SourcePane::GetWordAt (POINT atDip) const
 {
+    std::wstring  text;
+    int           ch = 0;
+
+
+
+    return TryGetTextAt (atDip, text, ch) ? SourceLineText::GetWordAt (text, ch) : std::wstring();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourcePane::GetCExpressionAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring SourcePane::GetCExpressionAt (POINT atDip) const
+{
+    std::wstring  text;
+    int           ch = 0;
+
+
+
+    return TryGetTextAt (atDip, text, ch) ? SourceLineText::GetCExpressionAt (text, ch) : std::wstring();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourcePane::TryGetTextAt
+//
+//  The text cell of the row under a point, after the marker and number, and
+//  the character in it; false off the text cell.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SourcePane::TryGetTextAt (POINT atDip, std::wstring & text, int & ch) const
+{
     DxuiTextView::Position     at    = m_view->HitTest (atDip);
     const DxuiTextView::Row  * row   = nullptr;
     int                        start = 0;
@@ -1405,24 +1448,26 @@ std::wstring SourcePane::GetWordAt (POINT atDip) const
 
     if (at.row < 0 || at.row >= (int) m_view->GetRows().size())
     {
-        return {};
+        return false;
     }
 
     row = &m_view->GetRows()[(size_t) at.row];
 
     if (row->cells.size() <= (size_t) SourceRows::kTextCell)
     {
-        return {};
+        return false;
     }
 
     start = (int) (row->cells[0].size() + 1 + row->cells[1].size() + 1);
 
     if (at.offset < start || at.offset > start + (int) row->cells[(size_t) SourceRows::kTextCell].size())
     {
-        return {};
+        return false;
     }
 
-    return SourceLineText::GetWordAt (row->cells[(size_t) SourceRows::kTextCell], at.offset - start);
+    text = row->cells[(size_t) SourceRows::kTextCell];
+    ch   = at.offset - start;
+    return true;
 }
 
 

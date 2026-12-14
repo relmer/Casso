@@ -53,6 +53,25 @@ namespace DebuggerTests
 
 
 
+        //  A member row that starts the text is labeled by its path, with the
+        //  rows under it.
+        TEST_METHOD (AMemberIsNamedByItsPath)
+        {
+            std::vector<CWatchRow>  rows =
+            {
+                { .path = "b",        .name = "b",  .typeName = "struct ball *", .value = "$0FF0", .isExpandable = true },
+                { .path = "b->pos",   .name = "pos", .typeName = "struct point", .value = "{...}", .depth = 1 },
+                { .path = "b->pos.x", .name = "x",  .typeName = "uint8_t",       .value = "5",     .depth = 2 },
+                { .path = "b->y",     .name = "y",  .typeName = "uint8_t",       .value = "7",     .depth = 1 },
+            };
+
+
+
+            Assert::AreEqual (std::string ("struct point b->pos = {...}\n    x = 5"), CWatchTipText::Build (std::span<const CWatchRow> (rows).subspan (1)));
+        }
+
+
+
         TEST_METHOD (NoRowsIsNoText)
         {
             Assert::AreEqual (std::string(), CWatchTipText::Build ({}));

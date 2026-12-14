@@ -60,6 +60,10 @@ public:
     static std::vector<std::map<std::string, std::string>>  GetFrameTips (DebugSession & session, const std::vector<CFrame> & frames);
 
 private:
+    //  The tip of each row of `rows`: a top-level one by its name, and a row
+    //  under another by its path, with the rows under it.
+    static void  AddRowTips (const std::vector<CWatchRow> & rows, std::map<std::string, std::string> & tips);
+
     using Body = std::function<std::vector<CWatchRow> (CWatchEvaluator & evaluator)>;
 
     static std::vector<CWatchRow>  Run     (DebugSession & session, const Body & body);

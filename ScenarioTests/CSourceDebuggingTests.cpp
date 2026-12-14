@@ -37,6 +37,7 @@
 #include "EmuTests/InlineWorkQueue.h"
 #include "Shell/ScratchCallReplayer.h"
 #include "Ui/Debugger/AutoWatchBuilder.h"
+#include "Ui/Debugger/CVariableTips.h"
 #include "Ui/Debugger/DebugViewBuilder.h"
 #include "Ui/Debugger/Cc65NoticeInfobar.h"
 #include "UiTests/InMemoryFileSystem.h"
@@ -1360,12 +1361,27 @@ public:
         //  machine and a view of the session, on a session of the builder's.
         std::string  GetAutoText()
         {
+            std::unique_ptr<DebuggerViewSnapshot>  snapshot = GetSnapshot();
+            std::string                            text;
+
+
+
+            for (const DebuggerViewSnapshot::AutoWatchLine & line : snapshot->autoWatches)
+            {
+                text += std::format ("{}{}={} ", line.isPrevious ? "*" : "", line.label, line.value);
+            }
+
+            return text;
+        }
+
+        //  The snapshot the window builds at the current stop.
+        std::unique_ptr<DebuggerViewSnapshot>  GetSnapshot()
+        {
             std::unique_ptr<DebuggerViewState>     state    = std::make_unique<DebuggerViewState>();
             std::unique_ptr<DebugViewBuilder>      builder  = std::make_unique<DebugViewBuilder>();
             std::shared_ptr<DebugViewCapture>      capture  = std::make_shared<DebugViewCapture>();
             std::unique_ptr<DebuggerViewSnapshot>  snapshot = std::make_unique<DebuggerViewSnapshot>();
             DebugViewInput                         input;
-            std::string                            text;
 
 
 
@@ -1376,12 +1392,7 @@ public:
             input.isPaused = true;
             *snapshot      = builder->Build (*state, input);
 
-            for (const DebuggerViewSnapshot::AutoWatchLine & line : snapshot->autoWatches)
-            {
-                text += std::format ("{}{}={} ", line.isPrevious ? "*" : "", line.label, line.value);
-            }
-
-            return text;
+            return snapshot;
         }
     };
 
@@ -1395,6 +1406,26 @@ public:
 
 
         Assert::IsTrue (s.session.GetFiles().IsStepBySource(), L"a C program steps by source");
+    }
+
+
+    //  Inside `move`, `p` points at a ball, and the tip over `p->x` is the
+    //  tip of that member.
+    TEST_METHOD (AMemberOfAPointerHasATipOfItsOwnAtAStop)
+    {
+        BloadSession                           s ("calls.sys.elf", "calls.c");
+        std::unique_ptr<DebuggerViewSnapshot>  snapshot;
+        std::string                            tip;
+
+
+
+        s.Run ("BP calls.c:59");
+        s.Run ("G");
+        snapshot = s.GetSnapshot();
+        tip      = CVariableTips::GetTip (*snapshot, 0, 59, "p->x");
+
+        Assert::IsFalse (snapshot->cFrameTips.empty(), L"the stop has frames");
+        Assert::IsTrue  (tip.find ("p->x = ") != std::string::npos, TextEncoding::NarrowToWide ("tip: " + tip).c_str());
     }
 
 

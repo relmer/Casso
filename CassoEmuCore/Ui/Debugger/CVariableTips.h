@@ -20,8 +20,8 @@
 class CVariableTips
 {
 public:
-    //  The tip text for `word` on a line of a file; empty for a word that is
-    //  no variable.
+    //  The tip text for `word` on a line of a file, a variable's name or a
+    //  member's path such as `p->x`; empty for a word that is no variable.
     static std::string  GetTip (const DebuggerViewSnapshot & snapshot, int fileId, int line, const std::string & word);
 
     //  The tip for the character `ch` of a source line's text in a list cell,

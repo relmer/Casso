@@ -811,8 +811,8 @@ bool DebuggerWindow::TryGetSourceSymbolTip (const SourceDocumentPane & document,
 //
 //  DebuggerWindow::TryGetCVariableTip
 //
-//  Over a C variable's name in a source document, at a stop in C code, its
-//  value and what is in it, as the snapshot has it.
+//  Over a C variable's name in a source document, or the member in `p->x`,
+//  at a stop in C code, its value and what is in it, as the snapshot has it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -830,7 +830,7 @@ bool DebuggerWindow::TryGetCVariableTip (const SourceDocumentPane & document, PO
         return false;
     }
 
-    word = TextEncoding::WideToNarrow (document.GetModel().GetWordAt (clientPx));
+    word = TextEncoding::WideToNarrow (document.GetModel().GetCExpressionAt (clientPx));
     line = document.GetModel().GetLineAt (clientPx);
 
     if (word.empty() || !line.has_value())
