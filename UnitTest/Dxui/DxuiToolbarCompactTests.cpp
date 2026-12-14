@@ -61,8 +61,8 @@ public:
         Assert::AreEqual (26, bar.GetBandDp(), L"the band");
         Assert::IsTrue   (bar.TryGetEntryRect (1, first));
         Assert::IsTrue   (bar.TryGetEntryRect (2, second));
-        Assert::AreEqual (2L,  first.top,                   L"2 DIPs above");
-        Assert::AreEqual (22L, first.bottom - first.top,    L"a 22 DIP button");
+        Assert::AreEqual (3L,  first.top,                   L"3 DIPs above");
+        Assert::AreEqual (20L, first.bottom - first.top,    L"a square 20 DIP button");
         Assert::AreEqual (20L, first.right  - first.left,   L"a 12 DIP icon with 4 each side");
         Assert::AreEqual (2L,  first.left,                  L"2 DIPs in from the edge");
         Assert::AreEqual (1L,  second.left - first.right,   L"1 DIP between neighbors");

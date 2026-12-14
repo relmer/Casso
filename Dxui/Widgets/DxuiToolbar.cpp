@@ -1043,7 +1043,7 @@ int DxuiToolbar::GetSpacingDp (Spacing which) const
 {
     switch (which)
     {
-        case Spacing::BtnMarginY: return m_compact ? 2 : kBtnMarginYDp;
+        case Spacing::BtnMarginY: return m_compact ? 3 : kBtnMarginYDp;
         case Spacing::BtnPadX:    return m_compact ? 4 : kBtnPadXDp;
         case Spacing::BarPadX:    return m_compact ? 2 : m_barPadDp;
         case Spacing::BtnGap:     return m_compact ? 1 : kBtnGapDp;
