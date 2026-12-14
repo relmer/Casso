@@ -664,9 +664,8 @@ void EmulatorShell::RunOneFrame()
 
 void EmulatorShell::RunCpuThreadFrame()
 {
-    // Recording pauses at a Maximum speed the user chose, and running the
-    // machine from the past makes it live again.
-    m_debugger->GetHistory().RecordFrame (m_cpuManager.IsUserMaximumSpeed());
+    // Running the machine from the past makes it live again.
+    m_debugger->GetHistory().RecordFrame();
 
     // Emulation always advances; only the publish is throttled and gated.
     ExecuteCpuSlices();

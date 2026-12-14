@@ -1597,8 +1597,7 @@ screenshot: the screenshot has the bars, and every step is one tool call.
 - **An event older than history**: Scrolling a log back past the oldest
   history kept ends the log there, with a row saying history begins at that
   point; nothing older is shown.
-- **A gap in history**: Where recording paused (Maximum speed chosen by the
-  user), a log shows a row marking the gap, as the timeline does, and no
+- **A gap in history**: Where recording paused, a log shows a row marking the gap, as the timeline does, and no
   events inside it.
 - **A rewound log**: Events after the machine's position are not shown once
   the user rewinds, and they go when the machine runs forward on a different
