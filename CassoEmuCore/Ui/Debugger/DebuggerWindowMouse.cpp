@@ -232,6 +232,12 @@ bool DebuggerWindow::RouteChromeMouse (const DxuiMouseEvent & ev)
         return true;
     }
 
+    //  A press on a button focuses it, so Tab goes on from the infobar.
+    if (isDocked && m_cc65Notice != nullptr && ev.kind == DxuiMouseEventKind::Down && m_cc65Notice->GetButtonAt (ev.positionDip) != nullptr)
+    {
+        SetFocusedControl (m_cc65Notice->GetButtonAt (ev.positionDip));
+    }
+
     if (isDocked && m_cc65Notice != nullptr && m_cc65Notice->RouteMouse (ev))
     {
         Invalidate();

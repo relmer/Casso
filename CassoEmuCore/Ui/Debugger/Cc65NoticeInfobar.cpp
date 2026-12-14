@@ -224,6 +224,34 @@ bool Cc65NoticeInfobar::OwnsControl (const IDxuiControl * control) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Cc65NoticeInfobar::GetButtonAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiButton * Cc65NoticeInfobar::GetButtonAt (POINT atDip) const
+{
+    if (!IsShown())
+    {
+        return nullptr;
+    }
+
+    for (DxuiButton * button : { m_hideButton, m_closeButton })
+    {
+        if (button->HitTest (atDip.x, atDip.y))
+        {
+            return button;
+        }
+    }
+
+    return nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Cc65NoticeInfobar::RouteMouse
 //
 //  A press goes to the button under the pointer, and the other events go to

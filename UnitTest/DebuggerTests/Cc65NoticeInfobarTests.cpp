@@ -78,6 +78,21 @@ namespace DebuggerTests
         using DebuggerWindow::TakeSnapshot;
         using DebuggerWindow::OnMouse;
         using DebuggerWindow::GetCc65NoticeForTest;
+        using DebuggerWindow::OnKey;
+        using DebuggerWindow::GetFocused;
+
+        //  The infobar's buttons and every pane's controls are in one walk.
+        void  PressTab (bool isShift)
+        {
+            DxuiKeyEvent  ev = {};
+
+
+
+            ev.kind  = DxuiKeyEventKind::Down;
+            ev.vk    = VK_TAB;
+            ev.shift = isShift;
+            (void) OnKey (ev);
+        }
     };
 
 
@@ -563,6 +578,82 @@ namespace DebuggerTests
             }
 
             Assert::IsFalse (window.GetCc65NoticeForTest()->IsShown(), L"a click on the close button takes it down");
+        }
+
+
+        static void  ShowInfobar (NoticeWindow & window)
+        {
+            std::shared_ptr<DebuggerViewSnapshot>  snapshot = std::make_shared<DebuggerViewSnapshot>();
+
+
+
+            snapshot->source.emplace();
+            snapshot->source->debugFilePath = kpszPathA;
+            snapshot->source->hasCSymbols   = true;
+
+            window.TakeSnapshot (snapshot);
+            window.Relayout();
+        }
+
+
+        //  Tab from the command line reaches the infobar's buttons, Don't
+        //  show again then the close button, in the walk with the panes.
+        TEST_METHOD (Window_TabReachesTheInfobarButtonsAheadOfThePanes)
+        {
+            CassoTheme    theme;
+            NoticeHost    host;
+            NoticeWindow  window (theme, host);
+            int           hideAt  = -1;
+            int           closeAt = -1;
+
+
+
+            ShowInfobar (window);
+            Assert::IsTrue (window.GetCc65NoticeForTest()->IsShown());
+
+            for (int press = 0; press < 400 && (hideAt < 0 || closeAt < 0); press++)
+            {
+                window.PressTab (false);
+
+                if (window.GetFocused() == window.GetCc65NoticeForTest()->GetHideButton())
+                {
+                    hideAt = press;
+                }
+
+                if (window.GetFocused() == window.GetCc65NoticeForTest()->GetCloseButton())
+                {
+                    closeAt = press;
+                }
+            }
+
+            Assert::IsTrue (hideAt >= 0,       L"Tab reaches Don't show again");
+            Assert::IsTrue (closeAt == hideAt + 1, L"and the close button follows it");
+
+            //  Shift+Tab goes back through them in the same order.
+            window.PressTab (true);
+            Assert::IsTrue (window.GetFocused() == window.GetCc65NoticeForTest()->GetHideButton());
+        }
+
+
+        //  A press on a button gives it the focus, so the keys that follow
+        //  the press act on it, not on the pane focused before.
+        TEST_METHOD (Window_APressOnAButtonFocusesIt)
+        {
+            CassoTheme      theme;
+            NoticeHost      host;
+            NoticeWindow    window (theme, host);
+            DxuiMouseEvent  ev;
+
+
+
+            ShowInfobar (window);
+
+            ev.button      = DxuiMouseButton::Left;
+            ev.kind        = DxuiMouseEventKind::Down;
+            ev.positionDip = GetCenter (window.GetCc65NoticeForTest()->GetHideButton());
+            (void) window.OnMouse (ev);
+
+            Assert::IsTrue (window.GetFocused() == window.GetCc65NoticeForTest()->GetHideButton());
         }
     };
 }

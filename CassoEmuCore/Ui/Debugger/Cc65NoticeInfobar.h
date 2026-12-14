@@ -41,6 +41,9 @@ public:
     bool           IsShown          () const;
     bool           OwnsControl      (const IDxuiControl * control) const;
     bool           RouteMouse       (const DxuiMouseEvent & ev);
+
+    //  The button under a point while the infobar is up; null for none.
+    DxuiButton   * GetButtonAt      (POINT atDip) const;
     DxuiInfoBar  * GetBar           () const { return m_bar; }
     DxuiButton   * GetHideButton    () const { return m_hideButton; }
     DxuiButton   * GetCloseButton   () const { return m_closeButton; }
