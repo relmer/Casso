@@ -52,3 +52,55 @@ In the module area after the code. Every diagnostics module uses this header.
 `Failed`. A dropped link moves `Running` to `Waiting for Apple`. On
 reconnect, Send results moves it to `Complete` with the stored results, or
 back to `Running` if the Apple has not finished.
+
+## Redesign of 2026-12-13
+
+The quarter-track scan data above is superseded. Test ids 4 to 7 are added to
+the results header: 4 disk check, 5 stepper test, 6 alignment, 7 sector scan.
+
+### Apple side
+
+- **Disk check data**: a flags byte (bit 0 write-protected), then 35 pairs of
+  counts: address fields with the 16-sector prologue and with the 13-sector
+  prologue. The sectors of tracks 0, 1, 2, 3, and 17 are sent and not stored.
+- **Format and verify data**: as above, with a second result array for the
+  half of the run after the midpoint format, and a phase byte: 0 writing, 1
+  reading, 2 neighbor reread.
+- **Stepper data**: for the whole-track stage, 35 entries of 3 reads; for the
+  quarter-step stage, 140 entries of 6 reads (3 offsets, 2 directions). A read
+  is 2 bytes: good address fields, and the position byte most of them had.
+  Then the 2 reads of track 0.
+- **Alignment data**: 8 tracks by 5 offsets by 2 directions, each with good
+  address fields by track number (lower, this, higher) and the strength
+  counts.
+- **Sector scan data**: 35 tracks of 16 bytes, as format and verify, plus a
+  retries count for each.
+
+### PC side
+
+- **Computer**: id, label, model, last connection, last seen.
+- **Drive**: id, label, kind (Disk ][, Apple 5.25 Drive, //c built-in, 3.5-inch
+  kinds), built in or not, computer id and `DrivePosition` or not attached.
+  `verified` is computed from its runs (R19).
+- **DrivePosition**: built in, external, or slot and drive number, with the
+  controller.
+- **TestDisk**: id (16 bytes), label, reference flag.
+- **DiagnosticRun**: id, kind (one test or the suite), date and time, computer
+  id, drive id, disk id, status, and the results of each test in it. Replaces
+  `DiagnosticReport` as the saved form; the file extension is `.cassodiag`.
+- **DiskCheckResult**: write-protected, has data, format, volume name,
+  blocked and which disk.
+- **StepResult** and **StepFinding**: position, the reads, and missed step,
+  short or long step, backlash, or track 0 fault.
+- **AlignmentResult**: the reads of each test track and three findings with a
+  level of green, yellow, or red; the centering estimate in quarter steps.
+- **FailureDiagnosis**: bad spot with its tracks and sectors, the drive,
+  off-center disk, or undetermined.
+- **RecoveredSector**: track, sector, class (good, recovered, reconstructed,
+  unreadable), and 256 bytes.
+
+### Storage
+
+`<profile>/Diagnostics/Catalog.json` has the computers, drives, and disks.
+`<profile>/Diagnostics/Runs/<drive id>/<date>-<run id>.cassodiag` has one run.
+Moving a run moves its file.

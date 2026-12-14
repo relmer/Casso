@@ -119,3 +119,123 @@ Commit at least once per phase. Every module change updates
 - US1: T020, T021, T023, and T024 together, then T022 and T025.
 - US2: T029, T032, and T033 together.
 - US3: T036, T037, T039, and T040 together.
+
+## Redesign of 2026-12-13
+
+The spec's 2026-12-13 session replaced the quarter-track scan and the
+single page. T035 to T041 and T049 are done but superseded: the scan's module
+code moves out in T060, and T067 replaces Save report. US numbers below
+are the new spec's. T053 and T054 run after Phase 20.
+
+## Phase 9: Faults from the first hardware run
+
+- [ ] T055 Reproduce and fix the CassoLink program crashing to the monitor prompt on the //c after Stop in the speed test, in `CassoEmuCore/CassoLink/Apple/Modules/DriveTest.s` (FR-011). Add a scenario test that sends a disk read after Stop
+- [ ] T056 Reproduce the motor running after Stop on the emulated //c, and fix it in `DriveTest.s` or `CassoEmuCore/Devices/Disk2Controller.cpp`. Extend T025's motor check to the IWM path
+
+## Phase 10: Foundation
+
+**Blocks every phase below.**
+
+- [ ] T057 [P] Add `Computer`, `Drive`, `DrivePosition`, `TestDisk`, and `DiagnosticRun` per data-model.md in `CassoEmuCore/CassoLink/Diagnostics/DiagnosticCatalogModel.h`
+- [ ] T058 Add `DiagnosticStore`: load and save `Diagnostics/Catalog.json` and one `.cassodiag` a run under `Diagnostics/Runs/<drive id>/` through `IFileSystem`, in `CassoEmuCore/CassoLink/Diagnostics/DiagnosticStore.h` and `.cpp` (FR-014, R22)
+- [ ] T059 Add `DriveAssignment`: match a connection to the computer last seen with its model, assign each position its drive from last time, create a drive for a detected position without one, and move a drive between positions and "Not attached", in `CassoEmuCore/CassoLink/Diagnostics/DriveAssignment.h` and `.cpp` (FR-020 to FR-024)
+- [ ] T060 Add modules `StepTest.s` (id 7) and `DiskScan.s` (id 8) with the common results header, move the scan's position read from `DriveTest.s` into `StepTest.s`, and add both to `AppleSources.targets`, `LinkProgram.h/.cpp`, and `MemoryMap.md` (R13)
+- [ ] T061 Add `DriveFaultModel` to the emulator's floppy drive: speed offset, head offset, short step, backlash, intermittent read fault, and bad spots by angle, in `CassoEmuCore/Devices/DriveFaultModel.h` and `.cpp` (R21)
+- [ ] T062 [P] Unit tests for `DiagnosticStore` round trips and `DriveAssignment` rules, with the `IFileSystem` fake, in `UnitTest/CassoLink/Diagnostics/DiagnosticStoreTests.cpp` and `DriveAssignmentTests.cpp` (SC-011)
+- [ ] T063 [P] Unit tests for each `DriveFaultModel` fault in `UnitTest/Devices/DriveFaultModelTests.cpp`
+
+## Phase 11: US2, browse computers, drives, and runs (P1)
+
+- [ ] T064 [US2] Rebuild `DriveTestWindow` as one window with a `DxuiTreeView` of computers, drives, runs, and "Not attached", and a page host, in `CassoEmuCore/CassoExplorer/Window/DriveTestWindow.h` and `.cpp`. Dim a computer that is not connected and a drive that is not detected (FR-016, FR-019, FR-026)
+- [ ] T065 [US2] Add `ComputerPage`: label, model, connection, one row a position with a drive dropdown, the computer picker of FR-020, overall health, and "Test all drives", in `CassoEmuCore/CassoExplorer/Window/ComputerPage.h` and `.cpp` (FR-023)
+- [ ] T066 [US2] Add `DrivePage`: label, kind, last test date, a health tile for each check, the verified state, and commands for the suite and each test, in `CassoEmuCore/CassoExplorer/Window/DrivePage.h` and `.cpp` (FR-025, FR-027)
+- [ ] T067 [US2] Add `RunPage`, which displays a saved run with the sections of the test pages, and save every run when it ends, fails, or is canceled, in `CassoEmuCore/CassoExplorer/Window/RunPage.h` and `.cpp` (FR-014)
+- [ ] T068 [US2] Move the test sections of `DriveTestPage` into pages opened from `DrivePage`, with the page cross-fade and a progress bar on the drive's tree row
+- [ ] T069 [US2] Add rename in place (F2), "Move to...", "Move to another drive..." for a run, delete with confirmation, and drag and drop of a drive in the tree, each with a keyboard path (FR-015, FR-024)
+- [ ] T070 [P] [US2] Add `HealthReport`, which builds one self-contained HTML file from a drive's latest runs, and the Export report toolbar button, in `CassoEmuCore/CassoLink/Diagnostics/HealthReport.h` and `.cpp` (FR-028)
+- [ ] T071 [US2] Select the drive when the window opens from a drive's right-click menu (FR-016)
+- [ ] T072 [P] [US2] Unit tests for the tree model, the page models, and `HealthReport` in `UnitTest/CassoExplorer/DriveTestTreeTests.cpp` and `UnitTest/CassoLink/Diagnostics/HealthReportTests.cpp`
+- [ ] T073 [US2] Extend the Tab walk test of T051 to the tree and each page
+
+## Phase 12: US4, disk check (P2)
+
+- [ ] T074 [US4] In `DriveTest.s`, add `CMDDTCHECK`: write-protect sense, address field counts for both prologues on all 35 tracks, tracks 0, 1, 2, 3, and 17 as sectors, then wait with the motor on for the go-ahead (R16, FR-030, FR-033)
+- [ ] T075 [P] [US4] Add `DiskCheck`: classify the reply as blank, blocked, or data with its format and volume name, through the existing file system readers, in `CassoEmuCore/CassoLink/Diagnostics/DiskCheck.h` and `.cpp` (FR-031, FR-032)
+- [ ] T076 [US4] Add the blocked message and the confirmation, Cancel by default, to every writing test's start (FR-004)
+- [ ] T077 [P] [US4] Unit tests for `DiskCheck` with sector bytes of each format and each blocked disk, in `UnitTest/CassoLink/Diagnostics/DiskCheckTests.cpp`
+- [ ] T078 [US4] Scenario tests: each blocked disk, each recognized format, a 13-sector disk, data on one track only, a blank disk, and a write-protected disk; the image has no writes before confirmation (SC-007)
+
+## Phase 13: US5, format and verify changes (P2)
+
+- [ ] T079 [US5] In `DriveTest.s`, rewrite data fields in place on passes after the first, and add the half-sector format at the midpoint with results for each half (R15, FR-034)
+- [ ] T080 [US5] In `DriveTest.s`, add the alternating pattern, and send a `CMDDTPHASE` packet when a track's write, read, and neighbor reread start (FR-006a, FR-035)
+- [ ] T081 [US5] Color the grid's current track with Full Send's writing and reading colors in the verify page (FR-035)
+- [ ] T082 [US5] Add "Leave the disk formatted as" with ProDOS, DOS 3.3, and a volume name: build the empty volume on the PC and run it as a final verified pass (R17, FR-036, FR-013)
+- [ ] T083 [US5] Write the disk ID sector in every format and read it in the disk check (R17, FR-037)
+- [ ] T084 [P] [US5] Add the oxide shedding rule to `TrackVerifyTest` (FR-038)
+- [ ] T085 [P] [US5] Unit tests for the half results, the oxide rule, and the empty volumes in `UnitTest/CassoLink/Diagnostics/TrackVerifyTestTests.cpp`
+- [ ] T086 [US5] Scenario tests: sectors are at the same bit offsets across passes, the midpoint format moves them by half a sector, and a disk left as ProDOS or DOS 3.3 opens as an empty volume in Casso's readers
+
+## Phase 14: US6, stepper test (P3)
+
+- [ ] T087 [US6] In `StepTest.s`, add `CMDSTSTEP` per R14: the whole-track stage, the quarter-step stage with erased strips, both directions, and track 0 at start and end (FR-007, FR-008, FR-039, FR-040)
+- [ ] T088 [P] [US6] Add `StepperTest` with `StepResult` and the findings in `CassoEmuCore/CassoLink/Diagnostics/StepperTest.h` and `.cpp`
+- [ ] T089 [US6] Add the stepper page: a 35 by 4 map with row and column labels, the findings, and the "Leave the disk formatted as" pass
+- [ ] T090 [P] [US6] Unit tests for the findings in `UnitTest/CassoLink/Diagnostics/StepperTestTests.cpp`
+- [ ] T091 [US6] Scenario tests with `DriveFaultModel`: a healthy drive, a short step, and backlash
+
+## Phase 15: US3, full suite (P2)
+
+- [ ] T092 [US3] Add `DriveSuite`: disk check, format track 0, a 10-second speed measurement, stop on a red speed, the stepper test, and format and verify with every pattern, in `CassoEmuCore/CassoLink/Diagnostics/DriveSuite.h` and `.cpp` (FR-041, FR-042)
+- [ ] T093 [US3] Add the suite's progress and full results page, the passes setting, and "Test all drives" (FR-043)
+- [ ] T094 [P] [US3] Unit tests for the suite's sequence and stops in `UnitTest/CassoLink/Diagnostics/DriveSuiteTests.cpp`
+- [ ] T095 [US3] Scenario tests: a clean drive, and one injected fault each for speed, a step, and a bad sector; the suite finishes in under 20 minutes of emulated time (SC-004)
+
+## Phase 16: US7 and US8, alignment and cross-check (P3, P4)
+
+- [ ] T096 [US7] In `StepTest.s`, add `CMDSTALIGN` per R18, with no write (FR-044)
+- [ ] T097 [P] [US7] Add `AlignmentTest` with the three findings and the centering estimate in `CassoEmuCore/CassoLink/Diagnostics/AlignmentTest.h` and `.cpp` (FR-045)
+- [ ] T098 [US7] Add the alignment page: three status lines and a labeled chart for each test track
+- [ ] T099 [US8] Add `CrossCheck`, which runs format on one drive and the alignment reads on the other, both ways, with prompts to move the disk (FR-046)
+- [ ] T100 [P] [US7] Add the verified rule of R19 to `Drive` (FR-047)
+- [ ] T101 [P] [US7] Unit tests for the estimate, the findings, the cross-check outcomes, and the verified rule
+- [ ] T102 [US7] Scenario tests with a head offset in each direction and a centered drive; the image has no writes (SC-009)
+
+## Phase 17: US9, disk or drive diagnosis (P3)
+
+- [ ] T103 [P] [US9] Add `FailureDiagnosis`: classify a run's failures as a bad spot, the drive, an off-center disk, or undetermined, from the two halves and the passes, in `CassoEmuCore/CassoLink/Diagnostics/FailureDiagnosis.h` and `.cpp` (FR-049)
+- [ ] T104 [US9] Add the diagnosis line and the second-disk request to the results pages, a label for a disk, and the reference disk mark (FR-048)
+- [ ] T105 [P] [US9] Add the comparison across disks to `HealthReport` (FR-050)
+- [ ] T106 [P] [US9] Unit tests for each diagnosis and the comparison
+- [ ] T107 [US9] Scenario tests: a bad spot by angle and an intermittent drive fault (SC-010)
+
+## Phase 18: US10, surface test (P3)
+
+- [ ] T108 [US10] Add `SurfaceTest`: every pattern, several passes, several reads of each write, the midpoint format, and the verdict, in `CassoEmuCore/CassoLink/Diagnostics/SurfaceTest.h` and `.cpp` (FR-051)
+- [ ] T109 [US10] Add the drive watch to disk tests: speed against the last good result and the track byte of every address field (FR-052)
+- [ ] T110 [US10] Add "Test a disk" to `DrivePage`, with the warning for a drive that has not passed the suite, and the reference disk check
+- [ ] T111 [P] [US10] Unit tests for the verdict and the drive watch
+- [ ] T112 [US10] Scenario test: one bad spot is the only sector listed
+
+## Phase 19: US11, read-only scan and recovery (P4)
+
+- [ ] T113 [US11] In `DiskScan.s`, add `CMDDSREAD`: read every sector once, then retry the failed ones, with no write (FR-053)
+- [ ] T114 [P] [US11] Add `SectorRecovery` per R20 in `CassoEmuCore/CassoLink/Diagnostics/SectorRecovery.h` and `.cpp` (FR-054)
+- [ ] T115 [US11] Add `DiskRecoveryScan`, which runs the sector reads, then captures failed tracks at three offsets through the capture module, and saves a `.dsk` or `.po` (FR-055)
+- [ ] T116 [US11] Add the scan page: the sector map with four classes, Stop, and Save image
+- [ ] T117 [P] [US11] Unit tests for `SectorRecovery` with captures that have dropped bits, added bits, and a damaged address field
+- [ ] T118 [US11] Scenario test with an intermittent bad spot: the saved image matches the original, and the image under test has no writes
+
+## Phase 20: Calibration and polish
+
+- [ ] T119 Run the stepper and alignment tests on the owner's //c, set their thresholds from the results, and record them in research.md R14 and R18 (SC-008)
+- [ ] T120 Compare the speed bands with Apple's service figures and update FR-029 if they differ (R23)
+- [ ] T121 Tab through the tree and every page in each state, in the emulator (FR-015, SC-012)
+- [ ] T122 Run `scripts/CheckStyle.ps1 -Mode Tree`, and check the new modules cite only Apple's documentation and Sather for hardware facts (FR-013)
+- [ ] T123 Update quickstart.md, then run T053 and T054 against the new design
+
+## Dependencies after the redesign
+
+- Phase 9 first. Phase 10 blocks Phases 11 to 19.
+- Phase 12 blocks Phases 13, 14, 15, and 18. Phase 15 needs 13 and 14.
+- Phase 16 needs Phase 14's module. Phase 17 needs Phase 13. Phase 18 needs 16 and 17. Phase 19 needs Phase 10 only.

@@ -47,3 +47,26 @@ formatting over them, as the scenario tests do with the fault fixture.
 
 The raw track capture uses `CMDCAPTURE` from the capture module, with no
 change.
+
+## Redesign of 2026-12-13
+
+`CMDDTSCAN` and `CMDDTSCANR` are retired from the page; their position read
+moves to `StepTest.s`. New commands:
+
+| Module | Command | Request | Replies |
+|---|---|---|---|
+| `DriveTest.s` (6) | `CMDDTCHECK` | drive | `CMDDTCHECKR`: flags, then 35 pairs of counts. Then tracks 0, 1, 2, 3, and 17 as page packets, one a sector that reads. Then the module waits, motor on, up to 60 seconds for `CMDDTGO` or Cancel. |
+| `DriveTest.s` (6) | `CMDDTGO` | none | Sent after `CMDDTCHECK` when the user confirms. The next writing command must follow within 2 seconds, or the motor turns off and the check is void. |
+| `DriveTest.s` (6) | `CMDDTVERIFY` | the request above, plus a flags byte: bit 0 rewrite data fields in place, bit 1 format half a sector after the old sector 0, bit 2 the data comes from the PC | `CMDDTPHASE` (track, phase) when a track's write, read, and neighbor reread start; `CMDDTTRACK` after each track. With bit 2, the PC sends each track's 16 sectors before the track is written. |
+| `StepTest.s` (7) | `CMDSTSTEP` | drive, stage (0 whole tracks, 1 quarter steps), first position, last position | `CMDSTSTEPR` after each position: position, then its reads. Then Status. |
+| `StepTest.s` (7) | `CMDSTALIGN` | drive | `CMDSTALIGNR` after each track: track, then its reads. Then Status. |
+| `DiskScan.s` (8) | `CMDDSREAD` | drive, first track, last track, retries | `CMDDSTRACK` after each track: track, 16 result bytes, then each sector that read as a page packet. Then Status. |
+
+A writing command is accepted in two cases: after `CMDDTCHECK` and `CMDDTGO` in
+the same motor-on session, or with a disk ID in the request that matches the
+ID sector on the disk. The suite uses the second case after its first format,
+since `StepTest.s` loads between tests. Any other writing command ends with
+Status `ERRPROTECT` and writes nothing. Each module enforces this, with the
+check's code shared as an include, so a PC fault can't skip the check.
+
+`CMDDTRESULTS` is the same for all three modules.

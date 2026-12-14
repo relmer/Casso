@@ -251,3 +251,137 @@ CassoLink adds under a connection (FR-016).
 gauge and the sector grid in a page-specific Dxui control. No Dxui chart
 control exists on master. The 035 debugger's heat map is on its branch only,
 so it isn't a dependency.
+
+## R12. Redesign of 2026-12-13
+
+The decisions below follow the spec's 2026-12-13 clarifications. R4 and R10
+are replaced by R14, R18, and R22.
+
+## R13. Modules
+
+**Decision**: Three modules, loaded one at a time: `DriveTest.s` (id 6: disk
+check, speed, format and verify), `StepTest.s` (id 7: stepper test, alignment
+reads), and `DiskScan.s` (id 8: sector reads with retries for the read-only
+scan). The results area header of data-model.md is common to all three. The
+suite loads each module in turn.
+
+**Rationale**: `DriveTest.s` is near `kModuleLimit` once in-place rewrites, the
+half-sector format, and the disk check are added. Tests run one after another,
+so one loaded module at a time costs only the load between tests.
+
+**Alternatives considered**: Raising `kModuleLimit` moves the results area into
+memory the program's buffers use.
+
+## R14. Stepper test
+
+**Decision**: Each sector's address field has the quarter-step position, 0 to
+139, in its track byte. A strip is erased by one revolution in write mode with
+no flux transitions. At each position: erase position − 2 and position + 2,
+write 16 sectors, read at position, position − 1, and position + 1, seek at
+least 2 tracks past the position, return, and read again. A read's result is
+the count of address fields with a good checksum and the position byte of
+each.
+
+**Rationale**: The head is wider than a quarter step, so a read a quarter step
+away covers about 60% of the written strip. With the strips beyond it erased,
+the other 40% is silence and not older data. The position byte makes a missed
+step visible as a wrong value.
+
+**Open**: The pass counts for the quarter-step reads are set from runs on the
+owner's //c (T119). The emulator's drive reads one position at a time, so the
+scenario tests check the logic with injected faults (R21).
+
+## R15. Sector places across passes
+
+**Decision**: Format once. Each later pass finds a sector's address field and
+rewrites its data field. At the midpoint, each track is formatted again: wait
+for sector 0's address field, wait half a sector by cycle count, then format.
+Results are stored for each half. A sector N of the first half overlaps
+sectors N and N + 1 of the second.
+
+**Rationale**: A Disk II has no index sensor, so a new format starts at an
+arbitrary angle. With places fixed, a failure at one sector on every pass is a
+place on the disk, and the known move at the midpoint separates a place on the
+disk (the failure moves to the overlapping sector) from a sector number (it
+does not).
+
+## R16. Disk check
+
+**Decision**: The Apple seeks all 35 tracks and counts address fields with the
+16-sector prologue (`D5 AA 96`) and the 13-sector prologue (`D5 AA B5`) in one
+revolution each, then sends tracks 0, 1, 2, 3, and 17 as sectors when they
+read. The PC identifies the format with Casso's existing file system readers
+and matches the blocked disks: the CassoLink disk by its boot sector and
+volume name, the DOS 3.3 System Master by its catalog entries, and the ProDOS
+User's Disk by the volume name `USERS.DISK` and its file list. The motor
+stays on for up to 60 seconds until the PC's go-ahead arrives, so the first
+write is in the same motor-on session.
+
+**Rationale**: Every DOS 3.3 disk has the same boot code and the default
+volume 254, so only the catalog identifies the System Master. Sending five
+tracks covers the directory of every recognized format.
+
+## R17. Disk ID and "Leave the disk formatted as"
+
+**Decision**: The ID is a signature and 16 random bytes in the second half of
+ProDOS block 1, which is one physical sector of track 0. ProDOS on an Apple II
+doesn't read block 1, and a DOS 3.3 data disk without DOS doesn't use track 0.
+The ID sector is written by every format. The empty volumes come from
+`ProDosSkeleton` and a DOS 3.3 VTOC and catalog built on the PC and sent as
+the final pass's data. Block 0 is Casso's boot block, which prints a message.
+
+## R18. Alignment estimate
+
+**Decision**: On tracks 0, 1, 2, 16, 17, 32, 33, and 34, read at offsets −2,
+−1, 0, +1, and +2 quarter steps, from each direction, 4 revolutions each. At
+±2, count address fields by track number. Centering is the difference between
+the share read from the lower track at +2 and the share read from the higher
+track at −2. `QuarterTrackScan`'s strength measure is reused for the chart.
+
+**Rationale**: On a healthy drive both quarter-step reads return all 16
+sectors, so they don't separate a centered head from a slightly offset one.
+Halfway between tracks the two signals compete, and a small offset determines
+which one is read.
+
+## R19. Verified drives
+
+**Decision**: `Drive::verified` is computed from saved runs: the latest full
+suite passed, and the latest alignment test or cross-check passed, with no
+later drive fault or failed reference disk check. It is not stored.
+
+## R20. Recovery
+
+**Decision**: `DiskScan.s` reads sectors with the program's read routine and
+retries. Sectors that fail are captured with the capture module, 50
+revolutions a track by default, at offsets −1, 0, and +1. On the PC,
+`SectorRecovery` rebuilds a bit stream from each capture, aligns the streams
+of one sector at its data prologue, realigns after each disagreement by
+searching a window of ±3 bits, votes bit by bit, and decodes. A sector is good
+with two matching reads that pass, recovered when two disjoint sets of
+captures vote to the same data, and reconstructed when one vote passes the
+checksum.
+
+**Rationale**: Sending raw revolutions for every track is about 11 MB. Sector
+reads first sends 140 KB for a good disk. A weak spot drops or adds a bit, so
+captures can't be compared byte by byte after it.
+
+## R21. Drive faults in the emulator
+
+**Decision**: Add `DriveFaultModel` to the emulator's floppy drive, set only by
+tests: a speed offset, a head offset in quarter steps, a step that lands one
+quarter step short at a chosen position, backlash of one quarter step, an
+intermittent read fault, and bad spots as bit ranges of a track by angle.
+
+## R22. Window and storage
+
+**Decision**: `DriveTestWindow` has a `DxuiTreeView` and one page for each kind
+of selection: `ComputerPage`, `DrivePage`, `RunPage`, and the running test's
+page. `DiagnosticStore` saves `Diagnostics/Catalog.json` (computers, drives,
+positions, disks) and one `.cassodiag` file a run under
+`Diagnostics/Runs/<drive id>/`, in the profile folder, through `IFileSystem`.
+`HealthReport` builds the HTML from a drive's latest runs.
+
+## R23. Speed bands
+
+**Open**: Compare the 1% and 2% bands with Apple's service figures before
+T054 (T120).

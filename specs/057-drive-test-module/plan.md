@@ -127,3 +127,20 @@ through the existing CassoLink previewer.
 ## Complexity Tracking
 
 Empty.
+
+## Redesign of 2026-12-13
+
+The spec's 2026-12-13 session replaces the single page and the quarter-track
+scan. The drive test becomes one window with a tree of computers, drives, and
+saved runs. The Apple side becomes three modules (research.md R13). New PC
+classes in `CassoLink/Diagnostics`: `DiagnosticStore`, `DriveAssignment`,
+`DiskCheck`, `StepperTest`, `AlignmentTest`, `CrossCheck`, `DriveSuite`,
+`FailureDiagnosis`, `SurfaceTest`, `SectorRecovery`, `DiskRecoveryScan`, and
+`HealthReport`. New Casso Explorer pages: `ComputerPage`, `DrivePage`, and
+`RunPage`. The emulator's floppy drive gets `DriveFaultModel` for tests.
+Storage moves to the profile folder (R22). Decisions are in research.md R12
+to R23, and the work is Phases 9 to 20 of tasks.md.
+
+The constitution check is the same, with one addition under II: the
+stepper and alignment thresholds can't be tested in the emulator, so they are
+set and checked on the owner's //c (T119).
