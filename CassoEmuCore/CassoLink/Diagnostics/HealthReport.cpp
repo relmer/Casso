@@ -1,0 +1,942 @@
+#include "Pch.h"
+
+#include "CassoLink/Diagnostics/HealthReport.h"
+#include "CassoExplorer/Model/DriveTestPageModel.h"
+#include "CassoLink/Diagnostics/DriveAssignment.h"
+#include "CassoLink/Diagnostics/TrackCaptureTest.h"
+#include "Core/TextEncoding.h"
+
+
+
+
+
+static constexpr size_t           s_kOffsetPattern  = 5;
+static constexpr const wchar_t  * s_kInvalid        = L"\\/:*?\"<>|";
+static constexpr const wchar_t  * s_kSpaces         = L" \t";
+static constexpr wchar_t          s_kFirstPrintable = L' ';
+
+
+
+
+
+
+static constexpr const char  * s_kpszStyle =
+    ":root { color-scheme: light; }\n"
+    "body { margin: 0; background: #ffffff; color: #1b1b1b; font: 14px/1.45 \"Segoe UI\", Arial, sans-serif; }\n"
+    "main { max-width: 760px; margin: 0 auto; padding: 28px 24px 40px; }\n"
+    "h1 { font-size: 24px; margin: 0 0 12px; }\n"
+    "h2 { font-size: 17px; margin: 28px 0 6px; padding-bottom: 4px; border-bottom: 1px solid #c9c9c9; }\n"
+    "h3 { font-size: 14px; margin: 16px 0 4px; }\n"
+    "table { border-collapse: collapse; width: 100%; }\n"
+    "th, td { text-align: left; padding: 5px 10px 5px 0; vertical-align: top; }\n"
+    "th { width: 190px; font-weight: 600; color: #444444; }\n"
+    "table.list th, table.list td { width: auto; border-bottom: 1px solid #e0e0e0; }\n"
+    ".badge { display: inline-block; padding: 0 10px; border-radius: 10px; font-weight: 600; border: 1px solid; }\n"
+    ".good { color: #14602b; background: #e3f4e8; border-color: #14602b; }\n"
+    ".warning { color: #7a5400; background: #fff1c2; border-color: #7a5400; }\n"
+    ".bad { color: #a3190f; background: #fde7e5; border-color: #a3190f; }\n"
+    ".untested { color: #4d4d4d; background: #eeeeee; border-color: #8a8a8a; }\n"
+    ".note, .meta, footer { color: #4d4d4d; }\n"
+    ".meta { margin: 0 0 8px; }\n"
+    ".chart, .grid { display: block; margin: 10px 0; max-width: 100%; height: auto; }\n"
+    ".chart text, .grid text { font: 11px \"Segoe UI\", Arial, sans-serif; fill: #444444; }\n"
+    ".band { fill: #d9efdf; }\n"
+    ".axis { stroke: #8a8a8a; stroke-width: 1; }\n"
+    ".nominal { stroke: #14602b; stroke-width: 1; stroke-dasharray: 4 3; }\n"
+    ".line { fill: none; stroke: #1f3a5f; stroke-width: 1.5; }\n"
+    ".dot { fill: #1f3a5f; }\n"
+    ".ok { fill: #4caf68; }\n"
+    ".fail { fill: #d64535; }\n"
+    ".cross { stroke: #ffffff; stroke-width: 2; }\n"
+    ".notrun { fill: #e4e4e4; }\n"
+    "footer { margin-top: 32px; font-size: 12px; border-top: 1px solid #c9c9c9; padding-top: 8px; }\n"
+    "@media print { main { max-width: none; padding: 0; } * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }\n";
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::Build
+//
+//  The drive's health is the worse of its two checks' latest results, as the
+//  tree has it. A test kind with no conclusive run has a line stating that,
+//  except the raw track capture, which has no section then.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string HealthReport::Build (
+    const DiagnosticCatalogData      & catalog,
+    const Drive                      & drive,
+    const std::vector<DiagnosticRun> & runs,
+    size_t                             unreadableRuns,
+    const std::string                & madeAt,
+    const std::string                & version)
+{
+    std::string            out;
+    Latest                 speed   = FindLatest (DriveSpeedTest::kTestId,   runs);
+    Latest                 verify  = FindLatest (TrackVerifyTest::kTestId,  runs);
+    Latest                 capture = FindLatest (TrackCaptureTest::kTestId, runs);
+    DriveHealth            health  = DriveTestTreeModel::GetDriveHealth (drive, runs);
+    std::set<std::string>  listed;
+
+
+
+    for (const Latest & latest : { speed, verify, capture })
+    {
+        if (latest.run != nullptr)
+        {
+            listed.insert (latest.run->id);
+        }
+    }
+
+    AppendHead (out, drive);
+    AppendSummary (out, catalog, drive, health);
+
+    if (runs.empty())
+    {
+        out += "<p class=\"note\">No tests have been run on this drive.</p>\n";
+    }
+    else
+    {
+        AppendSpeed (out, speed);
+        AppendVerify (out, verify);
+        AppendCapture (out, capture);
+    }
+
+    AppendRecent (out, runs, listed);
+    AppendFooter (out, unreadableRuns, madeAt, version);
+
+    return out;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::IsConclusive
+//
+//  A report that completed and has a result to judge. A capture has one when
+//  it has an image.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool HealthReport::IsConclusive (const DiagnosticReport & report)
+{
+    HRESULT             hr           = S_OK;
+    TrackCaptureResult  capture;
+    bool                isConclusive = false;
+    bool                isComplete   = report.status == DiagnosticStatus::Complete;
+
+
+
+    BAIL_OUT_IF (!isComplete, S_OK);
+
+    if (report.testId == TrackCaptureTest::kTestId)
+    {
+        hr = TrackCaptureTest::DecodeResults (report.results, capture);
+        CHR (hr);
+
+        isConclusive = !capture.woz.empty();
+    }
+    else
+    {
+        isConclusive = DriveTestTreeModel::GetReportHealth (report) != DriveHealth::Untested;
+    }
+
+Error:
+    return isConclusive;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::FindLatest
+//
+//  The newest run that has a conclusive report of the test, and the report.
+//  Both are null when no run qualifies.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HealthReport::Latest HealthReport::FindLatest (Byte testId, const std::vector<DiagnosticRun> & runs)
+{
+    Latest  latest;
+
+
+
+    for (const DiagnosticRun & run : runs)
+    {
+        for (const DiagnosticReport & report : run.reports)
+        {
+            bool  isCandidate = report.testId == testId && IsConclusive (report);
+            bool  isNewer     = latest.run == nullptr || run.timestamp >= latest.run->timestamp;
+
+
+
+            if (isCandidate && isNewer)
+            {
+                latest.run    = &run;
+                latest.report = &report;
+            }
+        }
+    }
+
+    return latest;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::AppendHead
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HealthReport::AppendHead (std::string & out, const Drive & drive)
+{
+    out += "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n";
+    out += "<title>Drive health report - " + EscapeHtml (drive.label) + "</title>\n";
+    out += "<style>\n";
+    out += s_kpszStyle;
+    out += "</style>\n</head>\n<body>\n<main>\n<h1>Drive health report</h1>\n";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::AppendSummary
+//
+//  A drive that is on no computer has no computer or model.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HealthReport::AppendSummary (std::string & out, const DiagnosticCatalogData & catalog, const Drive & drive, DriveHealth health)
+{
+    const Computer  * computer = nullptr;
+    std::string       none     = "Not attached";
+
+
+
+    for (const Computer & each : catalog.computers)
+    {
+        computer = (each.id == drive.computerId && !drive.computerId.empty()) ? &each : computer;
+    }
+
+    out += "<table>\n";
+    out += Row ("Drive",          EscapeHtml (drive.label));
+    out += Row ("Kind",           EscapeHtml (Utf8Of (DriveTestTreeModel::GetKindName (drive.kind))));
+    out += Row ("Position",       EscapeHtml (MakePositionText (drive)));
+    out += Row ("Computer",       (computer != nullptr) ? EscapeHtml (computer->label) : none);
+    out += Row ("Computer model", (computer != nullptr) ? EscapeHtml (computer->model) : none);
+    out += Row ("Overall health", MakeBadge (health));
+    out += "</table>\n";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::AppendSectionHead
+//
+//  The test's title, then the date and kind of its run and its health.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HealthReport::AppendSectionHead (std::string & out, const char * title, const Latest & latest, DriveHealth health)
+{
+    out += std::format ("<h2>{}</h2>\n", title);
+    out += "<p class=\"meta\">" + MakeDateText (latest.run->timestamp) + ", " + MakeRunKindText (*latest.run);
+
+    if (health != DriveHealth::Untested || latest.report->testId != TrackCaptureTest::kTestId)
+    {
+        out += ". Result: " + MakeBadge (health);
+    }
+
+    out += "</p>\n";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::AppendSpeed
+//
+//  The mean, lowest, and highest of every reading the run saved, the
+//  readings as a chart, and the bands the health is judged by.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HealthReport::AppendSpeed (std::string & out, const Latest & latest)
+{
+    HRESULT                    hr       = S_OK;
+    std::vector<SpeedReading>  readings;
+    double                     sum      = 0.0;
+    double                     lowest   = 0.0;
+    double                     highest  = 0.0;
+    double                     seconds  = 0.0;
+    bool                       hasRun   = latest.run != nullptr;
+
+
+
+    if (!hasRun)
+    {
+        out += "<h2>Drive speed</h2>\n<p class=\"note\">No completed speed test.</p>\n";
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    AppendSectionHead (out, "Drive speed", latest, DriveTestTreeModel::GetReportHealth (*latest.report));
+
+    hr = DriveSpeedTest::DecodeReadings (latest.report->results, readings);
+    CHRF (hr, out += "<p class=\"note\">The readings of this run could not be read.</p>\n");
+
+    lowest  = readings.front().rpm;
+    highest = readings.front().rpm;
+    seconds = (double) readings.back().timeMs / kMsPerSecond;
+
+    for (const SpeedReading & reading : readings)
+    {
+        sum     += reading.rpm;
+        lowest   = (std::min) (lowest,  reading.rpm);
+        highest  = (std::max) (highest, reading.rpm);
+    }
+
+    out += "<table>\n";
+    out += Row ("Average speed", std::format ("{:.1f} RPM", sum / (double) readings.size()));
+    out += Row ("Lowest speed",  std::format ("{:.1f} RPM", lowest));
+    out += Row ("Highest speed", std::format ("{:.1f} RPM", highest));
+    out += Row ("Readings",      std::format ("{} over {:.0f} seconds", readings.size(), seconds));
+    out += "</table>\n";
+
+    AppendSpeedChart (out, readings);
+
+    out += "<p class=\"note\">Good is an average within 3 RPM of 300. Warning is within 6 RPM. Bad is beyond 6 RPM. "
+           "The shaded band on the chart is 297 to 303 RPM.</p>\n";
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::MapY
+//
+//  The chart's y for a speed, with `high` at the top of the plot.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+double HealthReport::MapY (double rpm, double low, double high)
+{
+    double  plotHeight = (double) (kChartHeight - kChartTop - kChartBottom);
+
+
+
+    return (double) kChartTop + (high - rpm) / (high - low) * plotHeight;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::AppendSpeedChart
+//
+//  The readings against time, over the target band. The speed axis has the
+//  range from 290 to 310 RPM, and wider when a reading is outside it. A
+//  point is drawn for the last reading, since a run of one reading has no
+//  line.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HealthReport::AppendSpeedChart (std::string & out, const std::vector<SpeedReading> & readings)
+{
+    double       low      = (double) kChartMinRpm;
+    double       high     = (double) kChartMaxRpm;
+    double       plotW    = (double) (kChartWidth - kChartLeft - kChartRight);
+    double       span     = 1.0;
+    double       bottom   = (double) (kChartHeight - kChartBottom);
+    size_t       step     = 1;
+    std::string  points;
+    double       lastX    = 0.0;
+    double       lastY    = 0.0;
+
+
+
+    for (const SpeedReading & reading : readings)
+    {
+        low  = (std::min) (low,  std::floor (reading.rpm) - 1.0);
+        high = (std::max) (high, std::ceil  (reading.rpm) + 1.0);
+        span = (std::max) (span, (double) reading.timeMs);
+    }
+
+    step = (readings.size() + kMaxChartPoints - 1) / kMaxChartPoints;
+
+    for (size_t index = 0; index < readings.size(); index += step)
+    {
+        lastX   = (double) kChartLeft + (double) readings[index].timeMs / span * plotW;
+        lastY   = MapY (readings[index].rpm, low, high);
+        points += std::format ("{:.1f},{:.1f} ", lastX, lastY);
+    }
+
+    out += std::format ("<svg class=\"chart\" viewBox=\"0 0 {} {}\" width=\"{}\" height=\"{}\" role=\"img\" aria-label=\"Spindle speed over the run\">\n",
+                        kChartWidth, kChartHeight, kChartWidth, kChartHeight);
+    out += "<title>Spindle speed in RPM over the run</title>\n";
+    out += std::format ("<rect class=\"band\" x=\"{}\" y=\"{:.1f}\" width=\"{:.0f}\" height=\"{:.1f}\"/>\n",
+                        kChartLeft, MapY ((double) kBandHighRpm, low, high), plotW, MapY ((double) kBandLowRpm, low, high) - MapY ((double) kBandHighRpm, low, high));
+    out += std::format ("<line class=\"nominal\" x1=\"{}\" y1=\"{:.1f}\" x2=\"{}\" y2=\"{:.1f}\"/>\n",
+                        kChartLeft, MapY ((double) kChartNominalRpm, low, high), kChartWidth - kChartRight, MapY ((double) kChartNominalRpm, low, high));
+    out += std::format ("<line class=\"axis\" x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{:.0f}\"/>\n", kChartLeft, kChartTop, kChartLeft, bottom);
+    out += std::format ("<line class=\"axis\" x1=\"{}\" y1=\"{:.0f}\" x2=\"{}\" y2=\"{:.0f}\"/>\n", kChartLeft, bottom, kChartWidth - kChartRight, bottom);
+    out += std::format ("<polyline class=\"line\" points=\"{}\"/>\n", points);
+    out += std::format ("<circle class=\"dot\" cx=\"{:.1f}\" cy=\"{:.1f}\" r=\"3\"/>\n", lastX, lastY);
+    out += std::format ("<text x=\"{}\" y=\"{:.1f}\" text-anchor=\"end\">{:.0f}</text>\n", kChartLeft - kLabelInset, MapY (high, low, high) + kLabelInset + 1, high);
+    out += std::format ("<text x=\"{}\" y=\"{:.1f}\" text-anchor=\"end\">{}</text>\n", kChartLeft - kLabelInset, MapY ((double) kChartNominalRpm, low, high) + kLabelInset + 1, kChartNominalRpm);
+    out += std::format ("<text x=\"{}\" y=\"{:.1f}\" text-anchor=\"end\">{:.0f}</text>\n", kChartLeft - kLabelInset, MapY (low, low, high) + kLabelInset + 1, low);
+    out += std::format ("<text x=\"{}\" y=\"{}\">0 s</text>\n", kChartLeft, kChartHeight - kLabelInset);
+    out += std::format ("<text x=\"{}\" y=\"{}\" text-anchor=\"end\">{:.0f} s</text>\n", kChartWidth - kChartRight, kChartHeight - kLabelInset, span / kMsPerSecond);
+    out += "</svg>\n";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::AppendVerify
+//
+//  The pattern, the sectors that passed, the failing sectors by kind and the
+//  grid of tracks and sectors.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HealthReport::AppendVerify (std::string & out, const Latest & latest)
+{
+    HRESULT                    hr          = S_OK;
+    std::vector<VerifySector>  sectors;
+    VerifyTotals               totals;
+    std::vector<std::wstring>  patterns    = DriveTestPageModel::GetPatternLabels();
+    size_t                     pattern     = 0;
+    bool                       hasNeighbor = false;
+    bool                       hasRun      = latest.run != nullptr;
+    bool                       isKnown     = false;
+
+
+
+    if (!hasRun)
+    {
+        out += "<h2>Format and verify</h2>\n<p class=\"note\">No completed format and verify test.</p>\n";
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    AppendSectionHead (out, "Format and verify", latest, DriveTestTreeModel::GetReportHealth (*latest.report));
+
+    hr = TrackVerifyTest::DecodeSectors (latest.report->results, sectors);
+    CHRF (hr, out += "<p class=\"note\">The results of this run could not be read.</p>\n");
+
+    TrackVerifyTest::ComputeTotals (sectors, totals);
+
+    pattern     = (size_t) (latest.report->results[s_kOffsetPattern] & ~TrackVerifyTest::kNeighborCheckBit);
+    hasNeighbor = (latest.report->results[s_kOffsetPattern] & TrackVerifyTest::kNeighborCheckBit) != 0;
+    isKnown     = pattern < patterns.size();
+
+    out += "<table>\n";
+    out += Row ("Pattern",                      isKnown ? Utf8Of (patterns[pattern]) : std::string ("Unknown"));
+    out += Row ("Neighboring tracks checked",   hasNeighbor ? "Yes" : "No");
+    out += Row ("Sectors passed",               std::format ("{} of {}", totals.sectorsPassed, totals.sectorsTested));
+    out += Row ("Failures across all passes",   std::format ("{}", totals.totalFailures));
+    out += "</table>\n";
+
+    AppendVerifyCounts (out, totals);
+    AppendVerifyGrid (out, sectors);
+    AppendFailures (out, sectors);
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::AppendVerifyCounts
+//
+//  The sectors that failed on the latest pass, by kind.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HealthReport::AppendVerifyCounts (std::string & out, const VerifyTotals & totals)
+{
+    out += "<h3>Failing sectors by kind</h3>\n<table class=\"list\">\n";
+    out += Row ("Missing sector",       std::format ("{}", totals.missing));
+    out += Row ("Bad address checksum", std::format ("{}", totals.badAddressChecksum));
+    out += Row ("Bad data checksum",    std::format ("{}", totals.badDataChecksum));
+    out += Row ("Data mismatch",        std::format ("{}", totals.dataMismatch));
+    out += Row ("Damaged by the neighboring track", std::format ("{}", totals.neighborDamage));
+    out += "</table>\n";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::AppendVerifyGrid
+//
+//  A column for each track and a row for each sector. A failing sector has a
+//  cross as well as its color, and has its result as its title.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HealthReport::AppendVerifyGrid (std::string & out, const std::vector<VerifySector> & sectors)
+{
+    int  width  = kGridLeft + TrackVerifyTest::kTrackCount * kCellPitch;
+    int  height = kGridTop + TrackVerifyTest::kSectorsPerTrack * kCellPitch;
+    int  x      = 0;
+    int  y      = 0;
+
+
+
+    out += "<h3>Tracks and sectors</h3>\n";
+    out += std::format ("<svg class=\"grid\" viewBox=\"0 0 {} {}\" width=\"{}\" height=\"{}\" role=\"img\" aria-label=\"Result of each sector on each track\">\n", width, height, width, height);
+    out += "<title>Result of each sector on each track</title>\n";
+
+    for (int track = 0; track < TrackVerifyTest::kTrackCount; track += kGridLabelStep)
+    {
+        out += std::format ("<text x=\"{}\" y=\"{}\">{}</text>\n", kGridLeft + track * kCellPitch, kLabelBaseline, track);
+    }
+
+    for (int sector = 0; sector < TrackVerifyTest::kSectorsPerTrack; sector += kSectorLabelStep)
+    {
+        out += std::format ("<text x=\"0\" y=\"{}\">{}</text>\n", kGridTop + sector * kCellPitch + kSectorLabelBaseline, sector);
+    }
+
+    for (const VerifySector & sector : sectors)
+    {
+        x = kGridLeft + sector.track * kCellPitch;
+        y = kGridTop + sector.sector * kCellPitch;
+
+        if (sector.result == VerifyResult::NotTested)
+        {
+            out += std::format ("<rect class=\"notrun\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>\n", x, y, kCellSize, kCellSize);
+        }
+        else if (!TrackVerifyTest::IsFailure (sector.result))
+        {
+            out += std::format ("<rect class=\"ok\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>\n", x, y, kCellSize, kCellSize);
+        }
+        else
+        {
+            out += std::format ("<rect class=\"fail\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"><title>Track {}, sector {}: {}</title></rect>\n",
+                                x, y, kCellSize, kCellSize, sector.track, sector.sector, Utf8Of (DriveTestPageModel::GetResultText (sector.result)));
+            out += std::format ("<path class=\"cross\" d=\"M{} {} L{} {} M{} {} L{} {}\"/>\n",
+                                x + kCrossInset, y + kCrossInset, x + kCellSize - kCrossInset, y + kCellSize - kCrossInset,
+                                x + kCellSize - kCrossInset, y + kCrossInset, x + kCrossInset, y + kCellSize - kCrossInset);
+        }
+    }
+
+    out += "</svg>\n";
+    out += "<p class=\"note\">Tracks run left to right and sectors top to bottom. Green is a sector that passed. "
+           "Red with a cross is a sector that failed. Gray is a sector that was not tested.</p>\n";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::AppendFailures
+//
+//  A line for each sector whose latest result failed, up to kMaxFailureLines
+//  and a count of the rest.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HealthReport::AppendFailures (std::string & out, const std::vector<VerifySector> & sectors)
+{
+    size_t  listed = 0;
+    size_t  rest   = 0;
+
+
+
+    for (const VerifySector & sector : sectors)
+    {
+        if (!TrackVerifyTest::IsFailure (sector.result))
+        {
+            continue;
+        }
+
+        if (listed == 0)
+        {
+            out += "<h3>Failing sectors</h3>\n<ul>\n";
+        }
+
+        if (listed == kMaxFailureLines)
+        {
+            rest++;
+            continue;
+        }
+
+        out += std::format ("<li>Track {}, sector {}: {}</li>\n", sector.track, sector.sector, Utf8Of (DriveTestPageModel::GetResultText (sector.result)));
+        listed++;
+    }
+
+    if (listed == 0)
+    {
+        out += "<p>No failing sectors.</p>\n";
+        return;
+    }
+
+    if (rest > 0)
+    {
+        out += std::format ("<li>and {} more</li>\n", rest);
+    }
+
+    out += "</ul>\n";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::AppendCapture
+//
+//  No section for a drive that has no capture.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HealthReport::AppendCapture (std::string & out, const Latest & latest)
+{
+    HRESULT             hr      = S_OK;
+    TrackCaptureResult  capture;
+    bool                hasRun  = latest.run != nullptr;
+
+
+
+    BAIL_OUT_IF (!hasRun, S_OK);
+
+    AppendSectionHead (out, "Raw track capture", latest, DriveHealth::Untested);
+
+    hr = TrackCaptureTest::DecodeResults (latest.report->results, capture);
+    CHRF (hr, out += "<p class=\"note\">The capture of this run could not be read.</p>\n");
+
+    out += "<p>" + EscapeHtml (Utf8Of (DriveTestPageModel::FormatCaptureSummary (capture))) + "</p>\n";
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::AppendRecent
+//
+//  The runs that are not a test's latest, newest first, up to kMaxRecentRuns.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HealthReport::AppendRecent (std::string & out, const std::vector<DiagnosticRun> & runs, const std::set<std::string> & listed)
+{
+    std::vector<const DiagnosticRun *>  others;
+
+
+
+    for (const DiagnosticRun & run : runs)
+    {
+        if (!listed.contains (run.id))
+        {
+            others.push_back (&run);
+        }
+    }
+
+    std::stable_sort (others.begin(), others.end(), [] (const DiagnosticRun * a, const DiagnosticRun * b)
+    {
+        return a->timestamp > b->timestamp;
+    });
+
+    out += "<h2>Other recent runs</h2>\n";
+
+    if (others.empty())
+    {
+        out += "<p class=\"note\">No other runs.</p>\n";
+        return;
+    }
+
+    out += "<table class=\"list\">\n<tr><th>Date</th><th>Test</th><th>Status</th></tr>\n";
+
+    for (size_t index = 0; index < (std::min) (others.size(), kMaxRecentRuns); index++)
+    {
+        out += "<tr><td>" + MakeDateText (others[index]->timestamp) + "</td><td>" + MakeRunKindText (*others[index]) + "</td><td>" + MakeRunStatus (*others[index]) + "</td></tr>\n";
+    }
+
+    out += "</table>\n";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::AppendFooter
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HealthReport::AppendFooter (std::string & out, size_t unreadableRuns, const std::string & madeAt, const std::string & version)
+{
+    out += "<footer>\n";
+
+    if (unreadableRuns > 0)
+    {
+        out += std::format ("<p>{} saved {} could not be read and {} not in this report.</p>\n",
+                            unreadableRuns, unreadableRuns == 1 ? "run" : "runs", unreadableRuns == 1 ? "is" : "are");
+    }
+
+    out += "<p>Report made " + MakeDateText (madeAt) + " by Casso " + EscapeHtml (version) + ".</p>\n";
+    out += "</footer>\n</main>\n</body>\n</html>\n";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::MakeBadge
+//
+//  The health as a word in a colored badge, so color is not the only sign.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string HealthReport::MakeBadge (DriveHealth health)
+{
+    const char  * style = "untested";
+
+
+
+    switch (health)
+    {
+        case DriveHealth::Untested: style = "untested"; break;
+        case DriveHealth::Good:     style = "good";     break;
+        case DriveHealth::Warning:  style = "warning";  break;
+        case DriveHealth::Bad:      style = "bad";      break;
+    }
+
+    return std::format ("<span class=\"badge {}\">{}</span>", style, Utf8Of (DriveTestTreeModel::GetHealthText (health)));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::MakeDateText
+//
+//  "2026-12-13 10:20 UTC", escaped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string HealthReport::MakeDateText (const std::string & timestamp)
+{
+    return EscapeHtml (Utf8Of (DriveTestTreeModel::FormatTimestamp (timestamp))) + " UTC";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::MakeRunKindText
+//
+//  "Full suite" for a suite, and the test's name for a run of one test.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string HealthReport::MakeRunKindText (const DiagnosticRun & run)
+{
+    std::string  text = "Test";
+
+
+
+    if (run.kind == DiagnosticRunKind::Suite)
+    {
+        text = "Full suite";
+    }
+    else if (!run.reports.empty())
+    {
+        switch (run.reports.front().testId)
+        {
+            case DriveSpeedTest::kTestId:   text = "Speed test";         break;
+            case TrackVerifyTest::kTestId:  text = "Format and verify";  break;
+            case TrackCaptureTest::kTestId: text = "Raw track capture";  break;
+            default:                        break;
+        }
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::MakeRunStatus
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string HealthReport::MakeRunStatus (const DiagnosticRun & run)
+{
+    return EscapeHtml (Utf8Of (DriveTestTreeModel::GetRunSummary (run).status));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::MakePositionText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string HealthReport::MakePositionText (const Drive & drive)
+{
+    return drive.computerId.empty() ? std::string ("Not attached") : DriveAssignment::GetPositionLabel (drive.position);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::Utf8Of
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string HealthReport::Utf8Of (const std::wstring & text)
+{
+    return TextEncoding::WideToUtf8 (text);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::Row
+//
+//  A row of a two-column table. The value is HTML.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string HealthReport::Row (const char * name, const std::string & escapedValue)
+{
+    return std::format ("<tr><th>{}</th><td>{}</td></tr>\n", name, escapedValue);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::EscapeHtml
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string HealthReport::EscapeHtml (const std::string & text)
+{
+    std::string  escaped;
+
+
+
+    escaped.reserve (text.size());
+
+    for (char ch : text)
+    {
+        switch (ch)
+        {
+            case '&':  escaped += "&amp;";  break;
+            case '<':  escaped += "&lt;";   break;
+            case '>':  escaped += "&gt;";   break;
+            case '"':  escaped += "&quot;"; break;
+            case '\'': escaped += "&#39;";  break;
+            default:   escaped += ch;       break;
+        }
+    }
+
+    return escaped;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::GetDefaultFileName
+//
+//  A character that is not allowed in a file name, or a control character, is
+//  replaced by an underscore. A label that is empty once its edge spaces are
+//  trimmed is "Drive".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring HealthReport::GetDefaultFileName (const Drive & drive)
+{
+    std::wstring                      label           = TextEncoding::Utf8ToWide (drive.label);
+    size_t                            first           = label.find_first_not_of (s_kSpaces);
+    size_t                            last            = label.find_last_not_of (s_kSpaces);
+
+
+
+    label = (first == std::wstring::npos) ? std::wstring() : label.substr (first, last - first + 1);
+
+    for (wchar_t & ch : label)
+    {
+        if (ch < s_kFirstPrintable || std::wstring (s_kInvalid).find (ch) != std::wstring::npos)
+        {
+            ch = L'_';
+        }
+    }
+
+    return (label.empty() ? std::wstring (L"Drive") : label) + L" health report.html";
+}
+
+
+
+
+

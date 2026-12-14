@@ -1,0 +1,113 @@
+#pragma once
+
+#include "Pch.h"
+
+#include "CassoExplorer/Model/DriveTestTreeModel.h"
+#include "CassoLink/Diagnostics/DiagnosticCatalogModel.h"
+#include "CassoLink/Diagnostics/DriveSpeedTest.h"
+#include "CassoLink/Diagnostics/TrackVerifyTest.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport
+//
+//  One drive's health as a single HTML file with an inline style and
+//  SVG, no script, and no reference to anything outside the file. The report
+//  has the drive's label, kind, position, and computer, its overall health,
+//  the newest conclusive run of each test with the numbers and a chart, the
+//  drive's other recent runs, and the date the report was made and the
+//  Casso version.
+//
+//  A conclusive run is a completed one with a result to judge. A canceled or
+//  failed run has no result, so it is listed with the recent runs and has no
+//  part in the health. Every label is escaped. Health is a color and a
+//  word beside it.
+//
+//  The report is text. Writing it to a file is the caller's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class HealthReport
+{
+public:
+    static constexpr size_t  kMaxRecentRuns = 20;
+
+    //  The report as UTF-8. `unreadableRuns` is the number of saved runs of
+    //  the drive that could not be read, and is stated when it is not zero.
+    //  `madeAt` is an ISO 8601 UTC timestamp.
+    static std::string  Build (const DiagnosticCatalogData  & catalog,
+                               const Drive                  & drive,
+                               const std::vector<DiagnosticRun> & runs,
+                               size_t                         unreadableRuns,
+                               const std::string            & madeAt,
+                               const std::string            & version);
+
+    //  "<label> health report.html", with each character a file name
+    //  cannot have replaced by an underscore.
+    static std::wstring  GetDefaultFileName (const Drive & drive);
+
+    //  The text with &, <, >, and both quotes as entities.
+    static std::string  EscapeHtml (const std::string & text);
+
+private:
+    static constexpr size_t  kMaxFailureLines     = 40;
+    static constexpr size_t  kMaxChartPoints      = 600;
+    static constexpr int     kChartWidth          = 560;
+    static constexpr int     kChartHeight         = 160;
+    static constexpr int     kChartLeft           = 44;
+    static constexpr int     kChartRight          = 12;
+    static constexpr int     kChartTop            = 10;
+    static constexpr int     kChartBottom         = 24;
+    static constexpr int     kChartMinRpm         = 290;
+    static constexpr int     kChartMaxRpm         = 310;
+    static constexpr int     kChartNominalRpm     = 300;
+    static constexpr int     kBandLowRpm          = 297;
+    static constexpr int     kBandHighRpm         = 303;
+    static constexpr double  kMsPerSecond         = 1000.0;
+    static constexpr int     kCellSize            = 14;
+    static constexpr int     kCellPitch           = 15;
+    static constexpr int     kGridLeft            = 30;
+    static constexpr int     kGridTop             = 18;
+    static constexpr int     kGridLabelStep       = 5;
+    static constexpr int     kSectorLabelStep     = 5;
+    static constexpr int     kLabelBaseline       = 12;
+    static constexpr int     kSectorLabelBaseline = 12;
+    static constexpr int     kLabelInset          = 3;
+    static constexpr int     kCrossInset          = 3;
+
+    struct Latest
+    {
+        const DiagnosticRun     * run    = nullptr;
+        const DiagnosticReport  * report = nullptr;
+    };
+
+    static Latest  FindLatest   (Byte testId, const std::vector<DiagnosticRun> & runs);
+    static bool    IsConclusive (const DiagnosticReport & report);
+
+    static void  AppendHead      (std::string & out, const Drive & drive);
+    static void  AppendSummary   (std::string & out, const DiagnosticCatalogData & catalog, const Drive & drive, DriveHealth health);
+    static void  AppendSpeed     (std::string & out, const Latest & latest);
+    static void  AppendVerify    (std::string & out, const Latest & latest);
+    static void  AppendCapture   (std::string & out, const Latest & latest);
+    static void  AppendRecent    (std::string & out, const std::vector<DiagnosticRun> & runs, const std::set<std::string> & listed);
+    static void  AppendFooter    (std::string & out, size_t unreadableRuns, const std::string & madeAt, const std::string & version);
+
+    static void  AppendSectionHead (std::string & out, const char * title, const Latest & latest, DriveHealth health);
+    static void  AppendSpeedChart  (std::string & out, const std::vector<SpeedReading> & readings);
+    static void  AppendVerifyGrid  (std::string & out, const std::vector<VerifySector> & sectors);
+    static void  AppendFailures    (std::string & out, const std::vector<VerifySector> & sectors);
+    static void  AppendVerifyCounts(std::string & out, const VerifyTotals & totals);
+
+    static std::string  MakeBadge        (DriveHealth health);
+    static std::string  MakeDateText     (const std::string & timestamp);
+    static std::string  MakeRunKindText  (const DiagnosticRun & run);
+    static std::string  MakeRunStatus    (const DiagnosticRun & run);
+    static std::string  MakePositionText (const Drive & drive);
+    static std::string  Utf8Of           (const std::wstring & text);
+    static std::string  Row              (const char * name, const std::string & escapedValue);
+    static double       MapY             (double rpm, double low, double high);
+};

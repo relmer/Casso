@@ -2,6 +2,8 @@
 
 #include "../UiTests/InMemoryFileSystem.h"
 #include "DriveRunFixtures.h"
+#include "DriveTestPagesFixture.h"
+#include "DriveTestWalkAsserts.h"
 #include "ExplorerWindowPartsRig.h"
 #include "FakeDriveTestHost.h"
 #include "CassoExplorer/Model/DriveRunBuilder.h"
@@ -10,6 +12,7 @@
 #include "CassoExplorer/Window/ComputerPage.h"
 #include "CassoExplorer/Window/DrivePage.h"
 #include "CassoExplorer/Window/DriveTestPage.h"
+#include "CassoExplorer/Window/DriveTestWalk.h"
 #include "CassoExplorer/Window/RunPage.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
 
@@ -33,69 +36,10 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 TEST_CLASS (DriveTestPagesTests)
 {
 public:
-    using End = DriveRunFixtures::End;
+    using End     = DriveRunFixtures::End;
+    using Fixture = DriveTestPagesFixture;
 
-    static constexpr const wchar_t *  kRoot    = L"C:/Profile";
-    static constexpr const char *     kNow     = "2026-12-12T10:00:00Z";
-    static constexpr const char *     kLink    = "Home";
-    static constexpr RECT             kContent = { 0, 0, 900, 700 };
-
-
-    struct Fixture
-    {
-        InMemoryFileSystem         fs;
-        DiagnosticStore            store;
-        DriveTestConnections       connections;
-        DriveRunRecorder           recorder;
-        DriveRunsByDrive           runs;
-        DriveTestServices          services;
-        std::string                computerId;
-        std::string                driveId;
-        std::vector<std::wstring>  changes;
-
-
-        Fixture() : store (fs, kRoot), connections (store), recorder (store, connections)
-        {
-            DriveTestLinkInfo  info;
-            bool               isChanged = false;
-
-
-
-            info.link      = kLink;
-            info.model     = "Apple //e";
-            info.isReady   = true;
-            info.positions = DriveTestConnections::GetDetectedPositions (info.model, DriveController::DiskII, DriveRunFixtures::kBothDrives);
-
-            connections.Sync ({ info }, kNow, isChanged);
-
-            computerId = store.GetCatalog().computers[0].id;
-
-            services.store       = &store;
-            services.connections = &connections;
-            services.getRuns     = [this]() -> const DriveRunsByDrive & { return runs; };
-            services.getNow      = []() { return std::string (kNow); };
-            services.onChanged   = [this] (const std::wstring & nodeId) { changes.push_back (nodeId); };
-        }
-
-
-        //  Saves a run of the kind and end, and returns its id.
-        std::string  Save (DriveTestKind kind, End end)
-        {
-            DriveTestPageModel  model = (kind == DriveTestKind::Speed)  ? DriveRunFixtures::MakeSpeed (end) :
-                                        (kind == DriveTestKind::Verify) ? DriveRunFixtures::MakeVerify (end) : DriveRunFixtures::MakeCapture (end);
-            std::vector<DiagnosticRun>  saved;
-            size_t                      unreadable = 0;
-
-
-
-            recorder.Record (kLink, kind, model, kNow, driveId);
-            store.ListRuns (driveId, saved, unreadable);
-
-            runs[driveId] = saved;
-
-            return saved.back().id;
-        }
-    };
+    static constexpr RECT  kContent = { 0, 0, 900, 700 };
 
 
 
@@ -294,5 +238,299 @@ public:
         page.Layout (kContent);
 
         Assert::AreEqual (0, ended, L"no run ended");
+    }
+
+
+
+    //  The window's walk, from a state of the computer page, with the Export
+    //  report button when the computer has one to export: none, as a computer
+    //  is not a drive.
+    TEST_METHOD (Walk_ComputerPage_ConnectedAndNot)
+    {
+        for (bool isConnected : { true, false })
+        {
+            Fixture            fixture;
+            FakeDriveTestHost  host;
+            ComputerPage       page (host, fixture.services);
+            std::wstring       state = isConnected ? L"Computer connected" : L"Computer not connected";
+
+
+
+            if (!isConnected)
+            {
+                fixture.Disconnect();
+            }
+
+            page.Create();
+            page.Open (fixture.computerId);
+            page.Layout (kContent);
+
+            DriveTestWalkAsserts::AssertPageWalk (page, state.c_str(), true);
+            DriveTestWalkAsserts::AssertWindowWalk (page, false, false, state.c_str());
+        }
+    }
+
+
+
+    TEST_METHOD (Walk_ComputerPageOfAnIIc_SkipsTheBuiltInDrive)
+    {
+        Fixture            fixture ("Apple //c");
+        FakeDriveTestHost  host;
+        ComputerPage       page (host, fixture.services);
+
+
+
+        page.Create();
+        page.Open (fixture.computerId);
+        page.Layout (kContent);
+
+        DriveTestWalkAsserts::AssertPageWalk (page, L"Apple //c computer", true);
+        DriveTestWalkAsserts::AssertWindowWalk (page, false, false, L"Apple //c computer");
+    }
+
+
+
+    TEST_METHOD (Walk_DrivePage_WithAndWithoutTests_ExternalAndBuiltIn)
+    {
+        for (const char * model : { "Apple //e", "Apple //c" })
+        {
+            for (bool hasRun : { false, true })
+            {
+                Fixture            fixture (model);
+                FakeDriveTestHost  host;
+                DrivePage          page (host, fixture.services);
+                std::wstring       state = std::format (L"{} drive{}", (model[8] == 'c') ? L"Apple //c" : L"Apple //e", hasRun ? L" with a saved run" : L" with no run");
+                std::vector<Drive> drives = fixture.store.GetCatalog().drives;
+
+
+
+                for (const Drive & drive : drives)
+                {
+                    fixture.driveId = drive.id;
+
+                    if (hasRun)
+                    {
+                        fixture.Save (DriveTestKind::Speed, End::Complete);
+                    }
+
+                    page.Create();
+                    page.Open (drive.id);
+                    page.Layout (kContent);
+
+                    DriveTestWalkAsserts::AssertPageWalk (page, state.c_str());
+                    DriveTestWalkAsserts::AssertWindowWalk (page, false, true, state.c_str());
+                }
+            }
+        }
+    }
+
+
+
+    TEST_METHOD (Walk_DrivePage_OfADriveThatCannotBeTested_HasOnlyTheHeader)
+    {
+        Fixture            fixture;
+        FakeDriveTestHost  host;
+        DrivePage          page (host, fixture.services);
+        std::string        id = fixture.store.AddDrive ("Unidisk", DriveKind::Unidisk35, false);
+
+
+
+        page.Create();
+        page.Open (id);
+        page.Layout (kContent);
+
+        DriveTestWalkAsserts::AssertPageWalk (page, L"Drive with no tests", true);
+        DriveTestWalkAsserts::AssertWindowWalk (page, false, true, L"Drive with no tests");
+    }
+
+
+
+    TEST_METHOD (Walk_RunPage_EachKind_StopsAtTheLinkOnly)
+    {
+        for (DriveTestKind kind : { DriveTestKind::Speed, DriveTestKind::Verify, DriveTestKind::Capture })
+        {
+            Fixture            fixture;
+            FakeDriveTestHost  host;
+            RunPage            page (host, fixture.services);
+            std::string        runId = fixture.Save (kind, End::Complete);
+
+
+
+            page.Create();
+            page.Open (fixture.driveId, runId);
+            page.Layout (kContent);
+
+            DriveTestWalkAsserts::AssertPageWalk (page, L"Run page");
+            DriveTestWalkAsserts::AssertWindowWalk (page, false, true, L"Run page");
+
+            std::vector<const IDxuiControl *>  stops;
+
+            DriveTestWalkAsserts::WalkPage (page, DriveTestWalkAsserts::kMaxStops, true, stops);
+            Assert::AreEqual<size_t> (1, stops.size(), L"The link to the drive is the only stop");
+        }
+    }
+
+
+
+    TEST_METHOD (Walk_RunPage_OfARunThatIsGone_IsSkipped)
+    {
+        Fixture            fixture;
+        FakeDriveTestHost  host;
+        RunPage            page (host, fixture.services);
+
+
+
+        fixture.Save (DriveTestKind::Speed, End::Complete);
+
+        page.Create();
+        page.Open (fixture.driveId, "gone");
+        page.Layout (kContent);
+
+        DriveTestWalkAsserts::AssertPageWalk (page, L"Run that is gone", true);
+        DriveTestWalkAsserts::AssertWindowWalk (page, false, true, L"Run that is gone");
+    }
+
+
+
+    //  A page with a set number of stops, with no controls.
+    class FakePane : public IDriveTestPane
+    {
+    public:
+        int           stops   = 0;
+        int           at      = -1;
+        DxuiPanel     control;
+
+
+        void            Layout             (const RECT &)            override {}
+        void            Hide               ()                        override {}
+        bool            IsShowing          () const                  override { return true; }
+        bool            HandleKey          (const DxuiKeyEvent &)    override { return false; }
+        void            FocusAtPoint       (POINT)                   override {}
+        void            ApplyPending       ()                        override {}
+        IDxuiControl  * GetFocusedControl  () const                  override { return (at >= 0) ? const_cast<DxuiPanel *> (&control) : nullptr; }
+        void            ClearFocus         ()                        override { at = -1; }
+
+
+        void  HandleFocusEntered (bool forward) override
+        {
+            at = (stops == 0) ? -1 : (forward ? 0 : stops - 1);
+        }
+
+
+        bool  HandleTabKey (const DxuiKeyEvent & ev) override
+        {
+            int  next = at + (ev.shift ? -1 : 1);
+
+
+
+            if (next < 0 || next >= stops)
+            {
+                return false;
+            }
+
+            at = next;
+            return true;
+        }
+    };
+
+
+
+    static std::vector<DriveTestZone>  WalkZones (DriveTestWalk::Parts parts, bool isBackward, DriveTestZone from = DriveTestZone::Tree)
+    {
+        std::vector<DriveTestZone>  zones;
+        DriveTestZone               zone = from;
+        DxuiKeyEvent                key  = DriveTestWalkAsserts::MakeTab (isBackward);
+
+
+
+        do
+        {
+            zone = DriveTestWalk::Move (zone, key, parts);
+            zones.push_back (zone);
+        }
+        while (zone != DriveTestZone::Tree && zones.size() < 20);
+
+        return zones;
+    }
+
+
+
+    TEST_METHOD (Walk_Move_VisitsTheTreeBackExportAndThePageInOrder)
+    {
+        FakePane                    pane;
+        DriveTestWalk::Parts        parts = { true, true, &pane };
+        std::vector<DriveTestZone>  forward;
+        std::vector<DriveTestZone>  backward;
+
+
+
+        pane.stops = 2;
+
+        forward  = WalkZones (parts, false);
+        backward = WalkZones (parts, true);
+
+        Assert::IsTrue (forward == std::vector<DriveTestZone> { DriveTestZone::Back, DriveTestZone::Export, DriveTestZone::Page, DriveTestZone::Page, DriveTestZone::Tree });
+        Assert::IsTrue (backward == std::vector<DriveTestZone> { DriveTestZone::Page, DriveTestZone::Page, DriveTestZone::Export, DriveTestZone::Back, DriveTestZone::Tree });
+    }
+
+
+
+    TEST_METHOD (Walk_Move_LeavesOutTheZonesThatAreNotThere)
+    {
+        FakePane                    pane;
+        std::vector<DriveTestZone>  zones;
+
+
+
+        pane.stops = 1;
+
+        zones = WalkZones ({ false, true, &pane }, false);
+        Assert::IsTrue (zones == std::vector<DriveTestZone> { DriveTestZone::Export, DriveTestZone::Page, DriveTestZone::Tree }, L"No Back");
+
+        zones = WalkZones ({ true, false, &pane }, false);
+        Assert::IsTrue (zones == std::vector<DriveTestZone> { DriveTestZone::Back, DriveTestZone::Page, DriveTestZone::Tree }, L"Export disabled");
+
+        zones = WalkZones ({ false, false, nullptr }, false);
+        Assert::IsTrue (zones == std::vector<DriveTestZone> { DriveTestZone::Tree }, L"Only the tree");
+
+        zones = WalkZones ({ false, false, nullptr }, true);
+        Assert::IsTrue (zones == std::vector<DriveTestZone> { DriveTestZone::Tree }, L"Only the tree, going back");
+    }
+
+
+
+    TEST_METHOD (Walk_Move_PassesOverAPageWithNoStops)
+    {
+        FakePane                    pane;
+        std::vector<DriveTestZone>  zones;
+
+
+
+        pane.stops = 0;
+
+        zones = WalkZones ({ false, true, &pane }, false);
+        Assert::IsTrue (zones == std::vector<DriveTestZone> { DriveTestZone::Export, DriveTestZone::Tree });
+        Assert::IsNull (pane.GetFocusedControl(), L"No control has the focus in a page with no stop");
+
+        zones = WalkZones ({ false, true, &pane }, true);
+        Assert::IsTrue (zones == std::vector<DriveTestZone> { DriveTestZone::Export, DriveTestZone::Tree });
+    }
+
+
+
+    TEST_METHOD (Walk_Move_EntersThePageAtItsFirstStopGoingForwardAndItsLastGoingBack)
+    {
+        FakePane  pane;
+
+
+
+        pane.stops = 3;
+
+        DriveTestWalk::Move (DriveTestZone::Export, DriveTestWalkAsserts::MakeTab (false), { false, true, &pane });
+        Assert::AreEqual (0, pane.at);
+
+        pane.ClearFocus();
+        DriveTestWalk::Move (DriveTestZone::Tree, DriveTestWalkAsserts::MakeTab (true), { false, true, &pane });
+        Assert::AreEqual (2, pane.at);
     }
 };

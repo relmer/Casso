@@ -206,4 +206,23 @@ public:
         Assert::IsTrue (DriveBadgeKind::Success == model.GetHeader().badgeKind);
         Assert::AreEqual (std::wstring (L"Verified"), model.GetVerifiedText());
     }
+
+
+
+    TEST_METHOD (IsTestable_IsFalseForADriveTheTestsCannotReach)
+    {
+        Assert::IsTrue (DrivePageModel::IsTestable (DriveKind::DiskII));
+        Assert::IsTrue (DrivePageModel::IsTestable (DriveKind::Apple525));
+        Assert::IsTrue (DrivePageModel::IsTestable (DriveKind::BuiltIn525));
+        Assert::IsFalse (DrivePageModel::IsTestable (DriveKind::Unidisk35));
+        Assert::IsFalse (DrivePageModel::IsTestable (DriveKind::Apple35));
+    }
+
+
+
+    TEST_METHOD (GetTileDetailText_IsTheHealthWord)
+    {
+        Assert::AreEqual (std::wstring (L"Good"), DrivePageModel::GetTileDetailText (DriveHealth::Good));
+        Assert::AreEqual (std::wstring (L"Bad"),  DrivePageModel::GetTileDetailText (DriveHealth::Bad));
+    }
 };

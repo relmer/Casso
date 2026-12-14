@@ -582,6 +582,16 @@ void DriveTestTreeEditor::AddEntryRow (
             AddMenuCommand (items, entry.label, entry.accelerator, entry.isEnabled, [this, nodeId]() { BeginRename (nodeId); });
             break;
 
+        case DriveTestTreeAction::ExportReport:
+            AddMenuCommand (items, entry.label, entry.accelerator, entry.isEnabled, [this, driveId = selection.driveId]()
+            {
+                if (m_services.exportReport)
+                {
+                    m_services.exportReport (driveId);
+                }
+            });
+            break;
+
         case DriveTestTreeAction::Delete:
             if (!items.empty())
             {

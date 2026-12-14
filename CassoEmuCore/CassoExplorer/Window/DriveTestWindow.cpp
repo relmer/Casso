@@ -1,10 +1,13 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/DriveTestWindow.h"
+#include "CassoExplorer/Model/DriveReportExport.h"
 #include "CassoExplorer/Model/TreeModel.h"
 #include "CassoExplorer/Window/ExplorerContext.h"
 #include "Core/TextEncoding.h"
+#include "Seams/IHostDialogs.h"
 #include "Seams/IMessageBoxes.h"
+#include "Version.h"
 
 
 
@@ -25,6 +28,7 @@ static std::map<HWND, DriveTestWindow *>  s_windows;
 
 DriveTestWindow::DriveTestWindow (ExplorerContext & context, IFileSystem & fs, const std::wstring & root)
     : m_context      (context),
+      m_fs           (fs),
       m_store        (fs, root),
       m_connections  (m_store),
       m_recorder     (m_store, m_connections),
@@ -40,6 +44,7 @@ DriveTestWindow::DriveTestWindow (ExplorerContext & context, IFileSystem & fs, c
     m_services.connections = &m_connections;
     m_services.getRuns     = [this]() -> const DriveRunsByDrive & { return m_runs; };
     m_services.onChanged   = [this] (const std::wstring & nodeId) { OnChanged (nodeId); };
+    m_services.exportReport = [this] (const std::string & driveId) { ExportReport (driveId); };
     m_services.getNow      = []()
     {
         SYSTEMTIME  utc = {};
@@ -117,8 +122,9 @@ Error:
 //
 //  DriveTestWindow::OnCreate
 //
-//  The tree, the Back button and title of a test, and the pages, all hidden
-//  but the tree. The first computer is selected.
+//  The tree, the Back button and title of a test, the Export report button,
+//  and the pages, all hidden but the tree and the button. The first computer
+//  is selected.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -138,6 +144,10 @@ void DriveTestWindow::OnCreate()
     m_back = CreateChild<DxuiButton> (L"Back");
     m_back->SetOnClick ([this]() { GoBack(); });
     m_back->SetVisible (false);
+
+    m_export = CreateChild<DxuiButton> (L"Export report");
+    m_export->SetOnClick ([this]() { ExportSelected(); });
+    m_export->SetEnabled (false);
 
     m_title = CreateChild<DxuiLabel>();
     m_title->SetTextRole    (DxuiTextRole::Heading);
@@ -451,6 +461,7 @@ void DriveTestWindow::OnTreeChanged (const std::wstring & selectNodeId)
         HideAllPages();
 
         m_selectedId.clear();
+        UpdateExport();
     }
 
     Animate();
@@ -715,6 +726,7 @@ void DriveTestWindow::ShowNode (const std::wstring & nodeId)
         EnterPage (true);
     }
 
+    UpdateExport();
     Invalidate();
 }
 
@@ -820,7 +832,8 @@ void DriveTestWindow::GoBack()
 //
 //  DriveTestWindow::SetZone
 //
-//  The tree, the Back button, or the page has the keyboard.
+//  The tree, the Back button, the Export report button, or the page has the
+//  keyboard.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -837,6 +850,9 @@ void DriveTestWindow::SetZone (Zone zone)
 
     m_back->SetFocused (zone == Zone::Back && m_view == View::Test);
     m_back->SetFocusCueVisible (true);
+
+    m_export->SetFocused (zone == Zone::Export && m_export->IsEnabled());
+    m_export->SetFocusCueVisible (true);
 
     if (zone != Zone::Page && pane != nullptr)
     {
@@ -889,8 +905,9 @@ void DriveTestWindow::EnterPage (bool forward)
 //
 //  DriveTestWindow::Layout
 //
-//  The tree at the left, and the page in the rest. A test's page is under a
-//  strip with the Back button and the drive's label.
+//  The tree at the left, and the page in the rest, under a strip. The strip has
+//  the Back button and the drive's label of a test at its left and the Export
+//  report button at its right.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -900,31 +917,35 @@ void DriveTestWindow::Layout (const RECT & boundsPx, const DxuiDpiScaler & scale
     int   headerH = scaler.ToPx (kHeaderHeightDip);
     int   gap     = scaler.ToPx (kHeaderGapDip);
     int   backW   = scaler.ToPx (kBackWidthDip);
+    int   exportW = scaler.ToPx (kExportWidthDip);
     RECT  tree    = { boundsPx.left, boundsPx.top, boundsPx.left + treeW, boundsPx.bottom };
     RECT  page    = { tree.right, boundsPx.top, boundsPx.right, boundsPx.bottom };
     RECT  below   = { page.left, page.top + headerH, page.right, page.bottom };
     RECT  back    = { page.left + gap, page.top + gap, page.left + gap + backW, page.top + headerH - gap };
-    RECT  title   = { back.right + gap, back.top, page.right - gap, back.bottom };
+    RECT  report  = { page.right - gap - exportW, page.top + gap, page.right - gap, page.top + headerH - gap };
+    RECT  title   = { back.right + gap, back.top, report.left - gap, back.bottom };
 
 
 
     DxuiWindow::Layout (boundsPx, scaler);
 
-    m_boundsPx = boundsPx;
-    m_pageRect = page;
+    m_boundsPx  = boundsPx;
+    m_pageRect  = page;
+    m_belowRect = below;
 
     if (m_tree != nullptr)
     {
         m_tree->Layout (tree, scaler);
         m_back->Layout (back, scaler);
+        m_export->Layout (report, scaler);
         m_title->Layout (title, scaler);
     }
 
     m_editor.Layout();
 
-    m_computerPage.Layout (page);
-    m_drivePage.Layout (page);
-    m_runPage.Layout (page);
+    m_computerPage.Layout (below);
+    m_drivePage.Layout (below);
+    m_runPage.Layout (below);
     m_testPage.Layout (below);
 }
 
@@ -940,7 +961,8 @@ void DriveTestWindow::Layout (const RECT & boundsPx, const DxuiDpiScaler & scale
 //  page beside it is the panel color tinted toward the text color, so the
 //  cards on it, which use the control fill, read as raised in light and dark
 //  themes. A line in the content edge color runs down the page's left edge.
-//  Both fills are drawn before the children, which draw over them.
+//  Both fills are drawn before the children, which draw over them. A line in
+//  the same color runs under the strip.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -956,6 +978,7 @@ void DriveTestWindow::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
     painter.FillRect ((float) page.left, (float) page.top, (float) (page.right - page.left), (float) (page.bottom - page.top),
                       DxuiColor::Mix (theme.Background(), theme.Foreground(), kPageTint));
     painter.FillRect ((float) page.left, (float) page.top, lineW, (float) (page.bottom - page.top), theme.ContentEdge());
+    painter.FillRect ((float) page.left, (float) m_belowRect.top - lineW, (float) (page.right - page.left), lineW, theme.ContentEdge());
 
     DxuiWindow::Paint (painter, text, theme);
 }
@@ -968,56 +991,23 @@ void DriveTestWindow::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
 //
 //  DriveTestWindow::HandleTab
 //
-//  The walk is the tree, the Back button of a test, and the page's controls,
-//  and it wraps from the last to the first.
+//  The walk is the tree, the Back button of a test, the Export report button
+//  while it is enabled, and the page's controls, and it wraps from the last
+//  to the first. DriveTestWalk has the rules.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DriveTestWindow::HandleTab (const DxuiKeyEvent & ev)
 {
-    IDriveTestPane  * pane   = GetCurrentPane();
-    bool              isTest = m_view == View::Test;
+    DriveTestWalk::Parts  parts;
 
 
 
-    switch (m_zone)
-    {
-        case Zone::Tree:
-            if (ev.shift && pane != nullptr)
-            {
-                EnterPage (false);
-            }
-            else if (!ev.shift && isTest)
-            {
-                SetZone (Zone::Back);
-            }
-            else if (!ev.shift && pane != nullptr)
-            {
-                EnterPage (true);
-            }
+    parts.hasBack   = m_view == View::Test;
+    parts.hasExport = m_export->IsEnabled();
+    parts.page      = GetCurrentPane();
 
-            break;
-
-        case Zone::Back:
-            if (ev.shift)
-            {
-                SetZone (Zone::Tree);
-            }
-            else
-            {
-                EnterPage (true);
-            }
-
-            break;
-
-        case Zone::Page:
-            if (pane == nullptr || !pane->HandleTabKey (ev))
-            {
-                SetZone (ev.shift ? (isTest ? Zone::Back : Zone::Tree) : Zone::Tree);
-            }
-
-            break;
-    }
+    SetZone (DriveTestWalk::Move (m_zone, ev, parts));
 
     return true;
 }
@@ -1066,8 +1056,8 @@ bool DriveTestWindow::HandleTreeKey (const DxuiKeyEvent & ev)
 //  A rename in the tree or a drag has every key. Escape hides the window, or
 //  ends a rename in the page. F2 starts a rename of the selected node in the
 //  tree, or of the page's label. F6 moves between the tree and the page, and
-//  Alt+Left goes back from a test. Tab walks the controls. The rest go to the
-//  part with the keyboard.
+//  Alt+Left goes back from a test. Ctrl+Shift+E exports the report. Tab walks
+//  the controls. The rest go to the part with the keyboard.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1130,6 +1120,12 @@ bool DriveTestWindow::OnKey (const DxuiKeyEvent & ev)
         return HandleTab (ev);
     }
 
+    if (isDown && ev.vk == kExportKey && ev.ctrl && ev.shift && !ev.alt && m_export->IsEnabled())
+    {
+        ExportSelected();
+        return true;
+    }
+
     switch (m_zone)
     {
         case Zone::Tree:
@@ -1140,6 +1136,15 @@ bool DriveTestWindow::OnKey (const DxuiKeyEvent & ev)
             if (isDown && (ev.vk == VK_RETURN || ev.vk == VK_SPACE))
             {
                 m_back->Click();
+                isHandled = true;
+            }
+
+            break;
+
+        case Zone::Export:
+            if (isDown && (ev.vk == VK_RETURN || ev.vk == VK_SPACE))
+            {
+                m_export->Click();
                 isHandled = true;
             }
 
@@ -1169,14 +1174,15 @@ bool DriveTestWindow::OnKey (const DxuiKeyEvent & ev)
 //
 //  DriveTestWindow::OnMouse
 //
-//  A press in the tree or in the page moves the keyboard there.
+//  A press in the tree or in the page moves the keyboard there. A press in the
+//  strip above the page does not.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DriveTestWindow::OnMouse (const DxuiMouseEvent & ev)
 {
     POINT             point     = ev.positionDip;
-    RECT              page      = m_pageRect;
+    RECT              page      = m_belowRect;
     RECT              tree      = (m_tree != nullptr) ? m_tree->GetBounds() : RECT {};
     bool              isPress   = ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left;
     bool              isRight   = ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Right;
@@ -1294,6 +1300,91 @@ void CALLBACK DriveTestWindow::OnTickTimer (HWND hwnd, UINT, UINT_PTR timerId, D
         ::KillTimer (hwnd, timerId);
         window->m_isTicking = false;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::UpdateExport
+//
+//  The Export report button is enabled for a drive and for a run. When it is
+//  disabled with the keyboard on it, the keyboard returns to the tree.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::UpdateExport()
+{
+    DriveTestSelection  selection;
+    bool                isParsed  = DriveTestTreeModel::TryParseNodeId (m_selectedId, selection);
+    bool                canExport = isParsed && DriveReportExport::CanExport (selection);
+
+
+
+    m_export->SetEnabled (canExport);
+
+    if (!canExport && m_zone == Zone::Export)
+    {
+        SetZone (Zone::Tree);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::ExportSelected
+//
+//  The health report of the drive of the selected drive or run.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::ExportSelected()
+{
+    DriveTestSelection  selection;
+    bool                isParsed = DriveTestTreeModel::TryParseNodeId (m_selectedId, selection);
+    std::string         driveId  = isParsed ? DriveReportExport::GetDriveId (selection) : std::string();
+
+
+
+    if (!driveId.empty())
+    {
+        ExportReport (driveId);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::ExportReport
+//
+//  The Save dialog and the file are DriveReportExport's. A report that cannot
+//  be written is reported in a message box over this window.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::ExportReport (const std::string & driveId)
+{
+    std::wstring        path;
+    DriveReportOutcome  outcome = DriveReportOutcome::Failed;
+
+
+
+    outcome = DriveReportExport::Export (m_store, m_context.dialogs, m_fs, GetHwnd(), driveId, m_services.getNow(), VERSION_STRING, path);
+
+    if (outcome == DriveReportOutcome::Failed)
+    {
+        m_context.messageBoxes.Show (GetHwnd(), m_context.theme, L"The health report couldn't be saved.", L"Drive test", MB_OK | MB_ICONERROR, {}, -1);
+    }
+
+    Invalidate();
 }
 
 

@@ -10,6 +10,7 @@
 #include "CassoExplorer/Window/DriveTestPage.h"
 #include "CassoExplorer/Window/DriveTestServices.h"
 #include "CassoExplorer/Window/DriveTestTreeEditor.h"
+#include "CassoExplorer/Window/DriveTestWalk.h"
 #include "CassoExplorer/Window/IDriveTestHost.h"
 #include "CassoExplorer/Window/RunPage.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
@@ -30,6 +31,11 @@ struct ExplorerContext;
 //  and a run has its results. A test the drive's page starts opens the
 //  drive's DriveTestPage in the page area, under a Back button.
 //
+//  A strip above the page has the Back button of a test at its left and the
+//  Export report button at its right. Export report writes the health report
+//  of the selected drive, or of the drive of the selected run, and is enabled
+//  for those nodes only. Ctrl+Shift+E presses it.
+//
 //  A test that ends, fails, or is canceled is saved under the drive it ran
 //  on, and the tree lists it at once.
 //
@@ -39,7 +45,8 @@ struct ExplorerContext;
 //  node it affected.
 //
 //  Its close button hides it, so a test that is running goes on. Tab moves
-//  through the tree and then the page's controls, and wraps. F6 moves
+//  through the tree, the Back button, the Export report button, and then the
+//  page's controls, and wraps. DriveTestWalk has the order. F6 moves
 //  between the tree and the page, Enter on a tree row moves into its page,
 //  and Alt+Left or the Back button returns from a test to its drive. Escape
 //  hides the window. For kAnimateMs after each input or change, a timer
@@ -61,6 +68,7 @@ public:
     static constexpr float kTreeLeftPadDip  = 12.0f;
     static constexpr float kPageTint        = 0.035f;
     static constexpr int   kBackWidthDip    = 80;
+    static constexpr int   kExportWidthDip  = 112;
     static constexpr UINT  kFrameMs         = 16;
     static constexpr int   kAnimateMs       = 500;
 
@@ -101,8 +109,9 @@ protected:
 
 private:
     static constexpr UINT_PTR  kTickTimerId = 1;
+    static constexpr WPARAM    kExportKey   = 'E';
 
-    enum class Zone { Tree, Back, Page };
+    using Zone = DriveTestZone;
     enum class View { None, Computer, Drive, Run, Test };
 
     void                   Animate        ();
@@ -122,6 +131,9 @@ private:
     void  ApplyPending    ();
     void  OnChanged       (const std::wstring & selectNodeId);
     void  OnTreeChanged   (const std::wstring & selectNodeId);
+    void  UpdateExport    ();
+    void  ExportSelected  ();
+    void  ExportReport    (const std::string & driveId);
     void  RecordRun       (const std::string & link, DriveTestKind kind, const DriveTestPageModel & model);
     bool  HandleTab       (const DxuiKeyEvent & ev);
     bool  HandleTreeKey   (const DxuiKeyEvent & ev);
@@ -146,6 +158,7 @@ private:
     };
 
     ExplorerContext      & m_context;
+    IFileSystem          & m_fs;
     DiagnosticStore        m_store;
     DriveTestConnections   m_connections;
     DriveRunsByDrive       m_runs;
@@ -160,6 +173,7 @@ private:
 
     DxuiTreeView         * m_tree           = nullptr;
     DxuiButton           * m_back           = nullptr;
+    DxuiButton           * m_export         = nullptr;
     DxuiLabel            * m_title          = nullptr;
 
     std::wstring           m_selectedId;
@@ -167,6 +181,7 @@ private:
     std::string            m_testDriveId;
     RECT                   m_boundsPx       = {};
     RECT                   m_pageRect       = {};
+    RECT                   m_belowRect      = {};
     Zone                   m_zone           = Zone::Tree;
     View                   m_view           = View::None;
     uint64_t               m_animateUntilMs = 0;

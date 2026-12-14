@@ -2,6 +2,7 @@
 #include "ExplorerWindowPartsRig.h"
 #include "CassoExplorer/Model/TreeModel.h"
 #include "CassoExplorer/Window/DriveTestPage.h"
+#include "DriveTestWalkAsserts.h"
 #include "FakeDriveTestHost.h"
 #include "CassoLink/CassoLinkSession.h"
 #include "Core/TextEncoding.h"
@@ -31,146 +32,12 @@ public:
 
 
 
-    //  Whether a control and every control it is in are visible.
-    static bool  IsShown (const IDxuiControl & control)
-    {
-        for (const IDxuiControl * at = &control; at != nullptr; at = at->GetParent())
-        {
-            if (!at->IsVisible())
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-
-    //  Whether a picker has a choice to pick other than the one picked. While
-    //  a test runs, the page's pickers display their choice and have no other.
-    static bool  HasOtherChoice (const IDxuiControl & control)
-    {
-        const DxuiSegmentedControl  * picker = dynamic_cast<const DxuiSegmentedControl *> (&control);
-        bool                          other  = picker == nullptr;
-
-
-
-        for (int each = 0; !other && each < (int) picker->GetSegments().size(); each++)
-        {
-            other = each != picker->GetSelected() && picker->IsSegmentEnabled (each);
-        }
-
-        return other;
-    }
-
-
-    //  The visible, enabled controls under `root` that are Tab stops.
-    static void  CollectStops (const IDxuiControl & root, std::vector<const IDxuiControl *> & outStops)
-    {
-        for (size_t each = 0; each < root.GetChildCount(); each++)
-        {
-            const IDxuiControl  * child = root.GetChild (each);
-
-            if (child->IsFocusable() && child->IsEnabled() && child->GetTabStopAnchor() == nullptr && IsShown (*child) && HasOtherChoice (*child))
-            {
-                outStops.push_back (child);
-            }
-
-            CollectStops (*child, outStops);
-        }
-    }
-
-
-    //  The drive test page's scroll panel, which every control of the page
-    //  is in.
-    static const IDxuiControl &  GetDriveTestPanel (DriveTestPage & page)
-    {
-        const IDxuiControl  * panel = nullptr;
-
-
-
-        for (const IDxuiControl * at = page.GetFocusedControl(); at != nullptr; at = at->GetParent())
-        {
-            panel = (dynamic_cast<const DxuiScrollPanel *> (at) != nullptr) ? at : panel;
-        }
-
-        Assert::IsNotNull (panel, L"The page's controls are in its scroll panel");
-        return *panel;
-    }
-
-
-    //  Whether `a` comes before `b` reading the page: above it, or in the
-    //  same row and to its left.
-    static bool  IsBefore (const IDxuiControl & a, const IDxuiControl & b)
-    {
-        RECT  ra = a.GetBounds();
-        RECT  rb = b.GetBounds();
-
-
-
-        return ra.bottom <= rb.top || (ra.top < rb.bottom && rb.top < ra.bottom && ra.left < rb.left);
-    }
-
-
-    //  From the page's first stop to its last, Tab moves the focus to every
-    //  visible, enabled control of the page once, in reading order, and
-    //  Shift+Tab moves it back through the same controls.
+    //  The walk of the page alone, and the window's walk across the tree, the Back
+    //  button of the test, the Export report button, and the page.
     static void  AssertTabWalk (DriveTestPage & page, const wchar_t * state, bool mayHaveNoStops = false)
     {
-        std::vector<const IDxuiControl *>  stops;
-        std::vector<const IDxuiControl *>  walked;
-        std::vector<const IDxuiControl *>  back;
-        DxuiKeyEvent                       tab;
-        std::wstring                       label = state;
-        std::wstring                       missed;
-
-
-
-        tab.kind = DxuiKeyEventKind::Down;
-        tab.vk   = VK_TAB;
-
-        page.HandleFocusEntered (true);
-        CollectStops (GetDriveTestPanel (page), stops);
-        if (mayHaveNoStops && stops.empty())
-        {
-            Assert::IsFalse (page.HasFocus(), (label + L": no stop has the focus").c_str());
-            return;
-        }
-
-        Assert::IsFalse (stops.empty(), (label + L": the page has controls").c_str());
-
-        do
-        {
-            walked.push_back (page.GetFocusedControl());
-            Assert::IsTrue (walked.size() <= stops.size(), (label + L": Tab moves out of the page after its last stop").c_str());
-        }
-        while (page.HandleTabKey (tab));
-
-        for (size_t each = 0; each < walked.size(); each++)
-        {
-            Assert::IsTrue (std::find (stops.begin(), stops.end(), walked[each]) != stops.end(), std::format (L"{}: stop {} is visible and enabled", label, each).c_str());
-            Assert::IsTrue (each == 0 || IsBefore (*walked[each - 1], *walked[each]), std::format (L"{}: stop {} follows stop {} in reading order", label, each, each - 1).c_str());
-        }
-
-        for (const IDxuiControl * stop : stops)
-        {
-            missed += (std::find (walked.begin(), walked.end(), stop) == walked.end()) ? L" [" + stop->GetAccessibleName() + L"]" : L"";
-        }
-
-        Assert::IsTrue (missed.empty(), (label + L": these visible, enabled controls aren't Tab stops:" + missed).c_str());
-
-        tab.shift = true;
-        page.HandleFocusEntered (false);
-
-        do
-        {
-            back.push_back (page.GetFocusedControl());
-            Assert::IsTrue (back.size() <= stops.size(), (label + L": Shift+Tab moves out of the page after its first stop").c_str());
-        }
-        while (page.HandleTabKey (tab));
-
-        std::reverse (back.begin(), back.end());
-        Assert::IsTrue (back == walked, (label + L": Shift+Tab moves through the same controls back").c_str());
+        DriveTestWalkAsserts::AssertPageWalk (page, state, mayHaveNoStops);
+        DriveTestWalkAsserts::AssertWindowWalk (page, true, true, state);
     }
 
 
@@ -247,8 +114,9 @@ public:
 
     //  The drive test page idle, then while and after the speed test, the
     //  verify, and a capture run: in each, Tab moves the focus to every
-    //  control that is visible and enabled (FR-015). The quarter-track scan
-    //  has no section in the page.
+    //  control that is visible and enabled (FR-015), and the window's walk
+    //  visits the tree, Back, Export report, and the page. The quarter-track
+    //  scan has no section in the page.
     TEST_METHOD (DriveTestPage_TabReachesEveryControl_InEachState)
     {
         Rig                rig;

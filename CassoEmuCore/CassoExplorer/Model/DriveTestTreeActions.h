@@ -22,6 +22,7 @@ enum class DriveTestTreeAction : Byte
     Rename,
     MoveTo,
     MoveToAnotherDrive,
+    ExportReport,
     Delete
 };
 

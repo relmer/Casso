@@ -130,7 +130,8 @@ void DriveTestTreeActions::AddEntry (
 //  DriveTestTreeActions::GetMenu
 //
 //  A computer has Rename and Delete. A drive has Rename, Move to... unless it
-//  is built in, and Delete. A run has Move to another drive... and Delete.
+//  is built in, Export report..., and Delete. A run has Move to another
+//  drive... and Delete.
 //  Delete is disabled for a computer that is connected and a drive that is
 //  detected, Move to... when the drive has nowhere to go, and Move to
 //  another drive... when the run has no other drive. The Not attached group
@@ -170,6 +171,7 @@ std::vector<DriveTestMenuEntry> DriveTestTreeActions::GetMenu (
                     AddEntry (entries, DriveTestTreeAction::MoveTo, L"&Move to...", L"", !GetDriveMoveTargets (catalog, drive->id).empty());
                 }
 
+                AddEntry (entries, DriveTestTreeAction::ExportReport, L"E&xport report...", L"Ctrl+Shift+E", true);
                 AddEntry (entries, DriveTestTreeAction::Delete, L"&Delete", L"Del", canDelete);
             }
 

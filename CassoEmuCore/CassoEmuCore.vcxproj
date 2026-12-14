@@ -307,6 +307,7 @@
     <ClCompile Include="CassoLink\Diagnostics\DiagnosticReport.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiagnosticStore.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DriveAssignment.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\HealthReport.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiskCheck.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiskCheckGate.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DriveSpeedTest.cpp" />
@@ -620,6 +621,7 @@
     <ClCompile Include="CassoExplorer\Window\RunPage.cpp" />
     <ClCompile Include="CassoExplorer\Model\RunPageModel.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveRunBuilder.cpp" />
+    <ClCompile Include="CassoExplorer\Model\DriveReportExport.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveRunRecorder.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\ResultsBytes.cpp" />
     <ClCompile Include="CassoExplorer\Model\ComputerPageModel.cpp" />
@@ -628,6 +630,7 @@
     <ClCompile Include="CassoExplorer\Model\DriveTestTreeModel.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveTestTreeActions.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveTestTreeEditor.cpp" />
+    <ClCompile Include="CassoExplorer\Window\DriveTestWalk.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveSpeedGauge.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveVerifyGrid.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveTestPageModel.cpp" />
@@ -2076,6 +2079,7 @@
     <ClInclude Include="CassoExplorer\Window\RunPage.h" />
     <ClInclude Include="CassoExplorer\Model\RunPageModel.h" />
     <ClInclude Include="CassoExplorer\Model\DriveRunBuilder.h" />
+    <ClInclude Include="CassoExplorer\Model\DriveReportExport.h" />
     <ClInclude Include="CassoExplorer\Model\DriveRunRecorder.h" />
     <ClInclude Include="CassoLink\Diagnostics\ResultsBytes.h" />
     <ClInclude Include="CassoExplorer\Model\ComputerPageModel.h" />
@@ -2084,6 +2088,7 @@
     <ClInclude Include="CassoExplorer\Model\DriveTestTreeModel.h" />
     <ClInclude Include="CassoExplorer\Model\DriveTestTreeActions.h" />
     <ClInclude Include="CassoExplorer\Window\DriveTestTreeEditor.h" />
+    <ClInclude Include="CassoExplorer\Window\DriveTestWalk.h" />
     <ClInclude Include="CassoExplorer\Window\IDriveTestPane.h" />
     <ClInclude Include="CassoExplorer\Window\DriveTestServices.h" />
     <ClInclude Include="CassoExplorer\Window\IDriveTestHost.h" />
@@ -2509,6 +2514,7 @@
     <ClInclude Include="CassoLink\Diagnostics\DiagnosticCatalogModel.h" />
     <ClInclude Include="CassoLink\Diagnostics\DiagnosticStore.h" />
     <ClInclude Include="CassoLink\Diagnostics\DriveAssignment.h" />
+    <ClInclude Include="CassoLink\Diagnostics\HealthReport.h" />
     <ClInclude Include="CassoLink\Diagnostics\DiskCheck.h" />
     <ClInclude Include="CassoLink\Diagnostics\DiskCheckGate.h" />
     <ClInclude Include="CassoLink\Diagnostics\IDiskCheckLink.h" />

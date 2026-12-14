@@ -305,8 +305,9 @@ public:
 
 
 
-        Assert::IsTrue (GetActions (menu) == std::vector<DriveTestTreeAction> { DriveTestTreeAction::Rename, DriveTestTreeAction::MoveTo, DriveTestTreeAction::Delete });
+        Assert::IsTrue (GetActions (menu) == std::vector<DriveTestTreeAction> { DriveTestTreeAction::Rename, DriveTestTreeAction::MoveTo, DriveTestTreeAction::ExportReport, DriveTestTreeAction::Delete });
         Assert::IsTrue (FindEntry (menu, DriveTestTreeAction::MoveTo)->isEnabled);
+        Assert::IsTrue (FindEntry (menu, DriveTestTreeAction::ExportReport)->isEnabled);
     }
 
 
@@ -320,7 +321,8 @@ public:
 
 
 
-        Assert::IsTrue (GetActions (menu) == std::vector<DriveTestTreeAction> { DriveTestTreeAction::Rename, DriveTestTreeAction::Delete });
+        Assert::IsTrue (GetActions (menu) == std::vector<DriveTestTreeAction> { DriveTestTreeAction::Rename, DriveTestTreeAction::ExportReport, DriveTestTreeAction::Delete });
+        Assert::IsTrue (FindEntry (menu, DriveTestTreeAction::ExportReport)->isEnabled);
     }
 
 

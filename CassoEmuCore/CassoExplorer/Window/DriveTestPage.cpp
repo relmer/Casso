@@ -1776,16 +1776,19 @@ bool DriveTestPage::MovePick (bool isBack)
 //
 //  DriveTestPage::GetFocusedControl
 //
+//  Null when no control has the focus.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 IDxuiControl * DriveTestPage::GetFocusedControl() const
 {
-    IDxuiControl  * control = m_start;
+    IDxuiControl  * control = nullptr;
 
 
 
     switch (m_focused)
     {
+        case Stop::Start:          control = m_start;          break;
         case Stop::DrivePicker:    control = m_drives;         break;
         case Stop::Stop:           control = m_stop;           break;
         case Stop::Passes:         control = m_passes;         break;
@@ -1800,7 +1803,7 @@ IDxuiControl * DriveTestPage::GetFocusedControl() const
         case Stop::CaptureQuarter: control = m_captureQuarter; break;
         case Stop::Capture:        control = m_capture;        break;
         case Stop::CaptureSave:    control = m_captureSave;    break;
-        default:                   control = m_start;          break;
+        default:                   control = nullptr;          break;
     }
 
     return control;

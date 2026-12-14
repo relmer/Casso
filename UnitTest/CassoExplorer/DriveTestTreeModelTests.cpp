@@ -4,6 +4,8 @@
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
 #include "../Dxui/MockDxuiTheme.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
+#include "CassoLink/Diagnostics/DriveSpeedTest.h"
+#include "CassoLink/Diagnostics/TrackVerifyTest.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -361,5 +363,176 @@ public:
 
         Assert::AreEqual (std::wstring (L"Dec 12"), DriveTestTreeModel::GetLastTestText (runs));
         Assert::AreEqual (std::wstring(), DriveTestTreeModel::GetLastTestText ({}));
+    }
+
+
+
+    static DiagnosticReport  MakeSpeedReport (double rpm, DiagnosticStatus status = DiagnosticStatus::Complete)
+    {
+        DiagnosticReport          report;
+        std::deque<SpeedReading>  readings = { SpeedReading { 0, rpm }, SpeedReading { 1000, rpm } };
+
+
+
+        DriveSpeedTest::BuildResults (readings, (Byte) status, 6, 1, report.results);
+
+        report.testId = DriveSpeedTest::kTestId;
+        report.status = status;
+
+        return report;
+    }
+
+
+
+    static DiagnosticReport  MakeVerifyReport (int failing, DiagnosticStatus status = DiagnosticStatus::Complete)
+    {
+        DiagnosticReport           report;
+        std::vector<VerifySector>  sectors (TrackVerifyTest::kTrackCount * TrackVerifyTest::kSectorsPerTrack);
+
+
+
+        for (int each = 0; each < (int) sectors.size(); each++)
+        {
+            bool  isFailing = each < failing;
+
+
+
+            sectors[each].track    = each / TrackVerifyTest::kSectorsPerTrack;
+            sectors[each].sector   = each % TrackVerifyTest::kSectorsPerTrack;
+            sectors[each].result   = isFailing ? VerifyResult::Missing : VerifyResult::Pass;
+            sectors[each].failures = isFailing ? 1 : 0;
+        }
+
+        TrackVerifyTest::BuildResults (sectors, (Byte) status, 6, 1, 0, report.results);
+
+        report.testId = TrackVerifyTest::kTestId;
+        report.status = status;
+
+        return report;
+    }
+
+
+
+    static DiagnosticRun  MakeRunWith (const std::string & timestamp, const DiagnosticReport & report)
+    {
+        DiagnosticRun  run = MakeRun ("r", "d1", timestamp);
+
+
+
+        run.status = report.status;
+        run.reports.push_back (report);
+
+        return run;
+    }
+
+
+
+    TEST_METHOD (GetReportHealth_Speed_IsByTheDistanceOfTheAverageFromThreeHundred)
+    {
+        Assert::IsTrue (DriveHealth::Good    == DriveTestTreeModel::GetReportHealth (MakeSpeedReport (300.0)));
+        Assert::IsTrue (DriveHealth::Good    == DriveTestTreeModel::GetReportHealth (MakeSpeedReport (297.5)));
+        Assert::IsTrue (DriveHealth::Warning == DriveTestTreeModel::GetReportHealth (MakeSpeedReport (295.0)));
+        Assert::IsTrue (DriveHealth::Warning == DriveTestTreeModel::GetReportHealth (MakeSpeedReport (306.0)));
+        Assert::IsTrue (DriveHealth::Bad     == DriveTestTreeModel::GetReportHealth (MakeSpeedReport (293.0)));
+        Assert::IsTrue (DriveHealth::Bad     == DriveTestTreeModel::GetReportHealth (MakeSpeedReport (310.0)));
+    }
+
+
+
+    TEST_METHOD (GetReportHealth_Verify_IsByTheNumberOfFailingSectors)
+    {
+        Assert::IsTrue (DriveHealth::Good    == DriveTestTreeModel::GetReportHealth (MakeVerifyReport (0)));
+        Assert::IsTrue (DriveHealth::Warning == DriveTestTreeModel::GetReportHealth (MakeVerifyReport (1)));
+        Assert::IsTrue (DriveHealth::Warning == DriveTestTreeModel::GetReportHealth (MakeVerifyReport (16)));
+        Assert::IsTrue (DriveHealth::Bad     == DriveTestTreeModel::GetReportHealth (MakeVerifyReport (17)));
+    }
+
+
+
+    TEST_METHOD (GetReportHealth_ARunThatDidNotComplete_IsUntested)
+    {
+        Assert::IsTrue (DriveHealth::Untested == DriveTestTreeModel::GetReportHealth (MakeSpeedReport (300.0, DiagnosticStatus::Canceled)));
+        Assert::IsTrue (DriveHealth::Untested == DriveTestTreeModel::GetReportHealth (MakeVerifyReport (0, DiagnosticStatus::Failed)));
+    }
+
+
+
+    TEST_METHOD (GetLatestTestHealth_IsTheNewestRunWithAResult)
+    {
+        std::vector<DiagnosticRun>  runs = { MakeRunWith ("2026-12-01T10:00:00Z", MakeSpeedReport (300.0)),
+                                             MakeRunWith ("2026-12-05T10:00:00Z", MakeSpeedReport (280.0)),
+                                             MakeRunWith ("2026-12-09T10:00:00Z", MakeSpeedReport (300.0, DiagnosticStatus::Canceled)) };
+
+
+
+        Assert::IsTrue (DriveHealth::Bad == DriveTestTreeModel::GetLatestTestHealth (DriveSpeedTest::kTestId, runs), L"The canceled run is not the latest");
+        Assert::IsTrue (DriveHealth::Untested == DriveTestTreeModel::GetLatestTestHealth (TrackVerifyTest::kTestId, runs), L"No run of the test");
+        Assert::IsTrue (DriveHealth::Untested == DriveTestTreeModel::GetLatestTestHealth (DriveSpeedTest::kTestId, {}));
+    }
+
+
+
+    TEST_METHOD (GetWorstHealth_IsTheMostSeriousAndUntestedForNone)
+    {
+        Assert::IsTrue (DriveHealth::Untested == DriveTestTreeModel::GetWorstHealth ({}));
+        Assert::IsTrue (DriveHealth::Good == DriveTestTreeModel::GetWorstHealth ({ DriveHealth::Untested, DriveHealth::Good }));
+        Assert::IsTrue (DriveHealth::Bad == DriveTestTreeModel::GetWorstHealth ({ DriveHealth::Warning, DriveHealth::Bad, DriveHealth::Good }));
+    }
+
+
+
+    TEST_METHOD (GetDriveHealth_IsTheWorseOfTheLatestSpeedAndVerify)
+    {
+        Drive                       drive;
+        std::vector<DiagnosticRun>  runs = { MakeRunWith ("2026-12-01T10:00:00Z", MakeSpeedReport (300.0)),
+                                             MakeRunWith ("2026-12-02T10:00:00Z", MakeVerifyReport (3)) };
+
+
+
+        Assert::IsTrue (DriveHealth::Warning == DriveTestTreeModel::GetDriveHealth (drive, runs));
+        Assert::IsTrue (DriveHealth::Untested == DriveTestTreeModel::GetDriveHealth (drive, {}));
+    }
+
+
+
+    TEST_METHOD (GetHealthText_IsOneWordForEachHealth)
+    {
+        Assert::AreEqual (std::wstring (L"Untested"), DriveTestTreeModel::GetHealthText (DriveHealth::Untested));
+        Assert::AreEqual (std::wstring (L"Good"),     DriveTestTreeModel::GetHealthText (DriveHealth::Good));
+        Assert::AreEqual (std::wstring (L"Warning"),  DriveTestTreeModel::GetHealthText (DriveHealth::Warning));
+        Assert::AreEqual (std::wstring (L"Bad"),      DriveTestTreeModel::GetHealthText (DriveHealth::Bad));
+    }
+
+
+
+    TEST_METHOD (GetStatusDot_AndGetDotHealth_AreInverse)
+    {
+        for (DriveHealth health : { DriveHealth::Untested, DriveHealth::Good, DriveHealth::Warning, DriveHealth::Bad })
+        {
+            Assert::IsTrue (health == DriveTestTreeModel::GetDotHealth (DriveTestTreeModel::GetStatusDot (health)));
+            Assert::IsTrue (DriveTestTreeModel::GetStatusDot (health) != DriveTestTreeModel::kNoStatusDot, L"Every health has a dot");
+        }
+    }
+
+
+
+    TEST_METHOD (IsPositionBefore_OrdersByKindThenSlotThenDriveNumber)
+    {
+        DrivePosition  a;
+        DrivePosition  b;
+
+
+
+        a.kind = DrivePositionKind::Slot;  a.slot = 6; a.driveNumber = 1;
+        b.kind = DrivePositionKind::Slot;  b.slot = 6; b.driveNumber = 2;
+
+        Assert::IsTrue (DriveTestTreeModel::IsPositionBefore (a, b));
+        Assert::IsFalse (DriveTestTreeModel::IsPositionBefore (b, a));
+        Assert::IsFalse (DriveTestTreeModel::IsPositionBefore (a, a));
+
+        b.driveNumber = 1;
+        b.slot        = 5;
+
+        Assert::IsTrue (DriveTestTreeModel::IsPositionBefore (b, a), L"A lower slot comes first");
     }
 };

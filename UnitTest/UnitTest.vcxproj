@@ -673,6 +673,7 @@
     <ClCompile Include="CassoLink\Diagnostics\DiagnosticStoreTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DriveAssignmentTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiskCheckTests.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\HealthReportTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiskCheckGateTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveTestPromptTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiagnosticCatalogTests.cpp" />
@@ -685,6 +686,7 @@
     <ClCompile Include="CassoExplorer\DriveRunBuilderTests.cpp" />
     <ClCompile Include="CassoExplorer\RunPageModelTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveTestPagesTests.cpp" />
+    <ClCompile Include="CassoExplorer\DriveReportExportTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\ResultsCodecTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveTestConnectionsTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TrackVerifyTestTests.cpp" />
@@ -1288,6 +1290,8 @@
     <ClInclude Include="CassoExplorer\FakeMessageBoxes.h" />
     <ClInclude Include="CassoExplorer\FakeDriveTestHost.h" />
     <ClInclude Include="CassoExplorer\DriveRunFixtures.h" />
+    <ClInclude Include="CassoExplorer\DriveTestPagesFixture.h" />
+    <ClInclude Include="CassoExplorer\DriveTestWalkAsserts.h" />
     <ClInclude Include="UpdateTests\FakeInstallEnvironment.h" />
     <ClInclude Include="UpdateTests\FakeSignatureVerifier.h" />
     <ClInclude Include="UpdateTests\MockUpdateFileSystem.h" />

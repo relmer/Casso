@@ -1,0 +1,677 @@
+#include "Pch.h"
+
+#include "CassoLink/Diagnostics/HealthReport.h"
+#include "CassoLink/Diagnostics/TrackCaptureTest.h"
+#include "Core/TextEncoding.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReportTests
+//
+//  The health report of a drive as one HTML text, built from catalog data and
+//  runs made in memory: what it has for each test, how health is marked, what
+//  is left out of it, and the escaping of every label.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (HealthReportTests)
+{
+public:
+
+    static constexpr const char *  kMadeAt  = "2026-12-14T09:30:15Z";
+    static constexpr const char *  kVersion = "9.8.7";
+    static constexpr Byte          kSlot    = 6;
+    static constexpr Byte          kDrive   = 1;
+
+
+
+    static DiagnosticCatalogData  MakeCatalog()
+    {
+        DiagnosticCatalogData  catalog;
+        Computer               computer;
+        Drive                  drive;
+
+
+
+        computer.id    = "c1";
+        computer.label = "Den";
+        computer.model = "Apple //e";
+
+        drive.id                   = "d1";
+        drive.label                = "Original Disk ][";
+        drive.kind                 = DriveKind::DiskII;
+        drive.computerId           = "c1";
+        drive.position.kind        = DrivePositionKind::Slot;
+        drive.position.slot        = kSlot;
+        drive.position.driveNumber = kDrive;
+
+        catalog.computers.push_back (computer);
+        catalog.drives.push_back (drive);
+
+        return catalog;
+    }
+
+
+
+    static std::string  Build (const DiagnosticCatalogData & catalog, const std::vector<DiagnosticRun> & runs, size_t unreadable = 0)
+    {
+        return HealthReport::Build (catalog, catalog.drives[0], runs, unreadable, kMadeAt, kVersion);
+    }
+
+
+
+    static std::string  Build (const std::vector<DiagnosticRun> & runs, size_t unreadable = 0)
+    {
+        return Build (MakeCatalog(), runs, unreadable);
+    }
+
+
+
+    static DiagnosticRun  MakeRun (const std::string & id, const std::string & timestamp, DiagnosticStatus status, DiagnosticRunKind kind = DiagnosticRunKind::Test)
+    {
+        DiagnosticRun  run;
+
+
+
+        run.id         = id;
+        run.kind       = kind;
+        run.timestamp  = timestamp;
+        run.computerId = "c1";
+        run.driveId    = "d1";
+        run.status     = status;
+
+        return run;
+    }
+
+
+
+    static DiagnosticReport  MakeReport (Byte testId, const std::string & timestamp, DiagnosticStatus status, std::vector<Byte> results)
+    {
+        DiagnosticReport  report;
+
+
+
+        report.testId       = testId;
+        report.timestamp    = timestamp;
+        report.drive.slot   = kSlot;
+        report.drive.drive  = kDrive;
+        report.status       = status;
+        report.results      = std::move (results);
+
+        return report;
+    }
+
+
+
+    //  A speed run with a reading each second at the speeds.
+    static DiagnosticRun  MakeSpeedRun (const std::string & id, const std::string & timestamp, const std::vector<double> & speeds, DiagnosticStatus status = DiagnosticStatus::Complete)
+    {
+        DiagnosticRun             run     = MakeRun (id, timestamp, status);
+        std::deque<SpeedReading>  readings;
+        std::vector<Byte>         results;
+        int64_t                   timeMs  = 0;
+
+
+
+        for (double rpm : speeds)
+        {
+            readings.push_back (SpeedReading { timeMs, rpm });
+            timeMs += 1000;
+        }
+
+        DriveSpeedTest::BuildResults (readings, (Byte) status, kSlot, kDrive, results);
+
+        run.reports.push_back (MakeReport (DriveSpeedTest::kTestId, timestamp, status, results));
+        return run;
+    }
+
+
+
+    //  Every sector passes but the ones in `failing`, which have the result.
+    static std::vector<VerifySector>  MakeSectors (const std::vector<std::pair<int, int>> & failing, VerifyResult result)
+    {
+        std::vector<VerifySector>  sectors;
+
+
+
+        for (int track = 0; track < TrackVerifyTest::kTrackCount; track++)
+        {
+            for (int sector = 0; sector < TrackVerifyTest::kSectorsPerTrack; sector++)
+            {
+                VerifySector  each;
+                bool          isFailing = std::find (failing.begin(), failing.end(), std::make_pair (track, sector)) != failing.end();
+
+
+
+                each.track    = track;
+                each.sector   = sector;
+                each.result   = isFailing ? result : VerifyResult::Pass;
+                each.failures = isFailing ? 1 : 0;
+
+                sectors.push_back (each);
+            }
+        }
+
+        return sectors;
+    }
+
+
+
+    static DiagnosticRun  MakeVerifyRun (const std::string & id, const std::string & timestamp, const std::vector<VerifySector> & sectors, Byte pattern = 0, DiagnosticStatus status = DiagnosticStatus::Complete)
+    {
+        DiagnosticRun      run = MakeRun (id, timestamp, status);
+        std::vector<Byte>  results;
+
+
+
+        TrackVerifyTest::BuildResults (sectors, (Byte) status, kSlot, kDrive, pattern, results);
+
+        run.reports.push_back (MakeReport (TrackVerifyTest::kTestId, timestamp, status, results));
+        return run;
+    }
+
+
+
+    static DiagnosticRun  MakeCaptureRun (const std::string & id, const std::string & timestamp)
+    {
+        DiagnosticRun       run    = MakeRun (id, timestamp, DiagnosticStatus::Complete);
+        TrackCaptureResult  result;
+        std::vector<Byte>   results;
+
+
+
+        result.position    = 12;
+        result.woz         = { 0x57, 0x4F, 0x5A, 0x32 };
+        result.nibbleCount = 6656;
+        result.bitCount    = 51200;
+
+        TrackCaptureTest::BuildResults (result, (Byte) DiagnosticStatus::Complete, kSlot, kDrive, results);
+
+        run.reports.push_back (MakeReport (TrackCaptureTest::kTestId, timestamp, DiagnosticStatus::Complete, results));
+        return run;
+    }
+
+
+
+    static size_t  Count (const std::string & text, const std::string & needle)
+    {
+        size_t  count = 0;
+
+
+
+        for (size_t at = text.find (needle); at != std::string::npos; at = text.find (needle, at + needle.size()))
+        {
+            count++;
+        }
+
+        return count;
+    }
+
+
+
+    static void  AssertHas (const std::string & text, const std::string & needle)
+    {
+        Assert::IsTrue (text.find (needle) != std::string::npos, (L"The report has: " + TextEncoding::Utf8ToWide (needle)).c_str());
+    }
+
+
+
+    static void  AssertHasNot (const std::string & text, const std::string & needle)
+    {
+        Assert::IsTrue (text.find (needle) == std::string::npos, (L"The report doesn't have: " + TextEncoding::Utf8ToWide (needle)).c_str());
+    }
+
+
+
+    TEST_METHOD (Build_ADriveWithNoRuns_SaysSoAndIsUntested)
+    {
+        std::string  html = Build ({});
+
+
+
+        AssertHas (html, "No tests have been run on this drive.");
+        AssertHas (html, "<span class=\"badge untested\">Untested</span>");
+        AssertHas (html, "No other runs.");
+        AssertHasNot (html, "Drive speed");
+        AssertHasNot (html, "Format and verify");
+    }
+
+
+
+    TEST_METHOD (Build_HasTheDriveItsKindPositionAndComputer)
+    {
+        std::string  html = Build ({});
+
+
+
+        AssertHas (html, "<tr><th>Drive</th><td>Original Disk ][</td></tr>");
+        AssertHas (html, "<tr><th>Kind</th><td>Disk ][</td></tr>");
+        AssertHas (html, "<tr><th>Position</th><td>Slot 6, drive 1</td></tr>");
+        AssertHas (html, "<tr><th>Computer</th><td>Den</td></tr>");
+        AssertHas (html, "<tr><th>Computer model</th><td>Apple //e</td></tr>");
+    }
+
+
+
+    TEST_METHOD (Build_ADriveOnNoComputer_IsNotAttached)
+    {
+        DiagnosticCatalogData  catalog = MakeCatalog();
+
+
+
+        catalog.drives[0].computerId.clear();
+
+        std::string  html = Build (catalog, {});
+
+        AssertHas (html, "<tr><th>Position</th><td>Not attached</td></tr>");
+        AssertHas (html, "<tr><th>Computer</th><td>Not attached</td></tr>");
+        AssertHas (html, "<tr><th>Computer model</th><td>Not attached</td></tr>");
+    }
+
+
+
+    TEST_METHOD (Build_HasTheDateItWasMadeAndTheVersion)
+    {
+        std::string  html = Build ({});
+
+
+
+        AssertHas (html, "Report made 2026-12-14 09:30 UTC by Casso 9.8.7.");
+    }
+
+
+
+    TEST_METHOD (Build_ASpeedRun_HasTheAverageLowestHighestAndAChart)
+    {
+        std::string  html = Build ({ MakeSpeedRun ("r1", "2026-12-13T10:20:30Z", { 299.0, 300.0, 301.0 }) });
+
+
+
+        AssertHas (html, "<h2>Drive speed</h2>");
+        AssertHas (html, "2026-12-13 10:20 UTC, Speed test");
+        AssertHas (html, "<tr><th>Average speed</th><td>300.0 RPM</td></tr>");
+        AssertHas (html, "<tr><th>Lowest speed</th><td>299.0 RPM</td></tr>");
+        AssertHas (html, "<tr><th>Highest speed</th><td>301.0 RPM</td></tr>");
+        AssertHas (html, "<tr><th>Readings</th><td>3 over 2 seconds</td></tr>");
+        AssertHas (html, "<svg class=\"chart\"");
+        AssertHas (html, "<polyline class=\"line\" points=\"");
+        AssertHas (html, "<span class=\"badge good\">Good</span>");
+    }
+
+
+
+    TEST_METHOD (Build_ASpeedRunWithOneReading_HasAChartWithAPoint)
+    {
+        std::string  html = Build ({ MakeSpeedRun ("r1", "2026-12-13T10:20:30Z", { 300.0 }) });
+
+
+
+        AssertHas (html, "<circle class=\"dot\"");
+        AssertHas (html, "<tr><th>Readings</th><td>1 over 0 seconds</td></tr>");
+    }
+
+
+
+    TEST_METHOD (Build_ASpeedRunOutsideTheChartRange_WidensTheAxis)
+    {
+        std::string  html = Build ({ MakeSpeedRun ("r1", "2026-12-13T10:20:30Z", { 270.0, 330.0 }) });
+
+
+
+        AssertHas (html, ">269</text>");
+        AssertHas (html, ">331</text>");
+    }
+
+
+
+    TEST_METHOD (Build_Health_IsAWordBesideEachColor)
+    {
+        std::string  good    = Build ({ MakeSpeedRun ("r1", "2026-12-13T10:00:00Z", { 301.0 }) });
+        std::string  warning = Build ({ MakeSpeedRun ("r1", "2026-12-13T10:00:00Z", { 295.0 }) });
+        std::string  bad     = Build ({ MakeSpeedRun ("r1", "2026-12-13T10:00:00Z", { 280.0 }) });
+
+
+
+        AssertHas (good,    "<span class=\"badge good\">Good</span>");
+        AssertHas (warning, "<span class=\"badge warning\">Warning</span>");
+        AssertHas (bad,     "<span class=\"badge bad\">Bad</span>");
+        AssertHasNot (good,    "class=\"badge bad\"");
+        AssertHasNot (warning, "class=\"badge good\"");
+        AssertHasNot (bad,     "class=\"badge warning\"");
+    }
+
+
+
+    TEST_METHOD (Build_OverallHealth_IsTheWorseOfSpeedAndVerify)
+    {
+        std::string  html = Build ({ MakeSpeedRun ("r1", "2026-12-13T10:00:00Z", { 300.0 }),
+                                     MakeVerifyRun ("r2", "2026-12-13T11:00:00Z", MakeSectors ({ { 1, 1 } }, VerifyResult::Missing)) });
+        size_t       at   = html.find ("<th>Overall health</th>");
+
+
+
+        Assert::IsTrue (at != std::string::npos);
+        Assert::IsTrue (html.find ("<span class=\"badge warning\">Warning</span>", at) < html.find ("</table>", at), L"Overall health is Warning");
+    }
+
+
+
+    TEST_METHOD (Build_AVerifyRun_HasThePatternFailuresByKindAndTheGrid)
+    {
+        std::string  html = Build ({ MakeVerifyRun ("r1", "2026-12-13T10:20:30Z", MakeSectors ({ { 3, 5 }, { 4, 1 } }, VerifyResult::Missing), 3) });
+
+
+
+        AssertHas (html, "<h2>Format and verify</h2>");
+        AssertHas (html, "<tr><th>Pattern</th><td>Random</td></tr>");
+        AssertHas (html, "<tr><th>Neighboring tracks checked</th><td>No</td></tr>");
+        AssertHas (html, "<tr><th>Sectors passed</th><td>558 of 560</td></tr>");
+        AssertHas (html, "<tr><th>Failures across all passes</th><td>2</td></tr>");
+        AssertHas (html, "<tr><th>Missing sector</th><td>2</td></tr>");
+        AssertHas (html, "<tr><th>Bad data checksum</th><td>0</td></tr>");
+        AssertHas (html, "<svg class=\"grid\"");
+        AssertHas (html, "Track 3, sector 5: missing");
+        AssertHas (html, "Track 4, sector 1: missing");
+    }
+
+
+
+    TEST_METHOD (Build_AVerifyRun_HasACellForEverySectorAndACrossOnEachFailure)
+    {
+        std::string  html = Build ({ MakeVerifyRun ("r1", "2026-12-13T10:20:30Z", MakeSectors ({ { 3, 5 }, { 4, 1 } }, VerifyResult::BadDataChecksum)) });
+
+
+
+        Assert::AreEqual<size_t> (2, Count (html, "class=\"fail\""), L"A failed cell for each failing sector");
+        Assert::AreEqual<size_t> (2, Count (html, "class=\"cross\""), L"A cross for each failing sector, so color is not the only sign");
+        Assert::AreEqual<size_t> (558, Count (html, "class=\"ok\""));
+        Assert::AreEqual<size_t> (0, Count (html, "class=\"notrun\""));
+        AssertHas (html, "<tr><th>Bad data checksum</th><td>2</td></tr>");
+    }
+
+
+
+    TEST_METHOD (Build_AVerifyRunWithNeighborCheck_SaysSo)
+    {
+        std::string  html = Build ({ MakeVerifyRun ("r1", "2026-12-13T10:20:30Z", MakeSectors ({}, VerifyResult::Pass), (Byte) (1 | TrackVerifyTest::kNeighborCheckBit)) });
+
+
+
+        AssertHas (html, "<tr><th>Pattern</th><td>Dense</td></tr>");
+        AssertHas (html, "<tr><th>Neighboring tracks checked</th><td>Yes</td></tr>");
+        AssertHas (html, "No failing sectors.");
+        AssertHas (html, "<span class=\"badge good\">Good</span>");
+    }
+
+
+
+    TEST_METHOD (Build_AVerifyRunWithManyFailures_ListsTheFirstFortyAndCountsTheRest)
+    {
+        std::vector<std::pair<int, int>>  failing;
+        std::string                       html;
+
+
+
+        for (int index = 0; index < 45; index++)
+        {
+            failing.push_back ({ index / TrackVerifyTest::kSectorsPerTrack, index % TrackVerifyTest::kSectorsPerTrack });
+        }
+
+        html = Build ({ MakeVerifyRun ("r1", "2026-12-13T10:20:30Z", MakeSectors (failing, VerifyResult::DataMismatch)) });
+
+        Assert::AreEqual<size_t> (40, Count (html, "<li>Track "));
+        AssertHas (html, "<li>and 5 more</li>");
+        AssertHas (html, "<span class=\"badge bad\">Bad</span>");
+    }
+
+
+
+    TEST_METHOD (Build_ACaptureRun_HasItsSummaryAndNoHealth)
+    {
+        std::string  html = Build ({ MakeCaptureRun ("r1", "2026-12-13T10:20:30Z") });
+
+
+
+        AssertHas (html, "<h2>Raw track capture</h2>");
+        AssertHas (html, "6656 nibbles, 51200 bits");
+        AssertHas (html, "<span class=\"badge untested\">Untested</span>");
+        AssertHasNot (html, "Result:");
+    }
+
+
+
+    TEST_METHOD (Build_ADriveWithNoCapture_HasNoCaptureSection)
+    {
+        std::string  html = Build ({ MakeSpeedRun ("r1", "2026-12-13T10:20:30Z", { 300.0 }) });
+
+
+
+        AssertHasNot (html, "Raw track capture");
+    }
+
+
+
+    TEST_METHOD (Build_TheNewestConclusiveRunOfATest_IsTheOneShown)
+    {
+        std::string  html = Build ({ MakeSpeedRun ("old", "2026-12-01T10:00:00Z", { 300.0 }),
+                                     MakeSpeedRun ("new", "2026-12-10T10:00:00Z", { 280.0 }) });
+
+
+
+        AssertHas (html, "2026-12-10 10:00 UTC, Speed test");
+        AssertHas (html, "<tr><th>Average speed</th><td>280.0 RPM</td></tr>");
+        AssertHas (html, "<span class=\"badge bad\">Bad</span>");
+        AssertHasNot (html, "<tr><th>Average speed</th><td>300.0 RPM</td></tr>");
+        AssertHas (html, "<tr><td>2026-12-01 10:00 UTC</td><td>Speed test</td><td>Complete</td></tr>");
+    }
+
+
+
+    TEST_METHOD (Build_ACanceledRun_IsListedAndHasNoPartInHealth)
+    {
+        std::string  html = Build ({ MakeSpeedRun ("good", "2026-12-01T10:00:00Z", { 300.0 }),
+                                     MakeSpeedRun ("stopped", "2026-12-10T10:00:00Z", { 250.0 }, DiagnosticStatus::Canceled) });
+
+
+
+        AssertHas (html, "2026-12-01 10:00 UTC, Speed test");
+        AssertHas (html, "<tr><th>Average speed</th><td>300.0 RPM</td></tr>");
+        AssertHasNot (html, "250.0 RPM");
+        AssertHas (html, "<tr><td>2026-12-10 10:00 UTC</td><td>Speed test</td><td>Canceled</td></tr>");
+        AssertHas (html, "<th>Overall health</th><td><span class=\"badge good\">Good</span></td>");
+    }
+
+
+
+    TEST_METHOD (Build_OnlyCanceledAndFailedRuns_HasNoConclusiveSectionsAndIsUntested)
+    {
+        std::string  html = Build ({ MakeSpeedRun ("a", "2026-12-01T10:00:00Z", { 300.0 }, DiagnosticStatus::Canceled),
+                                     MakeVerifyRun ("b", "2026-12-02T10:00:00Z", MakeSectors ({}, VerifyResult::Pass), 0, DiagnosticStatus::Failed) });
+
+
+
+        AssertHas (html, "No completed speed test.");
+        AssertHas (html, "No completed format and verify test.");
+        AssertHas (html, "<th>Overall health</th><td><span class=\"badge untested\">Untested</span></td>");
+        AssertHas (html, "<td>Format and verify</td><td>Failed</td>");
+    }
+
+
+
+    TEST_METHOD (Build_ARunThatIsShownAsALatestResult_IsNotInTheOtherRuns)
+    {
+        std::string  html = Build ({ MakeSpeedRun ("r1", "2026-12-10T10:00:00Z", { 300.0 }) });
+
+
+
+        AssertHas (html, "No other runs.");
+    }
+
+
+
+    TEST_METHOD (Build_OtherRuns_AreNewestFirstAndAtMostTwenty)
+    {
+        std::vector<DiagnosticRun>  runs;
+        std::string                 html;
+        std::string                 oldest  = "2026-11-06 10:00 UTC";
+        std::string                 newest  = "2026-11-25 10:00 UTC";
+
+
+
+        for (int day = 1; day <= 25; day++)
+        {
+            runs.push_back (MakeSpeedRun (std::format ("r{}", day), std::format ("2026-11-{:02}T10:00:00Z", day), { 300.0 }, DiagnosticStatus::Canceled));
+        }
+
+        html = Build (runs);
+
+        Assert::AreEqual<size_t> (20, Count (html, "<td>Speed test</td><td>Canceled</td>"));
+        Assert::IsTrue (html.find (newest) < html.find (oldest), L"Newest first");
+        AssertHas (html, oldest);
+        AssertHasNot (html, "2026-11-05 10:00 UTC");
+    }
+
+
+
+    TEST_METHOD (Build_AFullSuiteRun_IsNamedAsASuite)
+    {
+        DiagnosticRun  suite = MakeSpeedRun ("r1", "2026-12-10T10:00:00Z", { 300.0 }, DiagnosticStatus::Canceled);
+
+
+
+        suite.kind = DiagnosticRunKind::Suite;
+
+        AssertHas (Build ({ suite }), "<td>Full suite</td><td>Canceled</td>");
+    }
+
+
+
+    TEST_METHOD (Build_UnreadableRuns_AreStatedOnlyWhenThereAreSome)
+    {
+        AssertHasNot (Build ({}, 0), "could not be read");
+        AssertHas (Build ({}, 1), "1 saved run could not be read and is not in this report.");
+        AssertHas (Build ({}, 2), "2 saved runs could not be read and are not in this report.");
+    }
+
+
+
+    TEST_METHOD (Build_ALabelWithMarkup_IsEscapedEverywhere)
+    {
+        DiagnosticCatalogData  catalog = MakeCatalog();
+        std::string            html;
+
+
+
+        catalog.drives[0].label     = "<b>\"A&B\"</b>'";
+        catalog.computers[0].label  = "<script>alert(1)</script>";
+        catalog.computers[0].model  = "<img src=x onerror=y>";
+
+        html = Build (catalog, { MakeSpeedRun ("r1", "2026-12-10T10:00:00Z", { 300.0 }) });
+
+        AssertHas (html, "&lt;b&gt;&quot;A&amp;B&quot;&lt;/b&gt;&#39;");
+        AssertHas (html, "&lt;script&gt;alert(1)&lt;/script&gt;");
+        AssertHas (html, "&lt;img src=x onerror=y&gt;");
+        AssertHasNot (html, "<b>");
+        AssertHasNot (html, "<script");
+        AssertHasNot (html, "<img");
+    }
+
+
+
+    TEST_METHOD (Build_AVersionWithMarkup_IsEscaped)
+    {
+        DiagnosticCatalogData  catalog = MakeCatalog();
+        std::string            html    = HealthReport::Build (catalog, catalog.drives[0], {}, 0, "<x>", "1.0<y>");
+
+
+
+        AssertHas (html, "&lt;x&gt;");
+        AssertHas (html, "Casso 1.0&lt;y&gt;.");
+        AssertHasNot (html, "<y>");
+    }
+
+
+
+    TEST_METHOD (Build_WithEveryKindOfRun_IsSelfContained)
+    {
+        std::string  html = Build ({ MakeSpeedRun ("a", "2026-12-10T10:00:00Z", { 299.0, 300.0 }),
+                                     MakeVerifyRun ("b", "2026-12-10T11:00:00Z", MakeSectors ({ { 2, 2 } }, VerifyResult::Missing)),
+                                     MakeCaptureRun ("c", "2026-12-10T12:00:00Z"),
+                                     MakeSpeedRun ("d", "2026-12-11T12:00:00Z", { 250.0 }, DiagnosticStatus::Canceled) });
+
+
+
+        AssertHasNot (html, "http");
+        AssertHasNot (html, "<script");
+        AssertHasNot (html, "<link");
+        AssertHasNot (html, "<iframe");
+        AssertHasNot (html, "src=");
+        AssertHasNot (html, "href=");
+        AssertHasNot (html, "url(");
+        AssertHasNot (html, "@import");
+        AssertHas (html, "<style>");
+        AssertHas (html, "<meta charset=\"utf-8\">");
+        Assert::IsTrue (html.starts_with ("<!DOCTYPE html>"));
+        Assert::IsTrue (html.ends_with ("</html>\n"));
+        Assert::AreEqual<size_t> (Count (html, "<svg"), Count (html, "</svg>"));
+    }
+
+
+
+    TEST_METHOD (EscapeHtml_ReplacesEachSpecialCharacter)
+    {
+        Assert::AreEqual (std::string ("&amp;&lt;&gt;&quot;&#39;"), HealthReport::EscapeHtml ("&<>\"'"));
+        Assert::AreEqual (std::string ("plain text 1.5"), HealthReport::EscapeHtml ("plain text 1.5"));
+        Assert::AreEqual (std::string(), HealthReport::EscapeHtml (""));
+    }
+
+
+
+    TEST_METHOD (GetDefaultFileName_IsTheLabelAndHealthReport)
+    {
+        Drive  drive;
+
+
+
+        drive.label = "Original Disk ][";
+
+        Assert::AreEqual (std::wstring (L"Original Disk ][ health report.html"), HealthReport::GetDefaultFileName (drive));
+    }
+
+
+
+    TEST_METHOD (GetDefaultFileName_ReplacesCharactersAFileNameCannotHave)
+    {
+        Drive  drive;
+
+
+
+        drive.label = "Disk ][ <1>: \"a\"/b\\c|?*";
+
+        Assert::AreEqual (std::wstring (L"Disk ][ _1__ _a__b_c___ health report.html"), HealthReport::GetDefaultFileName (drive));
+    }
+
+
+
+    TEST_METHOD (GetDefaultFileName_TrimsEdgeSpacesAndAnEmptyLabelIsDrive)
+    {
+        Drive  drive;
+
+
+
+        drive.label = "  Doug  ";
+        Assert::AreEqual (std::wstring (L"Doug health report.html"), HealthReport::GetDefaultFileName (drive));
+
+        drive.label = "   ";
+        Assert::AreEqual (std::wstring (L"Drive health report.html"), HealthReport::GetDefaultFileName (drive));
+
+        drive.label.clear();
+        Assert::AreEqual (std::wstring (L"Drive health report.html"), HealthReport::GetDefaultFileName (drive));
+    }
+};
