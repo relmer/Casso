@@ -16,7 +16,8 @@
 //
 //  VerifyTrack
 //
-//  One CMDDTTRACK of a verify run: the pass, the track, and its results.
+//  One CMDDTTRACK of a verify run: the pass, the track, and its results. A
+//  CMDDTPHASE has isPhase set, the track, and the phase, with no results.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -25,6 +26,8 @@ struct VerifyTrack
     int                                                          pass    = 0;
     int                                                          track   = 0;
     std::array<VerifyResult, TrackVerifyTest::kSectorsPerTrack>  results = {};
+    bool                                                         isPhase = false;
+    int                                                          phase   = 0;
 };
 
 

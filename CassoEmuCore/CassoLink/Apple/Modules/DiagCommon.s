@@ -54,9 +54,17 @@
 ; the command runs, and cleared by dtguard, by each test's start (dtbegin
 ; and dtopen) and end (dtend), and by the module's load, since it is 0 in
 ; the module's bytes. dtguard also requires the request's drive to be the
-; drive checked and its motor to have run since. Any other writing command
+; drive checked and its motor to have run since. A writing command whose
+; request has a disk ID also runs when the disk's ID sector has the same ID
+; (dtguardid, dtidchk), which a format of the same run wrote; that sets no
+; flag, and lets only the request with the ID run. Any other writing command
 ; ends with status 7 and a Status with the error ERRPROTECT, and writes
 ; nothing.
+;
+; The ID sector is physical sector DTIDSEC of track 0, the second half of
+; ProDOS block 1, which ProDOS on an Apple II doesn't read and a DOS 3.3 data
+; disk doesn't use. Its bytes are the signature dtidsig, DTSIGLEN bytes, then
+; the ID, DTIDLEN bytes, then zeros.
 ; ---------------------------------------------------------------------------
 
 ; The results area's fields, by offset.
@@ -100,6 +108,11 @@ CKFLAGWP   = 1                  ; the flags byte's bit for a write-protected dis
 CKLIM      = 25                 ; ckcount's nibbles, in 256s: 6,400, about a revolution at 300 RPM
 CKTRKS     = 5                  ; the tracks read as sectors, in cktrks
 CKREPLY    = 1 + 2 * VTRACKS    ; CMDDTCHECKR's payload: the flags, then two counts a track
+
+; The disk ID sector.
+DTIDSEC    = 6                  ; its physical sector on track 0
+DTSIGLEN   = 8                  ; the signature's bytes, at its start
+DTIDLEN    = 16                 ; the ID's bytes, after the signature
 
 ; Zero page the program doesn't use.
 dtptr    = $50                  ; and $51: a page of the results area, or a slot's page
@@ -291,11 +304,78 @@ dgno:   lda #0
         sec
         rts
 
+; dtguardid: dtguard, with the request's disk ID at offset X: C clear when
+; dtguard lets the command run, or when it doesn't and dtidchk finds the
+; same ID on the disk.
+dtguardid: stx dtidoff
+        jsr dtguard
+        bcs dtidchk
+        rts
+
+; dtidchk: C clear when the request has DTIDLEN bytes at dtidoff, not all
+; zeros, and sector DTIDSEC of track 0 on the request's drive reads, decodes
+; (ckdec), and has the signature and then those bytes. C is set for anything
+; else. Nothing is written. The drive is set up as dtopen sets it, which
+; ends the test with status 5 for no drive, the motor is turned on, and the
+; arm moved to track 0.
+dtidchk: lda dtidoff
+        clc
+        adc #DTIDLEN
+        bcs dinone
+        cmp p_lenlo
+        beq diwhole             ; the ID ends at the request's end
+        bcs dinone              ; past it
+diwhole: ldx dtidoff
+        ldy #DTIDLEN
+        lda #0
+dizero: ora p_PKTBUF,x
+        inx
+        dey
+        bne dizero
+        cmp #0
+        beq dinone              ; no ID
+        jsr dtopen
+        jsr vrtab
+        jsr vsinit
+        jsr p_motoron
+        lda #0
+        jsr vseek
+        lda #0
+        jsr vread
+        lda #DTIDSEC
+        sta vsec
+        tay
+        lda vstate,y
+        cmp #2
+        bne dinone              ; its data field wasn't read
+        jsr ckdec
+        bcs dinone
+        ldx #DTSIGLEN-1
+disig:  lda p_PAGEBUF,x
+        cmp dtidsig,x
+        bne dinone
+        dex
+        bpl disig
+        ldx dtidoff
+        ldy #0
+diid:   lda p_PKTBUF,x
+        cmp p_PAGEBUF+DTSIGLEN,y
+        bne dinone
+        inx
+        iny
+        cpy #DTIDLEN
+        bne diid
+        clc
+        rts
+dinone: sec
+        rts
+
 ; dtawait: a disk check's wait, motor on, for the PC's go-ahead: the link
 ; polled as dtpoll polls it, DTWAITHI * 65,536 times, about 60 seconds on a
 ; serial card. The go-ahead is the packet CMDDTGO, whose payload is a
 ; writing command and then its request. With it, the request is moved to the
-; start of p_PKTBUF, where the command's code reads it, dtarmed is set to the
+; start of p_PKTBUF, where the command's code reads it, p_lenlo is set to the
+; request's length, as for a request sent alone, dtarmed is set to the
 ; drive checked, and the command returns in A. A byte other than a packet's
 ; first, a damaged packet, a packet other than CMDDTGO, one with no command,
 ; or the end of the wait ends the test with status 2 through dtend, which
@@ -336,6 +416,7 @@ dawmove: lda p_PKTBUF+1,x
         inx
         cpx p_lenlo
         bne dawmove
+        dec p_lenlo             ; the request without the command
         lda p_drive
         sta dtarmed
         lda dtgocmd
@@ -1033,6 +1114,9 @@ dagot:  clc
 
 ; vplay: DTSTRM written to the track under the head, from its start to the
 ; end mark, with interrupts off. A 0 in the stream is a self-sync byte.
+; vplayat writes a stream that starts at offset Y of page A instead. From
+; the JSR to the first store, a self-sync byte, is 37 cycles through vplay
+; and 33 through vplayat.
 ;
 ; The stores are indexed, as in Apple's RWTS: an indexed store reads its
 ; address in the cycle before it writes it, and the first access starts the
@@ -1051,16 +1135,16 @@ dagot:  clc
 ; Two self-sync bytes follow the end, 40 cycles apart, before write mode is
 ; turned off. The //c's IWM writes a byte only after the one before it, so
 ; a write turned off just after the last store would lose the epilogue.
-vplay:  php
-        sei
-        lda #>DTSTRM
-        sta vplda+2
-        ldy #0
-        ldx p_diskx
-        lda p_Q6H,x
-        lda p_Q7L,x
-        lda #$FF
-        sta p_Q7H,x             ; write mode, a self-sync byte loaded
+vplay:  lda #>DTSTRM            ; 2
+        ldy #0                  ; 2
+vplayat: php                    ; 3
+        sei                     ; 2
+        sta vplda+2             ; 4
+        ldx p_diskx             ; 3
+        lda p_Q6H,x             ; 4
+        lda p_Q7L,x             ; 4
+        lda #$FF                ; 2
+        sta p_Q7H,x             ; 5: write mode, a self-sync byte loaded
         ora p_Q6L,x             ; 4
         jsr vdly12              ; 12
         nop                     ; 2
@@ -1125,6 +1209,8 @@ dtpkt:   .ds DTPKTMAX           ; dtsend's payload
 dtpsave: .byte 0                ; dtbegin: the processor status, for dtend
 dtarmed: .byte 0                ; the drive a disk check and its go-ahead armed, 0 for none
 dtgocmd: .byte 0                ; dtawait: the go-ahead's command
+dtidoff: .byte 0                ; dtguardid: the disk ID's offset in the request
+dtidsig: .byte 'C', 'A', 'S', 'S', 'O', ' ', 'I', 'D' ; the ID sector's signature
 dtwl:    .byte 0                ; and its polls left, low byte
 dtwm:    .byte 0                ; middle byte
 dtwh:    .byte 0                ; and high byte

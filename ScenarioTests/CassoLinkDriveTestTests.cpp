@@ -243,7 +243,12 @@ public:
 
 
 
-            Assert::AreEqual<int> (CassoLinkCodec::kDriveTestTrack, packet.command, L"each reply is a track's results");
+            if (packet.command == CassoLinkCodec::kDriveTestPhase)
+            {
+                return;
+            }
+
+            Assert::AreEqual<int> (CassoLinkCodec::kDriveTestTrack, packet.command, L"each reply is a track's results or a phase");
             AssertSucceeded (TrackVerifyTest::DecodeTrack (packet.payload, track, results));
 
             outRun.tracks[track] = results;
@@ -793,6 +798,11 @@ public:
 
         hr = RunTest (rig, command, request, [&] (const CassoLinkPacket & packet)
         {
+            if (packet.command == CassoLinkCodec::kDriveTestPhase)
+            {
+                return;
+            }
+
             replies++;
 
             if (reply)

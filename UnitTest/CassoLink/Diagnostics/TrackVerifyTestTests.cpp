@@ -407,7 +407,7 @@ public:
 
         speedId[0]   = 1;
         badStatus[1] = 7;
-        badPattern[5] = 4;
+        badPattern[5] = 5;
         badResult[kResultsOffset + 100] = 6;
 
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), test.Decode (empty,        report));
@@ -432,5 +432,206 @@ public:
 
         Assert::AreEqual (S_OK, TrackVerifyTest::DecodeSectors (area, sectors));
         Assert::AreEqual<size_t> (560, sectors.size());
+    }
+
+
+    static std::vector<VerifyResult>  MakePass (int failingOnTrack1)
+    {
+        std::vector<VerifyResult>  pass ((size_t) TrackVerifyTest::kSectorCount, VerifyResult::Pass);
+
+
+
+        for (int sector = 0; sector < failingOnTrack1; sector++)
+        {
+            pass[(size_t) (TrackVerifyTest::kSectorsPerTrack + sector)] = VerifyResult::DataMismatch;
+        }
+
+        return pass;
+    }
+
+
+    static DiskId  MakeDiskId()
+    {
+        DiskId  id;
+
+
+
+        for (size_t at = 0; at < id.size(); at++)
+        {
+            id[at] = (Byte) (at * 7 + 1);
+        }
+
+        return id;
+    }
+
+
+    TEST_METHOD (SavedResults_KeepEachHalf_AndTheFindings)
+    {
+        std::vector<VerifySector>  first;
+        std::vector<VerifySector>  second;
+        std::vector<VerifySector>  decoded;
+        std::vector<Byte>          area;
+        VerifyFindings             findings;
+        VerifyFindings             read;
+        bool                       hasSecond = false;
+
+
+
+        AssertSucceeded (TrackVerifyTest::DecodeSectors (MakeArea (0), first));
+        second = first;
+        second[17].result = VerifyResult::BadDataChecksum;
+
+        findings.isOxideShedding = true;
+        findings.leaveFormat     = VerifyLeaveFormat::ProDos;
+        findings.formatOutcome   = VerifyFormatOutcome::Ready;
+        findings.volumeName      = "SCRATCH";
+
+        TrackVerifyTest::BuildSavedResults (first, second, true, findings, kStatusComplete, kSlot6, kDrive2, kPatternRandom, area);
+
+        AssertSucceeded (TrackVerifyTest::DecodeSectors (area, decoded));
+        Assert::IsTrue (decoded[17].result == VerifyResult::Pass, L"the first half's result");
+
+        AssertSucceeded (TrackVerifyTest::DecodeSecondHalf (area, decoded, hasSecond));
+        Assert::IsTrue (hasSecond);
+        Assert::IsTrue (decoded[17].result == VerifyResult::BadDataChecksum, L"the second half's result");
+
+        TrackVerifyTest::DecodeFindings (area, read);
+        Assert::IsTrue (read.isOxideShedding);
+        Assert::IsTrue (read.leaveFormat == VerifyLeaveFormat::ProDos);
+        Assert::IsTrue (read.formatOutcome == VerifyFormatOutcome::Ready);
+        Assert::AreEqual (std::string ("SCRATCH"), read.volumeName);
+    }
+
+
+    TEST_METHOD (SecondHalf_OfAnAreaWithoutIt_IsAbsent)
+    {
+        std::vector<VerifySector>  decoded;
+        VerifyFindings             read;
+        bool                       hasSecond = true;
+
+
+
+        AssertSucceeded (TrackVerifyTest::DecodeSecondHalf (MakeArea (0), decoded, hasSecond));
+        Assert::IsFalse (hasSecond);
+        Assert::IsTrue (decoded.empty());
+
+        TrackVerifyTest::DecodeFindings (MakeArea (0), read);
+        Assert::IsFalse (read.isOxideShedding);
+        Assert::IsTrue (read.leaveFormat == VerifyLeaveFormat::None);
+    }
+
+
+    TEST_METHOD (PassFlags_FormatFirst_MoveAtTheMidpoint_AndRewriteTheRest)
+    {
+        Assert::AreEqual<int> (0, TrackVerifyTest::GetPassFlags (1, 1));
+        Assert::AreEqual<int> (0, TrackVerifyTest::GetMidpointPass (1));
+        Assert::AreEqual<int> (2, TrackVerifyTest::GetMidpointPass (2));
+        Assert::AreEqual<int> (3, TrackVerifyTest::GetMidpointPass (5));
+        Assert::AreEqual<int> (TrackVerifyTest::kFlagInPlace,  TrackVerifyTest::GetPassFlags (2, 5));
+        Assert::AreEqual<int> (TrackVerifyTest::kFlagMidpoint, TrackVerifyTest::GetPassFlags (3, 5));
+        Assert::AreEqual<int> (TrackVerifyTest::kFlagInPlace,  TrackVerifyTest::GetPassFlags (5, 5));
+    }
+
+
+    TEST_METHOD (Oxide_FailuresRisingOnCleanTracks_AreShedding)
+    {
+        std::vector<std::vector<VerifyResult>>  passes = { MakePass (0), MakePass (1), MakePass (3) };
+
+
+
+        Assert::IsTrue (TrackVerifyTest::IsOxideShedding (passes));
+    }
+
+
+    TEST_METHOD (Oxide_FailuresThatDontRise_OrStayFew_AreNotShedding)
+    {
+        std::vector<std::vector<VerifyResult>>  level    = { MakePass (0), MakePass (3), MakePass (3) };
+        std::vector<std::vector<VerifyResult>>  few      = { MakePass (0), MakePass (1), MakePass (2) };
+        std::vector<std::vector<VerifyResult>>  bad      = { MakePass (1), MakePass (2), MakePass (4) };
+        std::vector<std::vector<VerifyResult>>  tooShort = { MakePass (0), MakePass (5) };
+
+
+
+        Assert::IsFalse (TrackVerifyTest::IsOxideShedding (level),    L"a count that doesn't rise");
+        Assert::IsFalse (TrackVerifyTest::IsOxideShedding (few),      L"fewer failures than the threshold");
+        Assert::IsFalse (TrackVerifyTest::IsOxideShedding (bad),      L"a track that failed on the first pass");
+        Assert::IsFalse (TrackVerifyTest::IsOxideShedding (tooShort), L"too few passes");
+    }
+
+
+    TEST_METHOD (VolumeName_FollowsProDosRules)
+    {
+        Assert::IsTrue  (TrackVerifyTest::IsVolumeNameValid ("BLANK"));
+        Assert::IsTrue  (TrackVerifyTest::IsVolumeNameValid ("A.B1"));
+        Assert::IsFalse (TrackVerifyTest::IsVolumeNameValid (""));
+        Assert::IsFalse (TrackVerifyTest::IsVolumeNameValid ("1DISK"));
+        Assert::IsFalse (TrackVerifyTest::IsVolumeNameValid ("SIXTEEN.LETTERS1"));
+        Assert::IsFalse (TrackVerifyTest::IsVolumeNameValid ("HAS SPACE"));
+    }
+
+
+    TEST_METHOD (EmptyProDosVolume_HasCassosBlockZero_TheVolumeName_AndTheId)
+    {
+        constexpr int   kKeyBlockSector = 8;
+        constexpr Byte  kVolumeHeader   = 0xF0;
+
+        std::vector<Byte>                               image;
+        std::array<Byte, DiskCheckReply::kSectorBytes>  sector;
+        DiskId                                          read;
+
+
+
+        AssertSucceeded (TrackVerifyTest::BuildEmptyVolume (VerifyLeaveFormat::ProDos, "SCRATCH", 0, MakeDiskId(), image));
+
+        TrackVerifyTest::GetImageSector (image, 0, 0, sector);
+        Assert::IsTrue (std::any_of (sector.begin(), sector.end(), [] (Byte value) { return value != 0; }), L"block 0 has a loader");
+
+        TrackVerifyTest::GetImageSector (image, 0, kKeyBlockSector, sector);
+        Assert::AreEqual<int> (kVolumeHeader | 7, sector[4], L"the volume header and the name's length");
+        Assert::AreEqual (std::string ("SCRATCH"), std::string ((const char *) &sector[5], 7));
+
+        TrackVerifyTest::GetImageSector (image, TrackVerifyTest::kDiskIdTrack, TrackVerifyTest::kDiskIdSector, sector);
+        Assert::IsTrue (TrackVerifyTest::TryReadDiskId (sector, read));
+        Assert::IsTrue (read == MakeDiskId());
+    }
+
+
+    TEST_METHOD (EmptyDos33Volume_HasTheVolumeNumber_AnEmptyCatalog_AndTheId)
+    {
+        constexpr int     kVtocTrack     = 17;
+        constexpr size_t  kVolumeAt      = 6;
+        constexpr size_t  kFirstEntryAt  = 0x0B;
+
+        std::vector<Byte>                               image;
+        std::array<Byte, DiskCheckReply::kSectorBytes>  sector;
+        DiskId                                          read;
+
+
+
+        AssertSucceeded (TrackVerifyTest::BuildEmptyVolume (VerifyLeaveFormat::Dos33, "", 200, MakeDiskId(), image));
+
+        TrackVerifyTest::GetImageSector (image, kVtocTrack, 0, sector);
+        Assert::AreEqual<int> (200, sector[kVolumeAt], L"the VTOC's volume number");
+
+        TrackVerifyTest::GetImageSector (image, sector[1], 0, sector);
+        Assert::AreEqual<int> (0, sector[kFirstEntryAt], L"the catalog's first entry is empty");
+
+        TrackVerifyTest::GetImageSector (image, TrackVerifyTest::kDiskIdTrack, TrackVerifyTest::kDiskIdSector, sector);
+        Assert::IsTrue (TrackVerifyTest::TryReadDiskId (sector, read));
+        Assert::IsTrue (read == MakeDiskId());
+    }
+
+
+    TEST_METHOD (DiskId_WithoutTheSignature_OrAllZeros_IsAbsent)
+    {
+        std::array<Byte, DiskCheckReply::kSectorBytes>  sector {};
+        DiskId                                          read;
+
+
+
+        Assert::IsFalse (TrackVerifyTest::TryReadDiskId (sector, read), L"no signature");
+
+        TrackVerifyTest::BuildDiskIdSector (DiskId {}, sector);
+        Assert::IsFalse (TrackVerifyTest::TryReadDiskId (sector, read), L"an ID of zeros");
     }
 };

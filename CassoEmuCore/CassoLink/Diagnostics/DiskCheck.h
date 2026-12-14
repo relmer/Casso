@@ -10,6 +10,22 @@ struct VolumeListing;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskId
+//
+//  The 16 random bytes a format and verify writes to a disk's ID sector, so
+//  a later pass of the same run can find that the disk is the one it
+//  formatted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+using DiskId = std::array<Byte, 16>;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskCheckSectorTrack
 //
 //  The sectors of one track in a disk check reply. bytes is 16 sectors of 256
@@ -104,7 +120,7 @@ enum class DiskCheckBlocked
 //  volumeName is the ProDOS or Pascal volume name, and volumeNumber is the
 //  DOS 3.3 volume number, when the format has one. blockedDisk indicates
 //  which disk a Blocked result is. isWriteProtected is independent of the
-//  class.
+//  class. diskId is the ID a format and verify wrote, when hasDiskId is set.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -118,6 +134,8 @@ struct DiskCheckResult
     int               volumeNumber     = 0;
     bool              hasVolumeNumber  = false;
     bool              isWriteProtected = false;
+    DiskId            diskId           = {};
+    bool              hasDiskId        = false;
 
     bool  IsBlank   () const { return diskClass == DiskCheckClass::Blank;   }
     bool  IsBlocked () const { return diskClass == DiskCheckClass::Blocked; }
@@ -181,6 +199,7 @@ private:
     static const char * const  s_kUsersFiles[kUsersFileCount];
 
     static bool              HasAddressFields   (const DiskCheckReply & reply);
+    static void              FindDiskId         (const DiskCheckReply & reply, DiskCheckResult & ioResult);
     static bool              IsThirteenSector   (const DiskCheckReply & reply);
     static DiskCheckFormat   GetFormat          (const std::vector<Byte> & image);
     static bool              TryEnumerate       (const std::vector<Byte> & image, DiskCheckFormat format, VolumeListing & outListing);

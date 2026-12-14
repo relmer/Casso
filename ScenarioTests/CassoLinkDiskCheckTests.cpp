@@ -81,7 +81,7 @@ public:
         rig.stream->CloseAfter (rig.stream->GetCycles() + kCheckCycles);
         start = rig.stream->GetCycles();
 
-        hr = rig.host->RunCheckedDriveTest (1, CassoLinkCodec::kDriveTestVerify, request, prompt, false, [&outRun] (const CassoLinkPacket &) { outRun.tracks++; }, outRun.status, outRun.outcome);
+        hr = rig.host->RunCheckedDriveTest (1, CassoLinkCodec::kDriveTestVerify, request, prompt, false, [&outRun] (const CassoLinkPacket & packet) { outRun.tracks += packet.command == CassoLinkCodec::kDriveTestTrack ? 1 : 0; }, outRun.status, outRun.outcome);
 
         outRun.elapsedMs = (double) (rig.stream->GetCycles() - start) / CassoLinkHost::kCpuCyclesPerMs;
         outRun.text      = prompt.lastText;

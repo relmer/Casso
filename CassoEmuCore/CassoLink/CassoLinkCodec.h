@@ -278,6 +278,13 @@ public:
     static constexpr Byte    kDriveTestCheckReply    = 0x90;
     static constexpr Byte    kDriveTestGo            = 0x91;
 
+    //  The format and verify's phase (DriveTest.s): the track, then the
+    //  phase: 0 its write starts, 1 its read, 2 the neighbor-track check's
+    //  reread. Phase 3, with the sector after it, requests that sector's data
+    //  in a pass whose data comes from the PC; the PC sends Sector data or a
+    //  sector of one value.
+    static constexpr Byte    kDriveTestPhase         = 0x92;
+
     //  The block module's Eject, a Read blocks request with a count of 0, and
     //  its Wait for a disk or a key: a count of units, each unit's slot and
     //  unit, then the lines. Its reply is Key, the key pressed or the place
@@ -407,6 +414,7 @@ public:
         { kDriveTestCheck,        "CMDDTCHECK"   },
         { kDriveTestCheckReply,   "CMDDTCHECKR"  },
         { kDriveTestGo,           "CMDDTGO"      },
+        { kDriveTestPhase,        "CMDDTPHASE"   },
     };
 
     static HRESULT   Encode            (Byte command, std::span<const Byte> payload, std::vector<Byte> & out);

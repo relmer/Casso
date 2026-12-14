@@ -91,7 +91,7 @@ public:
     static constexpr double              kTargetHighRpm   = 301.0;
     static constexpr int                 kDriveCount      = 2;
     static constexpr std::array<int, 5>  kPassChoices     = { 1, 2, 3, 5, 10 };
-    static constexpr int                 kPatternCount    = 4;
+    static constexpr int                 kPatternCount    = 5;
     static constexpr int                 kFirstTrack      = 0;
     static constexpr int                 kLastTrack       = TrackVerifyTest::kTrackCount - 1;
     static constexpr int                 kMaxFailureLines = 12;
@@ -168,6 +168,13 @@ public:
     //  add each failure to its sector's count.
     void  StartVerify     ();
     void  AddTrackResults (int pass, int track, const std::array<VerifyResult, TrackVerifyTest::kSectorsPerTrack> & results);
+
+    //  The track a running verify is writing or reading, from its
+    //  CMDDTPHASE packets, or -1 when none is; IsActiveTrackWriting is set
+    //  while the track is written.
+    void  SetTrackPhase        (int track, int phase);
+    int   GetActiveTrack       () const;
+    bool  IsActiveTrackWriting () const { return m_isPhaseWriting; }
 
     const std::vector<VerifySector>  &  GetSectors () const { return m_sectors; }
 
@@ -340,11 +347,13 @@ private:
     int                              m_pattern          = 0;
     int                              m_pass             = 0;
     int                              m_track            = -1;
+    int                              m_phaseTrack       = -1;
     int                              m_selectedPosition = 0;
     int                              m_captureTrack     = 0;
     int                              m_captureQuarter   = 0;
     bool                             m_isNeighborCheck  = false;
     bool                             m_isStopping       = false;
+    bool                             m_isPhaseWriting   = false;
     bool                             m_isEndUnsaved     = false;
     bool                             m_isScanShown      = true;
     bool                             m_isPickerShown    = true;

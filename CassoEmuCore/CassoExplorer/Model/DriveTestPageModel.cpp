@@ -631,7 +631,7 @@ std::vector<std::wstring> DriveTestPageModel::GetPassLabels()
 
 std::vector<std::wstring> DriveTestPageModel::GetPatternLabels()
 {
-    return { L"Track identity", L"Dense", L"Sparse", L"Random" };
+    return { L"Track identity", L"Dense", L"Sparse", L"Random", L"Alternating" };
 }
 
 
@@ -679,6 +679,7 @@ void DriveTestPageModel::StartVerify()
     m_state      = DriveTestState::LoadingModule;
     m_pass       = 0;
     m_track      = -1;
+    m_phaseTrack = -1;
     m_isStopping = false;
 }
 
@@ -720,6 +721,44 @@ void DriveTestPageModel::AddTrackResults (int pass, int track, const std::array<
     m_pass  = pass;
     m_track = track;
     m_state = DriveTestState::Running;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::SetTrackPhase
+//
+//  A data request, phase TrackVerifyTest::kPhaseData, is part of the write.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPageModel::SetTrackPhase (int track, int phase)
+{
+    if (!IsActive() || m_kind != DriveTestKind::Verify || track < 0 || track >= TrackVerifyTest::kTrackCount)
+    {
+        return;
+    }
+
+    m_phaseTrack     = track;
+    m_isPhaseWriting = phase == TrackVerifyTest::kPhaseWrite || phase == TrackVerifyTest::kPhaseData;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetActiveTrack
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DriveTestPageModel::GetActiveTrack() const
+{
+    return (IsActive() && m_kind == DriveTestKind::Verify) ? m_phaseTrack : -1;
 }
 
 

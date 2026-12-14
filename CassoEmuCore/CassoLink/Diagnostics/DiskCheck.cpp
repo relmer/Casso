@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoLink/Diagnostics/DiskCheck.h"
+#include "CassoLink/Diagnostics/TrackVerifyTest.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/PascalVolume.h"
@@ -54,6 +55,8 @@ DiskCheckResult DiskCheck::Classify (const DiskCheckReply & reply)
 
     result.isWriteProtected = reply.isWriteProtected;
 
+    FindDiskId (reply, result);
+
     if (hasData)
     {
         result.diskClass = DiskCheckClass::Data;
@@ -81,6 +84,40 @@ DiskCheckResult DiskCheck::Classify (const DiskCheckReply & reply)
     }
 
     return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskCheck::FindDiskId
+//
+//  The ID sector is a physical sector of track 0, which the reply has when
+//  it read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskCheck::FindDiskId (const DiskCheckReply & reply, DiskCheckResult & ioResult)
+{
+    std::span<const Byte>  sector;
+    bool                   hasSector = false;
+
+
+
+    for (const DiskCheckSectorTrack & track : reply.sectorTracks)
+    {
+        hasSector = track.track == TrackVerifyTest::kDiskIdTrack
+                 && (track.readMask & (1u << TrackVerifyTest::kDiskIdSector)) != 0
+                 && track.bytes.size() == (size_t) DiskCheckReply::kSectorsPerTrack * DiskCheckReply::kSectorBytes;
+
+        if (hasSector)
+        {
+            sector             = std::span<const Byte> (track.bytes).subspan ((size_t) TrackVerifyTest::kDiskIdSector * DiskCheckReply::kSectorBytes, DiskCheckReply::kSectorBytes);
+            ioResult.hasDiskId = TrackVerifyTest::TryReadDiskId (sector, ioResult.diskId);
+        }
+    }
 }
 
 

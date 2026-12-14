@@ -4,13 +4,15 @@
 ; verify. The position read of the quarter-track scan is in StepTest.s.
 ;
 ; The commands are CMDDTCHECK, CMDDTCHECKR, CMDDTGO, CMDDTSPEED,
-; CMDDTSPEEDR, CMDDTVERIFY, CMDDTTRACK, CMDDTRESULTS and CMDDTPAGE, and the
+; CMDDTSPEEDR, CMDDTVERIFY, CMDDTPHASE, CMDDTTRACK, CMDDTRESULTS and
+; CMDDTPAGE, and the
 ; keepalive byte CMDDTACK. They are assigned ahead of this source by
 ; LinkProgram, from CassoLinkCodec::kCommands. CMDDTGO is not in the command
 ; table: it is taken only in the disk check's wait (dtawait).
 ;
-; Format and verify writes only after a disk check and its go-ahead (dtguard,
-; in DiagCommon.s), unless its request is read only.
+; Format and verify writes only after a disk check and its go-ahead, or on a
+; disk whose ID sector has the request's disk ID (dtguardid, in
+; DiagCommon.s), unless its request is read only.
 ;
 ; The results area, its header, Send results, the controller check and the
 ; disk check are in DiagCommon.s.
@@ -68,8 +70,36 @@ VGAP2      = 5                  ; and between an address field and its data fiel
 VGAP3      = 10                 ; and after each data field
 VNBR       = $80                ; the pattern byte's bit for the neighbor-track check
 VRO        = $40                ; and for read only: no write, and no comparison of the data
+VPATMASK   = $07                ; and its bits for the pattern, 0 to 4
+VALTRUN    = $10                ; the alternating pattern's run: 16 dense values, then 16 sparse
+VFLAGOFF   = 5                  ; the request's flags byte
+VIDOFF     = 6                  ; and its disk ID, DTIDLEN bytes
+VFINPL     = $01                ; the flags: data fields rewritten in place
+VFMID      = $02                ; formatted half a sector after the old sector 0
+VFDATA     = $04                ; the data from the PC
+VFLAGS     = $07                ; every flag
+VHLEAD     = 128                ; vmidwr's stream: self-sync bytes before sector 0
+VHTAIL     = 153                ; and after sector 15
+VHDELAY    = 18                 ; and the delay after the old sector 0, in 32-cycle units
+VIPSYNC    = 2                  ; vrewr's stream: self-sync bytes before the data field
+VIPSPAN    = 384                ; and a sector's place in DTSTRM
+VTRIES     = 3                  ; vgetdata: the times a sector is asked for
+VPHWRITE   = 0                  ; CMDDTPHASE's phases: a track's write starts
+VPHREAD    = 1                  ; its read
+VPHNBR     = 2                  ; the neighbor-track check's reread
+VPHDATA    = 3                  ; and a VFDATA pass's request for a sector
 
         .include "DiagCommon.s"
+
+; The format and verify data, by offset in the results area: the first
+; half's results, the counts, the second half's results, the half, and the
+; phase and its track.
+VCOUNTAT   = DTDATA + VTRACKS * 16
+VRES2AT    = DTDATA + 2 * VTRACKS * 16
+VHALFAT    = DTDATA + 3 * VTRACKS * 16
+VPHASEAT   = VHALFAT + 1
+VPTRKAT    = VHALFAT + 2
+VKEEPLEN   = VPTRKAT + 1 - DTDATA ; the data copied across dtbegin
 
 ; ---------------------------------------------------------------------------
 ; The speed test
@@ -388,26 +418,41 @@ dsndone: rts
 ; ---------------------------------------------------------------------------
 
 ; Verify (CMDDTVERIFY), with the drive, the first and last track, the pass,
-; and the pattern: each track from the first to the last is formatted with
-; 16 DOS 3.3 sectors of the pattern (vwrite), read back (vread), and each
-; sector's result stored (vclass, vstore): 0 pass, 1 no address field, 2 a
-; bad address checksum, 3 a bad data checksum or no data field, 4 data that
-; differs from the pattern, 5 neighbor damage. Each failure adds 1 to the
-; sector's count, up to 255. For a request whose pass is 2 or more, after a
-; verify, the counts in the results area are copied across dtbegin and added
-; to.
+; the pattern, the flags, and the disk ID: each track from the first to the
+; last is written with 16 DOS 3.3 sectors of the pattern (vwrtrk), read back
+; (vread), and each sector's result stored (vclass, vstore): 0 pass, 1 no
+; address field, 2 a bad address checksum, 3 a bad data checksum or no data
+; field, 4 data that differs from the pattern, 5 neighbor damage. Each
+; failure adds 1 to the sector's count, up to 255. For a request whose pass
+; is 2 or more, after a verify, the results area's data is copied across
+; dtbegin, so the counts are added to and the other half's results remain.
 ; CMDDTTRACK goes out after each track: the track, then its 16 results.
-; Cancel is taken between tracks.
+; CMDDTPHASE goes out when a track's write, its read, and its neighbor
+; reread start (vphase). Cancel is taken between tracks.
+;
+; The flags byte (VFLAGOFF) is 0 when the request ends before it:
+;   VFINPL  each sector's data field rewritten in place after its address
+;           field (vbinpl, vrewr), so a sector stays at its place on the disk
+;   VFMID   each track formatted again, its sector 0 half a sector after the
+;           old sector 0 (vmidwr): the run's second half starts
+;   VFDATA  the data comes from the PC (vgetdata), and is rewritten in place
+; A pass's results go to the half's array, the first until a VFMID pass and
+; the second from it on. A VFDATA pass's results are sent and not stored.
+;
+; The disk ID (VIDOFF) is DTIDLEN bytes. With one, sector DTIDSEC of track
+; 0 is written as the ID sector in place of the pattern, by every format and
+; every rewrite, and compared as written.
 ;
 ; Write protection is checked after the motor starts and before any write;
 ; a protected disk ends the test with status 3 and ERRPROTECT.
 ;
 ; The pattern byte's bit 7 turns on the neighbor-track check: after track N
 ; is read, N + 1 is written, and N is read again. A sector that passed the
-; first read and fails the second is result 5. Its bit 6 is read only: no
-; write protection check, no write, and no comparison with the pattern, so
-; the sectors on the disk are classified as missing, bad address checksum,
-; bad data checksum, or pass.
+; first read and fails the second is result 5. A VFDATA pass has no
+; neighbor-track check. Its bit 6 is read only: no write protection check,
+; no write, and no comparison with the pattern, so the sectors on the disk
+; are classified as missing, bad address checksum, bad data checksum, or
+; pass.
 ;
 ; The pattern is the 342 six-bit values on the disk, before translation to
 ; disk bytes (vgen), not the sector's data bytes. A data field's nibble i is
@@ -418,19 +463,21 @@ dsndone: rts
 ; (Apple, DOS 3.3 manual; Sather, Understanding the Apple IIe, chapter 9).
 ;
 ; A request that isn't read only runs only when a disk check and its
-; go-ahead armed it (dtguard); any other ends with status 7 before the motor
-; starts, and nothing is written. A read-only request writes nothing, so it
-; runs without a check.
+; go-ahead armed it, or when the disk's ID sector has the request's disk ID
+; (dtguardid); any other ends with status 7 and nothing is written. A
+; read-only request writes nothing, so it runs without a check.
 dtverify: lda p_PKTBUF+4
         and #VRO
         bne dvarmed             ; read only
-        jsr dtguard
+        ldx #VIDOFF
+        jsr dtguardid
         bcc dvarmed
         lda #DTVERIFYID
         jsr dtbegin
         lda #DTNOCHECK
         jmp dtend
-dvarmed: lda #0
+dvarmed: jsr vopts
+        lda #0
         sta vkeep
         lda dtarea+DTTEST
         cmp #DTVERIFYID
@@ -438,8 +485,11 @@ dvarmed: lda #0
         lda p_PKTBUF+3
         cmp #2
         bcc dvbegin
-        inc vkeep               ; a later pass: the counts are copied out
-        jsr vcntp
+        inc vkeep               ; a later pass: the data is copied out
+        lda #<(dtarea+DTDATA)
+        sta vp
+        lda #>(dtarea+DTDATA)
+        sta vp+1
         lda #<DTSTRM
         sta vq
         lda #>DTSTRM
@@ -449,47 +499,43 @@ dvbegin: lda #DTVERIFYID
         jsr dtbegin
         lda vkeep
         beq dvfresh
-        jsr vcntp               ; and back
-        lda vp
-        sta vq
-        lda vp+1
-        sta vq+1
-        lda #<DTSTRM
+        lda #<DTSTRM            ; and back
         sta vp
         lda #>DTSTRM
         sta vp+1
-        jsr vcopy
-dvfresh: lda #<(dtarea+DTDATA)  ; every result $FF, not tested
-        sta vp
+        lda #<(dtarea+DTDATA)
+        sta vq
         lda #>(dtarea+DTDATA)
-        sta vp+1
-        ldx #2
-        ldy #0
-        lda #$FF
-dvff1:  sta (vp),y
-        iny
-        bne dvff1
-        inc vp+1
-        dex
-        bne dvff1
-dvff2:  sta (vp),y
-        iny
-        cpy #VTRACKS*16-512
-        bne dvff2
-        lda p_PKTBUF+3
+        sta vq+1
+        jsr vcopy
+        jmp dvhalf
+dvfresh: lda #1                 ; every result of both halves $FF, not tested
+        jsr vffill
+        lda #2
+        jsr vffill
+dvhalf: lda #1
+        ldx vkeep
+        beq dvhmid
+        lda dtarea+VHALFAT      ; the half of the pass before
+        bne dvhmid
+        lda #1
+dvhmid: ldx vmidp
+        beq dvhset
+        lda #2
+dvhset: sta vhalf
+        sta dtarea+VHALFAT
+        lda vkeep
+        beq dvpass1
+        lda vnost
+        bne dvpass1
+        lda vhalf               ; the half's results $FF for this pass
+        jsr vffill
+dvpass1: lda p_PKTBUF+3
         bne dvpass
         lda #1
 dvpass: sta dtarea+DTPASS
         lda p_PKTBUF+4
         sta dtarea+DTPATTERN
-        and #3
-        sta vpat
-        lda p_PKTBUF+4
-        and #VRO
-        sta vro
-        lda p_PKTBUF+4
-        and #VNBR
-        sta vnbr
         lda p_PKTBUF+1
         sta vtrack
         lda p_PKTBUF+2
@@ -508,15 +554,22 @@ dvlast: sta vlast
         jmp dtend
 dvloop: lda vlast
         cmp vtrack
-        bcc dvdone
-        lda vro
+        bcs dvtrack
+        jmp dvdone
+dvtrack: lda vro
         beq dvwrite
         lda vtrack
         jsr vseek
         jmp dvread
-dvwrite: lda vtrack
-        jsr vwrite
-dvread: lda vtrack
+dvwrite: lda #VPHWRITE
+        ldx vtrack
+        jsr vphase
+        lda vtrack
+        jsr vwrtrk
+dvread: lda #VPHREAD
+        ldx vtrack
+        jsr vphase
+        lda vtrack
         jsr vread
         jsr vclass
         lda vnbr
@@ -531,10 +584,17 @@ dvsave: lda vres,x
         sta vfirst,x
         dex
         bpl dvsave
+        lda #VPHWRITE
+        ldx vtrack
+        inx
+        jsr vphase
         lda vtrack
         clc
         adc #1
-        jsr vwrite
+        jsr vwrtrk
+        lda #VPHNBR
+        ldx vtrack
+        jsr vphase
         lda vtrack
         jsr vseek
         lda vtrack
@@ -567,15 +627,92 @@ ckgo:   cmp #CMDDTVERIFY
 ckgono: lda #DTCANCELED
         jmp dtend
 
-; vcntp: vp at the failure counts.
-vcntp:  lda #<(dtarea+DTDATA+VTRACKS*16)
+; vopts: the request's options: the pattern, read only and the
+; neighbor-track check from the pattern byte; the flags, 0 when the request
+; ends before them, into vmidp, vnost and vflags; and the disk ID, copied to
+; vid, with vhasid 1 when the request has one that isn't all zeros. A VFDATA
+; pass is rewritten in place and has no neighbor-track check.
+vopts:  lda p_PKTBUF+4
+        and #VPATMASK
+        sta vpat
+        lda p_PKTBUF+4
+        and #VRO
+        sta vro
+        lda p_PKTBUF+4
+        and #VNBR
+        sta vnbr
+        lda #0
+        sta vflags
+        sta vhasid
+        lda p_lenlo
+        cmp #VFLAGOFF+1
+        bcc vonoflag
+        lda p_PKTBUF+VFLAGOFF
+        and #VFLAGS
+        sta vflags
+vonoflag: lda vflags
+        and #VFMID
+        sta vmidp
+        lda vflags
+        and #VFDATA
+        sta vnost
+        beq vonodata
+        lda #0
+        sta vnbr
+        lda vflags
+        ora #VFINPL
+        sta vflags
+vonodata: lda p_lenlo
+        cmp #VIDOFF+DTIDLEN
+        bcc vonoid
+        ldx #DTIDLEN-1
+        lda #0
+vocopy: ora p_PKTBUF+VIDOFF,x
+        pha
+        lda p_PKTBUF+VIDOFF,x
+        sta vid,x
+        pla
+        dex
+        bpl vocopy
+        cmp #0
+        beq vonoid
+        lda #1
+        sta vhasid
+vonoid: rts
+
+; vffill: the results of half A, 1 or 2, set to $FF, not tested.
+vffill: jsr vhbase
+        ldx #2
+        ldy #0
+        lda #$FF
+vff1:   sta (vp),y
+        iny
+        bne vff1
+        inc vp+1
+        dex
+        bne vff1
+vff2:   sta (vp),y
+        iny
+        cpy #VTRACKS*16-512
+        bne vff2
+        rts
+
+; vhbase: vp at the results of half A, 1 or 2.
+vhbase: cmp #2
+        beq vhb2
+        lda #<(dtarea+DTDATA)
         sta vp
-        lda #>(dtarea+DTDATA+VTRACKS*16)
+        lda #>(dtarea+DTDATA)
+        sta vp+1
+        rts
+vhb2:   lda #<(dtarea+VRES2AT)
+        sta vp
+        lda #>(dtarea+VRES2AT)
         sta vp+1
         rts
 
-; vcopy: the 560 counts copied from vp to vq.
-vcopy:  ldx #2
+; vcopy: the VKEEPLEN bytes of the results area's data copied from vp to vq.
+vcopy:  ldx #>VKEEPLEN
         ldy #0
 vcpage: lda (vp),y
         sta (vq),y
@@ -588,16 +725,41 @@ vcpage: lda (vp),y
 vctail: lda (vp),y
         sta (vq),y
         iny
-        cpy #VTRACKS*16-512
+        cpy #<VKEEPLEN
         bne vctail
         rts
 
-; vwrite: track A formatted with the pattern: the arm moved there, the
-; track's stream built (vbuild) and written (vplay).
-vwrite: sta vwtrk
+; vphase: CMDDTPHASE, track X and phase A, sent and stored in the results
+; area: VPHWRITE a write starts, VPHREAD a read, VPHNBR the neighbor-track
+; check's reread.
+vphase: sta dtarea+VPHASEAT
+        sta dtpkt+1
+        stx dtarea+VPTRKAT
+        stx dtpkt
+        lda #CMDDTPHASE
+        ldx #2
+        jmp dtsend
+
+; vwrtrk: track A written as the flags specify: its data from the PC, or the
+; pattern rewritten in place, or formatted half a sector on, or formatted.
+vwrtrk: sta vwtrk
         jsr vseek
+        lda vflags
+        and #VFDATA
+        bne vwdata
+        lda vflags
+        and #VFINPL
+        bne vwinpl
+        lda vmidp
+        bne vwmid
         jsr vbuild
         jmp vplay
+vwmid:  jsr vbuild
+        jmp vmidwr
+vwinpl: jsr vbinpl
+        jmp vrewr
+vwdata: jsr vgetdata
+        jmp vrewr
 
 ; vbuild: DTSTRM, the stream vplay writes, as the program's buildformat
 ; builds one: VGAP1 self-sync bytes, then for each sector 0 to 15 its address
@@ -606,17 +768,25 @@ vwrite: sta vwtrk
 ; gaps is 378 bytes, so the stream is 26 pages. Its sectors take about
 ; 195,500 cycles to write, under a revolution up to about 313 RPM, and the
 ; rest of the stream wraps into the first gap.
+;
+; With vmidp set, for vmidwr, the stream starts with VHLEAD self-sync bytes
+; and ends with VHTAIL more after the sectors.
 vbuild: lda #<DTSTRM
         sta vp
         lda #>DTSTRM
         sta vp+1
         lda #0
-        tax
+        ldx vmidp
+        beq vbfull
+        ldx #VHLEAD
+        jsr vputn
+        jmp vbsecs
+vbfull: tax
         jsr vputn               ; 256
         jsr vputn               ; 256, with X 0 again
         ldx #VGAP1-512
         jsr vputn
-        lda #0
+vbsecs: lda #0
         sta vsec
 vbsec:  lda #$D5
         jsr vput
@@ -638,15 +808,34 @@ vbsec:  lda #$D5
         lda #0
         ldx #VGAP2
         jsr vputn
-        lda #$D5
+        lda vwtrk
+        sta vgtrk
+        jsr vgen
+        jsr vbdata
+        lda #0
+        ldx #VGAP3
+        jsr vputn
+        inc vsec
+        lda vsec
+        cmp #16
+        beq vbend
+        jmp vbsec
+vbend:  lda vmidp
+        beq vbmark
+        lda #0
+        ldx #VHTAIL
+        jsr vputn
+vbmark: lda #p_PEND
+        jmp vput
+
+; vbdata: a data field into the stream: its prologue, DTTGT's 342 values,
+; the checksum, and the epilogue.
+vbdata: lda #$D5
         jsr vput
         lda #$AA
         jsr vput
         lda #$AD
         jsr vput
-        lda vwtrk
-        sta vgtrk
-        jsr vgen
         lda #0
         sta vx
         tax
@@ -662,17 +851,7 @@ vbd2:   lda DTTGT+256,x
         ldy vx                  ; the checksum: the XOR of the 342 values
         lda p_wrtab,y
         jsr vput
-        jsr vepi
-        lda #0
-        ldx #VGAP3
-        jsr vputn
-        inc vsec
-        lda vsec
-        cmp #16
-        beq vbend
-        jmp vbsec
-vbend:  lda #p_PEND
-        jmp vput
+        jmp vepi
 
 ; vputv: the six-bit value in A into the stream as its disk byte, and
 ; into vx's XOR.
@@ -682,8 +861,103 @@ vputv:  tay
         lda p_wrtab,y
         jmp vput
 
+; vbinpl: each sector's stream for vrewr at its place (vipslo, vipshi):
+; VIPSYNC self-sync bytes, the data field of the pattern for track vwtrk,
+; and the end mark.
+vbinpl: lda #0
+        sta vsec
+vbiloop: lda vwtrk
+        sta vgtrk
+        jsr vgen
+        jsr vbsecs1
+        inc vsec
+        lda vsec
+        cmp #16
+        bne vbiloop
+        rts
+
+; vbsecs1: sector vsec's stream for vrewr from DTTGT.
+vbsecs1: ldy vsec
+        lda vipslo,y
+        sta vp
+        lda vipshi,y
+        sta vp+1
+        lda #0
+        ldx #VIPSYNC
+        jsr vputn
+        jsr vbdata
+        lda #p_PEND
+        jmp vput
+
+; vgetdata: each sector's stream for vrewr from the PC's data: for each
+; sector, CMDDTPHASE with VPHDATA, the track and the sector, and the PC's
+; Sector data, or a sector of one value, read into p_SECBUF as the
+; program's getsector reads it. Its CRC is kept (vsbcrc), and it is encoded
+; (vfromenc) into its stream. A sector that doesn't come is asked for again,
+; VTRIES times in all, and then the test ends with status 2, as it does for
+; Cancel.
+vgetdata: lda #0
+        sta vsec
+vgdsec: lda #VTRIES
+        sta vtries
+vgdask: lda vwtrk
+        sta dtpkt
+        lda #VPHDATA
+        sta dtpkt+1
+        lda vsec
+        sta dtpkt+2
+        sta p_sector
+        lda #CMDDTPHASE
+        ldx #3
+        jsr dtsend
+        jsr dtsettle
+        jsr p_getenvt
+        bcs vgdretry
+        cmp #CMDCANCEL
+        beq vgdcancel
+        jsr p_gsdatacmd
+        bcs vgdretry
+        jsr vsbcrc
+        jsr vfromenc
+        jsr vbsecs1
+        inc vsec
+        lda vsec
+        cmp #16
+        bne vgdsec
+        rts
+vgdretry: jsr p_drain
+        dec vtries
+        bne vgdask
+vgdcancel: lda #DTCANCELED
+        jmp dtend
+
+; vsbcrc: the CRC-16/XMODEM of p_SECBUF kept for sector vsec.
+vsbcrc: lda #<p_SECBUF
+        sta vp
+        lda #>p_SECBUF
+        sta vp+1
+        jsr vcrc
+        ldy vsec
+        lda p_crclo
+        sta vcrclo,y
+        lda p_crchi
+        sta vcrchi,y
+        rts
+
+; vcrc: the CRC-16/XMODEM of the page at vp into p_crclo and p_crchi, with
+; the program's table.
+vcrc:   ldy #0
+        sty p_crclo
+        sty p_crchi
+vcrcl:  lda (vp),y
+        jsr p_crcupd
+        iny
+        bne vcrcl
+        rts
+
 ; vgen: DTTGT, the 342 values of sector vsec on track vgtrk for the pass
-; and the pattern (vgnext).
+; and the pattern (vgnext), or of the ID sector (vidgen) for sector DTIDSEC
+; of track 0 when the request has a disk ID.
 vgen:   lda vgtrk
         eor #$AC
         sta vlfsr+1
@@ -725,7 +999,59 @@ vg2:    jsr vgnext
         lda dtarea+DTPASS
         and #$3F
         sta DTTGT+2
-vgdone: rts
+vgdone: lda vhasid
+        beq vgret
+        lda vgtrk
+        bne vgret
+        lda vsec
+        cmp #DTIDSEC
+        beq vidgen
+vgret:  rts
+
+; vidgen: DTTGT, the values of the ID sector: the signature, the disk ID,
+; and zeros, encoded (vfromenc).
+vidgen: ldx #0
+        txa
+vizero: sta p_SECBUF,x
+        inx
+        bne vizero
+        ldx #DTSIGLEN-1
+visig:  lda dtidsig,x
+        sta p_SECBUF,x
+        dex
+        bpl visig
+        ldx #DTIDLEN-1
+viid:   lda vid,x
+        sta p_SECBUF+DTSIGLEN,x
+        dex
+        bpl viid
+        ; falls into vfromenc
+
+; vfromenc: DTTGT, the values on the disk of the sector in p_SECBUF: the
+; program's encode lays out its 86 two-bit groups and then its 256 six-bit
+; values, and each value on the disk is the XOR of one of them with the one
+; before.
+vfromenc: jsr p_encode
+        lda #0
+        sta vtmp
+        tax
+vfe1:   lda p_WRAUX,x
+        tay
+        eor vtmp
+        sta DTTGT,x
+        sty vtmp
+        inx
+        cpx #86
+        bne vfe1
+        ldx #0
+vfe2:   lda p_WRPRI,x
+        tay
+        eor vtmp
+        sta DTTGT+86,x
+        sty vtmp
+        inx
+        bne vfe2
+        rts
 
 ; vgnext: the next value in A, by the pattern. X is preserved.
 ;   0 track identity: the value's index plus the track and the pass
@@ -733,12 +1059,15 @@ vgdone: rts
 ;   2 sparse: the values of $96, $9A, $B2 and $A6, the fewest flux changes
 ;   3 random: a 16-bit Galois LFSR, taps $B400, seeded by the track, the
 ;     sector and the pass, its low 6 bits
+;   4 alternating: VALTRUN dense values, then VALTRUN sparse, in turn
 vgnext: lda vpat
         beq vgid
         cmp #1
         beq vgdense
         cmp #2
         beq vgsparse
+        cmp #4
+        beq vgalt
         lsr vlfsr+1
         ror vlfsr
         bcc vgrand
@@ -753,12 +1082,15 @@ vgid:   lda vgi
         adc vgbase
         and #$3F
         rts
-vgdense: lda #$3F
-        rts
+vgalt:  lda vgi
+        and #VALTRUN
+        beq vgdense
 vgsparse: lda vgi
         and #3
         tay
         lda vsparse,y
+        rts
+vgdense: lda #$3F
         rts
 
 vsparse: .byte 0, 2, 14, 7      ; the values written as $96, $9A, $B2 and $A6
@@ -766,6 +1098,8 @@ vsparse: .byte 0, 2, 14, 7      ; the values written as $96, $9A, $B2 and $A6
 ; vclass: vres, each sector's result from vread's states. A data field read
 ; is decoded: a byte not in the read table, or a checksum that isn't 0, is a
 ; bad data checksum; a value that differs from vgen's is a data mismatch.
+; For a VFDATA pass, the data field is decoded (ckdec) and its CRC compared
+; with the PC's sector's.
 vclass: lda #0
         sta vsec
 vcsec:  ldy vsec
@@ -775,7 +1109,10 @@ vcsec:  ldy vsec
         tax
         lda vcmap,x
         jmp vcset
-vcdata: lda vsec
+vcdata: lda vnost
+        beq vcpat
+        jmp vcpc
+vcpat:  lda vsec
         jsr vslot
         lda vro
         bne vcnogen
@@ -823,7 +1160,7 @@ vcsum:  lda vx
         bne vcpass
         lda vmis
         beq vcpass
-        lda #4
+vcmis:  lda #4
         bne vcset               ; always
 vcpass: lda #0
         beq vcset               ; always
@@ -836,40 +1173,63 @@ vcset:  ldy vsec
         beq vcend
         jmp vcsec
 vcend:  rts
+vcpc:   jsr ckdec
+        bcs vcbad
+        lda #<p_PAGEBUF
+        sta vp
+        lda #>p_PAGEBUF
+        sta vp+1
+        jsr vcrc
+        ldy vsec
+        lda p_crclo
+        cmp vcrclo,y
+        bne vcmis
+        lda p_crchi
+        cmp vcrchi,y
+        bne vcmis
+        beq vcpass              ; always
 
 vcmap:  .byte 1, 2, 0, 3        ; vstate to result, for the states with no data read
 
-; vstore: vres stored for vtrack, each failure counted, and sent as
-; CMDDTTRACK, the track and its 16 results.
+; vstore: vres sent as CMDDTTRACK, the track and its 16 results, and except
+; for a VFDATA pass, stored for vtrack in the half's results, each failure
+; counted.
 vstore: lda vtrack
         sta dtpkt
         lsr a
         lsr a
         lsr a
         lsr a
-        sta vp+1
+        sta vt16+1
         lda vtrack
         asl a
         asl a
         asl a
         asl a
-        clc
-        adc #<(dtarea+DTDATA)
-        sta vp
-        lda vp+1
-        adc #>(dtarea+DTDATA)
-        sta vp+1
+        sta vt16
+        lda vhalf
+        jsr vhbase
         clc
         lda vp
-        adc #<(VTRACKS*16)
-        sta vq
+        adc vt16
+        sta vp
         lda vp+1
-        adc #>(VTRACKS*16)
+        adc vt16+1
+        sta vp+1
+        clc
+        lda #<(dtarea+VCOUNTAT)
+        adc vt16
+        sta vq
+        lda #>(dtarea+VCOUNTAT)
+        adc vt16+1
         sta vq+1
         ldy #0
 vstsec: lda vres,y
         sta dtpkt+1,y
+        ldx vnost
+        bne vstnext             ; results sent only
         sta (vp),y
+        cmp #0
         beq vstnext
         lda (vq),y
         cmp #255
@@ -886,6 +1246,158 @@ vstnext: iny
         bne vstdone
         inc dtarea+DTDONE+1
 vstdone: rts
+
+; vipslo, vipshi: each sector's stream for vrewr, VIPSPAN bytes apart in
+; DTSTRM.
+vipslo: .byte <(DTSTRM+0*VIPSPAN), <(DTSTRM+1*VIPSPAN), <(DTSTRM+2*VIPSPAN), <(DTSTRM+3*VIPSPAN)
+        .byte <(DTSTRM+4*VIPSPAN), <(DTSTRM+5*VIPSPAN), <(DTSTRM+6*VIPSPAN), <(DTSTRM+7*VIPSPAN)
+        .byte <(DTSTRM+8*VIPSPAN), <(DTSTRM+9*VIPSPAN), <(DTSTRM+10*VIPSPAN), <(DTSTRM+11*VIPSPAN)
+        .byte <(DTSTRM+12*VIPSPAN), <(DTSTRM+13*VIPSPAN), <(DTSTRM+14*VIPSPAN), <(DTSTRM+15*VIPSPAN)
+vipshi: .byte >(DTSTRM+0*VIPSPAN), >(DTSTRM+1*VIPSPAN), >(DTSTRM+2*VIPSPAN), >(DTSTRM+3*VIPSPAN)
+        .byte >(DTSTRM+4*VIPSPAN), >(DTSTRM+5*VIPSPAN), >(DTSTRM+6*VIPSPAN), >(DTSTRM+7*VIPSPAN)
+        .byte >(DTSTRM+8*VIPSPAN), >(DTSTRM+9*VIPSPAN), >(DTSTRM+10*VIPSPAN), >(DTSTRM+11*VIPSPAN)
+        .byte >(DTSTRM+12*VIPSPAN), >(DTSTRM+13*VIPSPAN), >(DTSTRM+14*VIPSPAN), >(DTSTRM+15*VIPSPAN)
+
+; vrewr: each sector's data field on the track under the head rewritten in
+; place from its stream (vipslo, vipshi), with interrupts off. After an
+; address field of track vwtrk with a good checksum and the epilogue's DE
+; AA, its sector's stream is written at once, so the data field is where
+; the format put it. Each sector is written once, until all 16 are or
+; VREADLIM * 256 nibbles pass, about 2 revolutions, counted as vread counts
+; them. No nibble from the drive in about 0.1 seconds (dsany) ends it.
+;
+; From the read of the epilogue's AA, about 416 cycles after the address
+; field's D5, to the first store is 105 cycles. vplayat's self-sync byte and
+; the stream's VIPSYNC put the data field's D5 about 641 cycles after the
+; address field's D5; the format put it 648 cycles after.
+vrewr:  lda #0
+        sta vdone
+        sta vrl
+        ldx #15
+vwclr:  sta vstate,x
+        dex
+        bpl vwclr
+        lda #VREADLIM
+        sta vrh
+        php
+        sei
+        ldx p_diskx
+        jsr dsany
+        bcc vwc                 ; with the first nibble
+        jmp vrend
+vwscan: dec vrl
+        bne vww
+        dec vrh
+        bne vww
+        jmp vrend
+vww:    lda p_Q6L,x
+        bpl vww
+vwc:    cmp #$D5
+        bne vwscan
+vw2:    lda p_Q6L,x
+        bpl vw2
+        cmp #$AA
+        bne vwc
+vw3:    lda p_Q6L,x
+        bpl vw3
+        cmp #$96
+        bne vwc
+        ldy #0
+vwa1:   lda p_Q6L,x             ; volume, track, sector and checksum, 4 and 4
+        bpl vwa1
+        sec
+        rol a
+        sta vtmp
+vwa2:   lda p_Q6L,x
+        bpl vwa2
+        and vtmp
+        sta vaddr,y
+        iny
+        cpy #4
+        bne vwa1
+vwe1:   lda p_Q6L,x             ; the epilogue's DE
+        bpl vwe1
+        cmp #$DE
+        bne vwskip
+vwe2:   lda p_Q6L,x             ; 4, and its AA
+        bpl vwe2                ; 2
+        cmp #$AA                ; 2
+        bne vwskip              ; 2
+        lda vaddr               ; 4
+        eor vaddr+1             ; 4
+        eor vaddr+2             ; 4
+        eor vaddr+3             ; 4
+        bne vwskip              ; 2
+        ldy vaddr+2             ; 4
+        cpy #16                 ; 2
+        bcs vwskip              ; 2
+        lda vaddr+1             ; 4
+        cmp vwtrk               ; 4
+        bne vwskip              ; 2
+        lda vstate,y            ; 4
+        bne vwskip              ; 2
+        lda #1                  ; 2
+        sta vstate,y            ; 5
+        lda vipshi,y            ; 4
+        pha                     ; 3
+        lda vipslo,y            ; 4
+        tay                     ; 2
+        pla                     ; 4
+        jsr vplayat             ; 33 to the store: 105 from the read
+        ldx p_diskx
+        lda #<349               ; the field's nibbles, written
+        jsr vrcount
+        lda #>349
+        jsr vrcounthi
+        inc vdone
+        lda vdone
+        cmp #16
+        beq vwfull
+        jmp vww
+vwfull: jmp vrend
+vwskip: lda #13                 ; an address field's nibbles
+        jsr vrcount
+        jmp vwscan
+
+; vmidwr: DTSTRM, built by vbuild with vmidp set, written to the track under
+; the head so its sector 0 starts half a sector, 6,108 cycles, after the old
+; sector 0's: dsfind finds the old sector 0's address field and returns
+; just after the read of its 9th nibble, about 288 cycles after its D5, and
+; the write starts after VHDELAY units (dsdelay). From that read to the
+; first store:
+;
+;   dsfind, from the read through rts     18
+;   bcs, not taken                         2
+;   the delay set                         12
+;   dsdelay, its JSR and RTS included     32 * VHDELAY + 25
+;   jsr vplay, to the store               37
+;
+; 670 for VHDELAY 18. The first store's self-sync byte and the stream's
+; VHLEAD take 5,160 more, so the new sector 0's D5 is about 6,118 cycles
+; after the old one's. With no sector 0 found, the track is formatted from
+; where the head is.
+;
+; The stream is 206,816 cycles long, from the first store through vplay's
+; two self-sync bytes after the end: it covers the old sector 0's address
+; field, about 958 cycles before the first store, and stops short of the new
+; sector 0, from about 296 to 304 RPM at 1.0227 MHz.
+vmidwr: lda #DSSYNCLIM
+        sta dslim
+        php
+        sei
+        jsr dsfind
+        bcs vmplay
+        lda #<VHDELAY           ; 2
+        sta dsdn                ; 4
+        lda #>VHDELAY           ; 2
+        sta dsdn+1              ; 4
+        jsr dsdelay
+vmplay: jsr vplay
+        lda #0                  ; no speed test delay known
+        sta dsdn
+        sta dsdn+1
+        plp
+        rts
 
 ; The timed code, alone on a page, so no branch in it crosses a page and
 ; adds a cycle.
@@ -1022,8 +1534,18 @@ dsgot:   .byte 0                ; 1 when dstotal has a reading
 dsidle:  .byte 0                ; readings sent since the PC's last keepalive
 dstotal: .ds 3                  ; a reading's cycles
 dsbase:  .ds 3                  ; dstimed and dsnext: a value being shifted
-vkeep:   .byte 0                ; dtverify: 1 when the counts are copied across dtbegin
-vpat:    .byte 0                ; the pattern, 0 to 3
+vkeep:   .byte 0                ; dtverify: 1 when the data is copied across dtbegin
+vpat:    .byte 0                ; the pattern, 0 to 4
+vflags:  .byte 0                ; the request's flags
+vmidp:   .byte 0                ; VFMID for the format half a sector on
+vnost:   .byte 0                ; VFDATA for the PC's data: results sent and not stored
+vhasid:  .byte 0                ; 1 when the request has a disk ID
+vid:     .ds DTIDLEN            ; and the ID
+vhalf:   .byte 0                ; the half the pass's results go to, 1 or 2
+vtries:  .byte 0                ; vgetdata: the times left to ask for the sector
+vt16:    .word 0                ; vstore: the track times 16
+vcrclo:  .ds 16                 ; vgetdata: each sector's CRC, low byte
+vcrchi:  .ds 16                 ; and high byte
 vro:     .byte 0                ; VRO for read only
 vnbr:    .byte 0                ; VNBR for the neighbor-track check
 vlast:   .byte 0                ; and the last
@@ -1050,9 +1572,10 @@ modend:
 ; The verify's buffers, after the module's bytes and not part of them, below
 ; the module area's end at $9000:
 ;
-;   DTSTRM  the track's write stream, 26 pages and the end mark; after the
+;   DTSTRM  the track's write stream, 26 pages and the end mark, or each
+;           sector's stream for vrewr, VIPSPAN bytes apart; after the
 ;           write, each sector's raw nibbles at SECSPAN bytes apart; and the
-;           failure counts across dtbegin
+;           results area's data across dtbegin
 ;   DTRTAB  the read table, a page
 ;   DTTGT   a sector's 342 values, from vgen
 DTSTRM = (modend + $FF) & $FF00

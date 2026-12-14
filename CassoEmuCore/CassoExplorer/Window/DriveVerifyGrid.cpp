@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/DriveVerifyGrid.h"
+#include "CassoExplorer/FullSendDialog.h"
 
 
 
@@ -44,6 +45,22 @@ void DriveVerifyGrid::SetSectors (const std::vector<VerifySector> & sectors)
             m_results[(size_t) index] = sector.result;
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveVerifyGrid::SetActiveTrack
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveVerifyGrid::SetActiveTrack (int track, bool isWriting)
+{
+    m_activeTrack = (track >= 0 && track < TrackVerifyTest::kTrackCount) ? track : -1;
+    m_isWriting   = isWriting;
 }
 
 
@@ -136,4 +153,44 @@ void DriveVerifyGrid::Paint (IDxuiPainter & painter, IDxuiTextRenderer & /*text*
             painter.FillRect (x, y, cellW - gap, cellH - gap, fill);
         }
     }
+
+    PaintActiveTrack (painter, theme, cellW, cellH, gap);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveVerifyGrid::PaintActiveTrack
+//
+//  Over the column painted for the results: the untested sectors filled
+//  and the column outlined.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveVerifyGrid::PaintActiveTrack (IDxuiPainter & painter, const IDxuiTheme & theme, float cellW, float cellH, float gap) const
+{
+    RECT      bounds = GetBounds();
+    float     x      = (float) bounds.left + m_activeTrack * cellW;
+    float     line   = m_scaler.ToPxf (kActiveLineDip);
+    uint32_t  color  = FullSendPanel::GetColor (m_isWriting ? FullSendTrackMark::Read : FullSendTrackMark::Verified, theme);
+
+
+
+    if (m_activeTrack < 0)
+    {
+        return;
+    }
+
+    for (int sector = 0; sector < TrackVerifyTest::kSectorsPerTrack; sector++)
+    {
+        if (GetResult (m_activeTrack, sector) == VerifyResult::NotTested)
+        {
+            painter.FillRect (x, (float) bounds.top + sector * cellH, cellW - gap, cellH - gap, color);
+        }
+    }
+
+    painter.OutlineRect (x, (float) bounds.top, cellW - gap, (float) (bounds.bottom - bounds.top) - gap, line, color);
 }

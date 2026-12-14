@@ -331,7 +331,7 @@ public:
 
 
         AssertSucceeded (rig.host->RunCheckedDriveTest (1, CassoLinkCodec::kDriveTestVerify, request, prompt, false,
-                                                        [&outRun] (const CassoLinkPacket &) { outRun.tracks++; }, outRun.status, outRun.outcome));
+                                                        [&outRun] (const CassoLinkPacket & packet) { outRun.tracks += packet.command == CassoLinkCodec::kDriveTestTrack ? 1 : 0; }, outRun.status, outRun.outcome));
         AssertSucceeded (rig.host->ReadDriveTestResults (outRun.results, resultsStatus));
 
         Assert::IsTrue (log == std::vector<std::string> { "confirm" }, L"the disk's data is confirmed");

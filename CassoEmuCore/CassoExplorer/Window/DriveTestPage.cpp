@@ -840,7 +840,14 @@ void DriveTestPage::Refresh()
 
         for (const VerifyTrack & track : run.feed->TakeTracks())
         {
-            run.model.AddTrackResults (track.pass, track.track, track.results);
+            if (track.isPhase)
+            {
+                run.model.SetTrackPhase (track.track, track.phase);
+            }
+            else
+            {
+                run.model.AddTrackResults (track.pass, track.track, track.results);
+            }
         }
 
         run.model.AddScanSamples (run.feed->TakeSamples());
@@ -1096,7 +1103,8 @@ void DriveTestPage::ApplyModel()
     m_verify->SetEnabled     (model.CanStart());
     m_verifyStop->SetEnabled (model.CanStopVerify());
 
-    m_grid->SetSectors (model.GetSectors());
+    m_grid->SetSectors     (model.GetSectors());
+    m_grid->SetActiveTrack (model.GetActiveTrack(), model.IsActiveTrackWriting());
 
     m_verifyState->SetText     (model.GetVerifyStateText());
     m_verifyState->SetTextRole (model.GetKind() == DriveTestKind::Verify && model.GetState() == DriveTestState::Failed ? DxuiTextRole::Error : DxuiTextRole::Body);
@@ -1621,10 +1629,14 @@ HRESULT DriveTestPage::RunSpeedTest (CassoLinkHost & host, int drive, DriveSpeed
 //
 //  Each pass is a CMDDTVERIFY of every track, with the pass's number, so the
 //  Apple writes a different pattern each pass and adds to its failure counts.
-//  The Apple turns its motor off at each pass's end, so each pass starts with
-//  a disk check (CassoLinkHost::RunCheckedDriveTest). On a pass after the
-//  first, the confirmation opens again only for a disk that isn't the run's
-//  pattern. A check that stops the run ends it canceled, or write-protected.
+//  Every request has the run's disk ID, a random value the first pass writes
+//  to the disk. The first pass starts with a disk check
+//  (CassoLinkHost::RunCheckedDriveTest). A later pass goes straight to
+//  CMDDTVERIFY: the Apple runs it only when the disk's ID sector matches the
+//  request's ID, and otherwise ends with a write-protect error and writes
+//  nothing. That error runs the pass again through the disk check, which
+//  opens the confirmation again only for a disk that isn't the run's pattern.
+//  A check that stops the run ends it canceled, or write-protected.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1638,27 +1650,47 @@ HRESULT DriveTestPage::RunVerifyTest (
     const std::function<void (int percent)>    & report,
     const std::function<bool()>                & isCanceled)
 {
-    HRESULT           hr      = S_OK;
-    CassoLinkStatus   status;
-    DiskCheckOutcome  outcome = DiskCheckOutcome::CheckFailed;
-    bool              isDone  = false;
+    HRESULT                                        hr      = S_OK;
+    CassoLinkStatus                                status;
+    DiskCheckOutcome                               outcome = DiskCheckOutcome::CheckFailed;
+    bool                                           isDone  = false;
+    DiskId                                         diskId;
+    std::vector<Byte>                              request;
+    std::random_device                             source;
+    std::function<void (const CassoLinkPacket &)>  onReply;
 
 
+
+    for (Byte & value : diskId)
+    {
+        value = (Byte) source();
+    }
+
+    diskId[0] |= 1;
 
     prompt.SetOnRequest ([&report] () { report (0); });
 
     for (int pass = 1; pass <= passes && !isDone; pass++)
     {
-        const Byte  request[] = { (Byte) drive, (Byte) DriveTestPageModel::kFirstTrack, (Byte) DriveTestPageModel::kLastTrack, (Byte) pass, pattern };
+        TrackVerifyTest::BuildRequest ((Byte) drive, DriveTestPageModel::kFirstTrack, DriveTestPageModel::kLastTrack, pass, pattern,
+                                       TrackVerifyTest::GetPassFlags (pass, passes), diskId, request);
 
-
-
-        hr = host.RunCheckedDriveTest ((Byte) drive, CassoLinkCodec::kDriveTestVerify, request, prompt, pass > 1, [&feed, &report, pass] (const CassoLinkPacket & packet)
+        onReply = [&feed, &report, pass] (const CassoLinkPacket & packet)
         {
             HRESULT      hrTrack = S_OK;
             VerifyTrack  track;
 
 
+
+            if (packet.command == CassoLinkCodec::kDriveTestPhase && packet.payload.size() >= TrackVerifyTest::kPhasePayloadSize)
+            {
+                track.isPhase = true;
+                track.track   = packet.payload[0];
+                track.phase   = packet.payload[1];
+                feed.AddTrack (track);
+                report (0);
+                return;
+            }
 
             if (packet.command != CassoLinkCodec::kDriveTestTrack)
             {
@@ -1673,7 +1705,19 @@ HRESULT DriveTestPage::RunVerifyTest (
                 feed.AddTrack (track);
                 report (0);
             }
-        }, status, outcome);
+        };
+
+        outcome = DiskCheckOutcome::Go;
+
+        if (pass > 1)
+        {
+            hr = host.RunDriveTest (CassoLinkCodec::kDriveTestVerify, request, onReply, status);
+        }
+
+        if (pass == 1 || (SUCCEEDED (hr) && status.error == CassoLinkHost::kErrorWriteProtected))
+        {
+            hr = host.RunCheckedDriveTest ((Byte) drive, CassoLinkCodec::kDriveTestVerify, request, prompt, pass > 1, onReply, status, outcome);
+        }
 
         if (SUCCEEDED (hr) && outcome == DiskCheckOutcome::WriteProtected)
         {

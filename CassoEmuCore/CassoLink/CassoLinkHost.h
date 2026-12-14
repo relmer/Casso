@@ -556,6 +556,17 @@ public:
 
     using DriveTestReplyFn = std::function<void (const CassoLinkPacket & packet)>;
 
+    //  The data of a format and verify pass whose data comes from the PC: the
+    //  Apple's CMDDTPHASE with phase kDriveTestPhaseData requests a sector,
+    //  and the sector this function fills in is sent as Sector data, or as a
+    //  sector of one value when its bytes are all the same. With none set, a
+    //  request is passed to `reply` and isn't answered.
+    static constexpr Byte  kDriveTestPhaseData = 3;
+
+    using DriveTestDataFn = std::function<HRESULT (int track, int sector, std::array<Byte, CassoLinkCodec::kSectorSize> & outData)>;
+
+    void     SetDriveTestData          (DriveTestDataFn fn) { m_driveTestData = std::move (fn); }
+
     HRESULT  RunDriveTest              (Byte command, std::span<const Byte> request, const DriveTestReplyFn & reply, CassoLinkStatus & outStatus);
 
     //  A writing test's request, sent only through DiskCheckGate: the disk
@@ -664,6 +675,7 @@ private:
     void     WaitForDriveTest     ();
     HRESULT  SendDriveTestAck     ();
     HRESULT  ReadDriveTestReplies (const DriveTestReplyFn & reply, CassoLinkStatus & outStatus);
+    HRESULT  SendDriveTestData    (const CassoLinkPacket & packet);
 
     HRESULT  ServeReady        (const CassoLinkPacket & packet);
     HRESULT  ServeVirtualBlock (const CassoLinkPacket & packet);
@@ -787,6 +799,7 @@ private:
     std::thread::id           m_driveTestThread;   // the thread running the drive test, under m_driveTestLock
     std::mutex                m_driveTestLock;
     std::condition_variable   m_driveTestEnded;
+    DriveTestDataFn           m_driveTestData;
 
     //  The host's parts, each with the state it uses.
     friend class           CassoLinkAdtProServer;

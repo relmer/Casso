@@ -167,13 +167,13 @@ are the new spec's. T053 and T054 run after Phase 20.
 
 ## Phase 13: US5, format and verify changes (P2)
 
-- [ ] T079 [US5] In `DriveTest.s`, rewrite data fields in place on passes after the first, and add the half-sector format at the midpoint with results for each half (R15, FR-034)
-- [ ] T080 [US5] In `DriveTest.s`, add the alternating pattern, and send a `CMDDTPHASE` packet when a track's write, read, and neighbor reread start (FR-006a, FR-035)
-- [ ] T081 [US5] Color the grid's current track with Full Send's writing and reading colors in the verify page (FR-035)
+- [X] T079 [US5] In `DriveTest.s`, rewrite data fields in place on passes after the first, and add the half-sector format at the midpoint with results for each half (R15, FR-034)
+- [X] T080 [US5] In `DriveTest.s`, add the alternating pattern, and send a `CMDDTPHASE` packet when a track's write, read, and neighbor reread start (FR-006a, FR-035)
+- [X] T081 [US5] Color the grid's current track with Full Send's writing and reading colors in the verify page (FR-035)
 - [ ] T082 [US5] Add "Leave the disk formatted as" with ProDOS, DOS 3.3, and a volume name: build the empty volume on the PC and run it as a final verified pass (R17, FR-036, FR-013)
-- [ ] T083 [US5] Write the disk ID sector in every format and read it in the disk check (R17, FR-037)
-- [ ] T084 [P] [US5] Add the oxide shedding rule to `TrackVerifyTest` (FR-038)
-- [ ] T085 [P] [US5] Unit tests for the half results, the oxide rule, and the empty volumes in `UnitTest/CassoLink/Diagnostics/TrackVerifyTestTests.cpp`
+- [X] T083 [US5] Write the disk ID sector in every format and read it in the disk check (R17, FR-037)
+- [X] T084 [P] [US5] Add the oxide shedding rule to `TrackVerifyTest` (FR-038)
+- [X] T085 [P] [US5] Unit tests for the half results, the oxide rule, and the empty volumes in `UnitTest/CassoLink/Diagnostics/TrackVerifyTestTests.cpp`
 - [ ] T086 [US5] Scenario tests: sectors are at the same bit offsets across passes, the midpoint format moves them by half a sector, and a disk left as ProDOS or DOS 3.3 opens as an empty volume in Casso's readers
 
 ## Phase 14: US6, stepper test (P3)

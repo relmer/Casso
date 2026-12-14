@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "CassoLink/Diagnostics/DiskCheck.h"
 #include "CassoLink/Diagnostics/IAppleDiagnostic.h"
 
 
@@ -82,6 +83,71 @@ struct VerifyTotals
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  VerifyLeaveFormat
+//
+//  What a format and verify leaves on the disk after its patterns: the last
+//  pattern, an empty ProDOS volume, or an empty DOS 3.3 data disk. The
+//  values are the saved results' byte.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class VerifyLeaveFormat : Byte
+{
+    None   = 0,
+    ProDos = 1,
+    Dos33  = 2,
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VerifyFormatOutcome
+//
+//  How the pass that leaves the disk formatted ended: not run, every sector
+//  verified, or a sector failed or the pass stopped. The values are the
+//  saved results' byte.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class VerifyFormatOutcome : Byte
+{
+    NotRun = 0,
+    Ready  = 1,
+    Failed = 2,
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VerifyFindings
+//
+//  What the PC adds to a verify's results: the oxide shedding warning, and
+//  the format the disk was left in with its volume name or number and how
+//  its pass ended.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct VerifyFindings
+{
+    bool                 isOxideShedding = false;
+    VerifyLeaveFormat    leaveFormat     = VerifyLeaveFormat::None;
+    VerifyFormatOutcome  formatOutcome   = VerifyFormatOutcome::NotRun;
+    std::string          volumeName;
+    int                  volumeNumber    = 0;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TrackVerifyTest
 //
 //  The format and verify test, test id 2. The Apple formats each track,
@@ -89,7 +155,20 @@ struct VerifyTotals
 //  CMDDTTRACK: the track, then 16 result bytes in physical sector order.
 //  The results area has the 8-byte header, 35 tracks of 16 result bytes, and
 //  35 tracks of 16 failure counts. Offset 5 of the header is the pattern,
-//  with bit 7 set when the neighbor-track check is on.
+//  with bit 7 set when the neighbor-track check is on. After the counts are
+//  the second half's results, the half, the phase and its track. The PC's
+//  findings (VerifyFindings) are at kOffsetFindings of a saved run's area.
+//
+//  The request is the drive, the first and last track, the pass, the
+//  pattern byte, the flags, and the disk ID. The first pass formats; a pass
+//  after it rewrites each data field in place, except the first pass of the
+//  run's second half, which formats each track half a sector after its old
+//  sector 0. A pass whose data is from the PC, with the empty volume that
+//  "Leave the disk formatted as" specifies, is rewritten in place and
+//  verified last.
+//
+//  The disk ID is in physical sector kDiskIdSector of track 0, the second
+//  half of ProDOS block 1: the signature, then the ID, then zeros.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -105,10 +184,64 @@ public:
     static constexpr size_t  kResultsHeaderSize = 8;
     static constexpr size_t  kResultsAreaSize   = kResultsHeaderSize + 2 * kSectorCount;
     static constexpr Byte    kMaxStatus         = 6;
-    static constexpr Byte    kMaxPattern        = 3;
+    static constexpr Byte    kMaxPattern        = 4;
+    static constexpr Byte    kPatternMask       = 0x07;
     static constexpr Byte    kNeighborCheckBit  = 0x80;
+    static constexpr Byte    kReadOnlyBit       = 0x40;
     static constexpr Byte    kMaxResult         = 5;
     static constexpr int     kMaxFailureCount   = 255;
+
+    //  The patterns.
+    static constexpr Byte    kPatternIdentity    = 0;
+    static constexpr Byte    kPatternAlternating = 4;
+
+    //  The request's flags: each data field rewritten in place, each track
+    //  formatted half a sector after its old sector 0, and the data from the
+    //  PC.
+    static constexpr Byte    kFlagInPlace       = 0x01;
+    static constexpr Byte    kFlagMidpoint      = 0x02;
+    static constexpr Byte    kFlagDataFromPc    = 0x04;
+
+    static constexpr size_t  kRequestFlags      = 5;
+    static constexpr size_t  kRequestDiskId     = 6;
+    static constexpr size_t  kRequestSize       = kRequestDiskId + std::tuple_size_v<DiskId>;
+
+    //  The disk ID sector.
+    static constexpr int     kDiskIdTrack         = 0;
+    static constexpr int     kDiskIdSector        = 6;
+    static constexpr size_t  kDiskIdSignatureSize = 8;
+    static constexpr char    kDiskIdSignature[kDiskIdSignatureSize + 1] = "CASSO ID";
+
+    //  CMDDTPHASE's phases.
+    static constexpr int     kPhaseWrite        = 0;
+    static constexpr int     kPhaseRead         = 1;
+    static constexpr int     kPhaseNeighbor     = 2;
+    static constexpr int     kPhaseData         = 3;
+    static constexpr size_t  kPhasePayloadSize  = 2;
+
+    //  The second half's results and the half, after the counts.
+    static constexpr size_t  kOffsetSecondHalf  = kResultsHeaderSize + 2 * kSectorCount;
+    static constexpr size_t  kOffsetHalf        = kOffsetSecondHalf + kSectorCount;
+    static constexpr size_t  kAppleAreaSize     = kOffsetHalf + 3;
+
+    //  The PC's findings in a saved run: the oxide warning, the format left,
+    //  its outcome, the DOS 3.3 volume number, and the ProDOS volume name.
+    static constexpr size_t  kOffsetFindings    = 0x700;
+    static constexpr size_t  kVolumeNameMax     = 15;
+    static constexpr size_t  kFindingsSize      = 4 + kVolumeNameMax;
+    static constexpr size_t  kSavedAreaSize     = kOffsetFindings + kFindingsSize;
+
+    //  The oxide shedding rule: the failing sectors on tracks that passed
+    //  in full on the first pass rise on each of the last kOxideRises passes
+    //  and reach kOxideMinFailures.
+    static constexpr int     kOxideRises        = 2;
+    static constexpr int     kOxideMinFailures  = 3;
+
+    //  The empty volumes' defaults.
+    static constexpr const char *  kDefaultVolumeName   = "BLANK";
+    static constexpr int           kDefaultVolumeNumber = 254;
+    static constexpr int           kMinVolumeNumber     = 1;
+    static constexpr int           kMaxVolumeNumber     = 254;
 
     Byte         GetTestId      () const override { return kTestId; }
     std::string  GetDisplayName () const override { return "Format and verify"; }
@@ -130,12 +263,57 @@ public:
     static bool     IsResultValid (Byte value);
     static bool     IsFailure     (VerifyResult result);
 
+    //  CMDDTVERIFY's request, kRequestSize bytes.
+    static void     BuildRequest  (Byte drive, int firstTrack, int lastTrack, int pass, Byte pattern, Byte flags, const DiskId & diskId, std::vector<Byte> & outRequest);
+
+    //  The flags of pass `pass` of `passes` pattern passes: none for the
+    //  first, kFlagMidpoint for the first of the second half, and
+    //  kFlagInPlace for the rest. The second half starts at
+    //  GetMidpointPass, or never, as 0, for a run of one pass.
+    static Byte     GetPassFlags    (int pass, int passes);
+    static int      GetMidpointPass (int passes);
+
+    //  The ID sector's 256 bytes for `diskId`, and the ID in a sector's
+    //  bytes when they have the signature.
+    static void     BuildDiskIdSector (const DiskId & diskId, std::span<Byte> outSector);
+    static bool     TryReadDiskId     (std::span<const Byte> sector, DiskId & outDiskId);
+
+    //  The second half's results of an area that has them, with the same
+    //  failure counts as DecodeSectors. outHasSecondHalf is false, with no
+    //  sectors, for an area that ends before them or whose half is not 2.
+    static HRESULT  DecodeSecondHalf (std::span<const Byte> results, std::vector<VerifySector> & outSectors, bool & outHasSecondHalf);
+
+    //  The area BuildResults builds, with the second half's results when
+    //  hasSecondHalf is set, and the PC's findings.
+    static void     BuildSavedResults (const std::vector<VerifySector> & sectors, const std::vector<VerifySector> & secondHalf, bool hasSecondHalf,
+                                       const VerifyFindings & findings, Byte status, Byte slot, Byte drive, Byte pattern, std::vector<Byte> & outResults);
+    static void     DecodeFindings    (std::span<const Byte> results, VerifyFindings & outFindings);
+
+    //  The oxide shedding rule over each pattern pass's results, in pass
+    //  order, kSectorCount results each, by track and then sector.
+    static bool     IsOxideShedding (const std::vector<std::vector<VerifyResult>> & passes);
+
+    //  A ProDOS volume name ProDOS accepts: 1 to 15 letters, digits, and
+    //  periods, starting with a letter.
+    static bool     IsVolumeNameValid (const std::string & name);
+
+    //  The empty volume "Leave the disk formatted as" writes, in DOS 3.3
+    //  order: a ProDOS volume with Casso's block 0, which prints a message
+    //  and stops, or a DOS 3.3 data disk with an empty catalog and no DOS.
+    //  Either has the ID sector for `diskId`. E_INVALIDARG for None, a name
+    //  ProDOS doesn't accept, or a volume number outside 1 to 254.
+    static HRESULT  BuildEmptyVolume (VerifyLeaveFormat format, const std::string & volumeName, int volumeNumber, const DiskId & diskId, std::vector<Byte> & outImage);
+
+    //  A physical sector's bytes in a DOS 3.3-ordered image.
+    static void     GetImageSector (const std::vector<Byte> & image, int track, int sector, std::array<Byte, DiskCheckReply::kSectorBytes> & outData);
+
 private:
     static constexpr size_t  kOffsetTestId   = 0;
     static constexpr size_t  kOffsetStatus   = 1;
     static constexpr size_t  kOffsetSlot     = 2;
     static constexpr size_t  kOffsetDrive    = 3;
     static constexpr size_t  kOffsetPattern  = 5;
+    static constexpr size_t  kSecondHalf     = 2;
     static constexpr size_t  kOffsetResults  = kResultsHeaderSize;
     static constexpr size_t  kOffsetFailures = kResultsHeaderSize + kSectorCount;
 };

@@ -262,6 +262,7 @@ HRESULT CassoLinkHost::ReadDriveTestReplies (const DriveTestReplyFn & reply, Cas
     CassoLinkPacket    packet;
     bool               isReply = false;
     bool               isSpeed = false;
+    bool               isData  = false;
 
 
 
@@ -279,6 +280,7 @@ HRESULT CassoLinkHost::ReadDriveTestReplies (const DriveTestReplyFn & reply, Cas
 
         isReply = packet.command == CassoLinkCodec::kDriveTestSpeedReading
                || packet.command == CassoLinkCodec::kDriveTestTrack
+               || packet.command == CassoLinkCodec::kDriveTestPhase
                || packet.command == CassoLinkCodec::kDriveTestScanReading
                || packet.command == CassoLinkCodec::kStepTestStepReading
                || packet.command == CassoLinkCodec::kStepTestAlignReading
@@ -286,10 +288,17 @@ HRESULT CassoLinkHost::ReadDriveTestReplies (const DriveTestReplyFn & reply, Cas
         CBREx (isReply, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
         isSpeed = packet.command == CassoLinkCodec::kDriveTestSpeedReading;
+        isData  = packet.command == CassoLinkCodec::kDriveTestPhase && packet.payload.size() >= 3 && packet.payload[1] == kDriveTestPhaseData;
 
         if (isSpeed && !m_cancelRequested)
         {
             hr = SendDriveTestAck();
+            CHR (hr);
+        }
+
+        if (isData && m_driveTestData && !m_cancelRequested)
+        {
+            hr = SendDriveTestData (packet);
             CHR (hr);
         }
 
@@ -298,6 +307,54 @@ HRESULT CassoLinkHost::ReadDriveTestReplies (const DriveTestReplyFn & reply, Cas
             reply (packet);
         }
     }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkHost::SendDriveTestData
+//
+//  The Apple reads the sector as the program's getsector reads it: Sector
+//  data with the sector's CRC, or a sector of one value. The track and
+//  sector are the request's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::SendDriveTestData (const CassoLinkPacket & packet)
+{
+    HRESULT                                        hr      = S_OK;
+    std::array<Byte, CassoLinkCodec::kSectorSize>  data    = {};
+    std::vector<Byte>                              bytes;
+    Byte                                           track   = packet.payload[0];
+    Byte                                           sector  = packet.payload[2];
+    bool                                           isBlank = false;
+
+
+
+    hr = m_driveTestData (track, sector, data);
+    CHR (hr);
+
+    isBlank = std::all_of (data.begin(), data.end(), [&data] (Byte value) { return value == data[0]; });
+
+    if (isBlank)
+    {
+        hr = CassoLinkCodec::EncodeSectorBlank (track, sector, data[0], bytes);
+        CHR (hr);
+    }
+    else
+    {
+        hr = CassoLinkCodec::EncodeSectorData (track, sector, data, bytes);
+        CHR (hr);
+    }
+
+    hr = Send (bytes);
+    CHR (hr);
 
 Error:
     return hr;
