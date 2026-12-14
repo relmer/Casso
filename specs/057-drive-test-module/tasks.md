@@ -159,11 +159,11 @@ are the new spec's. T053 and T054 run after Phase 20.
 
 ## Phase 12: US4, disk check (P2)
 
-- [ ] T074 [US4] In `DriveTest.s`, add `CMDDTCHECK`: write-protect sense, address field counts for both prologues on all 35 tracks, tracks 0, 1, 2, 3, and 17 as sectors, then wait with the motor on for the go-ahead (R16, FR-030, FR-033)
+- [X] T074 [US4] In `DriveTest.s`, add `CMDDTCHECK`: write-protect sense, address field counts for both prologues on all 35 tracks, tracks 0, 1, 2, 3, and 17 as sectors, then wait with the motor on for the go-ahead (R16, FR-030, FR-033)
 - [X] T075 [P] [US4] Add `DiskCheck`: classify the reply as blank, blocked, or data with its format and volume name, through the existing file system readers, in `CassoEmuCore/CassoLink/Diagnostics/DiskCheck.h` and `.cpp` (FR-031, FR-032)
-- [ ] T076 [US4] Add the blocked message and the confirmation, Cancel by default, to every writing test's start (FR-004)
+- [X] T076 [US4] Add the blocked message and the confirmation, Cancel by default, to every writing test's start (FR-004)
 - [X] T077 [P] [US4] Unit tests for `DiskCheck` with sector bytes of each format and each blocked disk, in `UnitTest/CassoLink/Diagnostics/DiskCheckTests.cpp`
-- [ ] T078 [US4] Scenario tests: each blocked disk, each recognized format, a 13-sector disk, data on one track only, a blank disk, and a write-protected disk; the image has no writes before confirmation (SC-007)
+- [X] T078 [US4] Scenario tests: each blocked disk, each recognized format, a 13-sector disk, data on one track only, a blank disk, and a write-protected disk; the image has no writes before confirmation (SC-007)
 
 ## Phase 13: US5, format and verify changes (P2)
 

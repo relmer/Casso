@@ -2,6 +2,8 @@
 
 #include "../../EhmTestHelper.h"
 #include "../ProgramRig.h"
+#include "FakeDiskCheck.h"
+#include "CassoLink/Diagnostics/DiskCheckGate.h"
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/LinkProgram.h"
@@ -183,6 +185,210 @@ public:
         Assert::AreEqual<int> (CassoLinkHost::kErrorLink, status.error, L"the Status");
         Assert::AreEqual<int> (kSectorScanId,    results.at (kTestOffset),   L"the test id");
         Assert::AreEqual<int> (kStatusNotRunYet, results.at (kStatusOffset), L"the test status");
+    }
+
+
+    //  The drive test module's buffers after its bytes end inside the module
+    //  area, below the program's tables at its end.
+    TEST_METHOD (DriveTestBuffers_EndInsideTheModuleArea)
+    {
+        std::unordered_map<std::string, Word>  symbols;
+        std::vector<Byte>                      bytes;
+        std::string                            errors;
+        size_t                                 checked = 0;
+
+
+
+        for (LinkChip chip : { LinkChip::Acia, LinkChip::W5100, LinkChip::Cassette, LinkChip::Network })
+        {
+            HRESULT  assembled = LinkProgram::AssembleModule (LinkProgram::GetDriveTestModuleSource(), bytes, errors, chip, false, &symbols);
+
+            Assert::IsTrue (SUCCEEDED (assembled), TextEncoding::NarrowToWide (errors).c_str());
+            Assert::IsTrue (symbols.contains ("DTEND"), L"the buffers' end");
+
+            Logger::WriteMessage (std::format (L"chip {}: {} bytes, buffers end at ${:04X}\n", (int) chip, bytes.size(), symbols["DTEND"]).c_str());
+            Assert::IsTrue ((size_t) symbols["DTEND"] <= LinkProgram::kModuleAddress + LinkProgram::kModuleLimit, std::format (L"chip {}", (int) chip).c_str());
+
+            checked++;
+        }
+
+        Assert::AreEqual<size_t> (kChipCount, checked, L"chips checked");
+    }
+
+
+    //  A format and verify that isn't read only, sent with no disk check and
+    //  go-ahead, ends with status 7 and ERRPROTECT before the motor starts,
+    //  and the disk has no writes.
+    TEST_METHOD (Verify_WithoutADiskCheck_EndsNotChecked_AndWritesNothing)
+    {
+        static constexpr Byte  kStatusNotChecked = 7;
+        static constexpr Byte  kVerifyId         = 2;
+
+        ProgramRig         rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
+        const Byte         request[] = { 1, 0, 34, 1, 0 };
+        CassoLinkStatus    status;
+        CassoLinkStatus    resultsStatus;
+        std::vector<Byte>  results;
+        std::vector<Byte>  before;
+        std::vector<Byte>  after;
+        size_t             replies   = 0;
+
+
+
+        before = rig.Sectors();
+
+        AssertSucceeded (rig.host->RunDriveTest (CassoLinkCodec::kDriveTestVerify, request, [&replies] (const CassoLinkPacket &) { replies++; }, status));
+        AssertSucceeded (rig.host->ReadDriveTestResults (results, resultsStatus));
+
+        Assert::AreEqual<size_t> (0, replies, L"no track is tested");
+        Assert::AreEqual<int> (CassoLinkHost::kErrorWriteProtected, status.error, L"the Status");
+        Assert::AreEqual<int> (kVerifyId,         results.at (kTestOffset),   L"the test id");
+        Assert::AreEqual<int> (kStatusNotChecked, results.at (kStatusOffset), L"the test status");
+        Assert::IsFalse (rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0)->IsDirty(), L"the disk has no writes");
+
+        after = rig.Sectors();
+        Assert::IsTrue (before == after, L"the disk's sectors are the same");
+    }
+
+
+    //  A prompt that runs `onConfirm` while the Apple waits with the motor on
+    //  for the go-ahead, then confirms.
+    class ConfirmingPrompt : public FakeDiskCheckPrompt
+    {
+    public:
+        ConfirmingPrompt (std::vector<std::string> & log, std::function<void()> onConfirm)
+            : FakeDiskCheckPrompt (log),
+              m_onConfirm         (std::move (onConfirm))
+        {
+            answer = true;
+        }
+
+        bool  ConfirmErase (const std::string & text) override
+        {
+            if (m_onConfirm)
+            {
+                m_onConfirm();
+            }
+
+            return FakeDiskCheckPrompt::ConfirmErase (text);
+        }
+
+    private:
+        std::function<void()>  m_onConfirm;
+    };
+
+
+    struct CheckedRun
+    {
+        CassoLinkStatus    status;
+        DiskCheckOutcome   outcome = DiskCheckOutcome::CheckFailed;
+        size_t             tracks  = 0;
+        std::vector<Byte>  results;
+    };
+
+
+    static constexpr Byte  kStatusNotChecked = 7;
+    static constexpr Byte  kStatusDone       = 1;
+    static constexpr Byte  kVerifyId         = 2;
+    static constexpr Word  kSpinningAddress  = 0x1B;     // the program's spinning: the drive whose motor runs, or 0
+    static constexpr Word  kMotorOffSwitch   = 0xC0E8;   // slot 6's motor off
+
+
+    //  A one-track format and verify of `requestDrive` through a disk check
+    //  of drive 1, confirmed, with `onConfirm` run during the wait.
+    static void  RunChecked (ProgramRig & rig, Byte requestDrive, std::function<void()> onConfirm, CheckedRun & outRun)
+    {
+        static constexpr Byte  kTrack = 17;
+
+        std::vector<std::string>  log;
+        ConfirmingPrompt          prompt (log, std::move (onConfirm));
+        const Byte                request[] = { requestDrive, kTrack, kTrack, 1, 0 };
+        CassoLinkStatus           resultsStatus;
+
+
+
+        AssertSucceeded (rig.host->RunCheckedDriveTest (1, CassoLinkCodec::kDriveTestVerify, request, prompt, false,
+                                                        [&outRun] (const CassoLinkPacket &) { outRun.tracks++; }, outRun.status, outRun.outcome));
+        AssertSucceeded (rig.host->ReadDriveTestResults (outRun.results, resultsStatus));
+
+        Assert::IsTrue (log == std::vector<std::string> { "confirm" }, L"the disk's data is confirmed");
+        Assert::IsTrue (outRun.outcome == DiskCheckOutcome::Go, L"the go-ahead is sent");
+    }
+
+
+    static void  AssertNotChecked (ProgramRig & rig, const CheckedRun & run, const std::vector<Byte> & before)
+    {
+        Assert::AreEqual<size_t> (0, run.tracks, L"no track is tested");
+        Assert::AreEqual<int> (CassoLinkHost::kErrorWriteProtected, run.status.error, L"the Status");
+        Assert::AreEqual<int> (kVerifyId,         run.results.at (kTestOffset),   L"the test id");
+        Assert::AreEqual<int> (kStatusNotChecked, run.results.at (kStatusOffset), L"the test status");
+        Assert::IsFalse (rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0)->IsDirty(), L"the disk has no writes");
+        Assert::IsTrue (before == rig.Sectors(), L"the disk's sectors are the same");
+    }
+
+
+    //  A disk check and its go-ahead let the format and verify run, once: a
+    //  second request with no new check ends not checked.
+    TEST_METHOD (Verify_AfterACheckAndGoAhead_Runs_Once)
+    {
+        ProgramRig         rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
+        const Byte         request[] = { 1, 17, 17, 1, 0 };
+        CheckedRun         run;
+        CassoLinkStatus    status;
+        CassoLinkStatus    resultsStatus;
+        std::vector<Byte>  results;
+
+
+
+        RunChecked (rig, 1, nullptr, run);
+
+        Assert::AreEqual<int> (0, run.status.error, L"the verify's Status");
+        Assert::AreEqual<size_t> (1, run.tracks, L"the track is tested");
+        Assert::AreEqual<int> (kStatusDone, run.results.at (kStatusOffset), L"the test status");
+
+        AssertSucceeded (rig.host->RunDriveTest (CassoLinkCodec::kDriveTestVerify, request, nullptr, status));
+        AssertSucceeded (rig.host->ReadDriveTestResults (results, resultsStatus));
+
+        Assert::AreEqual<int> (CassoLinkHost::kErrorWriteProtected, status.error, L"the second request's Status");
+        Assert::AreEqual<int> (kStatusNotChecked, results.at (kStatusOffset), L"the second request isn't checked");
+    }
+
+
+    //  The motor turned off after the check, before the go-ahead's command
+    //  runs, clears the check: the command ends not checked.
+    TEST_METHOD (Verify_AfterTheMotorTurnsOff_EndsNotChecked_AndWritesNothing)
+    {
+        ProgramRig         rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
+        CheckedRun         run;
+        std::vector<Byte>  before = rig.Sectors();
+
+
+
+        RunChecked (rig, 1, [&rig] ()
+        {
+            rig.machine.GetCpu()->ReadByte (kMotorOffSwitch);
+            rig.machine.GetCpu()->WriteByte (kSpinningAddress, 0);
+        }, run);
+
+        AssertNotChecked (rig, run, before);
+    }
+
+
+    //  A go-ahead for drive 2 after a check of drive 1 ends not checked.
+    TEST_METHOD (Verify_OfAnotherDrive_EndsNotChecked_AndWritesNothing)
+    {
+        ProgramRig         rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0), std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
+        CheckedRun         run;
+        std::vector<Byte>  before  = rig.Sectors();
+        std::vector<Byte>  before2 = rig.Sectors (2);
+
+
+
+        RunChecked (rig, 2, nullptr, run);
+
+        AssertNotChecked (rig, run, before);
+        Assert::IsFalse (rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 1)->IsDirty(), L"drive 2's disk has no writes");
+        Assert::IsTrue (before2 == rig.Sectors (2), L"drive 2's sectors are the same");
     }
 
 

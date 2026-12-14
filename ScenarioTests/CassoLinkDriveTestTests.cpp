@@ -7,7 +7,9 @@
 #include "CassoLink/LinkProgram.h"
 #include "CassoLink/ProgramRig.h"
 #include "CassoLink/SteppedByteStream.h"
+#include "CassoLink/Diagnostics/DiskCheckGate.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
+#include "CassoLink/Diagnostics/FakeDiskCheck.h"
 #include "CassoLink/Diagnostics/QuarterTrackScan.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
 #include "CassoLink/Diagnostics/TrackVerifyTest.h"
@@ -163,6 +165,7 @@ public:
     static constexpr Byte          kPatternRandom    = 3;
     static constexpr Byte          kNeighborCheck    = 0x80;
     static constexpr Byte          kReadOnly         = 0x40;
+    static constexpr size_t        kPatternOffset    = 4;
     static constexpr int           kLastTrack        = 34;
     static constexpr uint64_t      kVerifyCycles     = 400'000'000;   // about 6.5 minutes of the //c's time
     static constexpr double        kPassLimitMs      = 180'000.0;
@@ -191,6 +194,37 @@ public:
     }
 
 
+    //  Runs `command` with `request` as the drive test page does: a verify
+    //  that writes goes through the disk check, with every confirmation
+    //  answered yes, and a write-protected disk's outcome is its Status
+    //  error. Any other test runs with no check.
+    static HRESULT  RunTest (ProgramRig & rig, Byte command, std::span<const Byte> request, const std::function<void (const CassoLinkPacket &)> & reply, CassoLinkStatus & outStatus)
+    {
+        std::vector<std::string>  log;
+        FakeDiskCheckPrompt       prompt (log);
+        DiskCheckOutcome          outcome = DiskCheckOutcome::CheckFailed;
+        HRESULT                   hr      = S_OK;
+
+
+
+        if (command != CassoLinkCodec::kDriveTestVerify || (request[kPatternOffset] & kReadOnly) != 0)
+        {
+            return rig.host->RunDriveTest (command, request, reply, outStatus);
+        }
+
+        prompt.answer = true;
+
+        hr = rig.host->RunCheckedDriveTest (request[0], command, request, prompt, false, reply, outStatus, outcome);
+
+        if (SUCCEEDED (hr) && outcome == DiskCheckOutcome::WriteProtected)
+        {
+            outStatus.error = CassoLinkHost::kErrorWriteProtected;
+        }
+
+        return hr;
+    }
+
+
     static void  RunVerify (ProgramRig & rig, int first, int last, Byte pattern, VerifyRun & outRun)
     {
         const Byte  request[] = { 1, (Byte) first, (Byte) last, 1, pattern };
@@ -202,7 +236,7 @@ public:
         rig.stream->CloseAfter (rig.stream->GetCycles() + kVerifyCycles);
         start = rig.stream->GetCycles();
 
-        hr = rig.host->RunDriveTest (CassoLinkCodec::kDriveTestVerify, request, [&] (const CassoLinkPacket & packet)
+        hr = RunTest (rig, CassoLinkCodec::kDriveTestVerify, request, [&] (const CassoLinkPacket & packet)
         {
             int                                                          track = 0;
             std::array<VerifyResult, TrackVerifyTest::kSectorsPerTrack>  results;
@@ -757,7 +791,7 @@ public:
 
         rig.stream->CloseAfter (rig.stream->GetCycles() + kFinishCycles);
 
-        hr = rig.host->RunDriveTest (command, request, [&] (const CassoLinkPacket & packet)
+        hr = RunTest (rig, command, request, [&] (const CassoLinkPacket & packet)
         {
             replies++;
 
@@ -789,7 +823,7 @@ public:
 
         rig.stream->CloseAfter (rig.stream->GetCycles() + kFinishCycles);
 
-        AssertSucceeded (rig.host->RunDriveTest (command, request, nullptr, status));
+        AssertSucceeded (RunTest (rig, command, request, nullptr, status));
         Assert::AreEqual<int> (0, status.error, L"the Status has no error");
 
         ReadResultsArea (rig, outArea);

@@ -5,6 +5,7 @@
 #include "CassoExplorer/Model/CassoLinkConnections.h"
 #include "CassoExplorer/Model/DiskOperations.h"
 #include "CassoExplorer/Model/DriveSpeedFeed.h"
+#include "CassoExplorer/Model/DriveTestPrompt.h"
 #include "CassoExplorer/Model/TreeModel.h"
 #include "CassoExplorer/Window/DriveSpeedGauge.h"
 #include "CassoExplorer/Window/DriveVerifyGrid.h"
@@ -12,6 +13,7 @@
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/CassoLinkSession.h"
+#include "CassoLink/Diagnostics/DiskCheckGate.h"
 #include "CassoLink/Diagnostics/QuarterTrackScan.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
 #include "Core/TextEncoding.h"
@@ -43,9 +45,21 @@ DriveTestPage::DriveTestPage (ExplorerContext & context, IDriveTestHost & host)
 //
 //  DriveTestPage::~DriveTestPage
 //
+//  Any wait for the user's answer to a disk check ends unconfirmed, so
+//  nothing is written once the page is gone.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-DriveTestPage::~DriveTestPage() = default;
+DriveTestPage::~DriveTestPage()
+{
+    for (auto & [name, run] : m_runs)
+    {
+        if (run.prompt != nullptr)
+        {
+            run.prompt->Abandon();
+        }
+    }
+}
 
 
 
@@ -717,6 +731,11 @@ void DriveTestPage::Refresh()
             run.model.ApplyStoredResults (stored);
         }
 
+        if (run.prompt != nullptr)
+        {
+            ShowPrompts (*run.prompt);
+        }
+
         if (run.feed == nullptr)
         {
             continue;
@@ -758,6 +777,59 @@ void DriveTestPage::Refresh()
     }
 
     ApplyModel();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::ShowPrompts
+//
+//  A disk check's messages and confirmation, owned by the drive test window,
+//  so each is modal and topmost within the app, and is used from the
+//  keyboard with Tab, the arrow keys, Enter, Space, and Escape. The confirmation's default
+//  button is Cancel, and only Erase and test confirms; Cancel, Escape, and
+//  closing it are no, and the run then sends Cancel, which turns the
+//  Apple's motor off. A Refresh while a message is open returns at once,
+//  and requests queued then open after the open message closes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPage::ShowPrompts (DriveTestPrompt & prompt)
+{
+    DriveTestPrompt::Request  request;
+    std::wstring              text;
+    int                       answer = IDCANCEL;
+    UINT                      icon   = MB_ICONWARNING;
+
+
+
+    if (m_isPrompting)
+    {
+        return;
+    }
+
+    m_isPrompting = true;
+
+    while (prompt.TryTakeRequest (request))
+    {
+        text = TextEncoding::NarrowToWide (request.text);
+
+        if (request.kind == DriveTestPrompt::Kind::Confirm)
+        {
+            answer = m_context.messageBoxes.Show (m_host.GetHwnd(), m_context.theme, text, L"Format and verify",
+                                                  MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2, { L"Erase and test", L"Cancel" }, 0);
+            prompt.Answer (answer == IDOK);
+            continue;
+        }
+
+        icon = (request.kind == DriveTestPrompt::Kind::Blocked) ? MB_ICONERROR : MB_ICONWARNING;
+        m_context.messageBoxes.Show (m_host.GetHwnd(), m_context.theme, text, L"Format and verify", MB_OK | icon, {}, -1);
+    }
+
+    m_isPrompting = false;
 }
 
 
@@ -1040,39 +1112,42 @@ Error:
 //
 //  DriveTestPage::StartVerify
 //
-//  The verify erases the disk, so a confirmation opens first, with Cancel as
-//  the default button, and nothing goes to the Apple unless the user confirms. Then it
-//  runs as Start runs the speed test.
+//  The verify erases the disk, so each pass starts with the disk check on
+//  the Apple: a blocked or write-protected disk ends the run with a message,
+//  and a disk with data ends it unless the user confirms, with Cancel as the
+//  default button (ShowPrompts). The run's work is on the link's thread, as
+//  Start runs the speed test.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DriveTestPage::StartVerify()
 {
-    HRESULT                          hr      = S_OK;
-    Run                            & run     = GetRun();
-    int                              drive   = run.model.GetSelectedDrive();
-    int                              passes  = run.model.GetPasses();
-    Byte                             pattern = run.model.GetPatternByte();
-    std::wstring                     text    = run.model.GetConfirmText();
-    std::shared_ptr<DriveSpeedFeed>  feed    = std::make_shared<DriveSpeedFeed>();
-    int                              answer  = IDCANCEL;
+    HRESULT                           hr      = S_OK;
+    Run                             & run     = GetRun();
+    int                               drive   = run.model.GetSelectedDrive();
+    int                               passes  = run.model.GetPasses();
+    Byte                              pattern = run.model.GetPatternByte();
+    std::shared_ptr<DriveSpeedFeed>   feed    = std::make_shared<DriveSpeedFeed>();
+    std::shared_ptr<DriveTestPrompt>  prompt  = std::make_shared<DriveTestPrompt>();
 
 
 
     BAIL_OUT_IF (!run.model.CanStart() || m_context.app.links == nullptr, S_OK);
 
-    answer = m_context.messageBoxes.Show (m_host.GetHwnd(), m_context.theme, text, L"Format and verify",
-                                          MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2, { L"Erase and test", L"Cancel" }, 0);
-    BAIL_OUT_IF (answer != IDOK || !run.model.CanStart(), S_OK);
+    if (run.prompt != nullptr)
+    {
+        run.prompt->Abandon();
+    }
 
     run.model.StartVerify();
-    run.feed = feed;
+    run.feed   = feed;
+    run.prompt = prompt;
 
-    hr = m_context.app.links->Submit (m_link, [drive, passes, pattern, feed] (CassoLinkSession & session)
+    hr = m_context.app.links->Submit (m_link, [drive, passes, pattern, feed, prompt] (CassoLinkSession & session)
     {
-        return session.RunDriveTest (drive, [drive, passes, pattern, feed] (CassoLinkHost & host, LinkOperation &, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)
+        return session.RunDriveTest (drive, [drive, passes, pattern, feed, prompt] (CassoLinkHost & host, LinkOperation &, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)
         {
-            return RunVerifyTest (host, drive, passes, pattern, *feed, report, isCanceled);
+            return RunVerifyTest (host, drive, passes, pattern, *prompt, *feed, report, isCanceled);
         });
     },
     m_guard.Guard ([] (const LinkOperation &) { return std::wstring(); }));
@@ -1384,16 +1459,31 @@ HRESULT DriveTestPage::RunSpeedTest (CassoLinkHost & host, int drive, DriveSpeed
 //
 //  Each pass is a CMDDTVERIFY of every track, with the pass's number, so the
 //  Apple writes a different pattern each pass and adds to its failure counts.
+//  The Apple turns its motor off at each pass's end, so each pass starts with
+//  a disk check (CassoLinkHost::RunCheckedDriveTest). On a pass after the
+//  first, the confirmation opens again only for a disk that isn't the run's
+//  pattern. A check that stops the run ends it canceled, or write-protected.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT DriveTestPage::RunVerifyTest (CassoLinkHost & host, int drive, int passes, Byte pattern, DriveSpeedFeed & feed, const std::function<void (int percent)> & report, const std::function<bool()> & isCanceled)
+HRESULT DriveTestPage::RunVerifyTest (
+    CassoLinkHost                              & host,
+    int                                          drive,
+    int                                          passes,
+    Byte                                         pattern,
+    DriveTestPrompt                            & prompt,
+    DriveSpeedFeed                             & feed,
+    const std::function<void (int percent)>    & report,
+    const std::function<bool()>                & isCanceled)
 {
-    HRESULT          hr     = S_OK;
-    CassoLinkStatus  status;
-    bool             isDone = false;
+    HRESULT           hr      = S_OK;
+    CassoLinkStatus   status;
+    DiskCheckOutcome  outcome = DiskCheckOutcome::CheckFailed;
+    bool              isDone  = false;
 
 
+
+    prompt.SetOnRequest ([&report] () { report (0); });
 
     for (int pass = 1; pass <= passes && !isDone; pass++)
     {
@@ -1401,7 +1491,7 @@ HRESULT DriveTestPage::RunVerifyTest (CassoLinkHost & host, int drive, int passe
 
 
 
-        hr = host.RunDriveTest (CassoLinkCodec::kDriveTestVerify, request, [&feed, &report, pass] (const CassoLinkPacket & packet)
+        hr = host.RunCheckedDriveTest ((Byte) drive, CassoLinkCodec::kDriveTestVerify, request, prompt, pass > 1, [&feed, &report, pass] (const CassoLinkPacket & packet)
         {
             HRESULT      hrTrack = S_OK;
             VerifyTrack  track;
@@ -1421,10 +1511,21 @@ HRESULT DriveTestPage::RunVerifyTest (CassoLinkHost & host, int drive, int passe
                 feed.AddTrack (track);
                 report (0);
             }
-        }, status);
+        }, status, outcome);
 
-        isDone = FAILED (hr) || status.error != CassoLinkHost::kErrorNone || (isCanceled && isCanceled());
+        if (SUCCEEDED (hr) && outcome == DiskCheckOutcome::WriteProtected)
+        {
+            status.error = CassoLinkHost::kErrorWriteProtected;
+        }
+        else if (SUCCEEDED (hr) && outcome != DiskCheckOutcome::Go && status.error == CassoLinkHost::kErrorNone)
+        {
+            hr = HRESULT_FROM_WIN32 (ERROR_CANCELLED);
+        }
+
+        isDone = FAILED (hr) || outcome != DiskCheckOutcome::Go || status.error != CassoLinkHost::kErrorNone || (isCanceled && isCanceled());
     }
+
+    prompt.SetOnRequest (nullptr);
 
     ReadResults (host, hr, feed);
     feed.Finish (hr, status);

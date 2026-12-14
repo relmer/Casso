@@ -1419,6 +1419,7 @@ HRESULT CassoLinkHost::Cancel()
 
 
     m_cancelRequested = true;
+    m_cancelCount++;
 
     //  While a client writes, its 6551 has room for only the first byte;
     //  WriteSectors sends Cancel in reply to the client's next Acknowledge.

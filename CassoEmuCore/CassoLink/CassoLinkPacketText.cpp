@@ -155,6 +155,15 @@ std::string CassoLinkPacketText::Describe (Byte command, std::span<const Byte> p
         case CassoLinkCodec::kDiskScanTrack:
             return (size >= 1) ? std::format ("Disk scan track: track {}, {} bytes", payload[0], size - 1) : std::string ("Disk scan track");
 
+        case CassoLinkCodec::kDriveTestCheck:
+            return (size >= 1) ? std::format ("Disk check: drive {}", payload[0]) : std::string ("Disk check");
+
+        case CassoLinkCodec::kDriveTestCheckReply:
+            return (size >= 1) ? std::format ("Disk check reply: flags ${:02X}, {} bytes", payload[0], size) : std::string ("Disk check reply");
+
+        case CassoLinkCodec::kDriveTestGo:
+            return (size >= 1) ? std::format ("Disk check go-ahead: command ${:02X}, {} bytes", payload[0], size - 1) : std::string ("Disk check go-ahead");
+
         case CassoLinkCodec::kDriveTestResults:
             return "Drive test results";
 

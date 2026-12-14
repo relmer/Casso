@@ -640,6 +640,7 @@ std::string DiskCheck::GetDescription (const DiskCheckResult & result)
             {
                 description += ", volume " + std::to_string (result.volumeNumber);
             }
+
             break;
 
         case DiskCheckFormat::Dos32:
@@ -653,6 +654,7 @@ std::string DiskCheck::GetDescription (const DiskCheckResult & result)
             {
                 description += ", " + FormatQuoted ("/" + result.volumeName);
             }
+
             break;
 
         case DiskCheckFormat::Pascal:
@@ -662,6 +664,7 @@ std::string DiskCheck::GetDescription (const DiskCheckResult & result)
             {
                 description += ", " + FormatQuoted (result.volumeName + ":");
             }
+
             break;
 
         case DiskCheckFormat::Cpm:

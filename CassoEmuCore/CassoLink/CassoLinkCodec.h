@@ -270,6 +270,14 @@ public:
     static constexpr Byte    kDiskScanRead           = 0x8D;
     static constexpr Byte    kDiskScanTrack          = 0x8E;
 
+    //  The drive test module's disk check (DriveTest.s): the drive. The reply
+    //  is a CMDDTPAGE for each sector of tracks 0, 1, 2, 3, and 17 that reads,
+    //  then CMDDTCHECKR. The module then waits, motor on, for the go-ahead,
+    //  CMDDTGO, whose payload is a writing command and its request.
+    static constexpr Byte    kDriveTestCheck         = 0x8F;
+    static constexpr Byte    kDriveTestCheckReply    = 0x90;
+    static constexpr Byte    kDriveTestGo            = 0x91;
+
     //  The block module's Eject, a Read blocks request with a count of 0, and
     //  its Wait for a disk or a key: a count of units, each unit's slot and
     //  unit, then the lines. Its reply is Key, the key pressed or the place
@@ -396,6 +404,9 @@ public:
         { kStepTestAlignReading,  "CMDSTALIGNR"  },
         { kDiskScanRead,          "CMDDSREAD"    },
         { kDiskScanTrack,         "CMDDSTRACK"   },
+        { kDriveTestCheck,        "CMDDTCHECK"   },
+        { kDriveTestCheckReply,   "CMDDTCHECKR"  },
+        { kDriveTestGo,           "CMDDTGO"      },
     };
 
     static HRESULT   Encode            (Byte command, std::span<const Byte> payload, std::vector<Byte> & out);

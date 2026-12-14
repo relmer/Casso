@@ -10,6 +10,7 @@
 class CassoLinkHost;
 class DriveSpeedFeed;
 class DriveSpeedGauge;
+class DriveTestPrompt;
 class DriveVerifyGrid;
 class DxuiHeatMap;
 class DxuiStripChart;
@@ -29,8 +30,9 @@ struct ExplorerContext;
 //  the 299 to 301 RPM band, and Start, Stop, and Save report. The verify
 //  section under it has the passes, the pattern, the neighbor-track check,
 //  Verify, Stop, and Save report, the grid of sectors, the sectors passed,
-//  and the list of failures. Verify opens a confirmation first, with Cancel as the default
-//  button, and nothing is sent to the Apple until the user confirms. The
+//  and the list of failures. Verify starts with a disk check on the Apple,
+//  and a disk with data is erased only when the user confirms, with Cancel as
+//  the default button. The
 //  scan section has Scan, Stop, and Save report, its state, a heat map of
 //  the positions,
 //  a quarter track a row and a track a column, the selected position's
@@ -118,10 +120,12 @@ public:
     //  feed, and a report posted to the window, until the Status that ends it.
     static HRESULT  RunSpeedTest (CassoLinkHost & host, int drive, DriveSpeedFeed & feed, const std::function<void (int percent)> & report);
 
-    //  The verify's work on the link's thread: a CMDDTVERIFY of every track
-    //  for each pass, each track's results added to the feed, until the last
-    //  pass, a Status with an error, or Cancel.
-    static HRESULT  RunVerifyTest (CassoLinkHost & host, int drive, int passes, Byte pattern, DriveSpeedFeed & feed, const std::function<void (int percent)> & report, const std::function<bool()> & isCanceled);
+    //  The verify's work on the link's thread: a disk check and a CMDDTVERIFY
+    //  of every track for each pass, each track's results added to the feed,
+    //  until the last pass, a check that stops the run, a Status with an
+    //  error, or Cancel. The check's messages and confirmation go to prompt.
+    static HRESULT  RunVerifyTest (CassoLinkHost & host, int drive, int passes, Byte pattern, DriveTestPrompt & prompt, DriveSpeedFeed & feed,
+                                   const std::function<void (int percent)> & report, const std::function<bool()> & isCanceled);
 
     //  The scan's work on the link's thread: a CMDDTSCAN of every position,
     //  each group's samples added to the feed, until the Status that ends it.
@@ -134,8 +138,9 @@ public:
 private:
     struct Run
     {
-        DriveTestPageModel               model;
-        std::shared_ptr<DriveSpeedFeed>  feed;
+        DriveTestPageModel                model;
+        std::shared_ptr<DriveSpeedFeed>   feed;
+        std::shared_ptr<DriveTestPrompt>  prompt;
     };
 
     using Stop = DriveTestPageModel::Stop;
@@ -151,6 +156,7 @@ private:
     void   StartCapture         ();
     void   SaveCapture          ();
     void   SaveReport           (DriveTestKind kind);
+    void   ShowPrompts          (DriveTestPrompt & prompt);
     void   SubmitRun            (const std::function<HRESULT (CassoLinkHost & host, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)> & work);
     void   ApplyScan            ();
     void   FocusStop            (Stop stop);
@@ -176,6 +182,7 @@ private:
     Stop                              m_focused       = Stop::Count;
     bool                              m_isVisible     = false;
     bool                              m_isPickerShown = true;
+    bool                              m_isPrompting   = false;
 
     DxuiScrollPanel       * m_panel          = nullptr;
     DxuiLabel             * m_driveLabel     = nullptr;

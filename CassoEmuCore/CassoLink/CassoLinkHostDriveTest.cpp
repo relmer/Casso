@@ -3,6 +3,8 @@
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/LinkProgram.h"
+#include "CassoLink/Diagnostics/DiskCheck.h"
+#include "CassoLink/Diagnostics/DiskCheckGate.h"
 
 
 
@@ -22,11 +24,9 @@
 
 HRESULT CassoLinkHost::RunDriveTest (Byte command, std::span<const Byte> request, const DriveTestReplyFn & reply, CassoLinkStatus & outStatus)
 {
-    HRESULT            hr      = S_OK;
+    HRESULT            hr          = S_OK;
     std::vector<Byte>  module;
-    CassoLinkPacket    packet;
-    bool               isReply = false;
-    bool               isSpeed = false;
+    uint32_t           cancelCount = m_cancelCount;
 
 
 
@@ -38,13 +38,230 @@ HRESULT CassoLinkHost::RunDriveTest (Byte command, std::span<const Byte> request
     hr = EnsureModule (module);
     CHR (hr);
 
-    hr = AwaitReady();
+    hr = AwaitDriveTestStart (cancelCount);
     CHR (hr);
-
-    BeginDriveTest();
 
     hr = SendPacket (command, request);
     CHR (hr);
+
+    hr = ReadDriveTestReplies (reply, outStatus);
+    CHR (hr);
+
+Error:
+    EndDriveTest();
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkHost::RunCheckedDriveTest
+//
+//  The check and the writing command are in the drive test module, which is
+//  loaded first. The whole run, the wait for the user's answer included, is
+//  one drive test, so no other thread sends a packet to the Apple during
+//  the wait for the go-ahead.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::RunCheckedDriveTest (
+    Byte                       drive,
+    Byte                       command,
+    std::span<const Byte>      request,
+    IDiskCheckPrompt         & prompt,
+    bool                       isConfirmedRun,
+    const DriveTestReplyFn   & reply,
+    CassoLinkStatus          & outStatus,
+    DiskCheckOutcome         & outOutcome)
+{
+    HRESULT            hr          = S_OK;
+    std::vector<Byte>  module;
+    DiskCheckGate      gate (*this, prompt, &DiskCheck::Classify);
+    bool               isInModule  = command == CassoLinkCodec::kDriveTestVerify;
+    uint32_t           cancelCount = m_cancelCount;
+
+
+
+    outStatus  = {};
+    outOutcome = DiskCheckOutcome::CheckFailed;
+
+    CBRAEx (isInModule, E_INVALIDARG);
+
+    hr = BuildDriveTestModule (module);
+    CHR (hr);
+
+    hr = EnsureModule (module);
+    CHR (hr);
+
+    hr = AwaitDriveTestStart (cancelCount);
+    CHR (hr);
+
+    hr = gate.Open (drive, command, request, isConfirmedRun, outOutcome, outStatus);
+    CHR (hr);
+    BAIL_OUT_IF (outOutcome != DiskCheckOutcome::Go, S_OK);
+
+    hr = ReadDriveTestReplies (reply, outStatus);
+    CHR (hr);
+
+Error:
+    EndDriveTest();
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkHost::RunDiskCheck
+//
+//  The pages come first, one for each sector that decoded, and CMDDTCHECKR
+//  last. A Status in their place is the Apple's end of the check, as for no
+//  drive or Cancel.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::RunDiskCheck (Byte drive, DiskCheckReply & outReply, CassoLinkStatus & outStatus, bool & outIsWaiting)
+{
+    HRESULT          hr          = S_OK;
+    CassoLinkPacket  packet;
+    const Byte       request[]   = { drive };
+    bool             isPage      = false;
+    bool             isCounts    = false;
+
+
+
+    outReply     = {};
+    outStatus    = {};
+    outIsWaiting = false;
+
+    hr = SendPacket (CassoLinkCodec::kDriveTestCheck, request);
+    CHR (hr);
+
+    for (;;)
+    {
+        hr = ReadReply (packet);
+        CHR (hr);
+
+        if (packet.command == CassoLinkCodec::kStatus)
+        {
+            hr = ReadStatus (packet, outStatus);
+            CHR (hr);
+            break;
+        }
+
+        isPage   = packet.command == CassoLinkCodec::kDriveTestPage;
+        isCounts = packet.command == CassoLinkCodec::kDriveTestCheckReply;
+        CBREx (isPage || isCounts, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        if (isPage)
+        {
+            hr = DiskCheckGate::AddSectorPage (packet.payload, outReply);
+            CHR (hr);
+            continue;
+        }
+
+        hr = DiskCheckGate::ApplyCounts (packet.payload, outReply);
+        CHR (hr);
+
+        outIsWaiting = true;
+        break;
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkHost::SendDiskCheckGo
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::SendDiskCheckGo (Byte command, std::span<const Byte> request)
+{
+    HRESULT            hr = S_OK;
+    std::vector<Byte>  payload;
+
+
+
+    payload.push_back (command);
+    payload.insert (payload.end(), request.begin(), request.end());
+
+    hr = SendPacket (CassoLinkCodec::kDriveTestGo, payload);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkHost::EndDiskCheck
+//
+//  Cancel, as a packet, ends the Apple's wait at its first byte.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::EndDiskCheck (CassoLinkStatus & outStatus)
+{
+    HRESULT          hr       = S_OK;
+    CassoLinkPacket  packet;
+    bool             isStatus = false;
+
+
+
+    outStatus = {};
+
+    hr = SendPacket (CassoLinkCodec::kCancel, {});
+    CHR (hr);
+
+    hr = ReadReply (packet);
+    CHR (hr);
+
+    isStatus = packet.command == CassoLinkCodec::kStatus;
+    CBREx (isStatus, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    hr = ReadStatus (packet, outStatus);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkHost::ReadDriveTestReplies
+//
+//  A running test's packets until its Status. Each speed reading is
+//  acknowledged with the keepalive until Cancel is requested.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::ReadDriveTestReplies (const DriveTestReplyFn & reply, CassoLinkStatus & outStatus)
+{
+    HRESULT            hr      = S_OK;
+    CassoLinkPacket    packet;
+    bool               isReply = false;
+    bool               isSpeed = false;
+
+
 
     for (;;)
     {
@@ -81,7 +298,6 @@ HRESULT CassoLinkHost::RunDriveTest (Byte command, std::span<const Byte> request
     }
 
 Error:
-    EndDriveTest();
     return hr;
 }
 
@@ -237,6 +453,50 @@ HRESULT CassoLinkHost::SendDriveTestAck()
 
     hr = Send (ack);
     CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkHost::AwaitDriveTestStart
+//
+//  The client's Ready, then the drive test's start. A Cancel after
+//  `cancelCount` was read, sent before the test started, ends the run with
+//  ERROR_CANCELLED, and the request isn't sent: the client takes a Cancel while it
+//  sends a reply as its first byte alone, and the bytes after it, a request
+//  sent next among them, as the rest of a damaged packet, which it drops.
+//  A second Ready is read first, sent once the client is idle again past
+//  the damaged packet, so the client receives the next request whole.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::AwaitDriveTestStart (uint32_t cancelCount)
+{
+    HRESULT  hr         = S_OK;
+    bool     isCanceled = false;
+
+
+
+    hr = AwaitReady();
+    CHR (hr);
+
+    isCanceled = m_cancelCount != cancelCount;
+
+    if (isCanceled)
+    {
+        hr = AwaitReady();
+        CHR (hr);
+    }
+
+    CBREx (!isCanceled, HRESULT_FROM_WIN32 (ERROR_CANCELLED));
+
+    BeginDriveTest();
 
 Error:
     return hr;

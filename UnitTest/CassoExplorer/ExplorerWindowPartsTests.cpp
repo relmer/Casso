@@ -271,9 +271,11 @@ public:
         AwaitEnd (rig, page);
         AssertTabWalk (page, L"The speed test stopped");
 
+        //  The verify's confirmation opens only after the disk check on the
+        //  Apple finds data, so no box opens when Verify is pressed.
         rig.boxes->answer = IDOK;
         ClickButton (page, L"Verify");
-        Assert::AreEqual (size_t (1), rig.boxes->captions.size(), L"A confirmation box comes up before the verify erases the disk");
+        Assert::AreEqual (size_t (0), rig.boxes->captions.size(), L"No box opens before the disk check");
         AssertTabWalk (page, L"The verify running");
         ClickButton (page, L"Stop");
         AwaitEnd (rig, page);

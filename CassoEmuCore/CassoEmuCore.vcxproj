@@ -308,6 +308,7 @@
     <ClCompile Include="CassoLink\Diagnostics\DiagnosticStore.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DriveAssignment.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiskCheck.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\DiskCheckGate.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DriveSpeedTest.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TrackVerifyTest.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TrackCaptureTest.cpp" />
@@ -625,6 +626,7 @@
     <ClCompile Include="CassoExplorer\Window\DriveVerifyGrid.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveTestPageModel.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveSpeedFeed.cpp" />
+    <ClCompile Include="CassoExplorer\Model\DriveTestPrompt.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerListMenus.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerPickerMenus.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerMenus.cpp" />
@@ -2077,6 +2079,7 @@
     <ClInclude Include="CassoExplorer\Window\DriveVerifyGrid.h" />
     <ClInclude Include="CassoExplorer\Model\DriveTestPageModel.h" />
     <ClInclude Include="CassoExplorer\Model\DriveSpeedFeed.h" />
+    <ClInclude Include="CassoExplorer\Model\DriveTestPrompt.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerListMenus.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerPickerMenus.h" />
     <ClInclude Include="CassoExplorer\Window\Panes\ExplorerPane.h" />
@@ -2495,6 +2498,9 @@
     <ClInclude Include="CassoLink\Diagnostics\DiagnosticStore.h" />
     <ClInclude Include="CassoLink\Diagnostics\DriveAssignment.h" />
     <ClInclude Include="CassoLink\Diagnostics\DiskCheck.h" />
+    <ClInclude Include="CassoLink\Diagnostics\DiskCheckGate.h" />
+    <ClInclude Include="CassoLink\Diagnostics\IDiskCheckLink.h" />
+    <ClInclude Include="CassoLink\Diagnostics\IDiskCheckPrompt.h" />
     <ClInclude Include="CassoLink\Diagnostics\DriveSpeedTest.h" />
     <ClInclude Include="CassoLink\Diagnostics\TrackVerifyTest.h" />
     <ClInclude Include="CassoLink\Diagnostics\TrackCaptureTest.h" />

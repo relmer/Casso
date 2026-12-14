@@ -8,12 +8,15 @@
 #include "CassoLink/CassoLinkClient.h"
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/LinkFault.h"
+#include "CassoLink/Diagnostics/IDiskCheckLink.h"
 
 class IByteStream;
 class CassoLinkVirtualDrives;
 class RawWritePass;
 class RawWriteStream;
 class CaptureTurn;
+class IDiskCheckPrompt;
+enum class DiskCheckOutcome;
 
 
 
@@ -185,7 +188,7 @@ struct CaptureTiming
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class CassoLinkHost : public CassoLinkHostTypes, public ICassoLinkBlockIo
+class CassoLinkHost : public CassoLinkHostTypes, public ICassoLinkBlockIo, public IDiskCheckLink
 {
 public:
 
@@ -554,6 +557,20 @@ public:
     using DriveTestReplyFn = std::function<void (const CassoLinkPacket & packet)>;
 
     HRESULT  RunDriveTest              (Byte command, std::span<const Byte> request, const DriveTestReplyFn & reply, CassoLinkStatus & outStatus);
+
+    //  A writing test's request, sent only through DiskCheckGate: the disk
+    //  check of drive first, then with DiskCheckOutcome::Go the request in
+    //  the go-ahead and its replies as RunDriveTest passes them. For every
+    //  other outcome nothing that writes is sent, and outStatus is the Status
+    //  that ended the check. isConfirmedRun is DiskCheckGate::Open's. The
+    //  Apple runs the request only when its drive is the drive checked.
+    HRESULT  RunCheckedDriveTest       (Byte drive, Byte command, std::span<const Byte> request, IDiskCheckPrompt & prompt, bool isConfirmedRun,
+                                        const DriveTestReplyFn & reply, CassoLinkStatus & outStatus, DiskCheckOutcome & outOutcome);
+
+    HRESULT  RunDiskCheck              (Byte drive, DiskCheckReply & outReply, CassoLinkStatus & outStatus, bool & outIsWaiting) override;
+    HRESULT  SendDiskCheckGo           (Byte command, std::span<const Byte> request) override;
+    HRESULT  EndDiskCheck              (CassoLinkStatus & outStatus) override;
+
     HRESULT  ReadDriveTestResults      (std::vector<Byte> & outResults, CassoLinkStatus & outStatus);
     HRESULT  BuildDriveTestModule      (std::vector<Byte> & outModule) const;
     HRESULT  BuildDiagnosticsModule    (Byte command, std::vector<Byte> & outModule) const;
@@ -641,10 +658,12 @@ private:
     //  A drive test's run on this thread, from before its request to its
     //  Status. WaitForDriveTest returns at once on that thread, and on any
     //  other waits until the run ends.
-    void     BeginDriveTest    ();
-    void     EndDriveTest      ();
-    void     WaitForDriveTest  ();
-    HRESULT  SendDriveTestAck  ();
+    HRESULT  AwaitDriveTestStart       (uint32_t cancelCount);
+    void     BeginDriveTest       ();
+    void     EndDriveTest         ();
+    void     WaitForDriveTest     ();
+    HRESULT  SendDriveTestAck     ();
+    HRESULT  ReadDriveTestReplies (const DriveTestReplyFn & reply, CassoLinkStatus & outStatus);
 
     HRESULT  ServeReady        (const CassoLinkPacket & packet);
     HRESULT  ServeVirtualBlock (const CassoLinkPacket & packet);
@@ -729,6 +748,7 @@ private:
     LinkChip                        m_programChip     = LinkChip::Acia;
     int                             m_badProgramLoads = 0;
     std::atomic<bool>               m_cancelRequested { false };
+    std::atomic<uint32_t>           m_cancelCount     { 0 };       // Cancel's calls, for a drive test's start
     std::atomic<bool>               m_writing         { false };
     std::mutex                      m_sendLock;
     bool                            m_readyPending    = false;

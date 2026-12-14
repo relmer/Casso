@@ -1,0 +1,123 @@
+#include "Pch.h"
+
+#include "CassoExplorer/Model/DriveTestPrompt.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPromptTests
+//
+//  A disk check's messages and confirmation, queued on the link's thread
+//  and taken on the window's: the window's answer, Cancel, no answer in time,
+//  and a page that goes away.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (DriveTestPromptTests)
+{
+public:
+
+    static constexpr DWORD  kShortLimitMs = 50;
+    static constexpr DWORD  kLongLimitMs  = 10000;
+
+
+    //  The confirmation, asked on another thread and answered with nswer`r
+    //  once it is queued.
+    static bool  RunConfirm (DriveTestPrompt & prompt, bool answer)
+    {
+        DriveTestPrompt::Request  request;
+        std::atomic<bool>         isQueued { false };
+        bool                      result   = false;
+        std::thread               asker;
+
+
+
+        prompt.SetOnRequest ([&isQueued] () { isQueued = true; });
+
+        asker = std::thread ([&prompt, &result] () { result = prompt.ConfirmErase ("Erase?"); });
+
+        while (!isQueued)
+        {
+            std::this_thread::yield();
+        }
+
+        Assert::IsTrue (prompt.TryTakeRequest (request), L"the confirmation is queued");
+        Assert::IsTrue (request.kind == DriveTestPrompt::Kind::Confirm, L"its kind");
+        Assert::AreEqual (std::string ("Erase?"), request.text, L"its text");
+
+        prompt.Answer (answer);
+        asker.join();
+
+        return result;
+    }
+
+
+    TEST_METHOD (Confirm_ReturnsTheAnswer)
+    {
+        DriveTestPrompt  confirmed (kLongLimitMs);
+        DriveTestPrompt  canceled  (kLongLimitMs);
+
+
+
+        Assert::IsTrue  (RunConfirm (confirmed, true),  L"Erase and test");
+        Assert::IsFalse (RunConfirm (canceled,  false), L"Cancel");
+    }
+
+
+    TEST_METHOD (Confirm_WithNoAnswerInTime_IsNo)
+    {
+        DriveTestPrompt  prompt (kShortLimitMs);
+
+
+
+        Assert::IsFalse (prompt.ConfirmErase ("Erase?"), L"no answer");
+
+        prompt.Answer (true);
+        Assert::IsFalse (prompt.ConfirmErase ("Erase?"), L"a late answer doesn't confirm the next one");
+    }
+
+
+    TEST_METHOD (Confirm_AfterAbandon_IsNo)
+    {
+        DriveTestPrompt           prompt (kLongLimitMs);
+        DriveTestPrompt::Request  request;
+
+
+
+        prompt.Abandon();
+
+        Assert::IsFalse (prompt.ConfirmErase ("Erase?"), L"abandoned");
+        Assert::IsFalse (prompt.TryTakeRequest (request), L"nothing is queued");
+    }
+
+
+    TEST_METHOD (Messages_AreQueuedInOrder_WithoutWaiting)
+    {
+        DriveTestPrompt           prompt (kLongLimitMs);
+        DriveTestPrompt::Request  request;
+        int                       requests = 0;
+
+
+
+        prompt.SetOnRequest ([&requests] () { requests++; });
+        prompt.ShowBlocked ("blocked");
+        prompt.ShowWriteProtected ("protected");
+
+        Assert::AreEqual (2, requests, L"each calls the function");
+        Assert::IsTrue (prompt.TryTakeRequest (request));
+        Assert::IsTrue (request.kind == DriveTestPrompt::Kind::Blocked);
+        Assert::IsTrue (prompt.TryTakeRequest (request));
+        Assert::IsTrue (request.kind == DriveTestPrompt::Kind::WriteProtected);
+        Assert::IsFalse (prompt.TryTakeRequest (request));
+    }
+};
+
+
+
+
+
