@@ -205,6 +205,9 @@ public:
     //  edge.
     bool  Add         (const std::wstring & pane, const std::wstring & target);
 
+    //  A new pane tabbed into the group of `sibling`, ahead of it.
+    bool  AddBefore   (const std::wstring & pane, const std::wstring & sibling);
+
     //  Keyboard docking: into the group whose area lies next in that direction,
     //  or against the window's edge when none does.
     bool  MoveByArrow (const std::wstring & pane, DxuiDockSide direction, const RECT & areaDip,

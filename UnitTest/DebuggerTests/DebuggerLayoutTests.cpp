@@ -30,6 +30,38 @@ namespace DebuggerLayoutTests
 
 
 
+    static std::wstring GetActiveTab (const DxuiPaneLayoutNode * node, const std::wstring & pane)
+    {
+        std::wstring  active;
+
+
+
+        if (node == nullptr)
+        {
+            return active;
+        }
+
+        if (node->kind == DxuiPaneLayoutNode::Kind::Tabs)
+        {
+            if (std::find (node->panes.begin(), node->panes.end(), pane) != node->panes.end())
+            {
+                active = node->panes[node->active];
+            }
+
+            return active;
+        }
+
+        active = GetActiveTab (node->first.get(), pane);
+
+        if (active.empty())
+        {
+            active = GetActiveTab (node->second.get(), pane);
+        }
+
+        return active;
+    }
+
+
     static RECT FindGroup (const std::vector<DxuiPaneLayout::GroupRect> & groups, const std::wstring & pane)
     {
         for (const DxuiPaneLayout::GroupRect & group : groups)
@@ -117,6 +149,64 @@ namespace DebuggerLayoutTests
             Assert::IsTrue  (IsInGroup (restored, DebuggerLayout::kWatches, DebuggerLayout::kAutos));
         }
 
+
+        TEST_METHOD (TheDefaultShowsTheAutosTabInFront)
+        {
+            DxuiPaneLayout  layout = DebuggerLayout::MakeDefault();
+
+
+
+            Assert::AreEqual (std::wstring (DebuggerLayout::kAutos), GetActiveTab (layout.GetRoot(), DebuggerLayout::kWatches));
+        }
+
+
+        TEST_METHOD (ALayoutSavedWithLocalsAndWatchesGetsAutosFirstAndInFront)
+        {
+            DxuiPaneLayout             saved    = DebuggerLayout::MakeDefault();
+            DxuiPaneLayout             restored;
+            std::vector<std::wstring>  expected = { DebuggerLayout::kAutos, DebuggerLayout::kLocals, DebuggerLayout::kWatches };
+
+
+
+            saved.DropUnknown ([] (const std::wstring & pane) { return pane != DebuggerLayout::kAutos; });
+            Assert::IsTrue (saved.GetGroup (DebuggerLayout::kWatches) == std::vector<std::wstring> { DebuggerLayout::kLocals, DebuggerLayout::kWatches });
+
+            restored = DebuggerLayout::Restore (saved.ToText());
+
+            Assert::IsTrue   (restored.GetGroup (DebuggerLayout::kWatches) == expected);
+            Assert::AreEqual (std::wstring (DebuggerLayout::kAutos), GetActiveTab (restored.GetRoot(), DebuggerLayout::kWatches));
+        }
+
+
+        TEST_METHOD (ALayoutSavedWithOnlyWatchesGetsAutosThenLocalsAheadOfIt)
+        {
+            DxuiPaneLayout             saved    = DebuggerLayout::MakeDefault();
+            DxuiPaneLayout             restored;
+            std::vector<std::wstring>  expected = { DebuggerLayout::kAutos, DebuggerLayout::kLocals, DebuggerLayout::kWatches };
+
+
+
+            saved.DropUnknown ([] (const std::wstring & pane) { return pane != DebuggerLayout::kAutos && pane != DebuggerLayout::kLocals; });
+            restored = DebuggerLayout::Restore (saved.ToText());
+
+            Assert::IsTrue   (restored.GetGroup (DebuggerLayout::kWatches) == expected);
+            Assert::AreEqual (std::wstring (DebuggerLayout::kAutos), GetActiveTab (restored.GetRoot(), DebuggerLayout::kWatches));
+        }
+
+
+        TEST_METHOD (ALayoutSavedWithoutLocalsGetsItBetweenAutosAndWatches)
+        {
+            DxuiPaneLayout             saved    = DebuggerLayout::MakeDefault();
+            DxuiPaneLayout             restored;
+            std::vector<std::wstring>  expected = { DebuggerLayout::kAutos, DebuggerLayout::kLocals, DebuggerLayout::kWatches };
+
+
+
+            saved.DropUnknown ([] (const std::wstring & pane) { return pane != DebuggerLayout::kLocals; });
+            restored = DebuggerLayout::Restore (saved.ToText());
+
+            Assert::IsTrue (restored.GetGroup (DebuggerLayout::kWatches) == expected);
+        }
 
         TEST_METHOD (TheLocalsPaneIsATabBesideWatchesAndASavedLayoutWithoutItGetsOneThere)
         {

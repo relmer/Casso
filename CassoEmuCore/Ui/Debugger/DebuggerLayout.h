@@ -132,4 +132,7 @@ private:
 
     //  The pane a restored layout tabs a missing pane with, or none.
     static std::wstring  GetDefaultTabHost (const DxuiPaneLayout & layout, const std::wstring & pane);
+
+    //  The pane a missing pane goes ahead of in its tab group, or none.
+    static std::wstring  GetDefaultTabSuccessor (const DxuiPaneLayout & layout, const std::wstring & pane);
 };

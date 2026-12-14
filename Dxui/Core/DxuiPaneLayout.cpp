@@ -1466,6 +1466,46 @@ bool DxuiPaneLayout::Add (const std::wstring & pane, const std::wstring & target
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiPaneLayout::AddBefore
+//
+//  The new pane is inserted ahead of `sibling` in its group and becomes the
+//  group's active tab. With no such sibling the pane is not added.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiPaneLayout::AddBefore (const std::wstring & pane, const std::wstring & sibling)
+{
+    Node *  group = nullptr;
+    int     index = 0;
+
+
+
+    if (pane.empty() || Contains (pane))
+    {
+        return false;
+    }
+
+    group = FindGroup (m_root.get(), sibling);
+
+    if (group == nullptr)
+    {
+        return false;
+    }
+
+    index = (int) (std::find (group->panes.begin(), group->panes.end(), sibling) - group->panes.begin());
+
+    group->panes.insert (group->panes.begin() + index, pane);
+    group->active = index;
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiPaneLayout::MoveByArrow
 //
 //  The nearest group whose area lies wholly in that direction from the pane's

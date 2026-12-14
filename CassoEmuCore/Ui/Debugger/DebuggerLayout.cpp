@@ -184,7 +184,8 @@ std::vector<std::wstring> DebuggerLayout::GetPaneIds()
 DxuiPaneLayout DebuggerLayout::Restore (const std::wstring & text)
 {
     DxuiPaneLayout             layout;
-    std::vector<std::wstring>  ids    = GetPaneIds();
+    std::vector<std::wstring>  ids        = GetPaneIds();
+    bool                       addedAutos = false;
 
 
 
@@ -210,10 +211,30 @@ DxuiPaneLayout DebuggerLayout::Restore (const std::wstring & text)
     //  right edge.
     for (const std::wstring & pane : ids)
     {
-        if (!layout.Contains (pane))
+        std::wstring  successor;
+
+
+
+        if (layout.Contains (pane))
+        {
+            continue;
+        }
+
+        successor = GetDefaultTabSuccessor (layout, pane);
+
+        if (successor.empty() || !layout.AddBefore (pane, successor))
         {
             layout.Add (pane, GetDefaultTabHost (layout, pane));
         }
+
+        addedAutos = addedAutos || pane == kAutos;
+    }
+
+    //  The Autos tab reads first among its neighbors, and is the one in
+    //  front when a saved layout gets it.
+    if (addedAutos)
+    {
+        layout.Activate (kAutos);
     }
 
     return layout;
@@ -391,6 +412,35 @@ std::wstring DebuggerLayout::GetDefaultTabHost (const DxuiPaneLayout & layout, c
     if ((pane == kSymbols || pane == kMachineSymbols || pane == kBookmarks || pane == kStepFilters || pane == kDataBlocks) && layout.Contains (kBreakpoints))
     {
         return kBreakpoints;
+    }
+
+    return L"";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerLayout::GetDefaultTabSuccessor
+//
+//  The pane a restored layout puts a missing pane ahead of in its tab group,
+//  or none. The autos, the locals and the watches read in that order whichever
+//  of them the saved layout already has.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DebuggerLayout::GetDefaultTabSuccessor (const DxuiPaneLayout & layout, const std::wstring & pane)
+{
+    if (pane == kAutos && layout.Contains (kLocals))
+    {
+        return kLocals;
+    }
+
+    if ((pane == kAutos || pane == kLocals) && layout.Contains (kWatches))
+    {
+        return kWatches;
     }
 
     return L"";
@@ -798,6 +848,7 @@ DxuiPaneLayout DebuggerLayout::MakeDefault()
     layout.Activate (kSource);
     layout.Activate (kCode);
     layout.Activate (kConsole);
+    layout.Activate (kAutos);
     layout.Activate (memory1);
 
     //  The left column about three fifths of the width, the disassembly two
