@@ -2069,9 +2069,11 @@ Imaginary registers and Soft stack panes do. A pane closed while the info is
 loaded stays closed until the next ELF file loads; **View > Locals** opens it
 again. It has no add row, so a C watch is typed into the Watches pane.
 
-- A struct, union or array has a triangle in a slot before its name. A row
-  with no triangle has the same slot blank, so names at one depth line up with
-  each other. The Right arrow opens it and
+- A struct, union or array has a triangle in a slot before its name. While a
+  list has such a row, a row with no triangle has the same slot blank, so
+  names at one depth line up with each other. A list with no such row, as
+  Autos and Locals often are, has no slot, and its names start at the
+  column's left edge. The Right arrow opens it and
   the Left arrow closes it; so do one click on the slot, which is at least a
   row high, Enter and a double-click. Its members or elements are listed under
   it, one step in. A pointer opens to what it points to. The Left arrow on a

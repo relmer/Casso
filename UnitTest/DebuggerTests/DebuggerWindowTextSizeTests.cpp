@@ -1158,6 +1158,7 @@ namespace DebuggerTests
 
         static void  EditWatch (TextSizeWindow & window)
         {
+            window.FocusPaneForTest (DebuggerLayout::kWatches);
             window.PaintWatches();
             window.FocusControl (window.GetWatchesPane().GetList());
             window.GetWatchesPane().GetList()->ClickRow (0, false, false);

@@ -135,6 +135,7 @@ namespace WatchesPaneCRowsTests
             DxuiDpiScaler                          scaler;
             std::shared_ptr<DebuggerViewSnapshot>  snapshot = std::make_shared<DebuggerViewSnapshot>();
             bool                                   isLocals = false;
+            int                                    dpi      = 96;
 
             explicit Rig (bool locals = false) : isLocals (locals)
             {
@@ -148,7 +149,7 @@ namespace WatchesPaneCRowsTests
 
             void  Apply()
             {
-                scaler.SetDpi (96);
+                scaler.SetDpi (dpi);
 
                 //  The Locals pane is shown while C debug info is loaded.
                 if (isLocals)
@@ -564,7 +565,7 @@ namespace WatchesPaneCRowsTests
             rig.Apply();
 
             Assert::AreEqual (2, rig.GetGrid()->GetRowCount(), L"the watch and the add row");
-            Assert::AreEqual (GetLeaf (L"bounces"), rig.GetName (0));
+            Assert::AreEqual (GetLeaf (L"bounces", -1), rig.GetName (0), L"a list with nothing to expand has no slot");
             Assert::AreEqual (std::wstring (L"unsigned int"), rig.GetText (0, kTypeCell));
         }
 
@@ -635,6 +636,79 @@ namespace WatchesPaneCRowsTests
             rig.Apply();
 
             Assert::IsFalse (rig.Press (0, rig.GetNameLeft (0) - 1));
+        }
+
+
+        //  A list with no row that expands has no slot for an expander: the
+        //  names start at the column's left edge, as in any other list.
+        TEST_METHOD (AListWithNothingToExpandHasNoSlotBeforeItsNames)
+        {
+            Rig                                  locals (true);
+            Rig                                  rig;
+            DebuggerViewSnapshot::AutoWatchLine  line;
+            WatchesPane                        * autos = nullptr;
+
+
+
+            locals.snapshot->cLocals = { MakeRow ("count", "uint8_t", "7", 0, false),
+                                         MakeRow ("n",     "uint8_t", "2", 0, false) };
+            locals.Apply();
+
+            Assert::IsTrue (locals.GetGrid()->GetCellsOfRow (0)[(size_t) kNameCell].treeDepth < 0, L"Locals with only scalars");
+            Assert::IsTrue (locals.GetGrid()->GetCellsOfRow (1)[(size_t) kNameCell].treeDepth < 0);
+
+            line.key   = "R:A";
+            line.label = "A";
+            line.value = "42";
+
+            rig.snapshot->autoWatches = { line };
+            rig.Apply();
+
+            autos = static_cast<WatchesPane *> (rig.window.FindPaneForTest (DebuggerLayout::kAutos));
+
+            Assert::IsTrue (static_cast<DxuiEditableGrid *> (autos->GetList())->GetCellsOfRow (0)[(size_t) kNameCell].treeDepth < 0, L"Autos with only registers");
+        }
+
+
+        //  The arrow is the first thing of an expandable row, and a row beside
+        //  it that does not expand starts its name at the same x, so the names
+        //  at one depth line up.
+        TEST_METHOD (ALocalThatExpandsAndOneBesideItLineUpAtTheNameColumnsEdge)
+        {
+            Rig  rig (true);
+
+
+
+            rig.snapshot->cLocals = { MakeRow ("count", "uint8_t", "7",     0, false),
+                                      MakeRow ("b",     "ball *",  "$0FF0", 0, true) };
+            rig.Apply();
+
+            Assert::AreEqual (0, rig.GetGrid()->GetCellsOfRow (0)[(size_t) kNameCell].treeDepth, L"the scalar has the slot, so it lines up");
+            Assert::AreEqual (0, rig.GetGrid()->GetCellsOfRow (1)[(size_t) kNameCell].treeDepth, L"the arrow is at the first depth");
+            Assert::AreEqual (rig.GetNameLeft (0), rig.GetNameLeft (1));
+        }
+
+
+        //  The click target is at least a row high at 200 percent too.
+        TEST_METHOD (TheExpanderTargetIsARowHighAtAHigherDpi)
+        {
+            Rig   rig (true);
+            int   row  = 0;
+            int   left = 0;
+            RECT  cell = {};
+
+
+
+            rig.dpi               = 192;
+            rig.snapshot->cLocals = { MakeRow ("b", "ball *", "$0FF0", 0, true) };
+            rig.Apply();
+
+            row  = rig.FindRow (GetClosed (L"b"));
+            left = rig.GetNameLeft (row);
+            (void) rig.GetGrid()->GetCellTextRectPx (row, kNameCell, cell);
+
+            Assert::IsTrue (rig.Press (row, left - (int) (cell.bottom - cell.top)), L"the far edge of a row-high target");
+            Assert::AreEqual (GetOpen (L"b"), rig.GetName (row));
         }
     };
 }

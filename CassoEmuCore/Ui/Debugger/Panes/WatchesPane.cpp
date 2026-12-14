@@ -411,8 +411,8 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
         if (!watch.cRows.empty())
         {
             name.text      = TextEncoding::NarrowToWide (watch.cRows[0].name);
-            name.treeDepth = watch.cRows[0].depth;
             name.twisty    = GetTwisty (watch.cRows[0], std::format ("W{}:", watch.id));
+            name.treeDepth = GetTreeDepth (watch.cRows[0], name.twisty);
         }
 
         //  A symbol's address follows its name, as an automatic watch's does.
@@ -695,13 +695,32 @@ void WatchesPane::ApplyLocalRows (const DebuggerViewSnapshot & snapshot)
 //
 //  WatchesPane::AddExpanderSlots
 //
-//  Every row's name cell has the expander's slot, so the text of all rows at
-//  the first depth starts at one x.
+//  A list with a row that expands has the expander's slot in every row's name
+//  cell, so the names at one depth start at one x. A list with no such row has
+//  no slot, and its names start at the column's left edge.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void WatchesPane::AddExpanderSlots (std::vector<DxuiEditableGrid::GridRow> & rows) const
 {
+    bool  hasExpander = false;
+
+
+
+    for (const DxuiEditableGrid::GridRow & row : rows)
+    {
+        if (row.cells.size() > (size_t) kFirstFieldColumn && row.cells[kFirstFieldColumn].twisty != DxuiListView::Cell::Twisty::None)
+        {
+            hasExpander = true;
+            break;
+        }
+    }
+
+    if (!hasExpander)
+    {
+        return;
+    }
+
     for (size_t i = 0; i < rows.size() && i < m_rows.size(); i++)
     {
         bool  isHeading = m_rows[i].kind == RowKind::Heading || m_rows[i].kind == RowKind::BasicHeading;
@@ -754,8 +773,8 @@ void WatchesPane::AddCRows (const std::vector<CWatchRow> & cRows, size_t first, 
 
         hideBelow = (row.isExpandable && !m_cExpanded.contains (key + row.path)) ? row.depth : kShown;
         name           = { TextEncoding::NarrowToWide (row.name) };
-        name.treeDepth = row.depth;
         name.twisty    = GetTwisty (row, key);
+        name.treeDepth = GetTreeDepth (row, name.twisty);
 
         if (row.isError)
         {
@@ -769,6 +788,29 @@ void WatchesPane::AddCRows (const std::vector<CWatchRow> & cRows, size_t first, 
         m_cRows.push_back (row);
         m_cKeys.push_back (key + row.path);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPane::GetTreeDepth
+//
+//  A member's depth. A row at the first depth has the slot only when it has an
+//  expander; AddExpanderSlots adds it to the others when the list has one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int WatchesPane::GetTreeDepth (const CWatchRow & row, DxuiListView::Cell::Twisty twisty)
+{
+    if (row.depth > 0 || twisty != DxuiListView::Cell::Twisty::None)
+    {
+        return row.depth;
+    }
+
+    return -1;
 }
 
 

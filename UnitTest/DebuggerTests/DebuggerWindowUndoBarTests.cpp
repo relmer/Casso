@@ -99,6 +99,7 @@ namespace DebuggerUndoBarTests
         using DebuggerWindow::GetMemoryGroup;
         using DebuggerWindow::GetBreakpointsPane;
         using DebuggerWindow::GetUndoBar;
+        using DebuggerWindow::FocusPaneForTest;
     };
 
 
@@ -130,6 +131,10 @@ namespace DebuggerUndoBarTests
 
             scaler.SetDpi (96);
             window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+
+            //  The Autos tab is in front by default, so Watches comes forward.
+            window.FocusPaneForTest (DebuggerLayout::kWatches);
             window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
 
             for (const wchar_t * pane : { DebuggerLayout::kRegisters, DebuggerLayout::kStack, DebuggerLayout::kWatches })
