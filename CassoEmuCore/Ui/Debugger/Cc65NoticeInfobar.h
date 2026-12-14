@@ -31,6 +31,11 @@ public:
 
     static bool  ShouldShow (ICc65NoticePrefs & prefs, const std::string & fullPath);
 
+    //  The Options setting: shown turns the infobar back on, and forgets the
+    //  files it was shown for so it shows again for them; not shown turns it
+    //  off for every file.
+    static void  SetNoticeShown (ICc65NoticePrefs & prefs, bool isShown);
+
     bool           Apply            (ICc65NoticePrefs * prefs, const std::wstring & debugFilePath, bool hasCSymbols);
     int            Place            (const RECT & area, const DxuiDpiScaler & scaler);
     bool           IsShown          () const;

@@ -19,8 +19,9 @@ class ICc65NoticePrefs
 public:
     virtual ~ICc65NoticePrefs() = default;
 
-    virtual bool  IsCc65NoticeHidden       () = 0;
-    virtual void  SetCc65NoticeHidden      (bool isHidden) = 0;
-    virtual bool  HasCc65NoticeBeenShown   (const std::string & fullPath) = 0;
-    virtual void  AddCc65NoticeShownPath   (const std::string & fullPath) = 0;
+    virtual bool  IsCc65NoticeHidden         () = 0;
+    virtual void  SetCc65NoticeHidden        (bool isHidden) = 0;
+    virtual bool  HasCc65NoticeBeenShown     (const std::string & fullPath) = 0;
+    virtual void  AddCc65NoticeShownPath     (const std::string & fullPath) = 0;
+    virtual void  ClearCc65NoticeShownPaths  () = 0;
 };

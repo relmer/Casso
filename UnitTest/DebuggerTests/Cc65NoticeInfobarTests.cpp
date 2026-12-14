@@ -92,6 +92,52 @@ namespace DebuggerTests
         static constexpr const wchar_t *  kpszPathB = L"C:\\Work\\b\\other.dbg";
 
 
+        TEST_METHOD (ShowingTheNoticeAgainTurnsItOnAndForgetsTheShownFiles)
+        {
+            MockCc65NoticePrefs  prefs;
+
+
+
+            prefs.isHidden = true;
+            prefs.shownPaths.push_back ("C:\\Work\\a\\prog.dbg");
+
+            Cc65NoticeInfobar::SetNoticeShown (prefs, true);
+
+            Assert::IsFalse (prefs.isHidden);
+            Assert::IsTrue  (prefs.shownPaths.empty(), L"a file seen before shows the notice again");
+            Assert::IsTrue  (Cc65NoticeInfobar::ShouldShow (prefs, "C:\\Work\\a\\prog.dbg"));
+        }
+
+
+        TEST_METHOD (TurningTheNoticeOffInOptionsHidesItForEveryFile)
+        {
+            MockCc65NoticePrefs  prefs;
+
+
+
+            prefs.shownPaths.push_back ("C:\\Work\\a\\prog.dbg");
+
+            Cc65NoticeInfobar::SetNoticeShown (prefs, false);
+
+            Assert::IsTrue (prefs.isHidden);
+            Assert::IsFalse (Cc65NoticeInfobar::ShouldShow (prefs, "C:\\Work\\b\\other.dbg"));
+        }
+
+
+        TEST_METHOD (LeavingTheNoticeShownKeepsTheShownFiles)
+        {
+            MockCc65NoticePrefs  prefs;
+
+
+
+            prefs.shownPaths.push_back ("C:\\Work\\a\\prog.dbg");
+
+            Cc65NoticeInfobar::SetNoticeShown (prefs, true);
+
+            Assert::AreEqual ((size_t) 1, prefs.shownPaths.size(), L"no change to make");
+        }
+
+
         //  The panel, the infobar in it, and a focus manager over the panel.
         struct Rig
         {

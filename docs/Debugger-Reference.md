@@ -2229,7 +2229,9 @@ with `<file>` the file's name without folders. The window also has an infobar
 with that text the first time a path loads. **Don't show again** turns it off for
 every file, and the choice is saved. The close button, by a click or by Enter or
 Space on it, takes the infobar down for that path. A debug file with no C
-symbols has no notice.
+symbols has no notice. **Tools > Options... > C debugging > Show the cc65 debug
+file notice** turns the infobar back on, and it shows again for files it was
+shown for before.
 
 ### C debugging limits
 

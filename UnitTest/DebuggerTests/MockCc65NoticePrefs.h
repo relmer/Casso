@@ -35,4 +35,6 @@ public:
         shownPaths.push_back (fullPath);
         addCount++;
     }
+
+    void  ClearCc65NoticeShownPaths() override { shownPaths.clear(); }
 };

@@ -66,6 +66,35 @@ bool Cc65NoticeInfobar::ShouldShow (ICc65NoticePrefs & prefs, const std::string 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Cc65NoticeInfobar::SetNoticeShown
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Cc65NoticeInfobar::SetNoticeShown (ICc65NoticePrefs & prefs, bool isShown)
+{
+    bool  isHidden = prefs.IsCc65NoticeHidden();
+
+
+
+    if (isShown == !isHidden)
+    {
+        return;
+    }
+
+    prefs.SetCc65NoticeHidden (!isShown);
+
+    if (isShown)
+    {
+        prefs.ClearCc65NoticeShownPaths();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Cc65NoticeInfobar::Apply
 //
 //  Called with the loaded debug file as each snapshot has it. A change of

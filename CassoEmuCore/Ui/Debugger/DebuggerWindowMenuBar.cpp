@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Core/TextEncoding.h"
+#include "Ui/Debugger/Cc65NoticeInfobar.h"
 #include "Ui/Debugger/RunActions.h"
 #include "Ui/Debugger/SessionActions.h"
 #include "Ui/Debugger/SymbolActions.h"
@@ -476,8 +477,8 @@ std::vector<DebuggerViewSnapshot::SymbolTableRow> DebuggerWindow::GetLoadedSymbo
 //
 //  DebuggerWindow::OpenOptions
 //
-//  Tools > Options: reverse execution's settings and the disassembly views'
-//  options, both saved by the host. The views are redrawn with the options
+//  Tools > Options: reverse execution's settings, the disassembly views'
+//  options and whether the cc65 notice shows, all saved by the host. The views are redrawn with the options
 //  chosen, as a toolbar check box redraws them.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -486,7 +487,8 @@ void DebuggerWindow::OpenOptions()
 {
     DebuggerOptions                 current;
     std::optional<DebuggerOptions>  chosen;
-    int                             view    = 0;
+    ICc65NoticePrefs              * noticePrefs = nullptr;
+    int                             view        = 0;
 
 
 
@@ -495,8 +497,15 @@ void DebuggerWindow::OpenOptions()
         return;
     }
 
+    noticePrefs = m_host->GetCc65NoticePrefs();
+
     current.reverse     = m_host->GetReverseOptions();
     current.disassembly = m_code->GetOptions();
+
+    if (noticePrefs != nullptr)
+    {
+        current.isCc65NoticeShown = !noticePrefs->IsCc65NoticeHidden();
+    }
 
     chosen = DebuggerOptionsSheet::Ask (GetHwnd(), m_look.GetTheme(), current, (m_latest.Get() != nullptr) ? m_latest.Get()->history : HistoryStatus());
 
@@ -506,6 +515,11 @@ void DebuggerWindow::OpenOptions()
     }
 
     m_host->SetReverseOptions (chosen->reverse);
+
+    if (noticePrefs != nullptr)
+    {
+        Cc65NoticeInfobar::SetNoticeShown (*noticePrefs, chosen->isCc65NoticeShown);
+    }
 
     m_code->SetOptions (chosen->disassembly);
     m_host->SetDebuggerDisassemblyOptions (m_code->GetOptions().ToText());

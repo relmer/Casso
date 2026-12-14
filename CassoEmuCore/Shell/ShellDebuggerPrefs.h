@@ -83,6 +83,7 @@ public:
     void            SetCc65NoticeHidden              (bool isHidden) override;
     bool            HasCc65NoticeBeenShown           (const std::string & fullPath) override;
     void            AddCc65NoticeShownPath           (const std::string & fullPath) override;
+    void            ClearCc65NoticeShownPaths        () override;
 
     SourceLookup  FindDebuggerSource         (const DebugSourceFile & record, const std::wstring & debugFilePath,
                                               const std::string & programKey);
