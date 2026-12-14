@@ -115,6 +115,16 @@
     header is rewritten only when its text changes, so a build from the same
     commit recompiles nothing.
   -->
+  <!--
+    Visual Studio skips a project its fast up-to-date check finds current,
+    and a commit changes no file that check reads, so BuildCommit.h would
+    keep the previous commit. With the check off, Visual Studio always runs
+    MSBuild on this project, which compiles nothing when nothing changed.
+  -->
+  <PropertyGroup>
+    <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
+  </PropertyGroup>
+
   <Target Name="CassoWriteBuildCommit" BeforeTargets="ClCompile">
     <Exec Command="git rev-parse --short=9 HEAD" WorkingDirectory="$(MSBuildThisFileDirectory)" ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true" ContinueOnError="true">
       <Output TaskParameter="ConsoleOutput" PropertyName="CassoCommit" />
