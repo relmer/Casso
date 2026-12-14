@@ -563,6 +563,8 @@ private:
     bool                IsFixedPane         (const std::wstring & pane) const;
     void                ShowPendingPane     ();
     void                ShowDockToMenu      (const std::wstring & pane, POINT clientPx) override;
+    void                PressTitleKey       (const std::wstring & pane) override { if (m_colorKeys != nullptr) { m_colorKeys->PressTitleKey (pane); } }
+    void                FocusTitleKey       (const std::wstring & pane, bool focused) override { if (m_colorKeys != nullptr) { m_colorKeys->FocusTitleKey (pane, focused); } }
 
     //  The floating panes' host calls (IFloatingPanesHost).
     HWND                                         GetFloatOwner          () const override { return GetHwnd(); }

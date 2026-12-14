@@ -1263,6 +1263,8 @@ void FloatingPanes::Float (const std::wstring & key)
 
         m_host.ShowDockToMenu (p, clientPx);
     });
+    window->GetSite().SetOnTitleExtra ([this] (const std::wstring & p) { m_host.PressTitleKey (p); },
+                                       [this] (const std::wstring & p, bool focused) { m_host.FocusTitleKey (p, focused); });
     window->GetSite().SetOnClosePane ([this] (const std::wstring & p) { m_host.ClosePane (p); },
                                       [this] (const std::wstring & p) { return m_host.CanClosePane (p); });
     window->GetSite().SetOnTearOff   ([this, key] (const std::wstring & p, POINT windowPx) { TearOut (key, p, windowPx); });

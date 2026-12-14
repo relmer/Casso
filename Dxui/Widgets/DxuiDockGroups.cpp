@@ -328,6 +328,9 @@ std::wstring DxuiDockGroups::GetTitleButtonTipAt (POINT pointDip, RECT & button,
 
             case DxuiTabGroup::TitleButton::Close:
                 return L"Close";
+
+            case DxuiTabGroup::TitleButton::Extra:
+                break;
             }
         }
     }

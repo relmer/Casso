@@ -70,6 +70,12 @@ public:
     bool  RouteMouse  (const DxuiMouseEvent & ev);
     void  Hide        ();
 
+    //  The keyboard on a pane's button in its title bar, a stop of the pane's
+    //  tab group: Enter or Space opens or closes the key, and a pinned key
+    //  closes when the keyboard moves off the button.
+    void  PressTitleKey (const std::wstring & pane);
+    void  FocusTitleKey (const std::wstring & pane, bool focused);
+
     //  The rect of a key pinned open in the window the event being routed
     //  came from.
     bool  TryGetPinnedRect (RECT & rect) const;

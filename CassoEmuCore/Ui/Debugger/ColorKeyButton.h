@@ -46,7 +46,10 @@ public:
 
     //  In a pane's title bar the button is drawn as the title bar's own
     //  buttons are, with no strip of its own behind it.
-    void  SetInTitleBar (bool inTitle)  { m_isInTitleBar = inTitle; }
+    //  In the title bar the button is a stop of the pane's tab group, not a
+    //  separate Tab stop.
+    void  SetInTitleBar (bool inTitle)  { m_isInTitleBar = inTitle; m_focusable = !inTitle; }
+    bool  IsInTitleBar  () const        { return m_isInTitleBar; }
     bool  IsFocused     () const        { return m_isFocused; }
 
     bool  Contains      (POINT point) const;

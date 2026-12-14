@@ -138,6 +138,15 @@ public:
     //  tool window's title bar. A pane closes only while `canClose` says so;
     //  without it, every pane can.
     void  SetOnPaneMenu   (PanePointFn fn) { m_onPaneMenu = std::move (fn); }
+
+    //  Enter or Space on a pane's title extra room, and the keyboard moving
+    //  onto it or off it (see DxuiTabGroup::SetOnTitleExtraFocus). Set
+    //  before the groups are made.
+    void  SetOnTitleExtra (PaneFn press, std::function<void (const std::wstring & pane, bool focused)> focus)
+    {
+        m_onTitleExtra      = std::move (press);
+        m_onTitleExtraFocus = std::move (focus);
+    }
     void  SetOnClosePane  (PaneFn fn, PaneTestFn canClose);
 
     //  The site of a floating window, as Visual Studio draws one: each group
@@ -408,6 +417,8 @@ private:
     DxuiDockGroups                                m_groups     { m_panes };
     PaneTestFn                                    m_isDocument;
     PanePointFn                                   m_onPaneMenu;
+    PaneFn                                        m_onTitleExtra;
+    std::function<void (const std::wstring & pane, bool focused)>  m_onTitleExtraFocus;
     PaneFn                                        m_onClosePane;
     PaneTestFn                                    m_canClosePane;
     PaneFn                                        m_onDock;

@@ -349,6 +349,48 @@ namespace DebuggerTabFocusTests
         }
 
 
+        //  In a title bar, Tab goes from the pane's tab, if it has a tab strip,
+        //  to its info button, then the menu, pin and close buttons, left to
+        //  right on screen.
+        TEST_METHOD (ATitleBarsStopsRunLeftToRight)
+        {
+            CassoTheme          theme  = CassoTheme::MakeSkeuomorphic();
+            TabFocusHost        host;
+            TabFocusWindow      window (theme, host);
+            DxuiDpiScaler       scaler;
+            std::vector<int>    stops;
+            DxuiTabGroup      * group  = nullptr;
+
+
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+            window.FocusControl (window.GetConsolePane().GetCommandLine().GetBox());
+
+            for (int i = 0; i < 200; i++)
+            {
+                window.PressTab (false);
+                group = dynamic_cast<DxuiTabGroup *> (window.GetFocused());
+
+                if (group != nullptr && group->GetKeyboardStop() == 4)
+                {
+                    break;
+                }
+            }
+
+            Assert::IsNotNull (group, L"Tab moves to a title bar with an info button");
+            Assert::AreEqual  (4, group->GetKeyboardStop());
+
+            window.PressTab (false);
+            Assert::AreEqual  (1, group->GetKeyboardStop(), L"the menu comes after it");
+
+            window.PressTab (true);
+            window.Press      (VK_RETURN);
+            Assert::IsTrue    (window.GetColorKeys().IsShown(), L"Enter on the info button opens the key");
+        }
+
+
         //  Tab moves to each pane's color key button, and Enter on it opens
         //  the key.
         TEST_METHOD (EnterOnAColorKeyButtonOpensTheKey)
