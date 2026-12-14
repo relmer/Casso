@@ -65,10 +65,10 @@ public:
     //  its text; and the text put back from it, ahead of the lines written
     //  so far or in place of them. SaveIfChanged writes it to the project
     //  kSaveDelayMs after the last change, so a burst of output is written
-    //  once. With `isNewRun`, a rule after the saved lines sets them apart
-    //  from this run's.
+    //  once. A rule ahead of the first line written in this run of Casso sets
+    //  the earlier runs' lines apart.
     std::string          FormatSaved    () const;
-    void                 RestoreSaved   (const std::string & text, bool keepCurrent, bool isNewRun = false);
+    void                 RestoreSaved   (const std::string & text, bool keepCurrent);
     void                 SaveIfChanged  (int64_t nowMs);
 
     //  A time in the locale's short time format in brackets, as each line
@@ -90,8 +90,10 @@ public:
     //  help row's description and a listing's last column are; 0 for none.
     static int           GetWrapIndent  (const std::string & line);
 
-    //  The run of Casso this is: its process id and start time.
-    static std::string   GetRunId       ();
+    //  When this run of Casso started, in local time, to the second; and a
+    //  start in its place, for a test.
+    static SYSTEMTIME    GetRunStart    ();
+    void                 SetRunStart    (const SYSTEMTIME & start) { m_runStart = start; }
 
     //  A line of its own the console draws as a rule across the text, where
     //  a run of Casso starts after the lines of an earlier one.
@@ -118,6 +120,9 @@ private:
     //  A click on a row's link: its file opened through the window's host.
     void                 OpenLink       (int row, int span);
 
+    //  The rule ahead of this run's first line, in m_lines.
+    void                 InsertRunRule  ();
+
     IDebuggerWindowHost * const             & m_windowHost;
     DxuiWindow                              & m_paneWindow;
     IPaneLayout                             & m_paneLayout;
@@ -129,6 +134,7 @@ private:
     std::vector<int>                          m_rowLines;   // -1 for a row with no time stamp
     std::vector<std::vector<std::wstring>>    m_rowLinks;   // by span: a console row's spans are its links
     int                                       m_columns     = 0;   // the view's width the rows were laid out for
+    std::optional<SYSTEMTIME>                 m_runStart;      // GetRunStart's when empty
     int64_t                                   m_changedMs   = 0;   // when the text last changed and was not yet saved; 0 for saved
     std::string                               m_status;
 };

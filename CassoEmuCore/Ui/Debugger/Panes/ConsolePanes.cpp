@@ -405,23 +405,73 @@ std::string ConsoleOutput::FormatSaved() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ConsoleOutput::GetRunId
+//  ConsoleOutput::GetRunStart
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string ConsoleOutput::GetRunId()
+SYSTEMTIME ConsoleOutput::GetRunStart()
 {
-    FILETIME  created = {};
-    FILETIME  exited  = {};
-    FILETIME  kernel  = {};
-    FILETIME  user    = {};
-    BOOL      isRead  = GetProcessTimes (GetCurrentProcess(), &created, &exited, &kernel, &user);
+    FILETIME    created = {};
+    FILETIME    exited  = {};
+    FILETIME    kernel  = {};
+    FILETIME    user    = {};
+    FILETIME    local   = {};
+    SYSTEMTIME  start   = {};
+    BOOL        isRead  = GetProcessTimes (GetCurrentProcess(), &created, &exited, &kernel, &user);
 
 
 
-    //  Without the start time, the process id alone tells runs apart.
+    //  Without the start time, every saved line is from an earlier run.
     IGNORE_RETURN_VALUE (isRead, TRUE);
-    return std::format ("{}-{:08X}{:08X}", GetCurrentProcessId(), created.dwHighDateTime, created.dwLowDateTime);
+    isRead = isRead && FileTimeToLocalFileTime (&created, &local) && FileTimeToSystemTime (&local, &start);
+
+    if (!isRead)
+    {
+        GetLocalTime (&start);
+    }
+
+    start.wMilliseconds = 0;
+    return start;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConsoleOutput::InsertRunRule
+//
+//  Times compare to the second, as the saved lines have them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ConsoleOutput::InsertRunRule()
+{
+    SYSTEMTIME  start  = m_runStart.value_or (GetRunStart());
+    SYSTEMTIME  now    = {};
+    auto        toTick = [] (const SYSTEMTIME & time) -> uint64_t
+    {
+        FILETIME    file  = {};
+        SYSTEMTIME  whole = time;
+
+
+
+        whole.wMilliseconds = 0;
+        return SystemTimeToFileTime (&whole, &file) ? ((uint64_t) file.dwHighDateTime << 32) | file.dwLowDateTime : 0;
+    };
+    uint64_t    from   = toTick (start);
+    auto        at     = std::ranges::find_if (m_lines, [&] (const Line & line) { return toTick (line.time) >= from; });
+
+
+
+    if (at == m_lines.begin() || (at != m_lines.end() && IsRunRule (at->text)) || IsRunRule (std::prev (at)->text))
+    {
+        return;
+    }
+
+    GetLocalTime (&now);
+    m_lines.insert (at, Line { kRunRule, now, GetTimeStamp (now) });
 }
 
 
@@ -433,12 +483,13 @@ std::string ConsoleOutput::GetRunId()
 //  ConsoleOutput::RestoreSaved
 //
 //  A line whose time cannot be read is passed over. With `keepCurrent`, the
-//  lines written since the window opened follow the saved ones. A new run
-//  puts a rule after saved lines that don't already end in one.
+//  lines written since the window opened follow the saved ones. A rule goes
+//  ahead of the first line written in this run, or after the saved lines
+//  when none is, unless a rule is there or no earlier run's line is.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ConsoleOutput::RestoreSaved (const std::string & text, bool keepCurrent, bool isNewRun)
+void ConsoleOutput::RestoreSaved (const std::string & text, bool keepCurrent)
 {
     std::istringstream  in (text);
     std::string         line;
@@ -475,15 +526,7 @@ void ConsoleOutput::RestoreSaved (const std::string & text, bool keepCurrent, bo
         m_lines.push_back (Line { ConsoleLinks::LinkPaths (line.substr (tab + 1)), time, GetTimeStamp (time) });
     }
 
-    if (isNewRun && !m_lines.empty() && !IsRunRule (m_lines.back().text))
-    {
-        SYSTEMTIME  now = {};
-
-
-
-        GetLocalTime (&now);
-        m_lines.push_back (Line { kRunRule, now, GetTimeStamp (now) });
-    }
+    InsertRunRule();
 
     m_lines.insert (m_lines.end(), std::make_move_iterator (current.begin()), std::make_move_iterator (current.end()));
 
