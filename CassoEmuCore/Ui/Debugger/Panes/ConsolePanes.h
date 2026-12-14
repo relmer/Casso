@@ -87,7 +87,8 @@ public:
 
     //  Where a wrapped line continues: under the field after the line's last
     //  gap of two or more spaces within kWrapIndentLimit characters, as a
-    //  help row's description and a listing's last column are; 0 for none.
+    //  help row's description and a listing's last column are; 0 for none,
+    //  and for a line with more than two fields, as a register line.
     static int           GetWrapIndent  (const std::string & line);
 
     //  When this run of Casso started, in local time, to the second; and a

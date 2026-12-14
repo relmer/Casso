@@ -233,6 +233,7 @@ namespace DebuggerCompletionWindowTests
             Assert::AreEqual (30, ConsoleOutput::GetWrapIndent ("                              a description alone"), L"under a description on a row by itself");
             Assert::AreEqual (15, ConsoleOutput::GetWrapIndent ("0300: A9 00    LDA #$00"), L"under a listing's last column");
             Assert::AreEqual (0,  ConsoleOutput::GetWrapIndent ("plain text with single spaces"), L"no gap, no indent");
+            Assert::AreEqual (0,  ConsoleOutput::GetWrapIndent ("A=00  X=01  Y=02  P=30  S=FF  PC=0300"), L"a line of several fields wraps to the left edge");
         }
 
         //  CLS and CLEAR, in either case and with a mode's prefix, clear the

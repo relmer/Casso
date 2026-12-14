@@ -338,6 +338,11 @@ int ConsoleOutput::GetWrapIndent (const std::string & line)
 
 
 
+    size_t  first  = line.find_first_not_of (' ');
+    int     gaps   = 0;
+
+
+
     for (i = 0; i < limit; i++)
     {
         bool  isGap = line[i] == ' ' && (i == 0 || (i + 1 < line.size() && line[i + 1] == ' ') || line[i - 1] == ' ');
@@ -347,10 +352,17 @@ int ConsoleOutput::GetWrapIndent (const std::string & line)
         if (isGap && i + 1 < line.size() && line[i + 1] != ' ')
         {
             indent = i + 1;
+            gaps  += (i > first) ? 1 : 0;
         }
     }
 
-    return (int) indent;
+    //  A line of several fields, as R's reply, wraps to the left edge.
+    for (; i + 1 < line.size(); i++)
+    {
+        gaps += (line[i] == ' ' && line[i + 1] == ' ' && (i + 2 >= line.size() || line[i + 2] != ' ') && i > first) ? 1 : 0;
+    }
+
+    return (gaps > 1) ? 0 : (int) indent;
 }
 
 
