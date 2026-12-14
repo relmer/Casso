@@ -61,6 +61,7 @@ void SourcePane::Configure (HWND hwnd)
     m_view->SetGlyphCenterDip     (CodeMargins::kGlyphCenterDip);
     m_view->SetGutterBand         (CodeMargins::kGlyphDip, CodeMargins::kHeatDip);
     m_view->SetRowFocus           (true);
+    m_view->SetCaretCell          (SourceRows::kTextCell);
     m_banner->SetSeverity         (DxuiInfoBar::Severity::Info);
     m_banner->SetOnAction         ([this] (size_t)
     {

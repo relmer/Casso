@@ -394,6 +394,22 @@ void DxuiTextViewPainter::PaintCellRun (
 
     FillHighlights (painter, theme, y, row, cell, cellFrom, flatStart, count, marks.litEdge);
     DrawRun (text, theme, font, y, row, cell, cellFrom, flatStart, chars, marks);
+
+    //  The caret, at the end of a run only when the run ends its cell, so a
+    //  wrapped line's break draws it once.
+    if (row == m_viewport.caretRow && cell == m_viewport.caretCell)
+    {
+        int   local = m_viewport.caretOffset - flatStart;
+        bool  isEnd = cellFrom + count >= (int) m_layout.GetRows()[(size_t) row].cells[(size_t) cell].size();
+
+
+
+        if (local >= 0 && (local < count || (local == count && isEnd)))
+        {
+            painter.FillRect (GetCellOriginPx (cell) + m_layout.GetPartPx (row, cell, cellFrom, local), (float) y,
+                              (float) (std::max) (1, m_viewport.scaler.ToPx (2)), (float) m_layout.GetCellHeightPx(), theme.Foreground() | 0xFF000000u);
+        }
+    }
 }
 
 
