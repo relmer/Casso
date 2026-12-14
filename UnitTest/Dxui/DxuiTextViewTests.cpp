@@ -594,6 +594,129 @@ public:
     }
 
 
+    //  With a caret cell, the keys move the caret in that cell: by character
+    //  across rows, by word with Ctrl, to the cell's ends with Home and End,
+    //  and a row with Up and Down, at the same column. Shift selects,
+    //  and the focused row follows the caret.
+    TEST_METHOD (Caret_TheKeysMoveTheCaretInItsCell)
+    {
+        DxuiTextView  view;
+        auto          key = [&view] (WPARAM vk, bool ctrl, bool shift = false)
+        {
+            return view.OnKey (DxuiKeyEvent { DxuiKeyEventKind::Down, vk, false, shift, ctrl, false });
+        };
+        auto          at  = [&view] (int row, int column)
+        {
+            DxuiTextView::Position  caret = view.GetCaret();
+
+            return caret.row == row && caret.offset == 3 + column;   // the cell starts past "10" and a tab
+        };
+
+
+
+        LayOut (view, 400, 400);
+        view.SetRowFocus  (true);
+        view.SetCaretCell (1);
+        view.SetRows      ({ MakeRow ({ L"10", L"int foo = bar;" }), MakeRow ({ L"11", L"x" }), MakeRow ({ L"12", L"return 0;" }) });
+        view.SetFocusRow  (0);
+
+        Assert::IsTrue (at (0, 0), L"a focused row puts the caret at the start of the cell");
+
+        Assert::IsTrue (key (VK_RIGHT, false));
+        Assert::IsTrue (at (0, 1));
+        Assert::IsTrue (key (VK_RIGHT, true));
+        Assert::IsTrue (at (0, 4), L"Ctrl+Right: the start of the next word");
+        Assert::IsTrue (key (VK_RIGHT, true));
+        Assert::IsTrue (key (VK_RIGHT, true));
+        Assert::IsTrue (at (0, 10), L"past the =");
+        Assert::IsTrue (key (VK_LEFT, true));
+        Assert::IsTrue (at (0, 8), L"Ctrl+Left: back to the =");
+
+        Assert::IsTrue (key (VK_DOWN, false));
+        Assert::IsTrue (at (1, 1), L"Down: the end of a shorter row");
+        Assert::AreEqual (1, view.GetFocusRow(), L"the focused row follows the caret");
+        Assert::IsTrue (key (VK_DOWN, false));
+        Assert::IsTrue (at (2, 8), L"and back to the column on a longer row");
+
+        Assert::IsTrue (key (VK_HOME, false));
+        Assert::IsTrue (at (2, 0));
+        Assert::IsTrue (key (VK_LEFT, false));
+        Assert::IsTrue (at (1, 1), L"Left from the start: the end of the row above");
+        Assert::IsTrue (key (VK_END, false, true));
+        Assert::IsFalse (view.HasSelection(), L"already at the end");
+        Assert::IsTrue (key (VK_HOME, false, true));
+        Assert::AreEqual (std::wstring (L"x"), view.GetSelectionText(), L"Shift+Home selects to the start");
+
+        Assert::IsTrue (key (VK_HOME, true));
+        Assert::IsTrue (at (0, 0), L"Ctrl+Home: the first row");
+        Assert::IsTrue (key (VK_END, true));
+        Assert::IsTrue (at (2, 9), L"Ctrl+End: the end of the last row");
+    }
+
+
+    //  Ctrl+Up and Ctrl+Down scroll a line, the caret on its row.
+    TEST_METHOD (Caret_CtrlUpAndDownScrollALine)
+    {
+        DxuiTextView                    view;
+        std::vector<DxuiTextView::Row>  rows;
+        auto                            key = [&view] (WPARAM vk)
+        {
+            return view.OnKey (DxuiKeyEvent { DxuiKeyEventKind::Down, vk, false, false, true, false });
+        };
+
+
+
+        for (int i = 0; i < 100; i++)
+        {
+            rows.push_back (MakeRow ({ std::to_wstring (i), L"text" }));
+        }
+
+        LayOut (view, 400, 12 + 16 * 10);
+        view.SetRowFocus  (true);
+        view.SetCaretCell (1);
+        view.SetRows      (std::move (rows));
+        view.SetFocusRow  (5);
+
+        Assert::IsTrue   (key (VK_DOWN));
+        Assert::AreEqual (1, view.GetTopLine(), L"Ctrl+Down: a line down");
+        Assert::AreEqual (5, view.GetCaret().row, L"the caret on its row");
+        Assert::IsTrue   (key (VK_UP));
+        Assert::AreEqual (0, view.GetTopLine());
+        Assert::AreEqual (5, view.GetCaret().row);
+    }
+
+
+    //  The caret is drawn in its cell while the view has the focus.
+    TEST_METHOD (Caret_IsDrawnWhileTheViewHasTheFocus)
+    {
+        DxuiTheme             theme = DxuiTheme::Light();
+        DxuiTextView          view;
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        auto                  hasCaret = [&painter, &theme]
+        {
+            return std::ranges::any_of (painter.Calls(), [&theme] (const RecordedPaintCall & call)
+            {
+                return call.kind == RecordedPaintKind::FillRect && call.argb == (theme.Foreground() | 0xFF000000u) && call.width <= 2.0f;
+            });
+        };
+
+
+
+        LayOut (view, 400, 400);
+        view.SetCaretCell (1);
+        view.SetRows      ({ MakeRow ({ L"10", L"int" }) });
+
+        view.Paint (painter, text, theme);
+        Assert::IsFalse (hasCaret(), L"not while the view lacks the focus");
+
+        view.OnFocusChanged (true);
+        painter.Reset();
+        view.Paint (painter, text, theme);
+        Assert::IsTrue  (hasCaret(), L"a caret just placed is on");
+    }
+
+
     //  The focused row is drawn as a list draws its selected row, while the
     //  view has the focus and no text is selected.
     TEST_METHOD (RowFocus_TheFocusedRowIsFilledWhileTheViewHasTheFocus)

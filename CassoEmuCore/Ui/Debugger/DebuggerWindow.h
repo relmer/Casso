@@ -568,6 +568,8 @@ private:
     bool                IsFixedPane         (const std::wstring & pane) const;
     void                ShowPendingPane     ();
     void                ShowDockToMenu      (const std::wstring & pane, POINT clientPx) override;
+    void                PressTitleKey       (const std::wstring & pane) override { if (m_colorKeys != nullptr) { m_colorKeys->PressTitleKey (pane); } }
+    void                FocusTitleKey       (const std::wstring & pane, bool focused) override { if (m_colorKeys != nullptr) { m_colorKeys->FocusTitleKey (pane, focused); } }
 
     //  The floating panes' host calls (IFloatingPanesHost).
     HWND                                         GetFloatOwner          () const override { return GetHwnd(); }
@@ -594,7 +596,13 @@ private:
     std::vector<DxuiPopupMenuItem>               MakePaneMenuRows       (const PaneMenuItems & items);
     void                                         ShowEditMenu           (IDxuiControl * control, POINT clientPx, std::vector<std::shared_ptr<DxuiCommand>> extra, IDxuiControl * pasteTarget = nullptr);
     bool                                         RouteConsolePaste      (const DxuiKeyEvent & ev);
-    static bool                                  IsHostedInToolbar      (const IDxuiControl * control, const IDxuiControl & node);
+    bool                                         TryTabToClickedPane    (const DxuiKeyEvent & ev);
+    static const DxuiToolbar *                   FindHostingToolbar     (const IDxuiControl * control, const IDxuiControl & node);
+
+    //  A pane's span of tab ranks: a row and a column of up to kPaneRankRow
+    //  pixels each from the pane's top left.
+    static constexpr int                         kPaneRankRow           = 4096;
+    static constexpr int                         kPaneRankSpan          = kPaneRankRow * kPaneRankRow;
     std::vector<std::shared_ptr<DxuiCommand>>    GetConsoleMenuCommands ();
     void                                         AddListMenuItems       (DxuiListView * list, int row, int column, std::vector<std::pair<std::wstring, std::function<void()>>> & items);
     bool                                         RouteDockKey           (const DxuiKeyEvent & ev);
@@ -933,6 +941,10 @@ private:
     DxuiToolbar::Entry                      GetFindEntry         (const std::wstring & pane) override { return MakeFindEntry (pane); }
     void                                    SaveOpenViews        () override { KeepOpenViews(); }
     bool                                    IsCodeHeatOn         () const override;
+    bool                                    IsSourceHeatOn       () const override;
+    bool                                    IsSourceLineNumbersOn () const override;
+    void                                    ToggleSourceHeat     () override;
+    void                                    ToggleSourceLineNumbers () override;
     bool                                    RunKeyAction         (DebuggerKeySchemes::Action action) override { return OnMappedCommand ((int) action); }
 
     Word                 GetCursorAddress       () const;
@@ -963,6 +975,7 @@ private:
 
     std::string                                                   m_machine;
     std::wstring                                                  m_slidPane;
+    std::wstring                                                  m_clickedPane;   // the pane the last press focused, for the next Tab
     std::unique_ptr<SourceDocumentGroup>                          m_sources;
     MemoryFileDialog::Fields                                      m_loadFileFields;
     MemoryFileDialog::Fields                                      m_saveFileFields;

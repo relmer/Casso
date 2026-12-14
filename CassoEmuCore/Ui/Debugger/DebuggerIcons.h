@@ -189,7 +189,8 @@ namespace DebuggerIcons
     };
 
 
-    //  Bytes of a file: a grid of 1s and 0s
+    //  Bytes of a file: a grid of 1s and 0s, each 1 with its flag and base so
+    //  it reads as a digit
     static constexpr DxuiVectorIconLayer  s_kLoadFileLayers[] =
     {
         { 0x03u, true , 0.0f, 0.0f, 1.0f },
@@ -198,7 +199,8 @@ namespace DebuggerIcons
 
     static constexpr DxuiVectorIcon  s_kLoadFile =
     {
-        L"M4.64 -1.12L4.64 8.62L2.86 8.62L2.86 -1.12ZM17.14 11.38L17.14 21.12L15.36 21.12L15.36 11.38ZM15.95 "
+        L"M1.6 8.62L5.9 8.62L5.9 7L4.64 7L4.64 -1.12L3.4 -1.12L1.3 0.9L2.3 1.95L2.86 1.4L2.86 7L1.6 7Z"
+        L"M14.1 21.12L18.4 21.12L18.4 19.5L17.14 19.5L17.14 11.38L15.9 11.38L13.8 13.4L14.8 14.45L15.36 13.9L15.36 19.5L14.1 19.5ZM15.95 "
         L"-1.12H16.55C18.04 -1.12 19.25 0.08 19.25 1.58V5.92C19.25 7.42 18.04 8.62 16.55 8.62H15.95C14.46 "
         L"8.62 13.25 7.42 13.25 5.92V1.58C13.25 0.08 14.46 -1.12 15.95 -1.12ZM15.95 0.66C15.45 0.66 15.04 "
         L"1.07 15.04 1.58V5.92C15.04 6.43 15.45 6.84 15.95 6.84H16.55C17.05 6.84 17.46 6.43 17.46 "

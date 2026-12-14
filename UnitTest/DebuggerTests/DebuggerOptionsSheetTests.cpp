@@ -127,7 +127,7 @@ public:
         current.disassembly.Set (Option::CodeBytes, false);
         sheet.BuildForTest (current, range);
 
-        for (i = 0; i < DisassemblyOptions::kOptionCount; i++)
+        for (i = 0; i < DisassemblyOptions::kPageOptionCount; i++)
         {
             Assert::AreEqual (current.disassembly.IsOn ((Option) i),
                               sheet.GetDisassemblyPage()->GetCheckbox ((Option) i).IsChecked(),

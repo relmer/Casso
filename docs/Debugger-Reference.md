@@ -1274,6 +1274,15 @@ Merlin 8/16 listing, which becomes a source view.
   lines as it spans.
 - A Merlin or ca65 listing displayed as source has its address and byte
   columns, colored as an address and bytes, ahead of its colored source.
+- The toolbar has **Show heat** (the flame) and **Show line numbers** (`#`),
+  both on by default and saved between sessions; **Go to disassembly**, for
+  the focused line's code; **Show macro body**, inside a macro, to switch
+  between the call and the body; and Find.
+- A blinking caret marks your place in the text. The arrow keys move it,
+  Ctrl+Left and Ctrl+Right by word, Home and End to the ends of the line,
+  Ctrl+Home and Ctrl+End to the ends of the file, and Page Up and Page Down
+  a page. Ctrl+Up and Ctrl+Down scroll a line without moving the caret. Press Shift with them to select. The caret's line and column are
+  on the status bar.
 - With heat on, the source view has the heat of each line's bytes; see
   [heat columns](#heat-columns).
 - In a C file, a step to a line off screen, or within two lines of the top or

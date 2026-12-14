@@ -44,6 +44,9 @@ struct DxuiTextViewport
     int              highlightCell  = 0;
     int              hoverRow       = -1;     // the link under the pointer, -1 for none
     int              hoverSpan      = -1;
+    int              caretRow       = -1;     // the row the caret is drawn on, -1 while it is hidden or blinked off
+    int              caretCell      = -1;
+    int              caretOffset    = 0;
 
     const DxuiTextPictures  * pictures = nullptr;   // draws the rows' pictures
 };

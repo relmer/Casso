@@ -72,6 +72,7 @@ public:
         Menu,
         Pin,
         Close,
+        Extra,      // the title extra's room, by the keyboard
     };
 
     using TitleButtonFn = std::function<void (TitleButton button, int index, POINT pointDip)>;
@@ -97,6 +98,7 @@ public:
     //  active tab's room is kept, and the title stops short of it.
     void  SetTitleExtra     (IDxuiControl * content, int widthDip);
     RECT  GetTitleExtraRect () const;
+    RECT  GetKeyboardPartRect () const override { return (m_kbStop > 0) ? GetStopRect (m_kbStop) : RECT {}; }
 
     //  A mark ahead of a tab's title: a mark of the tab's own state, not a
     //  change to look at. A glyph drawn in the given face, so a caller can
@@ -143,6 +145,11 @@ public:
     void  SetOnMove        (MoveFn fn);
     void  SetOnTitleButton (TitleButtonFn fn) { m_onTitleButton = std::move (fn); }
 
+    //  Called as the keyboard moves onto the title extra's room, which is a
+    //  stop after the tabs, and off it again. Enter or Space on it calls the
+    //  title button function with Extra.
+    void  SetOnTitleExtraFocus (std::function<void (int index, bool focused)> fn) { m_onTitleExtraFocus = std::move (fn); }
+
     //  A drag of the title bar, which moves the whole group; with no handler
     //  it is reported to the drag start handler as a drag of the active tab.
     void  SetOnTitleDragStart (DragFn fn)     { m_onTitleDrag   = std::move (fn); }
@@ -161,7 +168,8 @@ public:
     void  SetStripForced (bool forced) { m_stripForced = forced; }
 
     //  The group's chrome as one control in a window's tab order, its parts
-    //  stops inside it: the tabs, then the menu, pin and close buttons. Tab
+    //  stops inside it: the tabs, the title extra's room, then the menu, pin
+    //  and close buttons, in their order on screen. Tab
     //  and Shift+Tab move between the visible parts and move the focus out of
     //  the group past either end. On the tabs, Left and Right pick the
     //  previous or next tab. On a button, Enter or Space presses it. Off by
@@ -169,7 +177,7 @@ public:
     void  SetKeyboardStops (bool on) { m_keyboardStops = on; SetFocusable (on); }
 
     //  The part the keyboard is on: 0 for the tabs, 1 to 3 for the menu, pin
-    //  and close buttons, or -1 for none.
+    //  and close buttons, 4 for the title extra's room, or -1 for none.
     int   GetKeyboardStop  () const  { return m_kbStop; }
 
     //  The group's corners that are also its window's, as DxuiPaneFrame's
@@ -264,6 +272,7 @@ private:
     void  RunPending       ();
     bool  IsStopShown      (int stop) const;
     int   GetNextStop      (int from, int step) const;
+    void  SetKeyboardStop  (int stop);
     RECT  GetStopRect      (int stop) const;
 
     DxuiPaneFrameSpec    GetFrameSpec   () const;
@@ -284,6 +293,7 @@ private:
     MoveFn               m_onMove;
     DragFn               m_onTitleDrag;
     TitleButtonFn        m_onTitleButton;
+    std::function<void (int index, bool focused)>  m_onTitleExtraFocus;
     CloseTabFn           m_onCloseTab;
     CanCloseFn           m_canClose;
     NewTabShownFn        m_newTabShown;

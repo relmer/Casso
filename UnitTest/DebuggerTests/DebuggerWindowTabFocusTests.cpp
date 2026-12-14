@@ -5,6 +5,7 @@
 #include "Ui/Chrome/CassoTheme.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerWindow.h"
+#include "Ui/Debugger/Panes/BreakpointsPane.h"
 
 #include "CppUnitTest.h"
 
@@ -89,9 +90,11 @@ namespace DebuggerTabFocusTests
         using DebuggerWindow::GetConsolePane;
         using DebuggerWindow::GetColorKeys;
         using DebuggerWindow::GetPaneOfFocus;
+        using DebuggerWindow::GetBreakpointsPane;
         using DebuggerWindow::OnKey;
 
         using DebuggerWindow::GetFocused;
+        using DebuggerWindow::GetTooltip;
         using DebuggerWindow::GetMenuBar;
         using DebuggerWindow::OnKeyUp;
 
@@ -349,6 +352,120 @@ namespace DebuggerTabFocusTests
         }
 
 
+        //  A toolbar button focused with Tab opens its tip after the hover
+        //  delay, as the pointer over it does.
+        TEST_METHOD (AButtonFocusedByTabShowsItsTipAfterTheDelay)
+        {
+            constexpr int64_t   kPastDwellMs = 60000;
+            CassoTheme          theme        = CassoTheme::MakeSkeuomorphic();
+            TabFocusHost        host;
+            TabFocusWindow      window (theme, host);
+            DxuiDpiScaler       scaler;
+            DxuiTooltip       & tooltip      = const_cast<DxuiTooltip &> (window.GetTooltip());   // the window has only a const accessor
+            DxuiToolbar       * bar          = nullptr;
+            RECT                part         = {};
+
+
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+            window.FocusControl (window.GetConsolePane().GetCommandLine().GetBox());
+
+            for (int i = 0; i < 200 && bar == nullptr; i++)
+            {
+                window.PressTab (false);
+                bar = dynamic_cast<DxuiToolbar *> (window.GetFocused());
+            }
+
+            Assert::IsNotNull (bar, L"Tab moves to a toolbar");
+            Assert::IsFalse   (window.GetTooltip().IsVisible(), L"the open delay first");
+
+            tooltip.Tick ((int64_t) GetTickCount64() + kPastDwellMs);
+            Assert::IsTrue    (window.GetTooltip().IsVisible(), L"up once the delay passes");
+            Assert::IsFalse   (window.GetTooltip().GetText().empty());
+            part = bar->GetKeyboardPartRect();
+            Assert::IsTrue    (EqualRect (&window.GetTooltip().GetAnchor(), &part) != FALSE, L"against the button, not the pointer");
+        }
+
+
+        //  Tab after a press in a pane's list moves on from the list, which
+        //  comes after the toolbar.
+        TEST_METHOD (TabAfterAClickMovesOnFromTheClickedStop)
+        {
+            CassoTheme          theme  = CassoTheme::MakeSkeuomorphic();
+            TabFocusHost        host;
+            TabFocusWindow      window (theme, host);
+            DxuiDpiScaler       scaler;
+            DxuiMouseEvent      ev;
+            RECT                list   = {};
+
+
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+
+            list           = window.GetBreakpointsPane().GetList()->GetBounds();
+            ev.button      = DxuiMouseButton::Left;
+            ev.positionDip = POINT { (list.left + list.right) / 2, list.bottom - 4 };
+
+            for (DxuiMouseEventKind kind : { DxuiMouseEventKind::Down, DxuiMouseEventKind::Up })
+            {
+                ev.kind = kind;
+                (void) window.OnMouse (ev);
+            }
+
+            Assert::IsTrue    (window.GetPaneOfFocus() == DebuggerLayout::kBreakpoints, L"the press focuses the pane");
+
+            window.PressTab (false);
+            Assert::IsNull    (dynamic_cast<DxuiToolbar *> (window.GetFocused()), L"Tab moves on from the list, not back to the toolbar");
+            Assert::IsTrue    (window.GetPaneOfFocus() == DebuggerLayout::kBreakpoints, L"of the same pane");
+        }
+
+
+        //  In a title bar, Tab goes from the pane's tab, if it has a tab strip,
+        //  to its info button, then the menu, pin and close buttons, left to
+        //  right on screen.
+        TEST_METHOD (ATitleBarsStopsRunLeftToRight)
+        {
+            CassoTheme          theme  = CassoTheme::MakeSkeuomorphic();
+            TabFocusHost        host;
+            TabFocusWindow      window (theme, host);
+            DxuiDpiScaler       scaler;
+            std::vector<int>    stops;
+            DxuiTabGroup      * group  = nullptr;
+
+
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+            window.FocusControl (window.GetConsolePane().GetCommandLine().GetBox());
+
+            for (int i = 0; i < 200; i++)
+            {
+                window.PressTab (false);
+                group = dynamic_cast<DxuiTabGroup *> (window.GetFocused());
+
+                if (group != nullptr && group->GetKeyboardStop() == 4)
+                {
+                    break;
+                }
+            }
+
+            Assert::IsNotNull (group, L"Tab moves to a title bar with an info button");
+            Assert::AreEqual  (4, group->GetKeyboardStop());
+
+            window.PressTab (false);
+            Assert::AreEqual  (1, group->GetKeyboardStop(), L"the menu comes after it");
+
+            window.PressTab (true);
+            window.Press      (VK_RETURN);
+            Assert::IsTrue    (window.GetColorKeys().IsShown(), L"Enter on the info button opens the key");
+        }
+
+
         //  Tab moves to each pane's color key button, and Enter on it opens
         //  the key.
         TEST_METHOD (EnterOnAColorKeyButtonOpensTheKey)
@@ -396,7 +513,7 @@ namespace DebuggerTabFocusTests
             std::vector<IDxuiControl *>   backward;
             std::vector<std::wstring>     panes;
             IDxuiControl                * start  = nullptr;
-            DxuiDockSite                  * site   = nullptr;
+            DxuiDockSite                * site   = nullptr;
             std::vector<POINT>            placed;
             auto                          IsAhead = [] (POINT lhs, POINT rhs) { return (lhs.y != rhs.y) ? lhs.y < rhs.y : lhs.x < rhs.x; };
 
@@ -439,6 +556,7 @@ namespace DebuggerTabFocusTests
             {
                 Assert::AreEqual ((ptrdiff_t) 1, std::ranges::count (panes, pane), std::format (L"{} is reached once a walk", pane).c_str());
             }
+
             //  Reading order: by each pane's top, then its left edge, from the
             //  pane at the top left around to the walk's start.
             site = window.FindDockSite();

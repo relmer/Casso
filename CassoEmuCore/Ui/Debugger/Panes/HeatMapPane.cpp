@@ -888,14 +888,13 @@ void HeatMapPane::RunBarEntry (int id)
 //
 //  The map zooms rather than the panes' text, wherever over the pane the
 //  wheel turns: over the map about the pointer, framing the cell then under
-//  it, and over the bar or the empty space under a map zoomed out about the
-//  map's middle.
+//  it, and otherwise about the cell framed by the keys, or the map's middle
+//  when there is none.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool HeatMapPane::ZoomContent (float notches, std::optional<POINT> clientPx)
 {
-    RECT            map   = {};
     DxuiMouseEvent  wheel;
 
 
@@ -918,8 +917,7 @@ bool HeatMapPane::ZoomContent (float notches, std::optional<POINT> clientPx)
         return true;
     }
 
-    map = m_view->GetMapRect();
-    m_view->ZoomAt ({ (map.left + map.right) / 2, (map.top + map.bottom) / 2 }, notches);
+    m_view->ZoomStep (notches);
     m_paneLayout.RepaintLater();
     return true;
 }
@@ -1016,7 +1014,8 @@ bool HeatMapPane::RouteContentMouse (const DxuiMouseEvent & ev)
 //  HeatMapPane::TryGetTipAt
 //
 //  Over the zoom, how to zoom, as a control's tip. Over the map, the cell the
-//  mouse picks and what touched it, at once and following the pointer. The
+//  mouse picks and what touched it, following the pointer after the open
+//  delay, and after the delay again on each move to another cell. The
 //  cell's last writer and reader come from the machine a frame or more later;
 //  until then their lines end in an ellipsis, and Apply fills them in.
 //
@@ -1047,8 +1046,9 @@ bool HeatMapPane::TryGetTipAt (POINT clientPx, DxuiTip & tip)
     }
 
     m_tipAt       = clientPx;
-    tip.placement = DxuiTip::Placement::FollowPointer;
-    tip.isDelayed = true;
+    tip.placement   = DxuiTip::Placement::FollowPointer;
+    tip.isDelayed   = true;
+    tip.isRedelayed = true;
 
     if (m_view->GetPickAt (clientPx).has_value())
     {

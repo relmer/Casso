@@ -568,6 +568,8 @@ void DebuggerWindow::ConfigureDockSite()
     //  a title bar whose menu is the pane's Dock To menu (FR-084).
     m_dockSite->SetDocumentFn  ([this] (const std::wstring & pane) { return IsDocumentPane (pane); });
     m_dockSite->SetOnPaneMenu  ([this] (const std::wstring & pane, POINT clientPx) { ShowDockToMenu (pane, clientPx); });
+    m_dockSite->SetOnTitleExtra ([this] (const std::wstring & pane) { PressTitleKey (pane); },
+                                 [this] (const std::wstring & pane, bool focused) { FocusTitleKey (pane, focused); });
     m_dockSite->SetOnClosePane ([this] (const std::wstring & pane) { ClosePane (pane); },
                                 [this] (const std::wstring & pane) { return CanClosePane (pane); });
 

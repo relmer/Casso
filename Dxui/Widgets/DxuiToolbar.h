@@ -452,6 +452,7 @@ public:
     void  SetBandDp         (int bandDp)                { m_bandDp = bandDp; }
     bool  IsLabeled         (int commandId) const;
     bool  TryGetEntryRect   (int commandId, RECT & outRect) const;
+    RECT  GetKeyboardPartRect () const override { return (m_focusIndex >= 0 && m_focusIndex < (int) m_slots.size()) ? m_slots[(size_t) m_focusIndex].rc : RECT {}; }
 
     //  Changes the icon an entry draws, as Explorer's View button shows the
     //  current view's.
@@ -530,6 +531,11 @@ public:
 
     //  Whether one of the entries places `control` in its rect.
     bool  HostsControl      (const IDxuiControl * control) const;
+
+    //  The left of the bar's first keyboard stop, or of the bar with none, so
+    //  a box the bar places to the left of its buttons comes ahead of them in
+    //  an order by place.
+    int   GetFirstStopLeft  () const;
 
     bool  OnKey             (const DxuiKeyEvent & ev) override;
     void  OnFocusEntered    (bool forward) override;

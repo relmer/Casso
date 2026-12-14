@@ -107,6 +107,8 @@ namespace HeatMapPaneWindowTests
         using DebuggerWindow::IsHeatMapRecording;
         using DebuggerWindow::GetHeatMapPane;
         using DebuggerWindow::GetTooltip;
+        using DebuggerWindow::GetFocused;
+        using DebuggerWindow::GetPaneOfFocus;
         using DebuggerWindow::GetTextZoom;
         using DebuggerWindow::GetTextZooms;
         using DebuggerWindow::OnMouse;
@@ -929,6 +931,83 @@ namespace HeatMapPaneWindowTests
             Assert::IsTrue    (tip->IsVisible(), L"the tip is up in the floating window once they are");
             Assert::AreEqual  (view->GetTipText (target), tip->GetText());
             Assert::IsFalse   (tip->GetText().contains (s_kchEllipsis), L"filled in");
+        }
+
+
+
+        //  Tab goes through the pane in reading order: the toolbars' rows top
+        //  to bottom, the address box after the buttons to its left, then the
+        //  map, then the title bar.
+        TEST_METHOD (TabGoesThroughThePaneInReadingOrder)
+        {
+            CassoTheme                   theme  = CassoTheme::MakeSkeuomorphic();
+            HeatMapHost                  host;
+            HeatMapWindow                window (theme, host);
+            HeatMapView                * view   = nullptr;
+            DxuiKeyEvent                 tab    = { DxuiKeyEventKind::Down, VK_TAB, false, false, false, false };
+            DxuiKeyEvent                 back   = { DxuiKeyEventKind::Down, VK_TAB, false, true,  false, false };
+            std::vector<IDxuiControl *>  before;
+
+
+
+            BuildShown (window);
+            view = window.GetHeatMapPane().GetView();
+            window.FocusControl (view);
+
+            for (int i = 0; i < 20; i++)
+            {
+                (void) window.OnKey (back);
+
+                if (window.GetPaneOfFocus() != DebuggerLayout::kHeatMap)
+                {
+                    break;
+                }
+
+                before.insert (before.begin(), window.GetFocused());
+            }
+
+            std::erase (before, static_cast<IDxuiControl *> (view));
+            Assert::IsTrue  (before.size() >= 3, L"the bars come before the map");
+            Assert::IsNotNull (dynamic_cast<DxuiToolbar *> (before.front()), L"first, the top bar's buttons");
+            Assert::IsNotNull (dynamic_cast<DxuiToolbar *> (before.back()),  L"last before the map, the second row's bar");
+
+            for (size_t i = 0; i < before.size(); i++)
+            {
+                Assert::IsTrue (i == 0 || before[i]->GetBounds().top + 4 >= before[i - 1]->GetBounds().top, L"top to bottom");
+                Assert::IsTrue (i == 0 || before[i]->GetBounds().top > before[i - 1]->GetBounds().bottom || before[i]->GetBounds().left >= before[i - 1]->GetBounds().left, L"left to right in a row");
+            }
+
+            window.FocusControl (view);
+            (void) window.OnKey (tab);
+            Assert::IsNotNull (dynamic_cast<DxuiTabGroup *> (window.GetFocused()), L"after the map, the title bar");
+        }
+
+
+
+        //  With the keyboard on the map, the framed cell's tip opens after the
+        //  hover delay, against the cell.
+        TEST_METHOD (TheCellFramedByTheKeysShowsItsTipAfterTheDelay)
+        {
+            constexpr int64_t   kPastDwellMs = 60000;
+            CassoTheme          theme        = CassoTheme::MakeSkeuomorphic();
+            HeatMapHost         host;
+            HeatMapWindow       window (theme, host);
+            DxuiTooltip       & tooltip      = const_cast<DxuiTooltip &> (window.GetTooltip());   // the window has only a const accessor
+            HeatMapView       * view         = nullptr;
+            DxuiKeyEvent        right        = { DxuiKeyEventKind::Down, VK_RIGHT, false, false, false, false };
+
+
+
+            BuildShown (window);
+            view = window.GetHeatMapPane().GetView();
+            window.FocusControl (view);
+
+            (void) window.OnKey (right);
+            Assert::IsTrue   (view->GetHover().has_value(), L"the key frames a cell");
+
+            tooltip.Tick ((int64_t) GetTickCount64() + kPastDwellMs);
+            Assert::IsTrue   (window.GetTooltip().IsVisible(), L"up once the delay passes");
+            Assert::IsTrue   (window.GetTooltip().GetText().starts_with (std::format (L"${:04X}", *view->GetHover())), window.GetTooltip().GetText().c_str());
         }
 
 

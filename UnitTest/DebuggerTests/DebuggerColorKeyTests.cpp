@@ -194,7 +194,7 @@ namespace DebuggerColorKeyTests
 
                 Assert::IsNotNull (key, pane.c_str());
                 Assert::IsTrue    (key->GetLegend() == legend, pane.c_str());
-                Assert::IsTrue    (key->IsFocusable(), L"Tab could not reach the button");
+                Assert::IsTrue    (key->IsFocusable() != key->IsInTitleBar(), L"a separate Tab stop, or a stop of its tab group in the title bar");
                 Assert::AreEqual  (pane, window.GetPaneOfControl (key), L"the button would not go with its pane into a floating window");
             }
 

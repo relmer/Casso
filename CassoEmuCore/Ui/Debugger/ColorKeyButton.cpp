@@ -138,7 +138,8 @@ void ColorKeyButton::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
 //
 //  ColorKeyButton::PaintFocusCue
 //
-//  The focus outline, while the keyboard put the focus on the button.
+//  The focus outline, while the keyboard put the focus on the button. In a
+//  title bar the tab group draws the outline of its stop instead.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -148,7 +149,7 @@ void ColorKeyButton::PaintFocusCue (IDxuiPainter & painter, const IDxuiTheme & t
 
 
 
-    if (!m_isFocused || !IsFocusCueVisible())
+    if (!m_isFocused || !IsFocusCueVisible() || IsInTitleBar())
     {
         return;
     }

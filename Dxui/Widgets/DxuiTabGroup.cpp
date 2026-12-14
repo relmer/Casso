@@ -1404,6 +1404,8 @@ bool DxuiTabGroup::OnKey (const DxuiKeyEvent & ev)
 {
     static constexpr TitleButton  kButtons[] = { TitleButton::Menu, TitleButton::Pin, TitleButton::Close };
 
+
+
     int   count = (int) m_tabs.size();
     int   next  = -1;
     RECT  rect  = {};
@@ -1440,7 +1442,7 @@ bool DxuiTabGroup::OnKey (const DxuiKeyEvent & ev)
             return false;
         }
 
-        m_kbStop = next;
+        SetKeyboardStop (next);
         return true;
     }
 
@@ -1454,10 +1456,10 @@ bool DxuiTabGroup::OnKey (const DxuiKeyEvent & ev)
         return true;
     }
 
-    if (m_kbStop >= 1 && m_kbStop <= 3 && (ev.vk == VK_RETURN || ev.vk == VK_SPACE) && m_onTitleButton)
+    if (m_kbStop >= 1 && m_kbStop <= 4 && (ev.vk == VK_RETURN || ev.vk == VK_SPACE) && m_onTitleButton)
     {
         rect = GetStopRect (m_kbStop);
-        m_onTitleButton (kButtons[m_kbStop - 1], m_active, POINT { rect.left, rect.bottom });
+        m_onTitleButton ((m_kbStop == 4) ? TitleButton::Extra : kButtons[m_kbStop - 1], m_active, POINT { rect.left, rect.bottom });
         return true;
     }
 
@@ -1501,19 +1503,49 @@ bool DxuiTabGroup::IsStopShown (int stop) const
 
 int DxuiTabGroup::GetNextStop (int from, int step) const
 {
-    int  i = (from < 0 && step < 0) ? 3 : from + step;
+    static constexpr int  kOrder[] = { 0, 4, 1, 2, 3 };
+    constexpr int         kCount   = (int) std::size (kOrder);
+    auto                  at       = std::ranges::find (kOrder, from);
+    int                   i        = (from < 0) ? ((step < 0) ? kCount - 1 : 0) : (int) (at - std::begin (kOrder)) + step;
 
 
 
-    for ( ; i >= 0 && i <= 3; i += step)
+    for ( ; i >= 0 && i < kCount; i += step)
     {
-        if (IsStopShown (i))
+        if (IsStopShown (kOrder[i]))
         {
-            return i;
+            return kOrder[i];
         }
     }
 
     return -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTabGroup::SetKeyboardStop
+//
+//  Moves the keyboard's part, and calls the title extra focus function when
+//  the keyboard moves onto the title extra's room or off it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTabGroup::SetKeyboardStop (int stop)
+{
+    bool  wasExtra = m_kbStop == 4;
+
+
+
+    m_kbStop = stop;
+
+    if (m_onTitleExtraFocus && wasExtra != (stop == 4) && m_active >= 0)
+    {
+        m_onTitleExtraFocus (m_active, stop == 4);
+    }
 }
 
 
@@ -1534,6 +1566,7 @@ RECT DxuiTabGroup::GetStopRect (int stop) const
     case 1:  return GetTitleButtonRect (TitleButton::Menu);
     case 2:  return GetTitleButtonRect (TitleButton::Pin);
     case 3:  return GetTitleButtonRect (TitleButton::Close);
+    case 4:  return m_onTitleExtraFocus ? GetTitleExtraRect() : RECT {};
     default: return RECT {};
     }
 }
@@ -1554,7 +1587,7 @@ void DxuiTabGroup::OnFocusEntered (bool forward)
 {
     if (m_keyboardStops)
     {
-        m_kbStop = GetNextStop (-1, forward ? 1 : -1);
+        SetKeyboardStop (GetNextStop (-1, forward ? 1 : -1));
     }
 }
 
@@ -1575,5 +1608,5 @@ void DxuiTabGroup::OnFocusChanged (bool focused)
         return;
     }
 
-    m_kbStop = focused ? GetNextStop (-1, 1) : -1;
+    SetKeyboardStop (focused ? GetNextStop (-1, 1) : -1);
 }

@@ -1461,7 +1461,7 @@ void DebuggerWindow::SyncHeatMapRecording()
 
 bool DebuggerWindow::IsAnyHeatColumnOn() const
 {
-    return (m_code != nullptr && m_code->GetOptions().IsOn (DisassemblyOptions::Option::Heat)) ||
+    return (m_code != nullptr && (m_code->GetOptions().IsOn (DisassemblyOptions::Option::Heat) || m_code->GetOptions().IsOn (DisassemblyOptions::Option::SourceHeat))) ||
            (m_memoryGroup != nullptr && m_memoryGroup->IsAnyHeatOn());
 }
 

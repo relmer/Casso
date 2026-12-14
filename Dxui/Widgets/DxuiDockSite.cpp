@@ -497,6 +497,11 @@ void DxuiDockSite::WireGroup (DxuiTabGroup * group)
         OnTitleButton (button, GetPaneOf (group->GetContent (index)), pointDip);
     });
 
+    group->SetOnTitleExtraFocus (m_onTitleExtraFocus ? std::function<void (int, bool)> ([this, group] (int index, bool focused)
+    {
+        m_onTitleExtraFocus (GetPaneOf (group->GetContent (index)), focused);
+    }) : nullptr);
+
     group->SetOnCloseTab (m_onClosePane ? DxuiTabGroup::CloseTabFn ([this, group] (int index)
     {
         OnTitleButton (DxuiTabGroup::TitleButton::Close, GetPaneOf (group->GetContent (index)), POINT {});
@@ -571,6 +576,14 @@ void DxuiDockSite::OnTitleButton (DxuiTabGroup::TitleButton button, const std::w
         if (m_onClosePane && (!m_canClosePane || m_canClosePane (pane)))
         {
             m_onClosePane (pane);
+        }
+
+        break;
+
+    case DxuiTabGroup::TitleButton::Extra:
+        if (m_onTitleExtra)
+        {
+            m_onTitleExtra (pane);
         }
 
         break;

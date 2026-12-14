@@ -767,6 +767,13 @@ bool DebuggerWindow::OnMouse (const DxuiMouseEvent & ev)
     m_isAfterDialog = false;
     handled         = RouteWindowMouse (ev);
 
+    //  After a press that puts the focus in a pane, the next Tab starts at
+    //  that pane's first stop.
+    if (ev.kind == DxuiMouseEventKind::Down)
+    {
+        m_clickedPane = (GetFocused() != nullptr) ? GetPaneOfControl (GetFocused()) : std::wstring();
+    }
+
     if (ev.kind == DxuiMouseEventKind::Wheel)
     {
         m_operandTips->PlaceAtPointer();
@@ -978,7 +985,9 @@ void DebuggerWindow::ResetFocusedZoom()
 //  order, by the top of each pane's group and then by its left edge, so Tab
 //  runs left to right across a row of panes before the row below. A control
 //  in no pane goes before the panes when it is above them, and after them
-//  otherwise.
+//  otherwise. Within a pane the controls go in reading order too, by the
+//  middle of each control's row and then by its left edge, and the title
+//  bar's controls go last.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1025,7 +1034,11 @@ int DebuggerWindow::GetTabRank (const IDxuiControl * control) const
         walk (node->second.get());
     };
     auto                                                    at      = order.end();
-    int                                                     part    = 2;
+    const DxuiToolbar                                     * host    = nullptr;
+    const DxuiToolbar                                     * bar     = nullptr;
+    RECT                                                    place   = control->GetBounds();
+    int                                                     left    = place.left;
+    int                                                     key     = 0;
 
 
 
@@ -1043,23 +1056,40 @@ int DebuggerWindow::GetTabRank (const IDxuiControl * control) const
 
     at = std::ranges::find (order, pane, &PlacedPane::id);
 
-    //  Within a pane: its title bar's stops, then a box a toolbar places,
-    //  then the rest, so the box comes ahead of its toolbar's buttons.
     if (at == order.end())
     {
         return INT_MAX - 1;
     }
 
-    if (dynamic_cast<const DxuiTabGroup *> (control) != nullptr || dynamic_cast<const ColorKeyButton *> (control) != nullptr)
+    //  A box a toolbar places is on the toolbar's row; a toolbar is placed at
+    //  its first button, so a box to the left of the buttons comes first.
+    host = FindHostingToolbar (control, *this);
+    bar  = dynamic_cast<const DxuiToolbar *> (control);
+
+    if (host != nullptr)
     {
-        part = 0;
+        place = host->GetBounds();
     }
-    else if (IsHostedInToolbar (control, *this))
+    else if (bar != nullptr)
     {
-        part = 1;
+        left = bar->GetFirstStopLeft();
     }
 
-    return (int) (at - order.begin()) * 3 + part;
+    if (dynamic_cast<const DxuiTabGroup *> (control) != nullptr)
+    {
+        key = kPaneRankSpan - 1;
+    }
+    else if (dynamic_cast<const ColorKeyButton *> (control) != nullptr)
+    {
+        key = kPaneRankSpan - 2;
+    }
+    else
+    {
+        key = std::clamp ((int) ((place.top + place.bottom) / 2 - at->rect.top), 0, kPaneRankRow - 1) * kPaneRankRow +
+              std::clamp ((int) (left - at->rect.left), 0, kPaneRankRow - 1);
+    }
+
+    return (int) (at - order.begin()) * kPaneRankSpan + key;
 }
 
 
@@ -1068,34 +1098,33 @@ int DebuggerWindow::GetTabRank (const IDxuiControl * control) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DebuggerWindow::IsHostedInToolbar
+//  DebuggerWindow::FindHostingToolbar
 //
-//  Whether a toolbar under `node` places `control` in one of its entries.
+//  The toolbar under `node` that places `control` in one of its entries, or
+//  null.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DebuggerWindow::IsHostedInToolbar (const IDxuiControl * control, const IDxuiControl & node)
+const DxuiToolbar * DebuggerWindow::FindHostingToolbar (const IDxuiControl * control, const IDxuiControl & node)
 {
-    const DxuiToolbar  * bar = dynamic_cast<const DxuiToolbar *> (&node);
+    const DxuiToolbar  * bar   = dynamic_cast<const DxuiToolbar *> (&node);
+    const DxuiToolbar  * found = nullptr;
 
 
 
     if (bar != nullptr && bar->HostsControl (control))
     {
-        return true;
+        return bar;
     }
 
-    for (size_t i = 0; i < node.GetChildCount(); i++)
+    for (size_t i = 0; i < node.GetChildCount() && found == nullptr; i++)
     {
         const IDxuiControl  * child = node.GetChild (i);
 
-        if (child != nullptr && IsHostedInToolbar (control, *child))
-        {
-            return true;
-        }
+        found = (child != nullptr) ? FindHostingToolbar (control, *child) : nullptr;
     }
 
-    return false;
+    return found;
 }
 
 
@@ -1332,9 +1361,12 @@ bool DebuggerWindow::OnKey (const DxuiKeyEvent & ev)
 //
 //  DebuggerWindow::ShowCaretTip
 //
-//  In a memory view focused by the keyboard, the tip of the byte at the caret
-//  opens after the open delay, as the pointer's tip over the byte does. A
-//  move of the focus off the view closes the tip.
+//  A control focused by the keyboard opens the tip of the part the keyboard
+//  is on after the open delay, as the pointer's tip over that part does: in
+//  a memory view the byte at the caret, on a toolbar the focused button, in
+//  the heat map the cell framed by the keys. The tip opens in the window the
+//  key came from, a floating pane's included. A
+//  move of the focus to a part without a tip closes the tip.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1344,20 +1376,34 @@ void DebuggerWindow::ShowCaretTip()
     IDxuiControl   * focused = GetFocused();
     DxuiTip          tip;
     bool             found   = false;
+    RECT             part    = {};
+    POINT            point   = {};
 
 
 
-    found = focused != nullptr && focused->IsFocusCueVisible() && m_floating->GetRoutingPane().empty() && !IsAnyMenuOpen() &&
-            m_memoryGroup->TryGetCaretTip (focused, tip);
+    found = focused != nullptr && focused->IsFocusCueVisible() && !IsAnyMenuOpen();
+
+    if (found && !m_memoryGroup->TryGetCaretTip (focused, tip))
+    {
+        part  = focused->GetKeyboardPartRect();
+        point = POINT { (part.left + part.right) / 2, (part.top + part.bottom) / 2 };
+        found = !IsRectEmpty (&part) && TryGetRoutedTip (point, tip);
+
+        //  The tip is placed against the part, wherever the pointer is.
+        tip.anchor      = found ? part : tip.anchor;
+        tip.placement   = DxuiTip::Placement::AtAnchor;
+        tip.isImmediate = false;
+    }
 
     if (found)
     {
-        m_tipService.Show (tip, POINT { tip.anchor.left, tip.anchor.top }, now);
+        GetRoutedTips().Show (tip, POINT { tip.anchor.left, tip.anchor.bottom }, now);
+        m_tips->NoteKeyTip();
         m_isCaretTipUp = true;
     }
     else if (m_isCaretTipUp)
     {
-        m_tipService.Hide (now);
+        GetRoutedTips().Hide (now);
         m_isCaretTipUp = false;
     }
 }
@@ -1582,6 +1628,11 @@ bool DebuggerWindow::RouteKey (const DxuiKeyEvent & ev)
     }
 
     if (ev.kind == DxuiKeyEventKind::Down && ev.ctrl && !ev.alt && !ev.shift && m_code->SelectCodeViewEdge (ev.vk, focused))
+    {
+        return true;
+    }
+
+    if (ev.kind == DxuiKeyEventKind::Down && TryTabToClickedPane (ev))
     {
         return true;
     }
@@ -1872,4 +1923,56 @@ void DebuggerWindow::RefreshCursor()
 
     cursor = GetCursorForPoint (point);
     SetCursor (LoadCursorW (nullptr, (cursor != nullptr) ? cursor : IDC_ARROW));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::TryTabToClickedPane
+//
+//  Tab after a press that activated a pane moves to the pane's first stop,
+//  unless the press focused one of the pane's stops other than its title
+//  bar: then Tab moves on from that stop. Any other key clears the pane.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerWindow::TryTabToClickedPane (const DxuiKeyEvent & ev)
+{
+    std::wstring  pane = std::move (m_clickedPane);
+
+
+
+    m_clickedPane.clear();
+
+    if (pane.empty() || ev.vk != VK_TAB || ev.shift || ev.ctrl || ev.alt || !m_floating->GetRoutingPane().empty())
+    {
+        return false;
+    }
+
+    m_focusMgr.Rebuild();
+
+    for (size_t i = 0; i < m_focusMgr.GetTabOrderCount(); i++)
+    {
+        if (m_focusMgr.GetTabOrderAt (i) == GetFocused() && dynamic_cast<DxuiTabGroup *> (GetFocused()) == nullptr)
+        {
+            return false;
+        }
+    }
+
+    for (size_t i = 0; i < m_focusMgr.GetTabOrderCount(); i++)
+    {
+        IDxuiControl  * control = m_focusMgr.GetTabOrderAt (i);
+
+        if (GetPaneOfControl (control) == pane)
+        {
+            FocusControl (control);
+            control->OnFocusEntered (true);
+            return true;
+        }
+    }
+
+    return false;
 }

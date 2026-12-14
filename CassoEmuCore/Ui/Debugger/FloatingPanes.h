@@ -33,6 +33,8 @@ public:
     virtual bool                           CanClosePane      (const std::wstring & pane) const = 0;
     virtual void                           ClosePane         (const std::wstring & pane) = 0;
     virtual void                           ShowDockToMenu    (const std::wstring & pane, POINT clientPx) = 0;
+    virtual void                           PressTitleKey     (const std::wstring & pane) { (void) pane; }
+    virtual void                           FocusTitleKey     (const std::wstring & pane, bool focused) { (void) pane; (void) focused; }
     virtual void                           SaveLayout        () = 0;
     virtual void                           Repaint           () = 0;
 

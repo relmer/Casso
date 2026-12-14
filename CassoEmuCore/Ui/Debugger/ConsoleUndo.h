@@ -64,10 +64,10 @@ private:
     static void  Apply           (IDebugTarget & target, const Step & step, bool redo);
 
     std::unique_ptr<DebugMemoryImage>  m_image;
-    Cpu6502Registers                   m_registers = {};
-    uint64_t                           m_cycles    = 0;
-    bool                               m_isBegun   = false;
+    Cpu6502Registers                   m_registers  = {};
+    uint64_t                           m_cycles     = 0;
+    bool                               m_isBegun    = false;
     std::vector<Step>                  m_undo;
     std::vector<Step>                  m_redo;
-    uint64_t                           m_stepCycles = 0;     // the CPU's cycles at the stop the steps were made at
+    uint64_t                           m_stepCycles = 0;   // the CPU's cycles at the stop the steps were made at
 };

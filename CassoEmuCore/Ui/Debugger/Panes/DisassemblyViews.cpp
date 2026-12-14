@@ -277,12 +277,15 @@ int DisassemblyGroup::GetOpenCount() const
 std::vector<DxuiToolbar::Entry> DisassemblyGroup::BuildBarEntries()
 {
     constexpr int                         kOptionEntry = 100;
-    constexpr DisassemblyOptions::Option  kOrder[]     = { DisassemblyOptions::Option::Addresses,
-                                                           DisassemblyOptions::Option::CodeBytes,
-                                                           DisassemblyOptions::Option::Source,
-                                                           DisassemblyOptions::Option::Symbols,
+    //  In the order of the columns each option governs: the heat column,
+    //  the address column with the source rows' line numbers, the bytes,
+    //  the label, then the source rows.
+    constexpr DisassemblyOptions::Option  kOrder[]     = { DisassemblyOptions::Option::Heat,
+                                                           DisassemblyOptions::Option::Addresses,
                                                            DisassemblyOptions::Option::LineNumbers,
-                                                           DisassemblyOptions::Option::Heat };
+                                                           DisassemblyOptions::Option::CodeBytes,
+                                                           DisassemblyOptions::Option::Symbols,
+                                                           DisassemblyOptions::Option::Source };
     std::vector<DxuiToolbar::Entry>       entries;
 
 
