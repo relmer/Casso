@@ -54,8 +54,9 @@ public:
 
     void          ArmLinkFaults           ();
 
-    //  The connection's drive test window, opened or brought to the front,
-    //  with `drive` picked when it is above 0.
+    //  The drive test window, opened or brought to the front, with the
+    //  connection's computer selected, or its drive `drive` when that is
+    //  above 0.
     void          OpenDriveTest           (const std::string & name, int drive);
     bool          IsSerialConnection      (const std::string & name) const;
     bool          IsCassetteConnection    (const std::string & name) const;
@@ -145,6 +146,9 @@ private:
 
     std::vector<std::function<void()>>  m_deferred;
 
-    //  Each connection's drive test window, by the connection's name.
-    std::map<std::string, std::unique_ptr<DriveTestWindow>>  m_driveTestWindows;
+    //  The drive test window, made on first use. The connections are matched to
+    //  its computers each time they change.
+    std::unique_ptr<DriveTestWindow>  m_driveTestWindow;
+
+    void  SyncDriveTest();
 };

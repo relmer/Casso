@@ -5,6 +5,7 @@
 #include "CassoExplorer/Actions/LinkCompletionGuard.h"
 #include "CassoExplorer/Model/DriveTestPageModel.h"
 #include "CassoExplorer/Window/IDriveTestHost.h"
+#include "CassoExplorer/Window/IDriveTestPane.h"
 
 class CassoLinkHost;
 class DriveSpeedFeed;
@@ -44,7 +45,7 @@ struct ExplorerContext;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class DriveTestPage
+class DriveTestPage : public IDriveTestPane
 {
 public:
     DriveTestPage (ExplorerContext & context, IDriveTestHost & host);
@@ -76,17 +77,27 @@ public:
     static constexpr float  kHeadingFontDip      = 15.0f;
 
     void  Create    ();
-    void  Layout    (const RECT & content);
-    void  Hide      ();
+    void  Layout    (const RECT & content) override;
+    void  Hide      () override;
 
     //  The page for the link whose root id is `linkId`, shown or hidden.
     void  Update    (const std::wstring & linkId, bool visible);
-    bool  IsShowing () const { return m_isVisible; }
+    bool  IsShowing () const override { return m_isVisible; }
     bool  HasFocus  () const { return m_focused != Stop::Count; }
 
     //  The drive picker set to `drive`, when the drive is one of the page's
     //  and no test is running.
     void  SelectDrive (int drive);
+
+    //  A page driven from a window with its own drive tree: the drive picker is
+    //  not shown or visited, so the drive is whichever SelectDrive set.
+    void  SetPickerShown (bool isShown);
+
+    //  The sections the window opens a page to.
+    enum class Section { Speed, Verify, Capture, Count };
+
+    //  The page scrolled so the section's heading is at the top.
+    void  ShowSection (Section section);
 
     //  Each picker's selection moved toward its choice.
     void  Tick (int64_t nowMs);
@@ -95,10 +106,13 @@ public:
     //  controls set from the shown Apple's model.
     void  Refresh();
 
-    void            HandleFocusEntered (bool forward);
-    bool            HandleTabKey       (const DxuiKeyEvent & ev);
-    bool            HandleKey          (const DxuiKeyEvent & ev);
-    IDxuiControl  * GetFocusedControl  () const;
+    void            HandleFocusEntered (bool forward) override;
+    bool            HandleTabKey       (const DxuiKeyEvent & ev) override;
+    bool            HandleKey          (const DxuiKeyEvent & ev) override;
+    IDxuiControl  * GetFocusedControl  () const override;
+    void            ClearFocus         () override;
+    void            FocusAtPoint       (POINT) override {}
+    void            ApplyPending       () override {}
 
     //  The speed test's work on the link's thread: each reading added to the
     //  feed, and a report posted to the window, until the Status that ends it.
@@ -143,7 +157,6 @@ private:
     void   ClickStop            (Stop stop);
     int    LayoutSpeed          (int left, int right, int top);
     int    LayoutVerify         (int left, int right, int top);
-    int    LayoutScan           (int left, int right, int top);
     int    LayoutCapture        (int left, int right, int top);
     bool   MovePick             (bool isBack);
 
@@ -151,14 +164,18 @@ private:
     static void  ReadResults  (CassoLinkHost & host, HRESULT hrRun, DriveSpeedFeed & feed);
     static int   GetLineCount (const DxuiLabel & label);
 
-    ExplorerContext            & m_context;
-    IDriveTestHost             & m_host;
-    std::map<std::string, Run>   m_runs;
-    std::string                  m_link;
-    LinkCompletionGuard          m_guard;
-    RECT                         m_content      = {};
-    Stop                         m_focused      = Stop::Count;
-    bool                         m_isVisible    = false;
+    using SectionTops = std::array<int, (size_t) Section::Count>;
+
+    ExplorerContext                 & m_context;
+    IDriveTestHost                  & m_host;
+    std::map<std::string, Run>        m_runs;
+    std::string                       m_link;
+    LinkCompletionGuard               m_guard;
+    RECT                              m_content       = {};
+    SectionTops                       m_sectionTops   = {};
+    Stop                              m_focused       = Stop::Count;
+    bool                              m_isVisible     = false;
+    bool                              m_isPickerShown = true;
 
     DxuiScrollPanel       * m_panel          = nullptr;
     DxuiLabel             * m_driveLabel     = nullptr;

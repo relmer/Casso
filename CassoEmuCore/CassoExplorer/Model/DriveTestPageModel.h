@@ -247,6 +247,12 @@ public:
     Stop  GetEntryStop    (bool forward) const;
     bool  IsStopAvailable (Stop stop) const;
 
+    //  Whether the scan section and the drive picker are stops. Both are
+    //  when a page is the only one of its window; a page driven from a drive
+    //  tree has no picker, and none has the scan.
+    void  SetScanShown   (bool isShown) { m_isScanShown   = isShown; }
+    void  SetPickerShown (bool isShown) { m_isPickerShown = isShown; }
+
 private:
     void                       ResetSectors    ();
     int                        GetScannedCount () const;
@@ -277,4 +283,6 @@ private:
     int                              m_captureQuarter   = 0;
     bool                             m_isNeighborCheck  = false;
     bool                             m_isStopping       = false;
+    bool                             m_isScanShown      = true;
+    bool                             m_isPickerShown    = true;
 };

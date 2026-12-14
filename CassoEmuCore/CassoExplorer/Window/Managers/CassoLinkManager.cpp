@@ -968,22 +968,74 @@ void CassoLinkManager::AddConnectionRows (std::vector<DxuiPopupMenuItem> & items
 
 void CassoLinkManager::OpenDriveTest (const std::string & name, int drive)
 {
-    std::unique_ptr<DriveTestWindow>  & window = m_driveTestWindows[name];
+    IFileSystem  * fs = m_context.app.fs;
 
 
 
-    if (window == nullptr)
+    if (m_driveTestWindow == nullptr && fs != nullptr)
     {
-        window = DriveTestWindow::Open (m_context, m_context.window.GetHwnd(), name);
+        m_driveTestWindow = DriveTestWindow::Open (m_context, m_context.window.GetHwnd(), *fs, m_context.app.baseDir);
     }
 
-    if (window == nullptr)
+    if (m_driveTestWindow == nullptr)
     {
-        m_driveTestWindows.erase (name);
         return;
     }
 
-    window->ShowFor (drive);
+    SyncDriveTest();
+    m_driveTestWindow->ShowLink (name, drive);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkManager::SyncDriveTest
+//
+//  Each saved connection that is ready is passed to the drive test window with
+//  its model and the drives its Apple reported.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkManager::SyncDriveTest()
+{
+    std::vector<DriveTestLinkInfo>  infos;
+    CassoLinkSession              * session    = nullptr;
+    DriveTestLinkInfo               info;
+    DriveController                 controller = DriveController::DiskII;
+    LinkState                       state      = LinkState::Closed;
+
+
+
+    if (m_driveTestWindow == nullptr || m_context.app.links == nullptr)
+    {
+        return;
+    }
+
+    for (const CassoLinkSettings & settings : m_context.app.links->GetLinks())
+    {
+        session = m_context.app.links->GetSession (settings.name);
+
+        if (session == nullptr)
+        {
+            continue;
+        }
+
+        state      = session->GetState();
+        controller = DriveTestPageModel::GetControllerType (session->GetClient(), DriveTestConnections::kDiskSlot);
+
+        info          = DriveTestLinkInfo();
+        info.link     = settings.name;
+        info.model    = TextEncoding::WideToUtf8 (session->GetModelName());
+        info.isReady  = state == LinkState::Ready || state == LinkState::Busy;
+        info.positions = DriveTestConnections::GetDetectedPositions (info.model, controller, session->GetDriveMap());
+
+        infos.push_back (info);
+    }
+
+    m_driveTestWindow->Sync (infos);
 }
 
 
@@ -1633,6 +1685,7 @@ void CassoLinkManager::HandleConnectionChanged()
     m_context.app.links->ProbeDrives();
     SaveConnectionState();
     m_context.fullSendWindows.OpenFullSendOnStart();
+    SyncDriveTest();
 
     if (m_context.app.host != nullptr)
     {
@@ -1819,9 +1872,9 @@ void CassoLinkManager::RefreshCassoLinkViews()
     }
 
     //  A drive test's readings arrive with each report.
-    for (auto & [name, window] : m_driveTestWindows)
+    if (m_driveTestWindow != nullptr)
     {
-        window->GetPage().Refresh();
+        m_driveTestWindow->Refresh();
     }
 
     m_context.window.Invalidate();

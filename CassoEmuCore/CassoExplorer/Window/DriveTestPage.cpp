@@ -288,13 +288,20 @@ void DriveTestPage::Layout (const RECT & content)
 
     m_content = content;
 
-    m_panel->PlaceChild (*m_driveLabel, RECT { left, top, left + labelW, top + pickerH });
-    m_panel->PlaceChild (*m_drives,     RECT { left + labelW, top, left + labelW + scaler.ToPx (kPickerWidthDip), top + pickerH });
-    top += pickerH + scaler.ToPx (kSectionGapDip);
+    if (m_isPickerShown)
+    {
+        m_panel->PlaceChild (*m_driveLabel, RECT { left, top, left + labelW, top + pickerH });
+        m_panel->PlaceChild (*m_drives,     RECT { left + labelW, top, left + labelW + scaler.ToPx (kPickerWidthDip), top + pickerH });
+        top += pickerH + scaler.ToPx (kSectionGapDip);
+    }
 
+    m_sectionTops[(size_t) Section::Speed] = top - content.top - pad;
     top = LayoutSpeed   (left, right, top);
+
+    m_sectionTops[(size_t) Section::Verify] = top - content.top - pad;
     top = LayoutVerify  (left, right, top);
-    top = LayoutScan    (left, right, top);
+
+    m_sectionTops[(size_t) Section::Capture] = top - content.top - pad;
     top = LayoutCapture (left, right, top);
 
     m_panel->Layout (content, scaler);
@@ -405,55 +412,6 @@ int DriveTestPage::LayoutVerify (int left, int right, int top)
 
     m_panel->PlaceChild (*m_failures, RECT { left, top, right, top + GetLineCount (*m_failures) * labelH });
     top += GetLineCount (*m_failures) * labelH + scaler.ToPx (kSectionGapDip);
-
-    return top;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveTestPage::LayoutScan
-//
-//  The scan section from `top` down; returns where the next section goes.
-//  The findings have room for kMaxFindingLines lines and the count of the
-//  rest.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-int DriveTestPage::LayoutScan (int left, int right, int top)
-{
-    const DxuiDpiScaler  & scaler   = m_host.GetScaler();
-    int                    gap      = scaler.ToPx (kRowGapDip);
-    int                    labelH   = scaler.ToPx (kLabelHeightDip);
-    int                    buttonW  = scaler.ToPx (kButtonWidthDip);
-    int                    buttonH  = scaler.ToPx (kButtonHeightDip);
-    int                    reportW  = scaler.ToPx (kReportWidthDip);
-    int                    findingH = GetLineCount (*m_findings) * labelH;
-
-
-
-    m_panel->PlaceChild (*m_scanHeading, RECT { left, top, right, top + scaler.ToPx (kHeadingHeightDip) });
-    top += scaler.ToPx (kHeadingHeightDip) + gap;
-
-    m_panel->PlaceChild (*m_scan,       RECT { left, top, left + buttonW, top + buttonH });
-    m_panel->PlaceChild (*m_scanStop,   RECT { left + buttonW + gap, top, left + 2 * buttonW + gap, top + buttonH });
-    m_panel->PlaceChild (*m_scanReport, RECT { left + 2 * (buttonW + gap), top, left + 2 * (buttonW + gap) + reportW, top + buttonH });
-    top += buttonH + gap;
-
-    m_panel->PlaceChild (*m_scanState, RECT { left, top, right, top + labelH });
-    top += labelH + gap;
-
-    m_panel->PlaceChild (*m_heatMap, RECT { left, top, right, top + scaler.ToPx (kHeatMapHeightDip) });
-    top += scaler.ToPx (kHeatMapHeightDip) + gap;
-
-    m_panel->PlaceChild (*m_readout, RECT { left, top, right, top + labelH });
-    top += labelH + gap;
-
-    m_panel->PlaceChild (*m_findings, RECT { left, top, right, top + findingH });
-    top += findingH + scaler.ToPx (kSectionGapDip);
 
     return top;
 }
@@ -576,6 +534,8 @@ void DriveTestPage::Update (const std::wstring & linkId, bool visible)
 
         session = (m_context.app.links != nullptr) ? m_context.app.links->GetSession (m_link) : nullptr;
         GetRun().model.SetDriveMap (session != nullptr ? session->GetDriveMap() : (Byte) 0);
+        GetRun().model.SetScanShown   (false);
+        GetRun().model.SetPickerShown (m_isPickerShown);
 
         if (session != nullptr)
         {
@@ -610,6 +570,94 @@ void DriveTestPage::SelectDrive (int drive)
         model.SelectIndex ((int) (found - drives.begin()));
         ApplyModel();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::SetPickerShown
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPage::SetPickerShown (bool isShown)
+{
+    m_isPickerShown = isShown;
+
+    if (!m_link.empty())
+    {
+        GetRun().model.SetPickerShown (isShown);
+    }
+
+    if (m_isVisible)
+    {
+        Layout (m_content);
+        ApplyModel();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::ShowSection
+//
+//  The panel is scrolled to where Layout put the section's heading, and the
+//  focus goes to the first stop at or after the section, so the keys that
+//  follow reach it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPage::ShowSection (Section section)
+{
+    Stop  entry = Stop::Count;
+
+
+
+    if (!m_isVisible || (size_t) section >= m_sectionTops.size())
+    {
+        return;
+    }
+
+    m_panel->SetScrollPosPx (m_sectionTops[(size_t) section]);
+
+    switch (section)
+    {
+        case Section::Speed:   entry = Stop::Start;        break;
+        case Section::Verify:  entry = Stop::Passes;       break;
+        case Section::Capture: entry = Stop::CaptureTrack; break;
+        default:               break;
+    }
+
+    if (entry != Stop::Count && GetRun().model.IsStopAvailable (entry))
+    {
+        FocusStop (entry);
+    }
+    else
+    {
+        FocusStop (GetRun().model.GetEntryStop (true));
+    }
+
+    m_panel->SetScrollPosPx (m_sectionTops[(size_t) section]);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::ClearFocus
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPage::ClearFocus()
+{
+    FocusStop (Stop::Count);
 }
 
 
@@ -741,9 +789,10 @@ void DriveTestPage::SetVisible (bool visible)
 {
     IDxuiControl  * controls[] = { m_panel, m_driveLabel, m_drives, m_speedHeading, m_rpm, m_gauge, m_chart, m_start, m_stop, m_speedReport,
                                    m_state, m_summary, m_verifyHeading, m_passesLabel, m_passes, m_patternLabel, m_pattern, m_neighbor,
-                                   m_verify, m_verifyStop, m_verifyReport, m_verifyState, m_grid, m_verifySummary, m_failures, m_scanHeading,
-                                   m_scan, m_scanStop, m_scanReport, m_scanState, m_heatMap, m_readout, m_findings, m_captureHeading,
+                                   m_verify, m_verifyStop, m_verifyReport, m_verifyState, m_grid, m_verifySummary, m_failures,
+                                   m_captureHeading,
                                    m_trackLabel, m_captureTrack, m_captureQuarter, m_capture, m_captureSave, m_captureState };
+    IDxuiControl  * scanControls[] = { m_scanHeading, m_scan, m_scanStop, m_scanReport, m_scanState, m_heatMap, m_readout, m_findings };
 
 
 
@@ -757,6 +806,11 @@ void DriveTestPage::SetVisible (bool visible)
     for (IDxuiControl * control : controls)
     {
         control->SetVisible (visible);
+    }
+
+    for (IDxuiControl * control : scanControls)
+    {
+        control->SetVisible (false);
     }
 
     if (visible)
@@ -799,8 +853,8 @@ void DriveTestPage::ApplyModel()
     }
 
     m_drives->SetSelected    (model.GetSelectedIndex());
-    m_drives->SetVisible     (m_isVisible && !labels.empty());
-    m_driveLabel->SetVisible (m_isVisible && !labels.empty());
+    m_drives->SetVisible     (m_isVisible && m_isPickerShown && !labels.empty());
+    m_driveLabel->SetVisible (m_isVisible && m_isPickerShown && !labels.empty());
 
     for (int index = 0; index < (int) labels.size(); index++)
     {

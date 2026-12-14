@@ -1,0 +1,206 @@
+#include "Pch.h"
+
+#include "CassoExplorer/Model/DrivePageModel.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePageModelTests
+//
+//  A drive's page as data: the tile of each check, the commands each kind of
+//  drive has, and when the commands are enabled.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (DrivePageModelTests)
+{
+public:
+
+    static Drive  MakeDrive (DriveKind kind, bool isDetected)
+    {
+        Drive  drive;
+
+
+
+        drive.id         = "d1";
+        drive.label      = "Doug";
+        drive.kind       = kind;
+        drive.computerId = "c1";
+        drive.position.kind        = DrivePositionKind::Slot;
+        drive.position.slot        = 6;
+        drive.position.driveNumber = 1;
+        drive.isDetected = isDetected;
+
+        return drive;
+    }
+
+
+
+    static Computer  MakeComputer()
+    {
+        Computer  computer;
+
+
+
+        computer.id    = "c1";
+        computer.label = "Den";
+        computer.model = "Apple //e";
+
+        return computer;
+    }
+
+
+
+    static bool  IsEnabled (const DrivePageModel & model, DriveAction action)
+    {
+        for (const DriveActionButton & button : model.GetButtons())
+        {
+            if (button.action == action)
+            {
+                return button.isEnabled;
+            }
+        }
+
+        return false;
+    }
+
+
+
+    TEST_METHOD (Set_A525Drive_HasFourTilesInOrderAllUntested)
+    {
+        DrivePageModel  model;
+        Computer        computer = MakeComputer();
+
+
+
+        model.Set (MakeDrive (DriveKind::DiskII, true), &computer, true, {});
+
+        Assert::AreEqual<size_t> (4, model.GetTiles().size());
+        Assert::AreEqual (std::wstring (L"Speed"),             model.GetTiles()[0].name);
+        Assert::AreEqual (std::wstring (L"Stepper"),           model.GetTiles()[1].name);
+        Assert::AreEqual (std::wstring (L"Format and verify"), model.GetTiles()[2].name);
+        Assert::AreEqual (std::wstring (L"Alignment"),         model.GetTiles()[3].name);
+
+        for (const DriveCheckTile & tile : model.GetTiles())
+        {
+            Assert::IsTrue (DriveHealth::Untested == tile.health);
+            Assert::AreEqual (std::wstring (L"Untested"), tile.healthText);
+        }
+
+        Assert::AreEqual (std::wstring (L"Not verified"), model.GetVerifiedText());
+    }
+
+
+
+    TEST_METHOD (Set_A525Drive_HasTheFourButtonsAndFullSuiteIsDisabled)
+    {
+        DrivePageModel  model;
+        Computer        computer = MakeComputer();
+
+
+
+        model.Set (MakeDrive (DriveKind::Apple525, true), &computer, true, {});
+
+        Assert::AreEqual<size_t> (4, model.GetButtons().size());
+        Assert::AreEqual (std::wstring (L"Full suite"),        model.GetButtons()[0].label);
+        Assert::AreEqual (std::wstring (L"Speed"),             model.GetButtons()[1].label);
+        Assert::AreEqual (std::wstring (L"Format and verify"), model.GetButtons()[2].label);
+        Assert::AreEqual (std::wstring (L"Capture a track"),   model.GetButtons()[3].label);
+        Assert::IsFalse (IsEnabled (model, DriveAction::FullSuite));
+        Assert::IsTrue (IsEnabled (model, DriveAction::Speed));
+        Assert::IsTrue (IsEnabled (model, DriveAction::FormatAndVerify));
+        Assert::IsTrue (IsEnabled (model, DriveAction::CaptureTrack));
+    }
+
+
+
+    TEST_METHOD (Set_DriveNotDetectedOrComputerNotConnected_DisablesTheTests)
+    {
+        DrivePageModel  model;
+        Computer        computer = MakeComputer();
+
+
+
+        model.Set (MakeDrive (DriveKind::Apple525, false), &computer, true, {});
+
+        Assert::IsFalse (model.CanRun());
+        Assert::IsFalse (IsEnabled (model, DriveAction::Speed));
+
+        model.Set (MakeDrive (DriveKind::Apple525, true), &computer, false, {});
+
+        Assert::IsFalse (model.CanRun());
+        Assert::IsFalse (IsEnabled (model, DriveAction::CaptureTrack));
+    }
+
+
+
+    TEST_METHOD (Set_A35InchDrive_HasNoTestsTilesOrButtons)
+    {
+        DrivePageModel  model;
+        Computer        computer = MakeComputer();
+
+
+
+        for (DriveKind kind : { DriveKind::Unidisk35, DriveKind::Apple35 })
+        {
+            model.Set (MakeDrive (kind, true), &computer, true, {});
+
+            Assert::IsFalse (model.HasTests());
+            Assert::IsTrue (model.GetTiles().empty());
+            Assert::IsTrue (model.GetButtons().empty());
+            Assert::AreEqual (std::wstring (L"No tests are available for this drive yet."), model.GetNoTestsText());
+        }
+
+        Assert::AreEqual (std::wstring (L"Apple 3.5"), model.GetKindText());
+    }
+
+
+
+    TEST_METHOD (Set_ShowsLabelWhereAndLastTest)
+    {
+        DrivePageModel              model;
+        Computer                    computer = MakeComputer();
+        std::vector<DiagnosticRun>  runs (2);
+
+
+
+        runs[0].timestamp = "2026-12-10T08:00:00Z";
+        runs[1].timestamp = "2026-12-12T09:15:00Z";
+
+        model.Set (MakeDrive (DriveKind::DiskII, true), &computer, true, runs);
+
+        Assert::AreEqual (std::string ("Doug"), model.GetLabel());
+        Assert::AreEqual (std::wstring (L"Disk ]["), model.GetKindText());
+        Assert::AreEqual (std::wstring (L"Den, Slot 6, drive 1"), model.GetWhereText());
+        Assert::AreEqual (std::wstring (L"2026-12-12 09:15"), model.GetLastTestText());
+
+        model.Set (MakeDrive (DriveKind::DiskII, false), nullptr, false, {});
+
+        Assert::AreEqual (std::wstring (L"Not attached"), model.GetWhereText());
+        Assert::AreEqual (std::wstring (L"Never"), model.GetLastTestText());
+    }
+
+
+
+    TEST_METHOD (SetCheckHealth_ChangesOneTile)
+    {
+        DrivePageModel  model;
+        Computer        computer = MakeComputer();
+
+
+
+        model.Set (MakeDrive (DriveKind::DiskII, true), &computer, true, {});
+        model.SetCheckHealth (DriveCheck::Stepper, DriveHealth::Good);
+        model.SetVerified (true);
+
+        Assert::IsTrue (DriveHealth::Untested == model.GetTiles()[0].health);
+        Assert::IsTrue (DriveHealth::Good == model.GetTiles()[1].health);
+        Assert::AreEqual (std::wstring (L"Good"), model.GetTiles()[1].healthText);
+        Assert::AreEqual (std::wstring (L"Verified"), model.GetVerifiedText());
+    }
+};

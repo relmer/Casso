@@ -269,6 +269,24 @@ public:
     }
 
 
+    TEST_METHOD (Tab_PickerAndScanHidden_GoesStartThenVerifyThenCapture)
+    {
+        DriveTestPageModel  model;
+
+
+
+        model.SetDriveMap (kBothDrives);
+        model.SetPickerShown (false);
+        model.SetScanShown   (false);
+
+        Assert::IsTrue (model.GetEntryStop (true)               == Stop::Start);
+        Assert::IsFalse (model.IsStopAvailable (Stop::DrivePicker));
+        Assert::IsFalse (model.IsStopAvailable (Stop::Scan));
+        Assert::IsFalse (model.IsStopAvailable (Stop::HeatMap));
+        Assert::IsTrue (model.GetTabStop (Stop::Verify, false)  == Stop::CaptureTrack, L"the walk goes from the verify section to the capture section");
+        Assert::IsTrue (model.GetEntryStop (false)              == Stop::Capture);
+    }
+
     TEST_METHOD (Tab_Idle_GoesPickerThenStart)
     {
         DriveTestPageModel  model;

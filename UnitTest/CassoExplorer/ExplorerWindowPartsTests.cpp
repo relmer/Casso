@@ -115,7 +115,7 @@ public:
     //  From the page's first stop to its last, Tab moves the focus to every
     //  visible, enabled control of the page once, in reading order, and
     //  Shift+Tab moves it back through the same controls.
-    static void  AssertTabWalk (DriveTestPage & page, const wchar_t * state)
+    static void  AssertTabWalk (DriveTestPage & page, const wchar_t * state, bool mayHaveNoStops = false)
     {
         std::vector<const IDxuiControl *>  stops;
         std::vector<const IDxuiControl *>  walked;
@@ -131,6 +131,12 @@ public:
 
         page.HandleFocusEntered (true);
         CollectStops (GetDriveTestPanel (page), stops);
+        if (mayHaveNoStops && stops.empty())
+        {
+            Assert::IsFalse (page.HasFocus(), (label + L": no stop has the focus").c_str());
+            return;
+        }
+
         Assert::IsFalse (stops.empty(), (label + L": the page has controls").c_str());
 
         do
@@ -240,8 +246,9 @@ public:
 
 
     //  The drive test page idle, then while and after the speed test, the
-    //  verify, the scan, and a capture run: in each, Tab moves the focus to
-    //  every control that is visible and enabled (FR-015).
+    //  verify, and a capture run: in each, Tab moves the focus to every
+    //  control that is visible and enabled (FR-015). The quarter-track scan
+    //  has no section in the page.
     TEST_METHOD (DriveTestPage_TabReachesEveryControl_InEachState)
     {
         Rig                rig;
@@ -272,14 +279,8 @@ public:
         AwaitEnd (rig, page);
         AssertTabWalk (page, L"The verify stopped");
 
-        ClickButton (page, L"Scan");
-        AssertTabWalk (page, L"The scan running");
-        ClickButton (page, L"Stop");
-        AwaitEnd (rig, page);
-        AssertTabWalk (page, L"The scan stopped");
-
         ClickButton (page, L"Capture");
-        AssertTabWalk (page, L"The capture running");
+        AssertTabWalk (page, L"The capture running", true);
         AwaitEnd (rig, page);
         AssertTabWalk (page, L"The capture ended");
     }
@@ -340,6 +341,57 @@ public:
         picker = dynamic_cast<const DxuiSegmentedControl *> (page.GetFocusedControl());
         Assert::IsNotNull (picker, L"The drive picker is the first stop");
         Assert::AreEqual (std::wstring (L"Drive 2"), picker->GetSegments()[(size_t) picker->GetSelected()], L"Drive 2 is picked");
+    }
+
+
+
+    //  A page driven from the drive tree has no drive picker, so the first
+    //  stop is the speed test's Start, and no scan control is a stop.
+    TEST_METHOD (DriveTestPage_PickerHidden_TabSkipsThePickerAndTheScan)
+    {
+        Rig                rig;
+        FakeDriveTestHost  host;
+        DriveTestPage      page (rig.parts->context, host);
+
+
+
+        OpenDriveTest (rig, page);
+
+        page.SetPickerShown (false);
+        page.SelectDrive (1);
+        page.HandleFocusEntered (true);
+
+        Assert::IsNull (dynamic_cast<const DxuiSegmentedControl *> (page.GetFocusedControl()), L"The drive picker is not a stop");
+
+        AssertTabWalk (page, L"The picker hidden");
+    }
+
+
+
+    //  ShowSection puts the focus in the section the window opened the page
+    //  to, and ClearFocus takes it off every control.
+    TEST_METHOD (DriveTestPage_ShowSection_FocusesThatSection)
+    {
+        Rig                rig;
+        FakeDriveTestHost  host;
+        DriveTestPage      page (rig.parts->context, host);
+        const DxuiButton * button = nullptr;
+
+
+
+        OpenDriveTest (rig, page);
+
+        page.SetPickerShown (false);
+        page.SelectDrive (1);
+        page.ShowSection (DriveTestPage::Section::Speed);
+
+        button = dynamic_cast<const DxuiButton *> (page.GetFocusedControl());
+        Assert::IsNotNull (button, L"A button of the speed section has the focus");
+        Assert::IsTrue (page.HasFocus());
+
+        page.ClearFocus();
+
+        Assert::IsFalse (page.HasFocus());
     }
 
 

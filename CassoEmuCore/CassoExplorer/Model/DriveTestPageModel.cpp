@@ -365,25 +365,25 @@ bool DriveTestPageModel::IsStopAvailable (Stop stop) const
 
     switch (stop)
     {
-        case Stop::DrivePicker:    isAvailable = CanPick();                            break;
-        case Stop::Start:          isAvailable = CanStart();                           break;
-        case Stop::Stop:           isAvailable = CanStopSpeed();                       break;
-        case Stop::SpeedReport:    isAvailable = CanSaveReport (DriveTestKind::Speed);  break;
-        case Stop::Passes:         isAvailable = CanSetOptions();                      break;
-        case Stop::Pattern:        isAvailable = CanSetOptions();                      break;
-        case Stop::NeighborCheck:  isAvailable = CanSetOptions();                      break;
-        case Stop::Verify:         isAvailable = CanStart();                           break;
-        case Stop::VerifyStop:     isAvailable = CanStopVerify();                      break;
-        case Stop::VerifyReport:   isAvailable = CanSaveReport (DriveTestKind::Verify); break;
-        case Stop::Scan:           isAvailable = CanStart();                           break;
-        case Stop::ScanStop:       isAvailable = CanStopScan();                        break;
-        case Stop::ScanReport:     isAvailable = CanSaveReport (DriveTestKind::Scan);   break;
-        case Stop::HeatMap:        isAvailable = true;                                 break;
-        case Stop::CaptureTrack:   isAvailable = CanSetOptions();                      break;
-        case Stop::CaptureQuarter: isAvailable = CanSetOptions();                      break;
-        case Stop::Capture:        isAvailable = CanStart();                           break;
-        case Stop::CaptureSave:    isAvailable = CanSave();                            break;
-        case Stop::Count:          isAvailable = false;                                break;
+        case Stop::DrivePicker:    isAvailable = m_isPickerShown && CanPick();                         break;
+        case Stop::Start:          isAvailable = CanStart();                                           break;
+        case Stop::Stop:           isAvailable = CanStopSpeed();                                       break;
+        case Stop::SpeedReport:    isAvailable = CanSaveReport (DriveTestKind::Speed);                 break;
+        case Stop::Passes:         isAvailable = CanSetOptions();                                      break;
+        case Stop::Pattern:        isAvailable = CanSetOptions();                                      break;
+        case Stop::NeighborCheck:  isAvailable = CanSetOptions();                                      break;
+        case Stop::Verify:         isAvailable = CanStart();                                           break;
+        case Stop::VerifyStop:     isAvailable = CanStopVerify();                                      break;
+        case Stop::VerifyReport:   isAvailable = CanSaveReport (DriveTestKind::Verify);                break;
+        case Stop::Scan:           isAvailable = m_isScanShown && CanStart();                          break;
+        case Stop::ScanStop:       isAvailable = m_isScanShown && CanStopScan();                       break;
+        case Stop::ScanReport:     isAvailable = m_isScanShown && CanSaveReport (DriveTestKind::Scan); break;
+        case Stop::HeatMap:        isAvailable = m_isScanShown;                                        break;
+        case Stop::CaptureTrack:   isAvailable = CanSetOptions();                                      break;
+        case Stop::CaptureQuarter: isAvailable = CanSetOptions();                                      break;
+        case Stop::Capture:        isAvailable = CanStart();                                           break;
+        case Stop::CaptureSave:    isAvailable = CanSave();                                            break;
+        case Stop::Count:          isAvailable = false;                                                break;
     }
 
     return isAvailable;

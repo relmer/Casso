@@ -1,0 +1,276 @@
+#include "Pch.h"
+
+#include "../UiTests/InMemoryFileSystem.h"
+#include "CassoExplorer/Model/DriveTestConnections.h"
+#include "CassoLink/Diagnostics/DiagnosticStore.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestConnectionsTests
+//
+//  Which CassoLink connection is which computer: matching a ready connection
+//  to a computer of its model, the drives it reported, and the state of the
+//  computer and its drives after a connection goes away.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (DriveTestConnectionsTests)
+{
+public:
+
+    static constexpr const wchar_t *  kRoot = L"C:/Profile";
+    static constexpr const char *     kNow1 = "2026-12-12T10:00:00Z";
+    static constexpr const char *     kNow2 = "2026-12-13T10:00:00Z";
+
+
+
+    static DriveTestLinkInfo  MakeLink (const std::string & link, const std::string & model, Byte driveMap, bool isReady = true)
+    {
+        DriveTestLinkInfo  info;
+
+
+
+        info.link      = link;
+        info.model     = model;
+        info.isReady   = isReady;
+        info.positions = DriveTestConnections::GetDetectedPositions (model, DriveController::DiskII, driveMap);
+
+        return info;
+    }
+
+
+
+    TEST_METHOD (GetDetectedPositions_AnIIe_HasSlotSixDrives)
+    {
+        auto  positions = DriveTestConnections::GetDetectedPositions ("Apple //e", DriveController::DiskII, 0x03);
+
+
+
+        Assert::AreEqual<size_t> (2, positions.size());
+        Assert::IsTrue (DrivePositionKind::Slot == positions[0].position.kind);
+        Assert::AreEqual<int> (6, positions[0].position.slot);
+        Assert::AreEqual<int> (1, positions[0].position.driveNumber);
+        Assert::AreEqual<int> (2, positions[1].position.driveNumber);
+        Assert::IsTrue (DriveKind::DiskII == positions[0].kind);
+    }
+
+
+
+    TEST_METHOD (GetDetectedPositions_AnIIc_HasBuiltInThenExternal)
+    {
+        auto  positions = DriveTestConnections::GetDetectedPositions ("Apple //c", DriveController::Iwm, 0x03);
+        auto  onlyOne   = DriveTestConnections::GetDetectedPositions ("Apple //c", DriveController::Iwm, 0x02);
+
+
+
+        Assert::AreEqual<size_t> (2, positions.size());
+        Assert::IsTrue (DrivePositionKind::BuiltIn == positions[0].position.kind);
+        Assert::IsTrue (DriveKind::BuiltIn525 == positions[0].kind);
+        Assert::IsTrue (DrivePositionKind::External == positions[1].position.kind);
+        Assert::AreEqual<size_t> (1, onlyOne.size());
+        Assert::IsTrue (DrivePositionKind::External == onlyOne[0].position.kind);
+    }
+
+
+
+    TEST_METHOD (GetDriveNumber_IsTheNumberOnTheController)
+    {
+        DrivePosition  builtIn;
+        DrivePosition  external;
+        DrivePosition  slot;
+
+
+
+        builtIn.kind       = DrivePositionKind::BuiltIn;
+        external.kind      = DrivePositionKind::External;
+        slot.kind          = DrivePositionKind::Slot;
+        slot.driveNumber   = 2;
+
+        Assert::AreEqual (1, DriveTestConnections::GetDriveNumber (builtIn));
+        Assert::AreEqual (2, DriveTestConnections::GetDriveNumber (external));
+        Assert::AreEqual (2, DriveTestConnections::GetDriveNumber (slot));
+    }
+
+
+
+    TEST_METHOD (Sync_ReadyConnection_CreatesAndConnectsAComputerWithItsDrives)
+    {
+        InMemoryFileSystem    fs;
+        DiagnosticStore       store (fs, kRoot);
+        DriveTestConnections  connections (store);
+        bool                  isChanged = false;
+
+
+
+        Assert::AreEqual (S_OK, connections.Sync ({ MakeLink ("Home", "Apple //e", 0x03) }, kNow1, isChanged));
+
+        Assert::IsTrue (isChanged);
+        Assert::AreEqual<size_t> (1, store.GetCatalog().computers.size());
+        Assert::AreEqual<size_t> (2, store.GetCatalog().drives.size());
+        Assert::AreEqual<size_t> (1, connections.GetConnectedComputerIds().size());
+        Assert::AreEqual (store.GetCatalog().computers[0].id, connections.FindComputerOfLink ("Home"));
+        Assert::AreEqual (std::string ("Home"), connections.FindLinkOfComputer (store.GetCatalog().computers[0].id));
+        Assert::IsTrue (store.GetCatalog().drives[0].isDetected);
+    }
+
+
+
+    TEST_METHOD (Sync_SameStateAgain_ChangesNothing)
+    {
+        InMemoryFileSystem    fs;
+        DiagnosticStore       store (fs, kRoot);
+        DriveTestConnections  connections (store);
+        bool                  isChanged = false;
+
+
+
+        Assert::AreEqual (S_OK, connections.Sync ({ MakeLink ("Home", "Apple //e", 0x03) }, kNow1, isChanged));
+        Assert::AreEqual (S_OK, connections.Sync ({ MakeLink ("Home", "Apple //e", 0x03) }, kNow2, isChanged));
+
+        Assert::IsFalse (isChanged);
+        Assert::AreEqual<size_t> (1, store.GetCatalog().computers.size());
+    }
+
+
+
+    TEST_METHOD (Sync_ConnectionNotReady_IsNotMatched)
+    {
+        InMemoryFileSystem    fs;
+        DiagnosticStore       store (fs, kRoot);
+        DriveTestConnections  connections (store);
+        bool                  isChanged = false;
+
+
+
+        Assert::AreEqual (S_OK, connections.Sync ({ MakeLink ("Home", "Apple //e", 0x03, false) }, kNow1, isChanged));
+
+        Assert::IsFalse (isChanged);
+        Assert::IsTrue (store.GetCatalog().computers.empty());
+        Assert::IsTrue (connections.GetConnectedComputerIds().empty());
+    }
+
+
+
+    TEST_METHOD (Sync_ConnectionGoesAway_LeavesTheComputerNotConnectedAndDrivesNotDetected)
+    {
+        InMemoryFileSystem    fs;
+        DiagnosticStore       store (fs, kRoot);
+        DriveTestConnections  connections (store);
+        bool                  isChanged = false;
+
+
+
+        Assert::AreEqual (S_OK, connections.Sync ({ MakeLink ("Home", "Apple //e", 0x03) }, kNow1, isChanged));
+        Assert::AreEqual (S_OK, connections.Sync ({}, kNow2, isChanged));
+
+        Assert::IsTrue (isChanged);
+        Assert::IsTrue (connections.GetConnectedComputerIds().empty());
+        Assert::AreEqual (std::string(), connections.FindComputerOfLink ("Home"));
+        Assert::IsFalse (store.GetCatalog().drives[0].isDetected);
+        Assert::AreEqual (std::string (kNow2), store.GetCatalog().computers[0].lastSeen);
+        Assert::AreEqual<size_t> (2, store.GetCatalog().drives.size());
+    }
+
+
+
+    TEST_METHOD (Sync_ConnectsAgain_TakesTheSameComputer)
+    {
+        InMemoryFileSystem    fs;
+        DiagnosticStore       store (fs, kRoot);
+        DriveTestConnections  connections (store);
+        bool                  isChanged = false;
+
+
+
+        Assert::AreEqual (S_OK, connections.Sync ({ MakeLink ("Home", "Apple //e", 0x03) }, kNow1, isChanged));
+        Assert::AreEqual (S_OK, connections.Sync ({}, kNow1, isChanged));
+        Assert::AreEqual (S_OK, connections.Sync ({ MakeLink ("Home", "Apple //e", 0x03) }, kNow2, isChanged));
+
+        Assert::AreEqual<size_t> (1, store.GetCatalog().computers.size());
+        Assert::AreEqual<size_t> (1, connections.GetConnectedComputerIds().size());
+        Assert::IsTrue (store.GetCatalog().drives[0].isDetected);
+    }
+
+
+
+    TEST_METHOD (Sync_TwoConnectionsOfAModel_GetTwoComputers)
+    {
+        InMemoryFileSystem    fs;
+        DiagnosticStore       store (fs, kRoot);
+        DriveTestConnections  connections (store);
+        bool                  isChanged = false;
+
+
+
+        Assert::AreEqual (S_OK, connections.Sync ({ MakeLink ("Home", "Apple //e", 0x01), MakeLink ("Lab", "Apple //e", 0x01) }, kNow1, isChanged));
+
+        Assert::AreEqual<size_t> (2, store.GetCatalog().computers.size());
+        Assert::AreEqual<size_t> (2, connections.GetConnectedComputerIds().size());
+        Assert::AreNotEqual (connections.FindComputerOfLink ("Home"), connections.FindComputerOfLink ("Lab"));
+    }
+
+
+
+    TEST_METHOD (UseComputer_ThatAnotherConnectionHas_Fails)
+    {
+        InMemoryFileSystem    fs;
+        DiagnosticStore       store (fs, kRoot);
+        DriveTestConnections  connections (store);
+        bool                  isChanged = false;
+
+
+
+        Assert::AreEqual (S_OK, connections.Sync ({ MakeLink ("Home", "Apple //e", 0x01), MakeLink ("Lab", "Apple //e", 0x01) }, kNow1, isChanged));
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_ALREADY_EXISTS), connections.UseComputer ("Home", connections.FindComputerOfLink ("Lab"), kNow2));
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_FOUND), connections.UseComputer ("Nowhere", connections.FindComputerOfLink ("Lab"), kNow2));
+    }
+
+
+
+    TEST_METHOD (UseComputer_AnotherComputerOfTheModel_MovesTheConnectionToIt)
+    {
+        InMemoryFileSystem    fs;
+        DiagnosticStore       store (fs, kRoot);
+        DriveTestConnections  connections (store);
+        std::string           other = store.AddComputer ("Den", "Apple //e");
+        bool                  isChanged = false;
+
+
+
+        Assert::AreEqual (S_OK, connections.Sync ({ MakeLink ("Home", "Apple //e", 0x01) }, kNow1, isChanged));
+        Assert::AreEqual (S_OK, connections.UseComputer ("Home", other, kNow2));
+
+        Assert::AreEqual (other, connections.FindComputerOfLink ("Home"));
+        Assert::AreEqual<size_t> (1, connections.GetConnectedComputerIds().size());
+    }
+
+
+
+    TEST_METHOD (CreateComputer_MakesANewOneForTheConnection)
+    {
+        InMemoryFileSystem    fs;
+        DiagnosticStore       store (fs, kRoot);
+        DriveTestConnections  connections (store);
+        std::string           created;
+        bool                  isChanged = false;
+
+
+
+        Assert::AreEqual (S_OK, connections.Sync ({ MakeLink ("Home", "Apple //e", 0x01) }, kNow1, isChanged));
+
+        std::string  first = connections.FindComputerOfLink ("Home");
+
+        Assert::AreEqual (S_OK, connections.CreateComputer ("Home", kNow2, created));
+
+        Assert::AreNotEqual (first, created);
+        Assert::AreEqual (created, connections.FindComputerOfLink ("Home"));
+        Assert::AreEqual<size_t> (2, store.GetCatalog().computers.size());
+    }
+};

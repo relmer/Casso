@@ -26,4 +26,9 @@ public:
     virtual DxuiHwndSource        * GetPopupHost  () const = 0;
     virtual const DxuiDpiScaler   & GetScaler     () const = 0;
     virtual void                    Invalidate    ()       = 0;
+
+    //  What a text box needs to measure and paint; none for a host with no
+    //  window.
+    virtual IDxuiTextRenderer     * GetTextRenderer () const { return nullptr; }
+    virtual const IDxuiTheme      * GetTheme        () const { return nullptr; }
 };

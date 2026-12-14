@@ -22,11 +22,29 @@ static std::map<HWND, DriveTestWindow *>  s_windows;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DriveTestWindow::DriveTestWindow (ExplorerContext & context, const std::string & link)
-    : m_context (context),
-      m_link    (link),
-      m_page    (context, m_host)
+DriveTestWindow::DriveTestWindow (ExplorerContext & context, IFileSystem & fs, const std::wstring & root)
+    : m_context      (context),
+      m_store        (fs, root),
+      m_connections  (m_store),
+      m_testPage     (context, m_host),
+      m_computerPage (m_host, m_services),
+      m_drivePage    (m_host, m_services),
+      m_runPage      (m_host, m_services)
 {
+    m_services.store       = &m_store;
+    m_services.connections = &m_connections;
+    m_services.getRuns     = [this]() -> const DriveRunsByDrive & { return m_runs; };
+    m_services.onChanged   = [this] (const std::wstring & nodeId) { OnChanged (nodeId); };
+    m_services.getNow      = []()
+    {
+        SYSTEMTIME  utc = {};
+
+
+
+        GetSystemTime (&utc);
+
+        return DriveTestPageModel::FormatTimestamp (utc);
+    };
 }
 
 
@@ -38,7 +56,7 @@ DriveTestWindow::DriveTestWindow (ExplorerContext & context, const std::string &
 //  DriveTestWindow::~DriveTestWindow
 //
 //  The backend is torn down first, so no paint or message is sent to the
-//  page while it is destroyed.
+//  pages while they are destroyed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -57,15 +75,18 @@ DriveTestWindow::~DriveTestWindow()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::unique_ptr<DriveTestWindow> DriveTestWindow::Open (ExplorerContext & context, HWND owner, const std::string & link)
+std::unique_ptr<DriveTestWindow> DriveTestWindow::Open (ExplorerContext & context, HWND owner, IFileSystem & fs, const std::wstring & root)
 {
     HRESULT                           hr     = S_OK;
-    std::unique_ptr<DriveTestWindow>  window = std::make_unique<DriveTestWindow> (context, link);
+    std::unique_ptr<DriveTestWindow>  window = std::make_unique<DriveTestWindow> (context, fs, root);
     DxuiWindow::CreateParams          params;
 
 
 
-    params.title                    = L"Drive test - " + TextEncoding::NarrowToWide (link);
+    hr = window->m_store.Load();
+    CHR (hr);
+
+    params.title                    = L"Drive test";
     params.hInstance                = (owner != nullptr) ? (HINSTANCE) GetWindowLongPtrW (owner, GWLP_HINSTANCE) : GetModuleHandleW (nullptr);
     params.ownerHwnd                = owner;
     params.initialSizeDip           = { kWidthDip, kHeightDip };
@@ -91,14 +112,43 @@ Error:
 //
 //  DriveTestWindow::OnCreate
 //
+//  The tree, the Back button and title of a test, and the pages, all hidden
+//  but the tree. The first computer is selected.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DriveTestWindow::OnCreate()
 {
     s_windows[GetHwnd()] = this;
 
-    m_page.Create();
-    m_page.Update (TreeModel::MakeLinkId (TextEncoding::NarrowToWide (m_link)), true);
+    m_tree = CreateChild<DxuiTreeView>();
+    m_tree->SetShowCheckboxes (false);
+    m_tree->SetHorizontalScrollEnabled (false);
+    m_tree->SetOnSelect ([this] (const std::wstring & id) { ShowNode (id); });
+
+    m_back = CreateChild<DxuiButton> (L"Back");
+    m_back->SetOnClick ([this]() { GoBack(); });
+    m_back->SetVisible (false);
+
+    m_title = CreateChild<DxuiLabel>();
+    m_title->SetTextRole    (DxuiTextRole::Heading);
+    m_title->SetFontSizeDip (DriveTestFormPane::kHeadingFontDip);
+    m_title->SetVisible     (false);
+
+    m_testPage.Create();
+    m_computerPage.Create();
+    m_drivePage.Create();
+    m_runPage.Create();
+
+    m_drivePage.SetOnAction ([this] (DriveAction action) { OpenTest (action); });
+
+    LoadRuns();
+    m_tree->SetNodes (DriveTestTreeModel::Build (m_store.GetCatalog(), m_connections.GetConnectedComputerIds(), m_runs));
+
+    if (!m_tree->GetNodes().empty())
+    {
+        SelectNode (m_tree->GetNodes().front().id);
+    }
 }
 
 
@@ -107,29 +157,630 @@ void DriveTestWindow::OnCreate()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DriveTestWindow::ShowFor
+//  DriveTestWindow::Sync
 //
-//  The drive map is read again, so the picker lists a drive added since the
-//  window last appeared.
+//  A change in the connections reloads the saved runs and rebuilds the
+//  visible page, since a drive's tests are enabled while its computer is
+//  connected.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DriveTestWindow::ShowFor (int drive)
+void DriveTestWindow::Sync (const std::vector<DriveTestLinkInfo> & links)
 {
-    m_page.Update (TreeModel::MakeLinkId (TextEncoding::NarrowToWide (m_link)), true);
+    HRESULT  hr        = S_OK;
+    bool     isChanged = false;
+
+
+
+    hr = m_connections.Sync (links, m_services.getNow(), isChanged);
+    CHR (hr);
+
+    if (isChanged && m_tree != nullptr)
+    {
+        RefreshTree (true);
+
+        if (m_view == View::Computer)
+        {
+            m_computerPage.Refresh();
+        }
+        else if (m_view == View::Drive)
+        {
+            m_drivePage.Refresh();
+        }
+
+        Animate();
+    }
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::Present
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::Present()
+{
+    Show (true);
+    SetForegroundWindow (GetHwnd());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::ShowComputer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::ShowComputer (const std::string & computerId)
+{
+    SelectNode (DriveTestTreeModel::MakeComputerNodeId (computerId));
+    SetZone (Zone::Tree);
+    Present();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::ShowDrive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::ShowDrive (const std::string & driveId)
+{
+    SelectNode (DriveTestTreeModel::MakeDriveNodeId (driveId));
+    SetZone (Zone::Tree);
+    Present();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::ShowLink
+//
+//  The connection's computer, or its drive of that number that the Apple
+//  reported. A connection with no computer yet does not change the
+//  selection.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::ShowLink (const std::string & link, int drive)
+{
+    std::string  computerId = m_connections.FindComputerOfLink (link);
+    std::string  driveId;
+
+
 
     if (drive > 0)
     {
-        m_page.SelectDrive (drive);
+        for (const Drive & each : m_store.GetCatalog().drives)
+        {
+            bool  isIt = each.computerId == computerId && each.isDetected && DriveTestConnections::GetDriveNumber (each.position) == drive;
+
+
+
+            if (isIt)
+            {
+                driveId = each.id;
+            }
+        }
     }
 
-    Show (true);
-    SetForegroundWindow (GetHwnd());
-
-    if (!m_page.HasFocus())
+    if (!driveId.empty())
     {
-        m_page.HandleFocusEntered (true);
+        ShowDrive (driveId);
     }
+    else if (!computerId.empty())
+    {
+        ShowComputer (computerId);
+    }
+    else
+    {
+        Present();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::Refresh
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::Refresh()
+{
+    m_testPage.Refresh();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::LoadRuns
+//
+//  The saved runs of every drive, which the tree orders newest first. A
+//  drive whose runs cannot be read has no runs listed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::LoadRuns()
+{
+    HRESULT                     hr         = S_OK;
+    std::vector<DiagnosticRun>  runs;
+    size_t                      unreadable = 0;
+
+
+
+    m_runs.clear();
+
+    for (const Drive & drive : m_store.GetCatalog().drives)
+    {
+        runs.clear();
+
+        hr = m_store.ListRuns (drive.id, runs, unreadable);
+
+        if (SUCCEEDED (hr))
+        {
+            m_runs[drive.id] = runs;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::RefreshTree
+//
+//  The tree's rows are merged with the catalog's, so what is open and the
+//  highlight stay.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::RefreshTree (bool reloadRuns)
+{
+    if (reloadRuns)
+    {
+        LoadRuns();
+    }
+
+    m_tree->ReplaceRoots (DriveTestTreeModel::Build (m_store.GetCatalog(), m_connections.GetConnectedComputerIds(), m_runs));
+
+    Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::OnChanged
+//
+//  A page changed the catalog. The tree is refreshed now. A node to select
+//  waits for ApplyPending, since the control that requested it is
+//  handling input.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::OnChanged (const std::wstring & selectNodeId)
+{
+    RefreshTree (!selectNodeId.empty());
+
+    if (!selectNodeId.empty())
+    {
+        m_pendingId = selectNodeId;
+    }
+
+    Animate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::ApplyPending
+//
+//  The visible page rebuilds what was requested, and a node that a page
+//  requested is selected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::ApplyPending()
+{
+    IDriveTestPane  * pane = GetCurrentPane();
+    std::wstring      id   = std::move (m_pendingId);
+
+
+
+    m_pendingId.clear();
+
+    if (pane != nullptr)
+    {
+        pane->ApplyPending();
+    }
+
+    if (!id.empty())
+    {
+        SelectNode (id);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::GetCurrentPane
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IDriveTestPane * DriveTestWindow::GetCurrentPane()
+{
+    IDriveTestPane  * pane = nullptr;
+
+
+
+    switch (m_view)
+    {
+        case View::Computer:  pane = &m_computerPage; break;
+        case View::Drive:     pane = &m_drivePage;    break;
+        case View::Run:       pane = &m_runPage;      break;
+        case View::Test:      pane = &m_testPage;     break;
+        case View::None:      break;
+    }
+
+    return pane;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::HideAllPages
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::HideAllPages()
+{
+    m_testPage.Hide();
+    m_computerPage.Hide();
+    m_drivePage.Hide();
+    m_runPage.Hide();
+
+    m_back->SetVisible  (false);
+    m_title->SetVisible (false);
+
+    m_view = View::None;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::SelectNode
+//
+//  The node's ancestors are expanded, the node is highlighted, and its page
+//  is opened, as a click on it would do.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::SelectNode (const std::wstring & nodeId)
+{
+    DriveTestSelection  selection;
+    int                 row      = -1;
+    bool                isParsed = DriveTestTreeModel::TryParseNodeId (nodeId, selection);
+
+
+
+    if (isParsed)
+    {
+        ExpandAncestors (selection);
+    }
+
+    row = m_tree->FindRowById (nodeId);
+
+    if (row >= 0)
+    {
+        m_tree->HighlightRow (row);
+        ShowNode (nodeId);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::ExpandAncestors
+//
+//  A drive is under its computer or the Not attached group, and a run under
+//  its drive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::ExpandAncestors (const DriveTestSelection & selection)
+{
+    std::vector<std::wstring>  ancestors;
+    const Drive              * drive = nullptr;
+    int                        row   = -1;
+
+
+
+    if (selection.kind == DriveTestNodeKind::Drive || selection.kind == DriveTestNodeKind::Run)
+    {
+        drive = m_store.FindDrive (selection.driveId);
+
+        if (drive != nullptr)
+        {
+            ancestors.push_back ((drive->computerId.empty()) ? std::wstring (DriveTestTreeModel::kNotAttachedId) : DriveTestTreeModel::MakeComputerNodeId (drive->computerId));
+        }
+
+        if (selection.kind == DriveTestNodeKind::Run)
+        {
+            ancestors.push_back (DriveTestTreeModel::MakeDriveNodeId (selection.driveId));
+        }
+    }
+
+    for (const std::wstring & id : ancestors)
+    {
+        row = m_tree->FindRowById (id);
+
+        if (row >= 0)
+        {
+            m_tree->SetRowExpanded (row, true);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::ShowNode
+//
+//  The page of the node, and no page for the Not attached group. When the
+//  keyboard is in a page, it moves to the new page.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::ShowNode (const std::wstring & nodeId)
+{
+    DriveTestSelection  selection;
+    bool                isParsed = DriveTestTreeModel::TryParseNodeId (nodeId, selection);
+    bool                inPage   = m_zone != Zone::Tree;
+
+
+
+    HideAllPages();
+
+    m_selectedId = nodeId;
+
+    if (isParsed)
+    {
+        switch (selection.kind)
+        {
+            case DriveTestNodeKind::Computer:
+                m_computerPage.Open (selection.computerId);
+                m_view = View::Computer;
+                break;
+
+            case DriveTestNodeKind::Drive:
+                m_drivePage.Open (selection.driveId);
+                m_view = View::Drive;
+                break;
+
+            case DriveTestNodeKind::Run:
+                m_runPage.Open (selection.driveId, selection.runId);
+                m_view = View::Run;
+                break;
+
+            default:
+                break;
+        }
+    }
+
+    if (inPage)
+    {
+        EnterPage (true);
+    }
+
+    Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::OpenTest
+//
+//  The DriveTestPage for the drive's connection, with its drive picker
+//  hidden and scrolled to the test's section. A drive that cannot be
+//  tested now opens nothing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::OpenTest (DriveAction action)
+{
+    const Drive            * drive   = m_store.FindDrive (m_drivePage.GetDriveId());
+    std::string              link;
+    int                      number  = 0;
+    DriveTestPage::Section   section = DriveTestPage::Section::Speed;
+    bool                     isTest  = action != DriveAction::FullSuite;
+    std::wstring             linkId;
+
+
+
+    if (drive == nullptr || !isTest)
+    {
+        return;
+    }
+
+    link   = m_connections.FindLinkOfComputer (drive->computerId);
+    number = DriveTestConnections::GetDriveNumber (drive->position);
+
+    if (link.empty() || !drive->isDetected)
+    {
+        return;
+    }
+
+    switch (action)
+    {
+        case DriveAction::Speed:            section = DriveTestPage::Section::Speed;   break;
+        case DriveAction::FormatAndVerify:  section = DriveTestPage::Section::Verify;  break;
+        case DriveAction::CaptureTrack:     section = DriveTestPage::Section::Capture; break;
+        default:                            break;
+    }
+
+    HideAllPages();
+
+    m_testDriveId = drive->id;
+    m_view        = View::Test;
+
+    m_title->SetText    (TextEncoding::Utf8ToWide (drive->label));
+    m_back->SetVisible  (true);
+    m_title->SetVisible (true);
+
+    linkId = TreeModel::MakeLinkDriveId (TextEncoding::NarrowToWide (link), DriveTestConnections::kDiskSlot, number);
+
+    m_testPage.SetPickerShown (false);
+    m_testPage.Update         (linkId, true);
+    m_testPage.SelectDrive    (number);
+    m_testPage.ShowSection    (section);
+
+    m_zone = Zone::Page;
+
+    SetZone (Zone::Page);
+    Layout (m_boundsPx, *GetScaler());
+    Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::GoBack
+//
+//  From a test to its drive's page.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::GoBack()
+{
+    if (m_view != View::Test)
+    {
+        return;
+    }
+
+    m_zone = Zone::Page;
+
+    ShowNode (m_selectedId);
+    SetZone (Zone::Page);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::SetZone
+//
+//  The tree, the Back button, or the page has the keyboard.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::SetZone (Zone zone)
+{
+    IDriveTestPane  * pane = GetCurrentPane();
+
+
+
+    m_zone = zone;
+
+    m_tree->SetFocused (zone == Zone::Tree);
+    m_tree->SetFocusCueVisible (true);
+
+    m_back->SetFocused (zone == Zone::Back && m_view == View::Test);
+    m_back->SetFocusCueVisible (true);
+
+    if (zone != Zone::Page && pane != nullptr)
+    {
+        pane->ClearFocus();
+    }
+
+    if (zone == Zone::Page && pane != nullptr && pane->GetFocusedControl() == nullptr)
+    {
+        pane->HandleFocusEntered (true);
+    }
+
+    Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::EnterPage
+//
+//  The keyboard moves into the visible page, at its first control or its
+//  last. For a node with no page, the keyboard stays in the tree.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::EnterPage (bool forward)
+{
+    IDriveTestPane  * pane = GetCurrentPane();
+
+
+
+    if (pane == nullptr)
+    {
+        SetZone (Zone::Tree);
+        return;
+    }
+
+    SetZone (Zone::Page);
+    pane->ClearFocus();
+    pane->HandleFocusEntered (forward);
 }
 
 
@@ -140,12 +791,131 @@ void DriveTestWindow::ShowFor (int drive)
 //
 //  DriveTestWindow::Layout
 //
+//  The tree at the left, and the page in the rest. A test's page is under a
+//  strip with the Back button and the drive's label.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DriveTestWindow::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
 {
+    int   treeW   = scaler.ToPx (kTreeWidthDip);
+    int   headerH = scaler.ToPx (kHeaderHeightDip);
+    int   gap     = scaler.ToPx (kHeaderGapDip);
+    int   backW   = scaler.ToPx (kBackWidthDip);
+    RECT  tree    = { boundsPx.left, boundsPx.top, boundsPx.left + treeW, boundsPx.bottom };
+    RECT  page    = { tree.right, boundsPx.top, boundsPx.right, boundsPx.bottom };
+    RECT  below   = { page.left, page.top + headerH, page.right, page.bottom };
+    RECT  back    = { page.left + gap, page.top + gap, page.left + gap + backW, page.top + headerH - gap };
+    RECT  title   = { back.right + gap, back.top, page.right - gap, back.bottom };
+
+
+
     DxuiWindow::Layout (boundsPx, scaler);
-    m_page.Layout (boundsPx);
+
+    m_boundsPx = boundsPx;
+    m_pageRect = page;
+
+    if (m_tree != nullptr)
+    {
+        m_tree->Layout (tree, scaler);
+        m_back->Layout (back, scaler);
+        m_title->Layout (title, scaler);
+    }
+
+    m_computerPage.Layout (page);
+    m_drivePage.Layout (page);
+    m_runPage.Layout (page);
+    m_testPage.Layout (below);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::HandleTab
+//
+//  The walk is the tree, the Back button of a test, and the page's controls,
+//  and it wraps from the last to the first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestWindow::HandleTab (const DxuiKeyEvent & ev)
+{
+    IDriveTestPane  * pane   = GetCurrentPane();
+    bool              isTest = m_view == View::Test;
+
+
+
+    switch (m_zone)
+    {
+        case Zone::Tree:
+            if (ev.shift && pane != nullptr)
+            {
+                EnterPage (false);
+            }
+            else if (!ev.shift && isTest)
+            {
+                SetZone (Zone::Back);
+            }
+            else if (!ev.shift && pane != nullptr)
+            {
+                EnterPage (true);
+            }
+
+            break;
+
+        case Zone::Back:
+            if (ev.shift)
+            {
+                SetZone (Zone::Tree);
+            }
+            else
+            {
+                EnterPage (true);
+            }
+
+            break;
+
+        case Zone::Page:
+            if (pane == nullptr || !pane->HandleTabKey (ev))
+            {
+                SetZone (ev.shift ? (isTest ? Zone::Back : Zone::Tree) : Zone::Tree);
+            }
+
+            break;
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::HandleTreeKey
+//
+//  Enter moves into the node's page. The other keys move in the tree, which
+//  selects as it moves.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestWindow::HandleTreeKey (const DxuiKeyEvent & ev)
+{
+    bool  isEnter = ev.kind == DxuiKeyEventKind::Down && ev.vk == VK_RETURN;
+
+
+
+    if (isEnter)
+    {
+        EnterPage (true);
+        return true;
+    }
+
+    return m_tree->OnKey (ev);
 }
 
 
@@ -156,14 +926,17 @@ void DriveTestWindow::Layout (const RECT & boundsPx, const DxuiDpiScaler & scale
 //
 //  DriveTestWindow::OnKey
 //
-//  The page takes its keys first. Tab past the last control starts again at
-//  the first, and Shift+Tab before the first at the last.
+//  Escape hides the window. F6 moves between the tree and the page, and
+//  Alt+Left goes back from a test. Tab walks the controls. The rest go to the
+//  part with the keyboard.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DriveTestWindow::OnKey (const DxuiKeyEvent & ev)
 {
-    bool  isDown = ev.kind == DxuiKeyEventKind::Down;
+    IDriveTestPane  * pane      = nullptr;
+    bool              isDown    = ev.kind == DxuiKeyEventKind::Down;
+    bool              isHandled = false;
 
 
 
@@ -175,17 +948,60 @@ bool DriveTestWindow::OnKey (const DxuiKeyEvent & ev)
         return true;
     }
 
-    if (isDown && ev.vk == VK_TAB && !ev.ctrl && !ev.alt)
+    if (isDown && ev.vk == VK_LEFT && ev.alt && m_view == View::Test)
     {
-        if (!m_page.HandleTabKey (ev))
+        GoBack();
+        return true;
+    }
+
+    if (isDown && ev.vk == VK_F6)
+    {
+        if (m_zone == Zone::Tree)
         {
-            m_page.HandleFocusEntered (!ev.shift);
+            EnterPage (!ev.shift);
+        }
+        else
+        {
+            SetZone (Zone::Tree);
         }
 
         return true;
     }
 
-    return m_page.HandleKey (ev) || DxuiWindow::OnKey (ev);
+    if (isDown && ev.vk == VK_TAB && !ev.ctrl && !ev.alt)
+    {
+        return HandleTab (ev);
+    }
+
+    switch (m_zone)
+    {
+        case Zone::Tree:
+            isHandled = HandleTreeKey (ev);
+            break;
+
+        case Zone::Back:
+            if (isDown && (ev.vk == VK_RETURN || ev.vk == VK_SPACE))
+            {
+                m_back->Click();
+                isHandled = true;
+            }
+
+            break;
+
+        case Zone::Page:
+            pane = GetCurrentPane();
+
+            if (pane != nullptr)
+            {
+                isHandled = pane->HandleKey (ev);
+            }
+
+            break;
+    }
+
+    ApplyPending();
+
+    return isHandled || DxuiWindow::OnKey (ev);
 }
 
 
@@ -196,13 +1012,44 @@ bool DriveTestWindow::OnKey (const DxuiKeyEvent & ev)
 //
 //  DriveTestWindow::OnMouse
 //
+//  A press in the tree or in the page moves the keyboard there.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DriveTestWindow::OnMouse (const DxuiMouseEvent & ev)
 {
+    POINT             point     = ev.positionDip;
+    RECT              page      = m_pageRect;
+    RECT              tree      = (m_tree != nullptr) ? m_tree->GetBounds() : RECT {};
+    bool              isPress   = ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left;
+    IDriveTestPane  * pane      = GetCurrentPane();
+    bool              isHandled = false;
+
+
+
     Animate();
 
-    return DxuiWindow::OnMouse (ev);
+    if (isPress && PtInRect (&tree, point))
+    {
+        SetZone (Zone::Tree);
+    }
+
+    isHandled = DxuiWindow::OnMouse (ev);
+
+    if (isPress && PtInRect (&page, point) && pane != nullptr)
+    {
+        if (m_zone == Zone::Tree)
+        {
+            m_zone = Zone::Page;
+            m_tree->SetFocused (false);
+        }
+
+        pane->FocusAtPoint (point);
+    }
+
+    ApplyPending();
+
+    return isHandled;
 }
 
 
@@ -253,7 +1100,8 @@ void CALLBACK DriveTestWindow::OnTickTimer (HWND hwnd, UINT, UINT_PTR timerId, D
         return;
     }
 
-    window->m_page.Tick ((int64_t) now);
+    window->m_testPage.Tick ((int64_t) now);
+    window->ApplyPending();
     window->Invalidate();
 
     if (now >= window->m_animateUntilMs)
@@ -279,3 +1127,8 @@ void DriveTestWindow::OnWindowDestroy()
     s_windows.erase (GetHwnd());
     m_isTicking = false;
 }
+
+
+
+
+

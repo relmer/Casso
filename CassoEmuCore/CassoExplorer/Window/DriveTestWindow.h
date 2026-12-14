@@ -2,8 +2,15 @@
 
 #include "Pch.h"
 
+#include "CassoExplorer/Model/DriveTestConnections.h"
+#include "CassoExplorer/Model/DriveTestTreeModel.h"
+#include "CassoExplorer/Window/ComputerPage.h"
+#include "CassoExplorer/Window/DrivePage.h"
 #include "CassoExplorer/Window/DriveTestPage.h"
+#include "CassoExplorer/Window/DriveTestServices.h"
 #include "CassoExplorer/Window/IDriveTestHost.h"
+#include "CassoExplorer/Window/RunSummaryPage.h"
+#include "CassoLink/Diagnostics/DiagnosticStore.h"
 
 struct ExplorerContext;
 
@@ -15,33 +22,58 @@ struct ExplorerContext;
 //
 //  DriveTestWindow
 //
-//  A window with the drive test of one CassoLink connection. Its close
-//  button hides it, so a test that is running goes on. Tab moves
-//  through the page's controls and wraps from the last to the first;
-//  Escape hides the window. For kAnimateMs after each input or change, a
-//  timer ticks the controls, so a picker's selection slides to its choice.
+//  The window for the drive test: a tree of computers, their drives, and the
+//  runs saved for each drive, and the page of what the tree has selected. A
+//  computer has its page of drives, a drive has its page of checks and tests,
+//  and a run has its summary. A test the drive's page starts opens the
+//  drive's DriveTestPage in the page area, under a Back button.
+//
+//  Its close button hides it, so a test that is running goes on. Tab moves
+//  through the tree and then the page's controls, and wraps. F6 moves
+//  between the tree and the page, Enter on a tree row moves into its page,
+//  and Alt+Left or the Back button returns from a test to its drive. Escape
+//  hides the window. For kAnimateMs after each input or change, a timer
+//  ticks the controls, so a picker's selection slides to its choice and a
+//  change requested in a control's handler is applied after the handler
+//  returns.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 class DriveTestWindow : public DxuiWindow
 {
 public:
-    static constexpr int   kWidthDip  = 720;
-    static constexpr int   kHeightDip = 760;
-    static constexpr UINT  kFrameMs   = 16;
-    static constexpr int   kAnimateMs = 500;
+    static constexpr int   kWidthDip        = 1040;
+    static constexpr int   kHeightDip       = 760;
+    static constexpr int   kTreeWidthDip    = 280;
+    static constexpr int   kHeaderHeightDip = 44;
+    static constexpr int   kHeaderGapDip    = 8;
+    static constexpr int   kBackWidthDip    = 80;
+    static constexpr UINT  kFrameMs         = 16;
+    static constexpr int   kAnimateMs       = 500;
 
-    DriveTestWindow (ExplorerContext & context, const std::string & link);
+    DriveTestWindow (ExplorerContext & context, IFileSystem & fs, const std::wstring & root);
     ~DriveTestWindow() override;
 
-    //  The window for `link`, created over `owner` and hidden.
-    static std::unique_ptr<DriveTestWindow>  Open (ExplorerContext & context, HWND owner, const std::string & link);
+    //  The window created over `owner` and hidden, with the saved computers
+    //  and drives loaded; null when they cannot be loaded.
+    static std::unique_ptr<DriveTestWindow>  Open (ExplorerContext & context, HWND owner, IFileSystem & fs, const std::wstring & root);
 
-    //  Puts the window on screen in front, with the drive picker set to
-    //  `drive` when it is above 0.
-    void  ShowFor (int drive);
+    //  The connections that are ready are matched to computers, and the tree
+    //  and the visible page are refreshed when that changed anything.
+    void  Sync (const std::vector<DriveTestLinkInfo> & links);
 
-    DriveTestPage  & GetPage () { return m_page; }
+    //  Puts the window on screen in front, with the computer or drive
+    //  selected. ShowLink selects the computer of a connection, or one of its
+    //  drives when `drive` is above 0.
+    void  ShowComputer (const std::string & computerId);
+    void  ShowDrive    (const std::string & driveId);
+    void  ShowLink     (const std::string & link, int drive);
+
+    //  The tests' readings and ends taken from the links' threads.
+    void  Refresh ();
+
+    DriveTestPage    & GetTestPage () { return m_testPage; }
+    DiagnosticStore  & GetStore    () { return m_store; }
 
     void  Layout  (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
     bool  OnKey   (const DxuiKeyEvent & ev) override;
@@ -54,28 +86,69 @@ protected:
 private:
     static constexpr UINT_PTR  kTickTimerId = 1;
 
-    void                   Animate     ();
-    static void  CALLBACK  OnTickTimer (HWND hwnd, UINT message, UINT_PTR timerId, DWORD nowMs);
+    enum class Zone { Tree, Back, Page };
+    enum class View { None, Computer, Drive, Run, Test };
+
+    void                   Animate        ();
+    static void  CALLBACK  OnTickTimer    (HWND hwnd, UINT message, UINT_PTR timerId, DWORD nowMs);
+
+    void  Present         ();
+    void  LoadRuns        ();
+    void  RefreshTree     (bool reloadRuns);
+    void  ShowNode        (const std::wstring & nodeId);
+    void  SelectNode      (const std::wstring & nodeId);
+    void  ExpandAncestors (const DriveTestSelection & selection);
+    void  HideAllPages    ();
+    void  OpenTest        (DriveAction action);
+    void  GoBack          ();
+    void  SetZone         (Zone zone);
+    void  EnterPage       (bool forward);
+    void  ApplyPending    ();
+    void  OnChanged       (const std::wstring & selectNodeId);
+    bool  HandleTab       (const DxuiKeyEvent & ev);
+    bool  HandleTreeKey   (const DxuiKeyEvent & ev);
+
+    IDriveTestPane  * GetCurrentPane();
 
     class Host : public IDriveTestHost
     {
     public:
         explicit Host (DriveTestWindow & window) : m_window (window) {}
 
-        HWND                    GetHwnd       () const override { return m_window.GetHwnd(); }
-        DxuiPanel             & GetChildPanel ()       override { return m_window; }
-        DxuiHwndSource        * GetPopupHost  () const override { return m_window.GetPopupHost(); }
-        const DxuiDpiScaler   & GetScaler     () const override { return *m_window.GetScaler(); }
-        void                    Invalidate    ()       override { m_window.Animate(); m_window.Invalidate(); }
+        HWND                    GetHwnd         () const override { return m_window.GetHwnd(); }
+        DxuiPanel             & GetChildPanel   ()       override { return m_window; }
+        DxuiHwndSource        * GetPopupHost    () const override { return m_window.GetPopupHost(); }
+        const DxuiDpiScaler   & GetScaler       () const override { return *m_window.GetScaler(); }
+        void                    Invalidate      ()       override { m_window.Animate(); m_window.Invalidate(); }
+        IDxuiTextRenderer     * GetTextRenderer () const override { return m_window.GetTextRenderer(); }
+        const IDxuiTheme      * GetTheme        () const override { return m_window.GetTheme(); }
 
     private:
         DriveTestWindow  & m_window;
     };
 
-    ExplorerContext  & m_context;
-    std::string        m_link;
-    uint64_t           m_animateUntilMs = 0;
-    bool               m_isTicking      = false;
-    Host               m_host           { *this };
-    DriveTestPage      m_page;
+    ExplorerContext      & m_context;
+    DiagnosticStore        m_store;
+    DriveTestConnections   m_connections;
+    DriveRunsByDrive       m_runs;
+    DriveTestServices      m_services;
+    Host                   m_host           { *this };
+    DriveTestPage          m_testPage;
+    ComputerPage           m_computerPage;
+    DrivePage              m_drivePage;
+    RunSummaryPage         m_runPage;
+
+    DxuiTreeView         * m_tree           = nullptr;
+    DxuiButton           * m_back           = nullptr;
+    DxuiLabel            * m_title          = nullptr;
+
+    std::wstring           m_selectedId;
+    std::wstring           m_pendingId;
+    std::string            m_testDriveId;
+    RECT                   m_boundsPx       = {};
+    RECT                   m_pageRect       = {};
+    Zone                   m_zone           = Zone::Tree;
+    View                   m_view           = View::None;
+    uint64_t               m_animateUntilMs = 0;
+    bool                   m_isTicking      = false;
 };
