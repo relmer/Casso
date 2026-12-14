@@ -348,6 +348,7 @@ private:
     bool                                OnWheel       (const DxuiMouseEvent & ev);
     bool                                OnZoomWidget  (const DxuiMouseEvent & ev);
     void                                SetHover      (const std::optional<HeatMapBands::Place> & hover);
+    HeatMapBands::Place                 GetCellInBand (size_t band, long column, bool firstRow) const;
     std::optional<HeatMapBands::Place>  GetKeyTarget  (const DxuiKeyEvent & ev) const;
 
     HeatMapCells               m_cells;
@@ -361,6 +362,8 @@ private:
     std::optional<POINT>       m_press;
     long                       m_pressTop     = 0;
     bool                       m_isDragging   = false;
+    bool                       m_isKeyFrame   = false;   // the framed cell was framed by the keys
+    bool                       m_isFocused    = false;
     std::function<void()>      m_onOptionsChanged;
     std::function<void(Word)>  m_onPickAddress;
 

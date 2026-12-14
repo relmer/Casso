@@ -985,6 +985,72 @@ namespace DebuggerTests
 
 
 
+        //  The keys move the framed cell on past a range's end into the next
+        //  range, and back, Down and Up to the same column.
+        TEST_METHOD (TheKeysMoveTheFramedCellFromRangeToRange)
+        {
+            HeatMapView   view;
+            DxuiKeyEvent  key;
+            auto          press  = [&view, &key] (WPARAM vk, bool ctrl = false)
+            {
+                key.vk   = vk;
+                key.ctrl = ctrl;
+                return view.OnKey (key);
+            };
+
+
+
+            view.SetRanges ({ HeatMapView::Band { L"Zero page", 0x0000, 0x100 }, HeatMapView::Band { L"Stack", 0x0100, 0x100 } });
+            Place (view);
+
+            Assert::IsTrue   (press (VK_RIGHT));
+            Assert::IsTrue   (press (VK_END, false));
+
+            for (int i = 1; i < 0x100 / view.GetColumns(); i++)
+            {
+                Assert::IsTrue (press (VK_DOWN));
+            }
+
+            Assert::AreEqual ((Word) 0x00FF, *view.GetHover(), L"the zero page's last cell");
+            Assert::IsTrue   (press (VK_RIGHT));
+            Assert::AreEqual ((Word) 0x0100, *view.GetHover(), L"Right at the end of the zero page: the stack");
+            Assert::IsTrue   (press (VK_LEFT));
+            Assert::AreEqual ((Word) 0x00FF, *view.GetHover(), L"and Left back");
+
+            Assert::IsTrue   (press (VK_HOME, true));
+            Assert::IsTrue   (press (VK_RIGHT));
+            for (int i = 0; i < 0x100 / view.GetColumns(); i++)
+            {
+                Assert::IsTrue (press (VK_DOWN));
+            }
+
+            Assert::AreEqual ((Word) 0x0101, *view.GetHover(), L"Down off the last row: the stack's first row, same column");
+            Assert::IsTrue   (press (VK_UP));
+            Assert::AreEqual ((Word) (0x0001 + (0x100 / view.GetColumns() - 1) * view.GetColumns()), *view.GetHover(), L"Up back to the zero page's last row");
+        }
+
+
+        //  A cell framed by the keys stays framed when the pointer moves off
+        //  the map.
+        TEST_METHOD (TheCellFramedByTheKeysStaysWhenThePointerLeaves)
+        {
+            HeatMapView     view;
+            DxuiKeyEvent    key;
+            DxuiMouseEvent  leave;
+
+
+
+            Place (view);
+            key.vk = VK_RIGHT;
+            Assert::IsTrue  (view.OnKey (key));
+
+            leave.kind = DxuiMouseEventKind::Leave;
+            (void) view.OnMouse (leave);
+            Assert::IsTrue  (view.GetHover().has_value(), L"framed after the pointer moves off");
+        }
+
+
+
         TEST_METHOD (ZoomThatKeepsTheRowKeepsTheStretchedCellUnderThePointer)
         {
             HeatMapView  view;

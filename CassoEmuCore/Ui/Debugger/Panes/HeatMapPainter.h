@@ -57,7 +57,7 @@ public:
     void   PaintHeaders   (IDxuiTextRenderer & text, const IDxuiTheme & theme) const;
     void   PaintOverlays  (IDxuiTextRenderer & text, const IDxuiTheme & theme) const;
     void   PaintSections  (IDxuiTextRenderer & text, const IDxuiTheme & theme) const;
-    void   PaintHover     (IDxuiTextRenderer & text, const IDxuiTheme & theme) const;
+    void   PaintHover     (IDxuiTextRenderer & text, const IDxuiTheme & theme, bool isKeyFrame) const;
 
 private:
     void   PaintDetail      (IDxuiTextRenderer & text, const IDxuiTheme & theme, const HeatMapBands::Place & place, Word address) const;

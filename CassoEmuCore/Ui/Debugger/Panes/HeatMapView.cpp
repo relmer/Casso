@@ -332,7 +332,7 @@ void HeatMapView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
     }
 
     m_painter.PaintHeaders (text, theme);
-    m_painter.PaintHover   (text, theme);
+    m_painter.PaintHover   (text, theme, m_isKeyFrame && m_isFocused);
 
     m_controls.PlaceZoomWidget (m_grid);
     m_controls.GetZoomWidget().Paint (text, theme, m_grid.GetCellPx(), m_grid.GetStartCellPx(), HeatMapGrid::kMaxCellPx);
@@ -388,6 +388,7 @@ bool HeatMapView::OnKey (const DxuiKeyEvent & ev)
 
     m_grid.ScrollToPlace (*target);
     SetHover (target);
+    m_isKeyFrame = true;
     m_frame.MarkStale();
     return true;
 }
@@ -400,23 +401,33 @@ bool HeatMapView::OnKey (const DxuiKeyEvent & ev)
 //
 //  HeatMapView::GetKeyTarget
 //
-//  The cell a key moves the frame to, within the frame's range: the arrows
-//  a cell or a row, an instruction drawn as one cell at a time; Page Up and
-//  Page Down a map's height of rows; Home and End the row's ends, or with
-//  Ctrl the range's. None for any other key.
+//  The cell a key moves the frame to: the arrows a cell or a row, an
+//  instruction drawn as one cell at a time; Page Up and Page Down a map's
+//  height of rows; Home and End the row's ends, or with Ctrl the map's. A
+//  move past a range's first or last cell goes on into the range before or
+//  after it, Up and Down to the same column. None for any other key.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::optional<HeatMapBands::Place> HeatMapView::GetKeyTarget (const DxuiKeyEvent & ev) const
 {
-    std::optional<HeatMapBands::Place>    from    = m_grid.GetHoverPlace().has_value() ? m_grid.GetHoverPlace() : m_grid.GetPlaceAt (POINT { m_grid.GetMapRect().left + 1, m_grid.GetMapRect().top + 1 });
+    std::optional<HeatMapBands::Place>    from    = m_grid.GetHoverPlace();
     std::optional<HeatMapPicker::Merged>  merged;
     long                                  columns = 0;
     long                                  count   = 0;
     long                                  page    = 0;
     long                                  offset  = 0;
+    bool                                  vertical = ev.vk == VK_UP || ev.vk == VK_DOWN || ev.vk == VK_PRIOR || ev.vk == VK_NEXT;
+    HeatMapBands::Place                   target;
 
 
+
+    //  With no cell framed, the first key frames the first cell in view,
+    //  below any range's header at the top of the map.
+    for (long y = m_grid.GetMapRect().top + 1; !from.has_value() && y < m_grid.GetMapRect().bottom; y += std::max (1, m_grid.GetPitch()))
+    {
+        from = m_grid.GetPlaceAt (POINT { m_grid.GetMapRect().left + 1, y });
+    }
 
     if (!from.has_value() || from->band >= m_bands.GetPlaced().size())
     {
@@ -447,10 +458,50 @@ std::optional<HeatMapBands::Place> HeatMapView::GetKeyTarget (const DxuiKeyEvent
     default:       return std::nullopt;
     }
 
-    offset = std::clamp (offset, 0L, count - 1);
-    merged = m_picker.GetMergedAt (HeatMapBands::Place { from->band, offset });
+    target = HeatMapBands::Place { from->band, offset };
 
-    return merged.has_value() ? merged->first : HeatMapBands::Place { from->band, offset };
+    if (ev.ctrl && (ev.vk == VK_HOME || ev.vk == VK_END))
+    {
+        target.band   = (ev.vk == VK_HOME) ? 0 : m_bands.GetPlaced().size() - 1;
+        target.offset = (ev.vk == VK_HOME) ? 0 : (long) m_bands.GetAll()[target.band].count - 1;
+    }
+    else if (offset < 0 && from->band > 0)
+    {
+        target = GetCellInBand (from->band - 1, vertical ? from->offset % columns : LONG_MAX, false);
+    }
+    else if (offset >= count && from->band + 1 < m_bands.GetPlaced().size())
+    {
+        target = GetCellInBand (from->band + 1, vertical ? from->offset % columns : 0, true);
+    }
+
+    target.offset = std::clamp (target.offset, 0L, (long) m_bands.GetAll()[target.band].count - 1);
+    merged        = m_picker.GetMergedAt (target);
+
+    return merged.has_value() ? merged->first : target;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapView::GetCellInBand
+//
+//  The cell at a column of a range's first or last row; a column past the
+//  row's end is its last cell.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HeatMapBands::Place HeatMapView::GetCellInBand (size_t band, long column, bool firstRow) const
+{
+    long  columns = std::max (1L, (long) m_bands.GetPlaced()[band].columns);
+    long  count   = (long) m_bands.GetAll()[band].count;
+    long  row     = firstRow ? 0 : (count - 1) / columns;
+
+
+
+    return HeatMapBands::Place { band, std::min (count - 1, row * columns + std::min (column, columns - 1)) };
 }
 
 
@@ -583,9 +634,18 @@ bool HeatMapView::OnDragOrHover (const DxuiMouseEvent & ev)
 
     if (!m_press.has_value())
     {
+        std::optional<HeatMapBands::Place>  place = m_picker.GetPickPlaceAt (at);
+
         (void) m_controls.GetScrollbar().SetHover (m_grid.HasVerticalScroll() && m_controls.GetScrollbar().HitTest (at.x, at.y), at);
 
-        SetHover (m_picker.GetPickPlaceAt (at));
+        //  A cell framed by the keys stays framed until the pointer is over
+        //  another cell.
+        if (place.has_value() || !m_isKeyFrame)
+        {
+            m_isKeyFrame = false;
+            SetHover (place);
+        }
+
         return false;
     }
 
@@ -751,6 +811,9 @@ bool HeatMapView::OnZoomWidget (const DxuiMouseEvent & ev)
 
 void HeatMapView::OnFocusChanged (bool focused)
 {
+    m_isFocused = focused;
+    m_frame.MarkStale();
+
     if (!focused)
     {
         m_controls.GetZoomWidget().SetOpen (false);
@@ -786,7 +849,11 @@ bool HeatMapView::OnMouse (const DxuiMouseEvent & ev)
     //  window, which shows the zoom's tip.
     if (ev.kind == DxuiMouseEventKind::Move && !IsPressed() && m_controls.GetZoomWidget().HitTest (ev.positionDip) != HeatMapZoomWidget::Hit::None)
     {
-        SetHover (std::nullopt);
+        if (!m_isKeyFrame)
+        {
+            SetHover (std::nullopt);
+        }
+
         return false;
     }
 
@@ -800,7 +867,7 @@ bool HeatMapView::OnMouse (const DxuiMouseEvent & ev)
     case DxuiMouseEventKind::Leave:
         if (!IsPressed())
         {
-            SetHover (std::nullopt);
+            SetHover (m_isKeyFrame ? m_grid.GetHoverPlace() : std::nullopt);
             (void) m_controls.GetScrollbar().SetHover (false);
         }
 
