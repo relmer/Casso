@@ -14,6 +14,14 @@ Entries before versioning was introduced use dates only.
 
 - Start the machine without a disk when the boot disk picker is closed with
   Escape, Cancel or its close box, instead of quitting.
+- Put the //c switch bar at the bottom of the window, below the drives.
+- Draw each drive's disk label below it when the monitor frame is hidden.
+- Remove the empty gap below the drives when the monitor frame is hidden.
+- Hide the view compass when the monitor frame is hidden.
+- Close right-click menus with Esc.
+- Add the boot disk picker's folder to the Casso disk folders.
+- Fit the scene and window, as Ctrl+0 does, after changing the monitor frame,
+  auto-hide drives, or where the drives sit.
 
 ## [1.34.1] - 2026-12-12
 
