@@ -14,6 +14,7 @@ Entries before versioning was introduced use dates only.
 
 - Record the Casso version, its build commit and the CassoLink versions in a
   raw capture's WOZ metadata.
+- List a WOZ disk's Load at real speed setting in its preview.
 
 ### Fixed
 

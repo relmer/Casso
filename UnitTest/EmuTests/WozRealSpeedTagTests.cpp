@@ -1,5 +1,8 @@
 #include "Pch.h"
 
+#include "../EhmTestHelper.h"
+
+#include "Devices/Disk/DiskImageSession.h"
 #include "Devices/Disk/WozRealSpeedTag.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Machines/Apple2/Common/WozMetadata.h"
@@ -66,6 +69,22 @@ public:
         Assert::IsTrue (SUCCEEDED (hr));
         Assert::IsTrue (WozRealSpeedTag::TryRead (woz, isOn), L"an off key takes precedence over the prefs too");
         Assert::IsFalse (isOn);
+    }
+
+
+    TEST_METHOD (DescribeWozChunks_ListsTheLoadSpeedOfATaggedImage)
+    {
+        std::vector<Byte>  woz = MakeWoz();
+
+
+
+        Assert::IsTrue (DiskImageSession::DescribeWozChunks (woz).find ("load speed") == std::string::npos, L"no key, no line");
+
+        AssertSucceeded (WozRealSpeedTag::Write (woz, true));
+        Assert::IsTrue (DiskImageSession::DescribeWozChunks (woz).find ("real speed") != std::string::npos);
+
+        AssertSucceeded (WozRealSpeedTag::Write (woz, false));
+        Assert::IsTrue (DiskImageSession::DescribeWozChunks (woz).find ("maximum speed") != std::string::npos);
     }
 
 
