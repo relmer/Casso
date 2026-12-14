@@ -85,6 +85,13 @@ namespace WatchesPaneCRowsTests
         using DebuggerWindow::GetWatchesPane;
         using DebuggerWindow::FindPaneForTest;
         using DebuggerWindow::TakeSnapshot;
+
+        //  The Autos pane is the front tab by default, so the pane under test
+        //  comes forward.
+        void  ShowPane (const wchar_t * pszPane)
+        {
+            FocusPaneForTest (pszPane);
+        }
     };
 
 
@@ -152,6 +159,9 @@ namespace WatchesPaneCRowsTests
                 window.OnCreate();
                 window.Layout (RECT { 0, 0, kPaneWidth, kPaneHeight }, scaler);
                 window.TakeSnapshot (snapshot);
+
+                window.ShowPane (isLocals ? DebuggerLayout::kLocals : DebuggerLayout::kWatches);
+                window.Layout (RECT { 0, 0, kPaneWidth, kPaneHeight }, scaler);
             }
 
             DxuiEditableGrid *  GetGrid()
@@ -316,6 +326,31 @@ namespace WatchesPaneCRowsTests
             Assert::AreEqual (std::wstring (L"$0FF0"),  rig.GetText (0, kValueCell));
             Assert::AreEqual (std::wstring (L"ball *"), rig.GetText (0, kTypeCell));
             Assert::AreEqual (std::wstring (L"7"),      rig.GetText (1, kValueCell));
+        }
+
+
+        //  The Auto rows are the Autos pane's: the Watches pane has none of them.
+        TEST_METHOD (AutoRowsAreInTheAutosPaneAndNotInTheWatchesPane)
+        {
+            Rig                                  rig;
+            DebuggerViewSnapshot::AutoWatchLine  line;
+            WatchesPane                        * autos = nullptr;
+
+
+
+            line.key   = "R:A";
+            line.label = "A";
+            line.value = "42";
+
+            rig.snapshot->autoWatches = { line };
+            rig.Apply();
+
+            autos = static_cast<WatchesPane *> (rig.window.FindPaneForTest (DebuggerLayout::kAutos));
+
+            Assert::AreEqual (1, static_cast<DxuiEditableGrid *> (autos->GetList())->GetRowCount(), L"A, with no heading and no add row");
+            Assert::AreEqual (std::wstring (L"A"),  static_cast<DxuiEditableGrid *> (autos->GetList())->GetCellsOfRow (0)[(size_t) kNameCell].text);
+            Assert::AreEqual (std::wstring (L"42"), static_cast<DxuiEditableGrid *> (autos->GetList())->GetCellsOfRow (0)[(size_t) kValueCell].text);
+            Assert::AreEqual (1, rig.GetGrid()->GetRowCount(), L"the Watches pane has only its add row");
         }
 
 

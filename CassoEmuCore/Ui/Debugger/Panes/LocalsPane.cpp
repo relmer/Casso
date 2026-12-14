@@ -15,7 +15,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 LocalsPane::LocalsPane (const DebuggerPaneParts & parts, MemoryWindowGroup & memory) :
-    WatchesPane (parts, memory, DebuggerLayout::kLocals, L"Locals", true)
+    WatchesPane (parts, memory, DebuggerLayout::kLocals, L"Locals", Kind::Locals)
 {
 }
 

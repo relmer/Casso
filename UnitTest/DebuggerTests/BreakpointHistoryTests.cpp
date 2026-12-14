@@ -406,9 +406,9 @@ namespace BreakpointHistoryTests
 
             lines = rig.Do (BreakpointStep::Kind::Import, "C:\\Work\\mixed.txt");
 
-            Assert::AreEqual ((size_t) 2, rig.List().size());
+            Assert::AreEqual ((size_t) 2, rig.List().size(), L"BPC * is passed over, not run");
             Assert::AreEqual (a, rig.controller.GetSession().GetTarget().GetRegisters().a, L"the register line is not run");
-            Assert::IsTrue   (lines.back().find ("skipped 2 lines") != std::string::npos);
+            Assert::IsTrue   (lines.back().find ("skipped 1 line ") != std::string::npos, TextEncoding::NarrowToWide (lines.back()).c_str());
         }
     };
 

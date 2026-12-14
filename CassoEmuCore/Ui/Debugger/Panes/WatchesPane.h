@@ -15,16 +15,17 @@ class MemoryWindowGroup;
 //
 //  WatchesPane
 //
-//  What the instruction at the PC and the one just executed touch, then the
-//  watches the user added, then the zero-page pointers, each section under a
-//  heading of its own, and while the machine is stopped in a running
+//  The watches the user added, then the zero-page pointers, each section
+//  under a heading of its own, and while the machine is stopped in a running
 //  Applesoft program, its variables. The last row adds a watch. A watch is
 //  edited in place, as in Visual Studio's watch window, on the same editable
 //  grid as the heat map's ranges, and the pane's undo is its own, apart from
 //  every memory window's.
 //
-//  A C frame's parameters and locals are in the Locals pane, which is this
-//  pane with only those rows.
+//  The Auto rows, what the instruction or BASIC statement touches and the C
+//  variables a source line mentions, are in the Autos pane, and a C frame's
+//  parameters and locals are in the Locals pane. Each is this pane with only
+//  those rows.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -66,9 +67,13 @@ public:
     static std::wstring          GetWatchType      (const DebuggerViewSnapshot::WatchLine & watch);
 
 protected:
-    //  The pane of a C frame's locals is this pane showing only those rows:
-    //  `isLocals`, with its own id and title.
-    WatchesPane (const DebuggerPaneParts & parts, MemoryWindowGroup & memory, const wchar_t * pszId, const wchar_t * pszTitle, bool isLocals);
+    //  The rows the pane lists: the user's watches, the Auto rows, or a C
+    //  frame's parameters and locals.
+    enum class Kind { Watches, Autos, Locals };
+
+    //  The Autos and Locals panes are this pane showing only their rows, each
+    //  with its own id and title.
+    WatchesPane (const DebuggerPaneParts & parts, MemoryWindowGroup & memory, const wchar_t * pszId, const wchar_t * pszTitle, Kind kind);
 
     DxuiListView *                 CreateList     () override;
     void                           ApplyRows      (const DebuggerViewSnapshot & snapshot);
@@ -114,6 +119,8 @@ private:
     DxuiListView::Cell               MakeTypeCell     (const std::wstring & text) const;
     static bool                      IsInRom          (Word pc);
     void                             ApplyLocalRows   (const DebuggerViewSnapshot & snapshot);
+    void                             ApplyAutoRows    (const DebuggerViewSnapshot & snapshot);
+    std::set<std::string>            GetOtherLabels   (const DebuggerViewSnapshot & snapshot) const;
     void                             AddExpanderSlots (std::vector<DxuiEditableGrid::GridRow> & rows) const;
 
     //  C rows from `first` on, each listed while every row above it at a
@@ -177,7 +184,7 @@ private:
     Clock                          m_clock                    = [] { return GetTickCount64(); };
     std::vector<Row>               m_rows;
     Edit                           m_edit;
-    bool                           m_isLocals                 = false;
+    Kind                           m_kind                     = Kind::Watches;
     bool                           m_isBasicVariablesExpanded = false;
     BasicAutoWatches               m_basicAutos;
     std::vector<CWatchRow>         m_cRows;

@@ -111,6 +111,7 @@ namespace DebuggerTests
         using DebuggerWindow::GetTextZooms;
         using DebuggerWindow::OnMouse;
         using DebuggerWindow::FindPaneForTest;
+        using DebuggerWindow::FocusPaneForTest;
         using DebuggerWindow::GetMemoryGroup;
         using DebuggerWindow::GetConsolePane;
         using DebuggerWindow::FocusControl;
@@ -171,6 +172,23 @@ namespace DebuggerTests
 
 
             GetWatchesPane().GetList()->Paint (painter, text, theme);
+        }
+
+        //  The Autos pane, which lists what the instruction touches.
+        WatchesPane & GetAutosPane()
+        {
+            return *static_cast<WatchesPane *> (FindPaneForTest (DebuggerLayout::kAutos));
+        }
+
+        void  PaintAutos()
+        {
+            MockDxuiPainter       painter;
+            MockDxuiTextRenderer  text;
+            MockDxuiTheme         theme;
+
+
+
+            GetAutosPane().GetList()->Paint (painter, text, theme);
         }
     };
 
@@ -1077,13 +1095,14 @@ namespace DebuggerTests
 
             Build (window);
             window.TakeSnapshot (before);
-            window.PaintWatches();
+            window.FocusPaneForTest (DebuggerLayout::kAutos);
+            window.PaintAutos();
 
             //  Row 0 is register A.
-            window.GetWatchesPane().BeginEdit (0, 1);
+            window.GetAutosPane().BeginEdit (0, 1);
             window.TakeSnapshot (after);
             window.Type (L"42");
-            window.GetWatchesPane().EndEdit (true);
+            window.GetAutosPane().EndEdit (true);
 
             Assert::AreEqual ((size_t) 1, host.commands.size(), L"one line runs");
             Assert::AreEqual (std::string ("R A 42"), host.commands.front(), L"the value goes to A, where the edit began");

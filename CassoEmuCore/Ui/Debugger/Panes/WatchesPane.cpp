@@ -27,7 +27,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 WatchesPane::WatchesPane (const DebuggerPaneParts & parts, MemoryWindowGroup & memory) :
-    WatchesPane (parts, memory, DebuggerLayout::kWatches, L"Watches", false)
+    WatchesPane (parts, memory, DebuggerLayout::kWatches, L"Watches", Kind::Watches)
 {
 }
 
@@ -41,7 +41,7 @@ WatchesPane::WatchesPane (const DebuggerPaneParts & parts, MemoryWindowGroup & m
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-WatchesPane::WatchesPane (const DebuggerPaneParts & parts, MemoryWindowGroup & memory, const wchar_t * pszId, const wchar_t * pszTitle, bool isLocals) :
+WatchesPane::WatchesPane (const DebuggerPaneParts & parts, MemoryWindowGroup & memory, const wchar_t * pszId, const wchar_t * pszTitle, Kind kind) :
     UndoListPane (parts, pszId, pszTitle, ColorLegend::Pane::Watch),
     m_paneWindow (parts.window),
     m_paneLayout (parts.layout),
@@ -51,7 +51,7 @@ WatchesPane::WatchesPane (const DebuggerPaneParts & parts, MemoryWindowGroup & m
     m_memory (memory),
     m_latest (parts.latest),
     m_look (parts.look),
-    m_isLocals (isLocals)
+    m_kind (kind)
 {
 }
 
@@ -140,9 +140,9 @@ void WatchesPane::Configure()
 
     UndoListPane::Configure();
 
-    //  Delete, then the pane's Undo and Redo. The Locals pane has no watch to
-    //  delete.
-    if (!m_isLocals)
+    //  Delete, then the pane's Undo and Redo. The Autos and Locals panes have
+    //  no watch to delete.
+    if (m_kind == Kind::Watches)
     {
         m_deleteCommand            = std::make_shared<DxuiCommand>();
         m_deleteCommand->id        = kDeleteId;
@@ -185,12 +185,12 @@ void WatchesPane::Configure()
 
     //  Every column fits its text and the last takes the room left, so Type
     //  is beside the values rather than at the pane's far edge.
-    m_grid->SetGridColumns ({ { { m_isLocals ? L"" : L"ID",     0, false, DxuiTextHAlign::Left }, false, false },
-                              { { m_isLocals ? L"Name" : L"Watch", 0, false, DxuiTextHAlign::Left }, true,  true  },
+    m_grid->SetGridColumns ({ { { m_kind != Kind::Watches ? L"" : L"ID",     0, false, DxuiTextHAlign::Left }, false, false },
+                              { { m_kind != Kind::Watches ? L"Name" : L"Watch", 0, false, DxuiTextHAlign::Left }, true,  true  },
                               { { L"Value", 0, false, DxuiTextHAlign::Left }, true,  false },
                               { { L"Type",  0, true,  DxuiTextHAlign::Left }, false, false } });
 
-    m_grid->SetHasAddRow       (!m_isLocals);
+    m_grid->SetHasAddRow       (m_kind == Kind::Watches);
     m_grid->SetAddRowText      (L"Add new watch");
     m_grid->SetAddsOnFirstField (true);
     m_grid->SetReopensAddRow    (true);
@@ -379,93 +379,25 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
     bool                                            isInProgram = BasicWatches::IsStoppedInProgram (snapshot.basic);
     bool                                            isInBasic   = isInProgram && IsInRom (snapshot.pc);
     std::vector<BasicAutoWatches::Row>              basicAutos  = isInBasic ? m_basicAutos.Update (*snapshot.basic, snapshot.cycles) : std::vector<BasicAutoWatches::Row>();
-    std::set<std::string>                           otherLabels = { "A", "X", "Y", "S", "P", "PC", "C", "Z", "I", "D", "B", "V", "N" };
+    std::set<std::string>                           otherLabels = GetOtherLabels (snapshot);
 
 
 
-    if (m_isLocals)
+    if (m_kind == Kind::Locals)
     {
         ApplyLocalRows (snapshot);
+        return;
+    }
+
+    if (m_kind == Kind::Autos)
+    {
+        ApplyAutoRows (snapshot);
         return;
     }
 
     m_rows.clear();
     m_cRows.clear();
     m_cKeys.clear();
-
-    //  The labels a BASIC variable's name can be mistaken for: the registers
-    //  and flags, listed or not, and every other watch's.
-    for (const DebuggerViewSnapshot::AutoWatchLine & line : snapshot.autoWatches)
-    {
-        otherLabels.insert (line.label);
-    }
-
-    for (const DebuggerViewSnapshot::WatchLine & watch : snapshot.watches)
-    {
-        if (watch.basicName.empty())
-        {
-            otherLabels.insert (watch.expression);
-        }
-    }
-
-    //  The variables the BASIC statement being run uses, and those the one
-    //  before it used, ahead of the instruction's: in a program, they are
-    //  what the line is doing.
-    for (const BasicAutoWatches::Row & used : basicAutos)
-    {
-        DxuiListView::Cell  name  = BasicWatches::MakeNameCell (used.item.name, otherLabels);
-        DxuiListView::Cell  value = { TextEncoding::NarrowToWide (used.item.value) };
-
-        if (used.isPrevious)
-        {
-            name.weight  = DxuiFontWeight::Italic;
-            value.weight = name.weight;
-            name.tip     = ColorLegend::GetText (ColorLegend::Meaning::PreviousStatement);
-        }
-
-        if (used.isChanged)
-        {
-            value.argb = changed;
-            value.tip  = ColorLegend::GetText (ColorLegend::Meaning::Changed);
-        }
-
-        rows.push_back ({ { MakeIdCell (L"Auto"), name, value, MakeTypeCell (L"BASIC") }, {}, true });
-        m_rows.push_back ({ RowKind::BasicItem, 0 });
-    }
-
-    if (!snapshot.autoWatches.empty())
-    {
-        for (size_t i = 0; i < snapshot.autoWatches.size(); i++)
-        {
-            const DebuggerViewSnapshot::AutoWatchLine & line  = snapshot.autoWatches[i];
-            DxuiListView::Cell                          name  = { TextEncoding::NarrowToWide (line.label) };
-            DxuiListView::Cell                          value = { TextEncoding::NarrowToWide (line.value) };
-
-            //  What the previous instruction touched is in italics, apart
-            //  from a disabled watch's muted text.
-            name.weight  = line.isPrevious ? DxuiFontWeight::Italic : DxuiFontWeight::Normal;
-            value.weight = name.weight;
-            name.tip     = line.isPrevious ? ColorLegend::GetText (ColorLegend::Meaning::PreviousAutoWatch) : L"";
-
-            //  A memory watch's symbol and address in the colors the code
-            //  pane draws them in.
-            if (line.key.starts_with ("M:"))
-            {
-                name.colorRanges = DebuggerTextColors::GetOperandRanges (name.text, m_look.GetTextColors());
-            }
-
-            if (changes.IsChanged ("A:" + line.key))
-            {
-                value.argb = changed;
-                value.tip  = ColorLegend::GetText (ColorLegend::Meaning::Changed);
-            }
-
-            //  What the instruction touches is not the user's to change, so
-            //  only the value edits.
-            rows.push_back ({ { MakeIdCell (L"Auto"), name, value, MakeTypeCell (GetAutoType (line.key, line.label)) }, {}, false, { true, true, false, true } });
-            m_rows.push_back ({ RowKind::Automatic, (int) i });
-        }
-    }
 
     for (const DebuggerViewSnapshot::WatchLine & watch : snapshot.watches)
     {
@@ -594,6 +526,135 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
 
     //  As in Visual Studio, the grid's last row adds a watch: an expression
     //  typed into it in place becomes one.
+    m_grid->SetGridRows (std::move (rows));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPane::GetOtherLabels
+//
+//  The labels a BASIC variable's name can be mistaken for: the registers and
+//  flags, listed or not, and every other watch's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::set<std::string> WatchesPane::GetOtherLabels (const DebuggerViewSnapshot & snapshot) const
+{
+    std::set<std::string>  labels = { "A", "X", "Y", "S", "P", "PC", "C", "Z", "I", "D", "B", "V", "N" };
+
+
+
+    for (const DebuggerViewSnapshot::AutoWatchLine & line : snapshot.autoWatches)
+    {
+        labels.insert (line.label);
+    }
+
+    for (const DebuggerViewSnapshot::WatchLine & watch : snapshot.watches)
+    {
+        if (watch.basicName.empty())
+        {
+            labels.insert (watch.expression);
+        }
+    }
+
+    return labels;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPane::ApplyAutoRows
+//
+//  The Autos pane: what the BASIC statement being run uses, what the
+//  instruction at the PC and the one just executed touch, and in C code the
+//  variables the source line mentions.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WatchesPane::ApplyAutoRows (const DebuggerViewSnapshot & snapshot)
+{
+    const StopChanges                     & changes     = m_latest.GetStopChanges();
+    uint32_t                                changed     = m_look.GetTextColors().changed;
+    std::vector<DxuiEditableGrid::GridRow>  rows;
+    bool                                    isInProgram = BasicWatches::IsStoppedInProgram (snapshot.basic);
+    bool                                    isInBasic   = isInProgram && IsInRom (snapshot.pc);
+    std::vector<BasicAutoWatches::Row>      basicAutos  = isInBasic ? m_basicAutos.Update (*snapshot.basic, snapshot.cycles) : std::vector<BasicAutoWatches::Row>();
+    std::set<std::string>                   otherLabels = GetOtherLabels (snapshot);
+
+
+
+    m_rows.clear();
+    m_cRows.clear();
+    m_cKeys.clear();
+
+    //  The variables the BASIC statement being run uses, and those the one
+    //  before it used, ahead of the instruction's: in a program, they are
+    //  what the line is doing.
+    for (const BasicAutoWatches::Row & used : basicAutos)
+    {
+        DxuiListView::Cell  name  = BasicWatches::MakeNameCell (used.item.name, otherLabels);
+        DxuiListView::Cell  value = { TextEncoding::NarrowToWide (used.item.value) };
+
+        if (used.isPrevious)
+        {
+            name.weight  = DxuiFontWeight::Italic;
+            value.weight = name.weight;
+            name.tip     = ColorLegend::GetText (ColorLegend::Meaning::PreviousStatement);
+        }
+
+        if (used.isChanged)
+        {
+            value.argb = changed;
+            value.tip  = ColorLegend::GetText (ColorLegend::Meaning::Changed);
+        }
+
+        rows.push_back ({ { MakeIdCell (L""), name, value, MakeTypeCell (L"BASIC") }, {}, true });
+        m_rows.push_back ({ RowKind::BasicItem, 0 });
+    }
+
+    if (!snapshot.autoWatches.empty())
+    {
+        for (size_t i = 0; i < snapshot.autoWatches.size(); i++)
+        {
+            const DebuggerViewSnapshot::AutoWatchLine & line  = snapshot.autoWatches[i];
+            DxuiListView::Cell                          name  = { TextEncoding::NarrowToWide (line.label) };
+            DxuiListView::Cell                          value = { TextEncoding::NarrowToWide (line.value) };
+
+            //  What the previous instruction touched is in italics, apart
+            //  from a disabled watch's muted text.
+            name.weight  = line.isPrevious ? DxuiFontWeight::Italic : DxuiFontWeight::Normal;
+            value.weight = name.weight;
+            name.tip     = line.isPrevious ? ColorLegend::GetText (ColorLegend::Meaning::PreviousAutoWatch) : L"";
+
+            //  A memory watch's symbol and address in the colors the code
+            //  pane draws them in.
+            if (line.key.starts_with ("M:"))
+            {
+                name.colorRanges = DebuggerTextColors::GetOperandRanges (name.text, m_look.GetTextColors());
+            }
+
+            if (changes.IsChanged ("A:" + line.key))
+            {
+                value.argb = changed;
+                value.tip  = ColorLegend::GetText (ColorLegend::Meaning::Changed);
+            }
+
+            //  What the instruction touches is not the user's to change, so
+            //  only the value edits.
+            rows.push_back ({ { MakeIdCell (L""), name, value, MakeTypeCell (GetAutoType (line.key, line.label)) }, {}, false, { true, true, false, true } });
+            m_rows.push_back ({ RowKind::Automatic, (int) i });
+        }
+    }
+
+    AddExpanderSlots (rows);
+
     m_grid->SetGridRows (std::move (rows));
 }
 
@@ -1748,8 +1809,8 @@ bool WatchesPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & it
         return true;
     }
 
-    //  The Locals pane's rows have Copy alone.
-    if (m_isLocals)
+    //  The Autos and Locals panes' rows have Copy alone.
+    if (m_kind != Kind::Watches)
     {
         if (row >= 0 && row < (int) m_rows.size())
         {

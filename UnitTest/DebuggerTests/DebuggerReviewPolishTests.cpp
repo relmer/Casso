@@ -100,6 +100,8 @@ namespace DebuggerReviewPolishTests
         using DebuggerWindow::GetModeLabel;
         using DebuggerWindow::ModeChoice;
         using DebuggerWindow::GetWatchesPane;
+        using DebuggerWindow::FindPaneForTest;
+        using DebuggerWindow::FocusPaneForTest;
         using DebuggerWindow::TakeSnapshot;
 
         void  Build()
@@ -888,15 +890,12 @@ namespace DebuggerReviewPolishTests
             line.label = "A";
             line.value = "00";
             line.key   = "A";
-            snapshot->autoWatches      = { line };
             snapshot->zeroPagePointers = { { 1, 0x0006, "$0300: A9 41 8D 00", true } };
 
             window.Build();
             window.TakeSnapshot (snapshot);
 
-            Assert::AreEqual (std::wstring (L"Auto"), window.GetWatchesPane().GetList()->GetCellsOfRow (0)[1].text, L"an automatic watch has no heading, but Auto as its ID");
-
-            const DxuiListView::Cell & heading = window.GetWatchesPane().GetList()->GetCellsOfRow (1)[1];
+            const DxuiListView::Cell & heading = window.GetWatchesPane().GetList()->GetCellsOfRow (0)[1];
 
             last = window.GetWatchesPane().GetList()->GetRowCount() - 1;
 
@@ -979,6 +978,7 @@ namespace DebuggerReviewPolishTests
             auto                                      snapshot = std::make_shared<DebuggerViewSnapshot>();
             DebuggerViewSnapshot::AutoWatchLine       a;
             DebuggerViewSnapshot::AutoWatchLine       x;
+            DxuiListView                            * list     = nullptr;
             int                                       before   = 0;
 
 
@@ -989,21 +989,23 @@ namespace DebuggerReviewPolishTests
             x.label = "X";
             x.value = "01";
             x.key   = "X";
-            snapshot->autoWatches = { a, x };
+            snapshot->autoWatches = { a, x, x };
 
             window.Build();
             window.TakeSnapshot (snapshot);
-            window.FocusControl (window.GetWatchesPane().GetList());
-            window.GetWatchesPane().GetList()->SetSelectedRow (1);
+            window.FocusPaneForTest (DebuggerLayout::kAutos);
+            list = window.FindPaneForTest (DebuggerLayout::kAutos)->GetLists()[0];
+            window.FocusControl (list);
+            list->SetSelectedRow (1);
 
-            before = window.GetWatchesPane().GetList()->GetSelectedRow();
+            before = list->GetSelectedRow();
             window.Chord (VK_DOWN, false, false);
 
-            Assert::AreEqual (before + 1, window.GetWatchesPane().GetList()->GetSelectedRow(), L"Down selects the next row");
+            Assert::AreEqual (before + 1, list->GetSelectedRow(), L"Down selects the next row");
 
             window.Chord (VK_UP, false, false);
 
-            Assert::AreEqual (before, window.GetWatchesPane().GetList()->GetSelectedRow(), L"Up selects the row above");
+            Assert::AreEqual (before, list->GetSelectedRow(), L"Up selects the row above");
         }
     };
 }

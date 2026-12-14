@@ -50,6 +50,7 @@ public:
     static constexpr const wchar_t * kStepFilters    = L"stepfilters";
     static constexpr const wchar_t * kProfiler       = L"profiler";
     static constexpr const wchar_t * kDataBlocks     = L"datablocks";
+    static constexpr const wchar_t * kAutos          = L"autos";
     static constexpr const wchar_t * kLocals         = L"locals";
     static constexpr const wchar_t * kSoftRegisters  = L"softregisters";
     static constexpr const wchar_t * kSoftStack      = L"softstack";
