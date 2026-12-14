@@ -522,6 +522,8 @@ private:
     bool                          RouteContentMouse    (const DxuiMouseEvent & ev);
     bool                          RouteMenuBarKey      (const DxuiKeyEvent & ev, bool & handled);
     bool                          RouteFocusedMenuKey  (const DxuiKeyEvent & ev);
+    bool                          RouteKey             (const DxuiKeyEvent & ev);
+    void                          ShowCaretTip         ();
     bool                          StepToolbarFocus     (bool forward);
     std::shared_ptr<DxuiCommand>  MakeKeyedMenuCommand (int id, const std::wstring & label);
     std::shared_ptr<DxuiCommand>  MakeEditMenuCommand  (DxuiStandardCommand command, const std::wstring & label, const std::wstring & accelerator);
@@ -676,7 +678,6 @@ private:
     bool         IsChildHitTestable    (const IDxuiControl & child) const override;
     void         ConfigureTips         ();
     bool         TryGetCodeTip         (const DxuiListView & list, POINT clientPx, DxuiTip & tip) const;
-    static bool  MarkImmediate         (bool isFound, DxuiTip & tip);
     bool         TryGetBranchTip       (POINT clientPx, DxuiTip & tip) const;
     bool         TryGetSourceSymbolTip (const SourceDocumentPane & document, POINT clientPx, DxuiTip & tip);
     bool         TryGetGraphicTip      (POINT clientPx, DxuiTip & tip) const;
@@ -755,6 +756,7 @@ private:
     TextZoomLevels                        m_textZooms;
     DxuiTooltip                           m_tooltip;
     DxuiTipService                        m_tipService          { m_tooltip };
+    bool                                  m_isCaretTipUp        = false;
 
     //  A disassembly row's operand and result that the pane cuts off, shown
     //  whole over their cell.

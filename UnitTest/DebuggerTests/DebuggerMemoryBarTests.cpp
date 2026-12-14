@@ -428,6 +428,45 @@ namespace DebuggerTests
         }
 
 
+        //  In a view focused by the keyboard, the tip of the byte at the caret
+        //  opens after the same delay as the pointer's, and a move of the
+        //  focus off the view closes it.
+        TEST_METHOD (TheByteAtTheKeyboardCaretShowsItsTipAfterTheDelay)
+        {
+            constexpr int      kCellWidthDip  = 8;
+            constexpr int      kCellHeightDip = 16;
+            constexpr int64_t  kPastDwellMs   = 60000;
+            CassoTheme         theme          = CassoTheme::MakeSkeuomorphic();
+            MemoryBarHost      host;
+            MemoryBarWindow    window (theme, host);
+            DxuiTooltip      & tooltip        = const_cast<DxuiTooltip &> (window.GetTooltip());   // the window has only a const accessor
+            DxuiHexView      * view           = nullptr;
+            DxuiKeyEvent       right          = { DxuiKeyEventKind::Down, VK_RIGHT, false, false, false, false };
+
+
+
+            window.Build();
+            view = window.GetFirstHexView();
+            Assert::IsNotNull (view);
+
+            view->SetCellSizeDip (kCellWidthDip, kCellHeightDip);
+            window.Relayout();
+            window.FocusControl (view);
+
+            (void) window.OnKey (right);
+            Assert::IsFalse  (window.GetTooltip().IsVisible(), L"the open delay first");
+
+            tooltip.Tick ((int64_t) GetTickCount64() + kPastDwellMs);
+            Assert::IsTrue   (window.GetTooltip().IsVisible(), L"up once the delay passes");
+            Assert::IsTrue   (window.GetTooltip().GetText().starts_with (L"$"), window.GetTooltip().GetText().c_str());
+
+            window.FocusControl (window.GetMemoryGroup().GetBox());
+            (void) window.OnKey (right);
+            tooltip.Tick ((int64_t) GetTickCount64() + kPastDwellMs * 2);
+            Assert::IsFalse  (window.GetTooltip().IsVisible(), L"a move of the focus off the view closes it");
+        }
+
+
         //  The tip follows the pointer across the bytes: one balloon, raised
         //  once and moved with the pointer, its text replaced in place, and
         //  placed against the pointer rather than snapped to each byte.

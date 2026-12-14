@@ -1048,6 +1048,7 @@ bool HeatMapPane::TryGetTipAt (POINT clientPx, DxuiTip & tip)
 
     m_tipAt       = clientPx;
     tip.placement = DxuiTip::Placement::FollowPointer;
+    tip.isDelayed = true;
 
     if (m_view->GetPickAt (clientPx).has_value())
     {

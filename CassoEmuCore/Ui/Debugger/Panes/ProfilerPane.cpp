@@ -835,13 +835,14 @@ bool ProfilerPane::RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * focused
 //  ProfilerPane::TryGetTipAt
 //
 //  Over the timeline, the frame there; over the flame graph, the routine;
-//  each at once and following the pointer.
+//  each after the hover delay and following the pointer.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ProfilerPane::TryGetTipAt (POINT clientPx, DxuiTip & tip)
 {
     tip.placement = DxuiTip::Placement::FollowPointer;
+    tip.isDelayed = true;
 
     if (m_paneRouting.IsRoutable (m_timeline) && m_timeline->TryGetTipAt (clientPx, tip.text, tip.lineSwatches))
     {

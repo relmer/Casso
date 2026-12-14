@@ -661,7 +661,7 @@ void DebuggerWindow::ConfigureTips()
 
         if (list != nullptr)
         {
-            list->SetTipFn ([this, list] (POINT clientPx, DxuiTip & tip) { return MarkImmediate (TryGetCodeTip (*list, clientPx, tip), tip); });
+            list->SetTipFn ([this, list] (POINT clientPx, DxuiTip & tip) { return TryGetCodeTip (*list, clientPx, tip); });
         }
     }
 
@@ -673,7 +673,7 @@ void DebuggerWindow::ConfigureTips()
         {
             document.GetView()->SetTipFn ([this, &document] (POINT clientPx, DxuiTip & tip)
             {
-                return MarkImmediate (TryGetBranchTip (clientPx, tip) || document.TryGetHeatTip (clientPx, tip) || TryGetSourceSymbolTip (document, clientPx, tip), tip);
+                return TryGetBranchTip (clientPx, tip) || document.TryGetHeatTip (clientPx, tip) || TryGetSourceSymbolTip (document, clientPx, tip);
             });
         }
     }
@@ -682,24 +682,6 @@ void DebuggerWindow::ConfigureTips()
     {
         m_statusBar->SetTipFn ([this] (POINT clientPx, DxuiTip & tip) { return TryGetGraphicTip (clientPx, tip); });
     }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DebuggerWindow::MarkImmediate
-//
-//  Returns `isFound`, with the tip set to open at once when one was found.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool DebuggerWindow::MarkImmediate (bool isFound, DxuiTip & tip)
-{
-    tip.isImmediate = isFound;
-    return isFound;
 }
 
 

@@ -238,6 +238,28 @@ bool DxuiHexView::TryGetByteTipAt (POINT clientDip, RECT & outCellDip, std::wstr
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiHexView::TryGetCaretTip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiHexView::TryGetCaretTip (RECT & outCellDip, std::wstring & outTip) const
+{
+    if (m_source == nullptr || IsDragging() || m_sourceEdit.HasPendingDigits() || !m_source->TryGetByteTip (GetCaret(), outTip))
+    {
+        return false;
+    }
+
+    outCellDip = GetByteRect (GetCaret(), GetActiveColumn());
+
+    return outCellDip.right > outCellDip.left;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiHexView::GetSelectionFill
 //
 //  A theme's selection can sit close to its background, which reads as faint

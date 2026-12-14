@@ -1252,12 +1252,77 @@ bool DebuggerWindow::RouteDockKey (const DxuiKeyEvent & ev)
 //
 //  DebuggerWindow::OnKey
 //
+//  A key moves the caret of a memory view, or the focus onto one, so the
+//  tip of the byte at the caret is updated after every press.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerWindow::OnKey (const DxuiKeyEvent & ev)
+{
+    bool  handled = RouteKey (ev);
+
+
+
+    if (ev.kind == DxuiKeyEventKind::Down)
+    {
+        ShowCaretTip();
+    }
+
+    return handled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::ShowCaretTip
+//
+//  In a memory view focused by the keyboard, the tip of the byte at the caret
+//  opens after the open delay, as the pointer's tip over the byte does. A
+//  move of the focus off the view closes the tip.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::ShowCaretTip()
+{
+    int64_t          now     = (int64_t) GetTickCount64();
+    IDxuiControl   * focused = GetFocused();
+    DxuiTip          tip;
+    bool             found   = false;
+
+
+
+    found = focused != nullptr && focused->IsFocusCueVisible() && m_floating->GetRoutingPane().empty() && !IsAnyMenuOpen() &&
+            m_memoryGroup->TryGetCaretTip (focused, tip);
+
+    if (found)
+    {
+        m_tipService.Show (tip, POINT { tip.anchor.left, tip.anchor.top }, now);
+        m_isCaretTipUp = true;
+    }
+    else if (m_isCaretTipUp)
+    {
+        m_tipService.Hide (now);
+        m_isCaretTipUp = false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::RouteKey
+//
 //  Enter in a box submits it. The text input has no submit event of its own,
 //  so the window catches Enter before the focused box would ignore it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DebuggerWindow::OnKey (const DxuiKeyEvent & ev)
+bool DebuggerWindow::RouteKey (const DxuiKeyEvent & ev)
 {
     IDxuiControl  * focused = GetFocused();
     bool            handled = false;
