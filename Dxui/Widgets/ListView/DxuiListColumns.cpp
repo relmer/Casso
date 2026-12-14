@@ -3,6 +3,7 @@
 #include "Widgets/ListView/DxuiListColumns.h"
 #include "Widgets/DxuiListView.h"
 #include "Core/DxuiPaneMetrics.h"
+#include "Core/DxuiIconImage.h"
 
 
 
@@ -1358,13 +1359,21 @@ int DxuiListColumns::GetCellPadRightPx() const
 
 int DxuiListColumns::GetCellLeadPx (const DxuiListViewTypes::Cell & cell, size_t column) const
 {
-    int  lead = 0;
+    int  lead   = 0;
+    int  iconPx = m_list.m_scaler.ToPx (DxuiListView::s_kCellIconDip);
 
 
+
+    //  A wide icon is drawn at the row's icon height, so it takes its width
+    //  at that height.
+    if (cell.icon)
+    {
+        iconPx = (int) std::ceil ((float) iconPx * (float) cell.icon->width / (float) (std::max) (1, cell.icon->height));
+    }
 
     lead += m_list.GetTreeLeadPx (cell);
     lead += m_list.HasCheckBoxSpace (cell, column)            ? m_list.GetCheckBoxSpanPx() : 0;
-    lead += (cell.icon || (int) column == m_list.m_iconColumn) ? m_list.m_scaler.ToPx (DxuiListView::s_kCellIconDip) + m_list.GetCellIconGapPx() : 0;
+    lead += (cell.icon || (int) column == m_list.m_iconColumn) ? iconPx + m_list.GetCellIconGapPx() : 0;
     lead += (cell.swatch != 0)                                 ? m_list.m_scaler.ToPx (s_kCellSwatchDip + s_kCellIconGapDip) : 0;
 
     return lead;
