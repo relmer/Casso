@@ -177,6 +177,9 @@ public:
     //  unrun.
     void                 Submit         ();
 
+    //  Pasted lines, each run as a command.
+    void                 RunPastedLines (std::wstring text);
+
     //  Whether a line is CLS or CLEAR, which clears the output.
     static bool          IsClearCommand (const std::string & line);
 

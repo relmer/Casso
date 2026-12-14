@@ -187,6 +187,29 @@ namespace DebuggerCompletionWindowTests
 
 
 
+        //  Lines pasted together each run as a command; the text after the
+        //  last break is left in the box.
+        TEST_METHOD (PastedLinesRunOneAtATime)
+        {
+            CassoTheme        theme = CassoTheme::MakeSkeuomorphic();
+            CompletionHost    host;
+            CompletionWindow  window (theme, host);
+            DxuiTextInput   * box   = nullptr;
+
+
+
+            Open (window);
+            box = window.GetConsolePane().GetCommandLine().GetBox();
+            box->PasteText (L"r a 12\r\n\r\nbp 300\r\nmdb 2");
+
+            Assert::AreEqual ((size_t) 2, host.lines.size());
+            Assert::AreEqual (std::string ("r a 12"), host.lines[0]);
+            Assert::AreEqual (std::string ("bp 300"), host.lines[1]);
+            Assert::AreEqual (std::wstring (L"mdb 2"), box->GetText());
+        }
+
+
+
         TEST_METHOD (RightArrow_TakesTheGrayEarlierLine)
         {
             CassoTheme        theme = CassoTheme::MakeSkeuomorphic();

@@ -895,7 +895,16 @@ void CommandLine::Configure()
 
     //  The gray text follows each key typed, not the next frame, or it shows
     //  for a frame against the text before the key.
-    m_box->SetOnChange ([this] (const std::wstring &) { RefreshGhost(); });
+    m_box->SetPasteKeepsBreaks (true);
+    m_box->SetOnChange ([this] (const std::wstring & text)
+    {
+        if (text.find_first_of (L"\r\n") != std::wstring::npos)
+        {
+            RunPastedLines (text);
+        }
+
+        RefreshGhost();
+    });
 }
 
 
@@ -1010,6 +1019,56 @@ void CommandLine::Submit()
 
 Error:
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLine::RunPastedLines
+//
+//  Text pasted with line breaks runs a line at a time, each as if typed and
+//  submitted; what follows the last break is left in the box to finish. The
+//  text is a copy, since each line replaces the box's text.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLine::RunPastedLines (std::wstring text)
+{
+    size_t        start = 0;
+    size_t        end   = 0;
+    std::wstring  rest;
+
+
+
+    while ((end = text.find (L'\n', start)) != std::wstring::npos)
+    {
+        std::wstring  line = text.substr (start, end - start);
+
+
+
+        if (!line.empty() && line.back() == L'\r')
+        {
+            line.pop_back();
+        }
+
+        start = end + 1;
+
+        if (line.find_first_not_of (L" \t") == std::wstring::npos)
+        {
+            continue;
+        }
+
+        m_box->SetText (line);
+        Submit();
+    }
+
+    rest = text.substr (start);
+    std::erase (rest, L'\r');
+    m_box->SetText (rest);
+    m_box->SetSelection (rest.size(), rest.size());
 }
 
 
