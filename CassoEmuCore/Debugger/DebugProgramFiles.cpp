@@ -25,7 +25,7 @@ void DebugProgramFiles::SetDebugFile (DebugFile file, const std::wstring & path,
     m_debugFileTable.reset();
     m_debugFileData.Clear();
     m_lineTable.Build (m_debugFile);
-    m_sourceLineCounts.clear();
+    m_sourceTexts.clear();
     m_codeSegments.clear();
     m_isCodeChecked  = false;
     m_isCodeMismatch = false;
@@ -38,18 +38,13 @@ void DebugProgramFiles::SetDebugFile (DebugFile file, const std::wstring & path,
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DebugProgramFiles::SetSourceLineCounts
+//  DebugProgramFiles::SetSourceTexts
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DebugProgramFiles::SetSourceLineCounts (const std::map<int, std::vector<std::string>> & sources)
+void DebugProgramFiles::SetSourceTexts (const std::map<int, std::vector<std::string>> & sources)
 {
-    m_sourceLineCounts.clear();
-
-    for (const auto & [file, lines] : sources)
-    {
-        m_sourceLineCounts[file] = (int) lines.size();
-    }
+    m_sourceTexts = sources;
 }
 
 
@@ -64,11 +59,36 @@ void DebugProgramFiles::SetSourceLineCounts (const std::map<int, std::vector<std
 
 std::optional<int> DebugProgramFiles::TryGetSourceLineCount (int file) const
 {
-    auto  found = m_sourceLineCounts.find (file);
+    auto  found = m_sourceTexts.find (file);
 
 
 
-    return (found != m_sourceLineCounts.end()) ? std::optional<int> (found->second) : std::nullopt;
+    return (found != m_sourceTexts.end()) ? std::optional<int> ((int) found->second.size()) : std::nullopt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugProgramFiles::TryGetSourceText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugProgramFiles::TryGetSourceText (int file, int line, std::string & text) const
+{
+    auto  found = m_sourceTexts.find (file);
+
+
+
+    if (found == m_sourceTexts.end() || line < 1 || line > (int) found->second.size())
+    {
+        return false;
+    }
+
+    text = found->second[(size_t) line - 1];
+    return true;
 }
 
 

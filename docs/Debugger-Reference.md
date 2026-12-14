@@ -2061,6 +2061,14 @@ again. It has no add row, so a C watch is typed into the Watches pane.
   `'x' has no member 'm'`, or `can't read memory at $hhhh`. A struct's members
   are read one at a time, so one member can be `optimized out` while the
   others have values.
+- In a C function with line info, the Watches pane's **Auto** rows are C
+  variables rather than registers and addresses: the parameters and locals the
+  current source line mentions, then, in italics, those whose value
+  changed since the previous stop in the same function. The line's text is
+  read as C: names in comments and string literals, and members after `.` or
+  `->`, are not looked up, and a member's struct is listed as one row. A
+  global is not an Auto row; add it as a watch. A stop that is not in a C
+  function with line info has the register and address rows.
 - Typing a C expression in the add row adds a C watch, with the expression's
   type in the Type column. Its rows are read again at every stop, against the
   selected frame; a global is always in scope.

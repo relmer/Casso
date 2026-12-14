@@ -142,7 +142,7 @@ namespace DebuggerTests
 
             if (lineCount > 0)
             {
-                rig.session.GetFiles().SetSourceLineCounts ({ { 0, std::vector<std::string> (lineCount) } });
+                rig.session.GetFiles().SetSourceTexts ({ { 0, std::vector<std::string> (lineCount) } });
             }
         }
 

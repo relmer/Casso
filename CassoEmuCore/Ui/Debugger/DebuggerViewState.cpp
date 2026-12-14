@@ -232,6 +232,7 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
         }
 
         m_autoWatches.BuildCWatches (session, m_cFrame, snapshot);
+        m_autoWatches.BuildCAutoWatches (session, snapshot);
     }
 
     BuildSource (session, snapshot);

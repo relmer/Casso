@@ -457,7 +457,7 @@ void SymbolHandlers::LoadElf (DebugSession & session, SymbolTableId table, const
     session.GetFiles().NoteSymbolLoad (table, session.GetHostFiles().ResolvePath (name), 0);
     session.GetFiles().SetDebugFileLines ({});
     session.GetFiles().SetDebugFileData ({});
-    session.GetFiles().SetSourceLineCounts (ReadSources (session, session.GetFiles().GetDebugFile(), session.GetHostFiles().ResolvePath (name)));
+    session.GetFiles().SetSourceTexts (ReadSources (session, session.GetFiles().GetDebugFile(), session.GetHostFiles().ResolvePath (name)));
     session.SetDebugFileCheck ({});
 
     message.insert (message.end(), notes.begin(), notes.end());
@@ -552,7 +552,7 @@ void SymbolHandlers::LoadDebugFile (DebugSession & session, SymbolTableId table,
     session.SetDebugFileCheck (ProgramCheck::GetDebugFileEntries (session.GetFiles().GetDebugFile(), sources));
     session.GetFiles().SetDebugFileLines (ProgramCheck::GetDebugFileLineEntries (session.GetFiles().GetDebugFile(), sources));
     session.GetFiles().SetDebugFileData (DebugFileData::GetBlocks (session.GetFiles().GetDebugFile(), sources));
-    session.GetFiles().SetSourceLineCounts (sources);
+    session.GetFiles().SetSourceTexts (sources);
 
     message.push_back (std::format ("Loaded {} {} into {} and {} source {}{}.",
                                     loaded, Utils::GetSingularOrPluralForm ((long long) loaded, "symbol", "symbols"), ReplyJson::GetSymbolTableName (table), lines, Utils::GetSingularOrPluralForm ((long long) lines, "line", "lines"), session.GetHostFiles().GetPathEcho (name, "from", reply)));

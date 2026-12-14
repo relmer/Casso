@@ -69,10 +69,12 @@ public:
     const std::string   & GetDebugFileKey  () const { return m_debugFileKey; }
     const LineTable     & GetLineTable     () const { return m_lineTable; }
 
-    //  The number of lines in each source file that could be read, by file id,
-    //  after SetDebugFile; a file that could not be read has none.
-    void                  SetSourceLineCounts (const std::map<int, std::vector<std::string>> & sources);
-    std::optional<int>    TryGetSourceLineCount (int file) const;
+    //  The text of each source file that could be read, by file id, after
+    //  SetDebugFile; a file that could not be read has none. A line is
+    //  numbered from 1.
+    void                SetSourceTexts        (const std::map<int, std::vector<std::string>> & sources);
+    std::optional<int>  TryGetSourceLineCount (int file) const;
+    bool                TryGetSourceText      (int file, int line, std::string & text) const;
 
     void                          SetDebugFileTable (SymbolTableId table) { m_debugFileTable = table; m_filesRevision++; }
     std::optional<SymbolTableId>  GetDebugFileTable () const { return m_debugFileTable; }
@@ -144,7 +146,7 @@ private:
     std::optional<SymbolTableId>          m_debugFileTable;
     DataBlockTable                        m_debugFileData;
     LineTable                             m_lineTable;
-    std::map<int, int>                    m_sourceLineCounts;
+    std::map<int, std::vector<std::string>>  m_sourceTexts;
     uint64_t                              m_filesRevision  = 0;
     std::shared_ptr<const ProgramChecks>  m_programChecks;
     std::vector<ProgramCheck::Entry>      m_debugFileLines;

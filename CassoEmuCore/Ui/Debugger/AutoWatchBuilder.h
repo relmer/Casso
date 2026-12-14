@@ -15,6 +15,9 @@ class DebugSession;
 //
 //  The automatic watches of a stopped machine: what the instruction at the
 //  PC touches and, after a step, what the instruction that just ran touched.
+//  In a C function with line info they are the function's parameters and
+//  locals the current source line refers to, and those that changed since the
+//  previous stop.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -28,6 +31,14 @@ public:
 
     //  The C frame's parameters and locals, and the source view's tips.
     void  BuildCWatches    (DebugSession & session, size_t frame, DebuggerViewSnapshot & snapshot) const;
+
+    //  After BuildCWatches: when the selected frame is a C function with line
+    //  info, replaces the automatic watches with its parameters and locals.
+    void  BuildCAutoWatches (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
+
+    //  The identifiers in a line of C source, leaving out comments, string and
+    //  character literals, and a member after `.` or `->`.
+    static std::set<std::string>  GetIdentifiers (const std::string & text);
 
 private:
     static bool  IsSameRegisters (const Cpu6502Registers & left, const Cpu6502Registers & right);
@@ -53,4 +64,18 @@ private:
     };
 
     mutable LastStop  m_lastStop;
+
+    //  The top-level values of a C frame's parameters and locals at one stop,
+    //  by the cycle count that identifies the stop.
+    struct CStop
+    {
+        uint64_t                            cycle    = 0;
+        int                                 function = -1;
+        size_t                              frame    = 0;
+        std::map<std::string, std::string>  values;
+        bool                                isValid  = false;
+    };
+
+    mutable CStop  m_cLast;
+    mutable CStop  m_cPrevious;
 };

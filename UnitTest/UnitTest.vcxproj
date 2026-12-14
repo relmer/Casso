@@ -341,6 +341,7 @@
     <ClCompile Include="DebuggerTests\SourceServiceTests.cpp" />
     <ClCompile Include="DebuggerTests\BreakpointSourceLineTests.cpp" />
     <ClCompile Include="DebuggerTests\SoftRegisterTextTests.cpp" />
+    <ClCompile Include="DebuggerTests\CAutoWatchTests.cpp" />
     <ClCompile Include="DebuggerTests\CVariableTipsTests.cpp" />
     <ClCompile Include="DebuggerTests\SourceStepTests.cpp" />
     <ClCompile Include="DebuggerTests\StepFilterTests.cpp" />

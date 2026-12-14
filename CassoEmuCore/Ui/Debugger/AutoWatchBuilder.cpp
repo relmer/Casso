@@ -137,6 +137,204 @@ void AutoWatchBuilder::BuildCWatches (DebugSession & session, size_t frame, Debu
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  AutoWatchBuilder::BuildCAutoWatches
+//
+//  In the selected frame's function, the parameters and locals the frame's
+//  source line mentions, then those whose value differs from the previous
+//  stop's in the same function, which the previous statement changed. The
+//  assembly rows are replaced, as the instruction's registers and addresses
+//  are not what a C line is about. A stop that is not in a C function with
+//  line info keeps them. A global is not listed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AutoWatchBuilder::BuildCAutoWatches (DebugSession & session, DebuggerViewSnapshot & snapshot) const
+{
+    CStop                                              current;
+    std::string                                        text;
+    std::set<std::string>                              names;
+    std::vector<DebuggerViewSnapshot::AutoWatchLine>   lines;
+    bool                                               isCompared = false;
+    const CFrame                                     * pFrame     = nullptr;
+
+
+
+    if (snapshot.cFrames.empty() || snapshot.cFrame >= snapshot.cFrames.size())
+    {
+        m_cLast     = {};
+        m_cPrevious = {};
+        return;
+    }
+
+    pFrame = &snapshot.cFrames[snapshot.cFrame];
+
+    if (pFrame->file < 0 || pFrame->line == 0 || (snapshot.cFrame == 0 && pFrame->pc != snapshot.pc))
+    {
+        return;
+    }
+
+    current.cycle    = session.GetTarget().GetCycleCount();
+    current.function = pFrame->function;
+    current.frame    = snapshot.cFrame;
+    current.isValid  = true;
+
+    for (const CWatchRow & row : snapshot.cLocals)
+    {
+        if (row.depth == 0)
+        {
+            current.values[row.name] = row.value;
+        }
+    }
+
+    if (!m_cLast.isValid || m_cLast.cycle != current.cycle)
+    {
+        m_cPrevious = m_cLast;
+    }
+
+    m_cLast = current;
+
+    if (session.GetFiles().TryGetSourceText (pFrame->file, (int) pFrame->line, text))
+    {
+        names = GetIdentifiers (text);
+    }
+
+    isCompared = m_cPrevious.isValid && m_cPrevious.function == current.function && m_cPrevious.frame == current.frame;
+
+    for (int pass = 0; pass < 2; pass++)
+    {
+        bool  isPrevious = pass == 1;
+
+
+
+        for (const CWatchRow & row : snapshot.cLocals)
+        {
+            DebuggerViewSnapshot::AutoWatchLine  line;
+            bool                                 isReferenced = names.contains (row.name);
+            bool                                 isChanged    = false;
+            auto                                 before       = m_cPrevious.values.find (row.name);
+
+
+
+            if (row.depth != 0)
+            {
+                continue;
+            }
+
+            isChanged = isCompared && before != m_cPrevious.values.end() && before->second != row.value;
+
+            if (isPrevious ? (isChanged && !isReferenced) : isReferenced)
+            {
+                line.key        = "C:" + row.name;
+                line.label      = row.name;
+                line.value      = row.value;
+                line.isPrevious = isPrevious;
+                lines.push_back (std::move (line));
+            }
+        }
+    }
+
+    snapshot.autoWatches = std::move (lines);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AutoWatchBuilder::GetIdentifiers
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::set<std::string> AutoWatchBuilder::GetIdentifiers (const std::string & text)
+{
+    std::set<std::string>  names;
+    size_t                 i = 0;
+
+
+
+    while (i < text.size())
+    {
+        char  ch = text[i];
+
+
+
+        if (ch == '/' && i + 1 < text.size() && text[i + 1] == '/')
+        {
+            break;
+        }
+
+        if (ch == '/' && i + 1 < text.size() && text[i + 1] == '*')
+        {
+            i = text.find ("*/", i + 2);
+            i = (i == std::string::npos) ? text.size() : i + 2;
+            continue;
+        }
+
+        if (ch == '"' || ch == '\'')
+        {
+            i++;
+
+            while (i < text.size() && text[i] != ch)
+            {
+                i += (text[i] == '\\') ? 2 : 1;
+            }
+
+            i++;
+            continue;
+        }
+
+        if (std::isalpha ((unsigned char) ch) || ch == '_')
+        {
+            size_t  start    = i;
+            size_t  before   = start;
+            bool    isMember = false;
+
+
+
+            while (i < text.size() && (std::isalnum ((unsigned char) text[i]) || text[i] == '_'))
+            {
+                i++;
+            }
+
+            while (before > 0 && text[before - 1] == ' ')
+            {
+                before--;
+            }
+
+            isMember = (before > 0 && text[before - 1] == '.') ||
+                       (before > 1 && text[before - 1] == '>' && text[before - 2] == '-');
+
+            if (!isMember)
+            {
+                names.insert (text.substr (start, i - start));
+            }
+
+            continue;
+        }
+
+        if (std::isdigit ((unsigned char) ch))
+        {
+            while (i < text.size() && (std::isalnum ((unsigned char) text[i]) || text[i] == '.'))
+            {
+                i++;
+            }
+
+            continue;
+        }
+
+        i++;
+    }
+
+    return names;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  AutoWatchBuilder::IsSameRegisters
 //
 ////////////////////////////////////////////////////////////////////////////////
