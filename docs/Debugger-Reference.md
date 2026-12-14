@@ -318,6 +318,9 @@ A status bar runs along the bottom of the window. From the right:
   debugger opens.
 - **Speed**, the emulator's: 1x, 2x or Maximum. Clicking it opens a menu of
   the three, which sets the speed as the emulator's speed menu does.
+- **Step by source line** or **Step by instruction**, the unit the step
+  commands go by. Clicking it switches between the two, as
+  **Debug > Step by source line** does.
 - **History full**, the share of the reverse-execution memory budget the
   history uses, with a meter that is green while empty and blends smoothly to
   blue as it fills. A full budget is not a fault: the oldest snapshots make
