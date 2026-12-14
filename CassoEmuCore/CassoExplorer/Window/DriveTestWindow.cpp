@@ -31,7 +31,10 @@ DriveTestWindow::DriveTestWindow (ExplorerContext & context, IFileSystem & fs, c
       m_testPage     (context, m_host),
       m_computerPage (m_host, m_services),
       m_drivePage    (m_host, m_services),
-      m_runPage      (m_host, m_services)
+      m_runPage      (m_host, m_services),
+      m_editor       (context, *this, m_services,
+                      [this] (const std::wstring & nodeId) { SelectNode (nodeId); },
+                      [this] (const std::wstring & nodeId) { OnTreeChanged (nodeId); })
 {
     m_services.store       = &m_store;
     m_services.connections = &m_connections;
@@ -129,6 +132,8 @@ void DriveTestWindow::OnCreate()
     m_tree->SetLeftPadDip (kTreeLeftPadDip);
     m_tree->SetOnSelect ([this] (const std::wstring & id) { ShowNode (id); });
     m_tree->SetDotColorFn ([] (int dot, const IDxuiTheme & theme) { return DriveTestTreeModel::GetHealthColor (DriveTestTreeModel::GetDotHealth (dot), theme); });
+
+    m_editor.Create (*m_tree);
 
     m_back = CreateChild<DxuiButton> (L"Back");
     m_back->SetOnClick ([this]() { GoBack(); });
@@ -401,6 +406,51 @@ void DriveTestWindow::OnChanged (const std::wstring & selectNodeId)
     if (!selectNodeId.empty())
     {
         m_pendingId = selectNodeId;
+    }
+
+    Animate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::OnTreeChanged
+//
+//  The tree changed the catalog. The runs are loaded again, the tree is
+//  rebuilt, and the node is selected, which builds its page. A node that
+//  is not in the tree, or none, selects the first node. A tree with no nodes
+//  has no page.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::OnTreeChanged (const std::wstring & selectNodeId)
+{
+    std::wstring  nodeId   = selectNodeId;
+    bool          isInTree = false;
+
+
+
+    RefreshTree (true);
+
+    isInTree = !nodeId.empty() && m_tree->FindRowById (nodeId) >= 0;
+
+    if (!isInTree && !m_tree->GetNodes().empty())
+    {
+        nodeId = m_tree->GetNodes().front().id;
+    }
+
+    if (isInTree || !m_tree->GetNodes().empty())
+    {
+        SelectNode (nodeId);
+    }
+    else
+    {
+        HideAllPages();
+
+        m_selectedId.clear();
     }
 
     Animate();
@@ -870,6 +920,8 @@ void DriveTestWindow::Layout (const RECT & boundsPx, const DxuiDpiScaler & scale
         m_title->Layout (title, scaler);
     }
 
+    m_editor.Layout();
+
     m_computerPage.Layout (page);
     m_drivePage.Layout (page);
     m_runPage.Layout (page);
@@ -978,8 +1030,8 @@ bool DriveTestWindow::HandleTab (const DxuiKeyEvent & ev)
 //
 //  DriveTestWindow::HandleTreeKey
 //
-//  Enter moves into the node's page. The other keys move in the tree, which
-//  selects as it moves.
+//  Enter moves into the node's page. Delete and the menu keys are the
+//  editor's. The other keys move in the tree, which selects as it moves.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -995,6 +1047,11 @@ bool DriveTestWindow::HandleTreeKey (const DxuiKeyEvent & ev)
         return true;
     }
 
+    if (m_editor.HandleKey (ev))
+    {
+        return true;
+    }
+
     return m_tree->OnKey (ev);
 }
 
@@ -1006,9 +1063,10 @@ bool DriveTestWindow::HandleTreeKey (const DxuiKeyEvent & ev)
 //
 //  DriveTestWindow::OnKey
 //
-//  Escape hides the window, or ends a rename in the page. F2 starts a rename
-//  of the page's label. F6 moves between the tree and the page, and Alt+Left
-//  goes back from a test. Tab walks the controls. The rest go to the
+//  A rename in the tree or a drag has every key. Escape hides the window, or
+//  ends a rename in the page. F2 starts a rename of the selected node in the
+//  tree, or of the page's label. F6 moves between the tree and the page, and
+//  Alt+Left goes back from a test. Tab walks the controls. The rest go to the
 //  part with the keyboard.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1025,9 +1083,19 @@ bool DriveTestWindow::OnKey (const DxuiKeyEvent & ev)
 
     pane = GetCurrentPane();
 
+    if (m_editor.IsRenaming() || m_editor.IsDragging())
+    {
+        return m_editor.HandleKey (ev);
+    }
+
     if (isDown && ev.vk == VK_ESCAPE && !(m_zone == Zone::Page && pane != nullptr && pane->IsEditing()))
     {
         Hide();
+        return true;
+    }
+
+    if (isDown && ev.vk == VK_F2 && m_zone == Zone::Tree && m_editor.HandleKey (ev))
+    {
         return true;
     }
 
@@ -1111,6 +1179,7 @@ bool DriveTestWindow::OnMouse (const DxuiMouseEvent & ev)
     RECT              page      = m_pageRect;
     RECT              tree      = (m_tree != nullptr) ? m_tree->GetBounds() : RECT {};
     bool              isPress   = ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left;
+    bool              isRight   = ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Right;
     IDriveTestPane  * pane      = GetCurrentPane();
     bool              isHandled = false;
 
@@ -1118,9 +1187,14 @@ bool DriveTestWindow::OnMouse (const DxuiMouseEvent & ev)
 
     Animate();
 
-    if (isPress && PtInRect (&tree, point))
+    if ((isPress || isRight) && PtInRect (&tree, point) && !m_editor.IsRenaming())
     {
         SetZone (Zone::Tree);
+    }
+
+    if (m_editor.HandleMouse (ev))
+    {
+        return true;
     }
 
     isHandled = DxuiWindow::OnMouse (ev);
@@ -1139,6 +1213,28 @@ bool DriveTestWindow::OnMouse (const DxuiMouseEvent & ev)
     ApplyPending();
 
     return isHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::GetCursorForPoint
+//
+//  The no-drop cursor while a drive is dragged over a place it cannot be
+//  dropped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+LPCWSTR DriveTestWindow::GetCursorForPoint (POINT clientPx) const
+{
+    LPCWSTR  cursor = m_editor.GetCursor (clientPx);
+
+
+
+    return (cursor != nullptr) ? cursor : DxuiWindow::GetCursorForPoint (clientPx);
 }
 
 

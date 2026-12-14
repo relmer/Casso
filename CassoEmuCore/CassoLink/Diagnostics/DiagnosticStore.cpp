@@ -1627,3 +1627,36 @@ HRESULT DiagnosticStore::MoveRun (const std::string & fromDriveId, const std::st
 Error:
     return hr;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiagnosticStore::DeleteRun
+//
+//  Deletes the run's file. ERROR_NOT_FOUND for a drive or run that does not
+//  exist.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiagnosticStore::DeleteRun (const std::string & driveId, const std::string & runId)
+{
+    HRESULT       hr         = S_OK;
+    std::wstring  path;
+    bool          driveKnown = FindDrive (driveId) != nullptr;
+
+
+
+    CBREx (driveKnown, kNotFound);
+
+    hr = FindRunFile (driveId, runId, path);
+    CHR (hr);
+
+    hr = m_fs.Delete (path);
+    CHR (hr);
+
+Error:
+    return hr;
+}

@@ -679,6 +679,7 @@
     <ClCompile Include="CassoLink\Diagnostics\DriveSpeedTestTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveTestPageModelTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveTestTreeModelTests.cpp" />
+    <ClCompile Include="CassoExplorer\DriveTestTreeActionsTests.cpp" />
     <ClCompile Include="CassoExplorer\ComputerPageModelTests.cpp" />
     <ClCompile Include="CassoExplorer\DrivePageModelTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveRunBuilderTests.cpp" />

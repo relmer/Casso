@@ -151,7 +151,7 @@ are the new spec's. T053 and T054 run after Phase 20.
 - [X] T066 [US2] Add `DrivePage`: label, kind, last test date, a health tile for each check, the verified state, and commands for the suite and each test, in `CassoEmuCore/CassoExplorer/Window/DrivePage.h` and `.cpp` (FR-025, FR-027)
 - [X] T067 [US2] Add `RunPage`, which displays a saved run with the sections of the test pages, and save every run when it ends, fails, or is canceled, in `CassoEmuCore/CassoExplorer/Window/RunPage.h` and `.cpp` (FR-014)
 - [X] T068 [US2] Move the test sections of `DriveTestPage` into pages opened from `DrivePage`, with the page cross-fade and a progress bar on the drive's tree row
-- [ ] T069 [US2] Add rename in place (F2), "Move to...", "Move to another drive..." for a run, delete with confirmation, and drag and drop of a drive in the tree, each with a keyboard path (FR-015, FR-024)
+- [X] T069 [US2] Add rename in place (F2), "Move to...", "Move to another drive..." for a run, delete with confirmation, and drag and drop of a drive in the tree, each with a keyboard path (FR-015, FR-024)
 - [ ] T070 [P] [US2] Add `HealthReport`, which builds one self-contained HTML file from a drive's latest runs, and the Export report toolbar button, in `CassoEmuCore/CassoLink/Diagnostics/HealthReport.h` and `.cpp` (FR-028)
 - [X] T071 [US2] Select the drive when the window opens from a drive's right-click menu (FR-016)
 - [ ] T072 [P] [US2] Unit tests for the tree model, the page models, and `HealthReport` in `UnitTest/CassoExplorer/DriveTestTreeTests.cpp` and `UnitTest/CassoLink/Diagnostics/HealthReportTests.cpp`

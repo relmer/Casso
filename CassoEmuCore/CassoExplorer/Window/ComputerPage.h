@@ -53,6 +53,10 @@ public:
     void  PickComputer (int optionIndex);
     void  Rename       (const std::wstring & label);
 
+    //  The text as a menu row's label, with each ampersand doubled so it is
+    //  not an access key.
+    static std::wstring  EscapeAmpersands (const std::wstring & text);
+
 protected:
     void  CreateControls () override;
     void  PlaceControls  (int left, int right, int top) override;
@@ -71,8 +75,6 @@ private:
     void  ShowComputerMenu   ();
     int   PlaceTableHeadings (int left, int right, int driveWidth, int top);
     void  PlaceRule          (size_t index, int left, int right, int top);
-
-    static std::wstring  EscapeAmpersands (const std::wstring & text);
 
     DriveTestServices                        & m_services;
     ComputerPageModel                          m_model;

@@ -603,6 +603,48 @@ public:
 
 
 
+    TEST_METHOD (DeleteRun_DeletesOnlyThatRunsFile)
+    {
+        InMemoryFileSystem  fs;
+        DiagnosticStore     store (fs, kRoot);
+        std::string         d1    = store.AddDrive ("D1", DriveKind::Apple525, false);
+        DiagnosticRun       run1  = MakeRun (d1, "2026-12-10T08:00:00Z");
+        DiagnosticRun       run2  = MakeRun (d1, "2026-12-11T08:00:00Z");
+        std::vector<DiagnosticRun>  runs;
+        size_t                      unreadable = 0;
+
+
+
+        Assert::AreEqual (S_OK, store.SaveRun (run1));
+        Assert::AreEqual (S_OK, store.SaveRun (run2));
+        Assert::AreEqual (S_OK, store.DeleteRun (d1, run1.id));
+
+        Assert::AreEqual<size_t> (1, CountRunFiles (fs, d1));
+        Assert::AreEqual (S_OK, store.ListRuns (d1, runs, unreadable));
+        Assert::AreEqual<size_t> (1, runs.size());
+        Assert::AreEqual (run2.id, runs[0].id);
+    }
+
+
+
+    TEST_METHOD (DeleteRun_UnknownRunOrDrive_FailsAndKeepsTheFiles)
+    {
+        InMemoryFileSystem  fs;
+        DiagnosticStore     store (fs, kRoot);
+        std::string         d1    = store.AddDrive ("D1", DriveKind::Apple525, false);
+        DiagnosticRun       run   = MakeRun (d1, "2026-12-11T09:30:15Z");
+
+
+
+        Assert::AreEqual (S_OK, store.SaveRun (run));
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_FOUND), store.DeleteRun (d1, "r999"));
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_FOUND), store.DeleteRun ("d999", run.id));
+        Assert::AreEqual<size_t> (1, CountRunFiles (fs, d1));
+    }
+
+
+
     TEST_METHOD (DeleteDrive_DeletesItsRunFilesAndLeavesOtherDrivesRuns)
     {
         InMemoryFileSystem  fs;

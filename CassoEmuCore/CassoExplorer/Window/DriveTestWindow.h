@@ -9,6 +9,7 @@
 #include "CassoExplorer/Window/DrivePage.h"
 #include "CassoExplorer/Window/DriveTestPage.h"
 #include "CassoExplorer/Window/DriveTestServices.h"
+#include "CassoExplorer/Window/DriveTestTreeEditor.h"
 #include "CassoExplorer/Window/IDriveTestHost.h"
 #include "CassoExplorer/Window/RunPage.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
@@ -31,6 +32,11 @@ struct ExplorerContext;
 //
 //  A test that ends, fails, or is canceled is saved under the drive it ran
 //  on, and the tree lists it at once.
+//
+//  The tree's nodes are renamed in place with F2, deleted with Delete, and
+//  have a context menu, and a drive can be dragged onto a computer. Those are
+//  in DriveTestTreeEditor. Each change rebuilds the tree and selects the
+//  node it affected.
 //
 //  Its close button hides it, so a test that is running goes on. Tab moves
 //  through the tree and then the page's controls, and wraps. F6 moves
@@ -87,6 +93,8 @@ public:
     bool  OnKey   (const DxuiKeyEvent & ev) override;
     bool  OnMouse (const DxuiMouseEvent & ev) override;
 
+    LPCWSTR  GetCursorForPoint (POINT clientPx) const override;
+
 protected:
     void  OnCreate        () override;
     void  OnWindowDestroy () override;
@@ -113,6 +121,7 @@ private:
     void  EnterPage       (bool forward);
     void  ApplyPending    ();
     void  OnChanged       (const std::wstring & selectNodeId);
+    void  OnTreeChanged   (const std::wstring & selectNodeId);
     void  RecordRun       (const std::string & link, DriveTestKind kind, const DriveTestPageModel & model);
     bool  HandleTab       (const DxuiKeyEvent & ev);
     bool  HandleTreeKey   (const DxuiKeyEvent & ev);
@@ -147,6 +156,7 @@ private:
     ComputerPage           m_computerPage;
     DrivePage              m_drivePage;
     RunPage                m_runPage;
+    DriveTestTreeEditor    m_editor;
 
     DxuiTreeView         * m_tree           = nullptr;
     DxuiButton           * m_back           = nullptr;

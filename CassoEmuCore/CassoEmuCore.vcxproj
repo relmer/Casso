@@ -626,6 +626,8 @@
     <ClCompile Include="CassoExplorer\Model\DrivePageModel.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveTestConnections.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveTestTreeModel.cpp" />
+    <ClCompile Include="CassoExplorer\Model\DriveTestTreeActions.cpp" />
+    <ClCompile Include="CassoExplorer\Window\DriveTestTreeEditor.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveSpeedGauge.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveVerifyGrid.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveTestPageModel.cpp" />
@@ -2080,6 +2082,8 @@
     <ClInclude Include="CassoExplorer\Model\DrivePageModel.h" />
     <ClInclude Include="CassoExplorer\Model\DriveTestConnections.h" />
     <ClInclude Include="CassoExplorer\Model\DriveTestTreeModel.h" />
+    <ClInclude Include="CassoExplorer\Model\DriveTestTreeActions.h" />
+    <ClInclude Include="CassoExplorer\Window\DriveTestTreeEditor.h" />
     <ClInclude Include="CassoExplorer\Window\IDriveTestPane.h" />
     <ClInclude Include="CassoExplorer\Window\DriveTestServices.h" />
     <ClInclude Include="CassoExplorer\Window\IDriveTestHost.h" />
