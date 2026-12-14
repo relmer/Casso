@@ -1248,7 +1248,7 @@ Merlin 8/16 listing, which becomes a source view.
   lines as it spans.
 - A Merlin or ca65 listing displayed as source has its address and byte
   columns, colored as an address and bytes, ahead of its colored source.
-- The toolbar has **Show line numbers** (`#`) and **Show heat** (the flame),
+- The toolbar has **Show heat** (the flame) and **Show line numbers** (`#`),
   both on by default and saved between sessions; **Go to disassembly**, for
   the focused line's code; **Show macro body**, inside a macro, to switch
   between the call and the body; and Find.

@@ -126,7 +126,8 @@ void SourceDocumentPane::CreateControls()
 //
 //  SourceDocumentPane::Configure
 //
-//  The toolbar has toggles for line numbers and heat, Go to disassembly for
+//  The toolbar has toggles for heat and line numbers, in the order of their
+//  columns, Go to disassembly for
 //  the focused line, the macro body switch, and the search button.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -175,8 +176,8 @@ void SourceDocumentPane::Configure()
     body->dispatch    = [this] { m_model->ToggleBody(); };
     body->isEnabled   = [this] { return m_model->CanToggleBody(); };
 
-    AddEntry (lines,  DxuiToolbar::Kind::Toggle,  L"#",   nullptr);
     AddEntry (heat,   DxuiToolbar::Kind::Toggle,  nullptr, &DebuggerIcons::s_kHeat);
+    AddEntry (lines,  DxuiToolbar::Kind::Toggle,  L"#",   nullptr);
     AddEntry (toCode, DxuiToolbar::Kind::Command, nullptr, &DebuggerIcons::s_kGoToCode);
     AddEntry (body,   DxuiToolbar::Kind::Command, L"{ }", nullptr);
     entries.push_back (m_paneBars.GetFindEntry (GetId()));
