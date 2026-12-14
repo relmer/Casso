@@ -1325,7 +1325,6 @@ public:
             FixtureProvider    fixtures;
             std::vector<Byte>  elf;
             std::vector<Byte>  source;
-            Reply              reply;
 
             AssertSucceeded (fixtures.OpenFixture ("Debugger/LlvmMos/" + name, elf), L"the ELF fixture is missing");
             AssertSucceeded (fixtures.OpenFixture ("Debugger/LlvmMos/" + sourceName, source), L"the source fixture is missing");
@@ -1385,6 +1384,18 @@ public:
             return text;
         }
     };
+
+
+    //  An llvm-mos ELF loaded by BLOAD steps by source statement, with the PC
+    //  at its entry point.
+    TEST_METHOD (BloadOfAnElfTurnsOnSourceStepping)
+    {
+        BloadSession  s ("calls.sys.elf", "calls.c");
+
+
+
+        Assert::IsTrue (s.session.GetFiles().IsStepBySource(), L"a C program steps by source");
+    }
 
 
     //  An ELF loaded as BLOAD does lists the variables of an open line in

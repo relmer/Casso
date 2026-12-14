@@ -4,6 +4,7 @@
 #include "Ui/Debugger/Panes/IDebuggerPane.h"
 #include "Ui/Debugger/Panes/SourceDocuments.h"
 
+class CDebugInfo;
 class DebuggerPaneFrame;
 class SourceDocumentGroup;
 class SourcePane;
@@ -222,6 +223,8 @@ private:
     int                                    m_nextLooseId   = kFirstLooseFileId;
     std::wstring                           m_pendingLoose;
     bool                                   m_isShowingLoad = false;   // the next debug file to load opens its document
+    bool                                   m_hasApplied    = false;   // a snapshot has come, so the next C program loaded is a load
+    std::shared_ptr<const CDebugInfo>      m_cInfo;
     uint64_t                               m_clickMs       = 0;
     POINT                                  m_clickAt       = {};
 };

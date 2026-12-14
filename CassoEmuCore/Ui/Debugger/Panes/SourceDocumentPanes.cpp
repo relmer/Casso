@@ -7,6 +7,7 @@
 
 #include "Core/TextEncoding.h"
 #include "Core/UnicodeSymbols.h"
+#include "Debugger/CDebug/CDebugInfo.h"
 #include "Ui/Debugger/DebuggerFilePicker.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DisassemblyCells.h"
@@ -561,6 +562,16 @@ void SourceDocumentGroup::Apply()
         }
     }
 
+    //  A C program that loads while the window is open, from the console as
+    //  much as from a menu, opens its source.
+    if (m_hasApplied && snapshot.cInfo != nullptr && snapshot.cInfo != m_cInfo)
+    {
+        m_isShowingLoad = true;
+    }
+
+    m_cInfo      = snapshot.cInfo;
+    m_hasApplied = true;
+
     if (source.has_value())
     {
         m_macroLevel = SourceMacroPlaces::GetMacroLevel (*source, m_macroLevel);
@@ -614,9 +625,10 @@ void SourceDocumentGroup::Apply()
 //
 //  SourceDocumentGroup::ShowLoad
 //
-//  A debug file the user loads opens the PC's file, or its first file while
-//  the PC is in none of them, and brings it to the front. Later stops bring
-//  the PC's file forward.
+//  A debug file the user loads opens the PC's file, or the file and line of
+//  `main` while the PC is in none of them and the program is C, or else its
+//  first file, and brings it to the front. Later stops bring the PC's file
+//  forward.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -624,6 +636,7 @@ void SourceDocumentGroup::ShowLoad (const DebuggerViewSnapshot & snapshot)
 {
     const DebuggerViewSnapshot::SourceState & source = *snapshot.source;
     int                                       fileId = source.fileId;
+    int                                       line   = 0;
     int                                       slot   = -1;
 
 
@@ -636,12 +649,25 @@ void SourceDocumentGroup::ShowLoad (const DebuggerViewSnapshot & snapshot)
     m_isShowingLoad = false;
     m_hasFollowedPc = true;
 
+    if (fileId < 0 && snapshot.cInfo != nullptr)
+    {
+        for (const CFunction & function : snapshot.cInfo->functions)
+        {
+            if (function.name == "main" && function.file >= 0)
+            {
+                fileId = function.file;
+                line   = (int) function.line;
+                break;
+            }
+        }
+    }
+
     if (fileId < 0)
     {
         fileId = source.files.front().id;
     }
 
-    Open (fileId, 0, false);
+    Open (fileId, line, false);
 
     slot = m_files.Find (fileId);
 

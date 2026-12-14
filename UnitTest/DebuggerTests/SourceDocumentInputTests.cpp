@@ -7,6 +7,7 @@
 #include "Ui/Debugger/CodeMargins.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerTextColors.h"
+#include "Debugger/CDebug/CDebugInfo.h"
 #include "Ui/Debugger/DebuggerWindow.h"
 #include "Ui/Debugger/DisassemblyCells.h"
 #include "Ui/Debugger/GutterGlyph.h"
@@ -380,6 +381,61 @@ namespace SourceDocumentInputTests
 
             Assert::IsTrue (window.GetSourceGroup().IsOpen (0), L"the document opens");
             Assert::IsTrue (window.GetSourceGroup().GetDocument (0).IsShown(), L"in front of its group");
+        }
+
+
+        //  A C program that loads while the window is open opens its source at
+        //  `main`, since the PC is in startup code with no line.
+        TEST_METHOD (ALoadedCProgramOpensItsSourceAtMainWhenThePcHasNoLine)
+        {
+            CassoTheme                       theme    = CassoTheme::MakeSkeuomorphic();
+            SourceHost                       host;
+            SourceWindow                     window   (theme, host);
+            auto                             before   = std::make_shared<DebuggerViewSnapshot>();
+            auto                             snapshot = MakeSnapshot();
+            std::shared_ptr<CDebugInfo>      info     = std::make_shared<CDebugInfo>();
+            CFunction                        main;
+
+
+
+            main.name = "main";
+            main.file = 0;
+            main.line = 2;
+            info->functions.push_back (main);
+
+            snapshot->source->fileId = -1;
+            snapshot->source->line   = 0;
+            snapshot->cInfo          = info;
+
+            window.TakeSnapshot (before);
+            Assert::IsFalse (window.GetSourceGroup().IsOpen (0), L"no program, no document");
+
+            window.TakeSnapshot (snapshot);
+
+            Assert::IsTrue (window.GetSourceGroup().IsOpen (0), L"the program's source opens");
+            Assert::IsTrue (window.GetSourceGroup().GetDocument (0).IsShown(), L"in front of its group");
+        }
+
+
+        //  A program the window opens with is not a load, so the tabs the
+        //  layout put in front stay there.
+        TEST_METHOD (AProgramLoadedBeforeTheWindowOpenedIsNotShownAsALoad)
+        {
+            CassoTheme                       theme    = CassoTheme::MakeSkeuomorphic();
+            SourceHost                       host;
+            SourceWindow                     window   (theme, host);
+            auto                             snapshot = MakeSnapshot();
+            std::shared_ptr<CDebugInfo>      info     = std::make_shared<CDebugInfo>();
+
+
+
+            snapshot->source->fileId = -1;
+            snapshot->source->line   = 0;
+            snapshot->cInfo          = info;
+
+            window.TakeSnapshot (snapshot);
+
+            Assert::IsFalse (window.GetSourceGroup().IsOpen (0), L"the first snapshot opens nothing");
         }
 
 

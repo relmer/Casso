@@ -405,6 +405,7 @@ void SymbolHandlers::LoadElf (DebugSession & session, SymbolTableId table, const
     std::vector<DebugProgramFiles::CodeSegment>  code;
     size_t                                       functions     = 0;
     size_t                                       sources       = 0;
+    bool                                         hasCInfo      = false;
     size_t                                       slash         = name.find_last_of ("/\\");
     std::string                                  base          = (slash == std::string::npos) ? name : name.substr (slash + 1);
     HRESULT                                      hr            = ElfImage::Parse (std::span<const Byte> ((const Byte *) content.data(), content.size()), elf, error);
@@ -436,6 +437,7 @@ void SymbolHandlers::LoadElf (DebugSession & session, SymbolTableId table, const
 
     functions = (file.cDebugInfo != nullptr) ? file.cDebugInfo->functions.size() : 0;
     sources   = file.files.size();
+    hasCInfo  = file.cDebugInfo != nullptr;
 
     session.GetSymbols().Clear (table);
 
@@ -452,6 +454,14 @@ void SymbolHandlers::LoadElf (DebugSession & session, SymbolTableId table, const
     session.GetFiles().SetDebugFile (std::move (file), session.GetHostFiles().ResolvePath (name), Sha1::ComputeTextHex (content));
     session.GetFiles().SetDebugFileTable (table);
     session.GetFiles().SetCodeCheck (std::move (code));
+
+    //  A C program's steps are its source statements: its entry point is
+    //  startup code with no line of its own.
+    if (hasCInfo)
+    {
+        session.GetFiles().SetStepBySource (true);
+    }
+
     session.GetSymbols().SetEnabled (table, true);
     session.GetSymbols().AddOrigin  (table, base);
     session.GetFiles().NoteSymbolLoad (table, session.GetHostFiles().ResolvePath (name), 0);
