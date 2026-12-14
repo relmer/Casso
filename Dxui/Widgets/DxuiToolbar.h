@@ -452,6 +452,7 @@ public:
     void  SetBandDp         (int bandDp)                { m_bandDp = bandDp; }
     bool  IsLabeled         (int commandId) const;
     bool  TryGetEntryRect   (int commandId, RECT & outRect) const;
+    RECT  GetKeyboardPartRect () const override { return (m_focusIndex >= 0 && m_focusIndex < (int) m_slots.size()) ? m_slots[(size_t) m_focusIndex].rc : RECT {}; }
 
     //  Changes the icon an entry draws, as Explorer's View button shows the
     //  current view's.

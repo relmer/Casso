@@ -242,6 +242,13 @@ public:
     //  the container's tip text or function.
     virtual bool  TryGetTip       (POINT pointPx, DxuiTip & tip) const;
 
+    //  The part of the control the keyboard is on, in the pixels of its
+    //  mouse events, whose tip is the one hovering there opens; empty for
+    //  none. By default it is the bounds of a control with tip text, and
+    //  empty for a tip function, whose tip depends on the point. A control
+    //  with parts, such as a toolbar's buttons, returns the focused part.
+    virtual RECT  GetKeyboardPartRect () const                                  { return m_tip.empty() ? RECT {} : GetBounds(); }
+
     //  True for a control whose mouse events, cursor and tip points are
     //  relative to the control's top-left rather than to the client area,
     //  as a list view's are. A container translates the point for it.

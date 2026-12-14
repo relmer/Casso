@@ -1339,9 +1339,10 @@ bool DebuggerWindow::OnKey (const DxuiKeyEvent & ev)
 //
 //  DebuggerWindow::ShowCaretTip
 //
-//  In a memory view focused by the keyboard, the tip of the byte at the caret
-//  opens after the open delay, as the pointer's tip over the byte does. A
-//  move of the focus off the view closes the tip.
+//  A control focused by the keyboard opens the tip of the part the keyboard
+//  is on after the open delay, as the pointer's tip over that part does: in
+//  a memory view the byte at the caret, on a toolbar the focused button. A
+//  move of the focus to a part without a tip closes the tip.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1351,15 +1352,27 @@ void DebuggerWindow::ShowCaretTip()
     IDxuiControl   * focused = GetFocused();
     DxuiTip          tip;
     bool             found   = false;
+    RECT             part    = {};
+    POINT            point   = {};
 
 
 
-    found = focused != nullptr && focused->IsFocusCueVisible() && m_floating->GetRoutingPane().empty() && !IsAnyMenuOpen() &&
-            m_memoryGroup->TryGetCaretTip (focused, tip);
+    found = focused != nullptr && focused->IsFocusCueVisible() && m_floating->GetRoutingPane().empty() && !IsAnyMenuOpen();
+
+    if (found && !m_memoryGroup->TryGetCaretTip (focused, tip))
+    {
+        part  = focused->GetKeyboardPartRect();
+        point = POINT { (part.left + part.right) / 2, (part.top + part.bottom) / 2 };
+        found = !IsRectEmpty (&part) && TryGetRoutedTip (point, tip);
+
+        //  A tip that follows the pointer is placed as if the pointer were
+        //  at the part's bottom left.
+        tip.anchor = found ? part : tip.anchor;
+    }
 
     if (found)
     {
-        m_tipService.Show (tip, POINT { tip.anchor.left, tip.anchor.top }, now);
+        m_tipService.Show (tip, POINT { tip.anchor.left, tip.anchor.bottom }, now);
         m_isCaretTipUp = true;
     }
     else if (m_isCaretTipUp)

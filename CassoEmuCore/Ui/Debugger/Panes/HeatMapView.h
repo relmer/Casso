@@ -334,6 +334,9 @@ public:
     void                Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     bool                OnMouse           (const DxuiMouseEvent & ev) override;
     bool                OnKey             (const DxuiKeyEvent & ev) override;
+
+    //  The framed cell, whose tip opens while the keyboard is on the map.
+    RECT                GetKeyboardPartRect () const override { return m_grid.GetHoverPlace().has_value() ? m_grid.GetPlaceRect (*m_grid.GetHoverPlace()) : RECT {}; }
     void                OnFocusChanged    (bool focused) override;
     DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::Custom; }
     std::wstring        GetAccessibleName () const override { return L"Heat map"; }

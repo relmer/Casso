@@ -98,6 +98,7 @@ public:
     //  active tab's room is kept, and the title stops short of it.
     void  SetTitleExtra     (IDxuiControl * content, int widthDip);
     RECT  GetTitleExtraRect () const;
+    RECT  GetKeyboardPartRect () const override { return (m_kbStop > 0) ? GetStopRect (m_kbStop) : RECT {}; }
 
     //  A mark ahead of a tab's title: a mark of the tab's own state, not a
     //  change to look at. A glyph drawn in the given face, so a caller can

@@ -94,6 +94,7 @@ namespace DebuggerTabFocusTests
         using DebuggerWindow::OnKey;
 
         using DebuggerWindow::GetFocused;
+        using DebuggerWindow::GetTooltip;
         using DebuggerWindow::GetMenuBar;
         using DebuggerWindow::OnKeyUp;
 
@@ -348,6 +349,40 @@ namespace DebuggerTabFocusTests
             Assert::IsNotNull (bar, L"Tab moves to a box a toolbar places");
             Assert::IsTrue    (box > 0 && walk[box - 1] != bar, L"no stop of the toolbar's comes ahead of the box");
             Assert::IsTrue    (box + 1 < walk.size() && walk[box + 1] == bar, L"the toolbar's buttons come right after the box");
+        }
+
+
+        //  A toolbar button focused with Tab opens its tip after the hover
+        //  delay, as the pointer over it does.
+        TEST_METHOD (AButtonFocusedByTabShowsItsTipAfterTheDelay)
+        {
+            constexpr int64_t   kPastDwellMs = 60000;
+            CassoTheme          theme        = CassoTheme::MakeSkeuomorphic();
+            TabFocusHost        host;
+            TabFocusWindow      window (theme, host);
+            DxuiDpiScaler       scaler;
+            DxuiTooltip       & tooltip      = const_cast<DxuiTooltip &> (window.GetTooltip());   // the window has only a const accessor
+            DxuiToolbar       * bar          = nullptr;
+
+
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+            window.FocusControl (window.GetConsolePane().GetCommandLine().GetBox());
+
+            for (int i = 0; i < 200 && bar == nullptr; i++)
+            {
+                window.PressTab (false);
+                bar = dynamic_cast<DxuiToolbar *> (window.GetFocused());
+            }
+
+            Assert::IsNotNull (bar, L"Tab moves to a toolbar");
+            Assert::IsFalse   (window.GetTooltip().IsVisible(), L"the open delay first");
+
+            tooltip.Tick ((int64_t) GetTickCount64() + kPastDwellMs);
+            Assert::IsTrue    (window.GetTooltip().IsVisible(), L"up once the delay passes");
+            Assert::IsFalse   (window.GetTooltip().GetText().empty());
         }
 
 

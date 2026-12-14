@@ -933,6 +933,34 @@ namespace HeatMapPaneWindowTests
 
 
 
+        //  With the keyboard on the map, the framed cell's tip opens after the
+        //  hover delay, against the cell.
+        TEST_METHOD (TheCellFramedByTheKeysShowsItsTipAfterTheDelay)
+        {
+            constexpr int64_t   kPastDwellMs = 60000;
+            CassoTheme          theme        = CassoTheme::MakeSkeuomorphic();
+            HeatMapHost         host;
+            HeatMapWindow       window (theme, host);
+            DxuiTooltip       & tooltip      = const_cast<DxuiTooltip &> (window.GetTooltip());   // the window has only a const accessor
+            HeatMapView       * view         = nullptr;
+            DxuiKeyEvent        right        = { DxuiKeyEventKind::Down, VK_RIGHT, false, false, false, false };
+
+
+
+            BuildShown (window);
+            view = window.GetHeatMapPane().GetView();
+            window.FocusControl (view);
+
+            (void) window.OnKey (right);
+            Assert::IsTrue   (view->GetHover().has_value(), L"the key frames a cell");
+
+            tooltip.Tick ((int64_t) GetTickCount64() + kPastDwellMs);
+            Assert::IsTrue   (window.GetTooltip().IsVisible(), L"up once the delay passes");
+            Assert::IsTrue   (window.GetTooltip().GetText().starts_with (std::format (L"${:04X}", *view->GetHover())), window.GetTooltip().GetText().c_str());
+        }
+
+
+
         //  The tip is up at once, with no dwell, before the machine has looked
         //  up what last wrote and read the cell; those lines are filled in
         //  when they arrive.
