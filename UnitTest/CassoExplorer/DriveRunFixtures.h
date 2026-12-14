@@ -32,6 +32,7 @@ public:
     static constexpr int   kCaptureTrack   = 3;
     static constexpr int   kCaptureQuarter = 2;
     static constexpr int   kFailingSector  = 5;
+    static constexpr int   kSheddingStep   = 2;
     static constexpr int   kVerifiedTrack  = 3;
     static constexpr Byte  kSteppedTrack   = 4;
     static constexpr Byte  kGoodFields     = 16;
@@ -69,6 +70,52 @@ public:
 
     //  The verify on drive 2 with the second pattern and the neighbor check,
     //  one track's results with a missing sector, ended as `end`.
+    //  A verify of three passes whose failures on a track that passed the
+    //  first pass rise to kSheddingFailures, so the oxide rule is met, left
+    //  formatted as ProDOS with every track of that pass verified.
+    static DriveTestPageModel  MakeShedding()
+    {
+        constexpr int  kThreePasses = 2;    // kPassChoices[2] is 3 passes
+        constexpr int  kShedTrack   = 1;
+
+        DriveTestPageModel                                           model;
+        std::array<VerifyResult, TrackVerifyTest::kSectorsPerTrack>  results;
+
+
+
+        model.SetDriveMap       (kBothDrives);
+        model.SetSlot           (kSlot);
+        model.SelectPassIndex   (kThreePasses);
+        model.SelectLeaveFormat (DriveTestKind::Verify, (int) VerifyLeaveFormat::ProDos);
+        model.StartVerify();
+
+        for (int pass = 1; pass <= 3; pass++)
+        {
+            for (int track = 0; track < TrackVerifyTest::kTrackCount; track++)
+            {
+                results.fill (VerifyResult::Pass);
+
+                for (int sector = 0; track == kShedTrack && sector < (pass - 1) * kSheddingStep; sector++)
+                {
+                    results[(size_t) sector] = VerifyResult::BadDataChecksum;
+                }
+
+                model.AddTrackResults (pass, track, results);
+            }
+        }
+
+        results.fill (VerifyResult::Pass);
+
+        for (int track = 0; track < TrackVerifyTest::kTrackCount; track++)
+        {
+            model.AddTrackResults (DriveTestPageModel::kLeavePass, track, results);
+        }
+
+        Finish (model, End::Complete);
+        return model;
+    }
+
+
     static DriveTestPageModel  MakeVerify (End end)
     {
         DriveTestPageModel                                                   model;

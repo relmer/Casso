@@ -98,7 +98,8 @@ private:
 
     static void  AppendSectionHead (std::string & out, const char * title, const Latest & latest, DriveHealth health);
     static void  AppendSpeedChart  (std::string & out, const std::vector<SpeedReading> & readings);
-    static void  AppendVerifyGrid  (std::string & out, const std::vector<VerifySector> & sectors);
+    static void  AppendVerifyGrid  (std::string & out, const std::vector<VerifySector> & sectors, const char * heading);
+    static std::string  FormatLeave (const VerifyFindings & findings);
     static void  AppendFailures    (std::string & out, const std::vector<VerifySector> & sectors);
     static void  AppendVerifyCounts(std::string & out, const VerifyTotals & totals);
 

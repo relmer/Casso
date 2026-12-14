@@ -1,4 +1,5 @@
 #include "Pch.h"
+#include "DriveRunFixtures.h"
 #include "CassoExplorer/Model/DriveSpeedFeed.h"
 #include "CassoExplorer/Model/DriveTestPageModel.h"
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
@@ -284,7 +285,7 @@ public:
         Assert::IsFalse (model.IsStopAvailable (Stop::DrivePicker));
         Assert::IsFalse (model.IsStopAvailable (Stop::Scan));
         Assert::IsFalse (model.IsStopAvailable (Stop::HeatMap));
-        Assert::IsTrue (model.GetTabStop (Stop::Verify, false)  == Stop::StepperStart, L"the walk goes from the verify section to the stepper section");
+        Assert::IsTrue (model.GetTabStop (Stop::Verify, false)  == Stop::StepperLeave, L"the walk goes from the verify section to the stepper section");
         Assert::IsTrue (model.GetTabStop (Stop::StepperStart, false) == Stop::CaptureTrack, L"the stepper's Stop is disabled, so the walk goes on to the capture section");
         Assert::IsTrue (model.GetEntryStop (false)              == Stop::Capture);
     }
@@ -300,7 +301,7 @@ public:
         Assert::IsTrue (model.GetEntryStop (true)                   == Stop::DrivePicker);
         Assert::IsTrue (model.GetTabStop (Stop::DrivePicker, false) == Stop::Start);
         Assert::IsTrue (model.GetTabStop (Stop::Start, false)       == Stop::Passes, L"Stop is disabled, so the walk goes on to the verify");
-        Assert::IsTrue (model.GetTabStop (Stop::Verify, false)      == Stop::StepperStart, L"the verify's Stop is disabled, so the walk goes on to the stepper test");
+        Assert::IsTrue (model.GetTabStop (Stop::Verify, false)      == Stop::StepperLeave, L"the verify's Stop is disabled, so the walk goes on to the stepper test");
         Assert::IsTrue (model.GetTabStop (Stop::StepperStart, false) == Stop::Scan, L"the stepper's Stop is disabled, so the walk goes on to the scan");
         Assert::IsTrue (model.GetTabStop (Stop::Scan, false)        == Stop::HeatMap, L"the scan's Stop is disabled");
         Assert::IsTrue (model.GetTabStop (Stop::Capture, false)     == Stop::Count, L"Save is disabled with no capture, so Tab moves out of the page");
@@ -566,7 +567,8 @@ public:
 
         Assert::IsTrue (model.GetTabStop (Stop::Passes, false)        == Stop::Pattern);
         Assert::IsTrue (model.GetTabStop (Stop::Pattern, false)       == Stop::NeighborCheck);
-        Assert::IsTrue (model.GetTabStop (Stop::NeighborCheck, false) == Stop::Verify);
+        Assert::IsTrue (model.GetTabStop (Stop::NeighborCheck, false) == Stop::VerifyLeave);
+        Assert::IsTrue (model.GetTabStop (Stop::VerifyLeave, false)   == Stop::Verify, L"Don't format has no field");
         Assert::IsTrue (model.GetTabStop (Stop::Passes, true)         == Stop::Start);
     }
 
@@ -1301,5 +1303,101 @@ public:
         Assert::IsTrue (SUCCEEDED (hr));
         Assert::AreEqual (StepperTest::kTestId, report.testId);
         Assert::IsTrue (model.GetReportFileName (DriveTestKind::Stepper).find (L"stepper") != std::wstring::npos);
+    }
+
+
+    TEST_METHOD (Leave_ProDosName_ValidatesAndGatesVerify)
+    {
+        DriveTestPageModel  model;
+
+
+
+        model.SetDriveMap (kBothDrives);
+        model.SelectLeaveFormat (DriveTestKind::Verify, (int) VerifyLeaveFormat::ProDos);
+
+        Assert::IsTrue (model.IsLeaveValid (DriveTestKind::Verify), L"BLANK is a ProDOS name");
+        Assert::IsTrue (model.IsStopAvailable (Stop::VerifyVolume), L"the name field is a stop");
+        Assert::IsTrue (model.GetTabStop (Stop::VerifyLeave, false) == Stop::VerifyVolume);
+
+        model.SetLeaveText (DriveTestKind::Verify, L"1DISK");
+
+        Assert::IsFalse (model.GetLeaveError (DriveTestKind::Verify).empty(), L"a name starting with a digit");
+        Assert::IsFalse (model.CanStartVerify());
+        Assert::IsFalse (model.IsStopAvailable (Stop::Verify));
+        Assert::IsTrue  (model.CanStartStepper(), L"the stepper test's options are its own");
+        Assert::IsTrue  (model.GetLeave (DriveTestKind::Verify).leaveFormat == VerifyLeaveFormat::None, L"options a run can't use");
+    }
+
+
+    TEST_METHOD (Leave_Dos33Number_IsOneTo254)
+    {
+        DriveTestPageModel  model;
+        VerifyFindings      leave;
+
+
+
+        model.SetDriveMap (kBothDrives);
+        model.SelectLeaveFormat (DriveTestKind::Stepper, (int) VerifyLeaveFormat::Dos33);
+
+        Assert::AreEqual (std::wstring (L"Volume number"), model.GetLeaveFieldLabel (DriveTestKind::Stepper));
+
+        for (const wchar_t * bad : { L"0", L"255", L"", L"1x" })
+        {
+            model.SetLeaveText (DriveTestKind::Stepper, bad);
+            Assert::IsFalse (model.IsLeaveValid (DriveTestKind::Stepper), bad);
+        }
+
+        model.SetLeaveText (DriveTestKind::Stepper, L"200");
+        leave = model.GetLeave (DriveTestKind::Stepper);
+
+        Assert::IsTrue (leave.leaveFormat == VerifyLeaveFormat::Dos33);
+        Assert::AreEqual (200, leave.volumeNumber);
+        Assert::IsTrue (model.IsStopAvailable (Stop::StepperVolume));
+    }
+
+
+    TEST_METHOD (Verify_KeepsEachHalf_TheOxideFinding_AndTheFormatLeft)
+    {
+        DriveTestPageModel  model    = DriveRunFixtures::MakeShedding();
+        VerifyFindings      findings = model.GetVerifyFindings (DriveTestKind::Verify);
+        VerifyTotals        first;
+        VerifyTotals        second;
+
+
+
+        TrackVerifyTest::ComputeTotals (model.GetHalfSectors (1), first);
+        TrackVerifyTest::ComputeTotals (model.GetHalfSectors (2), second);
+
+        Assert::IsTrue (model.HasSecondHalf());
+        Assert::AreEqual (first.sectorsTested, first.sectorsPassed, L"the first pass passed");
+        Assert::AreEqual (second.sectorsTested - 2 * DriveRunFixtures::kSheddingStep, second.sectorsPassed, L"the last pass's failures");
+        Assert::IsTrue (findings.isOxideShedding);
+        Assert::IsTrue (findings.formatOutcome == VerifyFormatOutcome::Ready);
+        Assert::IsTrue (model.GetVerifySummaryText().find (L"left formatted as ProDOS, volume /BLANK") != std::wstring::npos);
+        Assert::IsTrue (model.GetVerifySummaryText().find (L"oxide") != std::wstring::npos);
+    }
+
+
+    TEST_METHOD (Verify_LeavePassWithAFailure_IsFailed)
+    {
+        DriveTestPageModel                                           model;
+        std::array<VerifyResult, TrackVerifyTest::kSectorsPerTrack>  results;
+
+
+
+        results.fill (VerifyResult::Pass);
+
+        model.SetDriveMap (kBothDrives);
+        model.SelectLeaveFormat (DriveTestKind::Verify, (int) VerifyLeaveFormat::Dos33);
+        model.StartVerify();
+
+        for (int track = 0; track < TrackVerifyTest::kTrackCount; track++)
+        {
+            results[0] = (track == 9) ? VerifyResult::Missing : VerifyResult::Pass;
+            model.AddTrackResults (DriveTestPageModel::kLeavePass, track, results);
+        }
+
+        Assert::IsTrue (model.GetVerifyFindings (DriveTestKind::Verify).formatOutcome == VerifyFormatOutcome::Failed);
+        Assert::IsTrue (model.GetVerifyStateText().find (L"Leaving the disk formatted as DOS 3.3") == 0);
     }
 };

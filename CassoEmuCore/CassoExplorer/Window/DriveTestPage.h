@@ -83,6 +83,10 @@ public:
     static constexpr int    kQuarterWidthDip     = 320;
     static constexpr float  kRpmFontDip          = 28.0f;
     static constexpr float  kHeadingFontDip      = 15.0f;
+    static constexpr float  kFieldFontDip        = 12.0f;
+    static constexpr int    kLeaveComboWidthDip  = 160;
+    static constexpr int    kLeaveLabelWidthDip  = 112;
+    static constexpr int    kLeaveFieldWidthDip  = 160;
 
     void  Create    ();
     void  Layout    (const RECT & content) override;
@@ -96,6 +100,10 @@ public:
     //  The drive picker set to `drive`, when the drive is one of the page's
     //  and no test is running.
     void  SelectDrive (int drive);
+
+    //  The verify's or the stepper test's "Leave the disk formatted as" set
+    //  to `format`, when no test is running.
+    void  SelectLeaveFormat (DriveTestKind kind, VerifyLeaveFormat format);
 
     //  A page driven from a window with its own drive tree: the drive picker is
     //  not shown or visited, so the drive is whichever SelectDrive set.
@@ -136,18 +144,25 @@ public:
     //  feed, and a report posted to the window, until the Status that ends it.
     static HRESULT  RunSpeedTest (CassoLinkHost & host, int drive, DriveSpeedFeed & feed, const std::function<void (int percent)> & report);
 
+    //  The pass number the feed has for the tracks of the pass that leaves
+    //  the disk formatted, and the first pass number that is not the first.
+    static constexpr int  kLeavePass      = DriveTestPageModel::kLeavePass;
+    static constexpr int  kFirstLaterPass = 2;
+
     //  The verify's work on the link's thread: a disk check and a CMDDTVERIFY
     //  of every track for each pass, each track's results added to the feed,
     //  until the last pass, a check that stops the run, a Status with an
-    //  error, or Cancel. The check's messages and confirmation go to prompt.
-    static HRESULT  RunVerifyTest (CassoLinkHost & host, int drive, int passes, Byte pattern, DriveTestPrompt & prompt, DriveSpeedFeed & feed,
+    //  error, or Cancel; then the pass that leaves the disk formatted as
+    //  leave.leaveFormat specifies. The check's messages and confirmation go
+    //  to prompt.
+    static HRESULT  RunVerifyTest (CassoLinkHost & host, int drive, int passes, Byte pattern, const VerifyFindings & leave, DriveTestPrompt & prompt, DriveSpeedFeed & feed,
                                    const std::function<void (int percent)> & report, const std::function<bool()> & isCanceled);
 
     //  The stepper test's work on the link's thread: a disk check and a
     //  CMDSTSTEP of every whole track, then another of every quarter track,
     //  each reply added to the feed, until the last, a check that stops the
     //  run, a Status with an error, or Cancel.
-    static HRESULT  RunStepperTest (CassoLinkHost & host, int drive, DriveTestPrompt & prompt, DriveSpeedFeed & feed,
+    static HRESULT  RunStepperTest (CassoLinkHost & host, int drive, const VerifyFindings & leave, DriveTestPrompt & prompt, DriveSpeedFeed & feed,
                                     const std::function<void (int percent)> & report, const std::function<bool()> & isCanceled);
 
     //  The scan's work on the link's thread: a CMDDTSCAN of every position,
@@ -168,6 +183,16 @@ private:
 
     using Stop = DriveTestPageModel::Stop;
 
+    //  "Leave the disk formatted as" of the verify or the stepper test.
+    struct LeaveControls
+    {
+        DxuiLabel      * label      = nullptr;
+        DxuiComboBox   * format     = nullptr;
+        DxuiLabel      * fieldLabel = nullptr;
+        DxuiTextInput  * field      = nullptr;
+        DxuiLabel      * error      = nullptr;
+    };
+
     Run  & GetRun               ();
     void   SetVisible           (bool visible);
     void   ApplyModel           ();
@@ -175,6 +200,11 @@ private:
     void   StopTest             ();
     void   CreateScanAndCapture ();
     void   CreateStepper        ();
+    void   CreateLeave          (DriveTestKind kind, LeaveControls & outControls);
+    int    LayoutLeave          (const LeaveControls & controls, int left, int right, int top);
+    bool   ApplyLeave           (const LeaveControls & controls, DriveTestKind kind, bool isFieldFocused);
+
+    const LeaveControls  & GetLeaveControls (Stop stop) const;
     void   StartVerify          ();
     void   StartStepper         ();
     void   StartScan            ();
@@ -194,7 +224,15 @@ private:
     bool   MovePick             (bool isBack);
 
     static Stop  GetButtonRow (Stop stop);
-    static void  ReadResults  (CassoLinkHost & host, HRESULT hrRun, DriveSpeedFeed & feed);
+    static void     ReadResults    (CassoLinkHost & host, HRESULT hrRun, DriveSpeedFeed & feed);
+    static void     AddVerifyReply (const CassoLinkPacket & packet, int pass, DriveSpeedFeed & feed);
+    static bool     IsRunDone      (HRESULT hr, const CassoLinkStatus & status, DiskCheckOutcome outcome, const std::function<bool()> & isCanceled);
+    static DiskId   MakeDiskId     ();
+    static HRESULT  RunVerifyPass  (CassoLinkHost & host, int drive, std::span<const Byte> request, bool isDirect, DriveTestPrompt & prompt,
+                                    const std::function<void (const CassoLinkPacket &)> & onReply, CassoLinkStatus & outStatus, DiskCheckOutcome & outOutcome);
+    static HRESULT  RunLeavePass   (CassoLinkHost & host, int drive, int pass, bool isFormatFirst, const DiskId & diskId, const VerifyFindings & leave,
+                                    DriveTestPrompt & prompt, DriveSpeedFeed & feed, const std::function<void (int percent)> & report,
+                                    CassoLinkStatus & outStatus, DiskCheckOutcome & outOutcome);
 
     using SectionTops = std::array<int, (size_t) Section::Count>;
 
@@ -257,4 +295,6 @@ private:
     DxuiButton            * m_capture        = nullptr;
     DxuiButton            * m_captureSave    = nullptr;
     DxuiLabel             * m_captureState   = nullptr;
+    LeaveControls           m_verifyLeave;
+    LeaveControls           m_stepperLeave;
 };

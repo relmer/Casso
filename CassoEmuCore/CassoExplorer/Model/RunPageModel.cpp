@@ -243,6 +243,7 @@ void RunPageModel::FillVerify (const DiagnosticReport & report, RunSection & sec
 
     HRESULT                    hr          = S_OK;
     std::vector<std::wstring>  patterns    = DriveTestPageModel::GetPatternLabels();
+    VerifyFindings             findings;
     size_t                     pattern     = 0;
     bool                       hasNeighbor = false;
     bool                       isKnown     = false;
@@ -265,6 +266,18 @@ void RunPageModel::FillVerify (const DiagnosticReport & report, RunSection & sec
     section.optionsText  = L"Pattern: " + patterns[pattern] + (hasNeighbor ? L", neighboring tracks checked" : L"");
     section.summaryText  = DriveTestPageModel::FormatVerifySummary (section.sectors);
     section.failuresText = DriveTestPageModel::FormatFailureList (section.sectors);
+
+    hr = TrackVerifyTest::DecodeSecondHalf (report.results, section.secondHalf, section.hasSecondHalf);
+    CHR (hr);
+
+    TrackVerifyTest::DecodeFindings (report.results, findings);
+
+    if (section.hasSecondHalf)
+    {
+        section.summaryText = DriveTestPageModel::JoinLines (section.summaryText, DriveTestPageModel::FormatHalvesSummary (section.sectors, section.secondHalf));
+    }
+
+    section.summaryText = DriveTestPageModel::JoinLines (section.summaryText, DriveTestPageModel::FormatVerifyFindings (findings));
 
 Error:
     return;

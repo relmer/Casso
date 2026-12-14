@@ -106,6 +106,7 @@ Byte DriveRunBuilder::GetTestId (DriveTestKind kind)
 std::string DriveRunBuilder::GetSummary (const DriveTestPageModel & model, DriveTestKind kind)
 {
     std::wstring             text;
+    std::wstring             leave;
     DriveSpeedRun::Summary   speed;
 
 
@@ -129,6 +130,8 @@ std::string DriveRunBuilder::GetSummary (const DriveTestPageModel & model, Drive
     else if (kind == DriveTestKind::Stepper)
     {
         text = DriveTestPageModel::FormatStepperSummary (model.GetStepperRun());
+        leave = DriveTestPageModel::FormatVerifyFindings (model.GetVerifyFindings (DriveTestKind::Stepper));
+        text += (text.empty() || leave.empty()) ? leave : L" " + leave;
     }
 
     return TextEncoding::WideToUtf8 (text);
@@ -160,7 +163,8 @@ void DriveRunBuilder::BuildArea (const DriveTestPageModel & model, DriveTestKind
             break;
 
         case DriveTestKind::Verify:
-            TrackVerifyTest::BuildResults (model.GetSectors(), status, slot, drive, model.GetPatternByte(), outReport.results);
+            TrackVerifyTest::BuildSavedResults (model.GetHalfSectors (1), model.GetHalfSectors (2), model.HasSecondHalf(), model.GetVerifyFindings (DriveTestKind::Verify),
+                                                status, slot, drive, model.GetPatternByte(), outReport.results);
             break;
 
         case DriveTestKind::Capture:

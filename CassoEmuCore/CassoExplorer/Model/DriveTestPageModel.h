@@ -97,9 +97,21 @@ public:
     static constexpr int                 kMaxFailureLines = 12;
     static constexpr int                 kMaxFindingLines = 8;
     static constexpr Byte                kDefaultSlot     = 6;
+    static constexpr int                 kLeavePass       = 0;
+    static constexpr size_t              kVolumeDigits    = 3;
 
-    enum class Stop { DrivePicker, Start, Stop, Passes, Pattern, NeighborCheck, Verify, VerifyStop,
-                      StepperStart, StepperStop, Scan, ScanStop, HeatMap, CaptureTrack, CaptureQuarter, Capture, CaptureSave, Count };
+    enum class Stop { DrivePicker, Start, Stop, Passes, Pattern, NeighborCheck, VerifyLeave, VerifyVolume, Verify, VerifyStop,
+                      StepperLeave, StepperVolume, StepperStart, StepperStop, Scan, ScanStop, HeatMap, CaptureTrack, CaptureQuarter, Capture,
+                      CaptureSave, Count };
+
+    //  "Leave the disk formatted as" of the verify or the stepper test: the
+    //  format, and the text of its volume name or volume number field.
+    struct LeaveOptions
+    {
+        VerifyLeaveFormat  format       = VerifyLeaveFormat::None;
+        std::wstring       volumeName   = L"BLANK";
+        std::wstring       volumeNumber = L"254";
+    };
 
     //  The drives Ready's drive map reports, bit 0 drive 1 and bit 1 drive 2.
     //  The pick stays on its drive while the drive is in the map.
@@ -114,6 +126,8 @@ public:
 
     bool  IsActive       () const { return m_state == DriveTestState::LoadingModule || m_state == DriveTestState::Running; }
     bool  CanStart       () const { return !IsActive() && !m_drives.empty(); }
+    bool  CanStartVerify () const { return CanStart() && IsLeaveValid (DriveTestKind::Verify); }
+    bool  CanStartStepper() const { return CanStart() && IsLeaveValid (DriveTestKind::Stepper); }
     bool  CanStop        () const { return IsActive() && !m_isStopping; }
     bool  CanStopSpeed   () const { return CanStop() && m_kind == DriveTestKind::Speed; }
     bool  CanStopVerify  () const { return CanStop() && m_kind == DriveTestKind::Verify; }
@@ -142,6 +156,24 @@ public:
     static std::vector<std::wstring>  GetPassLabels    ();
     static std::vector<std::wstring>  GetPatternLabels ();
 
+    //  The verify's or the stepper test's "Leave the disk formatted as",
+    //  which changes only while no test runs. The field is the volume name
+    //  for ProDOS and the volume number for DOS 3.3. GetLeaveError is empty
+    //  for options a run can use. GetLeave returns them as the run passes
+    //  them on, with leaveFormat None for options it can't use.
+    void                  SelectLeaveFormat  (DriveTestKind kind, int index);
+    void                  SetLeaveText       (DriveTestKind kind, const std::wstring & text);
+    const LeaveOptions &  GetLeaveOptions    (DriveTestKind kind) const;
+    std::wstring          GetLeaveText       (DriveTestKind kind) const;
+    std::wstring          GetLeaveFieldLabel (DriveTestKind kind) const;
+    std::wstring          GetLeaveError      (DriveTestKind kind) const;
+    bool                  IsLeaveValid       (DriveTestKind kind) const { return GetLeaveError (kind).empty(); }
+    bool                  HasLeaveField      (DriveTestKind kind) const { return GetLeaveOptions (kind).format != VerifyLeaveFormat::None; }
+    VerifyFindings        GetLeave           (DriveTestKind kind) const;
+
+    static std::vector<std::wstring>  GetLeaveLabels     ();
+    static std::wstring               GetLeaveFormatName (VerifyLeaveFormat format);
+
     //  Start clears the readings; a reading moves Loading module to Running.
     //  Finish ends the run with the host's result and the Status that ended
     //  it, as Canceled after Stop, Complete with no error, and Failed with
@@ -165,13 +197,28 @@ public:
 
     //  StartVerify sets every sector to not tested; each track's results
     //  move Loading module to Running, set the track's latest results, and
-    //  add each failure to its sector's count.
+    //  add each failure to its sector's count. The tracks of pass kLeavePass
+    //  are the pass that leaves the disk formatted, in a verify or a stepper
+    //  test.
     void  StartVerify     ();
     void  AddTrackResults (int pass, int track, const std::array<VerifyResult, TrackVerifyTest::kSectorsPerTrack> & results);
 
     //  The track a running verify is writing or reading, from its
     //  CMDDTPHASE packets, or -1 when none is; IsActiveTrackWriting is set
     //  while the track is written.
+    //  The verify's results of each half, as GetSectors has them with each
+    //  half's latest result; HasSecondHalf is set once a pass of the second
+    //  half reports. GetVerifyFindings returns the oxide shedding rule over
+    //  the pattern passes, and how the pass that leaves the disk formatted
+    //  ended, for the verify or the stepper test.
+    std::vector<VerifySector>  GetHalfSectors    (int half) const;
+    bool                       HasSecondHalf     () const { return m_hasSecondHalf; }
+    VerifyFindings             GetVerifyFindings (DriveTestKind kind) const;
+
+    static std::wstring  FormatVerifyFindings (const VerifyFindings & findings);
+    static std::wstring  FormatHalvesSummary  (const std::vector<VerifySector> & firstHalf, const std::vector<VerifySector> & secondHalf);
+    static std::wstring  JoinLines            (const std::wstring & first, const std::wstring & second);
+
     void  SetTrackPhase        (int track, int phase);
     int   GetActiveTrack       () const;
     bool  IsActiveTrackWriting () const { return m_isPhaseWriting; }
@@ -318,6 +365,14 @@ public:
     void  SetPickerShown (bool isShown) { m_isPickerShown = isShown; }
 
 private:
+    using PassResults = std::vector<VerifyResult>;
+
+    void          AddLeaveTrack  (int track, const std::array<VerifyResult, TrackVerifyTest::kSectorsPerTrack> & results);
+    void          ResetLeave     (DriveTestKind kind);
+    std::wstring  GetLeavingText () const;
+
+    static size_t  GetLeaveIndex (DriveTestKind kind);
+
     void                       ResetSectors    ();
     int                        GetScannedCount () const;
     const std::vector<Byte>  & GetArea         (DriveTestKind kind) const;
@@ -348,12 +403,20 @@ private:
     int                              m_pass             = 0;
     int                              m_track            = -1;
     int                              m_phaseTrack       = -1;
+    int                              m_leaveTracks      = 0;
+    bool                             m_isLeaveFailed    = false;
+    bool                             m_hasSecondHalf    = false;
+    VerifyFindings                   m_runLeave;
+    std::array<LeaveOptions, 2>      m_leave;
+    std::vector<PassResults>         m_passResults;
+    std::array<PassResults, 2>       m_halves;
     int                              m_selectedPosition = 0;
     int                              m_captureTrack     = 0;
     int                              m_captureQuarter   = 0;
     bool                             m_isNeighborCheck  = false;
     bool                             m_isStopping       = false;
     bool                             m_isPhaseWriting   = false;
+    bool                             m_isLeaving        = false;
     bool                             m_isEndUnsaved     = false;
     bool                             m_isScanShown      = true;
     bool                             m_isPickerShown    = true;

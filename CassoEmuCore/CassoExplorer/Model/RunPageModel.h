@@ -37,8 +37,9 @@ enum class RunSectionKind : Byte
 //
 //  One test's part of a saved run's page, as the live test page has it. The
 //  speed section has the readings and the text of their average, lowest, and
-//  highest. The verify section has the sectors, the options, the sectors
-//  passed, and the failing sectors. The capture section has its summary. The
+//  highest. The verify section has the sectors, the second half's when the
+//  run has one, the options, the sectors passed with the findings, and the
+//  failing sectors. The capture section has its summary. The
 //  stepper section has the reads, the tracks and positions tested, and the
 //  findings. A section has a health when the test judges one. outcomeText is empty for a
 //  test that completed, and otherwise is the way it ended.
@@ -61,6 +62,8 @@ struct RunSection
     std::wstring                summaryText;
 
     std::vector<VerifySector>   sectors;
+    std::vector<VerifySector>   secondHalf;
+    bool                        hasSecondHalf = false;
     std::wstring                optionsText;
     std::wstring                failuresText;
 

@@ -674,4 +674,32 @@ public:
         drive.label.clear();
         Assert::AreEqual (std::wstring (L"Drive health report.html"), HealthReport::GetDefaultFileName (drive));
     }
+
+
+    TEST_METHOD (Build_AVerifyRunWithTwoHalves_HasEachGrid_TheOxideFinding_AndTheFormatLeft)
+    {
+        std::vector<VerifySector>  sectors  = MakeSectors ({}, VerifyResult::Pass);
+        std::vector<VerifySector>  second   = MakeSectors ({ { 1, 0 }, { 1, 1 }, { 1, 2 } }, VerifyResult::BadDataChecksum);
+        DiagnosticRun              run      = MakeRun ("v1", "2026-12-01T10:00:00Z", DiagnosticStatus::Complete);
+        VerifyFindings             findings;
+        std::vector<Byte>          results;
+        std::string                html;
+
+
+
+        findings.isOxideShedding = true;
+        findings.leaveFormat     = VerifyLeaveFormat::ProDos;
+        findings.formatOutcome   = VerifyFormatOutcome::Ready;
+        findings.volumeName      = "SCRATCH";
+
+        TrackVerifyTest::BuildSavedResults (sectors, second, true, findings, (Byte) DiagnosticStatus::Complete, kSlot, kDrive, 0, results);
+        run.reports.push_back (MakeReport (TrackVerifyTest::kTestId, "2026-12-01T10:00:00Z", DiagnosticStatus::Complete, results));
+
+        html = Build ({ run });
+
+        AssertHas (html, "Second half sectors passed");
+        AssertHas (html, "Tracks and sectors, second half");
+        AssertHas (html, "Failures rose on tracks that passed the first pass");
+        AssertHas (html, "ProDOS, volume /SCRATCH");
+    }
 };

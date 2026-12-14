@@ -158,6 +158,8 @@ void DriveTestPage::Create()
         ApplyModel();
     });
 
+    CreateLeave (DriveTestKind::Verify, m_verifyLeave);
+
     m_grid = m_panel->CreateChild<DriveVerifyGrid>();
 
     m_verifySummary = m_panel->CreateChild<DxuiLabel>();
@@ -203,6 +205,8 @@ void DriveTestPage::CreateStepper()
     m_stepperHeading->SetFontSizeDip (kHeadingFontDip);
     m_stepperHeading->SetFontWeight  (DxuiFontWeight::SemiBold);
 
+    CreateLeave (DriveTestKind::Stepper, m_stepperLeave);
+
     m_stepperStart = m_panel->CreateChild<DxuiButton> (L"Start");
     m_stepperStart->SetVariant (DxuiButton::Variant::Primary);
     m_stepperStart->SetOnClick ([this]() { StartStepper(); });
@@ -223,6 +227,161 @@ void DriveTestPage::CreateStepper()
 
     m_stepFindings = m_panel->CreateChild<DxuiLabel>();
     m_stepFindings->SetTextRole (DxuiTextRole::Body);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::CreateLeave
+//
+//  "Leave the disk formatted as" of the verify or the stepper test: its
+//  label, the format, and the volume name or number field with the message
+//  under it for a value a run can't use.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPage::CreateLeave (DriveTestKind kind, LeaveControls & outControls)
+{
+    outControls.label = m_panel->CreateChild<DxuiLabel>();
+    outControls.label->SetText     (L"Leave the disk formatted as");
+    outControls.label->SetTextRole (DxuiTextRole::Body);
+
+    outControls.format = m_panel->CreateChild<DxuiComboBox>();
+    outControls.format->SetPopupHost (m_host.GetPopupHost());
+    outControls.format->SetItems     (DriveTestPageModel::GetLeaveLabels());
+    outControls.format->SetSelect    ([this, kind] (int index)
+    {
+        GetRun().model.SelectLeaveFormat (kind, index);
+        ApplyModel();
+    });
+
+    outControls.fieldLabel = m_panel->CreateChild<DxuiLabel>();
+    outControls.fieldLabel->SetTextRole (DxuiTextRole::Body);
+
+    outControls.field = m_panel->CreateChild<DxuiTextInput>();
+    outControls.field->SetTheme        (m_host.GetTheme());
+    outControls.field->SetHwnd         (m_host.GetHwnd());
+    outControls.field->SetTextRenderer (m_host.GetTextRenderer());
+    outControls.field->SetFont         (DxuiTheme::GetUiFace(), kFieldFontDip);
+    outControls.field->SetOnChange     ([this, kind] (const std::wstring & text)
+    {
+        GetRun().model.SetLeaveText (kind, text);
+        ApplyModel();
+    });
+
+    outControls.error = m_panel->CreateChild<DxuiLabel>();
+    outControls.error->SetTextRole (DxuiTextRole::Error);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::LayoutLeave
+//
+//  The label's row, then the format with the field to its right, then the
+//  message, which takes no room without one. Returns where the next row
+//  goes; controls not yet made take no room.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DriveTestPage::LayoutLeave (const LeaveControls & controls, int left, int right, int top)
+{
+    const DxuiDpiScaler  & scaler  = m_host.GetScaler();
+    int                    gap     = scaler.ToPx (kRowGapDip);
+    int                    labelH  = scaler.ToPx (kLabelHeightDip);
+    int                    buttonH = scaler.ToPx (kButtonHeightDip);
+    int                    comboW  = scaler.ToPx (kLeaveComboWidthDip);
+    int                    fieldL  = left + comboW + gap;
+    int                    fieldW  = scaler.ToPx (kLeaveLabelWidthDip);
+
+
+
+    if (controls.label == nullptr)
+    {
+        return top;
+    }
+
+    m_panel->PlaceChild (*controls.label, RECT { left, top, right, top + labelH });
+    top += labelH + gap;
+
+    m_panel->PlaceChild (*controls.format,     RECT { left, top, left + comboW, top + buttonH });
+    m_panel->PlaceChild (*controls.fieldLabel, RECT { fieldL, top, fieldL + fieldW, top + buttonH });
+    m_panel->PlaceChild (*controls.field,      RECT { fieldL + fieldW, top, fieldL + fieldW + scaler.ToPx (kLeaveFieldWidthDip), top + buttonH });
+    top += buttonH + gap;
+
+    if (!controls.error->GetText().empty())
+    {
+        m_panel->PlaceChild (*controls.error, RECT { left, top, right, top + labelH });
+        top += labelH + gap;
+    }
+
+    return top;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::ApplyLeave
+//
+//  The controls set from the model. The field is shown for a format, and
+//  its text set only when it doesn't have the focus, so typing keeps its
+//  caret. Returns whether the rows changed, so the page lays out again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestPage::ApplyLeave (const LeaveControls & controls, DriveTestKind kind, bool isFieldFocused)
+{
+    const DriveTestPageModel  & model     = GetRun().model;
+    bool                        hasField  = m_isVisible && model.GetLeaveOptions (kind).format != VerifyLeaveFormat::None;
+    std::wstring                error     = hasField ? model.GetLeaveError (kind) : std::wstring();
+    bool                        isChanged = hasField != controls.field->IsVisible() || error != controls.error->GetText();
+
+
+
+    controls.format->SetSelected ((int) model.GetLeaveOptions (kind).format);
+    controls.format->SetEnabled  (model.CanSetOptions());
+
+    controls.fieldLabel->SetText    (model.GetLeaveFieldLabel (kind));
+    controls.fieldLabel->SetVisible (hasField);
+
+    controls.field->SetMaxLength (model.GetLeaveOptions (kind).format == VerifyLeaveFormat::Dos33 ? DriveTestPageModel::kVolumeDigits : TrackVerifyTest::kVolumeNameMax);
+    controls.field->SetVisible   (hasField);
+    controls.field->SetEnabled   (model.CanSetOptions());
+
+    if (!isFieldFocused && controls.field->GetText() != model.GetLeaveText (kind))
+    {
+        controls.field->SetText (model.GetLeaveText (kind));
+    }
+
+    controls.error->SetText    (error);
+    controls.error->SetVisible (!error.empty());
+
+    return isChanged;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::SelectLeaveFormat
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPage::SelectLeaveFormat (DriveTestKind kind, VerifyLeaveFormat format)
+{
+    GetRun().model.SelectLeaveFormat (kind, (int) format);
+    ApplyModel();
 }
 
 
@@ -453,6 +612,8 @@ int DriveTestPage::LayoutVerify (int left, int right, int top)
     m_panel->PlaceChild (*m_neighbor, RECT { left, top, left + scaler.ToPx (kCheckboxWidthDip), top + buttonH });
     top += buttonH + gap;
 
+    top = LayoutLeave (m_verifyLeave, left, right, top);
+
     m_panel->PlaceChild (*m_verify,     RECT { left, top, left + buttonW, top + buttonH });
     m_panel->PlaceChild (*m_verifyStop, RECT { left + buttonW + gap, top, left + 2 * buttonW + gap, top + buttonH });
     top += buttonH + gap;
@@ -463,8 +624,8 @@ int DriveTestPage::LayoutVerify (int left, int right, int top)
     m_panel->PlaceChild (*m_grid, RECT { left, top, right, top + scaler.ToPx (kGridHeightDip) });
     top += scaler.ToPx (kGridHeightDip) + gap;
 
-    m_panel->PlaceChild (*m_verifySummary, RECT { left, top, right, top + labelH });
-    top += labelH + gap;
+    m_panel->PlaceChild (*m_verifySummary, RECT { left, top, right, top + GetLineCount (*m_verifySummary) * labelH });
+    top += GetLineCount (*m_verifySummary) * labelH + gap;
 
     m_panel->PlaceChild (*m_failures, RECT { left, top, right, top + GetLineCount (*m_failures) * labelH });
     top += GetLineCount (*m_failures) * labelH + scaler.ToPx (kSectionGapDip);
@@ -500,6 +661,8 @@ int DriveTestPage::LayoutStepper (int left, int right, int top)
 
     m_panel->PlaceChild (*m_stepperHeading, RECT { left, top, right, top + scaler.ToPx (kHeadingHeightDip) });
     top += scaler.ToPx (kHeadingHeightDip) + gap;
+
+    top = LayoutLeave (m_stepperLeave, left, right, top);
 
     m_panel->PlaceChild (*m_stepperStart, RECT { left, top, left + buttonW, top + buttonH });
     m_panel->PlaceChild (*m_stepperStop,  RECT { left + buttonW + gap, top, left + 2 * buttonW + gap, top + buttonH });
@@ -995,7 +1158,7 @@ void DriveTestPage::SetVisible (bool visible)
                                    m_state, m_summary, m_verifyHeading, m_passesLabel, m_passes, m_patternLabel, m_pattern, m_neighbor,
                                    m_verify, m_verifyStop, m_verifyState, m_grid, m_verifySummary, m_failures,
                                    m_stepperHeading, m_stepperStart, m_stepperStop, m_stepperState, m_stepperMap,
-                                   m_captureHeading,
+                                   m_verifyLeave.label, m_verifyLeave.format, m_stepperLeave.label, m_stepperLeave.format, m_captureHeading,
                                    m_trackLabel, m_captureTrack, m_captureQuarter, m_capture, m_captureSave, m_captureState };
     IDxuiControl  * scanControls[] = { m_scanHeading, m_scan, m_scanStop, m_scanState, m_heatMap, m_readout, m_findings };
 
@@ -1045,6 +1208,8 @@ void DriveTestPage::ApplyModel()
     int                         failureLines = GetLineCount (*m_failures);
     int                         findingLines = GetLineCount (*m_findings);
     int                         stepperLines = GetLineCount (*m_stepFindings);
+    int                         summaryLines = GetLineCount (*m_verifySummary);
+    bool                        isLeaveMoved = false;
 
 
 
@@ -1100,7 +1265,7 @@ void DriveTestPage::ApplyModel()
     m_neighbor->SetChecked (model.IsNeighborCheck());
     m_neighbor->SetEnabled (model.CanSetOptions());
 
-    m_verify->SetEnabled     (model.CanStart());
+    m_verify->SetEnabled     (model.CanStartVerify());
     m_verifyStop->SetEnabled (model.CanStopVerify());
 
     m_grid->SetSectors     (model.GetSectors());
@@ -1114,8 +1279,13 @@ void DriveTestPage::ApplyModel()
     ApplyStepper();
     ApplyScan();
 
-    //  The failure list and the findings are as tall as their text.
-    if (failureLines != GetLineCount (*m_failures) || findingLines != GetLineCount (*m_findings) || stepperLines != GetLineCount (*m_stepFindings))
+    isLeaveMoved = ApplyLeave (m_verifyLeave, DriveTestKind::Verify, m_focused == Stop::VerifyVolume);
+    isLeaveMoved = ApplyLeave (m_stepperLeave, DriveTestKind::Stepper, m_focused == Stop::StepperVolume) || isLeaveMoved;
+
+    //  The failure list, the summary, and the findings are as tall as their
+    //  text, and the leave rows as their field and message.
+    if (failureLines != GetLineCount (*m_failures) || findingLines != GetLineCount (*m_findings) || stepperLines != GetLineCount (*m_stepFindings) ||
+        summaryLines != GetLineCount (*m_verifySummary) || isLeaveMoved)
     {
         Layout (m_content);
     }
@@ -1152,7 +1322,7 @@ void DriveTestPage::ApplyStepper()
 
     m_stepHealth = DriveTestTreeModel::GetStepperHealth (model.GetStepperRun());
 
-    m_stepperStart->SetEnabled (model.CanStart());
+    m_stepperStart->SetEnabled (model.CanStartStepper());
     m_stepperStop->SetEnabled  (model.CanStopStepper());
 
     m_stepperState->SetText     (model.GetStepperStateText());
@@ -1300,12 +1470,13 @@ void DriveTestPage::StartVerify()
     int                               drive   = run.model.GetSelectedDrive();
     int                               passes  = run.model.GetPasses();
     Byte                              pattern = run.model.GetPatternByte();
+    VerifyFindings                    leave   = run.model.GetLeave (DriveTestKind::Verify);
     std::shared_ptr<DriveSpeedFeed>   feed    = std::make_shared<DriveSpeedFeed>();
     std::shared_ptr<DriveTestPrompt>  prompt  = std::make_shared<DriveTestPrompt>();
 
 
 
-    BAIL_OUT_IF (!run.model.CanStart() || m_context.app.links == nullptr, S_OK);
+    BAIL_OUT_IF (!run.model.CanStartVerify() || m_context.app.links == nullptr, S_OK);
 
     if (run.prompt != nullptr)
     {
@@ -1316,11 +1487,11 @@ void DriveTestPage::StartVerify()
     run.feed   = feed;
     run.prompt = prompt;
 
-    hr = m_context.app.links->Submit (m_link, [drive, passes, pattern, feed, prompt] (CassoLinkSession & session)
+    hr = m_context.app.links->Submit (m_link, [drive, passes, pattern, leave, feed, prompt] (CassoLinkSession & session)
     {
-        return session.RunDriveTest (drive, [drive, passes, pattern, feed, prompt] (CassoLinkHost & host, LinkOperation &, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)
+        return session.RunDriveTest (drive, [drive, passes, pattern, leave, feed, prompt] (CassoLinkHost & host, LinkOperation &, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)
         {
-            return RunVerifyTest (host, drive, passes, pattern, *prompt, *feed, report, isCanceled);
+            return RunVerifyTest (host, drive, passes, pattern, leave, *prompt, *feed, report, isCanceled);
         });
     },
     m_guard.Guard ([] (const LinkOperation &) { return std::wstring(); }));
@@ -1357,10 +1528,11 @@ void DriveTestPage::StartStepper()
     std::shared_ptr<DriveSpeedFeed>   feed   = std::make_shared<DriveSpeedFeed>();
     std::shared_ptr<DriveTestPrompt>  prompt = std::make_shared<DriveTestPrompt>();
     int                               drive  = run.model.GetSelectedDrive();
+    VerifyFindings                    leave  = run.model.GetLeave (DriveTestKind::Stepper);
 
 
 
-    if (!run.model.CanStart() || m_context.app.links == nullptr)
+    if (!run.model.CanStartStepper() || m_context.app.links == nullptr)
     {
         return;
     }
@@ -1374,9 +1546,9 @@ void DriveTestPage::StartStepper()
     run.feed   = feed;
     run.prompt = prompt;
 
-    SubmitRun ([drive, feed, prompt] (CassoLinkHost & host, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)
+    SubmitRun ([drive, leave, feed, prompt] (CassoLinkHost & host, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)
     {
-        return RunStepperTest (host, drive, *prompt, *feed, report, isCanceled);
+        return RunStepperTest (host, drive, leave, *prompt, *feed, report, isCanceled);
     });
 }
 
@@ -1629,14 +1801,12 @@ HRESULT DriveTestPage::RunSpeedTest (CassoLinkHost & host, int drive, DriveSpeed
 //
 //  Each pass is a CMDDTVERIFY of every track, with the pass's number, so the
 //  Apple writes a different pattern each pass and adds to its failure counts.
-//  Every request has the run's disk ID, a random value the first pass writes
-//  to the disk. The first pass starts with a disk check
-//  (CassoLinkHost::RunCheckedDriveTest). A later pass goes straight to
-//  CMDDTVERIFY: the Apple runs it only when the disk's ID sector matches the
-//  request's ID, and otherwise ends with a write-protect error and writes
-//  nothing. That error runs the pass again through the disk check, which
-//  opens the confirmation again only for a disk that isn't the run's pattern.
-//  A check that stops the run ends it canceled, or write-protected.
+//  Every request has the run's disk ID, which the first pass writes to the
+//  disk; RunVerifyPass runs the first pass through the disk check and the
+//  rest without one. After the last pass, a run that leaves the disk
+//  formatted writes the empty volume as one more pass (RunLeavePass). The
+//  results area is read before that pass, so it has the pattern passes'
+//  results.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1645,6 +1815,7 @@ HRESULT DriveTestPage::RunVerifyTest (
     int                                          drive,
     int                                          passes,
     Byte                                         pattern,
+    const VerifyFindings                       & leave,
     DriveTestPrompt                            & prompt,
     DriveSpeedFeed                             & feed,
     const std::function<void (int percent)>    & report,
@@ -1654,19 +1825,11 @@ HRESULT DriveTestPage::RunVerifyTest (
     CassoLinkStatus                                status;
     DiskCheckOutcome                               outcome = DiskCheckOutcome::CheckFailed;
     bool                                           isDone  = false;
-    DiskId                                         diskId;
+    DiskId                                         diskId  = MakeDiskId();
     std::vector<Byte>                              request;
-    std::random_device                             source;
     std::function<void (const CassoLinkPacket &)>  onReply;
 
 
-
-    for (Byte & value : diskId)
-    {
-        value = (Byte) source();
-    }
-
-    diskId[0] |= 1;
 
     prompt.SetOnRequest ([&report] () { report (0); });
 
@@ -1677,66 +1840,242 @@ HRESULT DriveTestPage::RunVerifyTest (
 
         onReply = [&feed, &report, pass] (const CassoLinkPacket & packet)
         {
-            HRESULT      hrTrack = S_OK;
-            VerifyTrack  track;
-
-
-
-            if (packet.command == CassoLinkCodec::kDriveTestPhase && packet.payload.size() >= TrackVerifyTest::kPhasePayloadSize)
-            {
-                track.isPhase = true;
-                track.track   = packet.payload[0];
-                track.phase   = packet.payload[1];
-                feed.AddTrack (track);
-                report (0);
-                return;
-            }
-
-            if (packet.command != CassoLinkCodec::kDriveTestTrack)
-            {
-                return;
-            }
-
-            hrTrack = TrackVerifyTest::DecodeTrack (packet.payload, track.track, track.results);
-
-            if (SUCCEEDED (hrTrack))
-            {
-                track.pass = pass;
-                feed.AddTrack (track);
-                report (0);
-            }
+            AddVerifyReply (packet, pass, feed);
+            report (0);
         };
 
-        outcome = DiskCheckOutcome::Go;
+        hr     = RunVerifyPass (host, drive, request, pass > 1, prompt, onReply, status, outcome);
+        isDone = IsRunDone (hr, status, outcome, isCanceled);
+    }
 
-        if (pass > 1)
-        {
-            hr = host.RunDriveTest (CassoLinkCodec::kDriveTestVerify, request, onReply, status);
-        }
+    ReadResults (host, hr, feed);
 
-        if (pass == 1 || (SUCCEEDED (hr) && status.error == CassoLinkHost::kErrorWriteProtected))
-        {
-            hr = host.RunCheckedDriveTest ((Byte) drive, CassoLinkCodec::kDriveTestVerify, request, prompt, pass > 1, onReply, status, outcome);
-        }
-
-        if (SUCCEEDED (hr) && outcome == DiskCheckOutcome::WriteProtected)
-        {
-            status.error = CassoLinkHost::kErrorWriteProtected;
-        }
-        else if (SUCCEEDED (hr) && outcome != DiskCheckOutcome::Go && status.error == CassoLinkHost::kErrorNone)
-        {
-            hr = HRESULT_FROM_WIN32 (ERROR_CANCELLED);
-        }
-
-        isDone = FAILED (hr) || outcome != DiskCheckOutcome::Go || status.error != CassoLinkHost::kErrorNone || (isCanceled && isCanceled());
+    if (!isDone && leave.leaveFormat != VerifyLeaveFormat::None)
+    {
+        hr = RunLeavePass (host, drive, (std::max) (passes + 1, kFirstLaterPass), false, diskId, leave, prompt, feed, report, status, outcome);
     }
 
     prompt.SetOnRequest (nullptr);
 
-    ReadResults (host, hr, feed);
     feed.Finish (hr, status);
     report (0);
 
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::AddVerifyReply
+//
+//  A CMDDTPHASE is added as the track's phase, and a CMDDTTRACK as the
+//  pass's results for its track. Any other packet is dropped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPage::AddVerifyReply (const CassoLinkPacket & packet, int pass, DriveSpeedFeed & feed)
+{
+    HRESULT      hr = S_OK;
+    VerifyTrack  track;
+
+
+
+    if (packet.command == CassoLinkCodec::kDriveTestPhase && packet.payload.size() >= TrackVerifyTest::kPhasePayloadSize)
+    {
+        track.isPhase = true;
+        track.track   = packet.payload[0];
+        track.phase   = packet.payload[1];
+        feed.AddTrack (track);
+        return;
+    }
+
+    if (packet.command != CassoLinkCodec::kDriveTestTrack)
+    {
+        return;
+    }
+
+    hr = TrackVerifyTest::DecodeTrack (packet.payload, track.track, track.results);
+
+    if (SUCCEEDED (hr))
+    {
+        track.pass = pass;
+        feed.AddTrack (track);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::RunVerifyPass
+//
+//  One CMDDTVERIFY. A pass that isDirect goes straight to the Apple, which
+//  runs it only when the disk's ID sector matches the request's disk ID,
+//  and otherwise ends with a write-protect error and writes nothing. That
+//  error, or a pass that isn't direct, runs the pass through the disk check
+//  (CassoLinkHost::RunCheckedDriveTest); the check tells a write-protected
+//  disk from another disk, and for a direct pass the confirmation opens
+//  again only for a disk that isn't the run's pattern.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveTestPage::RunVerifyPass (
+    CassoLinkHost                                        & host,
+    int                                                    drive,
+    std::span<const Byte>                                  request,
+    bool                                                   isDirect,
+    DriveTestPrompt                                      & prompt,
+    const std::function<void (const CassoLinkPacket &)>  & onReply,
+    CassoLinkStatus                                      & outStatus,
+    DiskCheckOutcome                                     & outOutcome)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    outOutcome = DiskCheckOutcome::Go;
+
+    if (isDirect)
+    {
+        hr = host.RunDriveTest (CassoLinkCodec::kDriveTestVerify, request, onReply, outStatus);
+        CHR (hr);
+        BAIL_OUT_IF (outStatus.error != CassoLinkHost::kErrorWriteProtected, S_OK);
+    }
+
+    hr = host.RunCheckedDriveTest ((Byte) drive, CassoLinkCodec::kDriveTestVerify, request, prompt, isDirect, onReply, outStatus, outOutcome);
+    CHR (hr);
+
+    if (outOutcome == DiskCheckOutcome::WriteProtected)
+    {
+        outStatus.error = CassoLinkHost::kErrorWriteProtected;
+    }
+    else if (outOutcome != DiskCheckOutcome::Go && outStatus.error == CassoLinkHost::kErrorNone)
+    {
+        hr = HRESULT_FROM_WIN32 (ERROR_CANCELLED);
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::IsRunDone
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestPage::IsRunDone (HRESULT hr, const CassoLinkStatus & status, DiskCheckOutcome outcome, const std::function<bool()> & isCanceled)
+{
+    return FAILED (hr) || outcome != DiskCheckOutcome::Go || status.error != CassoLinkHost::kErrorNone || (isCanceled && isCanceled());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::MakeDiskId
+//
+//  A random ID. Its first byte is never 0, so the ID is never all zeros,
+//  which the Apple doesn't take as an ID.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskId DriveTestPage::MakeDiskId()
+{
+    DiskId              diskId;
+    std::random_device  source;
+
+
+
+    for (Byte & value : diskId)
+    {
+        value = (Byte) source();
+    }
+
+    diskId[0] |= 1;
+
+    return diskId;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::RunLeavePass
+//
+//  The empty volume `leave` specifies, written as a CMDDTVERIFY pass whose
+//  data comes from the PC: the Apple asks for each sector's data with a
+//  CMDDTPHASE, rewrites the sector in place, and reads it back. The pass
+//  needs every sector formatted, so isFormatFirst formats the disk with the
+//  run's disk ID first, through the disk check. The data pass is pass
+//  `pass`, at least 2, so the Apple keeps the results of the passes before
+//  it. Each track it reports is added to the feed as pass kLeavePass.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveTestPage::RunLeavePass (
+    CassoLinkHost                              & host,
+    int                                          drive,
+    int                                          pass,
+    bool                                         isFormatFirst,
+    const DiskId                               & diskId,
+    const VerifyFindings                       & leave,
+    DriveTestPrompt                            & prompt,
+    DriveSpeedFeed                             & feed,
+    const std::function<void (int percent)>    & report,
+    CassoLinkStatus                            & outStatus,
+    DiskCheckOutcome                           & outOutcome)
+{
+    HRESULT            hr     = S_OK;
+    std::vector<Byte>  image;
+    std::vector<Byte>  request;
+
+
+
+    hr = TrackVerifyTest::BuildEmptyVolume (leave.leaveFormat, leave.volumeName, leave.volumeNumber, diskId, image);
+    CHR (hr);
+
+    if (isFormatFirst)
+    {
+        TrackVerifyTest::BuildRequest ((Byte) drive, DriveTestPageModel::kFirstTrack, DriveTestPageModel::kLastTrack, 1, TrackVerifyTest::kPatternIdentity, 0, diskId, request);
+
+        hr = RunVerifyPass (host, drive, request, false, prompt, [&report] (const CassoLinkPacket &) { report (0); }, outStatus, outOutcome);
+        CHR (hr);
+        BAIL_OUT_IF (IsRunDone (hr, outStatus, outOutcome, nullptr), S_OK);
+    }
+
+    host.SetDriveTestData ([&image] (int track, int sector, std::array<Byte, CassoLinkCodec::kSectorSize> & outData)
+    {
+        TrackVerifyTest::GetImageSector (image, track, sector, outData);
+        return S_OK;
+    });
+
+    TrackVerifyTest::BuildRequest ((Byte) drive, DriveTestPageModel::kFirstTrack, DriveTestPageModel::kLastTrack, pass, TrackVerifyTest::kPatternIdentity,
+                                   TrackVerifyTest::kFlagDataFromPc | TrackVerifyTest::kFlagInPlace, diskId, request);
+
+    hr = RunVerifyPass (host, drive, request, true, prompt, [&feed, &report] (const CassoLinkPacket & packet)
+    {
+        AddVerifyReply (packet, kLeavePass, feed);
+        report (0);
+    }, outStatus, outOutcome);
+
+    host.SetDriveTestData (nullptr);
+    CHR (hr);
+
+Error:
     return hr;
 }
 
@@ -1752,13 +2091,16 @@ HRESULT DriveTestPage::RunVerifyTest (
 //  CMDSTSTEP through the disk check (CassoLinkHost::RunCheckedDriveTest),
 //  since the Apple turns its motor off at each stage's end. Stage 1's check
 //  doesn't confirm again for the disk stage 0 wrote. A check that stops the
-//  run ends it canceled, or write-protected.
+//  run ends it canceled, or write-protected. A run that leaves the disk
+//  formatted then formats it and writes the empty volume (RunLeavePass),
+//  after the stepper test's results are read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DriveTestPage::RunStepperTest (
     CassoLinkHost                              & host,
     int                                          drive,
+    const VerifyFindings                       & leave,
     DriveTestPrompt                            & prompt,
     DriveSpeedFeed                             & feed,
     const std::function<void (int percent)>    & report,
@@ -1803,12 +2145,18 @@ HRESULT DriveTestPage::RunStepperTest (
             hr = HRESULT_FROM_WIN32 (ERROR_CANCELLED);
         }
 
-        isDone = FAILED (hr) || outcome != DiskCheckOutcome::Go || status.error != CassoLinkHost::kErrorNone || (isCanceled && isCanceled());
+        isDone = IsRunDone (hr, status, outcome, isCanceled);
+    }
+
+    ReadResults (host, hr, feed);
+
+    if (!isDone && leave.leaveFormat != VerifyLeaveFormat::None)
+    {
+        hr = RunLeavePass (host, drive, kFirstLaterPass, true, MakeDiskId(), leave, prompt, feed, report, status, outcome);
     }
 
     prompt.SetOnRequest (nullptr);
 
-    ReadResults (host, hr, feed);
     feed.Finish (hr, status);
     report (0);
 
@@ -2012,6 +2360,16 @@ bool DriveTestPage::HandleKey (const DxuiKeyEvent & ev)
         return m_captureTrack->OnKey (ev);
     }
 
+    if (m_focused == Stop::VerifyLeave || m_focused == Stop::StepperLeave)
+    {
+        return GetLeaveControls (m_focused).format->OnKey (ev);
+    }
+
+    if (m_focused == Stop::VerifyVolume || m_focused == Stop::StepperVolume)
+    {
+        return GetLeaveControls (m_focused).field->OnKey (ev);
+    }
+
     if (ev.kind != DxuiKeyEventKind::Down || ev.ctrl || ev.alt)
     {
         return false;
@@ -2107,6 +2465,10 @@ IDxuiControl * DriveTestPage::GetFocusedControl() const
         case Stop::Scan:           control = m_scan;           break;
         case Stop::ScanStop:       control = m_scanStop;       break;
         case Stop::HeatMap:        control = m_heatMap;        break;
+        case Stop::VerifyLeave:    control = m_verifyLeave.format;  break;
+        case Stop::VerifyVolume:   control = m_verifyLeave.field;   break;
+        case Stop::StepperLeave:   control = m_stepperLeave.format; break;
+        case Stop::StepperVolume:  control = m_stepperLeave.field;  break;
         case Stop::CaptureTrack:   control = m_captureTrack;   break;
         case Stop::CaptureQuarter: control = m_captureQuarter; break;
         case Stop::Capture:        control = m_capture;        break;
@@ -2157,12 +2519,39 @@ void DriveTestPage::FocusStop (Stop stop)
     m_capture->SetFocused        (stop == Stop::Capture);
     m_captureSave->SetFocused    (stop == Stop::CaptureSave);
 
+    m_verifyLeave.format->SetFocused  (stop == Stop::VerifyLeave);
+    m_verifyLeave.field->SetFocused   (stop == Stop::VerifyVolume);
+    m_stepperLeave.format->SetFocused (stop == Stop::StepperLeave);
+    m_stepperLeave.field->SetFocused  (stop == Stop::StepperVolume);
+
+    if (stop == Stop::VerifyVolume || stop == Stop::StepperVolume)
+    {
+        GetLeaveControls (stop).field->SelectAll();
+    }
+
     if (stop != Stop::Count)
     {
         m_panel->RevealDescendant (*GetFocusedControl());
     }
 
     m_host.Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::GetLeaveControls
+//
+//  The stepper test's for its stops, and the verify's for any other.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const DriveTestPage::LeaveControls & DriveTestPage::GetLeaveControls (Stop stop) const
+{
+    return (stop == Stop::StepperLeave || stop == Stop::StepperVolume) ? m_stepperLeave : m_verifyLeave;
 }
 
 

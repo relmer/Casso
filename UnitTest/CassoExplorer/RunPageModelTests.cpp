@@ -359,4 +359,26 @@ public:
         Assert::AreEqual (std::wstring (L"Stepper"), page.GetTiles()[1].name);
         Assert::IsTrue (page.GetTiles()[1].health == DriveHealth::Good, L"the stepper tile");
     }
+
+
+    TEST_METHOD (Verify_HasTheSecondHalf_TheOxideFinding_AndTheFormatLeft)
+    {
+        DiagnosticRun  run;
+        RunSection     section;
+
+
+
+        DriveRunBuilder::Build (DriveRunFixtures::MakeShedding(), DriveTestKind::Verify, kNow, run);
+        run.id         = "r1";
+        run.computerId = "c1";
+        run.driveId    = "d1";
+
+        section = MakePage (run).GetSections()[0];
+
+        Assert::IsTrue (section.hasSecondHalf);
+        Assert::IsFalse (section.secondHalf.empty());
+        Assert::IsTrue (section.summaryText.find (L"Second half") != std::wstring::npos);
+        Assert::IsTrue (section.summaryText.find (L"oxide") != std::wstring::npos);
+        Assert::IsTrue (section.summaryText.find (L"left formatted as ProDOS, volume /BLANK") != std::wstring::npos);
+    }
 };

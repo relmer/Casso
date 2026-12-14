@@ -433,8 +433,12 @@ void HealthReport::AppendVerify (std::string & out, const Latest & latest)
 {
     HRESULT                    hr          = S_OK;
     std::vector<VerifySector>  sectors;
+    std::vector<VerifySector>  secondHalf;
     VerifyTotals               totals;
+    VerifyTotals               halfTotals;
+    VerifyFindings             findings;
     std::vector<std::wstring>  patterns    = DriveTestPageModel::GetPatternLabels();
+    bool                       hasHalf     = false;
     size_t                     pattern     = 0;
     bool                       hasNeighbor = false;
     bool                       hasRun      = latest.run != nullptr;
@@ -455,6 +459,12 @@ void HealthReport::AppendVerify (std::string & out, const Latest & latest)
 
     TrackVerifyTest::ComputeTotals (sectors, totals);
 
+    hr = TrackVerifyTest::DecodeSecondHalf (latest.report->results, secondHalf, hasHalf);
+    CHRF (hr, out += "<p class=\"note\">The results of this run could not be read.</p>\n");
+
+    TrackVerifyTest::ComputeTotals (secondHalf, halfTotals);
+    TrackVerifyTest::DecodeFindings (latest.report->results, findings);
+
     pattern     = (size_t) (latest.report->results[s_kOffsetPattern] & ~TrackVerifyTest::kNeighborCheckBit);
     hasNeighbor = (latest.report->results[s_kOffsetPattern] & TrackVerifyTest::kNeighborCheckBit) != 0;
     isKnown     = pattern < patterns.size();
@@ -464,14 +474,67 @@ void HealthReport::AppendVerify (std::string & out, const Latest & latest)
     out += Row ("Neighboring tracks checked",   hasNeighbor ? "Yes" : "No");
     out += Row ("Sectors passed",               std::format ("{} of {}", totals.sectorsPassed, totals.sectorsTested));
     out += Row ("Failures across all passes",   std::format ("{}", totals.totalFailures));
+
+    if (hasHalf)
+    {
+        out += Row ("Second half sectors passed", std::format ("{} of {}", halfTotals.sectorsPassed, halfTotals.sectorsTested));
+    }
+
+    out += Row ("Oxide shedding",               findings.isOxideShedding ? "Failures rose on tracks that passed the first pass" : "No");
+    out += Row ("Disk left formatted as",       FormatLeave (findings));
     out += "</table>\n";
 
     AppendVerifyCounts (out, totals);
-    AppendVerifyGrid (out, sectors);
+    AppendVerifyGrid (out, sectors, hasHalf ? "Tracks and sectors, first half" : "Tracks and sectors");
+
+    if (hasHalf)
+    {
+        AppendVerifyGrid (out, secondHalf, "Tracks and sectors, second half, with each sector half a sector later");
+    }
+
     AppendFailures (out, sectors);
 
 Error:
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::FormatLeave
+//
+//  The format the run left the disk in, with its volume, or how that pass
+//  ended when it didn't verify.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string HealthReport::FormatLeave (const VerifyFindings & findings)
+{
+    std::string  format = Utf8Of (DriveTestPageModel::GetLeaveFormatName (findings.leaveFormat));
+    std::string  text;
+
+
+
+    switch (findings.formatOutcome)
+    {
+        case VerifyFormatOutcome::Ready:
+            text = findings.leaveFormat == VerifyLeaveFormat::ProDos ? std::format ("{}, volume /{}", format, findings.volumeName)
+                                                                      : std::format ("{}, volume {}", format, findings.volumeNumber);
+            break;
+
+        case VerifyFormatOutcome::Failed:
+            text = std::format ("{}, but the pass failed", format);
+            break;
+
+        case VerifyFormatOutcome::NotRun:
+            text = "Not formatted";
+            break;
+    }
+
+    return text;
 }
 
 
@@ -510,7 +573,7 @@ void HealthReport::AppendVerifyCounts (std::string & out, const VerifyTotals & t
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void HealthReport::AppendVerifyGrid (std::string & out, const std::vector<VerifySector> & sectors)
+void HealthReport::AppendVerifyGrid (std::string & out, const std::vector<VerifySector> & sectors, const char * heading)
 {
     int  width  = kGridLeft + TrackVerifyTest::kTrackCount * kCellPitch;
     int  height = kGridTop + TrackVerifyTest::kSectorsPerTrack * kCellPitch;
@@ -519,7 +582,7 @@ void HealthReport::AppendVerifyGrid (std::string & out, const std::vector<Verify
 
 
 
-    out += "<h3>Tracks and sectors</h3>\n";
+    out += std::format ("<h3>{}</h3>\n", heading);
     out += std::format ("<svg class=\"grid\" viewBox=\"0 0 {} {}\" width=\"{}\" height=\"{}\" role=\"img\" aria-label=\"Result of each sector on each track\">\n", width, height, width, height);
     out += "<title>Result of each sector on each track</title>\n";
 

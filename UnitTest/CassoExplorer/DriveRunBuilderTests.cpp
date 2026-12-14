@@ -345,4 +345,27 @@ public:
         Assert::IsTrue (stepper.positions[at].isTested);
         Assert::AreEqual (std::string ("1 track and 1 position tested."), run.reports[0].summary);
     }
+
+
+    TEST_METHOD (Build_Verify_SavesEachHalf_TheOxideFinding_AndTheFormatLeft)
+    {
+        DiagnosticRun              run;
+        std::vector<VerifySector>  second;
+        VerifyFindings             findings;
+        bool                       hasSecond = false;
+
+
+
+        Assert::AreEqual (S_OK, DriveRunBuilder::Build (DriveRunFixtures::MakeShedding(), DriveTestKind::Verify, kNow, run));
+        Assert::AreEqual (S_OK, TrackVerifyTest::DecodeSecondHalf (run.reports[0].results, second, hasSecond));
+
+        TrackVerifyTest::DecodeFindings (run.reports[0].results, findings);
+
+        Assert::IsTrue (hasSecond);
+        Assert::IsTrue (second[TrackVerifyTest::kSectorsPerTrack].result == VerifyResult::BadDataChecksum, L"track 1 sector 0 failed in the second half");
+        Assert::IsTrue (findings.isOxideShedding);
+        Assert::IsTrue (findings.leaveFormat   == VerifyLeaveFormat::ProDos);
+        Assert::IsTrue (findings.formatOutcome == VerifyFormatOutcome::Ready);
+        Assert::AreEqual (std::string ("BLANK"), findings.volumeName);
+    }
 };

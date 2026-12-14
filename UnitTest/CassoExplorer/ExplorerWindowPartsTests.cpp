@@ -145,6 +145,13 @@ public:
 
         AssertTabWalk (page, L"Idle");
 
+        //  Each format shows its field, so the walk has it.
+        page.SelectLeaveFormat (DriveTestKind::Verify,  VerifyLeaveFormat::ProDos);
+        page.SelectLeaveFormat (DriveTestKind::Stepper, VerifyLeaveFormat::Dos33);
+        AssertTabWalk (page, L"Idle, leaving the disk formatted");
+        page.SelectLeaveFormat (DriveTestKind::Verify,  VerifyLeaveFormat::None);
+        page.SelectLeaveFormat (DriveTestKind::Stepper, VerifyLeaveFormat::None);
+
         //  The page takes a run's end at its next refresh, so each walk
         //  straight after a button press is of the page with its test running.
         ClickButton (page, L"Start");

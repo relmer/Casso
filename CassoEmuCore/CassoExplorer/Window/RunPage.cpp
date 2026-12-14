@@ -214,6 +214,14 @@ void RunPage::CreateVerify (const RunSection & section, SectionView & view)
     view.grid = m_panel->CreateChild<DriveVerifyGrid>();
     view.grid->SetSectors (section.sectors);
 
+    if (section.hasSecondHalf)
+    {
+        view.halfLabel = CreateLabel (L"Second half, with each sector half a sector later", DxuiTextRole::Muted);
+
+        view.halfGrid = m_panel->CreateChild<DriveVerifyGrid>();
+        view.halfGrid->SetSectors (section.secondHalf);
+    }
+
     view.summary = CreateLabel (section.summaryText);
 
     if (!section.failuresText.empty())
@@ -306,6 +314,7 @@ int RunPage::PlaceSection (const SectionView & view, int left, int right, int to
     int  dotPx    = (int) std::ceil (DxuiStatusDot::GetDiameterPx (m_host.GetScaler()));
     int  textLeft = left + dotPx + ToPx (kDotGapDip);
     int  lines    = (view.failures != nullptr) ? DriveTestPage::GetLineCount (*view.failures) : 0;
+    int  summary  = (std::max) (DriveTestPage::GetLineCount (*view.summary), 1);
 
 
 
@@ -346,14 +355,23 @@ int RunPage::PlaceSection (const SectionView & view, int left, int right, int to
         top += ToPx (DriveTestPage::kGridHeightDip) + gap;
     }
 
+    if (view.halfGrid != nullptr)
+    {
+        m_panel->PlaceChild (*view.halfLabel, RECT { left, top, right, top + labelH });
+        top += labelH + gap;
+
+        m_panel->PlaceChild (*view.halfGrid, RECT { left, top, right, top + ToPx (DriveTestPage::kGridHeightDip) });
+        top += ToPx (DriveTestPage::kGridHeightDip) + gap;
+    }
+
     if (view.map != nullptr)
     {
         m_panel->PlaceChild (*view.map, RECT { left, top, right, top + ToPx (DriveTestPage::kStepperMapHeightDip) });
         top += ToPx (DriveTestPage::kStepperMapHeightDip) + gap;
     }
 
-    m_panel->PlaceChild (*view.summary, RECT { left, top, right, top + labelH });
-    top += labelH;
+    m_panel->PlaceChild (*view.summary, RECT { left, top, right, top + summary * labelH });
+    top += summary * labelH;
 
     if (view.failures != nullptr)
     {

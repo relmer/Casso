@@ -454,9 +454,13 @@ bool DriveTestPageModel::IsStopAvailable (Stop stop) const
         case Stop::Passes:         isAvailable = CanSetOptions();                                      break;
         case Stop::Pattern:        isAvailable = CanSetOptions();                                      break;
         case Stop::NeighborCheck:  isAvailable = CanSetOptions();                                      break;
-        case Stop::Verify:         isAvailable = CanStart();                                           break;
+        case Stop::VerifyLeave:    isAvailable = CanSetOptions();                                      break;
+        case Stop::VerifyVolume:   isAvailable = CanSetOptions() && HasLeaveField (DriveTestKind::Verify);  break;
+        case Stop::Verify:         isAvailable = CanStartVerify();                                     break;
         case Stop::VerifyStop:     isAvailable = CanStopVerify();                                      break;
-        case Stop::StepperStart:   isAvailable = CanStart();                                           break;
+        case Stop::StepperLeave:   isAvailable = CanSetOptions();                                      break;
+        case Stop::StepperVolume:  isAvailable = CanSetOptions() && HasLeaveField (DriveTestKind::Stepper); break;
+        case Stop::StepperStart:   isAvailable = CanStartStepper();                                    break;
         case Stop::StepperStop:    isAvailable = CanStopStepper();                                     break;
         case Stop::Scan:           isAvailable = m_isScanShown && CanStart();                          break;
         case Stop::ScanStop:       isAvailable = m_isScanShown && CanStopScan();                       break;
@@ -640,6 +644,356 @@ std::vector<std::wstring> DriveTestPageModel::GetPatternLabels()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestPageModel::GetLeaveIndex
+//
+//  m_leave's options for the verify or the stepper test.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t DriveTestPageModel::GetLeaveIndex (DriveTestKind kind)
+{
+    return kind == DriveTestKind::Stepper ? 1 : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::SelectLeaveFormat
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPageModel::SelectLeaveFormat (DriveTestKind kind, int index)
+{
+    if (CanSetOptions() && index >= 0 && index <= (int) VerifyLeaveFormat::Dos33)
+    {
+        m_leave[GetLeaveIndex (kind)].format = (VerifyLeaveFormat) index;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::SetLeaveText
+//
+//  The text of the field the format has: the volume name for ProDOS, the
+//  volume number for DOS 3.3.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPageModel::SetLeaveText (DriveTestKind kind, const std::wstring & text)
+{
+    LeaveOptions  & options = m_leave[GetLeaveIndex (kind)];
+
+
+
+    if (!CanSetOptions())
+    {
+        return;
+    }
+
+    if (options.format == VerifyLeaveFormat::Dos33)
+    {
+        options.volumeNumber = text;
+    }
+    else
+    {
+        options.volumeName = text;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetLeaveOptions
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const DriveTestPageModel::LeaveOptions & DriveTestPageModel::GetLeaveOptions (DriveTestKind kind) const
+{
+    return m_leave[GetLeaveIndex (kind)];
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetLeaveText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetLeaveText (DriveTestKind kind) const
+{
+    const LeaveOptions  & options = GetLeaveOptions (kind);
+
+
+
+    return options.format == VerifyLeaveFormat::Dos33 ? options.volumeNumber : options.volumeName;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetLeaveFieldLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetLeaveFieldLabel (DriveTestKind kind) const
+{
+    return GetLeaveOptions (kind).format == VerifyLeaveFormat::Dos33 ? L"Volume number" : L"Volume name";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetLeaveError
+//
+//  Empty for Don't format, a name ProDOS accepts, or a number from 1 to
+//  254.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetLeaveError (DriveTestKind kind) const
+{
+    const LeaveOptions  & options = GetLeaveOptions (kind);
+    std::wstring          error;
+    int                   number  = 0;
+    bool                  isDigit = !options.volumeNumber.empty() && options.volumeNumber.size() <= kVolumeDigits &&
+                                    std::all_of (options.volumeNumber.begin(), options.volumeNumber.end(), [] (wchar_t ch) { return ch >= L'0' && ch <= L'9'; });
+
+
+
+    if (options.format == VerifyLeaveFormat::ProDos && !TrackVerifyTest::IsVolumeNameValid (TextEncoding::WideToUtf8 (options.volumeName)))
+    {
+        error = L"A ProDOS volume name is 1 to 15 letters, digits, and periods, and starts with a letter.";
+    }
+    else if (options.format == VerifyLeaveFormat::Dos33)
+    {
+        number = isDigit ? std::stoi (options.volumeNumber) : 0;
+
+        if (number < TrackVerifyTest::kMinVolumeNumber || number > TrackVerifyTest::kMaxVolumeNumber)
+        {
+            error = std::format (L"A DOS 3.3 volume number is {} to {}.", TrackVerifyTest::kMinVolumeNumber, TrackVerifyTest::kMaxVolumeNumber);
+        }
+    }
+
+    return error;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetLeave
+//
+////////////////////////////////////////////////////////////////////////////////
+
+VerifyFindings DriveTestPageModel::GetLeave (DriveTestKind kind) const
+{
+    const LeaveOptions  & options = GetLeaveOptions (kind);
+    VerifyFindings        leave;
+
+
+
+    if (!IsLeaveValid (kind))
+    {
+        return leave;
+    }
+
+    leave.leaveFormat = options.format;
+
+    if (options.format == VerifyLeaveFormat::ProDos)
+    {
+        leave.volumeName = TextEncoding::WideToUtf8 (options.volumeName);
+    }
+    else if (options.format == VerifyLeaveFormat::Dos33)
+    {
+        leave.volumeNumber = std::stoi (options.volumeNumber);
+    }
+
+    return leave;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetLeaveLabels
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> DriveTestPageModel::GetLeaveLabels()
+{
+    return { L"Don't format", GetLeaveFormatName (VerifyLeaveFormat::ProDos), GetLeaveFormatName (VerifyLeaveFormat::Dos33) };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetLeaveFormatName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetLeaveFormatName (VerifyLeaveFormat format)
+{
+    std::wstring  text;
+
+
+
+    switch (format)
+    {
+        case VerifyLeaveFormat::None:   text = L"not formatted"; break;
+        case VerifyLeaveFormat::ProDos: text = L"ProDOS";        break;
+        case VerifyLeaveFormat::Dos33:  text = L"DOS 3.3";       break;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetHalfSectors
+//
+//  GetSectors' sectors, each with half `half`'s latest result, 1 or 2. A
+//  verify the page didn't run, as one applied from stored results, has its
+//  sectors as the first half.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<VerifySector> DriveTestPageModel::GetHalfSectors (int half) const
+{
+    std::vector<VerifySector>  sectors = m_sectors;
+    const PassResults        & results = m_halves[half == 2 ? 1 : 0];
+
+
+
+    if (half != 2 && results.empty())
+    {
+        return sectors;
+    }
+
+    for (size_t at = 0; at < sectors.size(); at++)
+    {
+        sectors[at].result = at < results.size() ? results[at] : VerifyResult::NotTested;
+    }
+
+    return sectors;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetVerifyFindings
+//
+//  The format pass is Ready when it verified every track, NotRun when it
+//  reported none, and Failed otherwise. The oxide rule is the verify's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+VerifyFindings DriveTestPageModel::GetVerifyFindings (DriveTestKind kind) const
+{
+    VerifyFindings  findings = (m_kind == kind) ? m_runLeave : VerifyFindings {};
+
+
+
+    if (m_kind != kind)
+    {
+        return findings;
+    }
+
+    findings.isOxideShedding = kind == DriveTestKind::Verify && TrackVerifyTest::IsOxideShedding (m_passResults);
+
+    if (findings.leaveFormat != VerifyLeaveFormat::None)
+    {
+        findings.formatOutcome = m_leaveTracks == 0                                               ? VerifyFormatOutcome::NotRun
+                               : m_leaveTracks == TrackVerifyTest::kTrackCount && !m_isLeaveFailed ? VerifyFormatOutcome::Ready
+                                                                                                  : VerifyFormatOutcome::Failed;
+    }
+
+    return findings;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::FormatVerifyFindings
+//
+//  A line for the oxide warning and a line for how the disk was left, or
+//  empty for neither.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::FormatVerifyFindings (const VerifyFindings & findings)
+{
+    std::wstring  text;
+    std::wstring  format = GetLeaveFormatName (findings.leaveFormat);
+    std::wstring  volume = findings.leaveFormat == VerifyLeaveFormat::ProDos
+                         ? L"/" + TextEncoding::Utf8ToWide (findings.volumeName)
+                         : std::format (L"{}", findings.volumeNumber);
+
+
+
+    if (findings.isOxideShedding)
+    {
+        text = L"Failures rose on each of the last passes on tracks that passed the first pass. The disk's oxide may be shedding.";
+    }
+
+    if (findings.leaveFormat == VerifyLeaveFormat::None || findings.formatOutcome == VerifyFormatOutcome::NotRun)
+    {
+        return text;
+    }
+
+    if (!text.empty())
+    {
+        text += L"\n";
+    }
+
+    text += findings.formatOutcome == VerifyFormatOutcome::Ready
+          ? std::format (L"The disk was left formatted as {}, volume {}.", format, volume)
+          : std::format (L"Formatting the disk as {} failed, so it may not open.", format);
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestPageModel::ResetSectors
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -681,6 +1035,11 @@ void DriveTestPageModel::StartVerify()
     m_track      = -1;
     m_phaseTrack = -1;
     m_isStopping = false;
+
+    ResetLeave (DriveTestKind::Verify);
+    m_passResults.assign ((size_t) GetPasses(), PassResults ((size_t) TrackVerifyTest::kSectorCount, VerifyResult::NotTested));
+    m_halves.fill (PassResults ((size_t) TrackVerifyTest::kSectorCount, VerifyResult::NotTested));
+    m_hasSecondHalf = false;
 }
 
 
@@ -698,14 +1057,40 @@ void DriveTestPageModel::StartVerify()
 
 void DriveTestPageModel::AddTrackResults (int pass, int track, const std::array<VerifyResult, TrackVerifyTest::kSectorsPerTrack> & results)
 {
-    VerifySector  * sector = nullptr;
+    VerifySector  * sector   = nullptr;
+    size_t          at       = (size_t) (track * TrackVerifyTest::kSectorsPerTrack);
+    int             midpoint = TrackVerifyTest::GetMidpointPass (GetPasses());
+    size_t          half     = (midpoint > 0 && pass >= midpoint) ? 1 : 0;
 
 
 
-    if (!IsActive() || m_kind != DriveTestKind::Verify || track < 0 || track >= TrackVerifyTest::kTrackCount)
+    if (!IsActive() || track < 0 || track >= TrackVerifyTest::kTrackCount)
     {
         return;
     }
+
+    if (pass == kLeavePass)
+    {
+        AddLeaveTrack (track, results);
+        return;
+    }
+
+    if (m_kind != DriveTestKind::Verify)
+    {
+        return;
+    }
+
+    for (int index = 0; index < TrackVerifyTest::kSectorsPerTrack; index++)
+    {
+        if (pass >= 1 && pass <= (int) m_passResults.size())
+        {
+            m_passResults[(size_t) pass - 1][at + (size_t) index] = results[(size_t) index];
+        }
+
+        m_halves[half][at + (size_t) index] = results[(size_t) index];
+    }
+
+    m_hasSecondHalf = m_hasSecondHalf || half == 1;
 
     for (int index = 0; index < TrackVerifyTest::kSectorsPerTrack; index++)
     {
@@ -721,6 +1106,69 @@ void DriveTestPageModel::AddTrackResults (int pass, int track, const std::array<
     m_pass  = pass;
     m_track = track;
     m_state = DriveTestState::Running;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::AddLeaveTrack
+//
+//  A track of the pass that leaves the disk formatted, in a verify or a
+//  stepper test that has one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPageModel::AddLeaveTrack (int track, const std::array<VerifyResult, TrackVerifyTest::kSectorsPerTrack> & results)
+{
+    if ((m_kind != DriveTestKind::Verify && m_kind != DriveTestKind::Stepper) || m_runLeave.leaveFormat == VerifyLeaveFormat::None)
+    {
+        return;
+    }
+
+    m_leaveTracks++;
+    m_isLeaveFailed = m_isLeaveFailed || std::any_of (results.begin(), results.end(), [] (VerifyResult result) { return result != VerifyResult::Pass; });
+    m_isLeaving     = true;
+    m_track         = track;
+    m_state         = DriveTestState::Running;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetLeavingText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetLeavingText() const
+{
+    return std::format (L"Leaving the disk formatted as {}: track {} of {} written.", GetLeaveFormatName (m_runLeave.leaveFormat), m_track, kLastTrack);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::ResetLeave
+//
+//  The run takes its options from the test's "Leave the disk formatted
+//  as".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPageModel::ResetLeave (DriveTestKind kind)
+{
+    m_runLeave      = GetLeave (kind);
+    m_leaveTracks   = 0;
+    m_isLeaveFailed = false;
+    m_isLeaving     = false;
 }
 
 
@@ -822,7 +1270,9 @@ std::wstring DriveTestPageModel::GetVerifyStateText() const
             break;
 
         case DriveTestState::Running:
-            text = m_isStopping ? L"Stopping..." : std::format (L"Pass {} of {}: track {} of {} verified.", m_pass, GetPasses(), m_track, kLastTrack);
+            text = m_isStopping ? std::wstring (L"Stopping...")
+                 : m_isLeaving  ? GetLeavingText()
+                                : std::format (L"Pass {} of {}: track {} of {} verified.", m_pass, GetPasses(), m_track, kLastTrack);
             break;
 
         case DriveTestState::Complete:
@@ -870,7 +1320,71 @@ std::wstring DriveTestPageModel::GetConfirmText() const
 
 std::wstring DriveTestPageModel::GetVerifySummaryText() const
 {
-    return FormatVerifySummary (m_sectors);
+    std::wstring  text = FormatVerifySummary (m_sectors);
+
+
+
+    if (m_kind != DriveTestKind::Verify)
+    {
+        return text;
+    }
+
+    if (m_hasSecondHalf)
+    {
+        text = JoinLines (text, FormatHalvesSummary (GetHalfSectors (1), GetHalfSectors (2)));
+    }
+
+    if (!IsActive())
+    {
+        text = JoinLines (text, FormatVerifyFindings (GetVerifyFindings (DriveTestKind::Verify)));
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::FormatHalvesSummary
+//
+//  The sectors passed in each half: the passes before the midpoint, and
+//  the passes from it, with every sector half a sector later.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::FormatHalvesSummary (const std::vector<VerifySector> & firstHalf, const std::vector<VerifySector> & secondHalf)
+{
+    VerifyTotals  first;
+    VerifyTotals  second;
+
+
+
+    TrackVerifyTest::ComputeTotals (firstHalf,  first);
+    TrackVerifyTest::ComputeTotals (secondHalf, second);
+
+    return std::format (L"First half: {} of {} sectors passed. Second half, with each sector half a sector later: {} of {} passed.",
+                        first.sectorsPassed, first.sectorsTested, second.sectorsPassed, second.sectorsTested);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::JoinLines
+//
+//  `first` and `second` on lines of their own, either of which may be
+//  empty.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::JoinLines (const std::wstring & first, const std::wstring & second)
+{
+    return (first.empty() || second.empty()) ? first + second : first + L"\n" + second;
 }
 
 
@@ -1257,6 +1771,7 @@ void DriveTestPageModel::StartStepper()
     }
 
     StepperTest::InitRun (m_stepper);
+    ResetLeave (DriveTestKind::Stepper);
     m_failure.clear();
     m_kind       = DriveTestKind::Stepper;
     m_runDrive   = GetSelectedDrive();
@@ -1332,6 +1847,7 @@ std::wstring DriveTestPageModel::GetStepperStateText() const
 
         case DriveTestState::Running:
             text = m_isStopping     ? std::wstring (L"Stopping...")
+                 : m_isLeaving      ? GetLeavingText()
                  : positions == 0   ? std::format (L"Whole tracks: {} of {} read.", tracks, StepperTest::kTrackCount)
                                     : std::format (L"Quarter tracks: {} of {} read.", positions, StepperTest::kPositionCount);
             break;
@@ -1371,7 +1887,7 @@ std::wstring DriveTestPageModel::GetStepperFindingsText() const
         return std::wstring();
     }
 
-    return FormatStepperFindings (m_stepper);
+    return JoinLines (FormatStepperFindings (m_stepper), FormatVerifyFindings (GetVerifyFindings (DriveTestKind::Stepper)));
 }
 
 

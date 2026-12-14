@@ -64,6 +64,8 @@ private:
         DxuiStripChart   * chart       = nullptr;
         DxuiLabel        * options     = nullptr;
         DriveVerifyGrid  * grid        = nullptr;
+        DxuiLabel        * halfLabel   = nullptr;
+        DriveVerifyGrid  * halfGrid    = nullptr;
         DriveStepperMap  * map         = nullptr;
         DxuiLabel        * summary     = nullptr;
         DxuiLabel        * failures    = nullptr;
