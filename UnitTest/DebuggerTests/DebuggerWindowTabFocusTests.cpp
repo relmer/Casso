@@ -87,6 +87,7 @@ namespace DebuggerTabFocusTests
         using DebuggerWindow::OnMouse;
         using DebuggerWindow::FocusControl;
         using DebuggerWindow::GetConsolePane;
+        using DebuggerWindow::GetColorKeys;
         using DebuggerWindow::GetPaneOfFocus;
         using DebuggerWindow::OnKey;
 
@@ -299,6 +300,86 @@ namespace DebuggerTabFocusTests
             window.TapAlt();
             window.TapAlt();
             Assert::IsFalse  (bar->HasFocus(), L"a second tap of Alt moves the focus back to the window");
+        }
+
+
+        //  A text box a toolbar places, as the memory bar's Address box, is
+        //  one stop ahead of the toolbar's buttons, and the toolbar has no
+        //  stop on the box.
+        TEST_METHOD (AToolbarsBoxComesAheadOfItsButtons)
+        {
+            CassoTheme                    theme  = CassoTheme::MakeSkeuomorphic();
+            TabFocusHost                  host;
+            TabFocusWindow                window (theme, host);
+            DxuiDpiScaler                 scaler;
+            std::vector<IDxuiControl *>   walk;
+            DxuiToolbar                 * bar    = nullptr;
+            size_t                        box    = SIZE_MAX;
+
+
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+            window.FocusControl (window.GetConsolePane().GetCommandLine().GetBox());
+
+            for (int i = 0; i < 200; i++)
+            {
+                window.PressTab (false);
+                walk.push_back (window.GetFocused());
+            }
+
+            for (size_t i = 0; i < walk.size() && bar == nullptr; i++)
+            {
+                for (size_t j = 0; j < walk.size() && bar == nullptr; j++)
+                {
+                    DxuiToolbar  * each = dynamic_cast<DxuiToolbar *> (walk[j]);
+
+                    if (each != nullptr && each->HostsControl (walk[i]))
+                    {
+                        bar = each;
+                        box = i;
+                    }
+                }
+            }
+
+            Assert::IsNotNull (bar, L"Tab moves to a box a toolbar places");
+            Assert::IsTrue    (box > 0 && walk[box - 1] != bar, L"no stop of the toolbar's comes ahead of the box");
+            Assert::IsTrue    (box + 1 < walk.size() && walk[box + 1] == bar, L"the toolbar's buttons come right after the box");
+        }
+
+
+        //  Tab moves to each pane's color key button, and Enter on it opens
+        //  the key.
+        TEST_METHOD (EnterOnAColorKeyButtonOpensTheKey)
+        {
+            CassoTheme        theme  = CassoTheme::MakeSkeuomorphic();
+            TabFocusHost      host;
+            TabFocusWindow    window (theme, host);
+            DxuiDpiScaler     scaler;
+            ColorKeyButton  * button = nullptr;
+
+
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+            window.FocusControl (window.GetConsolePane().GetCommandLine().GetBox());
+
+            for (int i = 0; i < 100 && button == nullptr; i++)
+            {
+                window.PressTab (false);
+                button = dynamic_cast<ColorKeyButton *> (window.GetFocused());
+            }
+
+            Assert::IsNotNull (button, L"Tab moves to a color key button");
+            Assert::IsFalse   (window.GetColorKeys().IsShown());
+
+            window.Press (VK_RETURN);
+            Assert::IsTrue    (window.GetColorKeys().IsShown(), L"Enter opens the key");
+
+            window.Press (VK_RETURN);
+            Assert::IsFalse   (window.GetColorKeys().IsShown(), L"and Enter again closes it");
         }
 
 

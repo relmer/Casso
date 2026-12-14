@@ -1025,6 +1025,7 @@ int DebuggerWindow::GetTabRank (const IDxuiControl * control) const
         walk (node->second.get());
     };
     auto                                                    at      = order.end();
+    int                                                     part    = 2;
 
 
 
@@ -1042,7 +1043,59 @@ int DebuggerWindow::GetTabRank (const IDxuiControl * control) const
 
     at = std::ranges::find (order, pane, &PlacedPane::id);
 
-    return (at == order.end()) ? INT_MAX - 1 : (int) (at - order.begin());
+    //  Within a pane: its title bar's stops, then a box a toolbar places,
+    //  then the rest, so the box comes ahead of its toolbar's buttons.
+    if (at == order.end())
+    {
+        return INT_MAX - 1;
+    }
+
+    if (dynamic_cast<const DxuiTabGroup *> (control) != nullptr || dynamic_cast<const ColorKeyButton *> (control) != nullptr)
+    {
+        part = 0;
+    }
+    else if (IsHostedInToolbar (control, *this))
+    {
+        part = 1;
+    }
+
+    return (int) (at - order.begin()) * 3 + part;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::IsHostedInToolbar
+//
+//  Whether a toolbar under `node` places `control` in one of its entries.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerWindow::IsHostedInToolbar (const IDxuiControl * control, const IDxuiControl & node)
+{
+    const DxuiToolbar  * bar = dynamic_cast<const DxuiToolbar *> (&node);
+
+
+
+    if (bar != nullptr && bar->HostsControl (control))
+    {
+        return true;
+    }
+
+    for (size_t i = 0; i < node.GetChildCount(); i++)
+    {
+        const IDxuiControl  * child = node.GetChild (i);
+
+        if (child != nullptr && IsHostedInToolbar (control, *child))
+        {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 

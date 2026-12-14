@@ -107,6 +107,11 @@ public:
     //  wherever the point is, so a drag the entry holds keeps its cursor
     //  when the pointer leaves the entry.
     virtual LPCWSTR          GetCursorAt   (int x, int y) const                                                         { (void) x; (void) y; return nullptr; }
+
+    //  The control an entry places in its rect and that takes the keyboard
+    //  focus itself, such as a text box; null for none. The toolbar's
+    //  Tab stops pass over such an entry.
+    virtual IDxuiControl *   GetFocusTarget () const                                                                    { return nullptr; }
 };
 
 
@@ -522,6 +527,10 @@ public:
     //  default, for hosts that move the focus index themselves.
     void  SetKeyboardStops  (bool on)                    { m_keyboardStops = on; SetFocusable (on); }
     bool  HasKeyboardStops  () const                     { return m_keyboardStops; }
+
+    //  Whether one of the entries places `control` in its rect.
+    bool  HostsControl      (const IDxuiControl * control) const;
+
     bool  OnKey             (const DxuiKeyEvent & ev) override;
     void  OnFocusEntered    (bool forward) override;
     void  OnFocusChanged    (bool focused) override;

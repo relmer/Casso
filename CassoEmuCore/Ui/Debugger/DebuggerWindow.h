@@ -584,6 +584,7 @@ private:
     std::vector<DxuiPopupMenuItem>               MakePaneMenuRows       (const PaneMenuItems & items);
     void                                         ShowEditMenu           (IDxuiControl * control, POINT clientPx, std::vector<std::shared_ptr<DxuiCommand>> extra, IDxuiControl * pasteTarget = nullptr);
     bool                                         RouteConsolePaste      (const DxuiKeyEvent & ev);
+    static bool                                  IsHostedInToolbar      (const IDxuiControl * control, const IDxuiControl & node);
     std::vector<std::shared_ptr<DxuiCommand>>    GetConsoleMenuCommands ();
     void                                         AddListMenuItems       (DxuiListView * list, int row, int column, std::vector<std::pair<std::wstring, std::function<void()>>> & items);
     bool                                         RouteDockKey           (const DxuiKeyEvent & ev);
