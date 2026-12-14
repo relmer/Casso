@@ -32,6 +32,10 @@ public:
     bool  TryGetSourceSymbolTip (const DxuiListView & list, POINT clientPx, RECT & anchor, std::wstring & text) const;
     bool  TryGetSymbolAt        (POINT clientPx, std::string & name, Word & address) const;
 
+    //  Over a word of a source row that is a C variable, its value as the
+    //  source pane shows it.
+    bool  TryGetCVariableTip    (POINT clientPx, RECT & anchor, std::wstring & text) const;
+
     //  The symbol a row's operand is written with, as "name = $value": an
     //  instruction's, or the first a source row's code has after its
     //  mnemonic. False for a row with none. And whether the symbol under a

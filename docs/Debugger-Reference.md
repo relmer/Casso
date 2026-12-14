@@ -2064,7 +2064,8 @@ PC: a register, a zero-page byte, a soft stack slot, or a constant.
   `This value is a constant in the optimized code, so it can't be edited.`
 - A global or file static that shares its name with one in another file is
   listed as `file.c::name`, and typed that way.
-- Hovering a C variable in a source document has a tip with its type, name
+- Hovering a C variable in a source document, or in a source row of a
+  disassembly view, has a tip with its type, name
   and value, and a line for each member, element or target one level down.
   A local that is not in scope in any frame has no tip.
 

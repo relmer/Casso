@@ -24,6 +24,11 @@ public:
     //  no variable.
     static std::string  GetTip (const DebuggerViewSnapshot & snapshot, int fileId, int line, const std::string & word);
 
+    //  The tip for the character `ch` of a source line's text in a list cell,
+    //  as GetTip has it for the word there; empty with no C info loaded or
+    //  with no word of a variable at the character.
+    static std::string  GetCellTip (const DebuggerViewSnapshot & snapshot, int fileId, int line, const std::wstring & cellText, int ch);
+
     //  The index of the function the line belongs to, by the first address
     //  the line has or the next line with code in its file; -1 for none.
     static int  FindFunctionOfLine (const DebuggerViewSnapshot & snapshot, int fileId, int line);

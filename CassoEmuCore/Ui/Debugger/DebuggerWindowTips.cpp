@@ -712,7 +712,8 @@ bool DebuggerWindow::MarkImmediate (bool isFound, DxuiTip & tip)
 //
 //  DebuggerWindow::TryGetCodeTip
 //
-//  Over a disassembly row: the PC's branch arrow, or a symbol and what the
+//  Over a disassembly row: the PC's branch arrow, a C variable in a source
+//  row as the source pane shows it, or a symbol and what the
 //  color of its cell means. A symbol's tip is code, so it reads in the
 //  fixed-width face. Over the heat column, the cell's heat. Elsewhere the
 //  list has its cells' tips. A row whose in-place tip is up with its
@@ -733,6 +734,16 @@ bool DebuggerWindow::TryGetCodeTip (const DxuiListView & list, POINT clientPx, D
 
     if (TryGetBranchTip (clientPx, tip))
     {
+        return true;
+    }
+
+    if (m_code->GetSymbols().TryGetCVariableTip (clientPx, anchor, text))
+    {
+        tip             = DxuiTip();
+        tip.anchor      = anchor;
+        tip.text        = std::move (text);
+        tip.isMonospace = true;
+        tip.placement   = DxuiTip::Placement::AtPointer;
         return true;
     }
 

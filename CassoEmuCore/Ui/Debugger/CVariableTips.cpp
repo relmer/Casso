@@ -2,7 +2,9 @@
 
 #include "Ui/Debugger/CVariableTips.h"
 
+#include "Core/TextEncoding.h"
 #include "Debugger/CDebug/CDebugInfo.h"
+#include "Ui/Debugger/SourceLineText.h"
 
 
 
@@ -32,6 +34,34 @@ std::string CVariableTips::GetTip (const DebuggerViewSnapshot & snapshot, int fi
     }
 
     return std::string();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CVariableTips::GetCellTip
+//
+//  The same tip as the source pane's, for a source row of a disassembly view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string CVariableTips::GetCellTip (const DebuggerViewSnapshot & snapshot, int fileId, int line, const std::wstring & cellText, int ch)
+{
+    std::string  word;
+
+
+
+    if (snapshot.cInfo == nullptr || (snapshot.cTips.empty() && snapshot.cFrames.empty()))
+    {
+        return std::string();
+    }
+
+    word = TextEncoding::WideToNarrow (SourceLineText::GetWordAt (cellText, ch));
+
+    return word.empty() ? std::string() : GetTip (snapshot, fileId, line, word);
 }
 
 

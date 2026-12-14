@@ -82,6 +82,36 @@ namespace DebuggerTests
         }
 
 
+        //  A source row of a disassembly view has the line's text in a cell, with
+        //  the line number before it.
+        TEST_METHOD (ASourceRowsCellHasTheTipOfTheWordUnderTheCharacter)
+        {
+            DebuggerViewSnapshot  snapshot = MakeSnapshot();
+            std::wstring          cell     = L"  115  move (p, 3);";
+            int                   atP      = (int) cell.find (L"p,");
+            int                   atMove   = (int) cell.find (L"move");
+
+
+
+            Assert::AreEqual (std::string ("struct point p = $0300\n    x = 1"), CVariableTips::GetCellTip (snapshot, kFile, 115, cell, atP));
+            Assert::AreEqual (std::string(), CVariableTips::GetCellTip (snapshot, kFile, 115, cell, atMove), L"a function's name is no variable");
+            Assert::AreEqual (std::string(), CVariableTips::GetCellTip (snapshot, kFile, 115, cell, 2),      L"the line number");
+        }
+
+
+        TEST_METHOD (ASourceRowsCellHasNoTipWithNoCInfo)
+        {
+            DebuggerViewSnapshot  snapshot = MakeSnapshot();
+            std::wstring          cell     = L"  115  move (p, 3);";
+
+
+
+            snapshot.cInfo.reset();
+
+            Assert::AreEqual (std::string(), CVariableTips::GetCellTip (snapshot, kFile, 115, cell, (int) cell.find (L"p,")));
+        }
+
+
         TEST_METHOD (TheSelectedFrameIsReadWhenItContainsTheLine)
         {
             DebuggerViewSnapshot  snapshot = MakeSnapshot();
