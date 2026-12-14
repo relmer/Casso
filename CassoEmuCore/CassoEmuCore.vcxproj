@@ -307,6 +307,7 @@
     <ClCompile Include="CassoLink\Diagnostics\DiagnosticReport.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiagnosticStore.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DriveAssignment.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\DiskCheck.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DriveSpeedTest.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TrackVerifyTest.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TrackCaptureTest.cpp" />
@@ -2493,6 +2494,7 @@
     <ClInclude Include="CassoLink\Diagnostics\DiagnosticCatalogModel.h" />
     <ClInclude Include="CassoLink\Diagnostics\DiagnosticStore.h" />
     <ClInclude Include="CassoLink\Diagnostics\DriveAssignment.h" />
+    <ClInclude Include="CassoLink\Diagnostics\DiskCheck.h" />
     <ClInclude Include="CassoLink\Diagnostics\DriveSpeedTest.h" />
     <ClInclude Include="CassoLink\Diagnostics\TrackVerifyTest.h" />
     <ClInclude Include="CassoLink\Diagnostics\TrackCaptureTest.h" />
