@@ -5,7 +5,9 @@
 #include "CassoLink/Diagnostics/DiagnosticCatalogModel.h"
 
 struct StepResult;
+struct AlignmentRun;
 struct StepperRun;
+enum class AlignLevel : Byte;
 
 
 
@@ -161,6 +163,11 @@ public:
     //  same for its own findings, and warning when it reads differently by
     //  direction.
     static DriveHealth  GetStepperHealth (const StepperRun & run);
+
+    //  The worst finding of an alignment test, or Untested for a disk the
+    //  test can't use. GetLevelHealth is a finding's level as a health.
+    static DriveHealth  GetAlignmentHealth (const AlignmentRun & run);
+    static DriveHealth  GetLevelHealth     (AlignLevel level);
     static DriveHealth  GetStepHealth    (const StepResult & result);
 
     //  A run is as healthy as its worst report. The latest health of a test

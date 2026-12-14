@@ -5,6 +5,7 @@
 #include "CassoExplorer/Model/DriveRunBuilder.h"
 #include "CassoExplorer/Model/DriveRunRecorder.h"
 #include "CassoExplorer/Model/DriveTestConnections.h"
+#include "CassoLink/Diagnostics/AlignmentTest.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
 
@@ -59,11 +60,12 @@ public:
     {
         return kind == DriveTestKind::Speed   ? DriveRunFixtures::MakeSpeed (end)   :
                kind == DriveTestKind::Verify  ? DriveRunFixtures::MakeVerify (end)  :
-               kind == DriveTestKind::Stepper ? DriveRunFixtures::MakeStepper (end) : DriveRunFixtures::MakeCapture (end);
+               kind == DriveTestKind::Stepper ? DriveRunFixtures::MakeStepper (end) :
+               kind == DriveTestKind::Alignment ? DriveRunFixtures::MakeAlignment (end) : DriveRunFixtures::MakeCapture (end);
     }
 
 
-    static constexpr DriveTestKind  kKinds[] = { DriveTestKind::Speed, DriveTestKind::Verify, DriveTestKind::Capture, DriveTestKind::Stepper };
+    static constexpr DriveTestKind  kKinds[] = { DriveTestKind::Speed, DriveTestKind::Verify, DriveTestKind::Capture, DriveTestKind::Stepper, DriveTestKind::Alignment };
     static constexpr End            kEnds[]  = { End::Complete, End::Canceled, End::Failed };
 
 
@@ -344,6 +346,46 @@ public:
         Assert::IsTrue (stepper.tracks[DriveRunFixtures::kSteppedTrack].isTested);
         Assert::IsTrue (stepper.positions[at].isTested);
         Assert::AreEqual (std::string ("1 track and 1 position tested."), run.reports[0].summary);
+    }
+
+
+    TEST_METHOD (Build_TheAlignmentTest_HasItsReadsAndSummary)
+    {
+        DiagnosticRun    run;
+        AlignmentRun     alignment;
+        AlignmentResult  result;
+
+
+
+        Assert::AreEqual (S_OK, DriveRunBuilder::Build (DriveRunFixtures::MakeAlignment (End::Complete), DriveTestKind::Alignment, kNow, run));
+
+        Assert::AreEqual<int> (AlignmentTest::kTestId, run.reports[0].testId);
+        Assert::AreEqual (S_OK, AlignmentTest::DecodeResults (run.reports[0].results, alignment));
+        Assert::AreEqual<size_t> (AlignmentTest::kTrackCount, alignment.tracks.size());
+
+        for (const AlignTrack & track : alignment.tracks)
+        {
+            Assert::IsTrue (track.isTested);
+        }
+
+        AlignmentTest::Evaluate (alignment, result);
+
+        Assert::IsTrue (result.isUsable);
+        Assert::AreEqual (AlignmentTest::GetSummaryText (result), run.reports[0].summary);
+        Assert::AreEqual (std::string ("Alignment is good"), run.reports[0].summary);
+    }
+
+
+    TEST_METHOD (Build_AnAlignmentTestOnADiskItCantUse_HasTheUnusableText)
+    {
+        DiagnosticRun  run;
+
+
+
+        Assert::AreEqual (S_OK, DriveRunBuilder::Build (DriveRunFixtures::MakeUnusableAlignment(), DriveTestKind::Alignment, kNow, run));
+
+        Assert::AreEqual (AlignmentTest::GetUnusableText(), run.reports[0].summary);
+        Assert::IsTrue (run.reports[0].status == DiagnosticStatus::Complete);
     }
 
 

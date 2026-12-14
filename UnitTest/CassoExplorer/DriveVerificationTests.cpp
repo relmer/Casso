@@ -1,0 +1,361 @@
+#include "Pch.h"
+
+#include "DriveRunFixtures.h"
+#include "CassoExplorer/Model/DrivePageModel.h"
+#include "CassoExplorer/Model/DriveRunBuilder.h"
+#include "CassoExplorer/Model/DriveVerification.h"
+#include "CassoLink/Diagnostics/CrossCheck.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveVerificationTests
+//
+//  Whether a drive is verified, from its runs: each combination of a suite
+//  pass with an alignment test or a cross-check, each later result that
+//  clears it, the runs that are not results, and what the drive page and its
+//  tree row have.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (DriveVerificationTests)
+{
+public:
+    using End = DriveRunFixtures::End;
+
+    static constexpr const char *  kT1 = "2026-12-10T10:00:00Z";
+    static constexpr const char *  kT2 = "2026-12-11T10:00:00Z";
+    static constexpr const char *  kT3 = "2026-12-12T10:00:00Z";
+    static constexpr double        kOffCenterQuarterSteps = 3.0;
+
+
+    static DiagnosticRun  MakeRun (const DriveTestPageModel & model, DriveTestKind kind, const char * timestamp)
+    {
+        DiagnosticRun  run;
+
+
+
+        Assert::AreEqual (S_OK, DriveRunBuilder::Build (model, kind, timestamp, run));
+
+        run.id = std::string (timestamp) + std::to_string ((int) kind);
+
+        return run;
+    }
+
+
+    static DriveTestPageModel  MakeGoodVerify()
+    {
+        DriveTestPageModel                                           model;
+        std::array<VerifyResult, TrackVerifyTest::kSectorsPerTrack>  results;
+
+
+
+        results.fill (VerifyResult::Pass);
+
+        model.SetDriveMap (DriveRunFixtures::kBothDrives);
+        model.SelectIndex (1);
+        model.SetSlot (DriveRunFixtures::kSlot);
+        model.StartVerify();
+
+        for (int track = 0; track < TrackVerifyTest::kTrackCount; track++)
+        {
+            model.AddTrackResults (1, track, results);
+        }
+
+        model.Finish (S_OK, DriveRunFixtures::MakeStatus());
+
+        return model;
+    }
+
+
+    //  A suite of the speed test, the stepper test, and the verify. A suite
+    //  that passes has a verify with no failing sector.
+    static DiagnosticRun  MakeSuite (bool isPassing, const char * timestamp)
+    {
+        DiagnosticRun  run;
+
+
+
+        run.kind      = DiagnosticRunKind::Suite;
+        run.id        = std::string ("suite") + timestamp;
+        run.timestamp = timestamp;
+        run.status    = DiagnosticStatus::Complete;
+
+        run.reports.push_back (MakeRun (DriveRunFixtures::MakeSpeed   (End::Complete), DriveTestKind::Speed,   timestamp).reports[0]);
+        run.reports.push_back (MakeRun (DriveRunFixtures::MakeStepper (End::Complete), DriveTestKind::Stepper, timestamp).reports[0]);
+        run.reports.push_back (MakeRun (isPassing ? MakeGoodVerify() : DriveRunFixtures::MakeVerify (End::Complete), DriveTestKind::Verify, timestamp).reports[0]);
+
+        Assert::IsTrue (DriveTestTreeModel::GetRunHealth (run) == (isPassing ? DriveHealth::Good : DriveHealth::Warning), L"the suite has the health the fixture is built for");
+
+        return run;
+    }
+
+
+    static DiagnosticRun  MakeAlignment (bool isPassing, const char * timestamp)
+    {
+        DiagnosticRun  run = MakeRun (isPassing ? DriveRunFixtures::MakeAlignment (End::Complete)
+                                                : DriveRunFixtures::MakeAlignment (End::Complete, kOffCenterQuarterSteps, kOffCenterQuarterSteps),
+                                      DriveTestKind::Alignment, timestamp);
+
+
+
+        Assert::IsTrue (DriveTestTreeModel::GetRunHealth (run) == (isPassing ? DriveHealth::Good : DriveHealth::Warning) ||
+                        (!isPassing && DriveTestTreeModel::GetRunHealth (run) == DriveHealth::Bad),
+                        L"the alignment run has the health its test expects");
+
+        return run;
+    }
+
+
+    static DiagnosticRun  MakeCrossCheck (bool isPassing, const char * timestamp)
+    {
+        DiagnosticRun     run;
+        DiagnosticReport  report;
+        CrossCheckData    data;
+
+
+
+        data.labelA     = "A";
+        data.labelB     = "B";
+        data.rpmA       = 300.0;
+        data.rpmB       = 300.0;
+        data.hasSpeedA  = true;
+        data.hasSpeedB  = true;
+        data.hasReadOnA = true;
+        data.hasReadOnB = true;
+        data.readOnA    = AlignmentFixtures::MakeRun (0.0, 0.0);
+        data.readOnB    = isPassing ? AlignmentFixtures::MakeRun (0.0, 0.0) : AlignmentFixtures::MakeRun (kOffCenterQuarterSteps, kOffCenterQuarterSteps);
+
+        CrossCheck::BuildResults (data, CrossCheckSide::A, (Byte) DiagnosticStatus::Complete, DriveRunFixtures::kSlot, 1, report.results);
+
+        report.testId      = CrossCheck::kTestId;
+        report.timestamp   = timestamp;
+        report.status      = DiagnosticStatus::Complete;
+        report.summary     = "cross-check";
+        report.drive.slot  = DriveRunFixtures::kSlot;
+        report.drive.drive = 1;
+
+        run.id        = std::string ("cross") + timestamp;
+        run.timestamp = timestamp;
+        run.status    = DiagnosticStatus::Complete;
+        run.reports.push_back (report);
+
+        Assert::IsTrue ((DriveTestTreeModel::GetRunHealth (run) == DriveHealth::Good) == isPassing, L"the cross-check has the health its test expects");
+
+        return run;
+    }
+
+
+    static bool  IsVerified (const std::vector<DiagnosticRun> & runs)
+    {
+        return DriveVerification::IsVerified (runs);
+    }
+
+
+    TEST_METHOD (Evaluate_NoRuns_IsNotVerified_AndNeedsBoth)
+    {
+        DriveVerificationStatus  status = DriveVerification::Evaluate ({});
+
+
+
+        Assert::IsFalse (status.IsVerified());
+        Assert::IsFalse (status.hasSuitePass);
+        Assert::IsFalse (status.hasReferencePass);
+        Assert::AreEqual (std::wstring (L"Needs a full suite pass\nNeeds an alignment test or a cross-check"), DriveVerification::GetMissingText (status));
+    }
+
+
+    TEST_METHOD (Evaluate_ASuitePassAlone_NeedsAnAlignmentTestOrACrossCheck)
+    {
+        std::vector<DiagnosticRun>  runs   = { MakeSuite (true, kT1) };
+        DriveVerificationStatus     status = DriveVerification::Evaluate (runs);
+
+
+
+        Assert::IsTrue (status.hasSuitePass);
+        Assert::IsFalse (IsVerified (runs));
+        Assert::AreEqual (std::wstring (L"Needs an alignment test or a cross-check"), DriveVerification::GetMissingText (status));
+    }
+
+
+    TEST_METHOD (Evaluate_AnAlignmentPassAlone_NeedsAFullSuitePass)
+    {
+        std::vector<DiagnosticRun>  runs   = { MakeAlignment (true, kT1) };
+        DriveVerificationStatus     status = DriveVerification::Evaluate (runs);
+
+
+
+        Assert::IsTrue (status.hasReferencePass);
+        Assert::IsFalse (IsVerified (runs));
+        Assert::AreEqual (std::wstring (L"Needs a full suite pass"), DriveVerification::GetMissingText (status));
+    }
+
+
+    TEST_METHOD (Evaluate_ASuitePassAndAnAlignmentPass_IsVerified)
+    {
+        std::vector<DiagnosticRun>  runs = { MakeSuite (true, kT1), MakeAlignment (true, kT2) };
+
+
+
+        Assert::IsTrue (IsVerified (runs));
+        Assert::IsTrue (DriveVerification::GetMissingText (DriveVerification::Evaluate (runs)).empty());
+    }
+
+
+    TEST_METHOD (Evaluate_ASuitePassAndACrossCheckPass_IsVerified)
+    {
+        std::vector<DiagnosticRun>  runs = { MakeSuite (true, kT1), MakeCrossCheck (true, kT2) };
+
+
+
+        Assert::IsTrue (IsVerified (runs));
+    }
+
+
+    TEST_METHOD (Evaluate_TheOrderOfTheSavedRuns_DoesNotMatter)
+    {
+        std::vector<DiagnosticRun>  runs = { MakeAlignment (true, kT2), MakeSuite (true, kT1) };
+
+
+
+        Assert::IsTrue (IsVerified (runs));
+    }
+
+
+    TEST_METHOD (Evaluate_ASuiteWithAWarning_IsNotAPass)
+    {
+        std::vector<DiagnosticRun>  runs = { MakeSuite (false, kT1), MakeAlignment (true, kT2) };
+
+
+
+        Assert::IsFalse (IsVerified (runs));
+        Assert::IsFalse (DriveVerification::Evaluate (runs).hasSuitePass);
+    }
+
+
+    TEST_METHOD (Evaluate_ALaterFailingSuite_ClearsIt)
+    {
+        std::vector<DiagnosticRun>  runs = { MakeSuite (true, kT1), MakeAlignment (true, kT2), MakeSuite (false, kT3) };
+
+
+
+        Assert::IsFalse (IsVerified (runs));
+        Assert::IsTrue (DriveVerification::Evaluate (runs).hasReferencePass);
+    }
+
+
+    TEST_METHOD (Evaluate_ALaterFailingAlignmentTest_ClearsIt)
+    {
+        std::vector<DiagnosticRun>  runs = { MakeSuite (true, kT1), MakeAlignment (true, kT2), MakeAlignment (false, kT3) };
+
+
+
+        Assert::IsFalse (IsVerified (runs));
+        Assert::IsTrue (DriveVerification::Evaluate (runs).hasSuitePass);
+    }
+
+
+    TEST_METHOD (Evaluate_ALaterFailingCrossCheck_ClearsIt)
+    {
+        std::vector<DiagnosticRun>  runs = { MakeSuite (true, kT1), MakeCrossCheck (true, kT2), MakeCrossCheck (false, kT3) };
+
+
+
+        Assert::IsFalse (IsVerified (runs));
+    }
+
+
+    TEST_METHOD (Evaluate_ALaterPassAfterAFailure_VerifiesAgain)
+    {
+        std::vector<DiagnosticRun>  runs = { MakeSuite (false, kT1), MakeAlignment (false, kT1), MakeSuite (true, kT2), MakeAlignment (true, kT3) };
+
+
+
+        Assert::IsTrue (IsVerified (runs));
+    }
+
+
+    TEST_METHOD (Evaluate_ANewerPassOfEitherKind_ReplacesAnOlderFailureOfTheOther)
+    {
+        std::vector<DiagnosticRun>  runs = { MakeSuite (true, kT1), MakeAlignment (false, kT1), MakeCrossCheck (true, kT2) };
+
+
+
+        Assert::IsTrue (IsVerified (runs), L"the cross-check is the newest result of the two");
+    }
+
+
+    TEST_METHOD (Evaluate_ACanceledAlignmentTestLater_IsNotAResult)
+    {
+        DiagnosticRun               canceled = MakeRun (DriveRunFixtures::MakeAlignment (End::Canceled), DriveTestKind::Alignment, kT3);
+        std::vector<DiagnosticRun>  runs     = { MakeSuite (true, kT1), MakeAlignment (true, kT2), canceled };
+
+
+
+        Assert::IsTrue (canceled.status == DiagnosticStatus::Canceled);
+        Assert::IsTrue (IsVerified (runs));
+    }
+
+
+    TEST_METHOD (Evaluate_AnAlignmentTestOnADiskItCantUse_IsNotAResult)
+    {
+        DiagnosticRun               unusable = MakeRun (DriveRunFixtures::MakeUnusableAlignment(), DriveTestKind::Alignment, kT3);
+        std::vector<DiagnosticRun>  runs     = { MakeSuite (true, kT1), MakeAlignment (true, kT2), unusable };
+
+
+
+        Assert::IsTrue (IsVerified (runs));
+    }
+
+
+    TEST_METHOD (Evaluate_ASuiteThatWasCanceled_IsNotAResult)
+    {
+        DiagnosticRun               canceled = MakeSuite (false, kT3);
+        std::vector<DiagnosticRun>  runs;
+
+
+
+        canceled.status = DiagnosticStatus::Canceled;
+        canceled.reports.clear();
+
+        runs = { MakeSuite (true, kT1), MakeAlignment (true, kT2), canceled };
+
+        Assert::IsTrue (IsVerified (runs));
+    }
+
+
+    TEST_METHOD (DrivePageModel_Set_ComputesTheBadgeAndWhatIsMissingFromTheRuns)
+    {
+        DrivePageModel  model;
+        Drive           drive;
+        Computer        computer;
+
+
+
+        drive.id         = "d1";
+        drive.label      = "Doug";
+        drive.kind       = DriveKind::Apple525;
+        drive.computerId = "c1";
+        drive.isDetected = true;
+
+        computer.id    = "c1";
+        computer.label = "Den";
+
+        model.Set (drive, &computer, true, { MakeSuite (true, kT1) });
+
+        Assert::AreEqual (std::wstring (L"Not verified"), model.GetHeader().badgeText);
+        Assert::AreEqual (std::wstring (L"Needs an alignment test or a cross-check"), model.GetMissingText());
+
+        model.Set (drive, &computer, true, { MakeSuite (true, kT1), MakeAlignment (true, kT2) });
+
+        Assert::AreEqual (std::wstring (L"Verified"), model.GetHeader().badgeText);
+        Assert::IsTrue (model.GetHeader().badgeKind == DriveBadgeKind::Success);
+        Assert::IsTrue (model.GetMissingText().empty());
+        Assert::IsTrue (model.GetTiles()[3].health == DriveHealth::Good, L"the alignment tile has the latest alignment result");
+    }
+};

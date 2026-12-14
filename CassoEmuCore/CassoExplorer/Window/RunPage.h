@@ -6,6 +6,7 @@
 #include "CassoExplorer/Window/DriveTestFormPane.h"
 #include "CassoExplorer/Window/DriveTestServices.h"
 
+class DriveAlignmentCharts;
 class DriveSpeedGauge;
 class DriveStepperMap;
 class DriveVerifyGrid;
@@ -25,7 +26,9 @@ class DxuiStripChart;
 //  the controls of the live test page filled from the saved results: the
 //  speed's average, gauge, and chart of readings with the lowest, highest,
 //  and mean; the verify's grid of sectors with the sectors passed and the
-//  failures; and the capture's summary. A section has a dot in the health's
+//  failures; the capture's summary; the alignment test's charts of the reads,
+//  with a line for each finding; and the cross-check's outcome, speeds, and
+//  findings. A section has a dot in the health's
 //  color. A run that is no longer saved has a note in place of the sections.
 //
 //  The link is the page's only Tab stop. Up and Down scroll the page a line,
@@ -53,6 +56,9 @@ protected:
     void  PlaceControls  (int left, int right, int top) override;
 
 private:
+    using AlignDots   = std::array<DxuiStatusDot *, AlignmentResult::kFindingCount>;
+    using AlignLabels = std::array<DxuiLabel *, AlignmentResult::kFindingCount>;
+
     struct SectionView
     {
         DxuiLabel        * heading     = nullptr;
@@ -69,12 +75,19 @@ private:
         DriveStepperMap  * map         = nullptr;
         DxuiLabel        * summary     = nullptr;
         DxuiLabel        * failures    = nullptr;
+
+        DriveAlignmentCharts  * charts    = nullptr;
+        AlignDots               lineDots  = {};
+        AlignLabels             lineWords = {};
+        AlignLabels             lineTexts = {};
     };
 
     void  CreateSection  (const RunSection & section);
     void  CreateSpeed    (const RunSection & section, SectionView & view);
     void  CreateVerify   (const RunSection & section, SectionView & view);
     void  CreateStepper  (const RunSection & section, SectionView & view);
+    void  CreateAlignment (const RunSection & section, SectionView & view);
+    void  CreateCrossCheck (const RunSection & section, SectionView & view);
     int   PlaceSection   (const SectionView & view, int left, int right, int top);
     void  ScrollBy       (int deltaPx);
     void  GoToDrive      ();

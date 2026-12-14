@@ -12,6 +12,7 @@
 class CassoLinkHost;
 class DriveSpeedFeed;
 class DriveSpeedGauge;
+class DriveAlignmentCharts;
 class DriveStepperMap;
 class DriveTestPrompt;
 class DriveVerifyGrid;
@@ -38,7 +39,10 @@ struct ExplorerContext;
 //  the default button. The stepper section under it has Start and Stop, its
 //  state, a map of the positions with the quarters and tracks labeled, and
 //  once it ends, a dot and a word for its health and its findings. It starts
-//  with the same disk check. The
+//  with the same disk check. The alignment section under it has a line of
+//  instructions, Start and Stop, its state, a dot, a word, and a line for
+//  each of its three findings once it ends, and a chart of the reads for
+//  each test track. It writes nothing, so it starts with no disk check. The
 //  scan section has Scan and Stop, its state, a heat map of
 //  the positions,
 //  a quarter track a row and a track a column, the selected position's
@@ -80,6 +84,8 @@ public:
     static constexpr int    kHeatMapHeightDip    = 88;
     static constexpr int    kStepperMapHeightDip = 104;
     static constexpr int    kDotGapDip           = 8;
+    static constexpr int    kWordWidthDip        = 64;
+    static constexpr size_t kLongLineChars       = 70;
     static constexpr int    kTrackPickerWidthDip = 140;
     static constexpr int    kQuarterWidthDip     = 320;
     static constexpr float  kRpmFontDip          = 28.0f;
@@ -121,7 +127,7 @@ public:
     static int  GetLineCount (const DxuiLabel & label);
 
     //  The sections the window opens a page to.
-    enum class Section { Speed, Verify, Stepper, Capture, Count };
+    enum class Section { Speed, Verify, Stepper, Alignment, Capture, Count };
 
     //  The page scrolled so the section's heading is at the top.
     void  ShowSection (Section section);
@@ -168,6 +174,7 @@ private:
     void   StopTest             ();
     void   CreateScanAndCapture ();
     void   CreateStepper        ();
+    void   CreateAlignment      ();
     void   CreateLeave          (DriveTestKind kind, LeaveControls & outControls);
     int    LayoutLeave          (const LeaveControls & controls, int left, int right, int top);
     bool   ApplyLeave           (const LeaveControls & controls, DriveTestKind kind, bool isFieldFocused);
@@ -175,6 +182,7 @@ private:
     const LeaveControls  & GetLeaveControls (Stop stop) const;
     void   StartVerify          ();
     void   StartStepper         ();
+    void   StartAlignment       ();
     void   StartScan            ();
     void   StartCapture         ();
     void   SaveCapture          ();
@@ -183,17 +191,22 @@ private:
     void   SubmitRun            (const std::function<HRESULT (CassoLinkHost & host, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)> & work);
     void   ApplyScan            ();
     void   ApplyStepper         ();
+    bool   ApplyAlignment       ();
     void   FocusStop            (Stop stop);
     void   ClickStop            (Stop stop);
     int    LayoutSpeed          (int left, int right, int top);
     int    LayoutVerify         (int left, int right, int top);
     int    LayoutStepper        (int left, int right, int top);
+    int    LayoutAlignment      (int left, int right, int top);
     int    LayoutCapture        (int left, int right, int top);
     bool   MovePick             (bool isBack);
 
     static Stop  GetButtonRow (Stop stop);
 
     using SectionTops = std::array<int, (size_t) Section::Count>;
+    using AlignHealth = std::array<DriveHealth, AlignmentResult::kFindingCount>;
+    using AlignDots   = std::array<DxuiStatusDot *, AlignmentResult::kFindingCount>;
+    using AlignLabels = std::array<DxuiLabel *, AlignmentResult::kFindingCount>;
 
     ExplorerContext                 & m_context;
     IDriveTestHost                  & m_host;
@@ -208,6 +221,8 @@ private:
     DriveTestPromptPresenter          m_presenter;
     DriveHealth                       m_stepHealth    = DriveHealth::Untested;
     RunEndedFn                        m_onRunEnded;
+    AlignHealth                       m_alignHealth   = {};
+    int                               m_alignShown    = 0;
 
     DxuiScrollPanel       * m_panel          = nullptr;
     DxuiLabel             * m_driveLabel     = nullptr;
@@ -240,6 +255,15 @@ private:
     DxuiStatusDot         * m_stepperDot     = nullptr;
     DxuiLabel             * m_stepperWord    = nullptr;
     DxuiLabel             * m_stepFindings   = nullptr;
+    DxuiLabel             * m_alignHeading   = nullptr;
+    DxuiLabel             * m_alignHelp      = nullptr;
+    DxuiButton            * m_alignStart     = nullptr;
+    DxuiButton            * m_alignStop      = nullptr;
+    DxuiLabel             * m_alignState     = nullptr;
+    AlignDots               m_alignDots      = {};
+    AlignLabels             m_alignWords     = {};
+    AlignLabels             m_alignTexts     = {};
+    DriveAlignmentCharts  * m_alignCharts    = nullptr;
     DxuiLabel             * m_scanHeading    = nullptr;
     DxuiButton            * m_scan           = nullptr;
     DxuiButton            * m_scanStop       = nullptr;

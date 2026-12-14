@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "CassoLink/Diagnostics/AlignmentTest.h"
 #include "CassoLink/Diagnostics/DiagnosticReport.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
 #include "CassoLink/Diagnostics/QuarterTrackScan.h"
@@ -45,7 +46,7 @@ enum class DriveTestState
 //  DriveTestKind
 //
 //  The test a run is: the speed test, format and verify, the quarter-track
-//  scan, a raw track capture, or the stepper test.
+//  scan, a raw track capture, the stepper test, or the alignment test.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -56,6 +57,7 @@ enum class DriveTestKind
     Scan,
     Capture,
     Stepper,
+    Alignment,
 };
 
 
@@ -101,7 +103,7 @@ public:
     static constexpr size_t              kVolumeDigits    = 3;
 
     enum class Stop { DrivePicker, Start, Stop, Passes, Pattern, NeighborCheck, VerifyLeave, VerifyVolume, Verify, VerifyStop,
-                      StepperLeave, StepperVolume, StepperStart, StepperStop, Scan, ScanStop, HeatMap, CaptureTrack, CaptureQuarter, Capture,
+                      StepperLeave, StepperVolume, StepperStart, StepperStop, AlignStart, AlignStop, Scan, ScanStop, HeatMap, CaptureTrack, CaptureQuarter, Capture,
                       CaptureSave, Count };
 
     //  "Leave the disk formatted as" of the verify or the stepper test: the
@@ -133,6 +135,8 @@ public:
     bool  CanStopVerify  () const { return CanStop() && m_kind == DriveTestKind::Verify; }
     bool  CanStopScan    () const { return CanStop() && m_kind == DriveTestKind::Scan; }
     bool  CanStopStepper () const { return CanStop() && m_kind == DriveTestKind::Stepper; }
+    bool  CanStartAlignment() const { return CanStart(); }
+    bool  CanStopAlignment() const { return CanStop() && m_kind == DriveTestKind::Alignment; }
     bool  CanSave        () const { return !IsActive() && !m_capture.woz.empty(); }
     bool  CanPick        () const { return !IsActive() && m_drives.size() > 1; }
     bool  CanSetOptions  () const { return !IsActive(); }
@@ -296,6 +300,33 @@ public:
     static std::wstring  FormatStepperFindings (const StepperRun & run);
     static std::wstring  FormatStepperSummary  (const StepperRun & run);
 
+    //  The alignment test writes nothing. StartAlignment clears every read;
+    //  each CMDSTALIGNR payload, which AddStepReplies decodes while an
+    //  alignment test runs, moves Loading module to Running and sets a
+    //  track's reads.
+    void  StartAlignment ();
+
+    const AlignmentRun  &  GetAlignmentRun () const { return m_alignment; }
+
+    //  One of the three findings: its text and its level. isShown is false
+    //  for a line with no finding.
+    struct AlignmentLine
+    {
+        std::wstring  text;
+        AlignLevel    level   = AlignLevel::Green;
+        bool          isShown = false;
+    };
+
+    using AlignmentLines = std::array<AlignmentLine, AlignmentResult::kFindingCount>;
+
+    //  The alignment test's text: the line of instructions, its state, and
+    //  once it ends, a line for each finding, which has no text before then.
+    static std::wstring  GetAlignmentInstructionText ();
+    std::wstring         GetAlignmentStateText       () const;
+    AlignmentLines       GetAlignmentLines           () const;
+
+    static AlignmentLines  GetAlignmentLines (const AlignmentRun & run);
+
     //  The title of a disk check's messages: the writing test that runs.
     std::wstring  GetPromptTitle () const;
 
@@ -383,6 +414,7 @@ private:
     std::vector<Byte>                m_verifyArea;
     std::vector<Byte>                m_scanArea;
     std::vector<Byte>                m_stepperArea;
+    std::vector<Byte>                m_alignArea;
     std::vector<Byte>                m_lastStored;
     DriveController                  m_controller       = DriveController::DiskII;
     DiagnosticStatus                 m_endStatus        = DiagnosticStatus::Running;
@@ -392,6 +424,7 @@ private:
     std::vector<QuarterTrackSample>  m_samples          = std::vector<QuarterTrackSample> ((size_t) QuarterTrackScan::kPositionCount);
     QuarterTrackSample               m_reread;
     StepperRun                       m_stepper;
+    AlignmentRun                     m_alignment;
     TrackCaptureResult               m_capture;
     std::wstring                     m_failure;
     DriveTestState                   m_state            = DriveTestState::Idle;

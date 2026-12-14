@@ -8,6 +8,7 @@
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
 #include "CassoExplorer/Window/ComputerPage.h"
 #include "CassoExplorer/Window/DrivePage.h"
+#include "CassoExplorer/Window/CrossCheckPage.h"
 #include "CassoExplorer/Window/DriveSuitePage.h"
 #include "CassoExplorer/Window/DriveTestPage.h"
 #include "CassoExplorer/Window/DriveTestServices.h"
@@ -118,7 +119,7 @@ private:
     static constexpr WPARAM    kExportKey   = 'E';
 
     using Zone = DriveTestZone;
-    enum class View { None, Computer, Drive, Run, Test, Suite };
+    enum class View { None, Computer, Drive, Run, Test, Suite, CrossCheck };
 
     void                   Animate        ();
     static void  CALLBACK  OnTickTimer    (HWND hwnd, UINT message, UINT_PTR timerId, DWORD nowMs);
@@ -134,6 +135,8 @@ private:
     bool  OpenSuite       (const std::string & driveId);
     void  StartTestAll    (const std::string & computerId);
     void  RunQueuedDrive  ();
+    void  StartCrossCheck (const std::string & computerId);
+    void  RecordCrossCheck (const std::string & link, CrossCheckRun & run);
     void  RecordSuite     (const std::string & link, DriveSuiteRun & run);
     void  GoBack          ();
     void  SetZone         (Zone zone);
@@ -177,6 +180,7 @@ private:
     Host                   m_host           { *this };
     DriveTestPage          m_testPage;
     DriveSuitePage         m_suitePage;
+    CrossCheckPage         m_crossPage;
     DriveSuiteQueue        m_queue;
     ComputerPage           m_computerPage;
     DrivePage              m_drivePage;

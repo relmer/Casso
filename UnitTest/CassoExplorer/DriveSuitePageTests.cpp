@@ -216,20 +216,27 @@ public:
 
 
 
-    TEST_METHOD (Walk_ComputerPage_TestAllDrives_IsTheLastStop_AndCallsTheHandlerWhenPressed)
+    TEST_METHOD (Walk_ComputerPage_CrossCheckIsTheLastStop_AndTestAllDrivesIsBeforeIt)
     {
         DriveTestPagesFixture   fixture;
         FakeDriveTestHost       host;
         ComputerPage            page (host, fixture.services);
         DxuiKeyEvent            enter;
+        DxuiKeyEvent            shiftTab;
         std::string             picked;
+        std::string             crossChecked;
 
 
 
         enter.kind = DxuiKeyEventKind::Down;
         enter.vk   = VK_RETURN;
 
-        page.SetOnTestAll ([&picked] (const std::string & computerId) { picked = computerId; });
+        shiftTab.kind  = DxuiKeyEventKind::Down;
+        shiftTab.vk    = VK_TAB;
+        shiftTab.shift = true;
+
+        page.SetOnTestAll    ([&picked] (const std::string & computerId) { picked = computerId; });
+        page.SetOnCrossCheck ([&crossChecked] (const std::string & computerId) { crossChecked = computerId; });
         page.Create();
         page.Open (fixture.computerId);
         page.Layout (kContent);
@@ -238,6 +245,11 @@ public:
         page.HandleFocusEntered (false);
 
         Assert::IsNotNull (page.GetFocusedControl());
+        Assert::IsTrue (page.HandleKey (enter));
+        Assert::AreEqual (fixture.computerId, crossChecked);
+        Assert::IsTrue (picked.empty(), L"the last stop is the cross-check");
+
+        Assert::IsTrue (page.HandleTabKey (shiftTab));
         Assert::IsTrue (page.HandleKey (enter));
         Assert::AreEqual (fixture.computerId, picked);
     }

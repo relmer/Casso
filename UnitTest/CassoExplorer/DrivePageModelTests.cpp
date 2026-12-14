@@ -137,12 +137,14 @@ public:
 
         model.Set (MakeDrive (DriveKind::Apple525, true), &computer, true, {});
 
-        Assert::AreEqual<size_t> (5, model.GetButtons().size());
+        Assert::AreEqual<size_t> (6, model.GetButtons().size());
         Assert::AreEqual (std::wstring (L"Speed"),             model.GetButtons()[1].label);
         Assert::AreEqual (std::wstring (L"Format and verify"), model.GetButtons()[2].label);
         Assert::AreEqual (std::wstring (L"Stepper test"),      model.GetButtons()[3].label);
-        Assert::AreEqual (std::wstring (L"Capture a track"),   model.GetButtons()[4].label);
+        Assert::AreEqual (std::wstring (L"Alignment test"),    model.GetButtons()[4].label);
+        Assert::AreEqual (std::wstring (L"Capture a track"),   model.GetButtons()[5].label);
         Assert::IsTrue (IsEnabled (model, DriveAction::Stepper));
+        Assert::IsTrue (IsEnabled (model, DriveAction::Alignment));
         Assert::AreEqual (std::wstring (L"Single tests"),      DrivePageModel::GetSingleTestsHeadingText());
         Assert::IsTrue (IsEnabled (model, DriveAction::Speed));
         Assert::IsTrue (IsEnabled (model, DriveAction::FormatAndVerify));

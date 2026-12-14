@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
+#include "CassoLink/Diagnostics/AlignmentTest.h"
 #include "CassoLink/Diagnostics/DiagnosticCatalogModel.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
 #include "CassoLink/Diagnostics/TrackVerifyTest.h"
@@ -18,7 +19,8 @@
 //  One drive's health as a single HTML file with an inline style and
 //  SVG, no script, and no reference to anything outside the file. The report
 //  has the drive's label, kind, position, and computer, its overall health,
-//  the newest conclusive run of each test with the numbers and a chart, the
+//  whether it is verified and what it lacks, the newest conclusive run of
+//  each test with the numbers and a chart or a map, the
 //  drive's other recent runs, and the date the report was made and the
 //  Casso version.
 //
@@ -78,6 +80,16 @@ private:
     static constexpr int     kSectorLabelBaseline = 12;
     static constexpr int     kLabelInset          = 3;
     static constexpr int     kCrossInset          = 3;
+    static constexpr int     kMapLeft             = 30;
+    static constexpr int     kMapTop              = 18;
+    static constexpr int     kMapLabelStep        = 5;
+    static constexpr int     kAlignWidth          = 250;
+    static constexpr int     kAlignHeight         = 120;
+    static constexpr int     kAlignLeft           = 22;
+    static constexpr int     kAlignRight          = 10;
+    static constexpr int     kAlignTop            = 20;
+    static constexpr int     kAlignBottom         = 20;
+    static constexpr int     kAlignPointRadius    = 3;
 
     struct Latest
     {
@@ -93,6 +105,13 @@ private:
     static void  AppendSpeed     (std::string & out, const Latest & latest);
     static void  AppendVerify    (std::string & out, const Latest & latest);
     static void  AppendCapture   (std::string & out, const Latest & latest);
+    static void  AppendStepper   (std::string & out, const Latest & latest);
+    static void  AppendAlignment (std::string & out, const Latest & latest);
+    static void  AppendCrossCheck(std::string & out, const Latest & latest);
+    static void  AppendVerification (std::string & out, const std::vector<DiagnosticRun> & runs);
+
+    static void  AppendStepperMap     (std::string & out, const StepperRun & run);
+    static void  AppendAlignmentChart (std::string & out, const AlignmentRun & run, size_t index);
     static void  AppendRecent    (std::string & out, const std::vector<DiagnosticRun> & runs, const std::set<std::string> & listed);
     static void  AppendFooter    (std::string & out, size_t unreadableRuns, const std::string & madeAt, const std::string & version);
 

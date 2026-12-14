@@ -69,6 +69,51 @@ public:
     }
 
 
+    TEST_METHOD (Move_QueuesAMoveRequest_AndReturnsTheAnswer)
+    {
+        DriveTestPrompt           prompt (kLongLimitMs);
+        DriveTestPrompt::Request  request;
+        std::atomic<bool>         isQueued { false };
+        bool                      result   = false;
+        std::thread               asker;
+
+
+
+        prompt.SetOnRequest ([&isQueued] () { isQueued = true; });
+
+        asker = std::thread ([&prompt, &result] () { result = prompt.ConfirmMove ("Move the disk."); });
+
+        while (!isQueued)
+        {
+            std::this_thread::yield();
+        }
+
+        Assert::IsTrue (prompt.TryTakeRequest (request), L"the request is queued");
+        Assert::IsTrue (request.kind == DriveTestPrompt::Kind::Move, L"its kind");
+        Assert::AreEqual (std::string ("Move the disk."), request.text, L"its text");
+
+        prompt.Answer (true);
+        asker.join();
+
+        Assert::IsTrue (result, L"Continue");
+    }
+
+
+    TEST_METHOD (Move_WithNoAnswerInTime_AndAfterAbandon_IsCancel)
+    {
+        DriveTestPrompt  slow (kShortLimitMs);
+        DriveTestPrompt  gone (kLongLimitMs);
+
+
+
+        Assert::IsFalse (slow.ConfirmMove ("Move?"), L"no answer");
+
+        gone.Abandon();
+
+        Assert::IsFalse (gone.ConfirmMove ("Move?"), L"abandoned");
+    }
+
+
     TEST_METHOD (Confirm_WithNoAnswerInTime_IsNo)
     {
         DriveTestPrompt  prompt (kShortLimitMs);

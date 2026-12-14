@@ -40,11 +40,18 @@ public:
     static constexpr int  kDotGapDip        = 8;
     static constexpr int  kColumnHeightDip  = 20;
 
+    //  The drives a cross-check needs.
+    static constexpr int  kCrossCheckDrives = 2;
+
     //  The computer whose drives "Test all drives" runs the full suite on,
     //  as the window sets it up.
     using TestAllFn = std::function<void (const std::string & computerId)>;
 
     void  SetOnTestAll (TestAllFn fn) { m_onTestAll = std::move (fn); }
+
+    //  The cross-check of the computer's two drives, which is enabled for a
+    //  computer that has them.
+    void  SetOnCrossCheck (TestAllFn fn) { m_onCrossCheck = std::move (fn); }
 
     //  The page of the computer, built from the catalog and made visible.
     void  Open (const std::string & computerId);
@@ -81,6 +88,7 @@ private:
 
     void  CreateDriveRow     (const ComputerDriveRow & row, size_t index);
     void  CreateTestAll      ();
+    void  CreateCrossCheck   ();
     void  ShowComputerMenu   ();
     int   PlaceTableHeadings (int left, int right, int driveWidth, int top);
     void  PlaceRule          (size_t index, int left, int right, int top);
@@ -89,7 +97,9 @@ private:
     ComputerPageModel                          m_model;
     std::string                                m_computerId;
     TestAllFn                                  m_onTestAll;
+    TestAllFn                                  m_onCrossCheck;
     DxuiButton                               * m_testAll       = nullptr;
+    DxuiButton                               * m_crossCheck    = nullptr;
     DxuiStatusDot                            * m_statusDot     = nullptr;
     DxuiLabel                                * m_statusText    = nullptr;
     DxuiLabel                                * m_drivesHeading = nullptr;

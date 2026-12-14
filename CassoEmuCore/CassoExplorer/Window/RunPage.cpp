@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/RunPage.h"
+#include "CassoExplorer/Window/DriveAlignmentCharts.h"
 #include "CassoExplorer/Window/DriveSpeedGauge.h"
 #include "CassoExplorer/Window/DriveTestPage.h"
 #include "CassoExplorer/Window/DriveStepperMap.h"
@@ -147,6 +148,14 @@ void RunPage::CreateSection (const RunSection & section)
             CreateStepper (section, view);
             break;
 
+        case RunSectionKind::Alignment:
+            CreateAlignment (section, view);
+            break;
+
+        case RunSectionKind::CrossCheck:
+            CreateCrossCheck (section, view);
+            break;
+
         default:
             view.summary = CreateLabel (section.summaryText);
             break;
@@ -262,6 +271,72 @@ void RunPage::CreateStepper (const RunSection & section, SectionView & view)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  RunPage::CreateAlignment
+//
+//  A line for each finding, with the dot and the word of its level, and the
+//  charts of the reads. A run that didn't end complete has no lines.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPage::CreateAlignment (const RunSection & section, SectionView & view)
+{
+    DriveHealth  health = DriveHealth::Untested;
+
+
+
+    for (size_t index = 0; index < section.alignmentLines.size(); index++)
+    {
+        if (!section.alignmentLines[index].isShown)
+        {
+            continue;
+        }
+
+        health = DriveTestTreeModel::GetLevelHealth (section.alignmentLines[index].level);
+
+        view.lineDots[index]  = CreateHealthDot (health);
+        view.lineWords[index] = CreateLabel (DriveTestTreeModel::GetHealthText (health));
+        view.lineTexts[index] = CreateLabel (section.alignmentLines[index].text);
+    }
+
+    view.charts = m_panel->CreateChild<DriveAlignmentCharts>();
+    view.charts->SetRun (section.alignment);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::CreateCrossCheck
+//
+//  The outcome, then the speeds and the findings of each read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPage::CreateCrossCheck (const RunSection & section, SectionView & view)
+{
+    std::wstring  details = section.rpmText;
+
+
+
+    details += (details.empty() || section.failuresText.empty()) ? L"" : L"\n";
+    details += section.failuresText;
+
+    view.summary = CreateLabel (section.summaryText);
+
+    if (!details.empty())
+    {
+        view.failures = CreateLabel (details);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RunPage::PlaceControls
 //
 //  The header, then each section under the last. Nothing is placed until the
@@ -314,7 +389,9 @@ int RunPage::PlaceSection (const SectionView & view, int left, int right, int to
     int  dotPx    = (int) std::ceil (DxuiStatusDot::GetDiameterPx (m_host.GetScaler()));
     int  textLeft = left + dotPx + ToPx (kDotGapDip);
     int  lines    = (view.failures != nullptr) ? DriveTestPage::GetLineCount (*view.failures) : 0;
-    int  summary  = (std::max) (DriveTestPage::GetLineCount (*view.summary), 1);
+    int  summary  = (view.summary != nullptr) ? (std::max) (DriveTestPage::GetLineCount (*view.summary), 1) : 0;
+    int  wordW    = ToPx (DriveTestPage::kWordWidthDip);
+    int  rowH     = 0;
 
 
 
@@ -370,8 +447,32 @@ int RunPage::PlaceSection (const SectionView & view, int left, int right, int to
         top += ToPx (DriveTestPage::kStepperMapHeightDip) + gap;
     }
 
-    m_panel->PlaceChild (*view.summary, RECT { left, top, right, top + summary * labelH });
-    top += summary * labelH;
+    for (size_t index = 0; index < view.lineTexts.size(); index++)
+    {
+        if (view.lineTexts[index] == nullptr)
+        {
+            continue;
+        }
+
+        rowH = (view.lineTexts[index]->GetText().size() > DriveTestPage::kLongLineChars ? 2 : 1) * labelH;
+
+        m_panel->PlaceChild (*view.lineDots[index],  RECT { left, top + (labelH - dotPx) / 2, left + dotPx, top + (labelH - dotPx) / 2 + dotPx });
+        m_panel->PlaceChild (*view.lineWords[index], RECT { textLeft, top, textLeft + wordW, top + labelH });
+        m_panel->PlaceChild (*view.lineTexts[index], RECT { textLeft + wordW, top, right, top + rowH });
+        top += rowH + gap;
+    }
+
+    if (view.charts != nullptr)
+    {
+        m_panel->PlaceChild (*view.charts, RECT { left, top, right, top + ToPx ((int) std::ceil (DriveAlignmentCharts::GetHeightDip())) });
+        top += ToPx ((int) std::ceil (DriveAlignmentCharts::GetHeightDip()));
+    }
+
+    if (view.summary != nullptr)
+    {
+        m_panel->PlaceChild (*view.summary, RECT { left, top, right, top + summary * labelH });
+        top += summary * labelH;
+    }
 
     if (view.failures != nullptr)
     {

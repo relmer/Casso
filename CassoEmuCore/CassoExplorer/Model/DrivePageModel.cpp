@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/DrivePageModel.h"
+#include "CassoExplorer/Model/DriveVerification.h"
+#include "CassoLink/Diagnostics/AlignmentTest.h"
 #include "CassoLink/Diagnostics/DriveAssignment.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
 #include "CassoLink/Diagnostics/StepperTest.h"
@@ -48,6 +50,10 @@ void DrivePageModel::Set (
     m_health[(size_t) DriveCheck::Speed]           = DriveTestTreeModel::GetLatestTestHealth (DriveSpeedTest::kTestId,  runs);
     m_health[(size_t) DriveCheck::FormatAndVerify] = DriveTestTreeModel::GetLatestTestHealth (TrackVerifyTest::kTestId, runs);
     m_health[(size_t) DriveCheck::Stepper]         = DriveTestTreeModel::GetLatestTestHealth (StepperTest::kTestId,     runs);
+    m_health[(size_t) DriveCheck::Alignment]       = DriveTestTreeModel::GetLatestTestHealth (AlignmentTest::kTestId,   runs);
+
+    m_isVerified  = DriveVerification::IsVerified (runs);
+    m_missingText = DriveVerification::GetMissingText (DriveVerification::Evaluate (runs));
 
     BuildHeader();
     BuildTiles();
@@ -208,6 +214,7 @@ void DrivePageModel::AddSingleTestButtons()
     m_buttons.push_back (DriveActionButton { DriveAction::Speed,           L"Speed",             m_canRun });
     m_buttons.push_back (DriveActionButton { DriveAction::FormatAndVerify, L"Format and verify", m_canRun });
     m_buttons.push_back (DriveActionButton { DriveAction::Stepper,         L"Stepper test",      m_canRun });
+    m_buttons.push_back (DriveActionButton { DriveAction::Alignment,       L"Alignment test",    m_canRun });
     m_buttons.push_back (DriveActionButton { DriveAction::CaptureTrack,    L"Capture a track",   m_canRun });
 }
 

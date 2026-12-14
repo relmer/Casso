@@ -8,6 +8,7 @@
 #include "CassoExplorer/Model/DriveTestPrompt.h"
 #include "CassoExplorer/Model/DriveTestRuns.h"
 #include "CassoExplorer/Model/TreeModel.h"
+#include "CassoExplorer/Window/DriveAlignmentCharts.h"
 #include "CassoExplorer/Window/DriveSpeedGauge.h"
 #include "CassoExplorer/Window/DriveStepperMap.h"
 #include "CassoExplorer/Window/DriveVerifyGrid.h"
@@ -15,6 +16,7 @@
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/CassoLinkSession.h"
+#include "CassoLink/Diagnostics/AlignmentTest.h"
 #include "CassoLink/Diagnostics/DiskCheckGate.h"
 #include "CassoLink/Diagnostics/QuarterTrackScan.h"
 #include "CassoLink/Diagnostics/StepperTest.h"
@@ -180,6 +182,7 @@ void DriveTestPage::Create()
     m_failures->SetTextRole (DxuiTextRole::Body);
 
     CreateStepper();
+    CreateAlignment();
     CreateScanAndCapture();
 
     SetVisible (false);
@@ -228,6 +231,57 @@ void DriveTestPage::CreateStepper()
 
     m_stepFindings = m_panel->CreateChild<DxuiLabel>();
     m_stepFindings->SetTextRole (DxuiTextRole::Body);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::CreateAlignment
+//
+//  The alignment test's controls: a line for each finding, with a dot and a
+//  word for its health, and the charts of the reads. The dots' colors are
+//  the health of the last alignment test ApplyAlignment set.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPage::CreateAlignment()
+{
+    m_alignHeading = m_panel->CreateChild<DxuiLabel>();
+    m_alignHeading->SetText        (L"Alignment test");
+    m_alignHeading->SetTextRole    (DxuiTextRole::Heading);
+    m_alignHeading->SetFontSizeDip (kHeadingFontDip);
+    m_alignHeading->SetFontWeight  (DxuiFontWeight::SemiBold);
+
+    m_alignHelp = m_panel->CreateChild<DxuiLabel>();
+    m_alignHelp->SetText     (DriveTestPageModel::GetAlignmentInstructionText());
+    m_alignHelp->SetTextRole (DxuiTextRole::Muted);
+
+    m_alignStart = m_panel->CreateChild<DxuiButton> (L"Start");
+    m_alignStart->SetVariant (DxuiButton::Variant::Primary);
+    m_alignStart->SetOnClick ([this]() { StartAlignment(); });
+
+    m_alignStop = m_panel->CreateChild<DxuiButton> (L"Stop");
+    m_alignStop->SetOnClick ([this]() { StopTest(); });
+
+    m_alignState = m_panel->CreateChild<DxuiLabel>();
+    m_alignState->SetTextRole (DxuiTextRole::Body);
+
+    for (size_t index = 0; index < AlignmentResult::kFindingCount; index++)
+    {
+        m_alignDots[index] = m_panel->CreateChild<DxuiStatusDot>();
+        m_alignDots[index]->SetColorFn ([this, index] (const IDxuiTheme & theme) { return DriveTestTreeModel::GetHealthColor (m_alignHealth[index], theme); });
+
+        m_alignWords[index] = m_panel->CreateChild<DxuiLabel>();
+        m_alignWords[index]->SetTextRole (DxuiTextRole::Body);
+
+        m_alignTexts[index] = m_panel->CreateChild<DxuiLabel>();
+        m_alignTexts[index]->SetTextRole (DxuiTextRole::Body);
+    }
+
+    m_alignCharts = m_panel->CreateChild<DriveAlignmentCharts>();
 }
 
 
@@ -521,6 +575,9 @@ void DriveTestPage::Layout (const RECT & content)
     m_sectionTops[(size_t) Section::Stepper] = top - content.top - pad;
     top = LayoutStepper (left, right, top);
 
+    m_sectionTops[(size_t) Section::Alignment] = top - content.top - pad;
+    top = LayoutAlignment (left, right, top);
+
     m_sectionTops[(size_t) Section::Capture] = top - content.top - pad;
     top = LayoutCapture (left, right, top);
 
@@ -684,6 +741,65 @@ int DriveTestPage::LayoutStepper (int left, int right, int top)
 
     m_panel->PlaceChild (*m_stepFindings, RECT { left, top, right, top + lines * labelH });
     top += lines * labelH + scaler.ToPx (kSectionGapDip);
+
+    return top;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::LayoutAlignment
+//
+//  The alignment section from `top` down; returns where the next section goes.
+//  A finding's line takes no room until the test ends, and a long one has two
+//  lines of room.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DriveTestPage::LayoutAlignment (int left, int right, int top)
+{
+    const DxuiDpiScaler  & scaler  = m_host.GetScaler();
+    int                    gap     = scaler.ToPx (kRowGapDip);
+    int                    labelH  = scaler.ToPx (kLabelHeightDip);
+    int                    buttonW = scaler.ToPx (kButtonWidthDip);
+    int                    buttonH = scaler.ToPx (kButtonHeightDip);
+    int                    dotPx   = (int) std::ceil (DxuiStatusDot::GetDiameterPx (scaler));
+    int                    dotGap  = scaler.ToPx (kDotGapDip);
+    int                    wordW   = scaler.ToPx (kWordWidthDip);
+    int                    textX   = left + dotPx + dotGap + wordW;
+    int                    rowH    = 0;
+
+
+
+    m_panel->PlaceChild (*m_alignHeading, RECT { left, top, right, top + scaler.ToPx (kHeadingHeightDip) });
+    top += scaler.ToPx (kHeadingHeightDip) + gap;
+
+    m_panel->PlaceChild (*m_alignHelp, RECT { left, top, right, top + labelH });
+    top += labelH + gap;
+
+    m_panel->PlaceChild (*m_alignStart, RECT { left, top, left + buttonW, top + buttonH });
+    m_panel->PlaceChild (*m_alignStop,  RECT { left + buttonW + gap, top, left + 2 * buttonW + gap, top + buttonH });
+    top += buttonH + gap;
+
+    m_panel->PlaceChild (*m_alignState, RECT { left, top, right, top + labelH });
+    top += labelH + gap;
+
+    for (size_t index = 0; index < AlignmentResult::kFindingCount; index++)
+    {
+        rowH = (m_alignTexts[index]->GetText().size() > kLongLineChars ? 2 : 1) * labelH;
+
+        m_panel->PlaceChild (*m_alignDots[index],  RECT { left, top + (labelH - dotPx) / 2, left + dotPx, top + (labelH - dotPx) / 2 + dotPx });
+        m_panel->PlaceChild (*m_alignWords[index], RECT { left + dotPx + dotGap, top, textX, top + labelH });
+        m_panel->PlaceChild (*m_alignTexts[index], RECT { textX, top, right, top + rowH });
+
+        top += m_alignTexts[index]->GetText().empty() ? 0 : rowH + gap;
+    }
+
+    m_panel->PlaceChild (*m_alignCharts, RECT { left, top, right, top + scaler.ToPx ((int) std::ceil (DriveAlignmentCharts::GetHeightDip())) });
+    top += scaler.ToPx ((int) std::ceil (DriveAlignmentCharts::GetHeightDip())) + scaler.ToPx (kSectionGapDip);
 
     return top;
 }
@@ -904,6 +1020,7 @@ void DriveTestPage::ShowSection (Section section)
         case Section::Speed:   entry = Stop::Start;        break;
         case Section::Verify:  entry = Stop::Passes;       break;
         case Section::Stepper: entry = Stop::StepperStart; break;
+        case Section::Alignment: entry = Stop::AlignStart; break;
         case Section::Capture: entry = Stop::CaptureTrack; break;
         default:               break;
     }
@@ -1129,6 +1246,7 @@ void DriveTestPage::SetVisible (bool visible)
                                    m_state, m_summary, m_verifyHeading, m_passesLabel, m_passes, m_patternLabel, m_pattern, m_neighbor,
                                    m_verify, m_verifyStop, m_verifyState, m_grid, m_verifySummary, m_failures,
                                    m_stepperHeading, m_stepperStart, m_stepperStop, m_stepperState, m_stepperMap,
+                                   m_alignHeading, m_alignHelp, m_alignStart, m_alignStop, m_alignState, m_alignCharts,
                                    m_verifyLeave.label, m_verifyLeave.format, m_stepperLeave.label, m_stepperLeave.format, m_captureHeading,
                                    m_trackLabel, m_captureTrack, m_captureQuarter, m_capture, m_captureSave, m_captureState };
     IDxuiControl  * scanControls[] = { m_scanHeading, m_scan, m_scanStop, m_scanState, m_heatMap, m_readout, m_findings };
@@ -1154,7 +1272,17 @@ void DriveTestPage::SetVisible (bool visible)
 
     if (visible)
     {
+        ApplyAlignment();
         Layout (m_content);
+    }
+    else
+    {
+        for (size_t index = 0; index < AlignmentResult::kFindingCount; index++)
+        {
+            m_alignDots[index]->SetVisible  (false);
+            m_alignWords[index]->SetVisible (false);
+            m_alignTexts[index]->SetVisible (false);
+        }
     }
 }
 
@@ -1181,6 +1309,7 @@ void DriveTestPage::ApplyModel()
     int                         stepperLines = GetLineCount (*m_stepFindings);
     int                         summaryLines = GetLineCount (*m_verifySummary);
     bool                        isLeaveMoved = false;
+    bool                        isAlignMoved = false;
 
 
 
@@ -1248,6 +1377,7 @@ void DriveTestPage::ApplyModel()
     m_failures->SetText        (model.GetFailureListText());
 
     ApplyStepper();
+    isAlignMoved = ApplyAlignment();
     ApplyScan();
 
     isLeaveMoved = ApplyLeave (m_verifyLeave, DriveTestKind::Verify, m_focused == Stop::VerifyVolume);
@@ -1256,7 +1386,7 @@ void DriveTestPage::ApplyModel()
     //  The failure list, the summary, and the findings are as tall as their
     //  text, and the leave rows as their field and message.
     if (failureLines != GetLineCount (*m_failures) || findingLines != GetLineCount (*m_findings) || stepperLines != GetLineCount (*m_stepFindings) ||
-        summaryLines != GetLineCount (*m_verifySummary) || isLeaveMoved)
+        summaryLines != GetLineCount (*m_verifySummary) || isLeaveMoved || isAlignMoved)
     {
         Layout (m_content);
     }
@@ -1306,6 +1436,64 @@ void DriveTestPage::ApplyStepper()
     m_stepperDot->SetVisible  (isShown);
     m_stepFindings->SetText   (findings);
     m_stepFindings->SetVisible (m_isVisible);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::ApplyAlignment
+//
+//  The alignment test's controls set from the page's Apple's model. A line
+//  of findings, with its dot and word, is shown once an alignment test ends.
+//  True when that changes the number of lines or their length, which
+//  changes the layout.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestPage::ApplyAlignment()
+{
+    const DriveTestPageModel                  & model     = GetRun().model;
+    DriveTestPageModel::AlignmentLines          lines     = model.GetAlignmentLines();
+    bool                                        isMoved   = false;
+    bool                                        isShown   = false;
+    size_t                                      length    = 0;
+    int                                         shown     = 0;
+
+
+
+    m_alignStart->SetEnabled (model.CanStartAlignment());
+    m_alignStop->SetEnabled  (model.CanStopAlignment());
+
+    m_alignState->SetText     (model.GetAlignmentStateText());
+    m_alignState->SetTextRole (model.GetKind() == DriveTestKind::Alignment && model.GetState() == DriveTestState::Failed ? DxuiTextRole::Error : DxuiTextRole::Body);
+
+    m_alignCharts->SetRun (model.GetAlignmentRun());
+
+    for (size_t index = 0; index < lines.size(); index++)
+    {
+        isShown = lines[index].isShown;
+        length  = m_alignTexts[index]->GetText().size();
+
+        m_alignHealth[index] = DriveTestTreeModel::GetLevelHealth (lines[index].level);
+
+        m_alignWords[index]->SetText (isShown ? DriveTestTreeModel::GetHealthText (m_alignHealth[index]) : std::wstring());
+        m_alignTexts[index]->SetText (lines[index].text);
+
+        m_alignDots[index]->SetVisible  (m_isVisible && isShown);
+        m_alignWords[index]->SetVisible (m_isVisible && isShown);
+        m_alignTexts[index]->SetVisible (m_isVisible && isShown);
+
+        shown   += isShown ? 1 : 0;
+        isMoved  = isMoved || (length > kLongLineChars) != (lines[index].text.size() > kLongLineChars);
+    }
+
+    isMoved       = isMoved || shown != m_alignShown;
+    m_alignShown  = shown;
+
+    return isMoved;
 }
 
 
@@ -1520,6 +1708,41 @@ void DriveTestPage::StartStepper()
     SubmitRun ([drive, leave, feed, prompt] (CassoLinkHost & host, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)
     {
         return DriveTestRuns::RunStepperTest (host, drive, leave, *prompt, *feed, report, isCanceled);
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::StartAlignment
+//
+//  The alignment test writes nothing, so it starts with no disk check and no
+//  confirmation.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPage::StartAlignment()
+{
+    Run                            & run   = GetRun();
+    int                              drive = run.model.GetSelectedDrive();
+    std::shared_ptr<DriveSpeedFeed>  feed  = std::make_shared<DriveSpeedFeed>();
+
+
+
+    if (!run.model.CanStartAlignment() || m_context.app.links == nullptr)
+    {
+        return;
+    }
+
+    run.model.StartAlignment();
+    run.feed = feed;
+
+    SubmitRun ([drive, feed] (CassoLinkHost & host, const std::function<void (int)> & report, const std::function<bool()> &)
+    {
+        return DriveTestRuns::RunAlignmentTest (host, drive, *feed, report);
     });
 }
 
@@ -1778,6 +2001,7 @@ bool DriveTestPage::HandleKey (const DxuiKeyEvent & ev)
     bool                  isPicker  = m_focused == Stop::DrivePicker || m_focused == Stop::Passes || m_focused == Stop::Pattern || m_focused == Stop::CaptureQuarter;
     bool                  isButton  = m_focused == Stop::Start || m_focused == Stop::Stop || m_focused == Stop::Verify ||
                                       m_focused == Stop::VerifyStop || m_focused == Stop::StepperStart || m_focused == Stop::StepperStop ||
+                                      m_focused == Stop::AlignStart || m_focused == Stop::AlignStop ||
                                       m_focused == Stop::Scan || m_focused == Stop::ScanStop ||
                                       m_focused == Stop::Capture || m_focused == Stop::CaptureSave;
     bool                  isHandled = false;
@@ -1904,6 +2128,8 @@ IDxuiControl * DriveTestPage::GetFocusedControl() const
         case Stop::VerifyStop:     control = m_verifyStop;     break;
         case Stop::StepperStart:   control = m_stepperStart;   break;
         case Stop::StepperStop:    control = m_stepperStop;    break;
+        case Stop::AlignStart:     control = m_alignStart;     break;
+        case Stop::AlignStop:      control = m_alignStop;      break;
         case Stop::Scan:           control = m_scan;           break;
         case Stop::ScanStop:       control = m_scanStop;       break;
         case Stop::HeatMap:        control = m_heatMap;        break;
@@ -1938,7 +2164,7 @@ void DriveTestPage::FocusStop (Stop stop)
 {
     m_focused = stop;
 
-    for (DxuiButton * button : { m_start, m_stop, m_verify, m_verifyStop, m_stepperStart, m_stepperStop, m_scan, m_scanStop, m_capture, m_captureSave })
+    for (DxuiButton * button : { m_start, m_stop, m_verify, m_verifyStop, m_stepperStart, m_stepperStop, m_alignStart, m_alignStop, m_scan, m_scanStop, m_capture, m_captureSave })
     {
         button->SetFocusCueVisible (true);
     }
@@ -1953,6 +2179,8 @@ void DriveTestPage::FocusStop (Stop stop)
     m_verifyStop->SetFocused     (stop == Stop::VerifyStop);
     m_stepperStart->SetFocused   (stop == Stop::StepperStart);
     m_stepperStop->SetFocused    (stop == Stop::StepperStop);
+    m_alignStart->SetFocused     (stop == Stop::AlignStart);
+    m_alignStop->SetFocused      (stop == Stop::AlignStop);
     m_scan->SetFocused           (stop == Stop::Scan);
     m_scanStop->SetFocused       (stop == Stop::ScanStop);
     m_heatMap->OnFocusChanged    (stop == Stop::HeatMap);
@@ -2032,6 +2260,11 @@ DriveTestPage::Stop DriveTestPage::GetButtonRow (Stop stop)
             row = Stop::StepperStart;
             break;
 
+        case Stop::AlignStart:
+        case Stop::AlignStop:
+            row = Stop::AlignStart;
+            break;
+
         case Stop::Scan:
         case Stop::ScanStop:
             row = Stop::Scan;
@@ -2076,6 +2309,8 @@ void DriveTestPage::ClickStop (Stop stop)
         case Stop::VerifyStop:   m_verifyStop->Click();   break;
         case Stop::StepperStart: m_stepperStart->Click(); break;
         case Stop::StepperStop:  m_stepperStop->Click();  break;
+        case Stop::AlignStart:   m_alignStart->Click();   break;
+        case Stop::AlignStop:    m_alignStop->Click();    break;
         case Stop::Scan:         m_scan->Click();         break;
         case Stop::ScanStop:     m_scanStop->Click();     break;
         case Stop::Capture:      m_capture->Click();      break;

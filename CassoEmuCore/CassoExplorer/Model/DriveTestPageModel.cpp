@@ -462,6 +462,8 @@ bool DriveTestPageModel::IsStopAvailable (Stop stop) const
         case Stop::StepperVolume:  isAvailable = CanSetOptions() && HasLeaveField (DriveTestKind::Stepper); break;
         case Stop::StepperStart:   isAvailable = CanStartStepper();                                    break;
         case Stop::StepperStop:    isAvailable = CanStopStepper();                                     break;
+        case Stop::AlignStart:     isAvailable = CanStartAlignment();                                  break;
+        case Stop::AlignStop:      isAvailable = CanStopAlignment();                                   break;
         case Stop::Scan:           isAvailable = m_isScanShown && CanStart();                          break;
         case Stop::ScanStop:       isAvailable = m_isScanShown && CanStopScan();                       break;
         case Stop::HeatMap:        isAvailable = m_isScanShown;                                        break;
@@ -1787,24 +1789,26 @@ void DriveTestPageModel::StartStepper()
 //
 //  DriveTestPageModel::AddStepReplies
 //
+//  The replies of a stepper test or an alignment test, by the kind of run.
 //  Replies that arrive after the run ended are dropped.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DriveTestPageModel::AddStepReplies (const std::vector<std::vector<Byte>> & payloads)
 {
-    HRESULT  hr = S_OK;
+    HRESULT  hr          = S_OK;
+    bool     isAlignment = m_kind == DriveTestKind::Alignment;
 
 
 
-    if (!IsActive() || m_kind != DriveTestKind::Stepper || payloads.empty())
+    if (!IsActive() || (m_kind != DriveTestKind::Stepper && !isAlignment) || payloads.empty())
     {
         return;
     }
 
     for (const std::vector<Byte> & payload : payloads)
     {
-        hr = StepperTest::DecodeReply (payload, m_stepper);
+        hr = isAlignment ? AlignmentTest::DecodeReply (payload, m_alignment) : StepperTest::DecodeReply (payload, m_stepper);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
@@ -1973,13 +1977,191 @@ std::wstring DriveTestPageModel::FormatStepperSummary (const StepperRun & run)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestPageModel::StartAlignment
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPageModel::StartAlignment()
+{
+    if (!CanStart())
+    {
+        return;
+    }
+
+    AlignmentTest::InitRun (m_alignment);
+    m_failure.clear();
+    m_kind       = DriveTestKind::Alignment;
+    m_runDrive   = GetSelectedDrive();
+    m_state      = DriveTestState::LoadingModule;
+    m_isStopping = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetAlignmentInstructionText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetAlignmentInstructionText()
+{
+    return L"Use a commercial disk without copy protection. The alignment test writes nothing to it.";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetAlignmentStateText
+//
+//  The tracks read so far while the test runs.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetAlignmentStateText() const
+{
+    std::wstring  text;
+    int           tracks = 0;
+
+
+
+    if (m_kind != DriveTestKind::Alignment || m_state == DriveTestState::Idle)
+    {
+        return text;
+    }
+
+    for (const AlignTrack & track : m_alignment.tracks)
+    {
+        tracks += track.isTested ? 1 : 0;
+    }
+
+    switch (m_state)
+    {
+        case DriveTestState::Idle:
+            break;
+
+        case DriveTestState::LoadingModule:
+            text = m_isStopping ? L"Stopping..." : L"Loading the drive test on the Apple...";
+            break;
+
+        case DriveTestState::Running:
+            text = m_isStopping ? std::wstring (L"Stopping...") : std::format (L"Tracks read: {} of {}.", tracks, AlignmentTest::kTrackCount);
+            break;
+
+        case DriveTestState::Complete:
+            text = L"The alignment test ended.";
+            break;
+
+        case DriveTestState::Canceled:
+            text = L"Stopped.";
+            break;
+
+        case DriveTestState::Failed:
+            text = m_failure;
+            break;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetAlignmentLines
+//
+//  No line is shown until an alignment test ends.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveTestPageModel::AlignmentLines DriveTestPageModel::GetAlignmentLines() const
+{
+    AlignmentLines  lines;
+
+
+
+    if (m_kind == DriveTestKind::Alignment && m_state == DriveTestState::Complete)
+    {
+        lines = GetAlignmentLines (m_alignment);
+    }
+
+    return lines;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetAlignmentLines
+//
+//  The lines of a run's findings. A disk that can't be used has one line,
+//  in red.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveTestPageModel::AlignmentLines DriveTestPageModel::GetAlignmentLines (const AlignmentRun & run)
+{
+    AlignmentLines   lines;
+    AlignmentResult  result;
+
+
+
+    AlignmentTest::Evaluate (run, result);
+
+    if (!result.isUsable)
+    {
+        lines[0].text    = TextEncoding::Utf8ToWide (AlignmentTest::GetUnusableText());
+        lines[0].level   = AlignLevel::Red;
+        lines[0].isShown = true;
+
+        return lines;
+    }
+
+    for (size_t index = 0; index < result.findings.size(); index++)
+    {
+        lines[index].text    = TextEncoding::Utf8ToWide (AlignmentTest::GetFindingText (result.findings[index]));
+        lines[index].level   = result.findings[index].level;
+        lines[index].isShown = true;
+    }
+
+    return lines;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestPageModel::GetPromptTitle
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring DriveTestPageModel::GetPromptTitle() const
 {
-    return (m_kind == DriveTestKind::Stepper) ? std::wstring (L"Stepper test") : std::wstring (L"Format and verify");
+    std::wstring  title = L"Format and verify";
+
+
+
+    if (m_kind == DriveTestKind::Stepper)
+    {
+        title = L"Stepper test";
+    }
+    else if (m_kind == DriveTestKind::Alignment)
+    {
+        title = L"Alignment test";
+    }
+
+    return title;
 }
 
 
@@ -2227,6 +2409,7 @@ std::vector<Byte> * DriveTestPageModel::FindArea (Byte testId)
         case TrackVerifyTest::kTestId:  area = &m_verifyArea; break;
         case QuarterTrackScan::kTestId: area = &m_scanArea;    break;
         case StepperTest::kTestId:      area = &m_stepperArea; break;
+        case AlignmentTest::kTestId:    area = &m_alignArea;   break;
         default:                        area = nullptr;        break;
     }
 
@@ -2256,8 +2439,9 @@ const std::vector<Byte> & DriveTestPageModel::GetArea (DriveTestKind kind) const
         case DriveTestKind::Speed:   return m_speedArea;
         case DriveTestKind::Verify:  return m_verifyArea;
         case DriveTestKind::Scan:    return m_scanArea;
-        case DriveTestKind::Stepper: return m_stepperArea;
-        default:                     return kNone;
+        case DriveTestKind::Stepper:   return m_stepperArea;
+        case DriveTestKind::Alignment: return m_alignArea;
+        default:                       return kNone;
     }
 }
 
@@ -2312,6 +2496,7 @@ bool DriveTestPageModel::ApplyStoredResults (const std::vector<Byte> & area)
     std::vector<QuarterTrackSample>  samples;
     QuarterTrackSample               reread;
     StepperRun                       stepper;
+    AlignmentRun                     alignment;
     bool                             isActive = IsActive();
     bool                             hasEnd   = area.size() >= DriveSpeedTest::kResultsHeaderSize;
     bool                             isNew    = false;
@@ -2362,6 +2547,14 @@ bool DriveTestPageModel::ApplyStoredResults (const std::vector<Byte> & area)
 
         m_stepper = std::move (stepper);
         m_kind    = DriveTestKind::Stepper;
+    }
+    else if (kept == &m_alignArea)
+    {
+        hr = AlignmentTest::DecodeResults (area, alignment);
+        CHR (hr);
+
+        m_alignment = std::move (alignment);
+        m_kind      = DriveTestKind::Alignment;
     }
     else
     {
@@ -2486,6 +2679,7 @@ HRESULT DriveTestPageModel::BuildReport (DriveTestKind kind, const std::string &
         case DriveTestKind::Speed:   hr = DriveSpeedTest().Decode   (area, outReport); break;
         case DriveTestKind::Verify:  hr = TrackVerifyTest().Decode  (area, outReport); break;
         case DriveTestKind::Stepper: hr = StepperTest().Decode      (area, outReport); break;
+        case DriveTestKind::Alignment: hr = AlignmentTest().Decode  (area, outReport); break;
         default:                     hr = QuarterTrackScan().Decode (area, outReport); break;
     }
 
@@ -2556,6 +2750,7 @@ std::wstring DriveTestPageModel::GetReportFileName (DriveTestKind kind) const
     const wchar_t            * test  = kind == DriveTestKind::Speed   ? L"speed"
                                      : kind == DriveTestKind::Verify  ? L"verify"
                                      : kind == DriveTestKind::Stepper ? L"stepper"
+                                     : kind == DriveTestKind::Alignment ? L"alignment"
                                                                       : L"scan";
 
 

@@ -195,10 +195,10 @@ are the new spec's. T053 and T054 run after Phase 20.
 
 - [X] T096 [US7] In `StepTest.s`, add `CMDSTALIGN` per R18, with no write (FR-044)
 - [X] T097 [P] [US7] Add `AlignmentTest` with the three findings and the centering estimate in `CassoEmuCore/CassoLink/Diagnostics/AlignmentTest.h` and `.cpp` (FR-045)
-- [ ] T098 [US7] Add the alignment page: three status lines and a labeled chart for each test track
-- [ ] T099 [US8] Add `CrossCheck`, which runs format on one drive and the alignment reads on the other, both ways, with prompts to move the disk (FR-046)
-- [ ] T100 [P] [US7] Add the verified rule of R19 to `Drive` (FR-047)
-- [ ] T101 [P] [US7] Unit tests for the estimate, the findings, the cross-check outcomes, and the verified rule
+- [X] T098 [US7] Add the alignment page: three status lines and a labeled chart for each test track
+- [X] T099 [US8] Add `CrossCheck`, which runs format on one drive and the alignment reads on the other, both ways, with prompts to move the disk (FR-046)
+- [X] T100 [P] [US7] Add the verified rule of R19 to `Drive` (FR-047)
+- [X] T101 [P] [US7] Unit tests for the estimate, the findings, the cross-check outcomes, and the verified rule
 - [X] T102 [US7] Scenario tests with a head offset in each direction and a centered drive; the image has no writes (SC-009)
 
 ## Phase 17: US9, disk or drive diagnosis (P3)

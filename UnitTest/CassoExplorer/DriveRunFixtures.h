@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/DriveTestPageModel.h"
+#include "../CassoLink/Diagnostics/AlignmentFixtures.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/Diagnostics/QuarterTrackScan.h"
 #include "CassoLink/Diagnostics/StepperTest.h"
@@ -158,6 +159,43 @@ public:
                                       kGoodFields, at, kGoodFields, at, kGoodFields, at } });
 
         Finish (model, end);
+        return model;
+    }
+
+
+    //  The alignment test on drive 2 with a head that is centered, or off
+    //  center by `fromBelow` and `fromAbove` quarter steps, ended as `end`.
+    static DriveTestPageModel  MakeAlignment (End end, double fromBelow = 0.0, double fromAbove = 0.0)
+    {
+        DriveTestPageModel  model;
+
+
+
+        model.SetDriveMap (kBothDrives);
+        model.SelectIndex (1);
+        model.SetSlot (kSlot);
+        model.StartAlignment();
+        model.AddStepReplies (AlignmentFixtures::MakeReplies (AlignmentFixtures::MakeRun (fromBelow, fromAbove)));
+
+        Finish (model, end);
+        return model;
+    }
+
+
+    //  The alignment test on drive 2 with a disk it can't use.
+    static DriveTestPageModel  MakeUnusableAlignment()
+    {
+        DriveTestPageModel  model;
+
+
+
+        model.SetDriveMap (kBothDrives);
+        model.SelectIndex (1);
+        model.SetSlot (kSlot);
+        model.StartAlignment();
+        model.AddStepReplies (AlignmentFixtures::MakeReplies (AlignmentFixtures::MakeUnusableRun()));
+
+        Finish (model, End::Complete);
         return model;
     }
 

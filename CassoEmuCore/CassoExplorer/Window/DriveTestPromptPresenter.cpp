@@ -44,6 +44,14 @@ void DriveTestPromptPresenter::Show (ExplorerContext & context, HWND hwnd, Drive
             continue;
         }
 
+        if (request.kind == DriveTestPrompt::Kind::Move)
+        {
+            answer = context.messageBoxes.Show (hwnd, context.theme, text, title,
+                                                MB_OKCANCEL | MB_ICONINFORMATION, { L"Continue", L"Cancel" }, 0);
+            prompt.Answer (answer == IDOK);
+            continue;
+        }
+
         icon = (request.kind == DriveTestPrompt::Kind::Blocked) ? MB_ICONERROR : MB_ICONWARNING;
         context.messageBoxes.Show (hwnd, context.theme, text, title, MB_OK | icon, {}, -1);
     }

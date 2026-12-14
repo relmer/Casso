@@ -286,7 +286,8 @@ public:
         Assert::IsFalse (model.IsStopAvailable (Stop::Scan));
         Assert::IsFalse (model.IsStopAvailable (Stop::HeatMap));
         Assert::IsTrue (model.GetTabStop (Stop::Verify, false)  == Stop::StepperLeave, L"the walk goes from the verify section to the stepper section");
-        Assert::IsTrue (model.GetTabStop (Stop::StepperStart, false) == Stop::CaptureTrack, L"the stepper's Stop is disabled, so the walk goes on to the capture section");
+        Assert::IsTrue (model.GetTabStop (Stop::StepperStart, false) == Stop::AlignStart, L"the stepper's Stop is disabled, so the walk goes on to the alignment section");
+        Assert::IsTrue (model.GetTabStop (Stop::AlignStart, false)   == Stop::CaptureTrack, L"the alignment's Stop is disabled, so the walk goes on to the capture section");
         Assert::IsTrue (model.GetEntryStop (false)              == Stop::Capture);
     }
 
@@ -302,7 +303,8 @@ public:
         Assert::IsTrue (model.GetTabStop (Stop::DrivePicker, false) == Stop::Start);
         Assert::IsTrue (model.GetTabStop (Stop::Start, false)       == Stop::Passes, L"Stop is disabled, so the walk goes on to the verify");
         Assert::IsTrue (model.GetTabStop (Stop::Verify, false)      == Stop::StepperLeave, L"the verify's Stop is disabled, so the walk goes on to the stepper test");
-        Assert::IsTrue (model.GetTabStop (Stop::StepperStart, false) == Stop::Scan, L"the stepper's Stop is disabled, so the walk goes on to the scan");
+        Assert::IsTrue (model.GetTabStop (Stop::StepperStart, false) == Stop::AlignStart, L"the stepper's Stop is disabled, so the walk goes on to the alignment section");
+        Assert::IsTrue (model.GetTabStop (Stop::AlignStart, false)   == Stop::Scan, L"the alignment's Stop is disabled, so the walk goes on to the scan");
         Assert::IsTrue (model.GetTabStop (Stop::Scan, false)        == Stop::HeatMap, L"the scan's Stop is disabled");
         Assert::IsTrue (model.GetTabStop (Stop::Capture, false)     == Stop::Count, L"Save is disabled with no capture, so Tab moves out of the page");
         Assert::IsTrue (model.GetEntryStop (false)                  == Stop::Capture);
@@ -1303,6 +1305,188 @@ public:
         Assert::IsTrue (SUCCEEDED (hr));
         Assert::AreEqual (StepperTest::kTestId, report.testId);
         Assert::IsTrue (model.GetReportFileName (DriveTestKind::Stepper).find (L"stepper") != std::wstring::npos);
+    }
+
+
+    TEST_METHOD (Alignment_Start_LoadsThenRunsWithEachReply)
+    {
+        DriveTestPageModel              model;
+        std::vector<std::vector<Byte>>  replies = AlignmentFixtures::MakeReplies (AlignmentFixtures::MakeRun (0.0, 0.0));
+
+
+
+        model.SetDriveMap (kBothDrives);
+        model.StartAlignment();
+
+        Assert::IsTrue (model.GetKind() == DriveTestKind::Alignment);
+        Assert::IsTrue (model.GetState() == DriveTestState::LoadingModule);
+        Assert::IsTrue (model.CanStopAlignment());
+        Assert::IsFalse (model.CanStartAlignment());
+        Assert::AreEqual (std::wstring (L"Loading the drive test on the Apple..."), model.GetAlignmentStateText());
+
+        model.AddStepReplies ({ replies[0] });
+
+        Assert::IsTrue (model.GetState() == DriveTestState::Running);
+        Assert::IsTrue (model.GetAlignmentRun().tracks[0].isTested);
+        Assert::IsFalse (model.GetAlignmentRun().tracks[1].isTested);
+        Assert::AreEqual (std::wstring (L"Tracks read: 1 of 8."), model.GetAlignmentStateText());
+        Assert::IsFalse (model.GetAlignmentLines()[0].isShown, L"no finding until the test ends");
+    }
+
+
+    TEST_METHOD (Alignment_ACenteredRun_HasThreeGreenLines)
+    {
+        DriveTestPageModel  model = DriveRunFixtures::MakeAlignment (DriveRunFixtures::End::Complete);
+        auto                lines = model.GetAlignmentLines();
+
+
+
+        Assert::AreEqual (std::wstring (L"The alignment test ended."), model.GetAlignmentStateText());
+
+        for (const DriveTestPageModel::AlignmentLine & line : lines)
+        {
+            Assert::IsTrue (line.isShown);
+            Assert::IsTrue (line.level == AlignLevel::Green);
+            Assert::IsFalse (line.text.empty());
+        }
+
+        Assert::AreEqual (std::wstring (L"Head is centered"), lines[0].text);
+        Assert::AreEqual (std::wstring (L"Stepper lands the same from both directions"), lines[1].text);
+        Assert::AreEqual (std::wstring (L"Track 0 reads the same every time"), lines[2].text);
+    }
+
+
+    TEST_METHOD (Alignment_AnOffCenterRun_HasANonGreenCenteringLine)
+    {
+        DriveTestPageModel  model = DriveRunFixtures::MakeAlignment (DriveRunFixtures::End::Complete, 3.0, 3.0);
+        auto                lines = model.GetAlignmentLines();
+
+
+
+        Assert::IsTrue (lines[0].level != AlignLevel::Green);
+        Assert::IsTrue (lines[0].text.find (L"off center") != std::wstring::npos);
+    }
+
+
+    TEST_METHOD (Alignment_ADiskItCantUse_HasOneRedLineWithTheReason)
+    {
+        DriveTestPageModel  model = DriveRunFixtures::MakeUnusableAlignment();
+        auto                lines = model.GetAlignmentLines();
+
+
+
+        Assert::IsTrue (lines[0].isShown);
+        Assert::IsTrue (lines[0].level == AlignLevel::Red);
+        Assert::IsTrue (lines[0].text.find (L"can't be used for the alignment test") != std::wstring::npos);
+        Assert::IsFalse (lines[1].isShown);
+        Assert::IsFalse (lines[2].isShown);
+    }
+
+
+    TEST_METHOD (Alignment_ACanceledRun_HasNoFindingLines)
+    {
+        DriveTestPageModel  model = DriveRunFixtures::MakeAlignment (DriveRunFixtures::End::Canceled);
+
+
+
+        Assert::AreEqual (std::wstring (L"Stopped."), model.GetAlignmentStateText());
+        Assert::IsFalse (model.GetAlignmentLines()[0].isShown);
+    }
+
+
+    TEST_METHOD (Alignment_RepliesAfterTheEnd_AreDropped)
+    {
+        DriveTestPageModel              model;
+        std::vector<std::vector<Byte>>  replies = AlignmentFixtures::MakeReplies (AlignmentFixtures::MakeRun (0.0, 0.0));
+
+
+
+        model.SetDriveMap (kBothDrives);
+        model.StartAlignment();
+        model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
+        model.AddStepReplies ({ replies[0] });
+
+        Assert::IsFalse (model.GetAlignmentRun().tracks[0].isTested);
+    }
+
+
+    TEST_METHOD (Alignment_Running_TabGoesToItsStop_AndTheStartIsOutOfTheWalk)
+    {
+        DriveTestPageModel  model;
+
+
+
+        model.SetDriveMap (kBothDrives);
+        model.StartAlignment();
+
+        Assert::IsTrue (model.GetEntryStop (true) == Stop::AlignStop);
+        Assert::IsFalse (model.IsStopAvailable (Stop::AlignStart));
+        Assert::IsTrue (model.IsStopAvailable (Stop::AlignStop));
+    }
+
+
+    TEST_METHOD (Alignment_IdleTab_VisitsStartThenTheNextSection)
+    {
+        DriveTestPageModel  model;
+
+
+
+        model.SetDriveMap (kBothDrives);
+        model.SetPickerShown (false);
+        model.SetScanShown   (false);
+
+        Assert::IsTrue (model.IsStopAvailable (Stop::AlignStart));
+        Assert::IsFalse (model.IsStopAvailable (Stop::AlignStop));
+        Assert::IsTrue (model.GetTabStop (Stop::StepperStart, false) == Stop::AlignStart);
+        Assert::IsTrue (model.GetTabStop (Stop::AlignStart, false)   == Stop::CaptureTrack);
+        Assert::IsTrue (model.GetTabStop (Stop::CaptureTrack, true)  == Stop::AlignStart);
+    }
+
+
+    TEST_METHOD (Alignment_PromptTitle_AndTestId_AndReportFileName)
+    {
+        DriveTestPageModel  model = DriveRunFixtures::MakeAlignment (DriveRunFixtures::End::Complete);
+        DiagnosticReport    report;
+        std::vector<Byte>   area;
+
+
+
+        AlignmentTest::BuildResults (AlignmentFixtures::MakeRun (0.0, 0.0), kComplete, kSlot6, kDrive1, area);
+        model.SetResultsArea (area);
+
+        Assert::AreEqual (std::wstring (L"Alignment test"), model.GetPromptTitle());
+        Assert::AreEqual (S_OK, model.BuildReport (DriveTestKind::Alignment, kTimestamp, report));
+        Assert::AreEqual (AlignmentTest::kTestId, report.testId);
+        Assert::IsTrue (model.GetReportFileName (DriveTestKind::Alignment).find (L"alignment") != std::wstring::npos);
+    }
+
+
+    TEST_METHOD (Alignment_StoredResults_AreApplied)
+    {
+        DriveTestPageModel  model;
+        std::vector<Byte>   area;
+
+
+
+        AlignmentTest::BuildResults (AlignmentFixtures::MakeRun (0.0, 0.0), kComplete, kSlot6, kDrive1, area);
+
+        model.SetDriveMap (kBothDrives);
+
+        Assert::IsTrue (model.ApplyStoredResults (area));
+        Assert::IsTrue (model.GetKind() == DriveTestKind::Alignment);
+        Assert::IsTrue (model.GetAlignmentRun().tracks[0].isTested);
+        Assert::IsTrue (model.GetAlignmentLines()[0].isShown);
+    }
+
+
+    TEST_METHOD (Alignment_Instruction_SaysWhatDiskToUse)
+    {
+        std::wstring  text = DriveTestPageModel::GetAlignmentInstructionText();
+
+
+
+        Assert::IsTrue (text.find (L"commercial disk without copy protection") != std::wstring::npos);
+        Assert::IsTrue (text.find (L"writes nothing") != std::wstring::npos);
     }
 
 

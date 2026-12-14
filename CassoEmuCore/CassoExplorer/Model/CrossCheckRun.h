@@ -1,0 +1,107 @@
+#pragma once
+
+#include "Pch.h"
+
+#include "CassoExplorer/Model/DriveSuiteRun.h"
+#include "CassoExplorer/Model/DriveTestPrompt.h"
+#include "CassoExplorer/Model/DriveTestRuns.h"
+#include "CassoLink/Diagnostics/CrossCheck.h"
+#include "CassoLink/Diagnostics/DiagnosticReport.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CrossCheckRun
+//
+//  The cross-check's state for a computer's two drives, on the window's
+//  thread: the drives, the step list with a state for each step, and the
+//  prompt to move the disk. The sequence runs on the
+//  link's thread (GetWork), and the shared part has the CrossCheck and the
+//  prompt.
+//
+//  A cross-check that has ended is saved as one run for each drive
+//  (BuildRun). The two runs have the same data, and each has the side its
+//  drive was.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class CrossCheckRun
+{
+public:
+    enum class State { Setup, Running, Ended };
+
+    using WorkFn = DriveSuiteRun::WorkFn;
+
+    struct StepView
+    {
+        std::wstring         name;
+        std::wstring         stateText;
+        DriveSuiteStepState  state = DriveSuiteStepState::Waiting;
+    };
+
+    //  A drive of the cross-check: its number on the Apple, and its label.
+    struct Drive
+    {
+        int          number = 1;
+        std::wstring label;
+    };
+
+    //  The two drives, which change only in Setup.
+    void   SetDrives  (const Drive & driveA, const Drive & driveB, Byte slot, DriveController controller);
+
+    State  GetState   () const { return m_state; }
+    bool   CanStart   () const;
+    bool   CanStop    () const;
+
+    //  Start builds the shared part; GetWork is the sequence for the link's
+    //  thread. RequestStop is the user's Stop; the page also cancels the
+    //  session.
+    void    Start        ();
+    WorkFn  GetWork      () const;
+    void    RequestStop  ();
+    void    Reset        ();
+
+    //  The sequence on the calling thread with the steps given, for a caller
+    //  that has no link.
+    HRESULT  RunSteps    (ICrossCheckSteps & steps, const DriveTestRuns::CanceledFn & isCanceled);
+
+    //  Returns true once, when the cross-check has ended.
+    bool    Refresh      ();
+
+    //  The text of the page.
+    std::vector<StepView>  GetSteps        () const;
+    std::wstring           GetStateText    () const;
+    std::wstring           GetOutcomeText  () const;
+    CrossCheckResult       GetResult       () const;
+    CrossCheckData         GetData         () const;
+    DriveSuiteEnd          GetEnd          () const { return m_end; }
+    DriveTestPrompt      * GetPrompt       () const;
+    const Drive          & GetDrive        (CrossCheckSide side) const { return (side == CrossCheckSide::A) ? m_driveA : m_driveB; }
+
+    //  The saved run of an ended cross-check, for the drive that was
+    //  `side`.
+    HRESULT  BuildRun (const std::string & timestamp, CrossCheckSide side, DiagnosticRun & outRun) const;
+
+    static DiagnosticStatus  GetRunStatus (DriveSuiteEnd end);
+
+private:
+    struct Shared
+    {
+        Shared (const std::string & labelA, const std::string & labelB) : check (labelA, labelB) {}
+
+        CrossCheck         check;
+        DriveTestPrompt    prompt;
+        std::atomic<bool>  isCanceled { false };
+    };
+
+    Drive                      m_driveA;
+    Drive                      m_driveB;
+    std::shared_ptr<Shared>    m_shared;
+    State                      m_state      = State::Setup;
+    DriveSuiteEnd              m_end        = DriveSuiteEnd::Running;
+    DriveController            m_controller = DriveController::DiskII;
+    Byte                       m_slot       = DriveTestPageModel::kDefaultSlot;
+};

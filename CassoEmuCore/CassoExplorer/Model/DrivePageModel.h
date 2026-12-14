@@ -43,7 +43,8 @@ enum class DriveAction : Byte
     Speed,
     FormatAndVerify,
     CaptureTrack,
-    Stepper
+    Stepper,
+    Alignment
 };
 
 
@@ -123,6 +124,10 @@ public:
     const std::vector<DriveActionButton>  & GetButtons       () const { return m_buttons; }
 
     std::wstring  GetVerifiedText () const;
+
+    //  What a drive that is not verified needs, one line for each
+    //  missing result; empty for a verified drive.
+    const std::wstring  & GetMissingText () const { return m_missingText; }
     std::wstring  GetNoTestsText  () const { return kNoTestsText; }
 
     static std::wstring  GetSingleTestsHeadingText ();
@@ -150,6 +155,7 @@ private:
     std::vector<DriveActionButton> m_buttons;
     std::array<DriveHealth, 4>     m_health      = {};
     bool                           m_isVerified  = false;
+    std::wstring                   m_missingText;
     bool                           m_isValid     = false;
     bool                           m_hasTests    = false;
     bool                           m_canRun      = false;

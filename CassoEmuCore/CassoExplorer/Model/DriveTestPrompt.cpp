@@ -81,6 +81,39 @@ void DriveTestPrompt::ShowWriteProtected (const std::string & message)
 
 bool DriveTestPrompt::ConfirmErase (const std::string & text)
 {
+    return Ask (Kind::Confirm, text);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPrompt::ConfirmMove
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestPrompt::ConfirmMove (const std::string & text)
+{
+    return Ask (Kind::Move, text);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPrompt::Ask
+//
+//  The request queued and the answer waited for. An answer that arrives
+//  after the limit is dropped, since the run has gone on without it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestPrompt::Ask (Kind kind, const std::string & text)
+{
     std::unique_lock<std::mutex>  lock (m_lock);
     bool                          isConfirmed = false;
 
@@ -93,7 +126,7 @@ bool DriveTestPrompt::ConfirmErase (const std::string & text)
         m_isConfirmed = false;
 
         lock.unlock();
-        Queue (Kind::Confirm, text);
+        Queue (kind, text);
         lock.lock();
 
         m_answered.wait_for (lock, std::chrono::milliseconds (m_answerLimitMs), [this] () { return m_hasAnswer || m_isAbandoned; });

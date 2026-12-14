@@ -2,6 +2,8 @@
 
 #include "CassoExplorer/Model/RunPageModel.h"
 #include "CassoExplorer/Model/DriveTestPageModel.h"
+#include "CassoLink/Diagnostics/AlignmentTest.h"
+#include "CassoLink/Diagnostics/CrossCheck.h"
 #include "CassoLink/Diagnostics/DriveSuite.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
 #include "Core/TextEncoding.h"
@@ -95,6 +97,8 @@ std::wstring RunPageModel::GetTitleText (const DiagnosticRun & run)
             case TrackVerifyTest::kTestId:  what = L"Format and verify";  break;
             case TrackCaptureTest::kTestId: what = L"Raw track capture";  break;
             case StepperTest::kTestId:      what = L"Stepper test";       break;
+            case AlignmentTest::kTestId:    what = L"Alignment test";     break;
+            case CrossCheck::kTestId:       what = L"Cross-check";        break;
             default:                        break;
         }
     }
@@ -130,6 +134,8 @@ RunSection RunPageModel::MakeSection (const DiagnosticReport & report)
         case TrackVerifyTest::kTestId:  FillVerify    (report, section);  break;
         case TrackCaptureTest::kTestId: FillCapture   (report, section);  break;
         case StepperTest::kTestId:      FillStepper   (report, section);  break;
+        case AlignmentTest::kTestId:    FillAlignment (report, section);  break;
+        case CrossCheck::kTestId:       FillCrossCheck (report, section); break;
         case DriveSuite::kCheckTestId:  FillSuiteText (L"Disk check", report, section);        break;
         case DriveSuite::kResultTestId: FillSuiteText (L"Full suite result", report, section);  break;
         default:                        section.summaryText = TextEncoding::Utf8ToWide (report.summary);  break;
@@ -335,6 +341,99 @@ void RunPageModel::FillCapture (const DiagnosticReport & report, RunSection & se
     CBR (hasWoz);
 
     section.summaryText = DriveTestPageModel::FormatCaptureSummary (capture);
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPageModel::FillAlignment
+//
+//  The reads for the charts and a line for each finding, as the live page has
+//  them once the test ends. A report that doesn't decode has neither.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPageModel::FillAlignment (const DiagnosticReport & report, RunSection & section)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    section.kind      = RunSectionKind::Alignment;
+    section.heading   = L"Alignment test";
+    section.hasHealth = true;
+
+    hr = AlignmentTest::DecodeResults (report.results, section.alignment);
+    CHR (hr);
+
+    if (report.status == DiagnosticStatus::Complete)
+    {
+        section.alignmentLines = DriveTestPageModel::GetAlignmentLines (section.alignment);
+    }
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPageModel::FillCrossCheck
+//
+//  The outcome, the two speeds, and the findings of each read, with the
+//  labels the run saved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPageModel::FillCrossCheck (const DiagnosticReport & report, RunSection & section)
+{
+    HRESULT           hr     = S_OK;
+    CrossCheckData    data;
+    CrossCheckResult  result;
+    CrossCheckSide    side   = CrossCheckSide::A;
+    std::wstring      labelA;
+    std::wstring      labelB;
+
+
+
+    section.kind    = RunSectionKind::CrossCheck;
+    section.heading = L"Cross-check";
+
+    hr = CrossCheck::DecodeResults (report.results, data, side);
+    CHR (hr);
+
+    CrossCheck::Evaluate (data, result);
+
+    labelA = TextEncoding::Utf8ToWide (data.labelA);
+    labelB = TextEncoding::Utf8ToWide (data.labelB);
+
+    section.hasHealth   = result.outcome != CrossCheckOutcome::Incomplete;
+    section.summaryText = CrossCheck::GetOutcomeText (result, labelA, labelB);
+
+    if (data.hasSpeedA && data.hasSpeedB)
+    {
+        section.rpmText = std::format (L"{}: {:.1f} RPM. {}: {:.1f} RPM.", labelA, data.rpmA, labelB, data.rpmB);
+    }
+
+    if (data.hasReadOnB)
+    {
+        section.failuresText = std::format (L"{} read the disk {} wrote: {}", labelB, labelA, CrossCheck::GetReadText (result.onB));
+    }
+
+    if (data.hasReadOnA)
+    {
+        section.failuresText += section.failuresText.empty() ? L"" : L"\n";
+        section.failuresText += std::format (L"{} read the disk {} wrote: {}", labelA, labelB, CrossCheck::GetReadText (result.onA));
+    }
 
 Error:
     return;

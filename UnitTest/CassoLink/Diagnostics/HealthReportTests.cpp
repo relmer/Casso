@@ -1,5 +1,8 @@
 #include "Pch.h"
 
+#include "../../CassoExplorer/DriveRunFixtures.h"
+#include "CassoExplorer/Model/DriveRunBuilder.h"
+#include "CassoLink/Diagnostics/CrossCheck.h"
 #include "CassoLink/Diagnostics/HealthReport.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
 #include "Core/TextEncoding.h"
@@ -194,6 +197,51 @@ public:
         TrackCaptureTest::BuildResults (result, (Byte) DiagnosticStatus::Complete, kSlot, kDrive, results);
 
         run.reports.push_back (MakeReport (TrackCaptureTest::kTestId, timestamp, DiagnosticStatus::Complete, results));
+        return run;
+    }
+
+
+
+    //  A run of a drive test page model, as the window saves it.
+    static DiagnosticRun  MakeBuiltRun (const DriveTestPageModel & model, DriveTestKind kind, const std::string & id, const std::string & timestamp)
+    {
+        DiagnosticRun  run;
+
+
+
+        Assert::AreEqual (S_OK, DriveRunBuilder::Build (model, kind, timestamp, run));
+
+        run.id         = id;
+        run.computerId = "c1";
+        run.driveId    = "d1";
+
+        return run;
+    }
+
+
+
+    static DiagnosticRun  MakeCrossCheckRun (const std::string & id, const std::string & timestamp, bool isAgreeing)
+    {
+        DiagnosticRun     run = MakeRun (id, timestamp, DiagnosticStatus::Complete);
+        CrossCheckData    data;
+        std::vector<Byte> results;
+
+
+
+        data.labelA     = "Doug";
+        data.labelB     = "Dee";
+        data.rpmA       = 300.0;
+        data.rpmB       = 300.0;
+        data.hasSpeedA  = true;
+        data.hasSpeedB  = true;
+        data.hasReadOnA = true;
+        data.hasReadOnB = true;
+        data.readOnA    = AlignmentFixtures::MakeRun (0.0, 0.0);
+        data.readOnB    = isAgreeing ? AlignmentFixtures::MakeRun (0.0, 0.0) : AlignmentFixtures::MakeRun (3.0, 3.0);
+
+        CrossCheck::BuildResults (data, CrossCheckSide::A, (Byte) DiagnosticStatus::Complete, kSlot, kDrive, results);
+
+        run.reports.push_back (MakeReport (CrossCheck::kTestId, timestamp, DiagnosticStatus::Complete, results));
         return run;
     }
 
@@ -674,6 +722,142 @@ public:
         drive.label.clear();
         Assert::AreEqual (std::wstring (L"Drive health report.html"), HealthReport::GetDefaultFileName (drive));
     }
+
+
+    TEST_METHOD (Build_AStepperRun_HasItsFindingsAndAMapOfEveryPosition)
+    {
+        std::string  html = Build ({ MakeBuiltRun (DriveRunFixtures::MakeStepper (DriveRunFixtures::End::Complete), DriveTestKind::Stepper, "r1", "2026-12-13T10:00:00Z") });
+
+
+
+        AssertHas (html, "<h2>Stepper test</h2>");
+        AssertHas (html, "Result: <span class=\"badge good\">Good</span>");
+        AssertHas (html, "1 track and 1 position tested.");
+        AssertHas (html, "Every step lands correctly.");
+        AssertHas (html, "aria-label=\"Result of each stepper position\"");
+        Assert::AreEqual<size_t> (StepperTest::kTrackCount * StepperTest::kPositionsPerTrack,
+                                  Count (html, "<rect class=\"ok\"") + Count (html, "<rect class=\"warn\"") + Count (html, "<rect class=\"fail\"") + Count (html, "<rect class=\"notrun\""),
+                                  L"a cell for every track and quarter");
+        Assert::AreEqual<size_t> (1, Count (html, "<rect class=\"ok\""), L"the position of the track that was tested");
+        Assert::AreEqual<size_t> (StepperTest::kTrackCount * StepperTest::kPositionsPerTrack - 1, Count (html, "<rect class=\"notrun\""));
+    }
+
+
+
+    TEST_METHOD (Build_ADriveWithNoStepperRun_SaysSo)
+    {
+        std::string  html = Build ({ MakeSpeedRun ("r1", "2026-12-13T10:00:00Z", { 300.0 }) });
+
+
+
+        AssertHas (html, "<h2>Stepper test</h2>");
+        AssertHas (html, "No completed stepper test.");
+        AssertHasNot (html, "Result of each stepper position");
+    }
+
+
+
+    TEST_METHOD (Build_AnAlignmentRun_HasEachFindingWithItsHealthAndAChartForEveryTestTrack)
+    {
+        std::string  html = Build ({ MakeBuiltRun (DriveRunFixtures::MakeAlignment (DriveRunFixtures::End::Complete), DriveTestKind::Alignment, "r1", "2026-12-13T10:00:00Z") });
+
+
+
+        AssertHas (html, "<h2>Alignment test</h2>");
+        AssertHas (html, "<tr><th>Centering</th><td><span class=\"badge good\">Good</span> Head is centered</td></tr>");
+        AssertHas (html, "<tr><th>Repeatability</th><td><span class=\"badge good\">Good</span> Stepper lands the same from both directions</td></tr>");
+        AssertHas (html, "<tr><th>Track 0</th><td><span class=\"badge good\">Good</span> Track 0 reads the same every time</td></tr>");
+        Assert::AreEqual<size_t> (AlignmentTest::kTrackCount, Count (html, "aria-label=\"Read strength of track"));
+
+        for (int track : AlignmentTest::kTestTracks)
+        {
+            AssertHas (html, std::format ("<text x=\"22\" y=\"12\">Track {}</text>", track));
+        }
+
+        AssertHas (html, "<text x=\"");
+        AssertHas (html, ">-1/2</text>");
+        AssertHas (html, ">+1/2</text>");
+        AssertHas (html, "<path class=\"below\"");
+        AssertHas (html, "<path class=\"above\"");
+    }
+
+
+
+    TEST_METHOD (Build_AnOffCenterAlignmentRun_MarksTheCenteringFinding)
+    {
+        std::string  html = Build ({ MakeBuiltRun (DriveRunFixtures::MakeAlignment (DriveRunFixtures::End::Complete, 3.0, 3.0), DriveTestKind::Alignment, "r1", "2026-12-13T10:00:00Z") });
+
+
+
+        AssertHas (html, "off center by about");
+        AssertHasNot (html, "<tr><th>Centering</th><td><span class=\"badge good\">");
+    }
+
+
+
+    TEST_METHOD (Build_AnAlignmentRunOnADiskItCantUse_HasNoResultAndIsNotASection)
+    {
+        std::string  html = Build ({ MakeBuiltRun (DriveRunFixtures::MakeUnusableAlignment(), DriveTestKind::Alignment, "r1", "2026-12-13T10:00:00Z") });
+
+
+
+        AssertHas (html, "No completed alignment test.");
+        AssertHasNot (html, "Read strength of track");
+    }
+
+
+
+    TEST_METHOD (Build_ACrossCheckRun_HasItsOutcome_AndNoneWhenThereIsNo)
+    {
+        std::string  agree    = Build ({ MakeCrossCheckRun ("r1", "2026-12-13T10:00:00Z", true) });
+        std::string  disagree = Build ({ MakeCrossCheckRun ("r1", "2026-12-13T10:00:00Z", false) });
+        std::string  none     = Build ({ MakeSpeedRun ("r1", "2026-12-13T10:00:00Z", { 300.0 }) });
+
+
+
+        AssertHas (agree, "<h2>Cross-check</h2>");
+        AssertHas (agree, "The drives read each other&#39;s disks cleanly");
+        AssertHas (disagree, "A third drive or a commercial disk is needed to find which is off.");
+        AssertHasNot (none, "<h2>Cross-check</h2>");
+    }
+
+
+
+    TEST_METHOD (Build_AVerifiedDrive_HasTheVerifiedBadge_AndOneThatIsNotListsWhatIsMissing)
+    {
+        std::string  none      = Build ({});
+        std::string  verified  = Build ({ MakeBuiltRun (DriveRunFixtures::MakeAlignment (DriveRunFixtures::End::Complete), DriveTestKind::Alignment, "r1", "2026-12-13T10:00:00Z") });
+
+
+
+        AssertHas (none, "Verification: <span class=\"badge untested\">Not verified</span>");
+        AssertHas (none, "<li>Needs a full suite pass</li>");
+        AssertHas (none, "<li>Needs an alignment test or a cross-check</li>");
+        AssertHas (verified, "<li>Needs a full suite pass</li>");
+        AssertHasNot (verified, "<li>Needs an alignment test or a cross-check</li>");
+        AssertHasNot (verified, "badge good\">Verified");
+    }
+
+
+
+    TEST_METHOD (Build_ASuiteAndAnAlignmentTest_HasTheVerifiedBadgeAndNothingMissing)
+    {
+        DiagnosticRun  suite = MakeBuiltRun (DriveRunFixtures::MakeSpeed (DriveRunFixtures::End::Complete), DriveTestKind::Speed, "s1", "2026-12-13T09:00:00Z");
+        std::string    html;
+
+
+
+        suite.kind = DiagnosticRunKind::Suite;
+        suite.reports.push_back (MakeBuiltRun (DriveRunFixtures::MakeStepper (DriveRunFixtures::End::Complete), DriveTestKind::Stepper, "s1", "2026-12-13T09:00:00Z").reports[0]);
+        suite.reports.push_back (MakeVerifyRun ("v", "2026-12-13T09:00:00Z", MakeSectors ({}, VerifyResult::Pass)).reports[0]);
+
+        html = Build ({ suite, MakeBuiltRun (DriveRunFixtures::MakeAlignment (DriveRunFixtures::End::Complete), DriveTestKind::Alignment, "r1", "2026-12-13T10:00:00Z") });
+
+        AssertHas (html, "Verification: <span class=\"badge good\">Verified</span>");
+        AssertHasNot (html, "<li>Needs");
+        AssertHas (html, "Full suite");
+    }
+
 
 
     TEST_METHOD (Build_AVerifyRunWithTwoHalves_HasEachGrid_TheOxideFinding_AndTheFormatLeft)

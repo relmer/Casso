@@ -87,6 +87,7 @@ void ComputerPage::CreateControls()
 
     m_statusDot     = nullptr;
     m_testAll       = nullptr;
+    m_crossCheck    = nullptr;
     m_statusText    = nullptr;
     m_drivesHeading = nullptr;
 
@@ -126,6 +127,7 @@ void ComputerPage::CreateControls()
     }
 
     CreateTestAll();
+    CreateCrossCheck();
 }
 
 
@@ -161,6 +163,39 @@ void ComputerPage::CreateTestAll()
     });
 
     AddStop (*m_testAll);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ComputerPage::CreateCrossCheck
+//
+//  The button for the cross-check of two drives. It is enabled while the
+//  computer is connected and has two drives that have tests.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ComputerPage::CreateCrossCheck()
+{
+    bool  isConnected = m_services.connections->GetConnectedComputerIds().contains (m_computerId);
+    bool  hasTwo      = DriveSuiteQueue::ListDrives (m_services.store->GetCatalog(), m_computerId, isConnected).size() >= (size_t) kCrossCheckDrives;
+
+
+
+    m_crossCheck = m_panel->CreateChild<DxuiButton> (L"Cross-check drives");
+    m_crossCheck->SetEnabled (hasTwo);
+    m_crossCheck->SetOnClick ([this]()
+    {
+        if (m_onCrossCheck)
+        {
+            m_onCrossCheck (m_computerId);
+        }
+    });
+
+    AddStop (*m_crossCheck);
 }
 
 
@@ -292,6 +327,13 @@ void ComputerPage::PlaceControls (int left, int right, int top)
         top += ToPx (kSectionGapDip) - gap;
 
         m_panel->PlaceChild (*m_testAll, RECT { left, top, left + GetButtonWidthPx (L"Test all drives"), top + rowH });
+
+        if (m_crossCheck != nullptr)
+        {
+            left += GetButtonWidthPx (L"Test all drives") + gap;
+
+            m_panel->PlaceChild (*m_crossCheck, RECT { left, top, left + GetButtonWidthPx (L"Cross-check drives"), top + rowH });
+        }
     }
 }
 

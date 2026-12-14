@@ -32,6 +32,7 @@ public:
         Blocked,
         WriteProtected,
         Confirm,
+        Move,
     };
 
     struct Request
@@ -52,12 +53,17 @@ public:
     void  ShowWriteProtected (const std::string & message) override;
     bool  ConfirmErase       (const std::string & text)    override;
 
+    //  The request to move the disk to another drive, waited for as the
+    //  erase confirmation is. Only Continue returns true.
+    bool  ConfirmMove        (const std::string & text);
+
     //  On the window's thread.
     bool  TryTakeRequest     (Request & outRequest);
     void  Answer             (bool isConfirmed);
     void  Abandon            ();
 
 private:
+    bool  Ask                (Kind kind, const std::string & text);
     void  Queue              (Kind kind, const std::string & text);
 
     std::mutex               m_lock;

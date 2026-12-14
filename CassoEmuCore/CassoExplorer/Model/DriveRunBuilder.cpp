@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/DriveRunBuilder.h"
+#include "CassoLink/Diagnostics/AlignmentTest.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
 #include "CassoLink/Diagnostics/QuarterTrackScan.h"
 #include "CassoLink/Diagnostics/StepperTest.h"
@@ -85,6 +86,7 @@ Byte DriveRunBuilder::GetTestId (DriveTestKind kind)
         case DriveTestKind::Capture: id = TrackCaptureTest::kTestId; break;
         case DriveTestKind::Scan:    id = QuarterTrackScan::kTestId; break;
         case DriveTestKind::Stepper: id = StepperTest::kTestId;      break;
+        case DriveTestKind::Alignment: id = AlignmentTest::kTestId;  break;
     }
 
     return id;
@@ -108,6 +110,7 @@ std::string DriveRunBuilder::GetSummary (const DriveTestPageModel & model, Drive
     std::wstring             text;
     std::wstring             leave;
     DriveSpeedRun::Summary   speed;
+    AlignmentResult          alignment;
 
 
 
@@ -126,6 +129,12 @@ std::string DriveRunBuilder::GetSummary (const DriveTestPageModel & model, Drive
     else if (kind == DriveTestKind::Capture && model.GetState() == DriveTestState::Complete)
     {
         text = DriveTestPageModel::FormatCaptureSummary (model.GetCapture());
+    }
+    else if (kind == DriveTestKind::Alignment && model.GetState() == DriveTestState::Complete)
+    {
+        AlignmentTest::Evaluate (model.GetAlignmentRun(), alignment);
+
+        text = TextEncoding::Utf8ToWide (alignment.isUsable ? AlignmentTest::GetSummaryText (alignment) : AlignmentTest::GetUnusableText());
     }
     else if (kind == DriveTestKind::Stepper)
     {
@@ -176,6 +185,10 @@ void DriveRunBuilder::BuildArea (const DriveTestPageModel & model, DriveTestKind
 
         case DriveTestKind::Stepper:
             StepperTest::BuildResults (model.GetStepperRun(), status, slot, drive, outReport.results);
+            break;
+
+        case DriveTestKind::Alignment:
+            AlignmentTest::BuildResults (model.GetAlignmentRun(), status, slot, drive, outReport.results);
             break;
 
         case DriveTestKind::Scan:

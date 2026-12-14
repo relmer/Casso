@@ -4,6 +4,7 @@
 #include "CassoExplorer/Model/DriveSpeedFeed.h"
 #include "CassoExplorer/Model/DriveTestPrompt.h"
 #include "CassoLink/CassoLinkCodec.h"
+#include "CassoLink/Diagnostics/AlignmentTest.h"
 #include "CassoLink/Diagnostics/QuarterTrackScan.h"
 #include "CassoLink/Diagnostics/StepperTest.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
@@ -624,6 +625,56 @@ HRESULT DriveTestRuns::RunStepperStages (
         }
 
         outEnding.isDone = IsRunDone (hr, outEnding.status, outEnding.outcome, isCanceled);
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestRuns::RunAlignmentTest
+//
+//  The alignment test writes nothing, so it runs with no disk check. Each
+//  reading's payload is put in the feed for the page, which decodes it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveTestRuns::RunAlignmentTest (
+    CassoLinkHost       & host,
+    int                   drive,
+    DriveSpeedFeed      & feed,
+    const ReportFn      & report,
+    std::vector<Byte>   * outArea,
+    CassoLinkStatus     * outStatus)
+{
+    HRESULT          hr        = S_OK;
+    CassoLinkStatus  status;
+    const Byte       request[] = { (Byte) drive };
+
+
+
+    hr = host.RunDriveTest (CassoLinkCodec::kStepTestAlign, request, [&feed, &report] (const CassoLinkPacket & packet)
+    {
+        if (packet.command != CassoLinkCodec::kStepTestAlignReading)
+        {
+            return;
+        }
+
+        feed.AddStep (packet.payload);
+        report (0);
+    }, status);
+
+    ReadResults (host, hr, feed, outArea);
+    feed.Finish (hr, status);
+    report (0);
+
+    if (outStatus != nullptr)
+    {
+        *outStatus = status;
     }
 
     return hr;

@@ -87,6 +87,7 @@ void DrivePage::CreateControls()
     m_suiteButton     = nullptr;
     m_noTests         = nullptr;
     m_singleHeading   = nullptr;
+    m_missing         = nullptr;
 
     if (drive == nullptr)
     {
@@ -104,6 +105,11 @@ void DrivePage::CreateControls()
     {
         m_noTests = CreateLabel (m_model.GetNoTestsText(), DxuiTextRole::Muted);
         return;
+    }
+
+    if (!m_model.GetMissingText().empty())
+    {
+        m_missing = CreateLabel (m_model.GetMissingText(), DxuiTextRole::Muted);
     }
 
     for (const DriveCheckTile & tile : m_model.GetTiles())
@@ -196,6 +202,7 @@ void DrivePage::PlaceControls (int left, int right, int top)
     int  tileW     = (std::max) (0, (right - left - tileGap) / kTileColumns);
     int  x         = left;
     int  buttonW   = 0;
+    int  lines     = 0;
 
 
 
@@ -210,6 +217,14 @@ void DrivePage::PlaceControls (int left, int right, int top)
     {
         m_panel->PlaceChild (*m_noTests, RECT { left, top, right, top + rowH });
         return;
+    }
+
+    if (m_missing != nullptr)
+    {
+        lines = 1 + (int) std::count (m_model.GetMissingText().begin(), m_model.GetMissingText().end(), L'\n');
+
+        m_panel->PlaceChild (*m_missing, RECT { left, top, right, top + lines * rowH });
+        top += lines * rowH + ToPx (kSectionGapDip);
     }
 
     for (size_t index = 0; index < m_tiles.size(); index++)

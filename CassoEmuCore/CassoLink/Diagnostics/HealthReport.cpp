@@ -2,7 +2,10 @@
 
 #include "CassoLink/Diagnostics/HealthReport.h"
 #include "CassoExplorer/Model/DriveTestPageModel.h"
+#include "CassoExplorer/Model/DriveVerification.h"
+#include "CassoLink/Diagnostics/CrossCheck.h"
 #include "CassoLink/Diagnostics/DriveAssignment.h"
+#include "CassoLink/Diagnostics/StepperTest.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
 #include "Core/TextEncoding.h"
 
@@ -49,6 +52,11 @@ static constexpr const char  * s_kpszStyle =
     ".fail { fill: #d64535; }\n"
     ".cross { stroke: #ffffff; stroke-width: 2; }\n"
     ".notrun { fill: #e4e4e4; }\n"
+    ".warn { fill: #e8a317; }\n"
+    ".below { fill: none; stroke: #1f3a5f; stroke-width: 1.5; }\n"
+    ".above { fill: none; stroke: #b36b00; stroke-width: 1.5; }\n"
+    ".pbelow { fill: #1f3a5f; }\n"
+    ".pabove { fill: #b36b00; }\n"
     "footer { margin-top: 32px; font-size: 12px; border-top: 1px solid #c9c9c9; padding-top: 8px; }\n"
     "@media print { main { max-width: none; padding: 0; } * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }\n";
 
@@ -78,12 +86,15 @@ std::string HealthReport::Build (
     Latest                 speed   = FindLatest (DriveSpeedTest::kTestId,   runs);
     Latest                 verify  = FindLatest (TrackVerifyTest::kTestId,  runs);
     Latest                 capture = FindLatest (TrackCaptureTest::kTestId, runs);
+    Latest                 stepper = FindLatest (StepperTest::kTestId,      runs);
+    Latest                 align   = FindLatest (AlignmentTest::kTestId,    runs);
+    Latest                 cross   = FindLatest (CrossCheck::kTestId,       runs);
     DriveHealth            health  = DriveTestTreeModel::GetDriveHealth (drive, runs);
     std::set<std::string>  listed;
 
 
 
-    for (const Latest & latest : { speed, verify, capture })
+    for (const Latest & latest : { speed, verify, capture, stepper, align, cross })
     {
         if (latest.run != nullptr)
         {
@@ -93,6 +104,7 @@ std::string HealthReport::Build (
 
     AppendHead (out, drive);
     AppendSummary (out, catalog, drive, health);
+    AppendVerification (out, runs);
 
     if (runs.empty())
     {
@@ -102,6 +114,9 @@ std::string HealthReport::Build (
     {
         AppendSpeed (out, speed);
         AppendVerify (out, verify);
+        AppendStepper (out, stepper);
+        AppendAlignment (out, align);
+        AppendCrossCheck (out, cross);
         AppendCapture (out, capture);
     }
 
@@ -721,6 +736,332 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HealthReport::AppendVerification
+//
+//  Whether the drive is verified, and for one that isn't, a line for each
+//  result it lacks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HealthReport::AppendVerification (std::string & out, const std::vector<DiagnosticRun> & runs)
+{
+    DriveVerificationStatus  status  = DriveVerification::Evaluate (runs);
+
+
+
+    if (status.IsVerified())
+    {
+        out += "<p class=\"meta\">Verification: <span class=\"badge good\">Verified</span></p>\n";
+        return;
+    }
+
+    out += "<p class=\"meta\">Verification: <span class=\"badge untested\">Not verified</span></p>\n<ul>\n";
+
+    if (!status.hasSuitePass)
+    {
+        out += "<li>" + EscapeHtml (Utf8Of (DriveVerification::kNeedsSuiteText)) + "</li>\n";
+    }
+
+    if (!status.hasReferencePass)
+    {
+        out += "<li>" + EscapeHtml (Utf8Of (DriveVerification::kNeedsReferenceText)) + "</li>\n";
+    }
+
+    out += "</ul>\n";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::AppendStepper
+//
+//  The findings of the latest stepper test, and a map of its positions: a
+//  column for each track and a row for each quarter. A cell is green for a
+//  position that read right, yellow for one that is off, red for one that
+//  failed, and gray for one not tested, and has its result as its title.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HealthReport::AppendStepper (std::string & out, const Latest & latest)
+{
+    HRESULT      hr  = S_OK;
+    StepperRun   run;
+    std::string  text;
+
+
+
+    if (latest.run == nullptr)
+    {
+        out += "<h2>Stepper test</h2>\n<p class=\"note\">No completed stepper test.</p>\n";
+        return;
+    }
+
+    AppendSectionHead (out, "Stepper test", latest, DriveTestTreeModel::GetReportHealth (*latest.report));
+
+    hr = StepperTest::DecodeResults (latest.report->results, run);
+    CHRF (hr, out += "<p class=\"note\">The results of this run could not be read.</p>\n");
+
+    out += "<p>" + EscapeHtml (Utf8Of (DriveTestPageModel::FormatStepperSummary (run))) + "</p>\n";
+
+    text = Utf8Of (DriveTestPageModel::FormatStepperFindings (run));
+
+    for (size_t at = 0, end = 0; at < text.size(); at = end + 1)
+    {
+        end = text.find ('\n', at);
+        end = (end == std::string::npos) ? text.size() : end;
+
+        out += "<p>" + EscapeHtml (text.substr (at, end - at)) + "</p>\n";
+    }
+
+    AppendStepperMap (out, run);
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::AppendStepperMap
+//
+//  Track 0 is on the left and the whole track at the top. A cell is the
+//  position's result when stage 1 tested it, and the whole track's result at
+//  the top when only stage 0 did.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HealthReport::AppendStepperMap (std::string & out, const StepperRun & run)
+{
+    int          width    = kMapLeft + StepperTest::kTrackCount * kCellPitch;
+    int          height   = kMapTop + StepperTest::kPositionsPerTrack * kCellPitch;
+    int          position = 0;
+    int          x        = 0;
+    int          y        = 0;
+    DriveHealth  health   = DriveHealth::Untested;
+    const char * cls      = "notrun";
+
+
+
+    out += std::format ("<svg class=\"grid\" viewBox=\"0 0 {} {}\" width=\"{}\" height=\"{}\" role=\"img\" aria-label=\"Result of each stepper position\">\n", width, height, width, height);
+    out += "<title>Result of each stepper position</title>\n";
+
+    for (int track = 0; track < StepperTest::kTrackCount; track += kMapLabelStep)
+    {
+        out += std::format ("<text x=\"{}\" y=\"{}\">{}</text>\n", kMapLeft + track * kCellPitch, kLabelBaseline, track);
+    }
+
+    for (int quarter = 0; quarter < StepperTest::kPositionsPerTrack; quarter++)
+    {
+        out += std::format ("<text x=\"0\" y=\"{}\">.{:02}</text>\n", kMapTop + quarter * kCellPitch + kSectorLabelBaseline, quarter * 100 / StepperTest::kPositionsPerTrack);
+
+        for (int track = 0; track < StepperTest::kTrackCount; track++)
+        {
+            position = track * StepperTest::kPositionsPerTrack + quarter;
+            health   = DriveHealth::Untested;
+
+            if ((size_t) position < run.positions.size() && run.positions[(size_t) position].isTested)
+            {
+                health = DriveTestTreeModel::GetStepHealth (run.positions[(size_t) position]);
+            }
+            else if (quarter == 0 && (size_t) track < run.tracks.size())
+            {
+                health = DriveTestTreeModel::GetStepHealth (run.tracks[(size_t) track]);
+            }
+
+            cls = (health == DriveHealth::Good) ? "ok" : (health == DriveHealth::Warning) ? "warn" : (health == DriveHealth::Bad) ? "fail" : "notrun";
+            x   = kMapLeft + track * kCellPitch;
+            y   = kMapTop + quarter * kCellPitch;
+
+            out += std::format ("<rect class=\"{}\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"><title>Track {}, quarter .{:02}: {}</title></rect>\n",
+                                cls, x, y, kCellSize, kCellSize, track, quarter * 100 / StepperTest::kPositionsPerTrack, Utf8Of (DriveTestTreeModel::GetHealthText (health)));
+        }
+    }
+
+    out += "</svg>\n";
+    out += "<p class=\"note\">Tracks run left to right and the four quarters of a track top to bottom. Green is a position that read right, "
+           "yellow one that is off, and red one that failed. Gray is a position that was not tested.</p>\n";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::AppendAlignment
+//
+//  A line for each finding with its health, and a chart for each test track.
+//  A disk the test can't use has that one line, and no charts.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HealthReport::AppendAlignment (std::string & out, const Latest & latest)
+{
+    HRESULT          hr     = S_OK;
+    AlignmentRun     run;
+    AlignmentResult  result;
+    DriveHealth      health = DriveHealth::Untested;
+
+
+
+    if (latest.run == nullptr)
+    {
+        out += "<h2>Alignment test</h2>\n<p class=\"note\">No completed alignment test.</p>\n";
+        return;
+    }
+
+    AppendSectionHead (out, "Alignment test", latest, DriveTestTreeModel::GetReportHealth (*latest.report));
+
+    hr = AlignmentTest::DecodeResults (latest.report->results, run);
+    CHRF (hr, out += "<p class=\"note\">The results of this run could not be read.</p>\n");
+
+    AlignmentTest::Evaluate (run, result);
+
+    out += "<table>\n";
+
+    for (const AlignFinding & finding : result.findings)
+    {
+        health = DriveTestTreeModel::GetLevelHealth (finding.level);
+
+        out += Row (finding.kind == AlignFindingKind::Centering     ? "Centering"
+                  : finding.kind == AlignFindingKind::Repeatability ? "Repeatability"
+                                                                    : "Track 0",
+                    MakeBadge (health) + " " + EscapeHtml (AlignmentTest::GetFindingText (finding)));
+    }
+
+    out += "</table>\n";
+
+    for (size_t index = 0; index < AlignmentTest::kTrackCount; index++)
+    {
+        AppendAlignmentChart (out, run, index);
+    }
+
+    out += "<p class=\"note\">Each chart is one track. The positions run from half a track below the track to half a track above it, "
+           "and the height is the strength of the read, from 0 to 1. Blue is the reads after the arm came up to a position, and orange after it came down.</p>\n";
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::AppendAlignmentChart
+//
+//  The two lines of one test track. A read not made is a gap.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HealthReport::AppendAlignmentChart (std::string & out, const AlignmentRun & run, size_t index)
+{
+    static const std::array<const char *, AlignTrack::kOffsetCount>  kLabels = { "-1/2", "-1/4", "0", "+1/4", "+1/2" };
+    double       plotW   = (double) (kAlignWidth - kAlignLeft - kAlignRight);
+    double       plotH   = (double) (kAlignHeight - kAlignTop - kAlignBottom);
+    double       stepW   = plotW / (double) (AlignTrack::kOffsetCount - 1);
+    double       px      = 0.0;
+    double       py      = 0.0;
+    std::string  path;
+    bool         isBreak = true;
+    bool         hasRun  = index < run.tracks.size();
+
+
+
+    out += std::format ("<svg class=\"chart\" viewBox=\"0 0 {} {}\" width=\"{}\" height=\"{}\" role=\"img\" aria-label=\"Read strength of track {}\">\n",
+                        kAlignWidth, kAlignHeight, kAlignWidth, kAlignHeight, AlignmentTest::kTestTracks[index]);
+    out += std::format ("<title>Read strength of track {}</title>\n", AlignmentTest::kTestTracks[index]);
+    out += std::format ("<text x=\"{}\" y=\"12\">Track {}</text>\n", kAlignLeft, AlignmentTest::kTestTracks[index]);
+    out += std::format ("<rect class=\"axis\" fill=\"none\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>\n", kAlignLeft, kAlignTop, plotW, plotH);
+    out += std::format ("<text x=\"2\" y=\"{}\">1</text>\n<text x=\"2\" y=\"{}\">0</text>\n", kAlignTop + kLabelInset * 3, kAlignTop + (int) plotH);
+
+    for (size_t offset = 0; offset < AlignTrack::kOffsetCount; offset++)
+    {
+        out += std::format ("<text x=\"{}\" y=\"{}\">{}</text>\n", kAlignLeft + (int) ((double) offset * stepW) - kLabelInset * 2, kAlignHeight - kLabelInset, kLabels[offset]);
+    }
+
+    for (int pass = 0; pass < 2 && hasRun; pass++)
+    {
+        path.clear();
+        isBreak = true;
+
+        for (size_t offset = 0; offset < AlignTrack::kOffsetCount; offset++)
+        {
+            const AlignRead  & read = (pass == 0) ? run.tracks[index].fromBelow[offset] : run.tracks[index].fromAbove[offset];
+
+
+
+            if (!read.isMade)
+            {
+                isBreak = true;
+                continue;
+            }
+
+            px    = (double) kAlignLeft + (double) offset * stepW;
+            py    = (double) kAlignTop + plotH - (double) AlignmentTest::GetStrength (read) * plotH;
+            path += std::format ("{}{:.1f} {:.1f} ", isBreak ? "M" : "L", px, py);
+
+            isBreak = false;
+
+            out += std::format ("<circle class=\"{}\" cx=\"{:.1f}\" cy=\"{:.1f}\" r=\"{}\"/>\n", pass == 0 ? "pbelow" : "pabove", px, py, kAlignPointRadius);
+        }
+
+        out += std::format ("<path class=\"{}\" d=\"{}\"/>\n", pass == 0 ? "below" : "above", path);
+    }
+
+    out += "</svg>\n";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::AppendCrossCheck
+//
+//  No section for a drive that has no cross-check.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HealthReport::AppendCrossCheck (std::string & out, const Latest & latest)
+{
+    HRESULT           hr     = S_OK;
+    CrossCheckData    data;
+    CrossCheckResult  result;
+    CrossCheckSide    side   = CrossCheckSide::A;
+    bool              hasRun = latest.run != nullptr;
+
+
+
+    BAIL_OUT_IF (!hasRun, S_OK);
+
+    AppendSectionHead (out, "Cross-check", latest, DriveTestTreeModel::GetReportHealth (*latest.report));
+
+    hr = CrossCheck::DecodeResults (latest.report->results, data, side);
+    CHRF (hr, out += "<p class=\"note\">The results of this run could not be read.</p>\n");
+
+    CrossCheck::Evaluate (data, result);
+
+    out += "<p>" + EscapeHtml (Utf8Of (CrossCheck::GetOutcomeText (result, TextEncoding::Utf8ToWide (data.labelA), TextEncoding::Utf8ToWide (data.labelB)))) + "</p>\n";
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HealthReport::AppendRecent
 //
 //  The runs that are not a test's latest, newest first, up to kMaxRecentRuns.
@@ -863,6 +1204,9 @@ std::string HealthReport::MakeRunKindText (const DiagnosticRun & run)
             case DriveSpeedTest::kTestId:   text = "Speed test";         break;
             case TrackVerifyTest::kTestId:  text = "Format and verify";  break;
             case TrackCaptureTest::kTestId: text = "Raw track capture";  break;
+            case StepperTest::kTestId:      text = "Stepper test";       break;
+            case AlignmentTest::kTestId:    text = "Alignment test";     break;
+            case CrossCheck::kTestId:       text = "Cross-check";        break;
             default:                        break;
         }
     }

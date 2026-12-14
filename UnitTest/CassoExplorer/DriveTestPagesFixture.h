@@ -72,7 +72,8 @@ struct DriveTestPagesFixture
     {
         DriveTestPageModel  model = (kind == DriveTestKind::Speed)   ? DriveRunFixtures::MakeSpeed (end)   :
                                     (kind == DriveTestKind::Verify)  ? DriveRunFixtures::MakeVerify (end)  :
-                                    (kind == DriveTestKind::Stepper) ? DriveRunFixtures::MakeStepper (end) : DriveRunFixtures::MakeCapture (end);
+                                    (kind == DriveTestKind::Stepper) ? DriveRunFixtures::MakeStepper (end) :
+                                    (kind == DriveTestKind::Alignment) ? DriveRunFixtures::MakeAlignment (end) : DriveRunFixtures::MakeCapture (end);
         std::vector<DiagnosticRun>  saved;
         size_t                      unreadable = 0;
 

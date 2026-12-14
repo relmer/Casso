@@ -304,6 +304,7 @@
     <ClCompile Include="CassoLink\CassoLinkPacketText.cpp" />
     <ClCompile Include="CassoLink\Host\BlockStrideTuner.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\AlignmentTest.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\CrossCheck.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiagnosticCatalog.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiagnosticReport.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiagnosticStore.cpp" />
@@ -612,6 +613,7 @@
     <ClCompile Include="CassoExplorer\Window\Panes\CassoLinkConnectPicture.cpp" />
     <ClCompile Include="CassoExplorer\Window\Panes\CassoLinkEmptyState.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveSuitePage.cpp" />
+    <ClCompile Include="CassoExplorer\Window\CrossCheckPage.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveTestPage.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveTestPromptPresenter.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveSuiteQueue.cpp" />
@@ -629,6 +631,9 @@
     <ClCompile Include="CassoExplorer\Model\DriveReportExport.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveRunRecorder.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveSuiteRun.cpp" />
+    <ClCompile Include="CassoExplorer\Model\CrossCheckRun.cpp" />
+    <ClCompile Include="CassoExplorer\Model\CrossCheckSteps.cpp" />
+    <ClCompile Include="CassoExplorer\Model\DriveVerification.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveSuiteSteps.cpp" />
 <ClCompile Include="CassoExplorer\Model\DriveTestRuns.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DriveSuite.cpp" />
@@ -642,6 +647,7 @@
     <ClCompile Include="CassoExplorer\Window\DriveTestWalk.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveSpeedGauge.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveStepperMap.cpp" />
+    <ClCompile Include="CassoExplorer\Window\DriveAlignmentCharts.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveVerifyGrid.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveTestPageModel.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveSpeedFeed.cpp" />
@@ -2078,6 +2084,7 @@
     <ClInclude Include="CassoExplorer\Window\Panes\CassoLinkConnectPicture.h" />
     <ClInclude Include="CassoExplorer\Window\Panes\CassoLinkEmptyState.h" />
     <ClInclude Include="CassoExplorer\Window\DriveSuitePage.h" />
+    <ClInclude Include="CassoExplorer\Window\CrossCheckPage.h" />
     <ClInclude Include="CassoExplorer\Window\DriveTestPage.h" />
     <ClInclude Include="CassoExplorer\Window\DriveTestPromptPresenter.h" />
     <ClInclude Include="CassoExplorer\Model\DriveSuiteQueue.h" />
@@ -2095,6 +2102,9 @@
     <ClInclude Include="CassoExplorer\Model\DriveReportExport.h" />
     <ClInclude Include="CassoExplorer\Model\DriveRunRecorder.h" />
     <ClInclude Include="CassoExplorer\Model\DriveSuiteRun.h" />
+    <ClInclude Include="CassoExplorer\Model\CrossCheckRun.h" />
+    <ClInclude Include="CassoExplorer\Model\CrossCheckSteps.h" />
+    <ClInclude Include="CassoExplorer\Model\DriveVerification.h" />
     <ClInclude Include="CassoExplorer\Model\DriveSuiteSteps.h" />
 <ClInclude Include="CassoExplorer\Model\DriveTestRuns.h" />
     <ClInclude Include="CassoLink\Diagnostics\DriveSuite.h" />
@@ -2111,6 +2121,7 @@
     <ClInclude Include="CassoExplorer\Window\IDriveTestHost.h" />
     <ClInclude Include="CassoExplorer\Window\DriveSpeedGauge.h" />
     <ClInclude Include="CassoExplorer\Window\DriveStepperMap.h" />
+    <ClInclude Include="CassoExplorer\Window\DriveAlignmentCharts.h" />
     <ClInclude Include="CassoExplorer\Window\DriveVerifyGrid.h" />
     <ClInclude Include="CassoExplorer\Model\DriveTestPageModel.h" />
     <ClInclude Include="CassoExplorer\Model\DriveSpeedFeed.h" />
@@ -2528,6 +2539,7 @@
     <ClInclude Include="CassoLink\CassoLinkPacketText.h" />
     <ClInclude Include="CassoLink\Host\BlockStrideTuner.h" />
     <ClInclude Include="CassoLink\Diagnostics\AlignmentTest.h" />
+    <ClInclude Include="CassoLink\Diagnostics\CrossCheck.h" />
     <ClInclude Include="CassoLink\Diagnostics\DiagnosticCatalog.h" />
     <ClInclude Include="CassoLink\Diagnostics\DiagnosticReport.h" />
     <ClInclude Include="CassoLink\Diagnostics\DiagnosticCatalogModel.h" />

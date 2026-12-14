@@ -4,6 +4,7 @@
 #include "CassoExplorer/Model/DrivePageModel.h"
 #include "CassoExplorer/Model/DriveRunBuilder.h"
 #include "CassoExplorer/Model/RunPageModel.h"
+#include "CassoLink/Diagnostics/CrossCheck.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
 #include "CassoLink/Diagnostics/DriveSuite.h"
 #include "Core/TextEncoding.h"
@@ -67,7 +68,8 @@ public:
     {
         DriveTestPageModel  model = (kind == DriveTestKind::Speed)   ? DriveRunFixtures::MakeSpeed (end)   :
                                     (kind == DriveTestKind::Verify)  ? DriveRunFixtures::MakeVerify (end)  :
-                                    (kind == DriveTestKind::Stepper) ? DriveRunFixtures::MakeStepper (end) : DriveRunFixtures::MakeCapture (end);
+                                    (kind == DriveTestKind::Stepper) ? DriveRunFixtures::MakeStepper (end) :
+                                    (kind == DriveTestKind::Alignment) ? DriveRunFixtures::MakeAlignment (end) : DriveRunFixtures::MakeCapture (end);
         DiagnosticRun       run;
 
 
@@ -339,6 +341,135 @@ public:
         Assert::IsTrue (section.stepper.tracks[DriveRunFixtures::kSteppedTrack].isTested);
         Assert::AreEqual (std::wstring (L"1 track and 1 position tested."), section.summaryText);
         Assert::AreEqual (std::wstring (L"Every step lands correctly."), section.failuresText);
+        Assert::IsTrue (section.hasHealth);
+        Assert::IsTrue (section.health == DriveHealth::Good);
+    }
+
+
+
+    TEST_METHOD (Alignment_HasTheReadsAndALineForEachFinding)
+    {
+        RunPageModel  page    = MakePage (MakeRun (DriveTestKind::Alignment, End::Complete));
+        RunSection    section = page.GetSections()[0];
+
+
+
+        Assert::AreEqual (std::wstring (L"Alignment test, 2026-12-13 10:20"), page.GetHeader().title);
+        Assert::IsTrue (section.kind == RunSectionKind::Alignment);
+        Assert::AreEqual (std::wstring (L"Alignment test"), section.heading);
+        Assert::AreEqual<size_t> (AlignmentTest::kTrackCount, section.alignment.tracks.size());
+        Assert::IsTrue (section.alignment.tracks[0].isTested);
+        Assert::IsTrue (section.hasHealth);
+        Assert::IsTrue (section.health == DriveHealth::Good);
+
+        for (const DriveTestPageModel::AlignmentLine & line : section.alignmentLines)
+        {
+            Assert::IsTrue (line.isShown);
+            Assert::IsTrue (line.level == AlignLevel::Green);
+        }
+
+        Assert::AreEqual (std::wstring (L"Head is centered"), section.alignmentLines[0].text);
+    }
+
+
+
+    TEST_METHOD (Alignment_ACanceledRun_HasTheOutcomeAndNoLines)
+    {
+        RunSection  section = MakePage (MakeRun (DriveTestKind::Alignment, End::Canceled)).GetSections()[0];
+
+
+
+        Assert::AreEqual (std::wstring (L"Stopped."), section.outcomeText);
+        Assert::IsFalse (section.alignmentLines[0].isShown);
+        Assert::IsTrue (section.health == DriveHealth::Untested);
+    }
+
+
+
+    TEST_METHOD (Alignment_ADiskItCantUse_HasTheReasonAndNoHealth)
+    {
+        DiagnosticRun  run;
+
+
+
+        Assert::AreEqual (S_OK, DriveRunBuilder::Build (DriveRunFixtures::MakeUnusableAlignment(), DriveTestKind::Alignment, kNow, run));
+
+        run.id         = "r1";
+        run.computerId = "c1";
+        run.driveId    = "d1";
+
+        RunSection  section = MakePage (run).GetSections()[0];
+
+
+
+        Assert::IsTrue (section.alignmentLines[0].isShown);
+        Assert::IsTrue (section.alignmentLines[0].level == AlignLevel::Red);
+        Assert::IsTrue (section.health == DriveHealth::Untested);
+    }
+
+
+
+    TEST_METHOD (DrivePage_AfterAnAlignmentTest_HasTheAlignmentTileHealth)
+    {
+        DrivePageModel              page;
+        Drive                       drive    = MakeDrive();
+        Computer                    computer = MakeComputer();
+        std::vector<DiagnosticRun>  runs;
+
+
+
+        runs.push_back (MakeRun (DriveTestKind::Alignment, End::Complete));
+        page.Set (drive, &computer, true, runs);
+
+        Assert::AreEqual (std::wstring (L"Alignment"), page.GetTiles()[3].name);
+        Assert::IsTrue (page.GetTiles()[3].health == DriveHealth::Good, L"the alignment tile");
+    }
+
+
+
+    TEST_METHOD (CrossCheck_HasTheOutcomeTheSpeedsAndEachRead)
+    {
+        DiagnosticRun     run;
+        DiagnosticReport  report;
+        CrossCheckData    data;
+        RunSection        section;
+
+
+
+        data.labelA     = "Doug";
+        data.labelB     = "Dee";
+        data.rpmA       = 299.5;
+        data.rpmB       = 300.5;
+        data.hasSpeedA  = true;
+        data.hasSpeedB  = true;
+        data.hasReadOnA = true;
+        data.hasReadOnB = true;
+        data.readOnA    = AlignmentFixtures::MakeRun (0.0, 0.0);
+        data.readOnB    = AlignmentFixtures::MakeRun (0.0, 0.0);
+
+        CrossCheck::BuildResults (data, CrossCheckSide::A, (Byte) DiagnosticStatus::Complete, DriveRunFixtures::kSlot, 1, report.results);
+
+        report.testId      = CrossCheck::kTestId;
+        report.status      = DiagnosticStatus::Complete;
+        report.summary     = "x";
+        report.drive.slot  = DriveRunFixtures::kSlot;
+        report.drive.drive = 1;
+
+        run.id         = "r1";
+        run.timestamp  = kNow;
+        run.status     = DiagnosticStatus::Complete;
+        run.computerId = "c1";
+        run.driveId    = "d1";
+        run.reports.push_back (report);
+
+        section = MakePage (run).GetSections()[0];
+
+        Assert::AreEqual (std::wstring (L"Cross-check, 2026-12-13 10:20"), RunPageModel::GetTitleText (run));
+        Assert::IsTrue (section.kind == RunSectionKind::CrossCheck);
+        Assert::AreEqual (std::wstring (L"Cross-check"), section.heading);
+        Assert::AreEqual (std::wstring (L"The drives read each other's disks cleanly, and both speeds are in range."), section.summaryText);
+        Assert::AreEqual (std::wstring (L"Doug: 299.5 RPM. Dee: 300.5 RPM."), section.rpmText);
+        Assert::IsTrue (section.failuresText.find (L"Dee read the disk Doug wrote: Alignment is good") != std::wstring::npos);
         Assert::IsTrue (section.hasHealth);
         Assert::IsTrue (section.health == DriveHealth::Good);
     }

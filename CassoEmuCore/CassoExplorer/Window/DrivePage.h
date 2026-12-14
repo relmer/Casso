@@ -19,7 +19,8 @@
 //  its kind, where it is attached, the date of its last test, and a badge
 //  that indicates whether it is verified. Under that are a tile for each check
 //  and the single tests as buttons, under the one primary button, Run full
-//  suite. A button calls the action handler the window set, which opens that
+//  suite. A drive that is not verified has a line under the header for each
+//  result it lacks. A button calls the action handler the window set, which opens that
 //  test or the suite. A 3.5-inch drive has the header and a
 //  note that no tests are available, with no tiles or buttons. Tab visits
 //  the header's pencil and each enabled button.
@@ -68,4 +69,5 @@ private:
     std::wstring                    m_suiteLabel;
     DxuiLabel                     * m_noTests       = nullptr;
     DxuiLabel                     * m_singleHeading = nullptr;
+    DxuiLabel                     * m_missing       = nullptr;
 };

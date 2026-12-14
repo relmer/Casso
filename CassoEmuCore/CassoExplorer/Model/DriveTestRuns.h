@@ -123,6 +123,13 @@ public:
     static HRESULT  RunStepperStages (CassoLinkHost & host, const StepperSpec & spec, DriveTestPrompt & prompt, DriveSpeedFeed & feed,
                                       const ReportFn & report, const CanceledFn & isCanceled, Ending & outEnding);
 
+    //  The alignment test's work: a CMDSTALIGN, with each reading's payload put
+    //  in the feed as a step reply, until the Status that ends it. It writes
+    //  nothing, so it has no disk check. outArea and outStatus, when they
+    //  aren't null, receive the results area and the Status that ended it.
+    static HRESULT  RunAlignmentTest (CassoLinkHost & host, int drive, DriveSpeedFeed & feed, const ReportFn & report,
+                                      std::vector<Byte> * outArea = nullptr, CassoLinkStatus * outStatus = nullptr);
+
     //  The scan's work: a CMDDTSCAN of every position, each group's samples
     //  added to the feed, until the Status that ends it.
     static HRESULT  RunScanTest (CassoLinkHost & host, int drive, DriveSpeedFeed & feed, const ReportFn & report);

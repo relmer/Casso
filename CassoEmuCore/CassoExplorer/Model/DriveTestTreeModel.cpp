@@ -2,6 +2,9 @@
 
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
 #include "CassoExplorer/Model/DriveTestConnections.h"
+#include "CassoExplorer/Model/DriveVerification.h"
+#include "CassoLink/Diagnostics/AlignmentTest.h"
+#include "CassoLink/Diagnostics/CrossCheck.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
 #include "CassoLink/Diagnostics/QuarterTrackScan.h"
 #include "CassoLink/Diagnostics/StepperTest.h"
@@ -141,6 +144,12 @@ DxuiTreeNode DriveTestTreeModel::BuildDriveNode (const Drive & drive, const Driv
 
     node.id         = MakeDriveNodeId (drive.id);
     node.label      = GetDriveText (drive);
+
+    if (driveRuns != nullptr && DriveVerification::IsVerified (*driveRuns))
+    {
+        node.label += DriveVerification::kTreeMarkText;
+    }
+
     node.dimmed     = !drive.isDetected;
     node.expanded   = false;
     node.iconGlyph  = s_kpszMdl2Save;
@@ -434,6 +443,8 @@ std::wstring DriveTestTreeModel::GetTestName (Byte testId)
         case QuarterTrackScan::kTestId: name = L"quarter-track scan";  break;
         case TrackCaptureTest::kTestId: name = L"track capture";       break;
         case StepperTest::kTestId:      name = L"stepper test";        break;
+        case AlignmentTest::kTestId:    name = L"alignment test";      break;
+        case CrossCheck::kTestId:       name = L"cross-check";         break;
         default:                        break;
     }
 
@@ -641,6 +652,10 @@ DriveHealth DriveTestTreeModel::GetReportHealth (const DiagnosticReport & report
     std::vector<VerifySector>  sectors;
     VerifyTotals               totals;
     StepperRun                 stepper;
+    AlignmentRun               alignment;
+    CrossCheckData             crossData;
+    CrossCheckResult           crossResult;
+    CrossCheckSide             crossSide   = CrossCheckSide::A;
     double                     sum         = 0.0;
     double                     deviation   = 0.0;
     int                        failing     = 0;
@@ -687,6 +702,22 @@ DriveHealth DriveTestTreeModel::GetReportHealth (const DiagnosticReport & report
         CHR (hr);
 
         health = GetStepperHealth (stepper);
+    }
+    else if (report.testId == AlignmentTest::kTestId)
+    {
+        hr = AlignmentTest::DecodeResults (report.results, alignment);
+        CHR (hr);
+
+        health = GetAlignmentHealth (alignment);
+    }
+    else if (report.testId == CrossCheck::kTestId)
+    {
+        hr = CrossCheck::DecodeResults (report.results, crossData, crossSide);
+        CHR (hr);
+
+        CrossCheck::Evaluate (crossData, crossResult);
+
+        health = (crossResult.outcome == CrossCheckOutcome::Incomplete) ? DriveHealth::Untested : GetLevelHealth (crossResult.level);
     }
 
 Error:
@@ -766,7 +797,8 @@ DriveHealth DriveTestTreeModel::GetLatestTestHealth (Byte testId, const std::vec
 //
 //  DriveTestTreeModel::GetDriveHealth
 //
-//  The worst of the latest speed, verify, and stepper test results.
+//  The worst of the latest speed, verify, stepper, and alignment test
+//  results.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -774,7 +806,66 @@ DriveHealth DriveTestTreeModel::GetDriveHealth (const Drive &, const std::vector
 {
     return GetWorstHealth ({ GetLatestTestHealth (DriveSpeedTest::kTestId,  runs),
                              GetLatestTestHealth (TrackVerifyTest::kTestId, runs),
-                             GetLatestTestHealth (StepperTest::kTestId,     runs) });
+                             GetLatestTestHealth (StepperTest::kTestId,     runs),
+                             GetLatestTestHealth (AlignmentTest::kTestId,   runs) });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeModel::GetAlignmentHealth
+//
+//  The worst of the three findings. A disk that can't be used says nothing
+//  about the drive, so its run is untested.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveHealth DriveTestTreeModel::GetAlignmentHealth (const AlignmentRun & run)
+{
+    AlignmentResult  result;
+    DriveHealth      health = DriveHealth::Untested;
+
+
+
+    AlignmentTest::Evaluate (run, result);
+
+    if (result.isUsable)
+    {
+        health = GetLevelHealth (AlignmentTest::GetWorstLevel (result));
+    }
+
+    return health;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeModel::GetLevelHealth
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveHealth DriveTestTreeModel::GetLevelHealth (AlignLevel level)
+{
+    DriveHealth  health = DriveHealth::Good;
+
+
+
+    if (level == AlignLevel::Yellow)
+    {
+        health = DriveHealth::Warning;
+    }
+    else if (level == AlignLevel::Red)
+    {
+        health = DriveHealth::Bad;
+    }
+
+    return health;
 }
 
 

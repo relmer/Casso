@@ -34,6 +34,7 @@ DriveTestWindow::DriveTestWindow (ExplorerContext & context, IFileSystem & fs, c
       m_recorder     (m_store, m_connections),
       m_testPage     (context, m_host),
       m_suitePage    (context, m_host),
+      m_crossPage    (context, m_host),
       m_computerPage (m_host, m_services),
       m_drivePage    (m_host, m_services),
       m_runPage      (m_host, m_services),
@@ -157,6 +158,7 @@ void DriveTestWindow::OnCreate()
 
     m_testPage.Create();
     m_suitePage.Create();
+    m_crossPage.Create();
     m_computerPage.Create();
     m_drivePage.Create();
     m_runPage.Create();
@@ -164,6 +166,13 @@ void DriveTestWindow::OnCreate()
     m_drivePage.SetOnAction ([this] (DriveAction action) { OpenTest (action); });
 
     m_computerPage.SetOnTestAll ([this] (const std::string & computerId) { StartTestAll (computerId); });
+
+    m_computerPage.SetOnCrossCheck ([this] (const std::string & computerId) { StartCrossCheck (computerId); });
+
+    m_crossPage.SetOnRunEnded ([this] (const std::string & link, CrossCheckRun & run)
+    {
+        RecordCrossCheck (link, run);
+    });
 
     m_suitePage.SetOnRunEnded ([this] (const std::string & link, DriveSuiteRun & run)
     {
@@ -342,6 +351,7 @@ void DriveTestWindow::Refresh()
 {
     m_testPage.Refresh();
     m_suitePage.Refresh();
+    m_crossPage.Refresh();
 }
 
 
@@ -572,6 +582,7 @@ IDriveTestPane * DriveTestWindow::GetCurrentPane()
         case View::Run:       pane = &m_runPage;      break;
         case View::Test:      pane = &m_testPage;     break;
         case View::Suite:     pane = &m_suitePage;    break;
+        case View::CrossCheck: pane = &m_crossPage;   break;
         case View::None:      break;
     }
 
@@ -592,6 +603,7 @@ void DriveTestWindow::HideAllPages()
 {
     m_testPage.Hide();
     m_suitePage.Hide();
+    m_crossPage.Hide();
     m_computerPage.Hide();
     m_drivePage.Hide();
     m_runPage.Hide();
@@ -792,6 +804,7 @@ void DriveTestWindow::OpenTest (DriveAction action)
         case DriveAction::FormatAndVerify:  section = DriveTestPage::Section::Verify;  break;
         case DriveAction::CaptureTrack:     section = DriveTestPage::Section::Capture; break;
         case DriveAction::Stepper:          section = DriveTestPage::Section::Stepper; break;
+        case DriveAction::Alignment:        section = DriveTestPage::Section::Alignment; break;
         default:                            break;
     }
 
@@ -949,6 +962,59 @@ void DriveTestWindow::RunQueuedDrive()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestWindow::StartCrossCheck
+//
+//  The cross-check's page for the computer's first two drives that it
+//  detected, under the Back button. A computer with fewer than two has
+//  nothing to run. The user starts it on its page.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::StartCrossCheck (const std::string & computerId)
+{
+    bool                       isConnected = m_connections.GetConnectedComputerIds().contains (computerId);
+    std::vector<std::string>   ids         = DriveSuiteQueue::ListDrives (m_store.GetCatalog(), computerId, isConnected);
+    const Drive              * driveA      = (ids.size() >= 2) ? m_store.FindDrive (ids[0]) : nullptr;
+    const Drive              * driveB      = (ids.size() >= 2) ? m_store.FindDrive (ids[1]) : nullptr;
+    std::string                link        = m_connections.FindLinkOfComputer (computerId);
+    CrossCheckRun::Drive       first;
+    CrossCheckRun::Drive       second;
+
+
+
+    if (driveA == nullptr || driveB == nullptr || link.empty())
+    {
+        return;
+    }
+
+    first.number  = DriveTestConnections::GetDriveNumber (driveA->position);
+    first.label   = TextEncoding::Utf8ToWide (driveA->label);
+    second.number = DriveTestConnections::GetDriveNumber (driveB->position);
+    second.label  = TextEncoding::Utf8ToWide (driveB->label);
+
+    HideAllPages();
+
+    m_view = View::CrossCheck;
+
+    m_title->SetText    (L"Cross-check drives");
+    m_back->SetVisible  (true);
+    m_title->SetVisible (true);
+
+    m_crossPage.Open (link, (Byte) driveA->position.slot, first, second);
+
+    m_zone = Zone::Page;
+
+    SetZone (Zone::Page);
+    Layout (m_boundsPx, *GetScaler());
+    Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestWindow::RecordSuite
 //
 //  A suite that ended is saved as one run under its drive, the tree lists it,
@@ -1012,6 +1078,54 @@ void DriveTestWindow::RecordSuite (const std::string & link, DriveSuiteRun & run
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestWindow::RecordCrossCheck
+//
+//  A cross-check that ended is saved as one run under each of its drives,
+//  and the tree lists them. The page keeps showing the outcome. A run that
+//  cannot be saved is reported in a message box.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::RecordCrossCheck (const std::string & link, CrossCheckRun & run)
+{
+    HRESULT         hr      = S_OK;
+    std::string     driveId;
+    DiagnosticRun   saved;
+    CrossCheckSide  sides[] = { CrossCheckSide::A, CrossCheckSide::B };
+
+
+
+    for (CrossCheckSide side : sides)
+    {
+        hr = run.BuildRun (m_services.getNow(), side, saved);
+
+        if (SUCCEEDED (hr))
+        {
+            hr = m_recorder.RecordRun (link, run.GetDrive (side).number, saved, driveId);
+        }
+
+        CHR (hr);
+    }
+
+    RefreshTree (true);
+
+    m_drivePage.Refresh();
+
+    Animate();
+
+Error:
+    if (FAILED (hr))
+    {
+        m_context.messageBoxes.Show (GetHwnd(), m_context.theme, L"The cross-check's results couldn't be saved.", L"Drive test", MB_OK | MB_ICONERROR, {}, -1);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestWindow::GoBack
 //
 //  From a test or the suite to its drive's page. A suite that runs goes on.
@@ -1020,7 +1134,7 @@ void DriveTestWindow::RecordSuite (const std::string & link, DriveSuiteRun & run
 
 void DriveTestWindow::GoBack()
 {
-    if (m_view != View::Test && m_view != View::Suite)
+    if (m_view != View::Test && m_view != View::Suite && m_view != View::CrossCheck)
     {
         return;
     }
@@ -1055,7 +1169,7 @@ void DriveTestWindow::SetZone (Zone zone)
     m_tree->SetFocused (zone == Zone::Tree);
     m_tree->SetFocusCueVisible (true);
 
-    m_back->SetFocused (zone == Zone::Back && (m_view == View::Test || m_view == View::Suite));
+    m_back->SetFocused (zone == Zone::Back && (m_view == View::Test || m_view == View::Suite || m_view == View::CrossCheck));
     m_back->SetFocusCueVisible (true);
 
     m_export->SetFocused (zone == Zone::Export && m_export->IsEnabled());
@@ -1155,6 +1269,7 @@ void DriveTestWindow::Layout (const RECT & boundsPx, const DxuiDpiScaler & scale
     m_runPage.Layout (below);
     m_testPage.Layout (below);
     m_suitePage.Layout (below);
+    m_crossPage.Layout (below);
 }
 
 
@@ -1211,7 +1326,7 @@ bool DriveTestWindow::HandleTab (const DxuiKeyEvent & ev)
 
 
 
-    parts.hasBack   = m_view == View::Test || m_view == View::Suite;
+    parts.hasBack   = m_view == View::Test || m_view == View::Suite || m_view == View::CrossCheck;
     parts.hasExport = m_export->IsEnabled();
     parts.page      = GetCurrentPane();
 
@@ -1303,7 +1418,7 @@ bool DriveTestWindow::OnKey (const DxuiKeyEvent & ev)
         return true;
     }
 
-    if (isDown && ev.vk == VK_LEFT && ev.alt && (m_view == View::Test || m_view == View::Suite))
+    if (isDown && ev.vk == VK_LEFT && ev.alt && (m_view == View::Test || m_view == View::Suite || m_view == View::CrossCheck))
     {
         GoBack();
         return true;
