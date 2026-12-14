@@ -985,7 +985,9 @@ void DebuggerWindow::ResetFocusedZoom()
 //  order, by the top of each pane's group and then by its left edge, so Tab
 //  runs left to right across a row of panes before the row below. A control
 //  in no pane goes before the panes when it is above them, and after them
-//  otherwise.
+//  otherwise. Within a pane the controls go in reading order too, by the
+//  middle of each control's row and then by its left edge, and the title
+//  bar's controls go last.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1032,7 +1034,11 @@ int DebuggerWindow::GetTabRank (const IDxuiControl * control) const
         walk (node->second.get());
     };
     auto                                                    at      = order.end();
-    int                                                     part    = 2;
+    const DxuiToolbar                                     * host    = nullptr;
+    const DxuiToolbar                                     * bar     = nullptr;
+    RECT                                                    place   = control->GetBounds();
+    int                                                     left    = place.left;
+    int                                                     key     = 0;
 
 
 
@@ -1050,23 +1056,40 @@ int DebuggerWindow::GetTabRank (const IDxuiControl * control) const
 
     at = std::ranges::find (order, pane, &PlacedPane::id);
 
-    //  Within a pane: its title bar's stops, then a box a toolbar places,
-    //  then the rest, so the box comes ahead of its toolbar's buttons.
     if (at == order.end())
     {
         return INT_MAX - 1;
     }
 
-    if (dynamic_cast<const DxuiTabGroup *> (control) != nullptr || dynamic_cast<const ColorKeyButton *> (control) != nullptr)
+    //  A box a toolbar places is on the toolbar's row; a toolbar is placed at
+    //  its first button, so a box to the left of the buttons comes first.
+    host = FindHostingToolbar (control, *this);
+    bar  = dynamic_cast<const DxuiToolbar *> (control);
+
+    if (host != nullptr)
     {
-        part = 0;
+        place = host->GetBounds();
     }
-    else if (IsHostedInToolbar (control, *this))
+    else if (bar != nullptr)
     {
-        part = 1;
+        left = bar->GetFirstStopLeft();
     }
 
-    return (int) (at - order.begin()) * 3 + part;
+    if (dynamic_cast<const DxuiTabGroup *> (control) != nullptr)
+    {
+        key = kPaneRankSpan - 1;
+    }
+    else if (dynamic_cast<const ColorKeyButton *> (control) != nullptr)
+    {
+        key = kPaneRankSpan - 2;
+    }
+    else
+    {
+        key = std::clamp ((int) ((place.top + place.bottom) / 2 - at->rect.top), 0, kPaneRankRow - 1) * kPaneRankRow +
+              std::clamp ((int) (left - at->rect.left), 0, kPaneRankRow - 1);
+    }
+
+    return (int) (at - order.begin()) * kPaneRankSpan + key;
 }
 
 
@@ -1075,34 +1098,33 @@ int DebuggerWindow::GetTabRank (const IDxuiControl * control) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DebuggerWindow::IsHostedInToolbar
+//  DebuggerWindow::FindHostingToolbar
 //
-//  Whether a toolbar under `node` places `control` in one of its entries.
+//  The toolbar under `node` that places `control` in one of its entries, or
+//  null.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DebuggerWindow::IsHostedInToolbar (const IDxuiControl * control, const IDxuiControl & node)
+const DxuiToolbar * DebuggerWindow::FindHostingToolbar (const IDxuiControl * control, const IDxuiControl & node)
 {
-    const DxuiToolbar  * bar = dynamic_cast<const DxuiToolbar *> (&node);
+    const DxuiToolbar  * bar   = dynamic_cast<const DxuiToolbar *> (&node);
+    const DxuiToolbar  * found = nullptr;
 
 
 
     if (bar != nullptr && bar->HostsControl (control))
     {
-        return true;
+        return bar;
     }
 
-    for (size_t i = 0; i < node.GetChildCount(); i++)
+    for (size_t i = 0; i < node.GetChildCount() && found == nullptr; i++)
     {
         const IDxuiControl  * child = node.GetChild (i);
 
-        if (child != nullptr && IsHostedInToolbar (control, *child))
-        {
-            return true;
-        }
+        found = (child != nullptr) ? FindHostingToolbar (control, *child) : nullptr;
     }
 
-    return false;
+    return found;
 }
 
 

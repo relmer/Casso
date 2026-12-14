@@ -387,7 +387,7 @@ namespace DebuggerTabFocusTests
 
 
         //  Tab after a press in a pane's list moves to the pane's first stop,
-        //  its title bar.
+        //  its toolbar.
         TEST_METHOD (TabAfterAClickStartsAtThePanesFirstStop)
         {
             CassoTheme          theme  = CassoTheme::MakeSkeuomorphic();
@@ -416,7 +416,7 @@ namespace DebuggerTabFocusTests
             Assert::IsTrue    (window.GetPaneOfFocus() == DebuggerLayout::kBreakpoints, L"the press focuses the pane");
 
             window.PressTab (false);
-            Assert::IsNotNull (dynamic_cast<DxuiTabGroup *> (window.GetFocused()), L"Tab moves to the title bar");
+            Assert::IsNotNull (dynamic_cast<DxuiToolbar *> (window.GetFocused()), L"Tab moves to the toolbar");
             Assert::IsTrue    (window.GetPaneOfFocus() == DebuggerLayout::kBreakpoints, L"of the same pane");
         }
 

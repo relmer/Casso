@@ -592,7 +592,12 @@ private:
     void                                         ShowEditMenu           (IDxuiControl * control, POINT clientPx, std::vector<std::shared_ptr<DxuiCommand>> extra, IDxuiControl * pasteTarget = nullptr);
     bool                                         RouteConsolePaste      (const DxuiKeyEvent & ev);
     bool                                         TryTabToClickedPane    (const DxuiKeyEvent & ev);
-    static bool                                  IsHostedInToolbar      (const IDxuiControl * control, const IDxuiControl & node);
+    static const DxuiToolbar *                   FindHostingToolbar     (const IDxuiControl * control, const IDxuiControl & node);
+
+    //  A pane's span of tab ranks: a row and a column of up to kPaneRankRow
+    //  pixels each from the pane's top left.
+    static constexpr int                         kPaneRankRow           = 4096;
+    static constexpr int                         kPaneRankSpan          = kPaneRankRow * kPaneRankRow;
     std::vector<std::shared_ptr<DxuiCommand>>    GetConsoleMenuCommands ();
     void                                         AddListMenuItems       (DxuiListView * list, int row, int column, std::vector<std::pair<std::wstring, std::function<void()>>> & items);
     bool                                         RouteDockKey           (const DxuiKeyEvent & ev);

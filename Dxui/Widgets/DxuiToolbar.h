@@ -532,6 +532,11 @@ public:
     //  Whether one of the entries places `control` in its rect.
     bool  HostsControl      (const IDxuiControl * control) const;
 
+    //  The left of the bar's first keyboard stop, or of the bar with none, so
+    //  a box the bar places to the left of its buttons comes ahead of them in
+    //  an order by place.
+    int   GetFirstStopLeft  () const;
+
     bool  OnKey             (const DxuiKeyEvent & ev) override;
     void  OnFocusEntered    (bool forward) override;
     void  OnFocusChanged    (bool focused) override;
