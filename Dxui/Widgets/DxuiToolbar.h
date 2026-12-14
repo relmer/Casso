@@ -515,12 +515,27 @@ public:
     bool  OwnsKeyboard      () const;
     bool  HandleKey         (WPARAM vk);
 
+    //  The bar as one control in a window's tab order, its buttons stops
+    //  inside it: Tab, Shift+Tab, Left and Right move between the buttons,
+    //  Tab past the last or Shift+Tab before the first moves the focus out of
+    //  the bar, and Enter, Space or Down activates the focused button. Off by
+    //  default, for hosts that move the focus index themselves.
+    void  SetKeyboardStops  (bool on)                    { m_keyboardStops = on; SetFocusable (on); }
+    bool  HasKeyboardStops  () const                     { return m_keyboardStops; }
+    bool  OnKey             (const DxuiKeyEvent & ev) override;
+    void  OnFocusEntered    (bool forward) override;
+    void  OnFocusChanged    (bool focused) override;
+
     //  A drop-down's rows are commands too, typically with `isChecked`
     //  reading the application's current choice. Preview fires as the
     //  highlight moves and persists nothing; commit fires once on selection;
     //  a dismissal replays preview with the row the menu opened on, which is
     //  the snap-back.
     void  SetDropDownItems (int commandId, std::vector<DxuiPopupMenuItem> items);
+
+    //  A drop-down entry's list opened from the keyboard, as Alt+Down opens a
+    //  combo box's.
+    void  OpenDropDownList (int commandId) { OpenDropDown (commandId); }
 
     //  Changes an entry's label priority; returns whether it changed, in
     //  which case the caller lays the strip out again.
@@ -600,6 +615,7 @@ private:
     };
 
     static bool          IsPointInRect  (const RECT & rc, int x, int y);
+    int                  GetNextStop    (int from, int step) const;
     static std::wstring  GetButtonText  (const DxuiCommand & cmd);
 
     //  An entry without a glyph is its label alone: it spends no room on an
@@ -702,6 +718,7 @@ private:
     bool                     m_flyoutPressed  = false;
     RECT                     m_flyoutRc       = {};
     int                      m_focusIndex     = -1;
+    bool                     m_keyboardStops  = false;
     mutable std::wstring     m_tipText;                  // backs the pointer GetTooltipAt returns
 
     IDxuiTextRenderer             * m_textRenderer    = nullptr;

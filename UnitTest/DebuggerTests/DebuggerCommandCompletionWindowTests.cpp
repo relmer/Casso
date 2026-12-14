@@ -187,6 +187,29 @@ namespace DebuggerCompletionWindowTests
 
 
 
+        //  Lines pasted together each run as a command; the text after the
+        //  last break is left in the box.
+        TEST_METHOD (PastedLinesRunOneAtATime)
+        {
+            CassoTheme        theme = CassoTheme::MakeSkeuomorphic();
+            CompletionHost    host;
+            CompletionWindow  window (theme, host);
+            DxuiTextInput   * box   = nullptr;
+
+
+
+            Open (window);
+            box = window.GetConsolePane().GetCommandLine().GetBox();
+            box->PasteText (L"r a 12\r\n\r\nbp 300\r\nmdb 2");
+
+            Assert::AreEqual ((size_t) 2, host.lines.size());
+            Assert::AreEqual (std::string ("r a 12"), host.lines[0]);
+            Assert::AreEqual (std::string ("bp 300"), host.lines[1]);
+            Assert::AreEqual (std::wstring (L"mdb 2"), box->GetText());
+        }
+
+
+
         TEST_METHOD (RightArrow_TakesTheGrayEarlierLine)
         {
             CassoTheme        theme = CassoTheme::MakeSkeuomorphic();
@@ -233,6 +256,7 @@ namespace DebuggerCompletionWindowTests
             Assert::AreEqual (30, ConsoleOutput::GetWrapIndent ("                              a description alone"), L"under a description on a row by itself");
             Assert::AreEqual (15, ConsoleOutput::GetWrapIndent ("0300: A9 00    LDA #$00"), L"under a listing's last column");
             Assert::AreEqual (0,  ConsoleOutput::GetWrapIndent ("plain text with single spaces"), L"no gap, no indent");
+            Assert::AreEqual (0,  ConsoleOutput::GetWrapIndent ("A=00  X=01  Y=02  P=30  S=FF  PC=0300"), L"a line of several fields wraps to the left edge");
         }
 
         //  CLS and CLEAR, in either case and with a mode's prefix, clear the

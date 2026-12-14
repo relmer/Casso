@@ -176,6 +176,11 @@ void DxuiFocusManager::Rebuild()
 
         CollectFocusables (scopeRoot, raw);
 
+        if (m_extraStopsFn && m_scopes.empty())
+        {
+            m_extraStopsFn (raw);
+        }
+
         eps = GetRowEpsilonDip();
         if (eps <= 0.0f)
         {

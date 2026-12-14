@@ -431,7 +431,8 @@ size_t CommandCompletion::FindArgumentStart (const std::wstring & text)
 //  The words an argument of the command at the start of the text completes
 //  from: the keywords in the command's syntax, in the case typed, then the
 //  symbols when the syntax has a value such as addr or expr. A command with
-//  no syntax completes from the symbols.
+//  no syntax completes from the symbols, and a first word that is no
+//  command completes from nothing.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -449,6 +450,13 @@ std::vector<std::wstring> CommandCompletion::GetArgumentWords (const std::wstrin
     size_t                     at         = syntax.find_first_of (" \t");
 
 
+
+    //  A line whose first word is no command, such as pasted text, offers
+    //  nothing.
+    if (std::ranges::none_of (m_names, [&] (const std::wstring & name) { return name.size() == command.size() && StartsWithNoCase (name, command); }))
+    {
+        return words;
+    }
 
     syntax = (at == std::string::npos) ? std::string() : syntax.substr (at) + " ";
 

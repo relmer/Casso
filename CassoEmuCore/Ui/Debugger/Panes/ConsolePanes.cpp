@@ -338,6 +338,11 @@ int ConsoleOutput::GetWrapIndent (const std::string & line)
 
 
 
+    size_t  first  = line.find_first_not_of (' ');
+    int     gaps   = 0;
+
+
+
     for (i = 0; i < limit; i++)
     {
         bool  isGap = line[i] == ' ' && (i == 0 || (i + 1 < line.size() && line[i + 1] == ' ') || line[i - 1] == ' ');
@@ -347,10 +352,17 @@ int ConsoleOutput::GetWrapIndent (const std::string & line)
         if (isGap && i + 1 < line.size() && line[i + 1] != ' ')
         {
             indent = i + 1;
+            gaps  += (i > first) ? 1 : 0;
         }
     }
 
-    return (int) indent;
+    //  A line of several fields, as R's reply, wraps to the left edge.
+    for (; i + 1 < line.size(); i++)
+    {
+        gaps += (line[i] == ' ' && line[i + 1] == ' ' && (i + 2 >= line.size() || line[i + 2] != ' ') && i > first) ? 1 : 0;
+    }
+
+    return (gaps > 1) ? 0 : (int) indent;
 }
 
 
@@ -405,23 +417,73 @@ std::string ConsoleOutput::FormatSaved() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ConsoleOutput::GetRunId
+//  ConsoleOutput::GetRunStart
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string ConsoleOutput::GetRunId()
+SYSTEMTIME ConsoleOutput::GetRunStart()
 {
-    FILETIME  created = {};
-    FILETIME  exited  = {};
-    FILETIME  kernel  = {};
-    FILETIME  user    = {};
-    BOOL      isRead  = GetProcessTimes (GetCurrentProcess(), &created, &exited, &kernel, &user);
+    FILETIME    created = {};
+    FILETIME    exited  = {};
+    FILETIME    kernel  = {};
+    FILETIME    user    = {};
+    FILETIME    local   = {};
+    SYSTEMTIME  start   = {};
+    BOOL        isRead  = GetProcessTimes (GetCurrentProcess(), &created, &exited, &kernel, &user);
 
 
 
-    //  Without the start time, the process id alone tells runs apart.
+    //  Without the start time, every saved line is from an earlier run.
     IGNORE_RETURN_VALUE (isRead, TRUE);
-    return std::format ("{}-{:08X}{:08X}", GetCurrentProcessId(), created.dwHighDateTime, created.dwLowDateTime);
+    isRead = isRead && FileTimeToLocalFileTime (&created, &local) && FileTimeToSystemTime (&local, &start);
+
+    if (!isRead)
+    {
+        GetLocalTime (&start);
+    }
+
+    start.wMilliseconds = 0;
+    return start;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConsoleOutput::InsertRunRule
+//
+//  Times compare to the second, as the saved lines have them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ConsoleOutput::InsertRunRule()
+{
+    SYSTEMTIME  start  = m_runStart.value_or (GetRunStart());
+    SYSTEMTIME  now    = {};
+    auto        toTick = [] (const SYSTEMTIME & time) -> uint64_t
+    {
+        FILETIME    file  = {};
+        SYSTEMTIME  whole = time;
+
+
+
+        whole.wMilliseconds = 0;
+        return SystemTimeToFileTime (&whole, &file) ? ((uint64_t) file.dwHighDateTime << 32) | file.dwLowDateTime : 0;
+    };
+    uint64_t    from   = toTick (start);
+    auto        at     = std::ranges::find_if (m_lines, [&] (const Line & line) { return toTick (line.time) >= from; });
+
+
+
+    if (at == m_lines.begin() || (at != m_lines.end() && IsRunRule (at->text)) || IsRunRule (std::prev (at)->text))
+    {
+        return;
+    }
+
+    GetLocalTime (&now);
+    m_lines.insert (at, Line { kRunRule, now, GetTimeStamp (now) });
 }
 
 
@@ -433,12 +495,13 @@ std::string ConsoleOutput::GetRunId()
 //  ConsoleOutput::RestoreSaved
 //
 //  A line whose time cannot be read is passed over. With `keepCurrent`, the
-//  lines written since the window opened follow the saved ones. A new run
-//  puts a rule after saved lines that don't already end in one.
+//  lines written since the window opened follow the saved ones. A rule goes
+//  ahead of the first line written in this run, or after the saved lines
+//  when none is, unless a rule is there or no earlier run's line is.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ConsoleOutput::RestoreSaved (const std::string & text, bool keepCurrent, bool isNewRun)
+void ConsoleOutput::RestoreSaved (const std::string & text, bool keepCurrent)
 {
     std::istringstream  in (text);
     std::string         line;
@@ -475,15 +538,7 @@ void ConsoleOutput::RestoreSaved (const std::string & text, bool keepCurrent, bo
         m_lines.push_back (Line { ConsoleLinks::LinkPaths (line.substr (tab + 1)), time, GetTimeStamp (time) });
     }
 
-    if (isNewRun && !m_lines.empty() && !IsRunRule (m_lines.back().text))
-    {
-        SYSTEMTIME  now = {};
-
-
-
-        GetLocalTime (&now);
-        m_lines.push_back (Line { kRunRule, now, GetTimeStamp (now) });
-    }
+    InsertRunRule();
 
     m_lines.insert (m_lines.end(), std::make_move_iterator (current.begin()), std::make_move_iterator (current.end()));
 
@@ -840,7 +895,16 @@ void CommandLine::Configure()
 
     //  The gray text follows each key typed, not the next frame, or it shows
     //  for a frame against the text before the key.
-    m_box->SetOnChange ([this] (const std::wstring &) { RefreshGhost(); });
+    m_box->SetPasteKeepsBreaks (true);
+    m_box->SetOnChange ([this] (const std::wstring & text)
+    {
+        if (text.find_first_of (L"\r\n") != std::wstring::npos)
+        {
+            RunPastedLines (text);
+        }
+
+        RefreshGhost();
+    });
 }
 
 
@@ -955,6 +1019,56 @@ void CommandLine::Submit()
 
 Error:
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLine::RunPastedLines
+//
+//  Text pasted with line breaks runs a line at a time, each as if typed and
+//  submitted; what follows the last break is left in the box to finish. The
+//  text is a copy, since each line replaces the box's text.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLine::RunPastedLines (std::wstring text)
+{
+    size_t        start = 0;
+    size_t        end   = 0;
+    std::wstring  rest;
+
+
+
+    while ((end = text.find (L'\n', start)) != std::wstring::npos)
+    {
+        std::wstring  line = text.substr (start, end - start);
+
+
+
+        if (!line.empty() && line.back() == L'\r')
+        {
+            line.pop_back();
+        }
+
+        start = end + 1;
+
+        if (line.find_first_not_of (L" \t") == std::wstring::npos)
+        {
+            continue;
+        }
+
+        m_box->SetText (line);
+        Submit();
+    }
+
+    rest = text.substr (start);
+    std::erase (rest, L'\r');
+    m_box->SetText (rest);
+    m_box->SetSelection (rest.size(), rest.size());
 }
 
 

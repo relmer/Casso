@@ -340,6 +340,56 @@ void DxuiDockSite::ArrangeSlid()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiDockSite::GetPaneOfGroup
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DxuiDockSite::GetPaneOfGroup (const IDxuiControl * control) const
+{
+    if (control == &m_groups.GetSlid())
+    {
+        return GetPaneOf (m_groups.GetSlid().GetActiveContent());
+    }
+
+    for (const std::unique_ptr<DxuiTabGroup> & group : m_groups.GetAll())
+    {
+        if (group.get() == control)
+        {
+            return GetPaneOf (group->GetActiveContent());
+        }
+    }
+
+    return L"";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiDockSite::SetChromeStops
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiDockSite::SetChromeStops (bool on)
+{
+    m_chromeStops = on;
+
+    m_groups.GetSlid().SetKeyboardStops (on);
+
+    for (const std::unique_ptr<DxuiTabGroup> & group : m_groups.GetAll())
+    {
+        group->SetKeyboardStops (on);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiDockSite::WireGroup
 //
 //  A group's handlers find their pane when they run, since the site refills
@@ -350,6 +400,8 @@ void DxuiDockSite::ArrangeSlid()
 
 void DxuiDockSite::WireGroup (DxuiTabGroup * group)
 {
+    group->SetKeyboardStops (m_chromeStops);
+
     group->SetOnActivated ([this, group] (int index)
     {
         if (!m_arranging && m_layout.Activate (GetPaneOf (group->GetContent (index))))

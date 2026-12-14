@@ -275,6 +275,7 @@ namespace DebuggerReviewPolishTests
             saved = host.state["consoleText"];
             Assert::AreEqual (std::string ("2026-11-03 14:05:09\t> R\n2026-11-03 14:05:09\tA=00\tX=01\n"), saved);
 
+            output->SetRunStart (SYSTEMTIME { 2026, 1, 4, 1, 0, 0, 0, 0 });
             output->Clear();
             output->Append ({ "notice" }, time);
             output->RestoreSaved (saved, true);
@@ -286,53 +287,57 @@ namespace DebuggerReviewPolishTests
         }
 
 
-        //  A new run of Casso puts a rule after the lines saved by an earlier
-        //  one, drawn across the text, and saved with them; a rule already
-        //  last isn't doubled.
-        TEST_METHOD (ANewRunRulesOffTheLastRunsLines)
+        //  A rule goes ahead of the first line from this run of Casso, on
+        //  every restore, a project's text in place of the console's too.
+        TEST_METHOD (ARuleGoesAheadOfThisRunsFirstLine)
         {
             CassoTheme       theme  = CassoTheme::MakeSkeuomorphic();
             PolishHost       host;
             PolishWindow     window (theme, host);
+            SYSTEMTIME       start  = { 2026, 11, 2, 3, 14, 5, 0, 0 };
             SYSTEMTIME       time   = { 2026, 11, 2, 3, 14, 5, 9, 0 };
             ConsoleOutput  * output = nullptr;
-            std::string      saved  = "2026-11-03 14:05:09\t> R\n";
+            std::string      saved  = "2026-11-03 14:04:59\t> R\n2026-11-03 14:05:09\tLoaded\n";
             size_t           rules  = 0;
+            auto             count  = [&]
+            {
+                rules = 0;
+
+                for (const DxuiTextView::Row & row : output->GetView()->GetRows())
+                {
+                    rules += row.rule ? 1 : 0;
+                }
+            };
 
 
 
             window.Build();
             output = &window.GetConsolePane().GetOutput();
+            output->SetRunStart (start);
             output->Clear();
             output->Append ({ "notice" }, time);
-            output->RestoreSaved (saved, true, true);
+            output->RestoreSaved (saved, true);
 
             const std::vector<DxuiTextView::Row> & rows = output->GetView()->GetRows();
 
-            Assert::AreEqual ((size_t) 3, rows.size());
+            Assert::AreEqual ((size_t) 4, rows.size());
             Assert::AreEqual (std::wstring (L"> R"),    rows[0].cells[1]);
-            Assert::IsTrue   (rows[1].rule,              L"a rule between the runs");
-            Assert::AreEqual (std::wstring (L"notice"), rows[2].cells[1]);
+            Assert::IsTrue   (rows[1].rule,              L"the rule ahead of this run's first saved line");
+            Assert::AreEqual (std::wstring (L"Loaded"), rows[2].cells[1]);
+            Assert::AreEqual (std::wstring (L"notice"), rows[3].cells[1]);
 
-            saved = output->FormatSaved();
-            output->RestoreSaved (saved, false, true);
+            output->RestoreSaved (output->FormatSaved(), false);
+            count();
+            Assert::AreEqual ((size_t) 1, rules, L"no second rule on a project's restore");
 
-            for (const DxuiTextView::Row & row : output->GetView()->GetRows())
-            {
-                rules += row.rule ? 1 : 0;
-            }
+            output->RestoreSaved ("2026-11-03 14:04:59\t> R\n", false);
+            count();
+            Assert::AreEqual ((size_t) 1, rules, L"after the saved lines when none is from this run");
+            Assert::IsTrue   (output->GetView()->GetRows().back().rule);
 
-            Assert::AreEqual ((size_t) 2, rules, L"the saved rule and the new run's, after notice");
-
-            output->RestoreSaved (output->FormatSaved(), false, true);
-            rules = 0;
-
-            for (const DxuiTextView::Row & row : output->GetView()->GetRows())
-            {
-                rules += row.rule ? 1 : 0;
-            }
-
-            Assert::AreEqual ((size_t) 2, rules, L"no rule after a rule");
+            output->RestoreSaved ("2026-11-03 14:05:01\tLoaded\n", false);
+            count();
+            Assert::AreEqual ((size_t) 0, rules, L"none when no line is from an earlier run");
         }
 
 

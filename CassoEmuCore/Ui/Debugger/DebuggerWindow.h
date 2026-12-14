@@ -373,8 +373,9 @@ protected:
     static constexpr size_t  kStatusReplay  = 0;
     static constexpr size_t  kStatusBeam    = 1;
     static constexpr size_t  kStatusHistory = 2;
-    static constexpr size_t  kStatusSpeed   = 3;
-    static constexpr size_t  kStatusZoom    = 4;
+    static constexpr size_t  kStatusStep    = 3;     // steps by source line or by instruction
+    static constexpr size_t  kStatusSpeed   = 4;
+    static constexpr size_t  kStatusZoom    = 5;
 
     DxuiStatusBar      * GetStatusBar     () const { return m_statusBar; }
     HeatMapZoomWidget  & GetWindowZoom    ()       { return m_windowZoom; }
@@ -802,6 +803,7 @@ private:
     //  opens above it, drawn on the top layer.
     static constexpr int                  kStatusZoomDip        = 64;
     static constexpr int                  kStatusSpeedDip       = 90;
+    static constexpr int                  kStatusStepDip        = 150;
     static constexpr int                  kStatusHistoryDip     = 480;
     static constexpr int                  kStatusBeamDip        = 220;
     DxuiStatusBar                       * m_statusBar           = nullptr;

@@ -985,10 +985,24 @@ namespace DebuggerTests
 
             for (size_t i = 0; i < window.GetChildCount(); i++)
             {
+                DxuiDockSite  * site = dynamic_cast<DxuiDockSite *> (window.GetChild (i));
+
                 CollectShown (window.GetChild (i), shown);
+
+                //  A docked group's tabs and title bar buttons are stops,
+                //  though the site paints the groups rather than keeping
+                //  them as children.
+                for (size_t g = 0; site != nullptr && g < site->GetGroupCount(); g++)
+                {
+                    if (site->GetGroup (g)->IsVisible() && site->GetGroup (g)->GetActiveContent() != nullptr)
+                    {
+                        shown.insert (site->GetGroup (g));
+                    }
+                }
             }
 
-            for (size_t i = 0; i < shown.size() * 2; i++)
+            //  A group or a toolbar is several stops in a row.
+            for (size_t i = 0; i < shown.size() * 8; i++)
             {
                 window.Press (VK_TAB);
                 reached.insert (window.GetFocused());

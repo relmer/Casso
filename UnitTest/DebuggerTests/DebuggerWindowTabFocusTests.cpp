@@ -204,6 +204,9 @@ namespace DebuggerTabFocusTests
             std::vector<IDxuiControl *>   backward;
             std::vector<std::wstring>     panes;
             IDxuiControl                * start  = nullptr;
+            DxuiDockSite                  * site   = nullptr;
+            std::vector<POINT>            placed;
+            auto                          IsAhead = [] (POINT lhs, POINT rhs) { return (lhs.y != rhs.y) ? lhs.y < rhs.y : lhs.x < rhs.x; };
 
 
 
@@ -241,9 +244,30 @@ namespace DebuggerTabFocusTests
             {
                 Assert::AreEqual ((ptrdiff_t) 1, std::ranges::count (panes, pane), std::format (L"{} is reached once a walk", pane).c_str());
             }
-            Assert::IsTrue (std::ranges::find (panes, std::wstring (DebuggerLayout::kConsole)) < std::ranges::find (panes, std::wstring (L"registers")) ||
-                            std::ranges::find (panes, std::wstring (L"code")) < std::ranges::find (panes, std::wstring (L"registers")),
-                            L"the left column before the right");
+            //  Reading order: by each pane's top, then its left edge, from the
+            //  pane at the top left around to the walk's start.
+            site = window.FindDockSite();
+            Assert::IsNotNull (site, L"the dock site is one of the window's controls");
+
+            for (const std::wstring & pane : panes)
+            {
+                RECT  rect = {};
+
+                Assert::IsTrue (site->TryGetPaneGroupRect (pane, rect), std::format (L"{} is docked", pane).c_str());
+                placed.push_back (POINT { rect.left, rect.top });
+            }
+
+            std::ranges::rotate (placed, std::ranges::min_element (placed, IsAhead));
+
+            for (size_t i = 1; i < placed.size(); i++)
+            {
+                Assert::IsFalse (IsAhead (placed[i], placed[i - 1]), L"the panes go in reading order");
+            }
+
+            Assert::IsTrue (std::ranges::any_of (forward, [] (IDxuiControl * ctl) { return dynamic_cast<DxuiTabGroup *> (ctl) != nullptr; }),
+                            L"a pane's tabs and title bar buttons are stops");
+            Assert::IsTrue (std::ranges::any_of (forward, [] (IDxuiControl * ctl) { DxuiToolbar * bar = dynamic_cast<DxuiToolbar *> (ctl); return bar != nullptr && bar->HasKeyboardStops(); }),
+                            L"a pane's toolbar is a stop");
 
             for (size_t i = 0; i < forward.size(); i++)
             {

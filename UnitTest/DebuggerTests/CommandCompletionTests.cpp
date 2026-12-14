@@ -40,6 +40,24 @@ namespace DebuggerTests
 
 
 
+        //  Pasted text whose first word is no command offers nothing.
+        TEST_METHOD (ALineThatIsNoCommandOffersNothing)
+        {
+            CommandCompletion  completion;
+            std::wstring       result;
+
+
+
+            completion.SetMode    (CommandMode::AppleWin);
+            completion.SetSymbols ({ L"ERROR" });
+
+            Assert::AreEqual (std::wstring(), completion.GetGhost (L"[3:27 PM] Loaded the debug project for Apple //e", true, {}));
+            Assert::IsFalse  (completion.TryComplete (L"[3:27 PM] Loaded the debug project for Apple //e", true, result));
+            Assert::AreEqual (std::wstring (L"RROR"), completion.GetGhost (L"bp e", true, {}), L"a command's argument still completes");
+        }
+
+
+
         TEST_METHOD (Suggestion_ShowsGrayAndTabTakesIt)
         {
             CommandCompletion  completion;

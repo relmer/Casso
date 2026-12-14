@@ -50,15 +50,16 @@ static constexpr DxuiKeyChord  s_kPaneKeys[] =
     { 'P',      false, false, false, (int) Action::PreviousBookmark,   s_kBookmarkPrefix },
 };
 
-//  The emulator window's restart keys and its Pause/Break, the same in every
-//  scheme.
+//  The emulator window's restart keys and its Pause/Break, and Visual
+//  Studio's Alt+Num * for Show next statement, the same in every scheme.
 static constexpr DxuiKeyChord  s_kMachineKeys[] =
 {
     { 'R',      true,  false, true,  (int) Action::Reset      },
     { 'R',      true,  true,  true,  (int) Action::Reset      },
     { 'P',      true,  false, true,  (int) Action::PowerCycle },
     { 'B',      true,  false, true,  (int) Action::Reboot     },
-    { VK_PAUSE, false, false, false, (int) Action::RunOrPause },
+    { VK_PAUSE,    false, false, false, (int) Action::RunOrPause        },
+    { VK_MULTIPLY, false, true,  false, (int) Action::ShowNextStatement },
 };
 
 //  Each pane action's pane, in the actions' order from ShowDisassembly.

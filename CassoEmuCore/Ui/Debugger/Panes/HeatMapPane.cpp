@@ -108,6 +108,7 @@ void HeatMapPane::CreateControls()
     m_view->SetTipFn ([this] (POINT clientPx, DxuiTip & tip) { return TryGetTipAt (clientPx, tip); });
     m_bar.Create();
     m_viewBar = m_paneWindow.CreateChild<DxuiToolbar>();
+    m_viewBar->SetKeyboardStops (true);
     m_box     = m_paneWindow.CreateChild<DxuiTextInput>();
 }
 
