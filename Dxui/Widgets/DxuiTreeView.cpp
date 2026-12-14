@@ -5,6 +5,7 @@
 #include "DxuiTreeView.h"
 #include "DxuiListView.h"
 #include "DxuiWarningBadge.h"
+#include "DxuiStatusDot.h"
 
 #include "Theme/DxuiColor.h"
 #include "Core/DxuiUnicodeSymbols.h"
@@ -1293,7 +1294,7 @@ void DxuiTreeView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
 
         right = (float) (GetLeftPadPx() + fr.depth * m_indentPx + m_twistyPx + GetCheckboxWidthPx()) + iconLead + labelW + textGap;
 
-        if (SUCCEEDED (hr) && node->icon)
+        if (SUCCEEDED (hr) && HasIcon (*node))
         {
             right += m_scaler.ToPxf ((float) s_kIconDip) + m_scaler.ToPxf (m_iconGapDip);
         }
@@ -1372,6 +1373,11 @@ void DxuiTreeView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
         if (node != nullptr && node->dimmed && interactive)
         {
             textCol = s_kTextDisabled;
+        }
+
+        if (node != nullptr && node->secondary && !node->dimmed)
+        {
+            textCol = theme.ForegroundMuted();
         }
 
         //  A line between sections, as Explorer draws above This PC: across the
@@ -1469,7 +1475,29 @@ void DxuiTreeView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
             textX += iconPx + m_scaler.ToPxf (m_iconGapDip);
         }
 
+        if (node != nullptr && !node->iconGlyph.empty())
+        {
+            float  glyphPx = m_scaler.ToPxf ((float) s_kIconDip);
+
+            hr = text.DrawString (node->iconGlyph.c_str(), textX, rowY, glyphPx, rowHeight, textCol, glyphPx * s_kGlyphEm,
+                                  L"Segoe Fluent Icons", DxuiTextHAlign::Center, DxuiTextVAlign::Center);
+            IGNORE_RETURN_VALUE (hr, S_OK);
+
+            textX += glyphPx + m_scaler.ToPxf (m_iconGapDip);
+        }
+
         float  labelRight = (float) m_boundsDip.left + contentW;
+
+        //  A status dot at the row's right edge, which the label stops short of.
+        if (node != nullptr && node->statusDot != 0 && m_dotColorFn)
+        {
+            float  dotRight = (float) m_boundsDip.left + contentW - m_scaler.ToPxf (s_kDotRightDip);
+            float  dotPx    = DxuiStatusDot::GetDiameterPx (m_scaler);
+
+            DxuiStatusDot::Draw (painter, m_scaler, dotRight - dotPx * 0.5f, rowY + rowHeight * 0.5f, m_dotColorFn (node->statusDot, theme));
+
+            labelRight = dotRight - dotPx - m_scaler.ToPxf (s_kPinRightDip);
+        }
 
         //  Explorer's pin: the filled head under the outline, which adds the
         //  needle, in the muted ink at the row's right.
@@ -1667,7 +1695,7 @@ bool DxuiTreeView::GetLabelTextRect (int flatRow, RECT & outRect) const
         return false;
     }
 
-    icon    = node->icon ? (int) std::lround (m_scaler.ToPxf ((float) s_kIconDip) + m_scaler.ToPxf (m_iconGapDip)) : 0;
+    icon    = HasIcon (*node) ? (int) std::lround (m_scaler.ToPxf ((float) s_kIconDip) + m_scaler.ToPxf (m_iconGapDip)) : 0;
     outRect = RECT { m_boundsDip.left + m_labelSpans[(size_t) flatRow].x - m_leftPx + icon, rowY,
                      m_boundsDip.left + m_labelSpans[(size_t) flatRow].y - m_leftPx,        rowY + m_rowHeightPx };
 
@@ -1731,6 +1759,14 @@ void DxuiTreeView::PaintLabel (int flatRow, IDxuiPainter & painter, IDxuiTextRen
     {
         hr = text.DrawIconBitmap (node->icon->bgraPremul.data(), node->icon->width, node->icon->height,
                                   x, 1.0f + (rowH - iconPx) * 0.5f, iconPx, iconPx);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        x += iconPx + m_scaler.ToPxf (m_iconGapDip);
+    }
+    else if (!node->iconGlyph.empty())
+    {
+        hr = text.DrawString (node->iconGlyph.c_str(), x, 1.0f, iconPx, rowH, ink, iconPx * s_kGlyphEm,
+                              L"Segoe Fluent Icons", DxuiTextHAlign::Center, DxuiTextVAlign::Center);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
         x += iconPx + m_scaler.ToPxf (m_iconGapDip);

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/DriveTestFormPane.h"
+#include "CassoExplorer/Model/DriveTestTreeModel.h"
 
 
 
@@ -83,6 +84,7 @@ void DriveTestFormPane::Rebuild()
 
     ClearFocus();
     m_stops.clear();
+    m_header.reset();
 
     m_isRebuildPending = false;
 
@@ -265,16 +267,23 @@ int DriveTestFormPane::GetNextStop (int from, bool backward) const
 //  DriveTestFormPane::FocusAt
 //
 //  -1 takes focus off every control. The focused control is scrolled into
-//  view and draws its focus rectangle.
+//  view and draws its focus rectangle. Moving off the text box of a rename
+//  ends the rename with the new label.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DriveTestFormPane::FocusAt (int index)
 {
-    bool  hasPrevious = m_focused >= 0 && m_focused < (int) m_stops.size();
-    bool  hasNext     = index >= 0 && index < (int) m_stops.size();
+    bool  hasPrevious   = m_focused >= 0 && m_focused < (int) m_stops.size();
+    bool  hasNext       = index >= 0 && index < (int) m_stops.size();
+    bool  isLeavingEdit = hasPrevious && index != m_focused && m_header != nullptr && m_header->IsRenaming() && m_stops[(size_t) m_focused] == m_header->GetInput();
 
 
+
+    if (isLeavingEdit)
+    {
+        EndRename (true);
+    }
 
     if (hasPrevious)
     {
@@ -433,8 +442,9 @@ IDxuiControl * DriveTestFormPane::GetFocusedControl() const
 //  DriveTestFormPane::HandleKey
 //
 //  Enter and Space press a focused button. Left and Right move to the next
-//  button of the row. Every other key, and the typed characters, go to the
-//  focused control.
+//  button of the row. In a rename, Enter ends it with the new label and
+//  Escape with the old one. Every other key, and the typed characters, go to
+//  the focused control.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -447,6 +457,7 @@ bool DriveTestFormPane::HandleKey (const DxuiKeyEvent & ev)
     bool            isBack    = ev.vk == VK_LEFT || ev.vk == VK_UP;
     bool            isArrow   = isBack || ev.vk == VK_RIGHT || ev.vk == VK_DOWN;
     bool            isPress   = ev.vk == VK_RETURN || ev.vk == VK_SPACE;
+    bool            isEditKey = false;
     bool            isHandled = false;
     int             next      = -1;
 
@@ -457,7 +468,16 @@ bool DriveTestFormPane::HandleKey (const DxuiKeyEvent & ev)
         return false;
     }
 
-    if (button != nullptr && isDown && isPlain && isPress)
+    isEditKey = m_header != nullptr && m_header->IsRenaming() && control == m_header->GetInput() && isDown && isPlain && (ev.vk == VK_RETURN || ev.vk == VK_ESCAPE);
+
+    if (isEditKey)
+    {
+        EndRename (ev.vk == VK_RETURN);
+        FocusAt (FindStop (m_header->GetPencil()));
+
+        isHandled = true;
+    }
+    else if (button != nullptr && isDown && isPlain && isPress)
     {
         button->Click();
         isHandled = true;
@@ -479,6 +499,227 @@ bool DriveTestFormPane::HandleKey (const DxuiKeyEvent & ev)
     }
 
     return isHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestFormPane::CreateHeader
+//
+//  The header's text box, pencil, and link are the first stops of the walk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestFormPane::CreateHeader (const DriveHeaderModel & model, DriveTestHeader::RenameFn onRename, DriveTestHeader::ActionFn onLink)
+{
+    m_header = std::make_unique<DriveTestHeader>();
+
+    m_header->Create (*m_panel, m_host, model, std::move (onRename), std::move (onLink), [this]() { BeginRename(); });
+
+    for (IDxuiControl * stop : m_header->GetStops())
+    {
+        AddStop (*stop);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestFormPane::PlaceHeader
+//
+//  A page with no header places nothing and has the top it was given.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DriveTestFormPane::PlaceHeader (int left, int right, int top)
+{
+    return (m_header != nullptr) ? m_header->Place (*m_panel, left, right, top) : top;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestFormPane::BeginRename
+//
+//  The text box replaces the title and has the keyboard.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestFormPane::BeginRename()
+{
+    bool  canRename = m_isVisible && m_header != nullptr;
+
+
+
+    if (canRename)
+    {
+        m_header->BeginRename();
+
+        FocusAt (FindStop (m_header->GetInput()));
+    }
+
+    return canRename;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestFormPane::IsEditing
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestFormPane::IsEditing() const
+{
+    return m_header != nullptr && m_header->IsRenaming();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestFormPane::EndRename
+//
+//  The title is placed again, since a new label changes its width.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestFormPane::EndRename (bool isCommitted)
+{
+    m_header->EndRename (isCommitted);
+
+    Layout (m_content);
+    m_host.Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestFormPane::FindStop
+//
+//  The index of the control in the walk; -1 for a control that is not in it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DriveTestFormPane::FindStop (const IDxuiControl * control) const
+{
+    auto  found = std::find (m_stops.begin(), m_stops.end(), control);
+
+
+
+    return (found != m_stops.end()) ? (int) (found - m_stops.begin()) : -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestFormPane::CreateSectionHeading
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiLabel * DriveTestFormPane::CreateSectionHeading (const std::wstring & text)
+{
+    DxuiLabel  * label = CreateLabel (text, DxuiTextRole::Muted);
+
+
+
+    label->SetFontSizeDip (kSectionFontDip);
+    label->SetFontWeight  (DxuiFontWeight::SemiBold);
+
+    return label;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestFormPane::CreateColumnHeading
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiLabel * DriveTestFormPane::CreateColumnHeading (const std::wstring & text)
+{
+    DxuiLabel  * label = CreateLabel (text, DxuiTextRole::Muted);
+
+
+
+    label->SetFontSizeDip (kColumnFontDip);
+
+    return label;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestFormPane::CreateHealthDot
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiStatusDot * DriveTestFormPane::CreateHealthDot (DriveHealth health)
+{
+    DxuiStatusDot  * dot = m_panel->CreateChild<DxuiStatusDot>();
+
+
+
+    dot->SetColorFn ([health] (const IDxuiTheme & theme) { return DriveTestTreeModel::GetHealthColor (health, theme); });
+
+    return dot;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestFormPane::GetButtonWidthPx
+//
+//  The label's width at the button's font, and a pad on each side. A host with
+//  no text renderer has a width from the label's length.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DriveTestFormPane::GetButtonWidthPx (const std::wstring & label) const
+{
+    IDxuiTextRenderer  * renderer = m_host.GetTextRenderer();
+    float                fontPx   = m_host.GetScaler().ToPxf (kButtonFontDip);
+    float                width    = (float) label.size() * fontPx * kAverageEm;
+    float                height   = 0.0f;
+    HRESULT              hr       = S_OK;
+
+
+
+    if (renderer != nullptr)
+    {
+        hr = renderer->MeasureString (label.c_str(), fontPx, DxuiTheme::GetUiFace(), width, height);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    return (int) std::ceil (width) + 2 * ToPx (kButtonPadDip);
 }
 
 

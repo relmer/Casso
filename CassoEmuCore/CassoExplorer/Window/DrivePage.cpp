@@ -4,7 +4,6 @@
 #include "CassoExplorer/Model/DriveTestConnections.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
 #include "Core/TextEncoding.h"
-#include "Core/UnicodeSymbols.h"
 
 
 
@@ -78,15 +77,14 @@ void DrivePage::CreateControls()
     bool                               isConnected = false;
     const DriveRunsByDrive           & runs        = m_services.getRuns();
     auto                               found       = runs.find (m_driveId);
-    DxuiTextInput                    * input       = nullptr;
 
 
 
-    m_info.clear();
     m_tiles.clear();
     m_buttons.clear();
 
-    m_noTests = nullptr;
+    m_noTests         = nullptr;
+    m_singleHeading   = nullptr;
 
     if (drive == nullptr)
     {
@@ -98,21 +96,7 @@ void DrivePage::CreateControls()
 
     m_model.Set (*drive, computer, isConnected, (found != runs.end()) ? found->second : std::vector<DiagnosticRun>());
 
-    input = m_panel->CreateChild<DxuiTextInput>();
-
-    input->SetTheme        (m_host.GetTheme());
-    input->SetHwnd         (m_host.GetHwnd());
-    input->SetTextRenderer (m_host.GetTextRenderer());
-    input->SetMaxLength    ((size_t) kMaxLabelLength);
-    input->SetText         (TextEncoding::Utf8ToWide (m_model.GetLabel()));
-    input->SetOnChange     ([this] (const std::wstring & text) { Rename (text); });
-
-    m_info.push_back (InfoRow { CreateLabel (L"Label"), input });
-    AddStop (*input);
-
-    m_info.push_back (InfoRow { CreateLabel (L"Kind"),        CreateLabel (m_model.GetKindText()) });
-    m_info.push_back (InfoRow { CreateLabel (L"Attached to"), CreateLabel (m_model.GetWhereText()) });
-    m_info.push_back (InfoRow { CreateLabel (L"Last test"),   CreateLabel (m_model.GetLastTestText()) });
+    CreateHeader (m_model.GetHeader(), [this] (const std::wstring & label) { Rename (label); }, nullptr);
 
     if (!m_model.HasTests())
     {
@@ -122,20 +106,16 @@ void DrivePage::CreateControls()
 
     for (const DriveCheckTile & tile : m_model.GetTiles())
     {
-        TileControls  controls;
+        DriveTestTile  * control = m_panel->CreateChild<DriveTestTile>();
 
 
 
-        controls.dot = CreateLabel (s_kpszBlackCircle);
-        controls.dot->SetColor (DriveTestTreeModel::GetHealthArgb (tile.health));
+        control->Set (tile.name, tile.detailText, tile.health);
 
-        controls.name   = CreateLabel (tile.name);
-        controls.status = CreateLabel (tile.healthText, DxuiTextRole::Muted);
-
-        m_tiles.push_back (controls);
+        m_tiles.push_back (control);
     }
 
-    m_verified = InfoRow { CreateLabel (L"Verified"), CreateLabel (m_model.GetVerifiedText()) };
+    m_singleHeading = CreateSectionHeading (DrivePageModel::GetSingleTestsHeadingText());
 
     for (const DriveActionButton & each : m_model.GetButtons())
     {
@@ -166,58 +146,25 @@ void DrivePage::CreateControls()
 //
 //  DrivePage::PlaceControls
 //
-//  The label, kind, place, and last test rows, then the tiles, the verified
-//  row, and the commands in a row.
+//  The header, the tiles in two columns, the "Single tests" heading, and the
+//  buttons in a row that wraps at the right edge. A drive with no tests has
+//  the note under the header.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DrivePage::PlaceControls (int left, int right, int top)
 {
     int  gap       = ToPx (kRowGapDip);
-    int  columnGap = ToPx (kColumnGapDip);
+    int  tileGap   = ToPx (kTileGapDip);
     int  rowH      = ToPx (kRowHeightDip);
-    int  fieldLeft = left + ToPx (kCaptionWidthDip);
+    int  tileH     = ToPx (DriveTestTile::kHeightDip);
+    int  tileW     = (std::max) (0, (right - left - tileGap) / kTileColumns);
     int  x         = left;
+    int  buttonW   = 0;
 
 
 
-    if (m_info.empty())
-    {
-        return;
-    }
-
-    for (size_t index = 0; index < m_info.size(); index++)
-    {
-        const InfoRow  & row     = m_info[index];
-        bool             isBox   = dynamic_cast<DxuiTextInput *> (row.field) != nullptr;
-        int              fieldR  = isBox ? (std::min) (right, fieldLeft + ToPx (kLabelWidthDip)) : right;
-
-
-
-        //  The verified row comes after the tiles.
-        if (index + 1 == m_info.size() && !m_tiles.empty())
-        {
-            top += ToPx (kSectionGapDip) - gap;
-
-            for (const TileControls & tile : m_tiles)
-            {
-                x = left;
-
-                m_panel->PlaceChild (*tile.dot,    RECT { x, top, x + ToPx (kDotWidthDip), top + rowH });
-                x += ToPx (kDotWidthDip) + columnGap;
-
-                m_panel->PlaceChild (*tile.name,   RECT { x, top, x + ToPx (kTileNameDip), top + rowH });
-                x += ToPx (kTileNameDip) + columnGap;
-
-                m_panel->PlaceChild (*tile.status, RECT { x, top, x + ToPx (kTileStatusDip), top + rowH });
-                top += rowH + gap;
-            }
-        }
-
-        m_panel->PlaceChild (*row.caption, RECT { left, top, fieldLeft, top + rowH });
-        m_panel->PlaceChild (*row.field,   RECT { fieldLeft, top, fieldR, top + rowH });
-        top += rowH + gap;
-    }
+    top = PlaceHeader (left, right, top) + ToPx (kSectionGapDip);
 
     if (m_noTests != nullptr)
     {
@@ -225,13 +172,35 @@ void DrivePage::PlaceControls (int left, int right, int top)
         return;
     }
 
-    top += ToPx (kSectionGapDip) - gap;
-    x    = left;
-
-    for (DxuiButton * button : m_buttons)
+    for (size_t index = 0; index < m_tiles.size(); index++)
     {
-        m_panel->PlaceChild (*button, RECT { x, top, x + ToPx (kButtonWidthDip), top + rowH });
-        x += ToPx (kButtonWidthDip) + columnGap;
+        int  column = (int) index % kTileColumns;
+        int  row    = (int) index / kTileColumns;
+        int  tileX  = left + column * (tileW + tileGap);
+        int  tileY  = top + row * (tileH + tileGap);
+
+
+
+        m_panel->PlaceChild (*m_tiles[index], RECT { tileX, tileY, tileX + tileW, tileY + tileH });
+    }
+
+    top += ((int) (m_tiles.size() + kTileColumns - 1) / kTileColumns) * (tileH + tileGap) - tileGap + ToPx (kSectionGapDip);
+
+    m_panel->PlaceChild (*m_singleHeading, RECT { left, top, right, top + ToPx (kHeadingHeightDip) });
+    top += ToPx (kHeadingHeightDip) + gap;
+
+    for (size_t index = 0; index < m_buttons.size(); index++)
+    {
+        buttonW = GetButtonWidthPx (m_model.GetButtons()[index].label);
+
+        if (x > left && x + buttonW > right)
+        {
+            x    = left;
+            top += rowH + gap;
+        }
+
+        m_panel->PlaceChild (*m_buttons[index], RECT { x, top, x + buttonW, top + rowH });
+        x += buttonW + ToPx (kButtonGapDip);
     }
 }
 
@@ -243,8 +212,8 @@ void DrivePage::PlaceControls (int left, int right, int top)
 //
 //  DrivePage::Rename
 //
-//  Each edit changes the label and saves it, and the window refreshes its
-//  tree. The page is not rebuilt, since the text box has the focus.
+//  The label is changed and saved when a rename ends, and the window
+//  refreshes its tree.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

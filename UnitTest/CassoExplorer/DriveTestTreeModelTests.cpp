@@ -2,6 +2,7 @@
 
 #include "../UiTests/InMemoryFileSystem.h"
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
+#include "../Dxui/MockDxuiTheme.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -15,7 +16,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  DriveTestTreeModelTests
 //
 //  The drive test window's tree as data: the order of its rows, which rows
-//  are dimmed, the Not attached group, and the saved runs of a drive.
+//  are dimmed, the Not attached group, the saved runs of a drive, and the
+//  health dots.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -62,26 +64,30 @@ public:
 
 
 
-    TEST_METHOD (Build_OneRootPerComputerThenNotAttached)
+    TEST_METHOD (Build_OneRootPerComputerThenNotAttachedWhenItHasDrives)
     {
         InMemoryFileSystem         fs;
         DiagnosticStore            store (fs, kRoot);
         std::string                den   = store.AddComputer ("Den", "Apple //e");
         std::string                lab   = store.AddComputer ("Lab", "Apple //c");
-        std::vector<DxuiTreeNode>  roots = DriveTestTreeModel::Build (store.GetCatalog(), {}, {});
+        std::vector<DxuiTreeNode>  roots;
 
 
+
+        AddDriveOn (store, "Spare", std::string(), DrivePositionKind::Slot, 0, 0, false);
+
+        roots = DriveTestTreeModel::Build (store.GetCatalog(), {}, {});
 
         Assert::AreEqual<size_t> (3, roots.size());
         Assert::AreEqual (DriveTestTreeModel::MakeComputerNodeId (den), roots[0].id);
-        Assert::AreEqual (std::wstring (L"Den (Apple //e)"), roots[0].label);
+        Assert::AreEqual (std::wstring (L"Den"), roots[0].label);
         Assert::AreEqual (DriveTestTreeModel::MakeComputerNodeId (lab), roots[1].id);
         Assert::AreEqual (std::wstring (DriveTestTreeModel::kNotAttachedId), roots[2].id);
         Assert::AreEqual (std::wstring (L"Not attached"), roots[2].label);
     }
 
 
-    TEST_METHOD (Build_NoComputers_HasTheNotAttachedGroup)
+    TEST_METHOD (Build_NoComputersOrDrives_HasNoRows)
     {
         InMemoryFileSystem  fs;
         DiagnosticStore     store (fs, kRoot);
@@ -89,9 +95,7 @@ public:
 
 
 
-        Assert::AreEqual<size_t> (1, roots.size());
-        Assert::AreEqual (std::wstring (L"Not attached"), roots[0].label);
-        Assert::IsTrue (roots[0].children.empty());
+        Assert::IsTrue (roots.empty());
     }
 
 
@@ -102,14 +106,16 @@ public:
         DiagnosticStore     store (fs, kRoot);
         std::string         den   = store.AddComputer ("Den", "Apple //e");
         std::string         lab   = store.AddComputer ("Lab", "Apple //c");
-        auto                roots = DriveTestTreeModel::Build (store.GetCatalog(), { den }, {});
+        auto                roots = DriveTestTreeModel::Build (store.GetCatalog(), { { den, "COM3" } }, {});
 
 
 
+        Assert::AreEqual<size_t> (2, roots.size());
         Assert::IsTrue (roots[0].id == DriveTestTreeModel::MakeComputerNodeId (den) && roots[1].id == DriveTestTreeModel::MakeComputerNodeId (lab));
         Assert::IsFalse (roots[0].dimmed);
         Assert::IsTrue (roots[1].dimmed);
-        Assert::IsTrue (roots[2].children.empty());
+        Assert::AreEqual (std::wstring (L"Den (COM3)"), roots[0].label);
+        Assert::AreEqual (std::wstring (L"Lab"), roots[1].label);
     }
 
 
@@ -123,7 +129,7 @@ public:
         std::string         ext  = AddDriveOn (store, "Ext", den, DrivePositionKind::External, 0, 0, true);
         std::string         bi   = AddDriveOn (store, "Built", den, DrivePositionKind::BuiltIn, 0, 0, true);
         std::string         early = AddDriveOn (store, "First", den, DrivePositionKind::Slot, 6, 1, true);
-        auto                roots = DriveTestTreeModel::Build (store.GetCatalog(), { den }, {});
+        auto                roots = DriveTestTreeModel::Build (store.GetCatalog(), { { den, "COM3" } }, {});
 
 
 
@@ -136,23 +142,23 @@ public:
 
 
 
-    TEST_METHOD (Build_DriveNotDetected_IsDimmedAndSaysSoOnAConnectedComputer)
+    TEST_METHOD (Build_DriveNotDetected_IsDimmedWithTheLabelOnly)
     {
         InMemoryFileSystem  fs;
         DiagnosticStore     store (fs, kRoot);
         std::string         den  = store.AddComputer ("Den", "Apple //e");
         std::string         here = AddDriveOn (store, "Here", den, DrivePositionKind::Slot, 6, 1, true);
         std::string         gone = AddDriveOn (store, "Gone", den, DrivePositionKind::Slot, 6, 2, false);
-        auto                connected    = DriveTestTreeModel::Build (store.GetCatalog(), { den }, {});
+        auto                connected    = DriveTestTreeModel::Build (store.GetCatalog(), { { den, "COM3" } }, {});
         auto                notConnected = DriveTestTreeModel::Build (store.GetCatalog(), {}, {});
 
 
 
         Assert::IsFalse (connected[0].children[0].dimmed);
         Assert::IsTrue (connected[0].children[1].dimmed);
-        Assert::AreEqual (std::wstring (L"Here (Apple 5.25)"), connected[0].children[0].label);
-        Assert::AreEqual (std::wstring (L"Gone (Apple 5.25, not detected)"), connected[0].children[1].label);
-        Assert::AreEqual (std::wstring (L"Gone (Apple 5.25)"), notConnected[0].children[1].label);
+        Assert::AreEqual (std::wstring (L"Here"), connected[0].children[0].label);
+        Assert::AreEqual (std::wstring (L"Gone"), connected[0].children[1].label);
+        Assert::AreEqual (std::wstring (L"Gone"), notConnected[0].children[1].label);
         (void) here;
         (void) gone;
     }
@@ -166,15 +172,31 @@ public:
         std::string         den    = store.AddComputer ("Den", "Apple //e");
         std::string         spare  = AddDriveOn (store, "Spare", std::string(), DrivePositionKind::Slot, 0, 0, false);
         std::string         spare2 = AddDriveOn (store, "Spare 2", std::string(), DrivePositionKind::Slot, 0, 0, false);
-        auto                roots  = DriveTestTreeModel::Build (store.GetCatalog(), { den }, {});
+        auto                roots  = DriveTestTreeModel::Build (store.GetCatalog(), { { den, "COM3" } }, {});
 
 
 
         Assert::AreEqual<size_t> (0, roots[0].children.size());
         Assert::AreEqual<size_t> (2, roots[1].children.size());
+        Assert::IsTrue (roots[1].secondary);
         Assert::AreEqual (DriveTestTreeModel::MakeDriveNodeId (spare),  roots[1].children[0].id);
         Assert::AreEqual (DriveTestTreeModel::MakeDriveNodeId (spare2), roots[1].children[1].id);
         Assert::IsTrue (roots[1].children[0].dimmed);
+    }
+
+
+
+    TEST_METHOD (Build_NoDrivesOnNoComputer_HasNoNotAttachedGroup)
+    {
+        InMemoryFileSystem  fs;
+        DiagnosticStore     store (fs, kRoot);
+        std::string         den   = store.AddComputer ("Den", "Apple //e");
+        auto                roots = DriveTestTreeModel::Build (store.GetCatalog(), { { den, "COM3" } }, {});
+
+
+
+        Assert::AreEqual<size_t> (1, roots.size());
+        Assert::IsTrue (DriveTestTreeModel::MakeComputerNodeId (den) == roots[0].id);
     }
 
 
@@ -194,33 +216,89 @@ public:
                         MakeRun ("r3", drive, "2026-12-12T08:00:00Z", DiagnosticRunKind::Suite),
                         MakeRun ("r2", drive, "2026-12-11T08:00:00Z") };
 
-        roots = DriveTestTreeModel::Build (store.GetCatalog(), { den }, runs);
+        roots = DriveTestTreeModel::Build (store.GetCatalog(), { { den, "COM3" } }, runs);
 
         Assert::AreEqual<size_t> (3, roots[0].children[0].children.size());
         Assert::AreEqual (DriveTestTreeModel::MakeRunNodeId (drive, "r3"), roots[0].children[0].children[0].id);
-        Assert::AreEqual (std::wstring (L"2026-12-12 08:00 (Full suite)"), roots[0].children[0].children[0].label);
+        Assert::AreEqual (std::wstring (L"Dec 12, full suite"), roots[0].children[0].children[0].label);
         Assert::AreEqual (DriveTestTreeModel::MakeRunNodeId (drive, "r2"), roots[0].children[0].children[1].id);
-        Assert::AreEqual (std::wstring (L"2026-12-11 08:00"), roots[0].children[0].children[1].label);
+        Assert::AreEqual (std::wstring (L"Dec 11, test"), roots[0].children[0].children[1].label);
         Assert::AreEqual (DriveTestTreeModel::MakeRunNodeId (drive, "r1"), roots[0].children[0].children[2].id);
     }
 
 
 
-    TEST_METHOD (Build_DriveRow_HasAGrayDotWhileUntested)
+    TEST_METHOD (Build_DriveRow_HasAFloppyIconAndAGrayDotWhileUntested)
     {
         InMemoryFileSystem  fs;
         DiagnosticStore     store (fs, kRoot);
         std::string         den   = store.AddComputer ("Den", "Apple //e");
         std::string         drive = AddDriveOn (store, "One", den, DrivePositionKind::Slot, 6, 1, true);
-        auto                roots = DriveTestTreeModel::Build (store.GetCatalog(), { den }, {});
-        auto                icon  = roots[0].children[0].icon;
+        auto                roots = DriveTestTreeModel::Build (store.GetCatalog(), { { den, "COM3" } }, {});
 
 
 
-        Assert::IsNotNull (icon.get());
-        Assert::AreEqual<int> (DriveTestTreeModel::kDotSizePx, icon->width);
-        Assert::AreEqual<size_t> ((size_t) icon->width * (size_t) icon->height, icon->bgraPremul.size());
+        Assert::IsFalse (roots[0].children[0].iconGlyph.empty());
+        Assert::AreEqual<int> (DriveTestTreeModel::GetStatusDot (DriveHealth::Untested), roots[0].children[0].statusDot);
+        Assert::AreEqual<int> (DriveTestTreeModel::kNoStatusDot, roots[0].statusDot);
         Assert::IsTrue (DriveHealth::Untested == DriveTestTreeModel::GetDriveHealth (*store.FindDrive (drive), {}));
+    }
+
+
+
+    TEST_METHOD (GetStatusDot_RoundTripsThroughGetDotHealth)
+    {
+        for (DriveHealth health : { DriveHealth::Untested, DriveHealth::Good, DriveHealth::Warning, DriveHealth::Bad })
+        {
+            Assert::IsTrue (health == DriveTestTreeModel::GetDotHealth (DriveTestTreeModel::GetStatusDot (health)));
+            Assert::AreNotEqual (DriveTestTreeModel::kNoStatusDot, DriveTestTreeModel::GetStatusDot (health));
+        }
+    }
+
+
+
+    TEST_METHOD (GetWorstHealth_IsTheMostSevere)
+    {
+        Assert::IsTrue (DriveHealth::Untested == DriveTestTreeModel::GetWorstHealth ({}));
+        Assert::IsTrue (DriveHealth::Good == DriveTestTreeModel::GetWorstHealth ({ DriveHealth::Untested, DriveHealth::Good }));
+        Assert::IsTrue (DriveHealth::Bad == DriveTestTreeModel::GetWorstHealth ({ DriveHealth::Bad, DriveHealth::Warning, DriveHealth::Good }));
+    }
+
+
+
+    TEST_METHOD (GetHealthColor_UsesTheThemeColorsForWarningAndBad)
+    {
+        MockDxuiTheme  theme;
+
+
+
+        Assert::AreEqual (theme.WarningAccent(),   DriveTestTreeModel::GetHealthColor (DriveHealth::Warning, theme));
+        Assert::AreEqual (theme.ErrorForeground(), DriveTestTreeModel::GetHealthColor (DriveHealth::Bad, theme));
+        Assert::AreEqual (theme.ForegroundDisabled(), DriveTestTreeModel::GetHealthColor (DriveHealth::Untested, theme));
+    }
+
+
+
+    TEST_METHOD (GetShortDate_IsMonthAndDayWithNoLeadingZero)
+    {
+        Assert::AreEqual (std::wstring (L"Dec 12"), DriveTestTreeModel::GetShortDate ("2026-12-12T08:00:00Z"));
+        Assert::AreEqual (std::wstring (L"Jan 5"),  DriveTestTreeModel::GetShortDate ("2026-01-05T08:00:00Z"));
+        Assert::AreEqual (std::wstring (L"soon"),   DriveTestTreeModel::GetShortDate ("soon"));
+    }
+
+
+
+    TEST_METHOD (GetComputerText_HasTheShortLinkInParenthesesWhenConnected)
+    {
+        Computer  computer;
+
+
+
+        computer.label = "Den";
+
+        Assert::AreEqual (std::wstring (L"Den"), DriveTestTreeModel::GetComputerText (computer, ""));
+        Assert::AreEqual (std::wstring (L"Den (COM3)"), DriveTestTreeModel::GetComputerText (computer, "COM3"));
+        Assert::AreEqual (std::wstring (L"Den (port 6502)"), DriveTestTreeModel::GetComputerText (computer, "Casso on port 6502"));
     }
 
 
@@ -279,7 +357,7 @@ public:
 
 
 
-        Assert::AreEqual (std::wstring (L"2026-12-12 09:15"), DriveTestTreeModel::GetLastTestText (runs));
+        Assert::AreEqual (std::wstring (L"Dec 12"), DriveTestTreeModel::GetLastTestText (runs));
         Assert::AreEqual (std::wstring(), DriveTestTreeModel::GetLastTestText ({}));
     }
 };

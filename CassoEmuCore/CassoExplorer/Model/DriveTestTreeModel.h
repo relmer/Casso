@@ -12,7 +12,8 @@
 //
 //  DriveHealth
 //
-//  The health of a drive or of one check. Untested is drawn gray.
+//  The health of a drive or of one check, least serious first, so the worst of
+//  several is their maximum. Untested is drawn gray.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -89,6 +90,9 @@ struct DriveRunSummary
 
 using DriveRunsByDrive = std::map<std::string, std::vector<DiagnosticRun>>;
 
+//  The connection of each connected computer, by the computer's id.
+using ComputerLinks = std::map<std::string, std::string>;
+
 
 
 
@@ -99,44 +103,62 @@ using DriveRunsByDrive = std::map<std::string, std::vector<DiagnosticRun>>;
 //
 //  The drive test window's tree as data: each computer with its drives and
 //  each drive with its saved runs, newest first, then a Not attached group
-//  of the drives on no computer. A computer that is not connected and a
-//  drive that is not detected are dimmed, and every node can be selected.
-//  A drive row has a health dot.
+//  of the drives on no computer, which is left out when there are none. A
+//  computer that is not connected and a drive that is not detected are
+//  dimmed, and every node can be selected. A computer row has the worst
+//  health of its drives, a drive and a run have a dot for theirs, and the dot is
+//  left off a computer whose drives are all untested.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 class DriveTestTreeModel
 {
 public:
-    static constexpr int                kDotSizePx      = 32;
     static constexpr const wchar_t  *   kNotAttachedId  = L"notattached";
+    static constexpr int                kNoStatusDot    = 0;
 
-    static std::vector<DxuiTreeNode>  Build (const DiagnosticCatalogData       & catalog,
-                                             const std::set<std::string>       & connectedComputerIds,
-                                             const DriveRunsByDrive            & runs);
+    static std::vector<DxuiTreeNode>  Build (const DiagnosticCatalogData  & catalog,
+                                             const ComputerLinks          & links,
+                                             const DriveRunsByDrive       & runs);
 
     static std::wstring  MakeComputerNodeId (const std::string & computerId);
     static std::wstring  MakeDriveNodeId    (const std::string & driveId);
     static std::wstring  MakeRunNodeId      (const std::string & driveId, const std::string & runId);
     static bool          TryParseNodeId     (const std::wstring & nodeId, DriveTestSelection & outSelection);
 
-    static std::wstring  GetComputerText  (const Computer & computer);
-    static std::wstring  GetDriveText     (const Drive & drive, bool isComputerConnected);
+    //  The label, and the connection after it in parentheses when the
+    //  computer is connected; `link` is empty when it is not.
+    static std::wstring  GetComputerText  (const Computer & computer, const std::string & link);
+    static std::wstring  GetDriveText     (const Drive & drive);
     static std::wstring  GetRunText       (const DiagnosticRun & run);
     static std::wstring  GetKindName      (DriveKind kind);
     static std::wstring  GetHealthText    (DriveHealth health);
+
+    //  The short date of the newest run; empty for no run.
     static std::wstring  GetLastTestText  (const std::vector<DiagnosticRun> & runs);
+
+    //  "2026-12-13T10:20:30Z" as "2026-12-13 10:20", and as "Dec 13". Text
+    //  that is not an ISO 8601 timestamp is returned as it is.
     static std::wstring  FormatTimestamp  (const std::string & timestamp);
+    static std::wstring  GetShortDate     (const std::string & timestamp);
 
     static DriveRunSummary  GetRunSummary (const DiagnosticRun & run);
 
-    //  Every drive is untested until the checks report their results.
+    //  Every drive and run is untested until the checks report their
+    //  results.
     static DriveHealth  GetDriveHealth (const Drive & drive, const std::vector<DiagnosticRun> & runs);
+    static DriveHealth  GetRunHealth   (const DiagnosticRun & run);
+    static DriveHealth  GetWorstHealth (const std::vector<DriveHealth> & healths);
 
-    static bool      IsPositionBefore (const DrivePosition & a, const DrivePosition & b);
-    static uint32_t  GetHealthArgb    (DriveHealth health);
+    static bool  IsPositionBefore (const DrivePosition & a, const DrivePosition & b);
 
-    static std::shared_ptr<const DxuiIconImage>  MakeDot (DriveHealth health);
+    //  The number a tree node has for a health, and the health of a number.
+    static int          GetStatusDot  (DriveHealth health);
+    static DriveHealth  GetDotHealth  (int statusDot);
+
+    //  The color of a health's dot: the theme's good, warning, and error
+    //  colors, and the disabled text color for a health that is untested.
+    static uint32_t  GetHealthColor (DriveHealth health, const IDxuiTheme & theme);
 
 private:
     static constexpr const wchar_t  * kComputerPrefix = L"computer:";
@@ -145,13 +167,19 @@ private:
     static constexpr wchar_t          kRunSeparator   = L'/';
     static constexpr size_t           kDateTimeChars  = 16;
     static constexpr size_t           kDateChars      = 10;
+    static constexpr size_t           kMonthStart     = 5;
+    static constexpr size_t           kMonthChars     = 2;
+    static constexpr size_t           kDayStart       = 8;
+    static constexpr size_t           kDayChars       = 2;
+    static constexpr int              kMonthsInYear   = 12;
 
-    static constexpr uint32_t  kUntestedArgb = 0xFF8C8C8C;
-    static constexpr uint32_t  kGoodArgb     = 0xFF3FA34D;
-    static constexpr uint32_t  kWarningArgb  = 0xFFE0B01E;
-    static constexpr uint32_t  kBadArgb      = 0xFFD04040;
+    //  Used for good when the theme has no color for a good sector.
+    static constexpr uint32_t  kFallbackGoodArgb = 0xFF3FA34D;
 
-    static DxuiTreeNode  BuildDriveNode (const Drive & drive, bool isComputerConnected, const DriveRunsByDrive & runs);
+    static DxuiTreeNode  BuildDriveNode    (const Drive & drive, const DriveRunsByDrive & runs);
+    static DxuiTreeNode  BuildComputerNode (const DiagnosticCatalogData & catalog, const Computer & computer, const std::string & link, const DriveRunsByDrive & runs);
+
+    static std::wstring  GetTestName (Byte testId);
 
     static std::vector<const Drive *>  GetDrivesOf (const DiagnosticCatalogData & catalog, const std::string & computerId);
 };

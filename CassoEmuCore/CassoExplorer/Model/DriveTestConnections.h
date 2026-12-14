@@ -60,6 +60,10 @@ public:
     HRESULT  CreateComputer (const std::string & link, const std::string & now, std::string & outComputerId);
 
     std::set<std::string>          GetConnectedComputerIds () const;
+
+    //  The connection of each connected computer, by the computer's id.
+    std::map<std::string, std::string>  GetLinksByComputer () const;
+
     std::string                    FindLinkOfComputer      (const std::string & computerId) const;
     std::string                    FindComputerOfLink      (const std::string & link) const;
     std::vector<DetectedPosition>  GetPositionsOfComputer  (const std::string & computerId) const;
@@ -68,6 +72,10 @@ public:
     //  bit 0 is drive 1 and bit 1 is drive 2. A //c has its built-in drive and
     //  an external one on its IWM. Any other model has slot 6.
     static std::vector<DetectedPosition>  GetDetectedPositions (const std::string & model, DriveController controller, Byte driveMap);
+
+    //  A connection's name in few words: its COM port, as "COM3", or its TCP
+    //  or UDP port, as "port 6502". A name with neither is returned as it is.
+    static std::string  GetShortLinkText (const std::string & link);
 
     //  The drive number a position has on its controller: 1 for built in, 2
     //  for external, and the drive number of a slot position.

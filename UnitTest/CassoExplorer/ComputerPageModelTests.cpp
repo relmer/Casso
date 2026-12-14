@@ -90,21 +90,50 @@ public:
 
 
 
-        store.FindComputer (den)->lastSeen = "2026-12-12T08:30:00Z";
-
         Set (model, store, den, "", {});
 
         Assert::IsTrue (model.IsValid());
         Assert::AreEqual (std::string ("Den"), model.GetLabel());
         Assert::AreEqual (std::wstring (L"Apple //e"), model.GetModelText());
         Assert::AreEqual (std::wstring (L"Not connected"), model.GetConnectionText());
-        Assert::AreEqual (std::wstring (L"2026-12-12 08:30"), model.GetLastSeenText());
+        Assert::IsFalse (model.GetHeader().HasLink());
+        Assert::AreEqual (std::wstring (L"Den"), model.GetHeader().title);
+        Assert::AreEqual (std::wstring (L"Apple //e \u00B7 Not connected"), model.GetHeader().GetSubtitleText());
         Assert::IsFalse (model.IsConnected());
 
         Set (model, store, den, "Home", {});
 
         Assert::AreEqual (std::wstring (L"Connected through Home"), model.GetConnectionText());
+        Assert::AreEqual (std::wstring (L"Apple //e \u00B7 Connected through Home \u00B7 "), model.GetHeader().GetSubtitleText());
+        Assert::AreEqual (std::wstring (L"Not this computer?"), model.GetHeader().linkText);
         Assert::IsTrue (model.IsConnected());
+    }
+
+
+
+    TEST_METHOD (GetStatusText_SumsUpGoodAndAttentionDrives)
+    {
+        Assert::AreEqual (std::wstring (L"No drives tested yet"),          ComputerPageModel::GetStatusText (0, 0));
+        Assert::AreEqual (std::wstring (L"1 drive healthy"),               ComputerPageModel::GetStatusText (1, 0));
+        Assert::AreEqual (std::wstring (L"2 drives healthy"),              ComputerPageModel::GetStatusText (2, 0));
+        Assert::AreEqual (std::wstring (L"1 drive healthy, 1 needs a look"), ComputerPageModel::GetStatusText (1, 1));
+        Assert::AreEqual (std::wstring (L"2 drives need a look"),          ComputerPageModel::GetStatusText (0, 2));
+    }
+
+
+
+    TEST_METHOD (GetColumnHeadings_AreInTableOrder)
+    {
+        std::vector<std::wstring>  headings = ComputerPageModel::GetColumnHeadings();
+
+
+
+        Assert::AreEqual<size_t> (4, headings.size());
+        Assert::AreEqual (std::wstring (L"Position"),  headings[0]);
+        Assert::AreEqual (std::wstring (L"Drive"),     headings[1]);
+        Assert::AreEqual (std::wstring (L"Health"),    headings[2]);
+        Assert::AreEqual (std::wstring (L"Last test"), headings[3]);
+        Assert::AreEqual (std::wstring (L"Drives"),    ComputerPageModel::GetDrivesHeadingText());
     }
 
 
@@ -126,7 +155,8 @@ public:
         Assert::AreEqual<size_t> (2, model.GetRows().size());
         Assert::IsTrue (model.GetRows()[0].isBuiltIn);
         Assert::IsTrue (model.GetRows()[0].options.empty());
-        Assert::AreEqual (std::wstring (L"Built-in 5.25"), model.GetRows()[0].kindText);
+        Assert::AreEqual (std::wstring (L"Untested"), model.GetRows()[0].healthText);
+        Assert::AreEqual (std::wstring (L"No drives tested yet"), model.GetStatusText());
         Assert::IsFalse (model.GetRows()[1].isBuiltIn);
         Assert::AreEqual (std::wstring (L"Slot 6, drive 2"), model.GetRows()[1].positionText);
         Assert::AreEqual (std::wstring (L"Never"), model.GetRows()[1].lastTestText);

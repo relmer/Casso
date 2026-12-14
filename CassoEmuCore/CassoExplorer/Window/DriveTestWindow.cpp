@@ -90,7 +90,7 @@ std::unique_ptr<DriveTestWindow> DriveTestWindow::Open (ExplorerContext & contex
     params.hInstance                = (owner != nullptr) ? (HINSTANCE) GetWindowLongPtrW (owner, GWLP_HINSTANCE) : GetModuleHandleW (nullptr);
     params.ownerHwnd                = owner;
     params.initialSizeDip           = { kWidthDip, kHeightDip };
-    params.minSizeDip               = { kWidthDip / 2, kHeightDip / 2 };
+    params.minSizeDip               = { kMinWidthDip, kHeightDip / 2 };
     params.resizable                = true;
     params.insetContentBelowCaption = true;
     params.placement                = DxuiWindowPlacement::CenteredOnOwner;
@@ -125,6 +125,7 @@ void DriveTestWindow::OnCreate()
     m_tree->SetShowCheckboxes (false);
     m_tree->SetHorizontalScrollEnabled (false);
     m_tree->SetOnSelect ([this] (const std::wstring & id) { ShowNode (id); });
+    m_tree->SetDotColorFn ([] (int dot, const IDxuiTheme & theme) { return DriveTestTreeModel::GetHealthColor (DriveTestTreeModel::GetDotHealth (dot), theme); });
 
     m_back = CreateChild<DxuiButton> (L"Back");
     m_back->SetOnClick ([this]() { GoBack(); });
@@ -143,7 +144,7 @@ void DriveTestWindow::OnCreate()
     m_drivePage.SetOnAction ([this] (DriveAction action) { OpenTest (action); });
 
     LoadRuns();
-    m_tree->SetNodes (DriveTestTreeModel::Build (m_store.GetCatalog(), m_connections.GetConnectedComputerIds(), m_runs));
+    m_tree->SetNodes (DriveTestTreeModel::Build (m_store.GetCatalog(), m_connections.GetLinksByComputer(), m_runs));
 
     if (!m_tree->GetNodes().empty())
     {
@@ -366,7 +367,7 @@ void DriveTestWindow::RefreshTree (bool reloadRuns)
         LoadRuns();
     }
 
-    m_tree->ReplaceRoots (DriveTestTreeModel::Build (m_store.GetCatalog(), m_connections.GetConnectedComputerIds(), m_runs));
+    m_tree->ReplaceRoots (DriveTestTreeModel::Build (m_store.GetCatalog(), m_connections.GetLinksByComputer(), m_runs));
 
     Invalidate();
 }
@@ -926,8 +927,9 @@ bool DriveTestWindow::HandleTreeKey (const DxuiKeyEvent & ev)
 //
 //  DriveTestWindow::OnKey
 //
-//  Escape hides the window. F6 moves between the tree and the page, and
-//  Alt+Left goes back from a test. Tab walks the controls. The rest go to the
+//  Escape hides the window, or ends a rename in the page. F2 starts a rename
+//  of the page's label. F6 moves between the tree and the page, and Alt+Left
+//  goes back from a test. Tab walks the controls. The rest go to the
 //  part with the keyboard.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -942,9 +944,17 @@ bool DriveTestWindow::OnKey (const DxuiKeyEvent & ev)
 
     Animate();
 
-    if (isDown && ev.vk == VK_ESCAPE)
+    pane = GetCurrentPane();
+
+    if (isDown && ev.vk == VK_ESCAPE && !(m_zone == Zone::Page && pane != nullptr && pane->IsEditing()))
     {
         Hide();
+        return true;
+    }
+
+    if (isDown && ev.vk == VK_F2 && pane != nullptr && pane->BeginRename())
+    {
+        SetZone (Zone::Page);
         return true;
     }
 

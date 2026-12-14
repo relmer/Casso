@@ -96,6 +96,7 @@ static constexpr LPCWSTR s_kpszMdl2BackToWindow    = L"\xE73F";       // U+E73F 
 static constexpr LPCWSTR s_kpszMdl2FullScreen      = L"\xE740";       // U+E740 FullScreen (arrows pointing out)
 static constexpr LPCWSTR s_kpszMdl2Setting         = L"\xE713";       // U+E713 Setting (gear)
 static constexpr LPCWSTR s_kpszMdl2Edit            = L"\xE70F";       // U+E70F Edit (pencil)
+static constexpr LPCWSTR s_kpszMdl2Document        = L"\xE8A5";       // U+E8A5 Document (a page), a saved run
 static constexpr LPCWSTR s_kpszMdl2SaveAs          = L"\xE792";       // U+E792 SaveAs (a floppy disk and a pencil)
 static constexpr LPCWSTR s_kpszMdl2Code            = L"\xE943";       // U+E943 Code (braces)
 static constexpr LPCWSTR s_kpszMdl2Tag             = L"\xE8EC";       // U+E8EC Tag (a label tag)

@@ -4,7 +4,6 @@
 #include "CassoExplorer/Model/DriveTestConnections.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
 #include "Core/TextEncoding.h"
-#include "Core/UnicodeSymbols.h"
 
 
 
@@ -75,12 +74,18 @@ void ComputerPage::Refresh()
 
 void ComputerPage::CreateControls()
 {
-    std::string  link = m_services.connections->FindLinkOfComputer (m_computerId);
+    std::string                link     = m_services.connections->FindLinkOfComputer (m_computerId);
+    std::vector<std::wstring>  headings = ComputerPageModel::GetColumnHeadings();
 
 
 
-    m_info.clear();
     m_rows.clear();
+    m_columns.clear();
+    m_menuCommands.clear();
+
+    m_statusDot     = nullptr;
+    m_statusText    = nullptr;
+    m_drivesHeading = nullptr;
 
     m_model.Set (m_services.store->GetCatalog(),
                  m_computerId,
@@ -90,13 +95,21 @@ void ComputerPage::CreateControls()
 
     if (!m_model.IsValid())
     {
-        m_drivesHeading = nullptr;
         return;
     }
 
-    CreateInfoRows();
+    CreateHeader (m_model.GetHeader(),
+                  [this] (const std::wstring & label) { Rename (label); },
+                  [this]() { ShowComputerMenu(); });
 
-    m_drivesHeading = CreateHeading (L"Drives");
+    m_statusDot     = CreateHealthDot (m_model.GetStatusHealth());
+    m_statusText    = CreateLabel (m_model.GetStatusText());
+    m_drivesHeading = CreateSectionHeading (ComputerPageModel::GetDrivesHeadingText());
+
+    for (const std::wstring & heading : headings)
+    {
+        m_columns.push_back (CreateColumnHeading (heading));
+    }
 
     for (size_t index = 0; index < m_model.GetRows().size(); index++)
     {
@@ -110,65 +123,10 @@ void ComputerPage::CreateControls()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ComputerPage::CreateInfoRows
-//
-//  The label's text box, the model, the connection, the last seen time, and
-//  the computer picker when the computer is connected.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ComputerPage::CreateInfoRows()
-{
-    DxuiTextInput              * input  = m_panel->CreateChild<DxuiTextInput>();
-    DxuiComboBox               * picker = nullptr;
-    std::vector<std::wstring>    items;
-
-
-
-    input->SetTheme        (m_host.GetTheme());
-    input->SetHwnd         (m_host.GetHwnd());
-    input->SetTextRenderer (m_host.GetTextRenderer());
-    input->SetMaxLength    ((size_t) kMaxLabelLength);
-    input->SetText         (TextEncoding::Utf8ToWide (m_model.GetLabel()));
-    input->SetOnChange     ([this] (const std::wstring & text) { Rename (text); });
-
-    m_info.push_back (InfoRow { CreateLabel (L"Label"), input });
-    AddStop (*input);
-
-    m_info.push_back (InfoRow { CreateLabel (L"Model"),      CreateLabel (m_model.GetModelText()) });
-    m_info.push_back (InfoRow { CreateLabel (L"Connection"), CreateLabel (m_model.GetConnectionText()) });
-    m_info.push_back (InfoRow { CreateLabel (L"Last seen"),  CreateLabel (m_model.GetLastSeenText()) });
-
-    if (m_model.HasComputerPicker())
-    {
-        picker = m_panel->CreateChild<DxuiComboBox>();
-
-        for (const ComputerOption & option : m_model.GetComputerOptions())
-        {
-            items.push_back (option.text);
-        }
-
-        picker->SetPopupHost   (m_host.GetPopupHost());
-        picker->SetItems       (items);
-        picker->SetPlaceholder (L"This is a different computer...");
-        picker->SetSelected    (-1);
-        picker->SetSelect      ([this] (int index) { PickComputer (index); });
-
-        m_info.push_back (InfoRow { nullptr, picker });
-        AddStop (*picker);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  ComputerPage::CreateDriveRow
 //
-//  The position, a fixed text for a built-in drive or a drop-down for any
-//  other, the kind, the health dot, and the last test date.
+//  The position, the drive's label for a built-in drive or a drop-down for
+//  any other, the health as a dot and a word, and the last test date.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -205,9 +163,8 @@ void ComputerPage::CreateDriveRow (const ComputerDriveRow & row, size_t index)
         AddStop (*combo);
     }
 
-    controls.kind   = CreateLabel (row.kindText, DxuiTextRole::Muted);
-    controls.health = CreateLabel (s_kpszBlackCircle);
-    controls.health->SetColor (DriveTestTreeModel::GetHealthArgb (row.health));
+    controls.dot      = CreateHealthDot (row.health);
+    controls.health   = CreateLabel (row.healthText);
     controls.lastTest = CreateLabel (row.lastTestText, DxuiTextRole::Muted);
 
     m_rows.push_back (controls);
@@ -221,6 +178,10 @@ void ComputerPage::CreateDriveRow (const ComputerDriveRow & row, size_t index)
 //
 //  ComputerPage::PlaceControls
 //
+//  The header, the status line, the "Drives" heading, and the table, whose
+//  columns line up down the rows. The drive column has the width that remains
+//  after the others, within a minimum and a maximum.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ComputerPage::PlaceControls (int left, int right, int top)
@@ -228,8 +189,10 @@ void ComputerPage::PlaceControls (int left, int right, int top)
     int  gap       = ToPx (kRowGapDip);
     int  columnGap = ToPx (kColumnGapDip);
     int  rowH      = ToPx (kRowHeightDip);
-    int  captionW  = ToPx (kCaptionWidthDip);
-    int  fieldLeft = left + captionW;
+    int  dotGap    = ToPx (kDotGapDip);
+    int  dotPx     = (int) std::ceil (DxuiStatusDot::GetDiameterPx (m_host.GetScaler()));
+    int  fixed     = ToPx (kPositionWidthDip) + ToPx (kHealthWidthDip) + ToPx (kLastTestWidthDip) + 3 * columnGap;
+    int  driveW    = (std::max) (ToPx (kDriveMinDip), (std::min) (ToPx (kDriveMaxDip), right - left - fixed));
     int  x         = 0;
 
 
@@ -239,27 +202,16 @@ void ComputerPage::PlaceControls (int left, int right, int top)
         return;
     }
 
-    for (const InfoRow & row : m_info)
-    {
-        bool  isBox   = dynamic_cast<DxuiTextInput *> (row.field) != nullptr || dynamic_cast<DxuiComboBox *> (row.field) != nullptr;
-        int   fieldR  = isBox ? (std::min) (right, fieldLeft + ToPx (kLabelWidthDip)) : right;
-        int   boxLeft = (row.caption != nullptr) ? fieldLeft : left;
+    top = PlaceHeader (left, right, top) + ToPx (kSectionGapDip);
 
-
-
-        if (row.caption != nullptr)
-        {
-            m_panel->PlaceChild (*row.caption, RECT { left, top, fieldLeft, top + rowH });
-        }
-
-        m_panel->PlaceChild (*row.field, RECT { boxLeft, top, fieldR, top + rowH });
-        top += rowH + gap;
-    }
-
-    top += ToPx (kSectionGapDip) - gap;
+    m_panel->PlaceChild (*m_statusDot,  RECT { left, top, left + dotPx, top + rowH });
+    m_panel->PlaceChild (*m_statusText, RECT { left + dotPx + dotGap, top, right, top + rowH });
+    top += rowH + ToPx (kSectionGapDip) - gap;
 
     m_panel->PlaceChild (*m_drivesHeading, RECT { left, top, right, top + ToPx (kHeadingHeightDip) });
-    top += ToPx (kHeadingHeightDip) + gap;
+    top += ToPx (kHeadingHeightDip);
+
+    top = PlaceTableHeadings (left, driveW, top);
 
     for (const DriveRowControls & row : m_rows)
     {
@@ -268,18 +220,118 @@ void ComputerPage::PlaceControls (int left, int right, int top)
         m_panel->PlaceChild (*row.position, RECT { x, top, x + ToPx (kPositionWidthDip), top + rowH });
         x += ToPx (kPositionWidthDip) + columnGap;
 
-        m_panel->PlaceChild (*row.drive, RECT { x, top, x + ToPx (kDriveWidthDip), top + rowH });
-        x += ToPx (kDriveWidthDip) + columnGap;
+        m_panel->PlaceChild (*row.drive, RECT { x, top, x + driveW, top + rowH });
+        x += driveW + columnGap;
 
-        m_panel->PlaceChild (*row.kind, RECT { x, top, x + ToPx (kKindWidthDip), top + rowH });
-        x += ToPx (kKindWidthDip) + columnGap;
-
-        m_panel->PlaceChild (*row.health, RECT { x, top, x + ToPx (kDotWidthDip), top + rowH });
-        x += ToPx (kDotWidthDip) + columnGap;
+        m_panel->PlaceChild (*row.dot,    RECT { x, top, x + dotPx, top + rowH });
+        m_panel->PlaceChild (*row.health, RECT { x + dotPx + dotGap, top, x + ToPx (kHealthWidthDip), top + rowH });
+        x += ToPx (kHealthWidthDip) + columnGap;
 
         m_panel->PlaceChild (*row.lastTest, RECT { x, top, x + ToPx (kLastTestWidthDip), top + rowH });
         top += rowH + gap;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ComputerPage::PlaceTableHeadings
+//
+//  The column headings over the columns of the rows. Returns the top of the
+//  first row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ComputerPage::PlaceTableHeadings (int left, int driveWidth, int top)
+{
+    int  columnGap = ToPx (kColumnGapDip);
+    int  height    = ToPx (kColumnHeightDip);
+    int  widths[]  = { ToPx (kPositionWidthDip), driveWidth, ToPx (kHealthWidthDip), ToPx (kLastTestWidthDip) };
+    int  x         = left;
+
+
+
+    for (size_t index = 0; index < m_columns.size() && index < _countof (widths); index++)
+    {
+        m_panel->PlaceChild (*m_columns[index], RECT { x, top, x + widths[index], top + height });
+        x += widths[index] + columnGap;
+    }
+
+    return top + height + ToPx (kRowGapDip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ComputerPage::EscapeAmpersands
+//
+//  A menu row with an ampersand in its text has no mnemonic.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ComputerPage::EscapeAmpersands (const std::wstring & text)
+{
+    std::wstring  escaped;
+
+
+
+    for (wchar_t ch : text)
+    {
+        escaped += ch;
+        escaped += (ch == L'&') ? std::wstring (1, L'&') : std::wstring();
+    }
+
+    return escaped;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ComputerPage::ShowComputerMenu
+//
+//  A menu under the "Not this computer?" link, with the other computers of
+//  the model and New computer. A choice calls PickComputer.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ComputerPage::ShowComputerMenu()
+{
+    std::vector<DxuiPopupMenuItem>  items;
+    DxuiButton                    * link  = (m_header != nullptr) ? m_header->GetLink() : nullptr;
+    DxuiHwndSource                * popup = m_host.GetPopupHost();
+
+
+
+    if (link == nullptr || popup == nullptr)
+    {
+        return;
+    }
+
+    m_menuCommands.clear();
+
+    for (size_t index = 0; index < m_model.GetComputerOptions().size(); index++)
+    {
+        auto  command = std::make_shared<DxuiCommand>();
+
+
+
+        command->label    = EscapeAmpersands (m_model.GetComputerOptions()[index].text);
+        command->dispatch = [this, index]() { PickComputer ((int) index); };
+
+        m_menuCommands.push_back (command);
+        items.push_back (DxuiPopupMenuItem::ForCommand (command));
+    }
+
+    DxuiContextMenu::ShowUnder (*popup, link->GetBounds(), items);
 }
 
 
@@ -383,8 +435,8 @@ Error:
 //
 //  ComputerPage::Rename
 //
-//  Each edit changes the label and saves it, and the window refreshes its
-//  tree. The page is not rebuilt, since the text box has the focus.
+//  The label is changed and saved when a rename ends, and the window refreshes
+//  its tree.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -405,8 +457,3 @@ void ComputerPage::Rename (const std::wstring & label)
 Error:
     return;
 }
-
-
-
-
-

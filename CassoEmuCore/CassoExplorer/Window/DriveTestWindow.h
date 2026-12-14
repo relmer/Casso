@@ -44,6 +44,7 @@ class DriveTestWindow : public DxuiWindow
 public:
     static constexpr int   kWidthDip        = 1040;
     static constexpr int   kHeightDip       = 760;
+    static constexpr int   kMinWidthDip     = 800;
     static constexpr int   kTreeWidthDip    = 280;
     static constexpr int   kHeaderHeightDip = 44;
     static constexpr int   kHeaderGapDip    = 8;

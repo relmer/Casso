@@ -1,7 +1,22 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
+#include "CassoExplorer/Model/DriveTestConnections.h"
+#include "CassoLink/Diagnostics/DriveSpeedTest.h"
+#include "CassoLink/Diagnostics/QuarterTrackScan.h"
+#include "CassoLink/Diagnostics/TrackVerifyTest.h"
 #include "Core/TextEncoding.h"
+#include "Core/UnicodeSymbols.h"
+
+
+
+
+
+static constexpr const wchar_t  * s_kMonthNames[] =
+{
+    L"Jan", L"Feb", L"Mar", L"Apr", L"May", L"Jun",
+    L"Jul", L"Aug", L"Sep", L"Oct", L"Nov", L"Dec"
+};
 
 
 
@@ -12,50 +27,92 @@
 //  DriveTestTreeModel::Build
 //
 //  Each computer in the catalog's order, with its drives by position, then
-//  the Not attached group, which is always the last row.
+//  the Not attached group, which is always the last row, when there are
+//  drives on no computer.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<DxuiTreeNode> DriveTestTreeModel::Build (
     const DiagnosticCatalogData & catalog,
-    const std::set<std::string> & connectedComputerIds,
+    const ComputerLinks         & links,
     const DriveRunsByDrive      & runs)
 {
-    std::vector<DxuiTreeNode>  roots;
-    DxuiTreeNode               notAttached;
+    std::vector<DxuiTreeNode>   roots;
+    DxuiTreeNode                notAttached;
+    std::vector<const Drive *>  unattached = GetDrivesOf (catalog, std::string());
 
 
 
     for (const Computer & computer : catalog.computers)
     {
-        bool          isConnected = connectedComputerIds.contains (computer.id);
-        DxuiTreeNode  node;
+        auto  found = links.find (computer.id);
 
 
 
-        node.id     = MakeComputerNodeId (computer.id);
-        node.label  = GetComputerText (computer);
-        node.dimmed = !isConnected;
+        roots.push_back (BuildComputerNode (catalog, computer, (found != links.end()) ? found->second : std::string(), runs));
+    }
 
-        for (const Drive * drive : GetDrivesOf (catalog, computer.id))
+    if (!unattached.empty())
+    {
+        notAttached.id        = kNotAttachedId;
+        notAttached.label     = L"Not attached";
+        notAttached.secondary = true;
+
+        for (const Drive * drive : unattached)
         {
-            node.children.push_back (BuildDriveNode (*drive, isConnected, runs));
+            notAttached.children.push_back (BuildDriveNode (*drive, runs));
         }
 
-        roots.push_back (std::move (node));
+        roots.push_back (std::move (notAttached));
     }
-
-    notAttached.id    = kNotAttachedId;
-    notAttached.label = L"Not attached";
-
-    for (const Drive * drive : GetDrivesOf (catalog, std::string()))
-    {
-        notAttached.children.push_back (BuildDriveNode (*drive, false, runs));
-    }
-
-    roots.push_back (std::move (notAttached));
 
     return roots;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeModel::BuildComputerNode
+//
+//  A computer that has no link is not connected, and is dimmed. Its dot is the
+//  worst health of its drives, and none when they are all untested.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiTreeNode DriveTestTreeModel::BuildComputerNode (
+    const DiagnosticCatalogData & catalog,
+    const Computer              & computer,
+    const std::string           & link,
+    const DriveRunsByDrive      & runs)
+{
+    DxuiTreeNode              node;
+    std::vector<DriveHealth>  healths;
+    DriveHealth               worst = DriveHealth::Untested;
+
+
+
+    node.id        = MakeComputerNodeId (computer.id);
+    node.label     = GetComputerText (computer, link);
+    node.dimmed    = link.empty();
+    node.iconGlyph = s_kpszMdl2ThisPc;
+
+    for (const Drive * drive : GetDrivesOf (catalog, computer.id))
+    {
+        auto  found = runs.find (drive->id);
+
+
+
+        node.children.push_back (BuildDriveNode (*drive, runs));
+        healths.push_back (GetDriveHealth (*drive, (found != runs.end()) ? found->second : std::vector<DiagnosticRun>()));
+    }
+
+    worst           = GetWorstHealth (healths);
+    node.statusDot  = (worst == DriveHealth::Untested) ? kNoStatusDot : GetStatusDot (worst);
+
+    return node;
 }
 
 
@@ -67,12 +124,11 @@ std::vector<DxuiTreeNode> DriveTestTreeModel::Build (
 //  DriveTestTreeModel::BuildDriveNode
 //
 //  A drive's row and its runs, newest first. A drive that is not detected is
-//  dimmed, and the label of a drive of a connected computer includes "not
-//  detected".
+//  dimmed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DxuiTreeNode DriveTestTreeModel::BuildDriveNode (const Drive & drive, bool isComputerConnected, const DriveRunsByDrive & runs)
+DxuiTreeNode DriveTestTreeModel::BuildDriveNode (const Drive & drive, const DriveRunsByDrive & runs)
 {
     DxuiTreeNode                              node;
     auto                                      found     = runs.find (drive.id);
@@ -81,11 +137,12 @@ DxuiTreeNode DriveTestTreeModel::BuildDriveNode (const Drive & drive, bool isCom
 
 
 
-    node.id       = MakeDriveNodeId (drive.id);
-    node.label    = GetDriveText (drive, isComputerConnected);
-    node.dimmed   = !drive.isDetected;
-    node.expanded = false;
-    node.icon     = MakeDot (GetDriveHealth (drive, driveRuns != nullptr ? *driveRuns : std::vector<DiagnosticRun>()));
+    node.id         = MakeDriveNodeId (drive.id);
+    node.label      = GetDriveText (drive);
+    node.dimmed     = !drive.isDetected;
+    node.expanded   = false;
+    node.iconGlyph  = s_kpszMdl2Save;
+    node.statusDot  = GetStatusDot (GetDriveHealth (drive, driveRuns != nullptr ? *driveRuns : std::vector<DiagnosticRun>()));
 
     if (driveRuns != nullptr)
     {
@@ -106,8 +163,10 @@ DxuiTreeNode DriveTestTreeModel::BuildDriveNode (const Drive & drive, bool isCom
 
 
 
-        child.id    = MakeRunNodeId (drive.id, run->id);
-        child.label = GetRunText (*run);
+        child.id        = MakeRunNodeId (drive.id, run->id);
+        child.label     = GetRunText (*run);
+        child.iconGlyph = s_kpszMdl2Document;
+        child.statusDot = GetStatusDot (GetRunHealth (*run));
 
         node.children.push_back (std::move (child));
     }
@@ -286,23 +345,23 @@ bool DriveTestTreeModel::TryParseNodeId (const std::wstring & nodeId, DriveTestS
 //
 //  DriveTestTreeModel::GetComputerText
 //
-//  The label, and the model in parentheses when the label is something else.
+//  The label, and the short form of the connection in parentheses when the
+//  computer is connected: "Apple //c (COM3)".
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring DriveTestTreeModel::GetComputerText (const Computer & computer)
+std::wstring DriveTestTreeModel::GetComputerText (const Computer & computer, const std::string & link)
 {
-    std::wstring  label = TextEncoding::Utf8ToWide (computer.label);
-    std::wstring  model = TextEncoding::Utf8ToWide (computer.model);
+    std::wstring  text = TextEncoding::Utf8ToWide (computer.label);
 
 
 
-    if (model.empty() || model == label)
+    if (!link.empty())
     {
-        return label;
+        text += L" (" + TextEncoding::Utf8ToWide (DriveTestConnections::GetShortLinkText (link)) + L")";
     }
 
-    return label + L" (" + model + L")";
+    return text;
 }
 
 
@@ -313,24 +372,11 @@ std::wstring DriveTestTreeModel::GetComputerText (const Computer & computer)
 //
 //  DriveTestTreeModel::GetDriveText
 //
-//  The label and the kind in parentheses, with "not detected" after the kind
-//  for a drive that a connected computer did not report.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring DriveTestTreeModel::GetDriveText (const Drive & drive, bool isComputerConnected)
+std::wstring DriveTestTreeModel::GetDriveText (const Drive & drive)
 {
-    std::wstring  text    = TextEncoding::Utf8ToWide (drive.label) + L" (" + GetKindName (drive.kind);
-    bool          isAway  = isComputerConnected && !drive.isDetected && !drive.computerId.empty();
-
-
-
-    if (isAway)
-    {
-        text += L", not detected";
-    }
-
-    return text + L")";
+    return TextEncoding::Utf8ToWide (drive.label);
 }
 
 
@@ -341,22 +387,53 @@ std::wstring DriveTestTreeModel::GetDriveText (const Drive & drive, bool isCompu
 //
 //  DriveTestTreeModel::GetRunText
 //
-//  The run's date and time, and "Full suite" after it for a suite.
+//  The run's short date and what ran: "Dec 12, full suite" or "Dec 11, speed".
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring DriveTestTreeModel::GetRunText (const DiagnosticRun & run)
 {
-    std::wstring  text = FormatTimestamp (run.timestamp);
+    std::wstring  what = L"test";
 
 
 
     if (run.kind == DiagnosticRunKind::Suite)
     {
-        text += L" (Full suite)";
+        what = L"full suite";
+    }
+    else if (!run.reports.empty())
+    {
+        what = GetTestName (run.reports.front().testId);
     }
 
-    return text;
+    return GetShortDate (run.timestamp) + L", " + what;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeModel::GetTestName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestTreeModel::GetTestName (Byte testId)
+{
+    std::wstring  name = L"test";
+
+
+
+    switch (testId)
+    {
+        case DriveSpeedTest::kTestId:   name = L"speed";               break;
+        case TrackVerifyTest::kTestId:  name = L"format and verify";   break;
+        case QuarterTrackScan::kTestId: name = L"quarter-track scan";  break;
+        default:                        break;
+    }
+
+    return name;
 }
 
 
@@ -422,7 +499,7 @@ std::wstring DriveTestTreeModel::GetHealthText (DriveHealth health)
 //
 //  DriveTestTreeModel::GetLastTestText
 //
-//  The date and time of the newest run; empty for no run.
+//  The short date of the newest run; empty for no run.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -437,7 +514,7 @@ std::wstring DriveTestTreeModel::GetLastTestText (const std::vector<DiagnosticRu
         newest = (std::max) (newest, run.timestamp);
     }
 
-    return newest.empty() ? std::wstring() : FormatTimestamp (newest);
+    return newest.empty() ? std::wstring() : GetShortDate (newest);
 }
 
 
@@ -470,6 +547,40 @@ std::wstring DriveTestTreeModel::FormatTimestamp (const std::string & timestamp)
     }
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeModel::GetShortDate
+//
+//  "2026-12-13T10:20:30Z" as "Dec 13", with no leading zero on the day. Text
+//  that does not have a month from 1 to 12 and a day is returned as it is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestTreeModel::GetShortDate (const std::string & timestamp)
+{
+    std::string   monthText = timestamp.substr ((std::min) (kMonthStart, timestamp.size()), kMonthChars);
+    std::string   dayText   = timestamp.substr ((std::min) (kDayStart, timestamp.size()), kDayChars);
+    bool          isDate    = timestamp.size() >= kDateChars && monthText.size() == kMonthChars && dayText.size() == kDayChars &&
+                              std::isdigit ((unsigned char) monthText[0]) && std::isdigit ((unsigned char) monthText[1]) &&
+                              std::isdigit ((unsigned char) dayText[0])   && std::isdigit ((unsigned char) dayText[1]);
+    int           month     = isDate ? std::stoi (monthText) : 0;
+    int           day       = isDate ? std::stoi (dayText)   : 0;
+    bool          isInRange = month >= 1 && month <= kMonthsInYear && day >= 1;
+
+
+
+    if (!isInRange)
+    {
+        return TextEncoding::Utf8ToWide (timestamp);
+    }
+
+    return std::wstring (s_kMonthNames[month - 1]) + L" " + std::to_wstring (day);
 }
 
 
@@ -527,25 +638,15 @@ DriveHealth DriveTestTreeModel::GetDriveHealth (const Drive &, const std::vector
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DriveTestTreeModel::GetHealthArgb
+//  DriveTestTreeModel::GetRunHealth
+//
+//  A run is untested until the checks report their results.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-uint32_t DriveTestTreeModel::GetHealthArgb (DriveHealth health)
+DriveHealth DriveTestTreeModel::GetRunHealth (const DiagnosticRun &)
 {
-    uint32_t  argb = kUntestedArgb;
-
-
-
-    switch (health)
-    {
-        case DriveHealth::Untested: argb = kUntestedArgb; break;
-        case DriveHealth::Good:     argb = kGoodArgb;     break;
-        case DriveHealth::Warning:  argb = kWarningArgb;  break;
-        case DriveHealth::Bad:      argb = kBadArgb;      break;
-    }
-
-    return argb;
+    return DriveHealth::Untested;
 }
 
 
@@ -554,55 +655,97 @@ uint32_t DriveTestTreeModel::GetHealthArgb (DriveHealth health)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DriveTestTreeModel::MakeDot
+//  DriveTestTreeModel::GetWorstHealth
 //
-//  A filled circle in the health's color on a transparent square, the edge
-//  smoothed by the distance of each pixel's center from the circle.
+//  The most serious of the healths; untested for none, or when all are
+//  untested.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::shared_ptr<const DxuiIconImage> DriveTestTreeModel::MakeDot (DriveHealth health)
+DriveHealth DriveTestTreeModel::GetWorstHealth (const std::vector<DriveHealth> & healths)
 {
-    constexpr float                 kRadiusFraction = 0.375f;
-    constexpr float                 kHalf           = 0.5f;
-    constexpr uint32_t              kChannelMask    = 0xFF;
-    constexpr uint32_t              kChannelBits    = 8;
-    constexpr uint32_t              kRedShift       = 16;
-    constexpr float                 kChannelMax     = 255.0f;
-    std::shared_ptr<DxuiIconImage>  image           = std::make_shared<DxuiIconImage>();
-    uint32_t                        argb            = GetHealthArgb (health);
-    float                           center          = (float) kDotSizePx * kHalf;
-    float                           radius          = (float) kDotSizePx * kRadiusFraction;
-    float                           red             = (float) ((argb >> kRedShift) & kChannelMask);
-    float                           green           = (float) ((argb >> kChannelBits) & kChannelMask);
-    float                           blue            = (float) (argb & kChannelMask);
+    DriveHealth  worst = DriveHealth::Untested;
 
 
 
-    image->width  = kDotSizePx;
-    image->height = kDotSizePx;
-    image->bgraPremul.assign ((size_t) kDotSizePx * kDotSizePx, 0);
-
-    for (int row = 0; row < kDotSizePx; row++)
+    for (DriveHealth health : healths)
     {
-        for (int col = 0; col < kDotSizePx; col++)
-        {
-            float     dx       = (float) col + kHalf - center;
-            float     dy       = (float) row + kHalf - center;
-            float     distance = std::sqrt (dx * dx + dy * dy);
-            float     coverage = (std::clamp) (radius + kHalf - distance, 0.0f, 1.0f);
-            uint32_t  alpha    = (uint32_t) std::lround (coverage * kChannelMax);
-            uint32_t  b        = (uint32_t) std::lround (blue  * coverage);
-            uint32_t  g        = (uint32_t) std::lround (green * coverage);
-            uint32_t  r        = (uint32_t) std::lround (red   * coverage);
-
-
-
-            image->bgraPremul[(size_t) row * kDotSizePx + col] = (alpha << (kRedShift + kChannelBits)) | (r << kRedShift) | (g << kChannelBits) | b;
-        }
+        worst = (std::max) (worst, health);
     }
 
-    return image;
+    return worst;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeModel::GetStatusDot
+//
+//  The number a tree node has for a health: the health's value, one more
+//  than it, since zero is no dot.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DriveTestTreeModel::GetStatusDot (DriveHealth health)
+{
+    return (int) health + 1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeModel::GetDotHealth
+//
+//  A number that is not a health's is untested.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveHealth DriveTestTreeModel::GetDotHealth (int statusDot)
+{
+    int  value = statusDot - 1;
+
+
+
+    return (value >= (int) DriveHealth::Untested && value <= (int) DriveHealth::Bad) ? (DriveHealth) value : DriveHealth::Untested;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeModel::GetHealthColor
+//
+//  The theme's color for a good sector is good, its warning accent is a
+//  warning, and its error color is bad. A theme with no color for a good
+//  sector has kFallbackGoodArgb for good.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t DriveTestTreeModel::GetHealthColor (DriveHealth health, const IDxuiTheme & theme)
+{
+    const DiskInspectorColors  * inspector = theme.GetDiskInspectorColors();
+    uint32_t                     good      = (inspector != nullptr && inspector->sectorGood != 0) ? inspector->sectorGood : kFallbackGoodArgb;
+    uint32_t                     argb      = theme.ForegroundDisabled();
+
+
+
+    switch (health)
+    {
+        case DriveHealth::Untested: argb = theme.ForegroundDisabled(); break;
+        case DriveHealth::Good:     argb = good;                       break;
+        case DriveHealth::Warning:  argb = theme.WarningAccent();      break;
+        case DriveHealth::Bad:      argb = theme.ErrorForeground();    break;
+    }
+
+    return argb;
 }
 
 

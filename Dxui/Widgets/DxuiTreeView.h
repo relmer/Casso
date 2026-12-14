@@ -84,6 +84,17 @@ struct DxuiTreeNode
 
     //  A count at the row's right, for new items in it. Zero for none.
     int                        countBadge     = 0;
+
+    //  A glyph of an icon font drawn in the icon's place, in the row's text
+    //  color; empty for none.
+    std::wstring               iconGlyph;
+
+    //  Drawn in the muted text color, as a group heading is.
+    bool                       secondary      = false;
+
+    //  A status dot at the row's right edge. The number is the tree's dot
+    //  color function's input; zero for no dot.
+    int                        statusDot      = 0;
 };
 
 
@@ -94,11 +105,16 @@ public:
     using ChildProviderFn = std::function<std::vector<DxuiTreeNode> (const std::wstring & id)>;
     using SelectFn        = std::function<void (const std::wstring & id)>;
     using ExpandFn        = std::function<void (const std::wstring & id, bool expanded)>;
+    using DotColorFn      = std::function<uint32_t (int statusDot, const IDxuiTheme & theme)>;
 
     void  SetShowCheckboxes (bool show)          { m_showCheckboxes = show; }
     void  SetChildProvider  (ChildProviderFn fn) { m_childProvider  = std::move (fn); }
     void  SetOnSelect       (SelectFn fn)        { m_onSelect       = std::move (fn); }
     void  SetOnExpand       (ExpandFn fn)        { m_onExpand       = std::move (fn); }
+
+    //  The color of a row's status dot, from the node's statusDot and the
+    //  theme at paint time.
+    void  SetDotColorFn     (DotColorFn fn)      { m_dotColorFn     = std::move (fn); }
 
     //  A Ctrl+click on a row's label calls this instead of selecting the row.
     void  SetOnCtrlClick    (SelectFn fn)        { m_onCtrlClick    = std::move (fn); }
@@ -178,6 +194,11 @@ public:
     static constexpr float  s_kPinDip           = 10.5f;
     static constexpr float  s_kPinAlpha         = 0.72f;
     static constexpr float  s_kPinRightDip      = 7.0f;
+
+    //  A status dot's right edge, in from the row's, and a glyph's size as a
+    //  fraction of its box.
+    static constexpr float  s_kDotRightDip      = 14.0f;
+    static constexpr float  s_kGlyphEm          = 0.95f;
     void  SetNodes     (std::vector<DxuiTreeNode> nodes) { m_nodes = std::move (nodes); RebuildFlatRows(); }
     void  SetEnabled   (bool enabled) { IDxuiControl::SetEnabled (enabled); m_enabled = enabled; }
     void  SetFocused   (bool focused) { m_focused = focused; }
@@ -327,6 +348,9 @@ private:
     void         ToggleRow    (int flatRow);
     int          SkipDividers (int flatRow, int step) const;
 
+    //  Whether a row draws an icon: a bitmap or a glyph.
+    static bool  HasIcon (const DxuiTreeNode & node) { return node.icon || !node.iconGlyph.empty(); }
+
     static const DxuiTreeNode *  FindNodeRecursive (const std::vector<DxuiTreeNode> & nodes, const std::wstring & id);
 
     //  Where the label starts, which moves left when checkboxes are hidden.
@@ -358,6 +382,7 @@ private:
     ChildProviderFn            m_childProvider;
     SelectFn                   m_onSelect;
     ExpandFn                   m_onExpand;
+    DotColorFn                 m_dotColorFn;
     SelectFn                   m_onCtrlClick;
     std::wstring               m_openWhenFilled;   // asked open before its children were read
     int                        m_rowHeightPx    = 22;

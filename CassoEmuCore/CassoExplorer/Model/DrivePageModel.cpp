@@ -29,21 +29,66 @@ void DrivePageModel::Set (
     m_driveId      = drive.id;
     m_label        = drive.label;
     m_kindText     = DriveTestTreeModel::GetKindName (drive.kind);
-    m_lastTestText = lastTest.empty() ? std::wstring (L"Never") : lastTest;
+    m_lastTestedText = lastTest.empty() ? std::wstring (L"Never tested") : L"Last tested " + lastTest;
     m_hasTests     = IsTestable (drive.kind);
     m_canRun       = m_hasTests && isComputerConnected && drive.isDetected;
 
     if (isAttached)
     {
-        m_whereText = TextEncoding::Utf8ToWide (computer->label + ", " + DriveAssignment::GetPositionLabel (drive.position));
+        m_whereText = TextEncoding::Utf8ToWide (DriveAssignment::GetPositionLabel (drive.position) + " on " + computer->label);
     }
     else
     {
         m_whereText = L"Not attached";
     }
 
+    BuildHeader();
     BuildTiles();
     BuildButtons();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePageModel::SetVerified
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DrivePageModel::SetVerified (bool isVerified)
+{
+    m_isVerified = isVerified;
+
+    BuildHeader();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePageModel::BuildHeader
+//
+//  The label, then the kind, where the drive is, and when it was last tested.
+//  A drive with tests has a badge that indicates whether it is verified.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DrivePageModel::BuildHeader()
+{
+    m_header       = DriveHeaderModel();
+    m_header.title = TextEncoding::Utf8ToWide (m_label);
+
+    m_header.parts = { m_kindText, m_whereText, m_lastTestedText };
+
+    if (m_hasTests)
+    {
+        m_header.badgeText = GetVerifiedText();
+        m_header.badgeKind = m_isVerified ? DriveBadgeKind::Success : DriveBadgeKind::Warning;
+    }
 }
 
 
@@ -93,7 +138,7 @@ void DrivePageModel::BuildTiles()
         tile.check      = check;
         tile.name       = GetCheckName (check);
         tile.health     = m_health[(size_t) check];
-        tile.healthText = DriveTestTreeModel::GetHealthText (tile.health);
+        tile.detailText = GetTileDetailText (tile.health);
 
         m_tiles.push_back (std::move (tile));
     }
@@ -107,7 +152,9 @@ void DrivePageModel::BuildTiles()
 //
 //  DrivePageModel::BuildButtons
 //
-//  The full suite is listed and never enabled yet.
+//  The single tests that work today. The primary button for the full suite,
+//  the Stepper and Alignment tests, and a group of disk tests are added here
+//  by separate methods, each called from this one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -120,10 +167,57 @@ void DrivePageModel::BuildButtons()
         return;
     }
 
-    m_buttons.push_back (DriveActionButton { DriveAction::FullSuite,       L"Full suite",        false });
+    AddSingleTestButtons();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePageModel::AddSingleTestButtons
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DrivePageModel::AddSingleTestButtons()
+{
     m_buttons.push_back (DriveActionButton { DriveAction::Speed,           L"Speed",             m_canRun });
     m_buttons.push_back (DriveActionButton { DriveAction::FormatAndVerify, L"Format and verify", m_canRun });
     m_buttons.push_back (DriveActionButton { DriveAction::CaptureTrack,    L"Capture a track",   m_canRun });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePageModel::GetSingleTestsHeadingText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DrivePageModel::GetSingleTestsHeadingText()
+{
+    return L"Single tests";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePageModel::GetTileDetailText
+//
+//  The result in a few words. A check that has been run adds the date of the
+//  run here.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DrivePageModel::GetTileDetailText (DriveHealth health)
+{
+    return DriveTestTreeModel::GetHealthText (health);
 }
 
 

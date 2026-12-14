@@ -36,4 +36,12 @@ public:
     //  handling input, since the change would destroy that control inside its
     //  handler.
     virtual void            ApplyPending       ()                             = 0;
+
+    //  Starts renaming the page's label in place, with the keyboard in the
+    //  text box. False for a page that has no label to rename.
+    virtual bool            BeginRename        ()                             { return false; }
+
+    //  Whether a rename is under way, so Escape cancels it instead of closing
+    //  the window.
+    virtual bool            IsEditing          () const                       { return false; }
 };

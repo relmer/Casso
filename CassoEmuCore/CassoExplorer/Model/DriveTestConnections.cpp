@@ -338,6 +338,83 @@ std::set<std::string> DriveTestConnections::GetConnectedComputerIds() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestConnections::GetLinksByComputer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::map<std::string, std::string> DriveTestConnections::GetLinksByComputer() const
+{
+    std::map<std::string, std::string>  links;
+
+
+
+    for (const auto & [link, active] : m_active)
+    {
+        links[active.computerId] = link;
+    }
+
+    return links;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestConnections::GetShortLinkText
+//
+//  The first COM port in the name, then a port number that ends the name
+//  after "port " or a colon, and otherwise the name.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DriveTestConnections::GetShortLinkText (const std::string & link)
+{
+    static constexpr const char  * kComPrefix  = "COM";
+    static constexpr const char  * kPortPrefix = " port ";
+    static constexpr const char    kColon      = ':';
+    std::string                    text        = link;
+    size_t                         at          = link.find (kComPrefix);
+    size_t                         end         = at;
+    size_t                         portAt      = link.rfind (kPortPrefix);
+    size_t                         colonAt     = link.rfind (kColon);
+    size_t                         numberAt    = std::string::npos;
+    std::string                    number;
+
+
+
+    if (at != std::string::npos)
+    {
+        end = at + strlen (kComPrefix);
+
+        while (end < link.size() && std::isdigit ((unsigned char) link[end]))
+        {
+            end++;
+        }
+    }
+
+    numberAt = (portAt != std::string::npos) ? portAt + strlen (kPortPrefix) : (colonAt != std::string::npos) ? colonAt + 1 : std::string::npos;
+    number   = (numberAt != std::string::npos) ? link.substr (numberAt) : std::string();
+
+    if (at != std::string::npos && end > at + strlen (kComPrefix))
+    {
+        text = link.substr (at, end - at);
+    }
+    else if (!number.empty() && std::all_of (number.begin(), number.end(), [] (char ch) { return std::isdigit ((unsigned char) ch) != 0; }))
+    {
+        text = "port " + number;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestConnections::FindLinkOfComputer
 //
 //  The name of the connection that has the computer; empty for none.

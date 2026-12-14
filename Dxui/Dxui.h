@@ -189,6 +189,7 @@ using ComPtr = Microsoft::WRL::ComPtr<T>;
 #include "Widgets/DxuiShadowedText.h"
 #include "Widgets/DxuiInfoTip.h"
 #include "Widgets/DxuiIconButton.h"
+#include "Widgets/DxuiStatusDot.h"
 #include "Widgets/DxuiWarningBadge.h"
 #include "Widgets/DxuiSeverityBadge.h"
 #include "Widgets/DxuiInfoBar.h"

@@ -5,6 +5,7 @@
 #include "CassoExplorer/Model/DrivePageModel.h"
 #include "CassoExplorer/Window/DriveTestFormPane.h"
 #include "CassoExplorer/Window/DriveTestServices.h"
+#include "CassoExplorer/Window/DriveTestTile.h"
 
 
 
@@ -14,12 +15,13 @@
 //
 //  DrivePage
 //
-//  The page of one drive: its label, which is edited in place, its kind,
-//  where it is attached, the date of its last test, a tile for each check,
-//  whether it is verified, and the commands. A command calls the action
-//  handler the window set, which opens that test. A 3.5-inch drive has its
-//  kind and a note that no tests are available, with no tiles or commands.
-//  Tab visits the label and each enabled command.
+//  The page of one drive: a header with its label, which is renamed in place,
+//  its kind, where it is attached, the date of its last test, and a badge
+//  that indicates whether it is verified. Under that are a tile for each check
+//  and the single tests as buttons. A button calls the action handler the
+//  window set, which opens that test. A 3.5-inch drive has the header and a
+//  note that no tests are available, with no tiles or buttons. Tab visits
+//  the header's pencil and each enabled button.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -30,13 +32,9 @@ public:
 
     DrivePage (IDriveTestHost & host, DriveTestServices & services);
 
-    static constexpr int  kLabelWidthDip  = 320;
-    static constexpr int  kDotWidthDip    = 20;
-    static constexpr int  kTileNameDip    = 160;
-    static constexpr int  kTileStatusDip  = 120;
-    static constexpr int  kButtonWidthDip = 150;
-    static constexpr int  kColumnGapDip   = 8;
-    static constexpr int  kMaxLabelLength = 64;
+    static constexpr int  kTileGapDip     = 12;
+    static constexpr int  kButtonGapDip   = 8;
+    static constexpr int  kTileColumns    = 2;
 
     void  SetOnAction (ActionFn fn) { m_onAction = std::move (fn); }
 
@@ -56,26 +54,12 @@ protected:
     void  PlaceControls  (int left, int right, int top) override;
 
 private:
-    struct InfoRow
-    {
-        DxuiLabel     * caption = nullptr;
-        IDxuiControl  * field   = nullptr;
-    };
-
-    struct TileControls
-    {
-        DxuiLabel  * dot    = nullptr;
-        DxuiLabel  * name   = nullptr;
-        DxuiLabel  * status = nullptr;
-    };
-
-    DriveTestServices        & m_services;
-    DrivePageModel             m_model;
-    std::string                m_driveId;
-    ActionFn                   m_onAction;
-    std::vector<InfoRow>       m_info;
-    InfoRow                    m_verified;
-    std::vector<TileControls>  m_tiles;
-    std::vector<DxuiButton *>  m_buttons;
-    DxuiLabel                * m_noTests = nullptr;
+    DriveTestServices             & m_services;
+    DrivePageModel                  m_model;
+    std::string                     m_driveId;
+    ActionFn                        m_onAction;
+    std::vector<DriveTestTile *>    m_tiles;
+    std::vector<DxuiButton *>       m_buttons;
+    DxuiLabel                     * m_noTests       = nullptr;
+    DxuiLabel                     * m_singleHeading = nullptr;
 };

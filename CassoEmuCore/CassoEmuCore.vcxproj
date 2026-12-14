@@ -610,6 +610,10 @@
     <ClCompile Include="CassoExplorer\Window\ComputerPage.cpp" />
     <ClCompile Include="CassoExplorer\Window\DrivePage.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveTestFormPane.cpp" />
+    <ClCompile Include="CassoExplorer\Window\DriveTestHeader.cpp" />
+    <ClCompile Include="CassoExplorer\Window\DriveTestBadge.cpp" />
+    <ClCompile Include="CassoExplorer\Window\DriveTestTile.cpp" />
+    <ClCompile Include="CassoExplorer\Model\DriveHeaderModel.cpp" />
     <ClCompile Include="CassoExplorer\Window\RunSummaryPage.cpp" />
     <ClCompile Include="CassoExplorer\Model\ComputerPageModel.cpp" />
     <ClCompile Include="CassoExplorer\Model\DrivePageModel.cpp" />
@@ -2055,6 +2059,10 @@
     <ClInclude Include="CassoExplorer\Window\ComputerPage.h" />
     <ClInclude Include="CassoExplorer\Window\DrivePage.h" />
     <ClInclude Include="CassoExplorer\Window\DriveTestFormPane.h" />
+    <ClInclude Include="CassoExplorer\Window\DriveTestHeader.h" />
+    <ClInclude Include="CassoExplorer\Window\DriveTestBadge.h" />
+    <ClInclude Include="CassoExplorer\Window\DriveTestTile.h" />
+    <ClInclude Include="CassoExplorer\Model\DriveHeaderModel.h" />
     <ClInclude Include="CassoExplorer\Window\RunSummaryPage.h" />
     <ClInclude Include="CassoExplorer\Model\ComputerPageModel.h" />
     <ClInclude Include="CassoExplorer\Model\DrivePageModel.h" />

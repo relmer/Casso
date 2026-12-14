@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "CassoExplorer/Model/DriveHeaderModel.h"
 #include "CassoExplorer/Model/DriveTestConnections.h"
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
 
@@ -51,8 +52,8 @@ struct ComputerDriveRow
     std::string                       driveId;
     std::vector<ComputerDriveOption>  options;
     int                               selectedIndex = -1;
-    std::wstring                      kindText;
     DriveHealth                       health        = DriveHealth::Untested;
+    std::wstring                      healthText;
     std::wstring                      lastTestText;
 };
 
@@ -103,10 +104,10 @@ struct ComputerPickResult
 //
 //  ComputerPageModel
 //
-//  A computer's page as data: its label, model, connection, and last seen
-//  time, one row for each drive position, and the entries of the computer
-//  picker. A position's rows are the positions a connection reported and
-//  the positions of the drives attached to the computer.
+//  A computer's page as data: its header, a line that sums up the health of
+//  its drives, one row for each drive position, and the entries of the list
+//  of other computers. A position's rows are the positions a connection
+//  reported and the positions of the drives attached to the computer.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -125,7 +126,9 @@ public:
     const std::string                   & GetLabel            () const { return m_label; }
     const std::wstring                  & GetModelText        () const { return m_modelText; }
     const std::wstring                  & GetConnectionText   () const { return m_connectionText; }
-    const std::wstring                  & GetLastSeenText     () const { return m_lastSeenText; }
+    const DriveHeaderModel              & GetHeader           () const { return m_header; }
+    const std::wstring                  & GetStatusText       () const { return m_statusText; }
+    DriveHealth                           GetStatusHealth     () const { return m_statusHealth; }
     const std::vector<ComputerDriveRow> & GetRows             () const { return m_rows; }
     bool                                  IsConnected         () const { return m_isConnected; }
     bool                                  HasComputerPicker   () const { return m_isConnected; }
@@ -151,21 +154,36 @@ public:
 
     static std::wstring  GetDriveOptionText (const DiagnosticCatalogData & catalog, const DriveChoice & choice);
 
+    //  The status line for the drives that are good and the drives that need
+    //  a look: "1 drive healthy, 1 needs a look", or "No drives tested yet".
+    static std::wstring  GetStatusText (size_t goodCount, size_t attentionCount);
+
+    static std::wstring               GetDrivesHeadingText ();
+    static std::vector<std::wstring>  GetColumnHeadings    ();
+
 private:
     static constexpr const wchar_t  * kNewDriveText    = L"New drive...";
     static constexpr const wchar_t  * kNewComputerText = L"New computer...";
+    static constexpr const wchar_t  * kNotThisText     = L"Not this computer?";
+
+    void  BuildHeader ();
+    void  BuildStatus ();
 
     void  AddRows (const DiagnosticCatalogData        & catalog,
                    const std::vector<DetectedPosition> & detected,
                    const DriveRunsByDrive             & runs);
 
-    static DriveKind  GetNewDriveKind (const DrivePosition & position);
+    static DriveKind     GetNewDriveKind       (const DrivePosition & position);
+    static std::wstring  GetComputerOptionText (const Computer & computer);
 
     std::string                   m_computerId;
     std::string                   m_label;
     std::wstring                  m_modelText;
     std::wstring                  m_connectionText;
-    std::wstring                  m_lastSeenText;
+    DriveHeaderModel              m_header;
+    std::wstring                  m_statusText;
+    DriveHealth                   m_statusHealth = DriveHealth::Untested;
+
     std::vector<ComputerDriveRow> m_rows;
     std::vector<ComputerOption>   m_computerOptions;
     bool                          m_isValid     = false;

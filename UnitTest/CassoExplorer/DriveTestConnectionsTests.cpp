@@ -273,4 +273,32 @@ public:
         Assert::AreEqual (created, connections.FindComputerOfLink ("Home"));
         Assert::AreEqual<size_t> (2, store.GetCatalog().computers.size());
     }
+
+
+    TEST_METHOD (GetShortLinkText_IsTheComPortOrThePortNumber)
+    {
+        Assert::AreEqual (std::string ("COM3"),       DriveTestConnections::GetShortLinkText ("COM3"));
+        Assert::AreEqual (std::string ("COM3"),       DriveTestConnections::GetShortLinkText ("ADTPro server on COM3"));
+        Assert::AreEqual (std::string ("port 6502"),  DriveTestConnections::GetShortLinkText ("Casso on port 6502"));
+        Assert::AreEqual (std::string ("port 6400"),  DriveTestConnections::GetShortLinkText ("Wi-Fi modem on port 6400"));
+        Assert::AreEqual (std::string ("port 6502"),  DriveTestConnections::GetShortLinkText ("10.0.0.5:6502"));
+        Assert::AreEqual (std::string ("Home"),       DriveTestConnections::GetShortLinkText ("Home"));
+    }
+
+
+
+    TEST_METHOD (GetLinksByComputer_HasTheLinkOfEachConnectedComputer)
+    {
+        InMemoryFileSystem    fs;
+        DiagnosticStore       store (fs, kRoot);
+        DriveTestConnections  connections (store);
+        bool                  isChanged = false;
+
+
+
+        Assert::AreEqual (S_OK, connections.Sync ({ MakeLink ("Home", "Apple //e", 0x03) }, kNow1, isChanged));
+
+        Assert::AreEqual<size_t> (1, connections.GetLinksByComputer().size());
+        Assert::AreEqual (std::string ("Home"), connections.GetLinksByComputer().at (store.GetCatalog().computers[0].id));
+    }
 };

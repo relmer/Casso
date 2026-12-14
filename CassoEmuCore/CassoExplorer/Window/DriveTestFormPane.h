@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "CassoExplorer/Model/DriveTestTreeModel.h"
+#include "CassoExplorer/Window/DriveTestHeader.h"
 #include "CassoExplorer/Window/IDriveTestHost.h"
 #include "CassoExplorer/Window/IDriveTestPane.h"
 
@@ -21,6 +23,12 @@
 //  press a focused button, and the arrow keys move between the buttons of a
 //  row.
 //
+//  A page with a header makes it with CreateHeader and places it with
+//  PlaceHeader. F2, or the header's pencil, renames the label in place:
+//  Enter ends the rename with the new label, and Escape ends it with the old
+//  one. The keyboard moving off the text box also ends it with the new
+//  label.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class DriveTestFormPane : public IDriveTestPane
@@ -29,14 +37,19 @@ public:
     explicit DriveTestFormPane (IDriveTestHost & host);
     ~DriveTestFormPane() override;
 
-    static constexpr int    kPaddingDip       = 16;
+    static constexpr int    kPaddingDip       = 24;
     static constexpr int    kSectionGapDip    = 24;
     static constexpr int    kRowGapDip        = 8;
-    static constexpr int    kRowHeightDip     = 28;
+    static constexpr int    kRowHeightDip     = 32;
     static constexpr int    kHeadingHeightDip = 24;
     static constexpr int    kCaptionWidthDip  = 120;
     static constexpr int    kPageWidthDip     = 720;
     static constexpr float  kHeadingFontDip   = 15.0f;
+    static constexpr float  kSectionFontDip   = 13.0f;
+    static constexpr float  kColumnFontDip    = 12.0f;
+    static constexpr float  kButtonFontDip    = 13.0f;
+    static constexpr float  kAverageEm        = 0.6f;
+    static constexpr int    kButtonPadDip     = 16;
 
     //  Creates the page's panel in the host, hidden.
     void            Create             ();
@@ -50,6 +63,8 @@ public:
     void            ClearFocus         () override;
     void            FocusAtPoint       (POINT point) override;
     void            ApplyPending       () override;
+    bool            BeginRename        () override;
+    bool            IsEditing          () const override;
 
 protected:
     virtual void  CreateControls () = 0;
@@ -65,18 +80,38 @@ protected:
     void  FocusAt     (int index);
     int   GetNextStop (int from, bool backward) const;
 
+    //  Makes the page's header and adds its controls to the walk. PlaceHeader
+    //  returns the top of what follows it. A rename ends by calling
+    //  `onRename` with the new label.
+    void  CreateHeader (const DriveHeaderModel & model, DriveTestHeader::RenameFn onRename, DriveTestHeader::ActionFn onLink);
+    int   PlaceHeader  (int left, int right, int top);
+
     DxuiLabel  * CreateLabel   (const std::wstring & text, DxuiTextRole role = DxuiTextRole::Body);
     DxuiLabel  * CreateHeading (const std::wstring & text);
 
+    //  A section's heading and a table's column heading: secondary text.
+    DxuiLabel  * CreateSectionHeading (const std::wstring & text);
+    DxuiLabel  * CreateColumnHeading  (const std::wstring & text);
+
+    //  A status dot, whose color is the theme's color for a health.
+    DxuiStatusDot  * CreateHealthDot (DriveHealth health);
+
+    //  The width of a button's label in pixels, and of the button with its
+    //  padding.
+    int  GetButtonWidthPx (const std::wstring & label) const;
+
     int  ToPx (int dip) const;
 
-    IDriveTestHost  & m_host;
-    DxuiScrollPanel * m_panel     = nullptr;
-    RECT              m_content   = {};
-    bool              m_isVisible = false;
+    IDriveTestHost                    & m_host;
+    std::unique_ptr<DriveTestHeader>    m_header;
+    DxuiScrollPanel                   * m_panel     = nullptr;
+    RECT                                m_content   = {};
+    bool                                m_isVisible = false;
 
 private:
     void         CreatePanel ();
+    void         EndRename   (bool isCommitted);
+    int          FindStop    (const IDxuiControl * control) const;
     static bool  IsUsable    (const IDxuiControl & control);
 
     std::vector<IDxuiControl *>  m_stops;

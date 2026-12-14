@@ -24,7 +24,6 @@ void ComputerPageModel::Set (
     const DriveRunsByDrive              & runs)
 {
     const Computer  * found    = nullptr;
-    std::wstring      lastSeen;
 
 
 
@@ -40,17 +39,16 @@ void ComputerPageModel::Set (
         return;
     }
 
-    lastSeen = DriveTestTreeModel::FormatTimestamp (found->lastSeen);
-
     m_isValid        = true;
     m_isConnected    = !connectedLink.empty();
     m_computerId     = found->id;
     m_label          = found->label;
     m_modelText      = TextEncoding::Utf8ToWide (found->model);
-    m_connectionText = m_isConnected ? L"Connected through " + TextEncoding::Utf8ToWide (connectedLink) : std::wstring (L"Not connected");
-    m_lastSeenText   = lastSeen.empty() ? std::wstring (L"Never") : lastSeen;
+    m_connectionText = m_isConnected ? L"Connected through " + TextEncoding::Utf8ToWide (DriveTestConnections::GetShortLinkText (connectedLink)) : std::wstring (L"Not connected");
 
     AddRows (catalog, detected, runs);
+    BuildHeader();
+    BuildStatus();
 
     for (const std::string & otherId : DriveAssignment::GetComputersOfModel (catalog, found->model))
     {
@@ -58,7 +56,7 @@ void ComputerPageModel::Set (
         {
             if (computer.id == otherId && otherId != computerId)
             {
-                m_computerOptions.push_back (ComputerOption { otherId, DriveTestTreeModel::GetComputerText (computer), false });
+                m_computerOptions.push_back (ComputerOption { otherId, GetComputerOptionText (computer), false });
             }
         }
     }
@@ -137,10 +135,11 @@ void ComputerPageModel::AddRows (
 
 
             row.driveId      = current->id;
-            row.kindText     = DriveTestTreeModel::GetKindName (current->kind);
             row.lastTestText = (found != runs.end()) ? DriveTestTreeModel::GetLastTestText (found->second) : std::wstring();
             row.health       = DriveTestTreeModel::GetDriveHealth (*current, (found != runs.end()) ? found->second : std::vector<DiagnosticRun>());
         }
+
+        row.healthText   = DriveTestTreeModel::GetHealthText (row.health);
 
         row.lastTestText = row.lastTestText.empty() ? std::wstring (L"Never") : row.lastTestText;
 
@@ -162,6 +161,163 @@ void ComputerPageModel::AddRows (
 
         m_rows.push_back (std::move (row));
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ComputerPageModel::BuildHeader
+//
+//  The label, then the model and the connection, with a link to pick another
+//  computer while the computer is connected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ComputerPageModel::BuildHeader()
+{
+    m_header          = DriveHeaderModel();
+    m_header.title    = TextEncoding::Utf8ToWide (m_label);
+
+    if (!m_modelText.empty())
+    {
+        m_header.parts.push_back (m_modelText);
+    }
+
+    m_header.parts.push_back (m_connectionText);
+
+    if (HasComputerPicker())
+    {
+        m_header.linkText = kNotThisText;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ComputerPageModel::BuildStatus
+//
+//  The drives that have a row are counted: good ones, and ones that need a
+//  look. The dot is the worst health of them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ComputerPageModel::BuildStatus()
+{
+    size_t                    good      = 0;
+    size_t                    attention = 0;
+    std::vector<DriveHealth>  healths;
+
+
+
+    for (const ComputerDriveRow & row : m_rows)
+    {
+        good      += (row.health == DriveHealth::Good) ? 1 : 0;
+        attention += (row.health == DriveHealth::Warning || row.health == DriveHealth::Bad) ? 1 : 0;
+
+        healths.push_back (row.health);
+    }
+
+    m_statusText   = GetStatusText (good, attention);
+    m_statusHealth = DriveTestTreeModel::GetWorstHealth (healths);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ComputerPageModel::GetStatusText
+//
+//  "1 drive healthy, 1 needs a look", "2 drives need a look", or "No drives
+//  tested yet".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ComputerPageModel::GetStatusText (size_t goodCount, size_t attentionCount)
+{
+    std::wstring  good      = std::to_wstring (goodCount) + ((goodCount == 1) ? L" drive healthy" : L" drives healthy");
+    std::wstring  attention = std::to_wstring (attentionCount) + ((attentionCount == 1) ? L" needs a look" : L" need a look");
+    std::wstring  only      = std::to_wstring (attentionCount) + ((attentionCount == 1) ? L" drive needs a look" : L" drives need a look");
+    std::wstring  text      = L"No drives tested yet";
+
+
+
+    if (goodCount > 0 && attentionCount > 0)
+    {
+        text = good + L", " + attention;
+    }
+    else if (goodCount > 0)
+    {
+        text = good;
+    }
+    else if (attentionCount > 0)
+    {
+        text = only;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ComputerPageModel::GetComputerOptionText
+//
+//  The label, and the model in parentheses when the label is something else.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ComputerPageModel::GetComputerOptionText (const Computer & computer)
+{
+    std::wstring  label  = TextEncoding::Utf8ToWide (computer.label);
+    std::wstring  model  = TextEncoding::Utf8ToWide (computer.model);
+    bool          isSame = model.empty() || model == label;
+
+
+
+    return isSame ? label : label + L" (" + model + L")";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ComputerPageModel::GetDrivesHeadingText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ComputerPageModel::GetDrivesHeadingText()
+{
+    return L"Drives";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ComputerPageModel::GetColumnHeadings
+//
+//  The headings of the table's columns, in order.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> ComputerPageModel::GetColumnHeadings()
+{
+    return { L"Position", L"Drive", L"Health", L"Last test" };
 }
 
 

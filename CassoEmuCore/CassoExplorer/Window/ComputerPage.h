@@ -14,12 +14,13 @@
 //
 //  ComputerPage
 //
-//  The page of one computer: its label, which is edited in place, its model,
-//  its connection and last seen time, the computer picker of a connected
-//  computer, and a row for each drive position. The row of a built-in drive is
-//  its label. Any other position has a drop-down of the drives that fit it, each
-//  with its place, and New drive. Tab visits the label, the computer picker,
-//  and each drop-down in order.
+//  The page of one computer: a header with its label, which is renamed in
+//  place, its model, its connection, and a link to pick another computer
+//  while it is connected. Under that is a line that sums up the health of
+//  its drives and a table with a row for each drive position. The row of a
+//  built-in drive has the drive's label. Any other position has a drop-down
+//  of the drives that fit it, each with its place, and New drive. Tab visits
+//  the header's pencil and link, then each drop-down in order.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -28,14 +29,14 @@ class ComputerPage : public DriveTestFormPane
 public:
     ComputerPage (IDriveTestHost & host, DriveTestServices & services);
 
-    static constexpr int  kLabelWidthDip    = 320;
-    static constexpr int  kPositionWidthDip = 130;
-    static constexpr int  kDriveWidthDip    = 280;
-    static constexpr int  kKindWidthDip     = 100;
-    static constexpr int  kDotWidthDip      = 20;
-    static constexpr int  kLastTestWidthDip = 150;
-    static constexpr int  kColumnGapDip     = 8;
-    static constexpr int  kMaxLabelLength   = 64;
+    static constexpr int  kPositionWidthDip = 104;
+    static constexpr int  kHealthWidthDip   = 96;
+    static constexpr int  kLastTestWidthDip = 80;
+    static constexpr int  kDriveMinDip      = 140;
+    static constexpr int  kDriveMaxDip      = 320;
+    static constexpr int  kColumnGapDip     = 12;
+    static constexpr int  kDotGapDip        = 8;
+    static constexpr int  kColumnHeightDip  = 20;
 
     //  The page of the computer, built from the catalog and made visible.
     void  Open (const std::string & computerId);
@@ -46,8 +47,8 @@ public:
     const std::string        & GetComputerId () const { return m_computerId; }
     const ComputerPageModel  & GetModel      () const { return m_model; }
 
-    //  The effect of choosing an entry of a row's drop-down or of the
-    //  computer picker, as the controls' handlers have it.
+    //  The effect of choosing an entry of a row's drop-down or of the list of
+    //  other computers, as the controls' handlers have it.
     void  PickDrive    (size_t rowIndex, int optionIndex);
     void  PickComputer (int optionIndex);
     void  Rename       (const std::wstring & label);
@@ -57,28 +58,28 @@ protected:
     void  PlaceControls  (int left, int right, int top) override;
 
 private:
-    struct InfoRow
-    {
-        DxuiLabel     * caption = nullptr;
-        IDxuiControl  * field   = nullptr;
-    };
-
     struct DriveRowControls
     {
-        DxuiLabel     * position = nullptr;
-        IDxuiControl  * drive    = nullptr;
-        DxuiLabel     * kind     = nullptr;
-        DxuiLabel     * health   = nullptr;
-        DxuiLabel     * lastTest = nullptr;
+        DxuiLabel      * position = nullptr;
+        IDxuiControl   * drive    = nullptr;
+        DxuiStatusDot  * dot      = nullptr;
+        DxuiLabel      * health   = nullptr;
+        DxuiLabel      * lastTest = nullptr;
     };
 
-    void  CreateInfoRows  ();
-    void  CreateDriveRow  (const ComputerDriveRow & row, size_t index);
+    void  CreateDriveRow     (const ComputerDriveRow & row, size_t index);
+    void  ShowComputerMenu   ();
+    int   PlaceTableHeadings (int left, int driveWidth, int top);
 
-    DriveTestServices              & m_services;
-    ComputerPageModel                m_model;
-    std::string                      m_computerId;
-    std::vector<InfoRow>             m_info;
-    DxuiLabel                      * m_drivesHeading = nullptr;
-    std::vector<DriveRowControls>    m_rows;
+    static std::wstring  EscapeAmpersands (const std::wstring & text);
+
+    DriveTestServices                        & m_services;
+    ComputerPageModel                          m_model;
+    std::string                                m_computerId;
+    DxuiStatusDot                            * m_statusDot     = nullptr;
+    DxuiLabel                                * m_statusText    = nullptr;
+    DxuiLabel                                * m_drivesHeading = nullptr;
+    std::vector<DxuiLabel *>                   m_columns;
+    std::vector<DriveRowControls>              m_rows;
+    std::vector<std::shared_ptr<DxuiCommand>>  m_menuCommands;
 };
