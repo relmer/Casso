@@ -1931,8 +1931,9 @@ void DebuggerWindow::RefreshCursor()
 //
 //  DebuggerWindow::TryTabToClickedPane
 //
-//  Tab after a press that activated a pane moves to the pane's first stop.
-//  Any other key clears the pane.
+//  Tab after a press that activated a pane moves to the pane's first stop,
+//  unless the press focused one of the pane's stops other than its title
+//  bar: then Tab moves on from that stop. Any other key clears the pane.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1950,6 +1951,14 @@ bool DebuggerWindow::TryTabToClickedPane (const DxuiKeyEvent & ev)
     }
 
     m_focusMgr.Rebuild();
+
+    for (size_t i = 0; i < m_focusMgr.GetTabOrderCount(); i++)
+    {
+        if (m_focusMgr.GetTabOrderAt (i) == GetFocused() && dynamic_cast<DxuiTabGroup *> (GetFocused()) == nullptr)
+        {
+            return false;
+        }
+    }
 
     for (size_t i = 0; i < m_focusMgr.GetTabOrderCount(); i++)
     {
