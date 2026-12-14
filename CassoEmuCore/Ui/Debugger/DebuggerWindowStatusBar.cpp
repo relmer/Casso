@@ -4,6 +4,8 @@
 #include "Ui/Debugger/DebuggerStatusText.h"
 #include "Ui/Debugger/DebuggerMenuCommand.h"
 #include "Ui/Debugger/DebuggerWindow.h"
+#include "Ui/Debugger/Panes/SourceDocumentPanes.h"
+#include "Ui/Debugger/Panes/SourcePane.h"
 #include "Ui/Debugger/RunActions.h"
 #include "resource.h"
 
@@ -34,6 +36,7 @@ void DebuggerWindow::CreateStatusBar()
 
 
     fields[kStatusReplay].stretch   = true;
+    fields[kStatusCursor].widthDip  = kStatusCursorDip;
     fields[kStatusBeam].widthDip    = kStatusBeamDip;
     fields[kStatusBeam].onClick     = [this] (const RECT &) { ToggleBeamMark(); };
     fields[kStatusHistory].widthDip = kStatusHistoryDip;
@@ -134,6 +137,39 @@ void DebuggerWindow::FitHistoryField (IDxuiTextRenderer & text)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerWindow::GetSourceCursor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<std::pair<int, int>> DebuggerWindow::GetSourceCursor() const
+{
+    int  slot   = 0;
+    int  line   = 0;
+    int  column = 0;
+
+
+
+    if (m_sources == nullptr)
+    {
+        return std::nullopt;
+    }
+
+    slot = m_sources->GetActive();
+
+    if (!m_sources->IsOpen (slot) || !m_sources->GetDocument (slot).GetModel().TryGetCursor (line, column))
+    {
+        return std::nullopt;
+    }
+
+    return std::pair<int, int> { line, column };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerWindow::UpdateStatusBar
 //
 //  From the newest snapshot's history, which the CPU thread built, and the
@@ -172,6 +208,7 @@ void DebuggerWindow::UpdateStatusBar()
     }
 
     m_statusBar->SetText  (kStatusReplay,  DebuggerStatusText::GetReplayText (progress, (m_latest.Get() != nullptr) ? m_latest.Get()->runNotice : std::string()));
+    m_statusBar->SetText  (kStatusCursor,  DebuggerStatusText::GetCursorText (GetSourceCursor()));
     m_statusBar->SetText  (kStatusBeam,    DebuggerStatusText::GetBeamText (beam, isPaused));
     m_statusBar->SetText  (kStatusHistory, DebuggerStatusText::GetHistoryText (status));
     m_statusBar->SetBar   (kStatusHistory, fill, DebuggerStatusText::kEmptyArgb, DebuggerStatusText::GetBudgetColor (fill));

@@ -41,6 +41,7 @@ public:
                                     bool                pressed,
                                     bool                labeled) override;
     const wchar_t *  GetTooltipAt  (int x, int y, RECT & anchor) const override;
+    IDxuiControl *   GetFocusTarget () const override { return m_box; }
     bool             OnClick       (int x, int y) override;
     bool             OnMouseMove   (int x, int y) override;
     void             OnMouseLeave  () override;

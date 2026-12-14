@@ -126,6 +126,7 @@ enum class DebugVerb
     EditBreakpoint,
     ChangeBreakpoint,
     SaveBreakpoints,
+    LoadBreakpoints,
     SetBreakpointName,
     SetBreakpointLog,
     ListBreakpointLogs,

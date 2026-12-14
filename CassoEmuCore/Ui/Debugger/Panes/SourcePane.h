@@ -177,6 +177,10 @@ public:
     int   GetShownFileId () const;
     int   GetShownLine   () const;
 
+    //  The file line and 1-based column of the focused row, the column at
+    //  the caret when the caret is on that row; false with no row focused.
+    bool  TryGetCursor   (int & line, int & column) const;
+
     //  The PC's branch, jump or call arrow, as the disassembly pane draws it,
     //  from the marked line to the line its target starts, in pixels; false
     //  when the PC is not on a marked line here or holds no branch.

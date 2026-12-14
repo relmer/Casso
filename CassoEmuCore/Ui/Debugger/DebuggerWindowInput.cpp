@@ -1025,6 +1025,7 @@ int DebuggerWindow::GetTabRank (const IDxuiControl * control) const
         walk (node->second.get());
     };
     auto                                                    at      = order.end();
+    int                                                     part    = 2;
 
 
 
@@ -1042,7 +1043,59 @@ int DebuggerWindow::GetTabRank (const IDxuiControl * control) const
 
     at = std::ranges::find (order, pane, &PlacedPane::id);
 
-    return (at == order.end()) ? INT_MAX - 1 : (int) (at - order.begin());
+    //  Within a pane: its title bar's stops, then a box a toolbar places,
+    //  then the rest, so the box comes ahead of its toolbar's buttons.
+    if (at == order.end())
+    {
+        return INT_MAX - 1;
+    }
+
+    if (dynamic_cast<const DxuiTabGroup *> (control) != nullptr || dynamic_cast<const ColorKeyButton *> (control) != nullptr)
+    {
+        part = 0;
+    }
+    else if (IsHostedInToolbar (control, *this))
+    {
+        part = 1;
+    }
+
+    return (int) (at - order.begin()) * 3 + part;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::IsHostedInToolbar
+//
+//  Whether a toolbar under `node` places `control` in one of its entries.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerWindow::IsHostedInToolbar (const IDxuiControl * control, const IDxuiControl & node)
+{
+    const DxuiToolbar  * bar = dynamic_cast<const DxuiToolbar *> (&node);
+
+
+
+    if (bar != nullptr && bar->HostsControl (control))
+    {
+        return true;
+    }
+
+    for (size_t i = 0; i < node.GetChildCount(); i++)
+    {
+        const IDxuiControl  * child = node.GetChild (i);
+
+        if (child != nullptr && IsHostedInToolbar (control, *child))
+        {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 
@@ -1252,12 +1305,108 @@ bool DebuggerWindow::RouteDockKey (const DxuiKeyEvent & ev)
 //
 //  DebuggerWindow::OnKey
 //
+//  A key moves the caret of a memory view, or the focus onto one, so the
+//  tip of the byte at the caret is updated after every press.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerWindow::OnKey (const DxuiKeyEvent & ev)
+{
+    bool  handled = RouteKey (ev);
+
+
+
+    if (ev.kind == DxuiKeyEventKind::Down)
+    {
+        ShowCaretTip();
+    }
+
+    return handled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::ShowCaretTip
+//
+//  In a memory view focused by the keyboard, the tip of the byte at the caret
+//  opens after the open delay, as the pointer's tip over the byte does. A
+//  move of the focus off the view closes the tip.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::ShowCaretTip()
+{
+    int64_t          now     = (int64_t) GetTickCount64();
+    IDxuiControl   * focused = GetFocused();
+    DxuiTip          tip;
+    bool             found   = false;
+
+
+
+    found = focused != nullptr && focused->IsFocusCueVisible() && m_floating->GetRoutingPane().empty() && !IsAnyMenuOpen() &&
+            m_memoryGroup->TryGetCaretTip (focused, tip);
+
+    if (found)
+    {
+        m_tipService.Show (tip, POINT { tip.anchor.left, tip.anchor.top }, now);
+        m_isCaretTipUp = true;
+    }
+    else if (m_isCaretTipUp)
+    {
+        m_tipService.Hide (now);
+        m_isCaretTipUp = false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::RouteConsolePaste
+//
+//  Ctrl+V or Shift+Insert in the console's output pastes into the command
+//  line, which takes the focus, as typing there does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerWindow::RouteConsolePaste (const DxuiKeyEvent & ev)
+{
+    DxuiTextInput  * box     = m_consolePane->GetCommandLine().GetBox();
+    bool             isPaste = (ev.vk == 'V' && ev.ctrl && !ev.alt && !ev.shift) || (ev.vk == VK_INSERT && ev.shift && !ev.ctrl && !ev.alt);
+
+
+
+    if (ev.kind != DxuiKeyEventKind::Down || !isPaste || GetFocused() != m_consolePane->GetOutput().GetView() || !box->IsVisible())
+    {
+        return false;
+    }
+
+    SetFocusedControl (box);
+    (void) box->InvokeCommand (DxuiStandardCommand::Paste);
+    Invalidate();
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::RouteKey
+//
 //  Enter in a box submits it. The text input has no submit event of its own,
 //  so the window catches Enter before the focused box would ignore it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DebuggerWindow::OnKey (const DxuiKeyEvent & ev)
+bool DebuggerWindow::RouteKey (const DxuiKeyEvent & ev)
 {
     IDxuiControl  * focused = GetFocused();
     bool            handled = false;
@@ -1294,7 +1443,7 @@ bool DebuggerWindow::OnKey (const DxuiKeyEvent & ev)
         return true;
     }
 
-    if (RouteMenuKey (ev))
+    if (RouteMenuKey (ev) || RouteConsolePaste (ev))
     {
         return true;
     }

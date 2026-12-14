@@ -46,6 +46,10 @@ public:
     void  PaintLineGutter (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, int lineIndex);
     void  PaintLine       (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, int lineIndex, const DxuiFontHandle & font);
 
+    //  PaintLine draws the cells from `from` up to `to`, all of them by
+    //  default.
+    void  SetCellRange    (int from, int to) { m_cellFrom = from; m_cellTo = to; }
+
 private:
     //  What a line's runs are drawn over and in: the selected range and its
     //  fill, each character's span color, and the characters of the find's
@@ -64,6 +68,8 @@ private:
 
     int                    GetLineY           (int lineIndex) const;
     bool                   GetCellLeftPx      (int row, int cell, float & outX) const;
+    float                  GetCellOriginPx    (int cell) const;
+    bool                   IsCellInRange      (int cell) const { return cell >= m_cellFrom && cell < m_cellTo; }
     LineMarks              GetLineMarks       (const IDxuiTheme & theme, int row) const;
     void                   FillSpans          (IDxuiPainter & painter, const Line & line, int y) const;
     void                   PaintGutterBand    (IDxuiPainter & painter, int lineIndex, float y, float height) const;
@@ -89,4 +95,6 @@ private:
     float                          m_paintShift  = 0.0f;
     std::vector<uint8_t>           m_paintStyles;
     IDxuiPainter                 * m_painter     = nullptr;
+    int                            m_cellFrom    = 0;
+    int                            m_cellTo      = INT_MAX;
 };

@@ -162,6 +162,7 @@ protected:
     void     Layout                   (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
     bool     OnMouse                  (const DxuiMouseEvent & ev) override;
     bool     OnKey                    (const DxuiKeyEvent   & ev) override;
+    DxuiMessageResult  OnKeyUp        (WPARAM vk, LPARAM lParam) override;
     bool     OnMappedCommand          (int commandId) override;
 
     //  ICommandBarHost.
@@ -371,11 +372,12 @@ protected:
     //  Protected so a test can read the status bar as a frame leaves it, and
     //  work its zoom popup as a click does.
     static constexpr size_t  kStatusReplay  = 0;
-    static constexpr size_t  kStatusBeam    = 1;
-    static constexpr size_t  kStatusHistory = 2;
-    static constexpr size_t  kStatusStep    = 3;     // steps by source line or by instruction
-    static constexpr size_t  kStatusSpeed   = 4;
-    static constexpr size_t  kStatusZoom    = 5;
+    static constexpr size_t  kStatusCursor  = 1;     // the source cursor's line and column
+    static constexpr size_t  kStatusBeam    = 2;
+    static constexpr size_t  kStatusHistory = 3;
+    static constexpr size_t  kStatusStep    = 4;     // steps by source line or by instruction
+    static constexpr size_t  kStatusSpeed   = 5;
+    static constexpr size_t  kStatusZoom    = 6;
 
     DxuiStatusBar      * GetStatusBar     () const { return m_statusBar; }
     HeatMapZoomWidget  & GetWindowZoom    ()       { return m_windowZoom; }
@@ -384,6 +386,10 @@ protected:
     RECT                 GetZoomResetRect () const { return m_windowZoom.GetResetRect(); }
 
     void             UpdateStatusBar     ();
+
+    //  The line and column of the cursor in the last source document used,
+    //  none while it is closed or has no row focused.
+    std::optional<std::pair<int, int>>  GetSourceCursor () const;
     void             SyncReplayDialog    (const ReplayProgress & progress);
     bool             RouteStatusBarMouse (const DxuiMouseEvent & ev);
     void             FitHistoryField     (IDxuiTextRenderer & text);
@@ -525,7 +531,10 @@ private:
     bool                          RouteRightPressMouse (const DxuiMouseEvent & ev);
     bool                          RouteContentMouse    (const DxuiMouseEvent & ev);
     bool                          RouteMenuBarKey      (const DxuiKeyEvent & ev, bool & handled);
-    DxuiMessageResult             OnKeyUp              (WPARAM vk, LPARAM lParam) override;
+    bool                          RouteFocusedMenuKey  (const DxuiKeyEvent & ev);
+    bool                          RouteKey             (const DxuiKeyEvent & ev);
+    void                          ShowCaretTip         ();
+    bool                          StepToolbarFocus     (bool forward);
     std::shared_ptr<DxuiCommand>  MakeKeyedMenuCommand (int id, const std::wstring & label);
     std::shared_ptr<DxuiCommand>  MakeEditMenuCommand  (DxuiStandardCommand command, const std::wstring & label, const std::wstring & accelerator);
     void                          ResetPaneLayout      ();
@@ -583,7 +592,9 @@ private:
     bool                                         IsOverPaneContent      (const std::wstring & pane, POINT clientPx) const;
     bool                                         IsCodeList             (const DxuiListView * list) const;
     std::vector<DxuiPopupMenuItem>               MakePaneMenuRows       (const PaneMenuItems & items);
-    void                                         ShowEditMenu           (IDxuiControl * control, POINT clientPx, std::vector<std::shared_ptr<DxuiCommand>> extra);
+    void                                         ShowEditMenu           (IDxuiControl * control, POINT clientPx, std::vector<std::shared_ptr<DxuiCommand>> extra, IDxuiControl * pasteTarget = nullptr);
+    bool                                         RouteConsolePaste      (const DxuiKeyEvent & ev);
+    static bool                                  IsHostedInToolbar      (const IDxuiControl * control, const IDxuiControl & node);
     std::vector<std::shared_ptr<DxuiCommand>>    GetConsoleMenuCommands ();
     void                                         AddListMenuItems       (DxuiListView * list, int row, int column, std::vector<std::pair<std::wstring, std::function<void()>>> & items);
     bool                                         RouteDockKey           (const DxuiKeyEvent & ev);
@@ -679,7 +690,6 @@ private:
     bool         IsChildHitTestable    (const IDxuiControl & child) const override;
     void         ConfigureTips         ();
     bool         TryGetCodeTip         (const DxuiListView & list, POINT clientPx, DxuiTip & tip) const;
-    static bool  MarkImmediate         (bool isFound, DxuiTip & tip);
     bool         TryGetBranchTip       (POINT clientPx, DxuiTip & tip) const;
     bool         TryGetSourceSymbolTip (const SourceDocumentPane & document, POINT clientPx, DxuiTip & tip);
     bool         TryGetCVariableTip    (const SourceDocumentPane & document, POINT clientPx, DxuiTip & tip) const;
@@ -759,6 +769,7 @@ private:
     TextZoomLevels                        m_textZooms;
     DxuiTooltip                           m_tooltip;
     DxuiTipService                        m_tipService          { m_tooltip };
+    bool                                  m_isCaretTipUp        = false;
 
     //  A disassembly row's operand and result that the pane cuts off, shown
     //  whole over their cell.
@@ -802,6 +813,7 @@ private:
     //  The status bar along the bottom, and the zoom popup its zoom field
     //  opens above it, drawn on the top layer.
     static constexpr int                  kStatusZoomDip        = 64;
+    static constexpr int                  kStatusCursorDip      = 96;
     static constexpr int                  kStatusSpeedDip       = 90;
     static constexpr int                  kStatusStepDip        = 150;
     static constexpr int                  kStatusHistoryDip     = 480;

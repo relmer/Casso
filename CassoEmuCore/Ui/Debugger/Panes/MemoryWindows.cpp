@@ -1474,6 +1474,44 @@ bool MemoryWindowGroup::TryGetTipAt (POINT clientPx, DxuiTip & tip)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MemoryWindowGroup::TryGetCaretTip
+//
+//  The tip of the byte at the caret of the focused window's view, as the
+//  pointer's tip over it, against the byte, after the open delay.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MemoryWindowGroup::TryGetCaretTip (const IDxuiControl * focused, DxuiTip & tip)
+{
+    for (MemoryWindowPane * window : GetOpenWindows())
+    {
+        DxuiHexView  * view = window->GetView();
+
+        if (view == focused && view->IsVisible() && view->TryGetCaretTip (tip.anchor, tip.text))
+        {
+            HeatStrip::Tip  heat = window->GetModel().GetHeatTip (view->GetCaret());
+
+            if (!heat.text.empty())
+            {
+                tip.text += L"\n\n" + heat.text;
+                tip.bars  = std::move (heat.bars);
+            }
+
+            tip.placement   = DxuiTip::Placement::AtAnchor;
+            tip.isMonospace = true;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MemoryWindowGroup::AddWindowMenuItems
 //
 //  Grouped: the two copies, then going and finding, with the byte's last

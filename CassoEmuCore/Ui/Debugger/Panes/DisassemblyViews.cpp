@@ -6,6 +6,7 @@
 #include "Core/UnicodeSymbols.h"
 #include "Debugger/SymbolDescriptions.h"
 #include "Ui/Debugger/ColorLegend.h"
+#include "Ui/Debugger/DebuggerIcons.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DisassemblyCells.h"
 #include "Ui/Debugger/HeatStrip.h"
@@ -18,7 +19,6 @@
 #include "Ui/Debugger/Panes/SourceDocumentPanes.h"
 #include "Ui/Debugger/Panes/SourcePane.h"
 #include "Ui/Debugger/SourceRows.h"
-#include "Ui/Debugger/ToolbarCheckEntry.h"
 
 
 
@@ -298,36 +298,49 @@ std::vector<DxuiToolbar::Entry> DisassemblyGroup::BuildBarEntries()
         command->isChecked = [this, option] { return m_options.IsOn (option); };
         command->isEnabled = [this, option] { return IsOptionEnabled (option); };
 
-        m_optionEntries.push_back (std::make_unique<ToolbarCheckEntry> (command));
-
         if (option == DisassemblyOptions::Option::Source)
         {
-            m_optionEntries.back()->SetTipSource ([this] { return DisassemblyOptions::GetSourceTip (IsOptionEnabled (DisassemblyOptions::Option::Source)); });
+            command->tipText = [this] { return DisassemblyOptions::GetSourceTip (IsOptionEnabled (DisassemblyOptions::Option::Source)); };
         }
         else if (option == DisassemblyOptions::Option::LineNumbers)
         {
-            m_optionEntries.back()->SetTipSource ([this]
+            command->tipText = [this]
             {
                 const DebuggerViewSnapshot  * snapshot = m_latest.Get();
 
                 return DisassemblyOptions::GetLineNumbersTip (snapshot != nullptr && snapshot->source.has_value(), m_options.IsOn (DisassemblyOptions::Option::Source));
-            });
+            };
         }
         else if (option == DisassemblyOptions::Option::Symbols)
         {
-            m_optionEntries.back()->SetTipSource ([this]
+            command->tipText = [this]
             {
                 const DebuggerViewSnapshot  * snapshot = m_latest.Get();
 
                 return DisassemblyOptions::GetSymbolsTip ((snapshot != nullptr) ? snapshot->symbolSources : std::vector<std::string>());
-            });
+            };
+        }
+        else
+        {
+            command->tip = command->label;
         }
 
-        //  A command, not a toggle: the check box has the state, so the
-        //  entry draws no pressed box around a checked one.
-        entry.command = command;
-        entry.kind    = DxuiToolbar::Kind::Command;
-        entry.custom  = m_optionEntries.back().get();
+        //  An icon toggle, pressed while the option is on; the label is the
+        //  tooltip.
+        entry.command  = command;
+        entry.kind     = DxuiToolbar::Kind::Toggle;
+        entry.iconOnly = true;
+
+        switch (option)
+        {
+        case DisassemblyOptions::Option::Addresses:   entry.faceText   = L"$C0";                          break;
+        case DisassemblyOptions::Option::CodeBytes:   entry.faceText   = L"A9";                           break;
+        case DisassemblyOptions::Option::Source:      entry.vectorIcon = &DebuggerIcons::s_kGoToSource;   break;
+        case DisassemblyOptions::Option::Symbols:     entry.faceText   = L"SYM";                          break;
+        case DisassemblyOptions::Option::LineNumbers: entry.faceText   = L"#";                            break;
+        default:                                      entry.vectorIcon = &DebuggerIcons::s_kHeat;         break;
+        }
+
         entries.push_back (std::move (entry));
     }
 

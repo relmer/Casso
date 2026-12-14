@@ -87,10 +87,35 @@ namespace DebuggerTabFocusTests
         using DebuggerWindow::OnMouse;
         using DebuggerWindow::FocusControl;
         using DebuggerWindow::GetConsolePane;
+        using DebuggerWindow::GetColorKeys;
         using DebuggerWindow::GetPaneOfFocus;
         using DebuggerWindow::OnKey;
 
         using DebuggerWindow::GetFocused;
+        using DebuggerWindow::GetMenuBar;
+        using DebuggerWindow::OnKeyUp;
+
+        void  Press (WPARAM vk, bool ctrl = false, bool shift = false)
+        {
+            DxuiKeyEvent  ev = {};
+
+            ev.kind  = DxuiKeyEventKind::Down;
+            ev.vk    = vk;
+            ev.ctrl  = ctrl;
+            ev.shift = shift;
+            (void) OnKey (ev);
+        }
+
+        void  TapAlt()
+        {
+            DxuiKeyEvent  ev = {};
+
+            ev.kind = DxuiKeyEventKind::Down;
+            ev.vk   = VK_MENU;
+            ev.alt  = true;
+            (void) OnKey (ev);
+            (void) OnKeyUp (VK_MENU, 0);
+        }
 
         void  PressTab (bool shift)
         {
@@ -191,6 +216,173 @@ namespace DebuggerTabFocusTests
         }
 
 
+        //  A tap of Alt puts the focus on the first menu title. Escape closes an
+        //  open menu, and its title has the focus. Ctrl+Tab steps from the
+        //  menu bar through the toolbars and back.
+        //  Ctrl+V with the focus on the console's output pastes into the
+        //  command line, which takes the focus.
+        TEST_METHOD (PasteInTheConsoleOutputGoesToTheCommandLine)
+        {
+            CassoTheme       theme  = CassoTheme::MakeSkeuomorphic();
+            TabFocusHost     host;
+            TabFocusWindow   window (theme, host);
+            DxuiDpiScaler    scaler;
+
+
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+
+            window.FocusControl (window.GetConsolePane().GetOutput().GetView());
+            Assert::IsTrue (window.GetFocused() == window.GetConsolePane().GetOutput().GetView(), L"the output has the focus");
+
+            window.Press ('V', true);
+
+            Assert::IsTrue (window.GetFocused() == window.GetConsolePane().GetCommandLine().GetBox(), L"the command line");
+        }
+
+
+        TEST_METHOD (AltFocusesTheMenuBarAndCtrlTabStepsThroughTheToolbars)
+        {
+            CassoTheme       theme  = CassoTheme::MakeSkeuomorphic();
+            TabFocusHost     host;
+            TabFocusWindow   window (theme, host);
+            DxuiDpiScaler    scaler;
+            DxuiMenuBar    * bar    = nullptr;
+            DxuiToolbar    * first  = nullptr;
+            DxuiToolbar    * second = nullptr;
+
+
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+            window.FocusControl (window.GetConsolePane().GetCommandLine().GetBox());
+            bar = window.GetMenuBar();
+
+            window.TapAlt();
+            Assert::IsTrue   (bar->HasFocus(), L"a tap of Alt focuses the menu bar");
+            Assert::AreEqual (0, bar->GetFocusedMenu(), L"on its first title");
+
+            window.Press (VK_RIGHT);
+            Assert::AreEqual (1, bar->GetFocusedMenu(), L"Right moves to the next title");
+
+            window.Press (VK_DOWN);
+            Assert::AreEqual (1, bar->OpenIndex(), L"Down opens the focused title's menu");
+
+            window.Press (VK_ESCAPE);
+            Assert::IsFalse  (bar->IsOpen(), L"Escape closes the menu");
+            Assert::IsTrue   (bar->HasFocus(), L"and its title has the focus");
+            Assert::AreEqual (1, bar->GetFocusedMenu());
+
+            window.Press (VK_TAB, true);
+            first = dynamic_cast<DxuiToolbar *> (window.GetFocused());
+            Assert::IsFalse  (bar->HasFocus(), L"Ctrl+Tab moves the focus off the menu bar");
+            Assert::IsNotNull (first, L"to a toolbar");
+            Assert::IsTrue   (first->GetFocusIndex() >= 0, L"with a button marked");
+
+            window.Press (VK_TAB, true);
+            second = dynamic_cast<DxuiToolbar *> (window.GetFocused());
+            Assert::IsNotNull (second, L"Ctrl+Tab again moves to the next toolbar");
+            Assert::IsTrue   (second != first);
+            Assert::IsTrue   (second->GetBounds().top >= first->GetBounds().top, L"top to bottom");
+
+            window.Press (VK_TAB, true, true);
+            Assert::IsTrue   (window.GetFocused() == first, L"Ctrl+Shift+Tab moves back");
+
+            window.Press (VK_TAB, true, true);
+            Assert::IsTrue   (bar->HasFocus(), L"and back to the menu bar before the first toolbar");
+
+            window.Press (VK_ESCAPE);
+            Assert::IsFalse  (bar->HasFocus(), L"Escape on a title moves the focus back to the window");
+
+            window.TapAlt();
+            window.TapAlt();
+            Assert::IsFalse  (bar->HasFocus(), L"a second tap of Alt moves the focus back to the window");
+        }
+
+
+        //  A text box a toolbar places, as the memory bar's Address box, is
+        //  one stop ahead of the toolbar's buttons, and the toolbar has no
+        //  stop on the box.
+        TEST_METHOD (AToolbarsBoxComesAheadOfItsButtons)
+        {
+            CassoTheme                    theme  = CassoTheme::MakeSkeuomorphic();
+            TabFocusHost                  host;
+            TabFocusWindow                window (theme, host);
+            DxuiDpiScaler                 scaler;
+            std::vector<IDxuiControl *>   walk;
+            DxuiToolbar                 * bar    = nullptr;
+            size_t                        box    = SIZE_MAX;
+
+
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+            window.FocusControl (window.GetConsolePane().GetCommandLine().GetBox());
+
+            for (int i = 0; i < 200; i++)
+            {
+                window.PressTab (false);
+                walk.push_back (window.GetFocused());
+            }
+
+            for (size_t i = 0; i < walk.size() && bar == nullptr; i++)
+            {
+                for (size_t j = 0; j < walk.size() && bar == nullptr; j++)
+                {
+                    DxuiToolbar  * each = dynamic_cast<DxuiToolbar *> (walk[j]);
+
+                    if (each != nullptr && each->HostsControl (walk[i]))
+                    {
+                        bar = each;
+                        box = i;
+                    }
+                }
+            }
+
+            Assert::IsNotNull (bar, L"Tab moves to a box a toolbar places");
+            Assert::IsTrue    (box > 0 && walk[box - 1] != bar, L"no stop of the toolbar's comes ahead of the box");
+            Assert::IsTrue    (box + 1 < walk.size() && walk[box + 1] == bar, L"the toolbar's buttons come right after the box");
+        }
+
+
+        //  Tab moves to each pane's color key button, and Enter on it opens
+        //  the key.
+        TEST_METHOD (EnterOnAColorKeyButtonOpensTheKey)
+        {
+            CassoTheme        theme  = CassoTheme::MakeSkeuomorphic();
+            TabFocusHost      host;
+            TabFocusWindow    window (theme, host);
+            DxuiDpiScaler     scaler;
+            ColorKeyButton  * button = nullptr;
+
+
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+            window.FocusControl (window.GetConsolePane().GetCommandLine().GetBox());
+
+            for (int i = 0; i < 100 && button == nullptr; i++)
+            {
+                window.PressTab (false);
+                button = dynamic_cast<ColorKeyButton *> (window.GetFocused());
+            }
+
+            Assert::IsNotNull (button, L"Tab moves to a color key button");
+            Assert::IsFalse   (window.GetColorKeys().IsShown());
+
+            window.Press (VK_RETURN);
+            Assert::IsTrue    (window.GetColorKeys().IsShown(), L"Enter opens the key");
+
+            window.Press (VK_RETURN);
+            Assert::IsFalse   (window.GetColorKeys().IsShown(), L"and Enter again closes it");
+        }
+
+
         //  Tab runs through each pane's controls before the next pane's, the
         //  left column of panes before the right, and Shift+Tab walks the same
         //  stops in reverse.
@@ -229,7 +421,7 @@ namespace DebuggerTabFocusTests
                 window.PressTab (false);
                 window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
             }
-            while ((window.GetFocused() != start || forward.size() < 2) && forward.size() < 200);
+            while ((window.GetFocused() != start || forward.size() < 2) && forward.size() < 1000);
 
             Assert::IsTrue (window.GetFocused() == start, L"the walk comes back to the command line");
 
@@ -239,6 +431,9 @@ namespace DebuggerTabFocusTests
             {
                 panes.pop_back();
             }
+
+            //  The window's toolbars, above and below the panes, are in no pane.
+            std::erase (panes, std::wstring());
 
             for (const std::wstring & pane : panes)
             {

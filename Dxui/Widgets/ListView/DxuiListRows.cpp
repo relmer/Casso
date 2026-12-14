@@ -1214,7 +1214,9 @@ void DxuiListRows::PaintCell (
             DxuiListIcons::PaintActivityDot (text, iconX, iconY, iconPx, m_list.m_theme->Accent(), m_list.m_theme->ContentBackground(), 1.0f);
         }
 
-        iconShift = iconPx + (float) m_list.GetCellIconGapPx();
+        //  The text starts past the icon's right edge, which a wide icon
+        //  has past its height.
+        iconShift = (std::max) (iconPx, iconX + iconW - (place.left + padL)) + (float) m_list.GetCellIconGapPx();
     }
     else if ((int) c == m_list.m_iconColumn)
     {

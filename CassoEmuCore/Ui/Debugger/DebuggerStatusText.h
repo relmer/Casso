@@ -39,6 +39,9 @@ public:
     static constexpr uint64_t  kProgressDelayMs = 200;
 
     static std::wstring  GetZoomText     (float zoom);
+
+    //  The source cursor's line and column, empty with none.
+    static std::wstring  GetCursorText   (std::optional<std::pair<int, int>> cursor);
     static std::wstring  GetZoomResetTip ();
 
     //  The emulator's speed as its menu writes it: 1x, 2x or Maximum.

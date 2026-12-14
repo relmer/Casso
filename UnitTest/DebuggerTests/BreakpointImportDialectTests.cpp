@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "ControllerRig.h"
+#include "Core/TextEncoding.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
 #include "Ui/Debugger/DebuggerViewState.h"
 
@@ -77,7 +78,7 @@ namespace BreakpointImportDialectTests
             Assert::AreEqual ((Word) 0x0400, list[1].address);
             Assert::IsTrue   (list[1].access == WatchAccess::Write);
             Assert::IsFalse  (list[1].enabled, L"bd 1 disables the script's second breakpoint");
-            Assert::IsTrue   (lines.back().find ("skipped 0 lines") != std::string::npos);
+            Assert::IsTrue   (lines.back().find ("skipped") == std::string::npos);
         }
 
 
@@ -91,7 +92,27 @@ namespace BreakpointImportDialectTests
             lines = rig.Import ("BPC *\nbp 300\n");
 
             Assert::AreEqual ((size_t) 1, rig.List().size());
-            Assert::IsTrue   (lines.back().find ("skipped 0 lines") != std::string::npos);
+            Assert::IsTrue   (lines.back().find ("skipped") == std::string::npos);
+        }
+
+
+
+        //  A breakpoint the same as one already set is not added again, and
+        //  the script's line that disables it is passed over, not skipped.
+        TEST_METHOD (ImportingTheSameFileTwiceAddsNoCopies)
+        {
+            ImportRig                 rig;
+            std::vector<std::string>  lines;
+
+
+
+            rig.Import ("BPC *\nbp 300\nbp 310\nbpd 1\n");
+            rig.Import ("bp 320\n");
+            lines = rig.Import ("BPC *\nbp 300\nbp 310\nbpd 1\n");
+
+            Assert::AreEqual ((size_t) 3, rig.List().size(), L"no copies");
+            Assert::IsTrue   (rig.List()[1].enabled == false, L"the breakpoint the first load disabled");
+            Assert::IsTrue   (lines.back().find ("skipped") == std::string::npos, TextEncoding::NarrowToWide (lines.back()).c_str());
         }
 
 
@@ -126,7 +147,7 @@ namespace BreakpointImportDialectTests
 
             Assert::AreEqual ((size_t) 1, list.size());
             Assert::IsFalse  (list[0].enabled);
-            Assert::IsTrue   (lines.back().find ("skipped 0 lines") != std::string::npos, L"the MODE line is read, not skipped");
+            Assert::IsTrue   (lines.back().find ("skipped") == std::string::npos, L"the MODE line is read, not skipped");
             Assert::IsTrue   (rig.controller.GetSession().GetMode() == CommandMode::AppleWin, L"the import leaves the console's dialect alone");
         }
 

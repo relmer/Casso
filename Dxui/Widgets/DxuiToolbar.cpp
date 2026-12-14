@@ -760,8 +760,9 @@ void DxuiToolbar::ActivateFocused()
 //  DxuiToolbar::GetNextStop
 //
 //  The next button Tab or an arrow moves to from a strip position, `step`
-//  away (1 or -1): a visible entry whose command is enabled. -1 past either
-//  end. A `from` of -1 with a step of -1 starts from the end.
+//  away (1 or -1): a visible entry whose command is enabled, apart from one
+//  that places a control taking the focus itself. -1 past either end. A
+//  `from` of -1 with a step of -1 starts from the end.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -776,13 +777,32 @@ int DxuiToolbar::GetNextStop (int from, int step) const
     {
         const Slot  & slot = m_slots[(size_t) i];
 
-        if (!slot.hidden && slot.entry.command != nullptr && slot.entry.command->IsEnabled())
+        if (!slot.hidden && slot.entry.command != nullptr && slot.entry.command->IsEnabled() &&
+            (slot.entry.custom == nullptr || slot.entry.custom->GetFocusTarget() == nullptr))
         {
             return i;
         }
     }
 
     return -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::HostsControl
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiToolbar::HostsControl (const IDxuiControl * control) const
+{
+    return control != nullptr && std::ranges::any_of (m_slots, [control] (const Slot & slot)
+    {
+        return slot.entry.custom != nullptr && slot.entry.custom->GetFocusTarget() == control;
+    });
 }
 
 

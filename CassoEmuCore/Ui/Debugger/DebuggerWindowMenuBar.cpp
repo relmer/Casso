@@ -653,7 +653,8 @@ void DebuggerWindow::EndThemePreview()
 //
 //  The strip takes the pointer over itself, and the bar takes it everywhere
 //  while one of its menus is open. A press builds the rows afresh before a
-//  menu opens, so they show what is true now.
+//  menu opens, so they are current, and a press off the strip clears a
+//  title's keyboard focus.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -668,6 +669,13 @@ bool DebuggerWindow::RouteMenuBarMouse (const DxuiMouseEvent & ev)
 
     if (!over && !open)
     {
+        //  A press anywhere else moves the keyboard off a focused title.
+        if (ev.kind == DxuiMouseEventKind::Down && m_menuBar->HasFocus())
+        {
+            m_menuBar->ClearFocus();
+            Invalidate();
+        }
+
         m_menuBar->ClearHover();
         return false;
     }
@@ -693,14 +701,16 @@ bool DebuggerWindow::RouteMenuBarMouse (const DxuiMouseEvent & ev)
 //
 //  DebuggerWindow::RouteMenuBarKey
 //
-//  While a menu is open the bar takes every key; otherwise Alt with a letter
-//  opens the menu that letter marks, with its rows built afresh.
+//  While a menu is open, or a menu title has the focus, the bar takes every
+//  key; otherwise Alt with a letter opens the menu that letter marks, with
+//  its rows built afresh. Ctrl+Tab on a toolbar moves to the next toolbar.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DebuggerWindow::RouteMenuBarKey (const DxuiKeyEvent & ev, bool & handled)
 {
-    bool  owns = m_menuBar->IsOpen() || m_menuBar->HasFocus();
+    bool                  owns = m_menuBar->IsOpen() || m_menuBar->HasFocus();
+    const DxuiToolbar   * bar  = dynamic_cast<const DxuiToolbar *> (GetFocused());
 
 
 
@@ -709,8 +719,15 @@ bool DebuggerWindow::RouteMenuBarKey (const DxuiKeyEvent & ev, bool & handled)
 
     if (owns)
     {
-        handled = (ev.kind != DxuiKeyEventKind::Down) || m_menuBar->OnKey (ev);
+        handled = (ev.kind != DxuiKeyEventKind::Down) || RouteFocusedMenuKey (ev);
         EndThemePreview();
+        Invalidate();
+        return true;
+    }
+
+    if (ev.kind == DxuiKeyEventKind::Down && ev.vk == VK_TAB && ev.ctrl && !ev.alt && bar != nullptr && bar->HasKeyboardStops() && !bar->OwnsKeyboard())
+    {
+        handled = StepToolbarFocus (!ev.shift);
         Invalidate();
         return true;
     }
@@ -738,6 +755,161 @@ bool DebuggerWindow::RouteMenuBarKey (const DxuiKeyEvent & ev, bool & handled)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerWindow::RouteFocusedMenuKey
+//
+//  A key while a menu is open or a menu title has the focus. Escape or F10
+//  closes an open menu, and its title has the focus; on a title, they
+//  return the focus to the window. Left and Right move between the titles,
+//  Down, Enter or Space opens the focused title's menu, and Ctrl+Tab moves
+//  to the first toolbar, or Ctrl+Shift+Tab to the last.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerWindow::RouteFocusedMenuKey (const DxuiKeyEvent & ev)
+{
+    int   open    = m_menuBar->OpenIndex();
+    int   at      = m_menuBar->GetFocusedMenu();
+    int   count   = m_menuBar->GetMenuCount();
+    bool  handled = true;
+
+
+
+    if (ev.vk == VK_TAB && ev.ctrl && !ev.alt)
+    {
+        m_menuBar->Close();
+        m_menuBar->ClearFocus();
+        return StepToolbarFocus (!ev.shift);
+    }
+
+    if (open >= 0)
+    {
+        handled = m_menuBar->OnKey (ev);
+
+        if (m_menuBar->IsOpen())
+        {
+            m_menuBar->SetFocusedMenu (m_menuBar->OpenIndex());
+        }
+        else if (ev.vk == VK_ESCAPE || ev.vk == VK_F10)
+        {
+            m_menuBar->SetFocusedMenu (open);
+        }
+        else
+        {
+            m_menuBar->ClearFocus();
+        }
+
+        return handled;
+    }
+
+    switch (ev.vk)
+    {
+    case VK_ESCAPE:
+    case VK_F10:
+        m_menuBar->ClearFocus();
+        break;
+
+    case VK_LEFT:
+    case VK_RIGHT:
+        if (count > 0)
+        {
+            m_menuBar->SetFocusedMenu ((at + ((ev.vk == VK_RIGHT) ? 1 : count - 1)) % count);
+        }
+
+        break;
+
+    case VK_DOWN:
+    case VK_RETURN:
+    case VK_SPACE:
+        SetWindowMenus();
+        m_menuBar->Open (at, true);
+        m_menuBar->SetFocusedMenu (at);
+        break;
+
+    default:
+        if (ev.vk >= 'A' && ev.vk <= 'Z' && !ev.ctrl)
+        {
+            SetWindowMenus();
+            (void) m_menuBar->HandleAltKey ((wchar_t) ev.vk);
+        }
+
+        break;
+    }
+
+    return handled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::StepToolbarFocus
+//
+//  Ctrl+Tab from the menu bar or a toolbar: the next toolbar in reading
+//  order, top to bottom and then left to right, or the previous one for
+//  Ctrl+Shift+Tab. Past either end the focus goes back to the menu bar's
+//  first title.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerWindow::StepToolbarFocus (bool forward)
+{
+    std::vector<DxuiToolbar *>  bars;
+    DxuiToolbar               * from  = m_menuBar->HasFocus() ? nullptr : dynamic_cast<DxuiToolbar *> (GetFocused());
+    auto                        at    = bars.end();
+    int                         index = 0;
+
+
+
+    m_focusMgr.Rebuild();
+
+    for (size_t i = 0; i < m_focusMgr.GetTabOrderCount(); i++)
+    {
+        DxuiToolbar  * bar = dynamic_cast<DxuiToolbar *> (m_focusMgr.GetTabOrderAt (i));
+
+        if (bar != nullptr && bar->HasKeyboardStops() && std::ranges::find (bars, bar) == bars.end())
+        {
+            bars.push_back (bar);
+        }
+    }
+
+    std::ranges::stable_sort (bars, [] (const DxuiToolbar * lhs, const DxuiToolbar * rhs)
+    {
+        RECT  a = lhs->GetBounds();
+        RECT  b = rhs->GetBounds();
+
+        return (a.top != b.top) ? a.top < b.top : a.left < b.left;
+    });
+
+    at    = std::ranges::find (bars, from);
+    index = (from == nullptr || at == bars.end()) ? (forward ? 0 : (int) bars.size() - 1)
+                                                  : (int) (at - bars.begin()) + (forward ? 1 : -1);
+
+    if (index < 0 || index >= (int) bars.size())
+    {
+        if (from != nullptr)
+        {
+            from->SetFocusIndex (-1);
+        }
+
+        SetWindowMenus();
+        m_menuBar->SetFocusedMenu (0);
+        return true;
+    }
+
+    m_menuBar->ClearFocus();
+    m_focusMgr.SetFocused (bars[(size_t) index]);
+    bars[(size_t) index]->OnFocusEntered (true);
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerWindow::OnKeyUp
 //
 //  The release that ends a tap of Alt toggles the menu bar's access-key
@@ -756,6 +928,18 @@ DxuiMessageResult DebuggerWindow::OnKeyUp (WPARAM vk, LPARAM lParam)
 
     if (m_menuBar != nullptr && m_menuBar->TrackAltTap (DxuiKeyEventKind::Up, vk))
     {
+        //  A tap of Alt puts the focus on the first menu title, as in
+        //  Windows, and a second tap moves it back to the window.
+        if (m_menuBar->HasFocus())
+        {
+            m_menuBar->ClearFocus();
+        }
+        else if (!m_menuBar->IsOpen())
+        {
+            SetWindowMenus();
+            m_menuBar->SetFocusedMenu (0);
+        }
+
         Invalidate();
         result = DxuiMessageResult::Handled;
     }

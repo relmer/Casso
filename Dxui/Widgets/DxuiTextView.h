@@ -20,6 +20,7 @@
 #include "IDxuiTextScroller.h"
 
 struct DxuiIconImage;
+class DxuiTextViewPainter;
 
 
 
@@ -210,6 +211,10 @@ public:
     //  default, every column scrolls.
     void   SetFirstClippedColumn (int column) { m_layout.SetFirstClippedColumn (column); Rebuild(); }
 
+    //  The first `count` cells of each row stay in place when the text
+    //  scrolls sideways, as line numbers do. None by default.
+    void   SetFixedCells (int count) { m_fixedCells = (std::max) (0, count); }
+
     //  A line's height and the space above its text, in pixels, once the
     //  view has been painted; zero before.
     int    GetCellHeightPx () const               { return m_layout.GetCellHeightPx(); }
@@ -274,6 +279,7 @@ public:
     void          SelectAll        ()                                { m_selection.SelectAll(); }
     void          ClearSelection   ()                                { m_selection.Clear(); }
     bool          HasSelection     () const                          { return m_selection.HasSelection(); }
+    Position      GetCaret         () const                          { return m_selection.GetCaret(); }
     std::wstring  GetSelectionText () const override                 { return m_selection.GetText(); }
     void          CopySelection    () const                          { m_selection.Copy (m_hwnd); }
 
@@ -405,6 +411,8 @@ private:
     void              EnsureCellSize    (IDxuiTextRenderer & text, const IDxuiTheme & theme);
     void              SetFindMarks      () { m_find.SetScrollMarks (m_vertScroll, m_layout.GetLineCount()); }
     int               GetTextLeft       () const;
+    void              PaintLines        (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, DxuiTextViewPainter & linePainter,
+                                         const DxuiFontHandle & font, float clipLeft, float clipRight, int last) const;
     int               GetPadLeftPx      () const;
     int               GetGutterLeftPx   () const;
     int               GetTextBaseLeft   () const;
@@ -475,6 +483,7 @@ private:
     int                m_hoverSpan     = -1;
 
     int                m_leftColumn    = 0;
+    int                m_fixedCells    = 0;
     bool               m_rowFocus      = false;
     int                m_focusRow      = -1;
     bool               m_isFocused     = false;

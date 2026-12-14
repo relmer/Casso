@@ -261,6 +261,9 @@ public:
     //  typed, so the tip never sits over an edit in progress.
     bool       TryGetByteTipAt  (POINT clientDip, RECT & outCellDip, std::wstring & outTip) const;
 
+    //  The same for the byte at the keyboard caret, in the active column.
+    bool       TryGetCaretTip   (RECT & outCellDip, std::wstring & outTip) const;
+
     //  The full text of a region label cut off at the view's right, when a
     //  point is on it, and the label's rect.
     bool       TryGetLabelTipAt (POINT clientDip, RECT & outRectDip, std::wstring & outTip) const { return m_regions.TryGetCutLabel (clientDip, outTip, outRectDip); }

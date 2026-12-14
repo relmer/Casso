@@ -188,6 +188,7 @@ bool AppleWinBreakpointParser::TryParseBreakpointArguments (const AppleWinArgume
     // A file name and a group's name are taken in the case typed; BRK's and
     // BRKINT's keywords are not.
     case DebugVerb::SaveBreakpoints:
+    case DebugVerb::LoadBreakpoints:
     case DebugVerb::GroupBreakpoints:
         command.text = args.rest;
         return true;

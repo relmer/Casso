@@ -42,6 +42,7 @@ bool ConfigHandlers::TryExecute (DebugSession & session, const DebugCommand & co
     case DebugVerb::ChangeDirectory:      ChangeDirectory (session, command, reply); return true;
     case DebugVerb::RunScript:            RunFile         (session, command.text, std::nullopt, reply);        return true;
     case DebugVerb::LoadConfig:           RunFile         (session, command.text, CommandMode::AppleWin, reply); return true;
+    case DebugVerb::LoadBreakpoints:      RunFile         (session, command.text, CommandMode::AppleWin, reply); return true;
     case DebugVerb::RunStartup:           RunFile         (session, kStartupScript, std::nullopt, reply);      return true;
     case DebugVerb::SaveConfig:           SaveAll         (session, command, reply); return true;
     case DebugVerb::DiskCommand:          Disk            (session, command, reply); return true;

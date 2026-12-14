@@ -264,7 +264,7 @@ bool DxuiTextView::GetCellLeftPx (int row, int cell, float & outX) const
         return false;
     }
 
-    outX = (float) GetTextLeft() + m_layout.GetCellX (m_layout.GetRows()[(size_t) row], cell);
+    outX = (float) (cell < m_fixedCells ? GetTextBaseLeft() : GetTextLeft()) + m_layout.GetCellX (m_layout.GetRows()[(size_t) row], cell);
     return true;
 }
 
@@ -518,6 +518,8 @@ DxuiTextViewport DxuiTextView::GetViewport() const
     viewport.padPx          = m_scaler.ToPx (s_kPadDip);
     viewport.textLeft       = GetTextLeft();
     viewport.textBaseLeft   = GetTextBaseLeft();
+    viewport.fixedCells     = m_fixedCells;
+    viewport.fixedRightPx   = GetTextBaseLeft() + ((m_fixedCells > 0 && !m_layout.GetRows().empty()) ? (int) std::lround (m_layout.GetCellX (m_layout.GetRows().front(), m_fixedCells)) : 0);
     viewport.textAreaRight  = GetTextAreaRightPx();
     viewport.textWidthPx    = GetTextWidthPx (IsScrollbarVisible());
     viewport.gutterPx       = GetGutterPx();
@@ -748,10 +750,10 @@ void DxuiTextView::EnsureCellSize (IDxuiTextRenderer & text, const IDxuiTheme & 
 
 void DxuiTextView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
-    HRESULT              hr          = S_OK;
     DxuiFontHandle       font        = m_layout.IsProportional() ? theme.BodyFont() : theme.MonospaceFont();
     int                  last        = 0;
     float                clipLeft    = 0.0f;
+    bool                 isSplit     = false;
     DxuiTextViewport     viewport;
     DxuiTextViewPainter  linePainter (m_layout, viewport, m_selection, m_find);
 
@@ -788,22 +790,19 @@ void DxuiTextView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
         linePainter.PaintLineGutter (painter, text, theme, lineIndex);
     }
 
-    clipLeft = (m_leftColumn > 0) ? (float) GetTextBaseLeft() : (float) m_boundsDip.left;
+    //  With fixed cells and the text scrolled, the cells that scroll are
+    //  clipped to the right of the fixed ones, which are drawn after them.
+    isSplit  = m_fixedCells > 0 && m_leftColumn > 0;
+    clipLeft = isSplit ? (float) viewport.fixedRightPx : (m_leftColumn > 0) ? (float) GetTextBaseLeft() : (float) m_boundsDip.left;
 
-    hr = text.PushClipRect (clipLeft, (float) m_boundsDip.top, (float) m_boundsDip.right - clipLeft, (float) (m_boundsDip.bottom - m_boundsDip.top - GetHorzBarPx()));
-    IGNORE_RETURN_VALUE (hr, S_OK);
+    linePainter.SetCellRange (isSplit ? m_fixedCells : 0, INT_MAX);
+    PaintLines (painter, text, theme, linePainter, font, clipLeft, (float) m_boundsDip.right, last);
 
-    painter.PushClip (clipLeft, (float) m_boundsDip.top, (float) m_boundsDip.right - clipLeft, (float) (m_boundsDip.bottom - m_boundsDip.top - GetHorzBarPx()));
-
-    for (int lineIndex = m_topLine; lineIndex < last; lineIndex++)
+    if (isSplit)
     {
-        linePainter.PaintLine (painter, text, theme, lineIndex, font);
+        linePainter.SetCellRange (0, m_fixedCells);
+        PaintLines (painter, text, theme, linePainter, font, (float) GetTextBaseLeft(), (float) viewport.fixedRightPx, last);
     }
-
-    painter.PopClip();
-
-    hr = text.PopClipRect();
-    IGNORE_RETURN_VALUE (hr, S_OK);
 
     if (IsScrollbarVisible() && !m_vertBarHidden)
     {
@@ -848,6 +847,50 @@ bool DxuiTextView::SetHoverPoint (POINT point)
 
     return changed;
 }
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextView::PaintLines
+//
+//  The text of the lines from the top line to `last`, clipped across from
+//  `clipLeft` to `clipRight` and above the sideways scroll bar.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTextView::PaintLines (
+    IDxuiPainter         & painter,
+    IDxuiTextRenderer    & text,
+    const IDxuiTheme     & theme,
+    DxuiTextViewPainter  & linePainter,
+    const DxuiFontHandle & font,
+    float                  clipLeft,
+    float                  clipRight,
+    int                    last) const
+{
+    HRESULT  hr     = S_OK;
+    float    height = (float) (m_boundsDip.bottom - m_boundsDip.top - GetHorzBarPx());
+
+
+
+    hr = text.PushClipRect (clipLeft, (float) m_boundsDip.top, clipRight - clipLeft, height);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    painter.PushClip (clipLeft, (float) m_boundsDip.top, clipRight - clipLeft, height);
+
+    for (int lineIndex = m_topLine; lineIndex < last; lineIndex++)
+    {
+        linePainter.PaintLine (painter, text, theme, lineIndex, font);
+    }
+
+    painter.PopClip();
+
+    hr = text.PopClipRect();
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
 
 
 

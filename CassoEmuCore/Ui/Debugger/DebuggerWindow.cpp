@@ -235,6 +235,10 @@ void DebuggerWindow::OnCreate()
     m_commandBar        = CreateChild<DxuiToolbar>   ();
     m_timelineBar       = CreateChild<DxuiToolbar>   ();
     m_cc65Notice        = std::make_unique<Cc65NoticeInfobar> (*this, [this] { OnCc65NoticeChanged(); });
+
+    m_commandBar->SetKeyboardStops  (true);
+    m_timelineBar->SetKeyboardStops (true);
+
     CreateStatusBar();
 
     CreatePanes();

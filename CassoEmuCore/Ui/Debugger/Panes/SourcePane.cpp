@@ -56,6 +56,7 @@ void SourcePane::Configure (HWND hwnd)
     m_view->SetColumnCap          (SourceRows::kTextCell, SourceRows::kAnnotationColumn);
     m_view->SetColumnGap          (SourceRows::kNumberCell, SourceRows::kArrowGapCells);
     m_view->SetFirstClippedColumn (SourceRows::kAnnotationCell);
+    m_view->SetFixedCells         (SourceRows::kTextCell);
     m_view->SetGutter             (CodeMargins::kGlyphDip, CodeMargins::kIconDip);
     m_view->SetGlyphCenterDip     (CodeMargins::kGlyphCenterDip);
     m_view->SetGutterBand         (CodeMargins::kGlyphDip, CodeMargins::kHeatDip);
@@ -1383,6 +1384,43 @@ const SymbolInfo * SourcePane::FindSymbolAt (POINT atDip, const std::vector<Symb
     }
 
     return SourceLineText::FindSymbolAt (row->cells[(size_t) SourceRows::kTextCell], at.offset - start, symbols, word);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourcePane::GetWordAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SourcePane::TryGetCursor (int & line, int & column) const
+{
+    int                        focus = m_view->GetFocusRow();
+    DxuiTextView::Position     caret = m_view->GetCaret();
+    const DxuiTextView::Row  * row   = nullptr;
+    int                        start = 0;
+
+
+
+    if (focus < 0 || focus >= (int) m_rowLines.size() || focus >= (int) m_view->GetRows().size() || m_rowLines[(size_t) focus] <= 0)
+    {
+        return false;
+    }
+
+    row    = &m_view->GetRows()[(size_t) focus];
+    line   = m_rowLines[(size_t) focus];
+    column = 1;
+
+    if (caret.row == focus && row->cells.size() > (size_t) SourceRows::kTextCell)
+    {
+        start  = (int) (row->cells[0].size() + 1 + row->cells[1].size() + 1);
+        column = (std::max) (1, caret.offset - start + 1);
+    }
+
+    return true;
 }
 
 

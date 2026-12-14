@@ -130,6 +130,7 @@ public:
     SourceDocumentPane             & GetDocument    (int slot) const { return *m_documents[(size_t) slot]; }
     bool                             IsOpen         (int slot) const { return m_files.IsOpen (slot); }
     void                             SetActive      (int slot) { m_activeSlot = slot; }
+    int                              GetActive      () const   { return m_activeSlot; }
 
     //  The documents take the snapshot, and the dock lays out again when a
     //  document or its banner comes or goes, or a banner's text or actions

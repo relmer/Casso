@@ -325,6 +325,9 @@ A status bar runs along the bottom of the window. From the right:
   debugger opens.
 - **Speed**, the emulator's: 1x, 2x or Maximum. Clicking it opens a menu of
   the three, which sets the speed as the emulator's speed menu does.
+- **Step by source line** or **Step by instruction**, the unit the step
+  commands go by. Clicking it switches between the two, as
+  **Debug > Step by source line** does.
 - **History full**, the share of the reverse-execution memory budget the
   history uses, with a meter that is green while empty and blends smoothly to
   blue as it fills. A full budget is not a fault: the oldest snapshots make
@@ -337,6 +340,10 @@ A status bar runs along the bottom of the window. From the right:
 - **Scanline:cycle**, where the video beam is, in decimal and then in hex
   as `VIDEOINFO` prints it, for example `192:1 ($0C0:01)`. Clicking it turns
   **Show beam on screen** on and off.
+- **Ln, Col**, the line and column of the cursor in the source document last
+  used, for example `Ln 12, Col 5`. The column is the caret's on the focused
+  line, and 1 on a line the keys moved to. It is blank while no source line
+  is focused.
 - At the left, **Replaying history** while a reverse command or a seek is
   replaying history to get to its point. Once a reverse run, a step back over
   or a step back out has searched for longer than about 200 ms, the note adds
@@ -560,7 +567,8 @@ on, as it is while the heat map is visible.
 Every kind of breakpoint is a row of the [Breakpoints pane](#the-breakpoints-pane)
 and of `BPL`. `BPL`, `BPC`, `BPD`, `BPE`, `BPCHANGE`, `BPEDIT` and `BPSAVE`
 treat every kind alike; their syntax is in
-[Debugger-Commands.md](Debugger-Commands.md). Watches (`W`, `WL`, `WC`) are in
+[Debugger-Commands.md](Debugger-Commands.md). `BPLOAD` runs a script `BPSAVE`
+wrote, which replaces the breakpoints with the saved ones. Watches (`W`, `WL`, `WC`) are in
 [watches](#watches), the Applesoft breakpoints in
 [BASIC breakpoints and steps](#basic-breakpoints-and-steps), and the break on
 a read of unwritten RAM in
