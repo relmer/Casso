@@ -233,6 +233,10 @@ public:
     // drawn over the //c switch strip mid-slide. Always false off the strip.
     bool              IsBelowStripArea             (const RECT & labelPx, bool onStrip) const;
 
+    // Whether the drives are the row in the bottom band, without the monitor.
+    // That row is drawn like the strip, so it is labeled like the strip.
+    bool              IsDriveRowInBand             () const;
+
     // Zoom by `factor` about a client point, so whatever is under the cursor
     // stays under it. Zooming about the viewport CENTER instead would push
     // the thing being inspected off toward an edge exactly as it got big

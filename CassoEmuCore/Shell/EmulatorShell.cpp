@@ -1091,14 +1091,11 @@ void EmulatorShell::RegisterChromeDock()
     // stands does not push the question off the top of the chrome.
     m_chrome->m_chromeDock.SetDock (m_chrome->m_standInBand, DxuiDock::Top);
 
-    // The status bar, at the very bottom of the window under the drive bar;
-    // CollectDockedBands lists it ahead of the drive band.
+    // The bottom bands stack in the order of ChromeBandLayout::GetBottomBands,
+    // which CollectDockedBands calls.
     m_chrome->m_chromeDock.SetDock (m_chrome->m_status.GetBand(), DxuiDock::Bottom);
-    m_chrome->m_chromeDock.SetDock (m_chrome->m_driveBand,   DxuiDock::Bottom);
-    // Registered AFTER the drive band so the dock peels the drive bar off the
-    // very bottom first and the //c switch strip lands just above it (between
-    // the viewport and the joystick/paddle/mouse bar).
     m_chrome->m_chromeDock.SetDock (m_chrome->m_switchBand,  DxuiDock::Bottom);
+    m_chrome->m_chromeDock.SetDock (m_chrome->m_driveBand,   DxuiDock::Bottom);
     m_chrome->m_chromeDock.SetDock (m_chrome->m_centerBand,  DxuiDock::Fill);
 }
 
