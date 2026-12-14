@@ -145,7 +145,8 @@ public:
     //  view has the focus. The arrow keys move it by character and row,
     //  Ctrl+Left and Ctrl+Right by word, Home and End to the ends of the
     //  cell, Ctrl+Home and Ctrl+End to the first and last row, and Page Up
-    //  and Page Down a page. Shift with any of them selects. With row focus
+    //  and Page Down a page. Shift with any of them selects. Ctrl+Up and
+    //  Ctrl+Down scroll a line and leave the caret on its row. With row focus
     //  on, the focused row is the caret's row. -1, the default, is no caret.
     void  SetCaretCell     (int cell)             { m_caretCell = cell; }
     int   GetFocusRow      () const               { return m_focusRow; }

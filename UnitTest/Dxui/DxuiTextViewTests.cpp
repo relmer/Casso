@@ -651,7 +651,38 @@ public:
         Assert::IsTrue (at (0, 0), L"Ctrl+Home: the first row");
         Assert::IsTrue (key (VK_END, true));
         Assert::IsTrue (at (2, 9), L"Ctrl+End: the end of the last row");
-        Assert::IsFalse (key (VK_UP, true), L"Ctrl+Up is a shortcut");
+    }
+
+
+    //  Ctrl+Up and Ctrl+Down scroll a line, the caret on its row.
+    TEST_METHOD (Caret_CtrlUpAndDownScrollALine)
+    {
+        DxuiTextView                    view;
+        std::vector<DxuiTextView::Row>  rows;
+        auto                            key = [&view] (WPARAM vk)
+        {
+            return view.OnKey (DxuiKeyEvent { DxuiKeyEventKind::Down, vk, false, false, true, false });
+        };
+
+
+
+        for (int i = 0; i < 100; i++)
+        {
+            rows.push_back (MakeRow ({ std::to_wstring (i), L"text" }));
+        }
+
+        LayOut (view, 400, 12 + 16 * 10);
+        view.SetRowFocus  (true);
+        view.SetCaretCell (1);
+        view.SetRows      (std::move (rows));
+        view.SetFocusRow  (5);
+
+        Assert::IsTrue   (key (VK_DOWN));
+        Assert::AreEqual (1, view.GetTopLine(), L"Ctrl+Down: a line down");
+        Assert::AreEqual (5, view.GetCaret().row, L"the caret on its row");
+        Assert::IsTrue   (key (VK_UP));
+        Assert::AreEqual (0, view.GetTopLine());
+        Assert::AreEqual (5, view.GetCaret().row);
     }
 
 

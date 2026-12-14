@@ -762,7 +762,8 @@ DxuiTextView::Position DxuiTextView::GetCaretTarget (Position from, WPARAM vk, b
 //  DxuiTextView::TryMoveCaret
 //
 //  Moves the caret for a key, and with Shift down the selection's end, then
-//  scrolls the caret into view. Up and Down return to the caret's column
+//  scrolls the caret into view; Ctrl+Up and Ctrl+Down scroll without moving
+//  it. Up and Down return to the caret's column
 //  from before them when a row is long enough.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -777,9 +778,16 @@ bool DxuiTextView::TryMoveCaret (const DxuiKeyEvent & ev)
 
 
     if (m_caretCell < 0 || m_layout.GetRows().empty() || ev.kind != DxuiKeyEventKind::Down || ev.alt || !handled ||
-        (ev.ctrl && vertical))
+        (ev.ctrl && (ev.vk == VK_PRIOR || ev.vk == VK_NEXT)))
     {
         return false;
+    }
+
+    //  Ctrl+Up and Ctrl+Down scroll a line, the caret on its line.
+    if (ev.ctrl && vertical)
+    {
+        ScrollLines ((ev.vk == VK_UP) ? -1 : 1);
+        return true;
     }
 
     from = ClampToCaretCell (m_selection.GetCaret());
