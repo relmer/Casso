@@ -363,6 +363,7 @@ namespace DebuggerTabFocusTests
             DxuiDpiScaler       scaler;
             DxuiTooltip       & tooltip      = const_cast<DxuiTooltip &> (window.GetTooltip());   // the window has only a const accessor
             DxuiToolbar       * bar          = nullptr;
+            RECT                part         = {};
 
 
 
@@ -383,6 +384,8 @@ namespace DebuggerTabFocusTests
             tooltip.Tick ((int64_t) GetTickCount64() + kPastDwellMs);
             Assert::IsTrue    (window.GetTooltip().IsVisible(), L"up once the delay passes");
             Assert::IsFalse   (window.GetTooltip().GetText().empty());
+            part = bar->GetKeyboardPartRect();
+            Assert::IsTrue    (EqualRect (&window.GetTooltip().GetAnchor(), &part) != FALSE, L"against the button, not the pointer");
         }
 
 

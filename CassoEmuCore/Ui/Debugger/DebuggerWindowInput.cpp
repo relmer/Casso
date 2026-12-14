@@ -1387,9 +1387,9 @@ void DebuggerWindow::ShowCaretTip()
         point = POINT { (part.left + part.right) / 2, (part.top + part.bottom) / 2 };
         found = !IsRectEmpty (&part) && TryGetRoutedTip (point, tip);
 
-        //  A tip that follows the pointer is placed as if the pointer were
-        //  at the part's bottom left.
-        tip.anchor = found ? part : tip.anchor;
+        //  The tip is placed against the part, wherever the pointer is.
+        tip.anchor    = found ? part : tip.anchor;
+        tip.placement = DxuiTip::Placement::AtAnchor;
     }
 
     if (found)
