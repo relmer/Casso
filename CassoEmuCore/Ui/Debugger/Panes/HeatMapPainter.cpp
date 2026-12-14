@@ -696,13 +696,35 @@ void HeatMapPainter::PaintOutlines (IDxuiTextRenderer & text, const std::vector<
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HeatMapPainter::IsCenterOnMap
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool HeatMapPainter::IsCenterOnMap (const RECT & cell) const
+{
+    const RECT  & map = m_grid.GetMapRect();
+    long          x   = (cell.left + cell.right) / 2;
+    long          y   = (cell.top + cell.bottom) / 2;
+
+
+
+    return x >= map.left && x < map.right && y >= map.top && y < map.bottom;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HeatMapPainter::PaintHover
 //
 //  A frame around the cell the mouse picks, drawn in the streets around it,
 //  so a snap to a busier cell shows where it went. An instruction drawn as
 //  one cell is framed whole, a piece on each row it is on. A cell framed by
 //  the keys is also ringed in the focus color, no smaller than
-//  kKeyRingDip square, so it is clear when the cells are small.
+//  kKeyRingDip square, so it is clear when the cells are small. A cell
+//  scrolled off the map gets no ring.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -750,7 +772,7 @@ void HeatMapPainter::PaintHover (IDxuiTextRenderer & text, const IDxuiTheme & th
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
-    if (isKeyFrame && !rects.empty())
+    if (isKeyFrame && !rects.empty() && IsCenterOnMap (rects.front()))
     {
         const RECT  & first = rects.front();
         float         pen   = (float) m_grid.GetScaler().ToPx (kKeyRingPenDip);

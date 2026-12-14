@@ -403,7 +403,9 @@ bool HeatMapView::OnKey (const DxuiKeyEvent & ev)
 //
 //  The cell a key moves the frame to: the arrows a cell or a row, an
 //  instruction drawn as one cell at a time; Page Up and Page Down a map's
-//  height of rows; Home and End the row's ends, or with Ctrl the map's. A
+//  height of rows; Home and End the row's ends, or with Ctrl the map's;
+//  Ctrl+Left and Ctrl+Right to the start of a block of kKeyChunk cells, as
+//  in text they move a word. A
 //  move past a range's first or last cell goes on into the range before or
 //  after it, Up and Down to the same column. None for any other key.
 //
@@ -447,8 +449,8 @@ std::optional<HeatMapBands::Place> HeatMapView::GetKeyTarget (const DxuiKeyEvent
 
     switch (ev.vk)
     {
-    case VK_LEFT:  offset -= 1;                                                                    break;
-    case VK_RIGHT: offset  = merged.has_value() ? merged->first.offset + merged->length : offset + 1; break;
+    case VK_LEFT:  offset  = ev.ctrl ? (offset - 1) / kKeyChunk * kKeyChunk - ((offset == 0) ? 1 : 0) : offset - 1; break;
+    case VK_RIGHT: offset  = ev.ctrl ? (offset / kKeyChunk + 1) * kKeyChunk : merged.has_value() ? merged->first.offset + merged->length : offset + 1; break;
     case VK_UP:    offset -= columns;                                                              break;
     case VK_DOWN:  offset += columns;                                                              break;
     case VK_PRIOR: offset -= page;                                                                 break;
@@ -478,6 +480,41 @@ std::optional<HeatMapBands::Place> HeatMapView::GetKeyTarget (const DxuiKeyEvent
     merged        = m_picker.GetMergedAt (target);
 
     return merged.has_value() ? merged->first : target;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapView::GetZoomPoint
+//
+//  The point a zoom by the keys or the bar's buttons keeps in place: the
+//  center of the cell framed by the keys while it is on the map, as a wheel
+//  zoom keeps the cell under the pointer. Otherwise the map's center.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+POINT HeatMapView::GetZoomPoint() const
+{
+    const RECT  & map   = m_grid.GetMapRect();
+    POINT         point = { (map.left + map.right) / 2, (map.top + map.bottom) / 2 };
+    RECT          cell  = {};
+
+
+
+    if (m_isKeyFrame && m_grid.GetHoverPlace().has_value())
+    {
+        cell = m_grid.GetPlaceRect (*m_grid.GetHoverPlace());
+
+        if (PtInRect (&map, POINT { (cell.left + cell.right) / 2, (cell.top + cell.bottom) / 2 }) != FALSE)
+        {
+            point = POINT { (cell.left + cell.right) / 2, (cell.top + cell.bottom) / 2 };
+        }
+    }
+
+    return point;
 }
 
 

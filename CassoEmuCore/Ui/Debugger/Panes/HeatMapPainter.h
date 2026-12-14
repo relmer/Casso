@@ -64,6 +64,7 @@ private:
     void   PaintRegions     (IDxuiTextRenderer & text) const;
     void   PaintInstruction (IDxuiTextRenderer & text, const IDxuiTheme & theme, const HeatMapPicker::Merged & merged) const;
     void   PaintOutlines    (IDxuiTextRenderer & text, const std::vector<RECT> & rects, Word address) const;
+    bool   IsCenterOnMap    (const RECT & cell) const;
 
     const HeatMapGrid    & m_grid;
     const HeatMapBands   & m_bands;

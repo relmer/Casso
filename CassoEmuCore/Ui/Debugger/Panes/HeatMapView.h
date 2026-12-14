@@ -251,8 +251,9 @@ public:
     int    GetRows      () const       { return m_bands.GetRows (m_grid.GetColumns()); }
     long   GetScrollTop () const       { return m_grid.GetScrollTop(); }
     void   ZoomAt       (POINT point, float notches) { m_grid.ZoomAt (point, notches); }
-    void   ZoomIn       ()             { m_grid.ZoomIn(); }
-    void   ZoomOut      ()             { m_grid.ZoomOut(); }
+    void   ZoomStep     (float notches) { m_grid.ZoomAt (GetZoomPoint(), notches); }
+    void   ZoomIn       ()             { m_grid.ZoomAt (GetZoomPoint(),  1.0f); }
+    void   ZoomOut      ()             { m_grid.ZoomAt (GetZoomPoint(), -1.0f); }
     void   ZoomTo       (int cellPx)   { m_grid.ZoomTo (cellPx); }
     void   ScrollBy     (int dy)       { m_grid.ScrollBy (dy); }
     void   ResetZoom    ()             { m_grid.ResetZoom(); }
@@ -350,6 +351,10 @@ private:
     void                                SetHover      (const std::optional<HeatMapBands::Place> & hover);
     HeatMapBands::Place                 GetCellInBand (size_t band, long column, bool firstRow) const;
     std::optional<HeatMapBands::Place>  GetKeyTarget  (const DxuiKeyEvent & ev) const;
+    POINT                               GetZoomPoint  () const;
+
+    //  The cells Ctrl+Left and Ctrl+Right move by.
+    static constexpr long       kKeyChunk      = 8;
 
     HeatMapCells               m_cells;
     HeatMapTips                m_tips         { m_cells };
