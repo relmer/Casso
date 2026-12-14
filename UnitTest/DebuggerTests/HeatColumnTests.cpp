@@ -138,6 +138,28 @@ namespace DebuggerTests
         }
 
 
+        //  A line with code in two places takes the heat of the hotter one,
+        //  also when that is the one at the higher address.
+        TEST_METHOD (ALineWithTwoRangesTakesTheHeatOfTheHotterOne)
+        {
+            DebuggerViewSnapshot::HeatColumnLevels                                    levels  = MakeLevels();
+            std::vector<DxuiTextView::Row>                                            rows    = SourceRows::BuildRows ({ L"  lda #1" }, -1, {});
+            std::map<std::pair<int, int>, std::pair<Word, Word>>                      ranges  = { { { 0, 1 }, { 0x0300, 0x0301 } } };
+            std::map<std::pair<int, int>, std::vector<std::pair<Word, Word>>>         more    = { { { 0, 1 }, { { 0x0400, 0x0401 } } } };
+            uint32_t                                                                  hottest = 0;
+
+
+
+            levels.execute[0x0401] = 255;
+            hottest                = HeatStrip::Get (levels, 0x0400, 2, MakePalette(), false).hottest;
+
+            SourceRows::AddHeatStrips (rows, 0, ranges, levels, MakePalette(), nullptr, &more);
+
+            Assert::AreNotEqual (0u, hottest);
+            Assert::AreEqual (hottest, rows[0].gutterFill, L"the second range's heat");
+        }
+
+
         //  A line whose bytes in memory are other code's now takes no heat.
         TEST_METHOD (AnUnmatchedLineTakesNoHeat)
         {

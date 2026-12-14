@@ -687,34 +687,50 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
     {
         auto  addresses = std::make_shared<std::map<std::pair<int, int>, Word>>();
         auto  ranges    = std::make_shared<std::map<std::pair<int, int>, std::pair<Word, Word>>>();
+        auto  more      = std::make_shared<std::map<std::pair<int, int>, std::vector<std::pair<Word, Word>>>>();
 
         for (const DebugLine & line : file.lines)
         {
-            for (const std::pair<Word, Word> & range : table.GetRanges (line.file, line.line))
-            {
-                auto  found = addresses->find ({ line.file, line.line });
+            std::pair<int, int>                  place = { line.file, line.line };
+            std::vector<std::pair<Word, Word>>   lineRanges;
 
-                if (found == addresses->end() || range.first < found->second)
-                {
-                    (*addresses)[{ line.file, line.line }] = range.first;
-                    (*ranges)[{ line.file, line.line }]    = range;
-                }
+            if (addresses->contains (place))
+            {
+                continue;
+            }
+
+            lineRanges = table.GetRanges (line.file, line.line);
+            std::ranges::sort (lineRanges);
+
+            if (lineRanges.empty())
+            {
+                continue;
+            }
+
+            (*addresses)[place] = lineRanges.front().first;
+            (*ranges)[place]    = lineRanges.front();
+
+            if (lineRanges.size() > 1)
+            {
+                (*more)[place] = std::vector<std::pair<Word, Word>> (lineRanges.begin() + 1, lineRanges.end());
             }
         }
 
         m_lineAddresses    = addresses;
         m_lineRanges       = ranges;
+        m_lineMoreRanges   = more;
         m_lineAddressesKey = key;
     }
 
-    state.debugFilePath = session.GetFiles().GetDebugFilePath();
-    state.programKey    = session.GetFiles().GetDebugFileKey();
-    state.files         = file.files;
-    state.hasCSymbols   = file.hasCSymbols;
-    state.stepBySource  = session.GetFiles().IsStepBySource();
-    state.lineAddresses = m_lineAddresses;
-    state.lineRanges    = m_lineRanges;
-    state.isStale       = session.GetFiles().IsDebugFileStale();
+    state.debugFilePath  = session.GetFiles().GetDebugFilePath();
+    state.programKey     = session.GetFiles().GetDebugFileKey();
+    state.files          = file.files;
+    state.hasCSymbols    = file.hasCSymbols;
+    state.stepBySource   = session.GetFiles().IsStepBySource();
+    state.lineAddresses  = m_lineAddresses;
+    state.lineRanges     = m_lineRanges;
+    state.lineMoreRanges = m_lineMoreRanges;
+    state.isStale        = session.GetFiles().IsDebugFileStale();
 
     if (m_heatMap.IsHeatColumnsShown())
     {
@@ -727,9 +743,11 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
     {
         static const auto  s_kNoAddresses = std::make_shared<const std::map<std::pair<int, int>, Word>>();
         static const auto  s_kNoRanges    = std::make_shared<const std::map<std::pair<int, int>, std::pair<Word, Word>>>();
+        static const auto  s_kNoMore      = std::make_shared<const std::map<std::pair<int, int>, std::vector<std::pair<Word, Word>>>>();
 
-        state.lineAddresses = s_kNoAddresses;
-        state.lineRanges    = s_kNoRanges;
+        state.lineAddresses  = s_kNoAddresses;
+        state.lineRanges     = s_kNoRanges;
+        state.lineMoreRanges = s_kNoMore;
         snapshot.source     = std::move (state);
         return;
     }

@@ -551,8 +551,11 @@ level. A source line between the instructions has the heat of the
 instructions it assembled to. The heading's tip has the scales' definitions.
 
 With the option on, the source view fills a space for each byte, up to four,
-ahead of each line's number, over the first range of bytes the line assembled
-to, and the BASIC program pane has a **Heat** column that colors each line by
+ahead of each line's number, over the range of bytes the line assembled to. A C
+line that compiled to code in several places, as a loop or an inlined call
+does, has the range with the hottest byte. A C line with no row in the ELF's
+line table, because the compiler attributed its code to other lines, has no
+heat. The BASIC program pane has a **Heat** column that colors each line by
 how often BASIC began it: hotter for more often, with no color for a line that
 hasn't run. A line of several statements, split by colons, has its busiest
 statement's color there, and where its statements differ in heat, each is also

@@ -503,7 +503,7 @@ void SourcePane::Rebuild()
 
         if (heat != nullptr)
         {
-            SourceRows::AddHeatStrips (rows, m_fileId, *m_state->lineRanges, *heat, *m_heatPalette, m_state->unmatchedLines.get());
+            SourceRows::AddHeatStrips (rows, m_fileId, *m_state->lineRanges, *heat, *m_heatPalette, m_state->unmatchedLines.get(), m_state->lineMoreRanges.get());
         }
 
         //  For the same file the selection is left in place, so a drag across
@@ -791,12 +791,15 @@ std::optional<int> SourcePane::GetLineAt (POINT atDip) const
 bool SourcePane::TryGetHeatTip (POINT atDip, HeatStrip::Tip & tip, RECT & anchor) const
 {
     DxuiTextView::Position           at    = m_view->HitTest (atDip);
-    const std::pair<Word, Word>    * range = nullptr;
-    int                              side  = 0;
+    std::pair<Word, Word>            range;
+    std::pair<int, int>              place;
+    std::map<std::pair<int, int>, std::vector<std::pair<Word, Word>>>::const_iterator  more;
+    bool                             isMore = false;
+    int                              side   = 0;
 
 
 
-    if (m_rowsHeatLevels == nullptr || !m_state.has_value() || m_state->lineRanges == nullptr || !m_view->IsInGutterBand (atDip) ||
+    if (m_rowsHeatLevels == nullptr || !m_heatPalette.has_value() || !m_state.has_value() || m_state->lineRanges == nullptr || !m_view->IsInGutterBand (atDip) ||
         at.row < 0 || at.row >= (int) m_view->GetRows().size() || !m_view->GetRowSide (at.row, side) || side != 0 ||
         !m_state->lineRanges->contains ({ m_fileId, at.row + 1 }) ||
         (m_state->unmatchedLines != nullptr && m_state->unmatchedLines->contains ({ m_fileId, at.row + 1 })))
@@ -804,8 +807,11 @@ bool SourcePane::TryGetHeatTip (POINT atDip, HeatStrip::Tip & tip, RECT & anchor
         return false;
     }
 
-    range  = &m_state->lineRanges->at ({ m_fileId, at.row + 1 });
-    tip    = HeatStrip::GetTip (*m_rowsHeatLevels, range->first, (size_t) (range->second - range->first) + 1, false);
+    place  = { m_fileId, at.row + 1 };
+    more   = (m_state->lineMoreRanges != nullptr) ? m_state->lineMoreRanges->find (place) : std::map<std::pair<int, int>, std::vector<std::pair<Word, Word>>>::const_iterator();
+    isMore = m_state->lineMoreRanges != nullptr && more != m_state->lineMoreRanges->end();
+    range  = SourceRows::GetHottestRange (m_state->lineRanges->at (place), isMore ? &more->second : nullptr, *m_rowsHeatLevels, *m_heatPalette);
+    tip    = HeatStrip::GetTip (*m_rowsHeatLevels, range.first, (size_t) (range.second - range.first) + 1, false);
     anchor = RECT { atDip.x, atDip.y, atDip.x + 1, atDip.y + 1 };
 
     return !tip.text.empty();

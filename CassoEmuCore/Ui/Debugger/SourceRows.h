@@ -59,7 +59,14 @@ public:
     static void  AddHeatStrips (std::vector<DxuiTextView::Row> & rows, int fileId,
                                 const std::map<std::pair<int, int>, std::pair<Word, Word>> & lineRanges,
                                 const DebuggerViewSnapshot::HeatColumnLevels & levels, const HeatMapView::Palette & palette,
-                                const std::set<std::pair<int, int>> * unmatched = nullptr);
+                                const std::set<std::pair<int, int>> * unmatched = nullptr,
+                                const std::map<std::pair<int, int>, std::vector<std::pair<Word, Word>>> * moreRanges = nullptr);
+
+    //  The range of a line's ranges whose bytes have the hottest level, the
+    //  first of them for a tie. `first` is the range in lineRanges.
+    static std::pair<Word, Word>  GetHottestRange (const std::pair<Word, Word> & first,
+                                                   const std::vector<std::pair<Word, Word>> * more,
+                                                   const DebuggerViewSnapshot::HeatColumnLevels & levels, const HeatMapView::Palette & palette);
 
 private:
     static constexpr int  kTabWidth = 4;

@@ -189,5 +189,8 @@ private:
 
     //  The first range each line produced, built with m_lineAddresses.
     mutable std::shared_ptr<const std::map<std::pair<int, int>, std::pair<Word, Word>>>  m_lineRanges;
+
+    //  The ranges after the first, for the lines that have more than one.
+    mutable std::shared_ptr<const std::map<std::pair<int, int>, std::vector<std::pair<Word, Word>>>>  m_lineMoreRanges;
     mutable std::shared_ptr<const DebuggerViewSnapshot::LineOperands>                    m_lineOperands;
 };

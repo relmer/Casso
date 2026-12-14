@@ -228,6 +228,11 @@ struct DebuggerViewSnapshot
         //  addresses' map is.
         std::shared_ptr<const std::map<std::pair<int, int>, std::pair<Word, Word>>>  lineRanges;
 
+        //  The other ranges of a line that produced code in more than one
+        //  place, as a C line often does: every range after the first, in
+        //  address order. A line with one range has no entry.
+        std::shared_ptr<const std::map<std::pair<int, int>, std::vector<std::pair<Word, Word>>>>  lineMoreRanges;
+
         //  While heat is shown: the lines whose bytes in memory are not the
         //  line's now, as other code at the same addresses, which take no heat.
         std::shared_ptr<const std::set<std::pair<int, int>>>                          unmatchedLines;
