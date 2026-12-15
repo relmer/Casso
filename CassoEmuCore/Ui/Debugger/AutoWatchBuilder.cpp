@@ -308,9 +308,16 @@ void AutoWatchBuilder::BuildCAutoWatches (DebugSession & session, DebuggerViewSn
         addRows (reference, "");
     }
 
+    //  An element or member the statement assigned is a row of its own after
+    //  the variable it is in, which is marked too.
     for (const Reference & reference : assigned)
     {
         addRows ({ reference.root, reference.root, 0, 0 }, reference.text);
+
+        if (reference.text != reference.root)
+        {
+            addRows (reference, reference.text);
+        }
     }
 
     for (const DebuggerViewSnapshot::CAutoWatch & watch : autos)

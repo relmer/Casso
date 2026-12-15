@@ -1476,31 +1476,33 @@ public:
 
 
     //  `p->y = ny;` has p, p->y and ny, and not nx, which the line above it
-    //  only read. p is marked, as that line assigned p->x.
+    //  only read. p is marked, and p->x is a row of its own, as that line
+    //  assigned p->x.
     TEST_METHOD (AutosListWhatThePreviousStatementAssignedAndNotWhatItRead)
     {
         BloadSession  s ("calls.sys.elf", "calls.c");
 
 
 
-        Assert::AreEqual (std::string ("*p p->y ny "), GetAutoLabelsAt (s, 60));
+        Assert::AreEqual (std::string ("*p p->y ny *p->x "), GetAutoLabelsAt (s, 60));
     }
 
 
     //  `++count;` has the global `count`, and p, marked, as the line above it
-    //  assigned p->y. There is no row for p->y.
+    //  assigned p->y, then p->y as a row of its own.
     TEST_METHOD (AutosListAGlobalAndTheBaseOfAnAssignedMember)
     {
         BloadSession  s ("calls.sys.elf", "calls.c");
 
 
 
-        Assert::AreEqual (std::string ("count *p "), GetAutoLabelsAt (s, 61));
+        Assert::AreEqual (std::string ("count *p *p->y "), GetAutoLabelsAt (s, 61));
     }
 
 
-    //  Back at the inner loop's header from its body, Autos have col and
-    //  gGrid, marked, with the rows down to the element the body wrote.
+    //  Back at the inner loop's header from its body, Autos have col, gGrid
+    //  marked with the rows down to the element the body wrote, and that
+    //  element as a row of its own.
     TEST_METHOD (AutosListTheArrayOfTheElementTheLoopBodyAssigned)
     {
         BloadSession                           s ("calls.sys.elf", "calls.c");
@@ -1512,12 +1514,13 @@ public:
         GetAutoLabelsAt (s, 109);
 
         snapshot = s.GetSnapshot();
-        Assert::AreEqual ((size_t) 2, snapshot->autoWatches.size(), L"col and gGrid");
+        Assert::AreEqual ((size_t) 3, snapshot->autoWatches.size(), L"col, gGrid and the element");
         Assert::AreEqual (std::string ("col"),   snapshot->autoWatches[0].label);
         Assert::AreEqual (std::string ("gGrid"), snapshot->autoWatches[1].label);
-        Assert::IsTrue   (snapshot->autoWatches[1].isPrevious && !snapshot->autoWatches[0].isPrevious);
-        Assert::IsTrue ((std::set<std::string> { "gGrid", "gGrid[0]", "gGrid[0][0]" }) == snapshot->cAutoWatches.back().assignedPaths,
-                        L"the element of the first pass, r and col as they were then");
+        Assert::AreEqual (std::string ("gGrid[0][0]"), snapshot->autoWatches[2].label, L"the element of the first pass, r and col as they were then");
+        Assert::IsTrue   (snapshot->autoWatches[1].isPrevious && snapshot->autoWatches[2].isPrevious && !snapshot->autoWatches[0].isPrevious);
+        Assert::IsTrue ((std::set<std::string> { "gGrid", "gGrid[0]", "gGrid[0][0]" }) == snapshot->cAutoWatches[1].assignedPaths);
+        Assert::IsTrue ((std::set<std::string> { "gGrid[0][0]" }) == snapshot->cAutoWatches[2].assignedPaths);
     }
 
 

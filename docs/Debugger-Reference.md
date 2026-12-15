@@ -2109,10 +2109,10 @@ again. It has no add row, so a C watch is typed into the Watches pane.
   a compound assignment such as `+=`, and the operand of `++` or `--`. What
   that statement only read is not listed, and a variable it assigned that the
   line also uses is listed once. For an element or member, such as
-  `gGrid[r][col]` or `p->y`, the row is the variable it is in, and its value is
-  red. Opened, the rows down to the element or member are red, as `[0]` and
-  then `[1]` inside it, picked by the subscripts' values when the statement
-  ran. As in Visual Studio, any row whose value changed since the last stop is
+  `gGrid[r][col]` or `p->y`, there are two rows: the variable it is in, in red,
+  and the element or member itself, in red. Opened, the rows down to the element
+  or member are red, as `[0]` and then `[1]` inside it, picked by the
+  subscripts' values when the statement ran. As in Visual Studio, any row whose value changed since the last stop is
   red, opened rows included, and no row is in italics. The text is read as C: names in
   comments and string literals, and called functions, are not rows. The
   statement above is the nearest line above with code; a brace in the first
