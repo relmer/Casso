@@ -44,6 +44,71 @@ void SourceRows::AddHeatStrips (std::vector<DxuiTextView::Row> & rows, int fileI
             rows[i].gutterFill = HeatStrip::Get (levels, range.first, (size_t) (range.second - range.first) + 1, palette, false).hottest;
         }
     }
+
+    AddHeatBlends (rows, fileId, lineRanges);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourceRows::AddHeatBlends
+//
+//  A run of lines without code between two lines with heat, such as the
+//  statements of optimized code whose instructions are counted on another
+//  line, has a faint fill shading from the color above to the color below.
+//  A line whose text starts in the first column is the edge of a function,
+//  so a run with one has no fill.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SourceRows::AddHeatBlends (std::vector<DxuiTextView::Row> & rows, int fileId,
+                                const std::map<std::pair<int, int>, std::pair<Word, Word>> & lineRanges)
+{
+    size_t  above = 0;
+    size_t  below = 0;
+
+
+
+    while (above < rows.size())
+    {
+        bool  isInside = true;
+
+
+
+        if (rows[above].gutterFill == 0)
+        {
+            above++;
+            continue;
+        }
+
+        below = above + 1;
+
+        while (below < rows.size() && !lineRanges.contains ({ fileId, (int) below + 1 }))
+        {
+            const DxuiTextView::Row  & row = rows[below];
+
+            isInside = isInside && row.cells.size() > (size_t) kTextCell &&
+                       (row.cells[kTextCell].empty() || row.cells[kTextCell][0] == L' ');
+            below++;
+        }
+
+        if (below < rows.size() && below > above + 1 && isInside && rows[below].gutterFill != 0)
+        {
+            for (size_t i = above + 1; i < below; i++)
+            {
+                float     t     = (float) (i - above) / (float) (below - above);
+                uint32_t  color = DxuiColor::Mix (rows[above].gutterFill, rows[below].gutterFill, t);
+                uint32_t  alpha = (uint32_t) ((float) (color >> 24) * kBlendAlpha);
+
+                rows[i].gutterFill = (color & 0x00FFFFFFu) | (alpha << 24);
+            }
+        }
+
+        above = below;
+    }
 }
 
 

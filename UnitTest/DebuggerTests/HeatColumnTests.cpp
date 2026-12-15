@@ -179,6 +179,36 @@ namespace DebuggerTests
 
 
 
+        //  Lines without code between two heated lines of one function have a
+        //  faint fill between their colors, but a run with a function's edge in
+        //  it is left clear.
+        TEST_METHOD (LinesBetweenHeatedLinesOfAFunctionHaveAFaintBlend)
+        {
+            DebuggerViewSnapshot::HeatColumnLevels                levels = MakeLevels();
+            std::vector<DxuiTextView::Row>                        rows   = SourceRows::BuildRows ({ L"    a = 1;", L"    b = 2;", L"    c = 3;", L"}", L"void f (void)", L"    d = 4;" }, -1, {});
+            std::map<std::pair<int, int>, std::pair<Word, Word>>  ranges = { { { 0, 1 }, { 0x0300, 0x0300 } }, { { 0, 3 }, { 0x0301, 0x0301 } }, { { 0, 6 }, { 0x0302, 0x0302 } } };
+            uint32_t                                              blend  = 0;
+
+
+
+            levels.execute[0x0300] = 255;
+            levels.execute[0x0301] = 255;
+            levels.execute[0x0302] = 255;
+
+            SourceRows::AddHeatStrips (rows, 0, ranges, levels, MakePalette());
+
+            blend = rows[1].gutterFill;
+
+            Assert::AreNotEqual (0u, rows[0].gutterFill);
+            Assert::AreNotEqual (0u, blend, L"the line between has a blend");
+            Assert::AreEqual    (rows[0].gutterFill & 0x00FFFFFFu, blend & 0x00FFFFFFu, L"the color of its equal neighbors");
+            Assert::IsTrue      ((blend >> 24) < (rows[0].gutterFill >> 24), L"fainter than the heat");
+            Assert::AreEqual    (0u, rows[3].gutterFill, L"no blend across the end of a function");
+            Assert::AreEqual    (0u, rows[4].gutterFill);
+        }
+
+
+
         //  While heat is on, a memory byte's tip has its counts and the scale
         //  of its tint, as a heat cell's does; with heat off, none.
         TEST_METHOD (AMemoryBytesTipExplainsItsTintWhileHeatIsOn)

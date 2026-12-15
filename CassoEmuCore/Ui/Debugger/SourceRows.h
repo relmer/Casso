@@ -69,5 +69,11 @@ public:
                                                    const DebuggerViewSnapshot::HeatColumnLevels & levels, const HeatMapView::Palette & palette);
 
 private:
-    static constexpr int  kTabWidth = 4;
+    static constexpr int    kTabWidth   = 4;
+
+    //  The share of a heat color's opacity a line between two heated lines has.
+    static constexpr float  kBlendAlpha = 0.35f;
+
+    static void  AddHeatBlends (std::vector<DxuiTextView::Row> & rows, int fileId,
+                                const std::map<std::pair<int, int>, std::pair<Word, Word>> & lineRanges);
 };
