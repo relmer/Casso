@@ -145,8 +145,8 @@ void AutoWatchBuilder::BuildCWatches (DebugSession & session, size_t frame, Debu
 //  parameters, globals, and member expressions such as `p->x` or `a[2]`, in
 //  the order they appear, each member expression after its variable. Then,
 //  marked previous, what the statement above the line in the source assigned.
-//  A variable that is only the base of an assigned member is listed unmarked.
-//  The assembly rows are replaced, as the instruction's registers and
+//  The variable an assigned member or element is in is not listed for it. The
+//  assembly rows are replaced, as the instruction's registers and
 //  addresses are not what a C line is about. A stop that is not in a C
 //  function with line info has the assembly rows.
 //
@@ -270,11 +270,6 @@ void AutoWatchBuilder::BuildCAutoWatches (DebugSession & session, DebuggerViewSn
 
     for (const Reference & reference : assigned)
     {
-        if (reference.text != reference.root)
-        {
-            addRows ({ reference.root, reference.root, 0, 0 }, false);
-        }
-
         addRows (reference, true);
     }
 

@@ -296,6 +296,20 @@ namespace DebuggerTests
         }
 
 
+        //  A member the statement above assigned is no reason to list the
+        //  variable it is in, which the line does not mention.
+        TEST_METHOD (AnAssignedMemberDoesNotListItsVariable)
+        {
+            Rig  rig ({ "int count (void)", "{", "    p->x = 4;", "    sum += i;", "}" });
+
+
+
+            rig.Stop (4, { { "i", "2" }, { "sum", "1" }, { "p", "$0FF0" } });
+
+            Assert::AreEqual (std::string ("sum=1 i=2 "), rig.GetText());
+        }
+
+
         //  A stop outside a C function with line info keeps the assembly rows.
         TEST_METHOD (AStopOutsideCCodeKeepsTheAssemblyRows)
         {
