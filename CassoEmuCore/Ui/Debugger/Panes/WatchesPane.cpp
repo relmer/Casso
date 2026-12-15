@@ -134,8 +134,9 @@ bool WatchesPane::RouteContentMouse (const DxuiMouseEvent & ev)
 
 void WatchesPane::Configure()
 {
-    std::vector<DxuiToolbar::Entry>  entries;
-    DxuiToolbar::Entry               remove;
+    std::vector<DxuiToolbar::Entry>            entries;
+    DxuiToolbar::Entry                         remove;
+    std::vector<DxuiEditableGrid::GridColumn>  columns;
 
 
 
@@ -185,11 +186,19 @@ void WatchesPane::Configure()
     });
 
     //  Every column fits its text and the last takes the room left, so Type
-    //  is beside the values rather than at the pane's far edge.
-    m_grid->SetGridColumns ({ { { m_kind != Kind::Watches ? L"" : L"ID",     0, false, DxuiTextHAlign::Left }, false, false },
-                              { { m_kind != Kind::Watches ? L"Name" : L"Watch", 0, false, DxuiTextHAlign::Left }, true,  true  },
-                              { { L"Value", 0, false, DxuiTextHAlign::Left }, true,  false },
-                              { { L"Type",  0, true,  DxuiTextHAlign::Left }, false, false } });
+    //  is beside the values rather than at the pane's far edge. Only a
+    //  manual watch has an ID.
+    columns = { { { L"ID",                                         0, false, DxuiTextHAlign::Left }, false, false },
+                { { m_kind != Kind::Watches ? L"Name" : L"Watch", 0, false, DxuiTextHAlign::Left }, true,  true  },
+                { { L"Value",                                      0, false, DxuiTextHAlign::Left }, true,  false },
+                { { L"Type",                                       0, true,  DxuiTextHAlign::Left }, false, false } };
+
+    if (m_kind != Kind::Watches)
+    {
+        columns.erase (columns.begin());
+    }
+
+    m_grid->SetGridColumns (std::move (columns));
 
     m_grid->SetHasAddRow       (m_kind == Kind::Watches);
     m_grid->SetAddRowText      (L"Add new watch");
@@ -197,7 +206,7 @@ void WatchesPane::Configure()
     m_grid->SetReopensAddRow    (true);
     m_grid->SetEditorHwnd      (m_paneRouting.GetOwnerHwnd());
     m_grid->SetEditorMaxLength (kEditMaxChars);
-    m_grid->SetOnCommitCell    ([this] (int row, int column, const std::wstring & text, std::wstring & outError) { return CommitCell (row, column - kFirstFieldColumn, text, outError); });
+    m_grid->SetOnCommitCell    ([this] (int row, int column, const std::wstring & text, std::wstring & outError) { return CommitCell (row, column - GetFirstGridField(), text, outError); });
     m_grid->SetOnAddRow        ([this] (const std::vector<std::wstring> & texts, std::wstring & outError) { return AddWatch (texts[kFirstFieldColumn], outError); });
     m_grid->SetOnError         ([this] (const std::wstring & text) { SetError (text); });
     m_grid->SetOnDeleteRow     ([this] (int) { RemoveSelected(); });
@@ -690,6 +699,7 @@ void WatchesPane::ApplyAutoRows (const DebuggerViewSnapshot & snapshot)
     }
 
     AddExpanderSlots (rows);
+    RemoveIdCells    (rows);
 
     m_grid->SetGridRows (std::move (rows));
     DensePaneList::FitColumnsWhilePaused (m_grid, snapshot.isPaused, m_fittedText);
@@ -718,8 +728,9 @@ void WatchesPane::ApplyLocalRows (const DebuggerViewSnapshot & snapshot)
     m_cRows.clear();
     m_cKeys.clear();
 
-    AddCRows (snapshot.cLocals, 0, "L:", rows);
+    AddCRows         (snapshot.cLocals, 0, "L:", rows);
     AddExpanderSlots (rows);
+    RemoveIdCells    (rows);
 
     m_grid->SetGridRows (std::move (rows));
     DensePaneList::FitColumnsWhilePaused (m_grid, snapshot.isPaused, m_fittedText);
@@ -768,6 +779,46 @@ void WatchesPane::AddExpanderSlots (std::vector<DxuiEditableGrid::GridRow> & row
         if (!isHeading && rows[i].cells.size() > (size_t) kFirstFieldColumn && rows[i].cells[kFirstFieldColumn].treeDepth < 0)
         {
             rows[i].cells[kFirstFieldColumn].treeDepth = 0;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPane::RemoveIdCells
+//
+//  Rows are built with the Watches pane's ID cell first. The Autos and Locals
+//  panes have no ID column, so the cell, its edit text and its read-only flag
+//  are removed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WatchesPane::RemoveIdCells (std::vector<DxuiEditableGrid::GridRow> & rows) const
+{
+    if (m_kind == Kind::Watches)
+    {
+        return;
+    }
+
+    for (DxuiEditableGrid::GridRow & row : rows)
+    {
+        if (!row.cells.empty())
+        {
+            row.cells.erase (row.cells.begin());
+        }
+
+        if (!row.editTexts.empty())
+        {
+            row.editTexts.erase (row.editTexts.begin());
+        }
+
+        if (!row.readOnlyCells.empty())
+        {
+            row.readOnlyCells.erase (row.readOnlyCells.begin());
         }
     }
 }
@@ -939,7 +990,7 @@ bool WatchesPane::IsOnExpander (int row, int x) const
 
     cRow = GetCRowAt (row, key);
 
-    if (cRow == nullptr || !cRow->isExpandable || !m_list->GetCellTextRectPx (row, kNameListColumn, cell))
+    if (cRow == nullptr || !cRow->isExpandable || !m_list->GetCellTextRectPx (row, GetFirstGridField() + 1, cell))
     {
         return false;
     }
@@ -1269,7 +1320,7 @@ void WatchesPane::BeginEdit (int row, int column)
         column = 0;
     }
 
-    if (m_grid->BeginEdit (row, column + kFirstFieldColumn))
+    if (m_grid->BeginEdit (row, column + GetFirstGridField()))
     {
         m_paneFocus.FocusControl (m_grid);
     }

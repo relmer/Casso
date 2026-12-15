@@ -104,10 +104,12 @@ namespace WatchesPaneCRowsTests
 
         static constexpr int  kPaneWidth      = 1100;
         static constexpr int  kPaneHeight     = 2000;
-            static constexpr int  kIdCell         = 1;
+        static constexpr int  kIdCell         = 1;
         static constexpr int  kNameCell       = 2;
         static constexpr int  kValueCell      = 3;
         static constexpr int  kTypeCell       = 4;
+        static constexpr int  kAutosNameCell  = kNameCell - 1;    // the Autos and Locals panes have no ID column
+        static constexpr int  kAutosValueCell = kValueCell - 1;
 
 
         static CWatchRow MakeRow (const char * name, const char * typeName, const char * value, int depth, bool isExpandable)
@@ -165,6 +167,13 @@ namespace WatchesPaneCRowsTests
                 window.Layout (RECT { 0, 0, kPaneWidth, kPaneHeight }, scaler);
             }
 
+            //  A Watches pane's list column as the rig's pane has it: the
+            //  Locals pane has no ID column.
+            int  ToList (int column) const
+            {
+                return isLocals ? column - 1 : column;
+            }
+
             DxuiEditableGrid *  GetGrid()
             {
                 return static_cast<DxuiEditableGrid *> (GetPane().GetList());
@@ -172,14 +181,14 @@ namespace WatchesPaneCRowsTests
 
             std::wstring  GetText (int row, int column)
             {
-                return GetGrid()->GetCellsOfRow (row)[(size_t) column].text;
+                return GetGrid()->GetCellsOfRow (row)[(size_t) ToList (column)].text;
             }
 
             //  A row's name cell as its text, its depth and its expander, so
             //  a row compares by what is drawn: `b@0 closed`, `count@0 leaf`.
             std::wstring  GetName (int row)
             {
-                const DxuiListView::Cell  & cell  = GetGrid()->GetCellsOfRow (row)[(size_t) kNameCell];
+                const DxuiListView::Cell  & cell  = GetGrid()->GetCellsOfRow (row)[(size_t) ToList (kNameCell)];
                 const wchar_t             * state = cell.twisty == DxuiListView::Cell::Twisty::Expanded  ? L"open"
                                                   : cell.twisty == DxuiListView::Cell::Twisty::Collapsed ? L"closed"
                                                   :                                                        L"leaf";
@@ -189,9 +198,9 @@ namespace WatchesPaneCRowsTests
                 return std::format (L"{}@{} {}", cell.text, cell.treeDepth, state);
             }
 
-            //  A double-click on a row's ID cell, which has nothing to edit,
-            //  so the row is activated rather than edited. The columns have the
-            //  widths a paint sets.
+            //  A double-click on a row's ID cell, or the Locals pane's Type
+            //  cell, which has nothing to edit, so the row is activated rather
+            //  than edited. The columns have the widths a paint sets.
             void  DoubleClick (int row)
             {
                 RECT                 cell  = {};
@@ -200,12 +209,9 @@ namespace WatchesPaneCRowsTests
 
 
 
-                grid->SetGridColumns ({ { { L"ID",    60,  false, DxuiTextHAlign::Left }, false, false },
-                                        { { L"Watch", 200, false, DxuiTextHAlign::Left }, true,  true  },
-                                        { { L"Value", 120, false, DxuiTextHAlign::Left }, true,  false },
-                                        { { L"Type",  100, true,  DxuiTextHAlign::Left }, false, false } });
+                SetColumnWidths();
 
-                Assert::IsTrue (grid->GetCellTextRectPx (row, kIdCell, cell), L"the row's ID cell is in view");
+                Assert::IsTrue (grid->GetCellTextRectPx (row, isLocals ? ToList (kTypeCell) : kIdCell, cell), L"the row's cell is in view");
 
                 click.button      = DxuiMouseButton::Left;
                 click.positionDip = { grid->GetBounds().left + (cell.left + cell.right) / 2, grid->GetBounds().top + (cell.top + cell.bottom) / 2 };
@@ -222,10 +228,19 @@ namespace WatchesPaneCRowsTests
             //  The columns have the widths a paint sets, so cells have rectangles.
             void  SetColumnWidths()
             {
-                GetGrid()->SetGridColumns ({ { { L"ID",    60,  false, DxuiTextHAlign::Left }, false, false },
-                                             { { L"Watch", 200, false, DxuiTextHAlign::Left }, true,  true  },
-                                             { { L"Value", 120, false, DxuiTextHAlign::Left }, true,  false },
-                                             { { L"Type",  100, true,  DxuiTextHAlign::Left }, false, false } });
+                std::vector<DxuiEditableGrid::GridColumn>  columns = { { { L"ID",    60,  false, DxuiTextHAlign::Left }, false, false },
+                                                                       { { L"Watch", 200, false, DxuiTextHAlign::Left }, true,  true  },
+                                                                       { { L"Value", 120, false, DxuiTextHAlign::Left }, true,  false },
+                                                                       { { L"Type",  100, true,  DxuiTextHAlign::Left }, false, false } };
+
+
+
+                if (isLocals)
+                {
+                    columns.erase (columns.begin());
+                }
+
+                GetGrid()->SetGridColumns (std::move (columns));
             }
 
             //  Where a row's name text starts, in the list's pixels.
@@ -236,7 +251,7 @@ namespace WatchesPaneCRowsTests
 
 
                 SetColumnWidths();
-                Assert::IsTrue (GetGrid()->GetCellTextRectPx (row, kNameCell, cell), std::format (L"row {} of {}: the name cell is in view", row, GetGrid()->GetRowCount()).c_str());
+                Assert::IsTrue (GetGrid()->GetCellTextRectPx (row, ToList (kNameCell), cell), std::format (L"row {} of {}: the name cell is in view", row, GetGrid()->GetRowCount()).c_str());
                 return (int) cell.left;
             }
 
@@ -250,7 +265,7 @@ namespace WatchesPaneCRowsTests
 
 
                 SetColumnWidths();
-                Assert::IsTrue (GetGrid()->GetCellTextRectPx (row, kNameCell, cell), L"the row's name cell is in view");
+                Assert::IsTrue (GetGrid()->GetCellTextRectPx (row, ToList (kNameCell), cell), L"the row's name cell is in view");
 
                 press.kind        = DxuiMouseEventKind::Down;
                 press.button      = DxuiMouseButton::Left;
@@ -349,8 +364,8 @@ namespace WatchesPaneCRowsTests
             autos = static_cast<WatchesPane *> (rig.window.FindPaneForTest (DebuggerLayout::kAutos));
 
             Assert::AreEqual (1, static_cast<DxuiEditableGrid *> (autos->GetList())->GetRowCount(), L"A, with no heading and no add row");
-            Assert::AreEqual (std::wstring (L"A"),  static_cast<DxuiEditableGrid *> (autos->GetList())->GetCellsOfRow (0)[(size_t) kNameCell].text);
-            Assert::AreEqual (std::wstring (L"42"), static_cast<DxuiEditableGrid *> (autos->GetList())->GetCellsOfRow (0)[(size_t) kValueCell].text);
+            Assert::AreEqual (std::wstring (L"A"),  static_cast<DxuiEditableGrid *> (autos->GetList())->GetCellsOfRow (0)[(size_t) kAutosNameCell].text);
+            Assert::AreEqual (std::wstring (L"42"), static_cast<DxuiEditableGrid *> (autos->GetList())->GetCellsOfRow (0)[(size_t) kAutosValueCell].text);
             Assert::AreEqual (1, rig.GetGrid()->GetRowCount(), L"the Watches pane has only its add row");
         }
 
@@ -388,12 +403,12 @@ namespace WatchesPaneCRowsTests
             grid  = static_cast<DxuiEditableGrid *> (autos->GetList());
 
             Assert::AreEqual (3, grid->GetRowCount(), L"p closed with its member hidden, count, and p->x");
-            Assert::AreEqual (std::wstring (L"p"),    grid->GetCellsOfRow (0)[(size_t) kNameCell].text);
-            Assert::IsTrue   (grid->GetCellsOfRow (0)[(size_t) kNameCell].twisty == DxuiListView::Cell::Twisty::Collapsed, L"p starts closed");
-            Assert::AreEqual (std::wstring (L"count"), grid->GetCellsOfRow (1)[(size_t) kNameCell].text);
-            Assert::AreEqual (std::wstring (L"p->x"),  grid->GetCellsOfRow (2)[(size_t) kNameCell].text);
-            Assert::IsTrue   (grid->GetCellsOfRow (2)[(size_t) kNameCell].weight == DxuiFontWeight::Italic,  L"what the previous statement assigned");
-            Assert::IsTrue   (grid->GetCellsOfRow (1)[(size_t) kNameCell].weight != DxuiFontWeight::Italic);
+            Assert::AreEqual (std::wstring (L"p"),    grid->GetCellsOfRow (0)[(size_t) kAutosNameCell].text);
+            Assert::IsTrue   (grid->GetCellsOfRow (0)[(size_t) kAutosNameCell].twisty == DxuiListView::Cell::Twisty::Collapsed, L"p starts closed");
+            Assert::AreEqual (std::wstring (L"count"), grid->GetCellsOfRow (1)[(size_t) kAutosNameCell].text);
+            Assert::AreEqual (std::wstring (L"p->x"),  grid->GetCellsOfRow (2)[(size_t) kAutosNameCell].text);
+            Assert::IsTrue   (grid->GetCellsOfRow (2)[(size_t) kAutosNameCell].weight == DxuiFontWeight::Italic,  L"what the previous statement assigned");
+            Assert::IsTrue   (grid->GetCellsOfRow (1)[(size_t) kAutosNameCell].weight != DxuiFontWeight::Italic);
         }
 
 
@@ -411,7 +426,24 @@ namespace WatchesPaneCRowsTests
         }
 
 
-        //  Only the Watches pane has the ID column before the Name column.
+        //  The list's columns as their titles, the hidden gripper's included.
+        static std::wstring  GetTitles (const DxuiListView & list)
+        {
+            std::wstring  titles;
+
+
+
+            for (size_t c = 0; c < list.GetColumnCount(); c++)
+            {
+                titles += (list.IsColumnVisible (c) ? L"" : L"-") + list.GetColumnAt (c).title + L"|";
+            }
+
+            return titles;
+        }
+
+
+        //  Only the Watches pane has the ID column. The Autos and Locals panes
+        //  list Name, Value and Type, and the row gripper is hidden in every pane.
         TEST_METHOD (OnlyTheWatchesPaneHasTheIdColumn)
         {
             Rig            rig;
@@ -427,9 +459,9 @@ namespace WatchesPaneCRowsTests
 
             Assert::IsNotNull (autos);
             Assert::IsNotNull (locals);
-            Assert::IsFalse   (rig.GetGrid()->IsColumnVisible (0), L"the Watches pane's rows have no gripper");
-            Assert::IsFalse   (autos->GetList()->IsColumnVisible (0));
-            Assert::IsFalse   (locals->GetList()->IsColumnVisible (0));
+            Assert::AreEqual  (std::wstring (L"-|ID|Watch|Value|Type|"), GetTitles (*rig.GetGrid()));
+            Assert::AreEqual  (std::wstring (L"-|Name|Value|Type|"),     GetTitles (*autos->GetList()));
+            Assert::AreEqual  (std::wstring (L"-|Name|Value|Type|"),     GetTitles (*locals->GetList()));
         }
 
 
@@ -571,8 +603,8 @@ namespace WatchesPaneCRowsTests
             rig.Apply();
 
             Assert::AreEqual (std::wstring (L"optimized out"), rig.GetText (0, kValueCell));
-            Assert::AreEqual (rig.theme.ErrorForeground(), rig.GetGrid()->GetCellsOfRow (0)[kValueCell].argb);
-            Assert::AreNotEqual (rig.theme.ErrorForeground(), rig.GetGrid()->GetCellsOfRow (1)[kValueCell].argb, L"a value is not");
+            Assert::AreEqual (rig.theme.ErrorForeground(), rig.GetGrid()->GetCellsOfRow (0)[(size_t) rig.ToList (kValueCell)].argb);
+            Assert::AreNotEqual (rig.theme.ErrorForeground(), rig.GetGrid()->GetCellsOfRow (1)[(size_t) rig.ToList (kValueCell)].argb, L"a value is not");
         }
 
 
@@ -676,7 +708,7 @@ namespace WatchesPaneCRowsTests
 
             row  = rig.FindRow (GetClosed (L"b"));
             left = rig.GetNameLeft (row);
-            (void) rig.GetGrid()->GetCellTextRectPx (row, kNameCell, cell);
+            (void) rig.GetGrid()->GetCellTextRectPx (row, rig.ToList (kNameCell), cell);
 
             Assert::IsFalse  (rig.Press (row, left + 1), L"a press on the name");
             Assert::AreEqual (GetClosed (L"b"), rig.GetName (row));
@@ -718,8 +750,8 @@ namespace WatchesPaneCRowsTests
                                          MakeRow ("n",     "uint8_t", "2", 0, false) };
             locals.Apply();
 
-            Assert::IsTrue (locals.GetGrid()->GetCellsOfRow (0)[(size_t) kNameCell].treeDepth < 0, L"Locals with only scalars");
-            Assert::IsTrue (locals.GetGrid()->GetCellsOfRow (1)[(size_t) kNameCell].treeDepth < 0);
+            Assert::IsTrue (locals.GetGrid()->GetCellsOfRow (0)[(size_t) locals.ToList (kNameCell)].treeDepth < 0, L"Locals with only scalars");
+            Assert::IsTrue (locals.GetGrid()->GetCellsOfRow (1)[(size_t) locals.ToList (kNameCell)].treeDepth < 0);
 
             line.key   = "R:A";
             line.label = "A";
@@ -730,7 +762,7 @@ namespace WatchesPaneCRowsTests
 
             autos = static_cast<WatchesPane *> (rig.window.FindPaneForTest (DebuggerLayout::kAutos));
 
-            Assert::IsTrue (static_cast<DxuiEditableGrid *> (autos->GetList())->GetCellsOfRow (0)[(size_t) kNameCell].treeDepth < 0, L"Autos with only registers");
+            Assert::IsTrue (static_cast<DxuiEditableGrid *> (autos->GetList())->GetCellsOfRow (0)[(size_t) kAutosNameCell].treeDepth < 0, L"Autos with only registers");
         }
 
 
@@ -747,8 +779,8 @@ namespace WatchesPaneCRowsTests
                                       MakeRow ("b",     "ball *",  "$0FF0", 0, true) };
             rig.Apply();
 
-            Assert::AreEqual (0, rig.GetGrid()->GetCellsOfRow (0)[(size_t) kNameCell].treeDepth, L"the scalar has the slot, so it lines up");
-            Assert::AreEqual (0, rig.GetGrid()->GetCellsOfRow (1)[(size_t) kNameCell].treeDepth, L"the arrow is at the first depth");
+            Assert::AreEqual (0, rig.GetGrid()->GetCellsOfRow (0)[(size_t) rig.ToList (kNameCell)].treeDepth, L"the scalar has the slot, so it lines up");
+            Assert::AreEqual (0, rig.GetGrid()->GetCellsOfRow (1)[(size_t) rig.ToList (kNameCell)].treeDepth, L"the arrow is at the first depth");
             Assert::AreEqual (rig.GetNameLeft (0), rig.GetNameLeft (1));
         }
 
@@ -769,7 +801,7 @@ namespace WatchesPaneCRowsTests
 
             row  = rig.FindRow (GetClosed (L"b"));
             left = rig.GetNameLeft (row);
-            (void) rig.GetGrid()->GetCellTextRectPx (row, kNameCell, cell);
+            (void) rig.GetGrid()->GetCellTextRectPx (row, rig.ToList (kNameCell), cell);
 
             Assert::IsTrue (rig.Press (row, left - (int) (cell.bottom - cell.top)), L"the far edge of a row-high target");
             Assert::AreEqual (GetOpen (L"b"), rig.GetName (row));

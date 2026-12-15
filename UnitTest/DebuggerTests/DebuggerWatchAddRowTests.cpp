@@ -536,10 +536,9 @@ namespace DebuggerWatchAddRowTests
                 list = window.FindPaneForTest (DebuggerLayout::kAutos)->GetLists()[0];
 
                 Assert::IsTrue   (list->GetRowCount() >= 1,                                     at.c_str());
-                Assert::AreEqual (std::wstring(),          list->GetCellsOfRow (0)[1].text,       at.c_str());
-                Assert::AreEqual (std::wstring (L"A (BASIC)"), list->GetCellsOfRow (0)[2].text,   at.c_str());
-                Assert::AreEqual (std::wstring (L"1.5"),   list->GetCellsOfRow (0)[3].text,       at.c_str());
-                Assert::AreEqual (std::wstring (L"BASIC"), list->GetCellsOfRow (0)[4].text,       at.c_str());
+                Assert::AreEqual (std::wstring (L"A (BASIC)"), list->GetCellsOfRow (0)[1].text,   at.c_str());
+                Assert::AreEqual (std::wstring (L"1.5"),   list->GetCellsOfRow (0)[2].text,       at.c_str());
+                Assert::AreEqual (std::wstring (L"BASIC"), list->GetCellsOfRow (0)[3].text,       at.c_str());
             }
         }
     };
