@@ -1882,9 +1882,10 @@ bool ShellDisks::IsMarkedRealSpeed (const DiskKey & key)
 //
 //  WriteRealSpeedTag
 //
-//  CPU thread, so the write can't race the drive's flush. Sets the key in a
-//  writable WOZ file and in the loaded image, so the image's next save
-//  writes it too. Any other disk is in the prefs list only.
+//  For a 3.5-inch disk, on the CPU thread, so the write can't race the
+//  drive's flush. Sets the key in a writable WOZ file and in the loaded image,
+//  so the image's next save writes it too. Any other disk is in the prefs list
+//  only.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2041,7 +2042,18 @@ void ShellDisks::SetDiskRealSpeed (
 
 
 
-    if (TryGetDiskKey (medium, slot, drive, key) && key.image != nullptr)
+    HRESULT  hr = S_OK;
+
+
+
+    //  A 5.25-inch disk's file is watched for outside changes, so the disk
+    //  store writes it.
+    if (medium == FloppyMedium::FiveQuarterInch)
+    {
+        hr = m_shell.m_machine.GetDiskStore().GetFlusher().SetImageRealSpeed (slot, drive, isRealSpeed);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+    else if (TryGetDiskKey (medium, slot, drive, key) && key.image != nullptr)
     {
         WriteRealSpeedTag (key.path, *key.image, isRealSpeed);
     }
