@@ -169,7 +169,11 @@ bool FatTrackWrite::TryParsePositions (const std::string & text, std::vector<int
 
 int FatTrackWrite::CountSectors (std::span<const Byte> nibbles)
 {
-    std::vector<Byte>            bytes (nibbles.begin(), nibbles.end());
+    constexpr Byte  kNibbleBit = 0x80;
+
+
+
+    std::vector<Byte>            bytes;
     TrackBitReader::TrackBits    src;
     std::array<bool, 256>        seen     = {};
     std::array<Byte, 256>        data     = {};
@@ -179,9 +183,16 @@ int FatTrackWrite::CountSectors (std::span<const Byte> nibbles)
     size_t                       dataAt   = 0;
     Byte                         sector   = 0;
     int                          count    = 0;
-    bool                         more     = !bytes.empty();
+    bool                         more     = !nibbles.empty();
 
 
+
+    //  A capture clears the top bit of a nibble followed by an extra zero
+    //  bit, as a sync byte is: $7F for $FF.
+    for (Byte nibble : nibbles)
+    {
+        bytes.push_back ((Byte) (nibble | kNibbleBit));
+    }
 
     src.bits     = &bytes;
     src.bitCount = bytes.size() * RawWriteStream::kBitsPerByte;

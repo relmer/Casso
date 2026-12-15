@@ -62,7 +62,8 @@ public:
     static bool     TryParsePositions (const std::string & text, std::vector<int> & outPositions);
 
     //  The distinct sectors, 0 to 15, whose address and data fields both
-    //  verify in a read of nibbles. Any track number in the address field
+    //  verify in a capture's read, whose bytes have the top bit cleared for a
+    //  nibble followed by an extra zero bit. Any track number in the address field
     //  counts, since the ring's track 6 is numbered 5.
     static int      CountSectors (std::span<const Byte> nibbles);
 
