@@ -427,7 +427,7 @@ namespace WatchesPaneCRowsTests
 
             Assert::IsNotNull (autos);
             Assert::IsNotNull (locals);
-            Assert::IsTrue    (rig.GetGrid()->IsColumnVisible (0));
+            Assert::IsFalse   (rig.GetGrid()->IsColumnVisible (0), L"the Watches pane's rows have no gripper");
             Assert::IsFalse   (autos->GetList()->IsColumnVisible (0));
             Assert::IsFalse   (locals->GetList()->IsColumnVisible (0));
         }
