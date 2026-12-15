@@ -174,7 +174,10 @@ void DebuggerWindow::NoteTabFocus (POINT pointDip)
 
     if (GetPaneOfFocus() != pane)
     {
-        target = (FindPane (pane) != nullptr) ? FindPane (pane)->GetMainControl() : nullptr;
+        //  The pane's list or view, so a code view's focus line is drawn again,
+        //  rather than the first button on its bar.
+        target = GetMainControl (pane);
+        target = (target != nullptr && target->IsFocusable()) ? target : nullptr;
 
         for (IDxuiControl * part : GetPaneControls (pane))
         {
@@ -225,6 +228,57 @@ void DebuggerWindow::NoteViewFocus (bool isSource)
     {
         RunAction (*action);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::NoteCodeFocus
+//
+//  The focused control, when it is a source document, a disassembly view or
+//  the BASIC program, becomes the one the cursor keys act on while the focus
+//  is in another pane.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::NoteCodeFocus()
+{
+    if (IsCodeControl (GetFocused()))
+    {
+        m_lastCode = GetFocused();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::IsCodeControl
+//
+//  Whether the control is the view of an open source document, a
+//  disassembly view's list or the BASIC program's list. The control is
+//  compared and never read, so one since destroyed is safe to pass.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerWindow::IsCodeControl (const IDxuiControl * control) const
+{
+    bool  isCode = control != nullptr && (m_code->GetViewOf (control) >= 0 ||
+                                          (m_basicProgram != nullptr && control == m_basicProgram->GetList()));
+
+
+
+    for (int slot = 0; slot < SourceDocuments::kMaxDocuments && !isCode && control != nullptr; slot++)
+    {
+        isCode = m_sources->GetDocument (slot).GetView() == control;
+    }
+
+    return isCode;
 }
 
 
@@ -463,13 +517,39 @@ bool DebuggerWindow::OnMappedCommand (int commandId)
         return true;
     }
 
-    //  In a source document with the focus, the cursor actions read the line
-    //  the keyboard is on.
+    //  The cursor actions read the line the keyboard is on in the source
+    //  document, disassembly view or BASIC program focused last, wherever
+    //  the focus is now.
+    NoteCodeFocus();
+
+    if (!IsCodeControl (m_lastCode))
+    {
+        m_lastCode = nullptr;
+    }
+
+    if (m_lastCode != nullptr && m_code->GetViewOf (m_lastCode) >= 0)
+    {
+        m_code->SetActive (m_code->GetViewOf (m_lastCode));
+        row = GetCodeLineOfRow (m_code->GetActive(), m_code->GetCodeList (m_code->GetActive())->GetSelectedRow());
+    }
+
+    if (m_lastCode != nullptr && m_basicProgram != nullptr && m_lastCode == m_basicProgram->GetList() &&
+        (action == DebuggerKeySchemes::Action::ToggleBreakpoint || action == DebuggerKeySchemes::Action::RunToCursor))
+    {
+        //  Applesoft has no command that runs to a line.
+        if (action == DebuggerKeySchemes::Action::ToggleBreakpoint)
+        {
+            m_basicProgram->ToggleFocusBreakpoint();
+        }
+
+        return true;
+    }
+
     for (int slot = 0; slot < SourceDocuments::kMaxDocuments && m_latest.Get() != nullptr; slot++)
     {
         const SourceDocumentPane  & document = m_sources->GetDocument (slot);
 
-        if (document.GetView() == nullptr || GetFocused() != document.GetView())
+        if (document.GetView() == nullptr || m_lastCode != document.GetView())
         {
             continue;
         }
@@ -782,7 +862,8 @@ bool DebuggerWindow::RouteFloatingBarMouse (const DxuiMouseEvent & ev)
 //
 //  The pointer does not move with the wheel, so once the view under it has
 //  scrolled or zoomed, the operand tip is laid out again for the cell now
-//  under the pointer.
+//  under the pointer. A press in a code view makes it the one the cursor
+//  keys act on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -800,6 +881,7 @@ bool DebuggerWindow::OnMouse (const DxuiMouseEvent & ev)
     if (ev.kind == DxuiMouseEventKind::Down)
     {
         m_clickedPane = (GetFocused() != nullptr) ? GetPaneOfControl (GetFocused()) : std::wstring();
+        NoteCodeFocus();
     }
 
     if (ev.kind == DxuiMouseEventKind::Wheel)
@@ -1363,7 +1445,8 @@ bool DebuggerWindow::RouteDockKey (const DxuiKeyEvent & ev)
 //  DebuggerWindow::OnKey
 //
 //  A key moves the caret of a memory view, or the focus onto one, so the
-//  tip of the byte at the caret is updated after every press.
+//  tip of the byte at the caret is updated after every press. A key that moves
+//  the focus into a code view makes it the one the cursor keys act on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1375,6 +1458,7 @@ bool DebuggerWindow::OnKey (const DxuiKeyEvent & ev)
 
     if (ev.kind == DxuiKeyEventKind::Down)
     {
+        NoteCodeFocus();
         ShowCaretTip();
     }
 

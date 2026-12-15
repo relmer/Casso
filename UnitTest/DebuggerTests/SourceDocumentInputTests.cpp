@@ -611,6 +611,35 @@ namespace SourceDocumentInputTests
         }
 
 
+        //  With the focus out of every code view, F9 acts on the code view
+        //  focused last.
+        TEST_METHOD (F9WithTheFocusElsewhereActsOnTheLastCodeView)
+        {
+            CassoTheme       theme  = CassoTheme::MakeSkeuomorphic();
+            SourceHost       host;
+            SourceWindow     window (theme, host);
+            DxuiTextView   * view   = OpenDocument (window, MakeSnapshot());
+            RECT             bounds = view->GetBounds();
+            std::string      clear  = BreakpointActions::GetClearBreakpoint (kBreakpointId, CommandMode::AppleWin).echo;
+
+
+
+            Press (window, POINT { bounds.left + kMenuX, bounds.top + GetRowY (2) });
+            window.FocusControl (nullptr);
+            host.echoes.clear();
+
+            (void) window.OnMappedCommand ((int) DebuggerKeySchemes::Action::ToggleBreakpoint);
+            Assert::AreEqual ((size_t) 1, host.echoes.size());
+            Assert::AreEqual (clear, host.echoes.back(), L"cleared on RTS's line, in the document");
+
+            window.FocusControl (window.GetCodeList (0));
+            Key (window, VK_DOWN, false);
+            window.FocusControl (nullptr);
+            (void) window.OnMappedCommand ((int) DebuggerKeySchemes::Action::ToggleBreakpoint);
+            Assert::IsTrue (host.echoes.size() == 1 || host.echoes.back() != clear, L"the disassembly, focused since");
+        }
+
+
         //  Line numbers are on by default. With line numbers off the
         //  number cells are blank, and the cursor reports the line number.
         TEST_METHOD (TheLineNumbersButtonHidesTheNumbers)

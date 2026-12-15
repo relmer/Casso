@@ -652,6 +652,8 @@ private:
     void                                                 ClipPaneControls   ();
     void                                                 NoteViewFocus      (bool isSource);
     void                                                 NoteTabFocus       (POINT pointDip);
+    void                                                 NoteCodeFocus      ();
+    bool                                                 IsCodeControl      (const IDxuiControl * control) const;
     int                                                  GetSourceSlotOf    (const std::wstring & pane) const;
     bool                                                 IsRestoringViews   () const override;
     void                                                 ShowCode           (std::optional<Word> address);
@@ -973,13 +975,14 @@ private:
     RECT                   GetBarStrip          (const std::wstring & pane, const RECT & slot) override { return m_colorKeys->GetBarStrip (pane, slot); }
     const DxuiDpiScaler  & GetPaneScaler        () const override { return m_scaler; }
 
-    std::string                                                   m_machine;
-    std::wstring                                                  m_slidPane;
-    std::wstring                                                  m_clickedPane;   // the pane the last press focused, for the next Tab
-    std::unique_ptr<SourceDocumentGroup>                          m_sources;
-    MemoryFileDialog::Fields                                      m_loadFileFields;
-    MemoryFileDialog::Fields                                      m_saveFileFields;
-    bool                                                          m_showSourceCode      = true;
+    std::string                             m_machine;
+    std::wstring                            m_slidPane;
+    std::wstring                            m_clickedPane;   // the pane the last press focused, for the next Tab
+    const IDxuiControl                    * m_lastCode       = nullptr;   // the source, disassembly or BASIC view last focused
+    std::unique_ptr<SourceDocumentGroup>    m_sources;
+    MemoryFileDialog::Fields                m_loadFileFields;
+    MemoryFileDialog::Fields                m_saveFileFields;
+    bool                                    m_showSourceCode = true;
 
     //  The fixed panes closed from their close buttons, which the View menu
     //  shows again where the layout still keeps them, and a pane the View
