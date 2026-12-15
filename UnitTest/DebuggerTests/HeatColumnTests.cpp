@@ -205,6 +205,10 @@ namespace DebuggerTests
             Assert::IsTrue      ((blend >> 24) < (rows[0].gutterFill >> 24), L"fainter than the heat");
             Assert::AreEqual    (0u, rows[3].gutterFill, L"no blend across the end of a function");
             Assert::AreEqual    (0u, rows[4].gutterFill);
+
+            Assert::IsTrue  (SourceRows::IsBlendRow (rows, 1, 0, ranges), L"the blended line has the tip that it has no code");
+            Assert::IsFalse (SourceRows::IsBlendRow (rows, 0, 0, ranges), L"a heated line has its heat's tip");
+            Assert::IsFalse (SourceRows::IsBlendRow (rows, 3, 0, ranges), L"a line with no fill has no tip");
         }
 
 

@@ -812,7 +812,8 @@ std::optional<int> SourcePane::GetLineAt (POINT atDip) const
 //
 //  SourcePane::TryGetHeatTip
 //
-//  Over the gutter's heat band, on a line whose bytes have heat.
+//  Over the gutter's heat band, on a line whose bytes have heat, or on a line
+//  with no code that has a blend of the heat around it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -828,8 +829,20 @@ bool SourcePane::TryGetHeatTip (POINT atDip, HeatStrip::Tip & tip, RECT & anchor
 
 
     if (m_rowsHeatLevels == nullptr || !m_heatPalette.has_value() || !m_state.has_value() || m_state->lineRanges == nullptr || !m_view->IsInGutterBand (atDip) ||
-        at.row < 0 || at.row >= (int) m_view->GetRows().size() || !m_view->GetRowSide (at.row, side) || side != 0 ||
-        !m_state->lineRanges->contains ({ m_fileId, at.row + 1 }) ||
+        at.row < 0 || at.row >= (int) m_view->GetRows().size() || !m_view->GetRowSide (at.row, side) || side != 0)
+    {
+        return false;
+    }
+
+    anchor = RECT { atDip.x, atDip.y, atDip.x + 1, atDip.y + 1 };
+
+    if (SourceRows::IsBlendRow (m_view->GetRows(), (size_t) at.row, m_fileId, *m_state->lineRanges))
+    {
+        tip.text = SourceRows::kpszNoCodeTip;
+        return true;
+    }
+
+    if (!m_state->lineRanges->contains ({ m_fileId, at.row + 1 }) ||
         (m_state->unmatchedLines != nullptr && m_state->unmatchedLines->contains ({ m_fileId, at.row + 1 })))
     {
         return false;
@@ -840,7 +853,6 @@ bool SourcePane::TryGetHeatTip (POINT atDip, HeatStrip::Tip & tip, RECT & anchor
     isMore = m_state->lineMoreRanges != nullptr && more != m_state->lineMoreRanges->end();
     range  = SourceRows::GetHottestRange (m_state->lineRanges->at (place), isMore ? &more->second : nullptr, *m_rowsHeatLevels, *m_heatPalette);
     tip    = HeatStrip::GetTip (*m_rowsHeatLevels, range.first, (size_t) (range.second - range.first) + 1, false);
-    anchor = RECT { atDip.x, atDip.y, atDip.x + 1, atDip.y + 1 };
 
     return !tip.text.empty();
 }

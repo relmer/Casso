@@ -54,6 +54,24 @@ void SourceRows::AddHeatStrips (std::vector<DxuiTextView::Row> & rows, int fileI
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SourceRows::IsBlendRow
+//
+//  A row with a gutter fill and no code is between two heated lines.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SourceRows::IsBlendRow (const std::vector<DxuiTextView::Row> & rows, size_t row, int fileId,
+                             const std::map<std::pair<int, int>, std::pair<Word, Word>> & lineRanges)
+{
+    return row < rows.size() && rows[row].gutterFill != 0 && !lineRanges.contains ({ fileId, (int) row + 1 });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SourceRows::AddHeatBlends
 //
 //  A run of lines without code between two lines with heat, such as the

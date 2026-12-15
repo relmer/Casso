@@ -68,6 +68,13 @@ public:
                                                    const std::vector<std::pair<Word, Word>> * more,
                                                    const DebuggerViewSnapshot::HeatColumnLevels & levels, const HeatMapView::Palette & palette);
 
+    //  The tip of a line with a blend: a fill, but no code on the line.
+    static constexpr const wchar_t * kpszNoCodeTip = L"No code was generated for this line.";
+
+    //  Whether a row has a blend from AddHeatStrips rather than heat from code on it.
+    static bool  IsBlendRow (const std::vector<DxuiTextView::Row> & rows, size_t row, int fileId,
+                             const std::map<std::pair<int, int>, std::pair<Word, Word>> & lineRanges);
+
 private:
     static constexpr int    kTabWidth   = 4;
 
