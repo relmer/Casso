@@ -161,9 +161,10 @@ void AutoWatchBuilder::BuildCAutoWatches (DebugSession & session, DebuggerViewSn
     std::set<std::string>                              listed;
     std::vector<DebuggerViewSnapshot::CAutoWatch>      autos;
     std::vector<DebuggerViewSnapshot::AutoWatchLine>   lines;
-    const CFrame                                     * pFrame     = nullptr;
+    const CFrame                                     * pFrame         = nullptr;
     CWatchFrame                                        watchFrame;
-    auto                                               addRows    = [&] (const Reference & reference, bool isPrevious)
+    bool                                               isSameFunction = false;
+    auto                                               addRows        = [&] (const Reference & reference, bool isPrevious)
     {
         std::vector<CWatchRow>  rows;
         bool                    isLocal = false;
@@ -240,22 +241,35 @@ void AutoWatchBuilder::BuildCAutoWatches (DebugSession & session, DebuggerViewSn
     //  The line the last stop in this function was on is the statement that
     //  ran before this one: the machine arrives at a loop's header from the end
     //  of its body, not from the line above it. With no such stop, the line above
-    //  is the statement before.
+    //  is the statement before. What a line assigns is worked out at its stop,
+    //  so an element is the one the statement wrote, not the one its subscripts
+    //  select once they have moved on.
     if (snapshot.cFrame == 0 && (!m_lastCStop.isValid || m_lastCStop.pc != snapshot.pc))
     {
-        m_lastCStop.previousLine = (m_lastCStop.isValid && m_lastCStop.file == pFrame->file &&
-                                    m_lastCStop.function == pFrame->function && m_lastCStop.line != pFrame->line) ? m_lastCStop.line : 0;
-        m_lastCStop.pc           = snapshot.pc;
-        m_lastCStop.file         = pFrame->file;
-        m_lastCStop.function     = pFrame->function;
-        m_lastCStop.line         = pFrame->line;
-        m_lastCStop.isValid      = true;
+        isSameFunction = m_lastCStop.isValid && m_lastCStop.file == pFrame->file &&
+                         m_lastCStop.function == pFrame->function && m_lastCStop.line != pFrame->line;
+
+        m_lastCStop.previousLine     = isSameFunction ? m_lastCStop.line : 0;
+        m_lastCStop.previousAssigned = isSameFunction ? std::move (m_lastCStop.assigned) : std::vector<Reference>();
+        m_lastCStop.pc               = snapshot.pc;
+        m_lastCStop.file             = pFrame->file;
+        m_lastCStop.function         = pFrame->function;
+        m_lastCStop.line             = pFrame->line;
+        m_lastCStop.isValid          = true;
+        m_lastCStop.assigned         = GetAssigned (text);
+
+        for (Reference & reference : m_lastCStop.assigned)
+        {
+            reference.text = ResolveSubscripts (reference.text, [&] (const std::string & expression, std::string & value)
+            {
+                return TryGetIndex (session, snapshot, watchFrame, expression, value);
+            });
+        }
     }
 
-    if (snapshot.cFrame == 0 && m_lastCStop.previousLine != 0 &&
-        session.GetFiles().TryGetSourceText (pFrame->file, (int) m_lastCStop.previousLine, previousText))
+    if (snapshot.cFrame == 0 && m_lastCStop.previousLine != 0)
     {
-        assigned = GetAssigned (previousText);
+        assigned = m_lastCStop.previousAssigned;
     }
     else if (TryGetPreviousStatement (session, pFrame->file, (int) pFrame->line, previousText))
     {
@@ -317,6 +331,119 @@ bool AutoWatchBuilder::IsGlobalName (const DebugSession & session, const std::st
     {
         return variable.name == name && (variable.scope == CVariableScope::Global || variable.scope == CVariableScope::FileStatic);
     });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AutoWatchBuilder::TryGetIndex
+//
+//  A subscript's value at the stop: a local's from the frame's rows, anything
+//  else evaluated in the frame.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AutoWatchBuilder::TryGetIndex (DebugSession & session, const DebuggerViewSnapshot & snapshot, const CWatchFrame & frame,
+                                    const std::string & expression, std::string & value)
+{
+    std::vector<CWatchRow>  rows;
+
+
+
+    for (const CWatchRow & local : snapshot.cLocals)
+    {
+        if (local.depth == 0 && local.name == expression)
+        {
+            value = local.value;
+            return !local.isError;
+        }
+    }
+
+    rows = CSessionWatches::Evaluate (session, expression, frame);
+
+    if (rows.empty() || rows[0].isError)
+    {
+        return false;
+    }
+
+    value = rows[0].value;
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AutoWatchBuilder::ResolveSubscripts
+//
+//  Each `[...]` at any depth, from the left: a subscript that is a number is
+//  left as it is, and another is replaced by the integer its value starts with.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string AutoWatchBuilder::ResolveSubscripts (const std::string & text, const IndexFn & getIndex)
+{
+    std::string  out;
+    size_t       i = 0;
+
+
+
+    while (i < text.size())
+    {
+        size_t       close  = 0;
+        int          depth  = 0;
+        std::string  inner;
+        std::string  value;
+        size_t       digits = 0;
+        size_t       sign   = 0;
+
+        if (text[i] != '[')
+        {
+            out += text[i++];
+            continue;
+        }
+
+        for (close = i; close < text.size(); close++)
+        {
+            depth += text[close] == '[' ? 1 : text[close] == ']' ? -1 : 0;
+
+            if (depth == 0)
+            {
+                break;
+            }
+        }
+
+        if (close >= text.size())
+        {
+            out += text.substr (i);
+            break;
+        }
+
+        inner = text.substr (i + 1, close - i - 1);
+
+        //  A value such as `65 'A'` is the integer it starts with.
+        if (inner.find_first_not_of ("0123456789") != std::string::npos && getIndex (inner, value))
+        {
+            sign   = value.starts_with ('-') ? 1 : 0;
+            digits = value.find_first_not_of ("0123456789", sign);
+            digits = (digits == std::string::npos) ? value.size() : digits;
+
+            if (digits > sign && (digits == value.size() || value[digits] == ' '))
+            {
+                inner = value.substr (0, digits);
+            }
+        }
+
+        out += "[" + inner + "]";
+        i    = close + 1;
+    }
+
+    return out;
 }
 
 

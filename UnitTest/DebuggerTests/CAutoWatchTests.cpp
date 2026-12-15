@@ -310,6 +310,46 @@ namespace DebuggerTests
         }
 
 
+        //  A subscript that is not a number is replaced by its value, and one
+        //  whose value is not known or not an integer is left as it is.
+        TEST_METHOD (ASubscriptIsReplacedByItsValue)
+        {
+            AutoWatchBuilder::IndexFn  getIndex = [] (const std::string & expression, std::string & value)
+            {
+                value = expression == "r"   ? "0"
+                      : expression == "col" ? "1"
+                      : expression == "ch"  ? "65 'A'"
+                      : expression == "p"   ? "$0FF0"
+                      :                       "";
+                return !value.empty();
+            };
+
+
+
+            Assert::AreEqual (std::string ("gGrid[0][1]"), AutoWatchBuilder::ResolveSubscripts ("gGrid[r][col]", getIndex));
+            Assert::AreEqual (std::string ("a[2].b[65]"),  AutoWatchBuilder::ResolveSubscripts ("a[2].b[ch]",    getIndex));
+            Assert::AreEqual (std::string ("a[p]"),        AutoWatchBuilder::ResolveSubscripts ("a[p]",          getIndex), L"not an integer");
+            Assert::AreEqual (std::string ("a[n]"),        AutoWatchBuilder::ResolveSubscripts ("a[n]",          getIndex), L"not known");
+            Assert::AreEqual (std::string ("a[r + 1]"),    AutoWatchBuilder::ResolveSubscripts ("a[r + 1]",      getIndex));
+        }
+
+
+        //  The element the statement above assigned is the one its subscripts
+        //  selected when it ran, though they have moved on since.
+        TEST_METHOD (TheAssignedElementIsTheOneTheStatementWrote)
+        {
+            Rig  rig ({ "int count (void)", "{", "    a[i] = 4;", "    i++;", "}" });
+
+
+
+            rig.Stop (3, { { "i", "0" }, { "a", "{4, 0}" } }, 0x0310);
+            rig.Stop (4, { { "i", "1" }, { "a", "{4, 0}" } }, 0x0320);
+
+            Assert::AreEqual ((size_t) 1,           rig.builder.GetPreviousAssigned().size());
+            Assert::AreEqual (std::string ("a[0]"), rig.builder.GetPreviousAssigned()[0].text, L"i was 0 when the statement ran");
+        }
+
+
         //  A stop outside a C function with line info keeps the assembly rows.
         TEST_METHOD (AStopOutsideCCodeKeepsTheAssemblyRows)
         {

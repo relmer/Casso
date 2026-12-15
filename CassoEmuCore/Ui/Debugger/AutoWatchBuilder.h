@@ -61,6 +61,16 @@ public:
     //  character literals, and a member after `.` or `->`.
     static std::set<std::string>  GetIdentifiers (const std::string & text);
 
+    //  A reference with each subscript that is not a number replaced by its
+    //  value: `gGrid[r][col]` becomes `gGrid[0][1]`. A subscript whose value
+    //  `getIndex` returns false for, or that is not an integer, is left as it is.
+    using IndexFn = std::function<bool (const std::string & expression, std::string & value)>;
+    static std::string  ResolveSubscripts (const std::string & text, const IndexFn & getIndex);
+
+    //  What the statement at the stop before this one assigned, its
+    //  subscripts as they were then.
+    const std::vector<Reference> &  GetPreviousAssigned() const { return m_lastCStop.previousAssigned; }
+
 private:
     static bool  IsSameRegisters (const Cpu6502Registers & left, const Cpu6502Registers & right);
     static void  AddAutoWatches  (DebugSession & session, const InstructionTouches::Result & touches,
@@ -87,15 +97,20 @@ private:
     mutable LastStop  m_lastStop;
 
     //  The innermost C frame at the last stop, recognized by its PC, and the
-    //  line of the stop before it in the same function, or 0.
+    //  line of the stop before it in the same function, or 0. `assigned` is
+    //  what the stop's line assigns, with the subscripts' values at the stop,
+    //  which are the ones the statement uses. `previousAssigned` is the same
+    //  for the stop before.
     struct LastCStop
     {
-        uint32_t  pc           = 0;
-        int       file         = -1;
-        int       function     = -1;
-        uint32_t  line         = 0;
-        uint32_t  previousLine = 0;
-        bool      isValid      = false;
+        uint32_t                pc           = 0;
+        int                     file         = -1;
+        int                     function     = -1;
+        uint32_t                line         = 0;
+        uint32_t                previousLine = 0;
+        bool                    isValid      = false;
+        std::vector<Reference>  assigned;
+        std::vector<Reference>  previousAssigned;
     };
 
     mutable LastCStop  m_lastCStop;
@@ -103,4 +118,6 @@ private:
     static void  ScanReferences          (const std::string & text, size_t from, size_t to, std::vector<Reference> & references);
     static bool  TryGetPreviousStatement (const DebugSession & session, int file, int line, std::string & text);
     static bool  IsGlobalName            (const DebugSession & session, const std::string & name);
+    static bool  TryGetIndex             (DebugSession & session, const DebuggerViewSnapshot & snapshot, const CWatchFrame & frame,
+                                          const std::string & expression, std::string & value);
 };
