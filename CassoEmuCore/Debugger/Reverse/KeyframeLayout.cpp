@@ -156,11 +156,14 @@ void KeyframeLayout::ComputeFitLayout (
 //
 //  KeyframeLayout::IsGroupDone
 //
-//  The newest group has longestGroup keyframes, or it has wholeEvery and the
-//  differences collected in it pack to at least its whole snapshot, so
-//  another whole snapshot costs no more than the group already does. A group
-//  also ends before it fills half the table, so a full table always has an
-//  older group to drop.
+//  The newest group has longestGroup keyframes, or it has wholeEvery and its
+//  differences have grown: each recent one packs groupDrift bytes larger than
+//  the group's first ones, and that growth over the group's length so far
+//  costs at least its whole snapshot, so a new whole snapshot costs less than
+//  going on. Differences that stay the same size end a group once they pack
+//  to kMostWholes whole snapshots, which bounds the history one drop takes.
+//  A group also ends before it fills half the table, so a full table always
+//  has an older group to drop.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -169,14 +172,16 @@ bool KeyframeLayout::IsGroupDone (
     size_t                    groupLength,
     size_t                    slotCount,
     size_t                    groupDiffs,
+    size_t                    groupDrift,
     size_t                    groupWhole)
 {
     size_t  halfTable = slotCount / 2;
     bool    isLongest = groupLength >= settings.longestGroup || groupLength + kInFlight >= halfTable;
     bool    isLeast   = groupLength >= settings.wholeEvery;
-    bool    isPaid    = groupDiffs >= groupWhole;
+    bool    isPaid    = groupDrift > 0 && groupDrift * groupLength >= groupWhole;
+    bool    isLargest = groupDiffs >= groupWhole * kMostWholes;
 
 
 
-    return isLongest || (isLeast && isPaid);
+    return isLongest || (isLeast && (isPaid || isLargest));
 }

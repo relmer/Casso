@@ -677,12 +677,12 @@ std::wstring ShellHistory::GetCaption()
 //
 //  ShellHistory::RecordFrame
 //
-//  CPU thread, ahead of each frame. Recording pauses at a Maximum speed
-//  the user chose, and running the machine from the past makes it live again.
+//  CPU thread, ahead of each frame. Running the machine from the past makes
+//  it live again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellHistory::RecordFrame (bool isUserMaximumSpeed)
+void ShellHistory::RecordFrame()
 {
     HRESULT  hr = S_OK;
 
@@ -690,7 +690,7 @@ void ShellHistory::RecordFrame (bool isUserMaximumSpeed)
 
     if (m_reverseHost != nullptr)
     {
-        hr = m_reverseHost->OnFrame (isUserMaximumSpeed);
+        hr = m_reverseHost->OnFrame();
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 }

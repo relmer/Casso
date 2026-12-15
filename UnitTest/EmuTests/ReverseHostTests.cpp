@@ -85,18 +85,15 @@ public:
     }
 
 
-    //  The user's Maximum speed pauses recording, so no keyframe is taken
-    //  while the machine runs there, and leaving it resumes with a keyframe
-    //  marked as following a gap. The debugger's own full-speed run is an
-    //  automatic raise and records on.
-    TEST_METHOD (OnlyAMaximumSpeedTheUserChosePausesRecording)
+    //  Recording goes on at Maximum speed, whether the user chose it or the
+    //  emulator raised it, so history has no gap there.
+    TEST_METHOD (RecordingGoesOnAtMaximumSpeed)
     {
         TestMachine   machine ("Apple2e");
         ReverseHost   host    (machine);
         CpuManager    cpu;
         HRESULT       hr      = S_OK;
         size_t        count   = 0;
-        KeyframeInfo  resumed;
 
 
 
@@ -107,39 +104,20 @@ public:
 
         machine.GetRunner().RunCycles (s_kHostWarmupCycles);
 
-        cpu.SetSpeedMode (SpeedMode::Maximum, SpeedChooser::Automatic);
+        for (SpeedChooser chooser : { SpeedChooser::Automatic, SpeedChooser::User })
+        {
+            cpu.SetSpeedMode (SpeedMode::Maximum, chooser);
 
-        hr = host.OnFrame (cpu.IsUserMaximumSpeed());
-        AssertSucceeded (hr, L"OnFrame at an automatic Maximum");
+            hr = host.OnFrame();
+            AssertSucceeded (hr, L"OnFrame at Maximum");
 
-        Assert::IsFalse (host.GetController().GetSpan().IsPaused(), L"an automatic raise keeps recording");
+            Assert::IsFalse (host.GetController().GetSpan().IsPaused(), L"Maximum keeps recording");
 
-        count = host.GetController().GetKeyframes().GetArena().GetCount();
-        machine.GetRunner().RunCycles (s_kHostGapCycles);
+            count = host.GetController().GetKeyframes().GetArena().GetCount();
+            machine.GetRunner().RunCycles (s_kHostGapCycles);
 
-        Assert::IsTrue (host.GetController().GetKeyframes().GetArena().GetCount() > count, L"keyframes are taken at an automatic Maximum");
-
-        cpu.SetSpeedMode (SpeedMode::Maximum, SpeedChooser::User);
-
-        hr = host.OnFrame (cpu.IsUserMaximumSpeed());
-        AssertSucceeded (hr, L"OnFrame at the user's Maximum");
-
-        Assert::IsTrue (host.GetController().GetSpan().IsPaused(), L"the user's Maximum pauses recording");
-
-        count = host.GetController().GetKeyframes().GetArena().GetCount();
-        machine.GetRunner().RunCycles (s_kHostGapCycles);
-
-        Assert::AreEqual (count, host.GetController().GetKeyframes().GetArena().GetCount(), L"no keyframe while paused");
-
-        cpu.SetSpeedMode (SpeedMode::Authentic, SpeedChooser::User);
-
-        hr = host.OnFrame (cpu.IsUserMaximumSpeed());
-        AssertSucceeded (hr, L"OnFrame back at 1x");
-
-        resumed = host.GetController().GetKeyframes().GetArena().GetInfo (host.GetController().GetKeyframes().GetArena().GetCount() - 1);
-
-        Assert::IsFalse (host.GetController().GetSpan().IsPaused(), L"recording resumed");
-        Assert::IsTrue  (resumed.hasGapBefore, L"the keyframe where it resumed follows a gap");
+            Assert::IsTrue (host.GetController().GetKeyframes().GetArena().GetCount() > count, L"keyframes are taken at Maximum");
+        }
     }
 
 

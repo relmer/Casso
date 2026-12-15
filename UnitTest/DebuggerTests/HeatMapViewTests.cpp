@@ -1116,6 +1116,43 @@ namespace DebuggerTests
         }
 
 
+        //  A move with the pointer in place, as Windows sends when a tip
+        //  opens, leaves the cell framed by the keys; a real move frames the
+        //  cell under the pointer.
+        TEST_METHOD (AMoveInPlaceLeavesTheCellFramedByTheKeys)
+        {
+            HeatMapView     view;
+            DxuiKeyEvent    key;
+            DxuiMouseEvent  move;
+            RECT            first  = {};
+            RECT            second = {};
+            Word            framed = 0;
+
+
+
+            Place (view);
+            first  = view.GetCellRect (0x0010);
+            second = view.GetCellRect (0x0020);
+
+            move.kind        = DxuiMouseEventKind::Move;
+            move.positionDip = { (first.left + first.right) / 2, (first.top + first.bottom) / 2 };
+            (void) view.OnMouse (move);
+            Assert::AreEqual ((Word) 0x0010, *view.GetHover(), L"the pointer frames its cell");
+
+            key.vk = VK_RIGHT;
+            Assert::IsTrue (view.OnKey (key));
+            framed = *view.GetHover();
+            Assert::AreNotEqual ((Word) 0x0010, framed, L"the keys move the frame");
+
+            (void) view.OnMouse (move);
+            Assert::AreEqual (framed, *view.GetHover(), L"a move in place leaves the frame");
+
+            move.positionDip = { (second.left + second.right) / 2, (second.top + second.bottom) / 2 };
+            (void) view.OnMouse (move);
+            Assert::AreEqual ((Word) 0x0020, *view.GetHover(), L"a real move frames the cell under the pointer");
+        }
+
+
 
         TEST_METHOD (ZoomThatKeepsTheRowKeepsTheStretchedCellUnderThePointer)
         {

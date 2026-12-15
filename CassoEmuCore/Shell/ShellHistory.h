@@ -59,7 +59,7 @@ public:
     void            StartRecording     ();
     void            StopRecording      ();
     void            ApplyOptions       (bool isRecording, int budgetMb);
-    void            RecordFrame        (bool isUserMaximumSpeed);
+    void            RecordFrame        ();
 
     bool                  HasReverseHost   () const { return m_reverseHost != nullptr; }
     bool                  IsRecording      () const;

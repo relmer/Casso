@@ -139,7 +139,7 @@ namespace HistoryNetworkTests
 
             for (i = 0; i < count; i++)
             {
-                shell->GetDebugger().GetHistory().RecordFrame (false);
+                shell->GetDebugger().GetHistory().RecordFrame();
                 shell->GetMachine().GetRunner().RunCycles (kFrameCycles);
             }
         }

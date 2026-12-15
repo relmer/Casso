@@ -671,13 +671,19 @@ bool HeatMapView::OnDragOrHover (const DxuiMouseEvent & ev)
 
     if (!m_press.has_value())
     {
-        std::optional<HeatMapBands::Place>  place = m_picker.GetPickPlaceAt (at);
+        std::optional<HeatMapBands::Place>  place   = m_picker.GetPickPlaceAt (at);
+        bool                                isMoved = !m_lastMove.has_value() || m_lastMove->x != at.x || m_lastMove->y != at.y;
+
+
+
+        m_lastMove = at;
 
         (void) m_controls.GetScrollbar().SetHover (m_grid.HasVerticalScroll() && m_controls.GetScrollbar().HitTest (at.x, at.y), at);
 
-        //  A cell framed by the keys stays framed until the pointer is over
-        //  another cell.
-        if (place.has_value() || !m_isKeyFrame)
+        //  A cell framed by the keys stays framed until the pointer moves to
+        //  another cell. Windows also sends a move with the pointer in place,
+        //  such as when a tip opens, and that move leaves the frame alone.
+        if ((place.has_value() && isMoved) || !m_isKeyFrame)
         {
             m_isKeyFrame = false;
             SetHover (place);
@@ -905,6 +911,7 @@ bool HeatMapView::OnMouse (const DxuiMouseEvent & ev)
         if (!IsPressed())
         {
             SetHover (m_isKeyFrame ? m_grid.GetHoverPlace() : std::nullopt);
+            m_lastMove.reset();
             (void) m_controls.GetScrollbar().SetHover (false);
         }
 
