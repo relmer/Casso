@@ -86,6 +86,20 @@ private:
 
     mutable LastStop  m_lastStop;
 
+    //  The innermost C frame at the last stop, recognized by its PC, and the
+    //  line of the stop before it in the same function, or 0.
+    struct LastCStop
+    {
+        uint32_t  pc           = 0;
+        int       file         = -1;
+        int       function     = -1;
+        uint32_t  line         = 0;
+        uint32_t  previousLine = 0;
+        bool      isValid      = false;
+    };
+
+    mutable LastCStop  m_lastCStop;
+
     static void  ScanReferences          (const std::string & text, size_t from, size_t to, std::vector<Reference> & references);
     static bool  TryGetPreviousStatement (const DebugSession & session, int file, int line, std::string & text);
     static bool  IsGlobalName            (const DebugSession & session, const std::string & name);

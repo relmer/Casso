@@ -237,7 +237,27 @@ void AutoWatchBuilder::BuildCAutoWatches (DebugSession & session, DebuggerViewSn
         references = GetReferences (text);
     }
 
-    if (TryGetPreviousStatement (session, pFrame->file, (int) pFrame->line, previousText))
+    //  The line the last stop in this function was on is the statement that
+    //  ran before this one: the machine arrives at a loop's header from the end
+    //  of its body, not from the line above it. With no such stop, the line above
+    //  is the statement before.
+    if (snapshot.cFrame == 0 && (!m_lastCStop.isValid || m_lastCStop.pc != snapshot.pc))
+    {
+        m_lastCStop.previousLine = (m_lastCStop.isValid && m_lastCStop.file == pFrame->file &&
+                                    m_lastCStop.function == pFrame->function && m_lastCStop.line != pFrame->line) ? m_lastCStop.line : 0;
+        m_lastCStop.pc           = snapshot.pc;
+        m_lastCStop.file         = pFrame->file;
+        m_lastCStop.function     = pFrame->function;
+        m_lastCStop.line         = pFrame->line;
+        m_lastCStop.isValid      = true;
+    }
+
+    if (snapshot.cFrame == 0 && m_lastCStop.previousLine != 0 &&
+        session.GetFiles().TryGetSourceText (pFrame->file, (int) m_lastCStop.previousLine, previousText))
+    {
+        assigned = GetAssigned (previousText);
+    }
+    else if (TryGetPreviousStatement (session, pFrame->file, (int) pFrame->line, previousText))
     {
         assigned = GetAssigned (previousText);
     }

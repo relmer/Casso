@@ -51,15 +51,15 @@ namespace DebuggerTests
             }
 
             //  A stop at the line, with each local's value.
-            void  Stop (uint32_t line, const std::vector<std::pair<const char *, const char *>> & locals)
+            void  Stop (uint32_t line, const std::vector<std::pair<const char *, const char *>> & locals, Word pc = kPc)
             {
                 CFrame  frame;
 
 
 
                 snapshot         = DebuggerViewSnapshot();
-                snapshot.pc      = kPc;
-                frame.pc         = kPc;
+                snapshot.pc      = pc;
+                frame.pc         = pc;
                 frame.file       = kFile;
                 frame.line       = line;
                 frame.function   = 3;
@@ -265,6 +265,34 @@ namespace DebuggerTests
             rig.Stop (8, { { "i", "2" }, { "sum", "1" }, { "other", "9" } });
 
             Assert::AreEqual (std::string ("sum=1 i=2 "), rig.GetText());
+        }
+
+
+        //  Stepping from the body of the inner loop of calls.c back to its
+        //  header: the statement that ran is the body, which assigns gGrid,
+        //  so `r` on the line above the header is not marked.
+        TEST_METHOD (AStepBackToALoopHeaderMarksWhatTheBodyAssigned)
+        {
+            Rig  rig ({ "void main (void)",
+                        "{",
+                        "        for (uint8_t r = 0; r < 3; ++r)",
+                        "        {",
+                        "            for (uint8_t col = 0; col < 4; ++col)",
+                        "            {",
+                        "                gGrid[r][col] = op (r, col);",
+                        "            }",
+                        "        }",
+                        "}" });
+
+
+
+            rig.Stop (7, { { "r", "0" }, { "col", "0" } }, 0x0310);
+            rig.Stop (5, { { "r", "0" }, { "col", "0" } }, 0x0320);
+
+            Assert::AreEqual (std::string ("col=0 "), rig.GetText());
+
+            rig.Stop (5, { { "r", "0" }, { "col", "1" } }, 0x0320);
+            Assert::AreEqual (std::string ("col=1 "), rig.GetText(), L"the same stop again");
         }
 
 
