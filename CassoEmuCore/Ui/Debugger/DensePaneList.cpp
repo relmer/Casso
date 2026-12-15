@@ -52,8 +52,8 @@ void DensePaneList::MakeDense (DxuiListView * list)
 //
 //  A precise fit on a new set of rows only grows, so a column sized for wide
 //  rows stays wide after they go. While paused, rows whose text differs from
-//  the rows of the last paused fit have each column fitted again, so the list
-//  has no sideways scroll it does not need. `fittedText` is the caller's copy
+//  the rows of the last paused fit have each column fitted again, the stretch
+//  column (Type) included, so the list has no sideways scroll it does not need. `fittedText` is the caller's copy
 //  of the text of the rows last fitted.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -89,10 +89,7 @@ void DensePaneList::FitColumnsWhilePaused (DxuiListView * list, bool isPaused, s
 
     for (size_t c = 0; c < list->GetColumnCount(); c++)
     {
-        if (!list->GetColumnAt (c).stretch)
-        {
-            list->AutoFitColumnToContent (c);
-        }
+        list->AutoFitColumnToContent (c);
     }
 }
 

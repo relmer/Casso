@@ -3,6 +3,10 @@
 #include "Ui/Debugger/Panes/CallStackPane.h"
 #include "Ui/Debugger/DensePaneList.h"
 
+#include "../Dxui/MockDxuiPainter.h"
+#include "../Dxui/MockDxuiTextRenderer.h"
+#include "../Dxui/MockDxuiTheme.h"
+
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 
@@ -111,6 +115,36 @@ namespace DebuggerTests
             pane.Apply ({}, {}, { MakeFrames()[0] }, false);
             DensePaneList::FitColumnsWhilePaused (&list, true, fitted);
             Assert::IsTrue (fitted != first, L"new rows are fitted again");
+        }
+
+
+        //  The last column stretches to the room left, which fits nothing,
+        //  so its text was cut short; it fits the rows as the others do.
+        TEST_METHOD (TheStretchColumnFitsTheRowsWhilePaused)
+        {
+            DxuiListView                                  list;
+            std::vector<std::vector<DxuiListView::Cell>>  rows;
+            DxuiDpiScaler                                 scaler;
+            MockDxuiPainter                               painter;
+            MockDxuiTextRenderer                          text;
+            MockDxuiTheme                                 theme;
+            std::wstring                                  fitted;
+
+
+
+            rows.push_back ({ DxuiListView::Cell { L"gGrid" }, DxuiListView::Cell { L"int[4][4]" } });
+            text.SetCannedMetrics (L"int[4][4]", SIZE { 200, 16 });
+
+            scaler.SetDpi (96);
+            list.SetColumns    ({ DxuiListView::Column { L"Name", 0, false }, DxuiListView::Column { L"Type", 0, true } });
+            list.SetShowHeader (false);
+            list.SetRows       (std::move (rows));
+            list.Layout        (RECT { 0, 0, 150, 300 }, scaler);
+
+            DensePaneList::FitColumnsWhilePaused (&list, true, fitted);
+            list.Paint (painter, text, theme);
+
+            Assert::IsTrue (list.GetColumnEffectiveWidthPx (1) >= 200, L"Type is as wide as its text, not the room left");
         }
     };
 }
