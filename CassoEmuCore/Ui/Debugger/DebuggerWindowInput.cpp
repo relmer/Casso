@@ -463,6 +463,34 @@ bool DebuggerWindow::OnMappedCommand (int commandId)
         return true;
     }
 
+    //  In a source document with the focus, the cursor actions read the line
+    //  the keyboard is on.
+    for (int slot = 0; slot < SourceDocuments::kMaxDocuments && m_latest.Get() != nullptr; slot++)
+    {
+        const SourceDocumentPane  & document = m_sources->GetDocument (slot);
+
+        if (document.GetView() == nullptr || GetFocused() != document.GetView())
+        {
+            continue;
+        }
+
+        if (action == DebuggerKeySchemes::Action::ToggleBreakpoint)
+        {
+            (void) document.GetModel().ToggleFocusBreakpoint();
+            return true;
+        }
+
+        if (action == DebuggerKeySchemes::Action::RunToCursor)
+        {
+            if (document.GetModel().GetFocusAddress().has_value())
+            {
+                RunAction (RunActions::GetRunToCursor (*document.GetModel().GetFocusAddress()));
+            }
+
+            return true;
+        }
+    }
+
     //  The cursor actions read the disassembly view last used.
     if (m_latest.Get() != nullptr)
     {

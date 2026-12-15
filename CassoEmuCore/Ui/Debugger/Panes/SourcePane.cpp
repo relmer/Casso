@@ -940,6 +940,35 @@ std::optional<Word> SourcePane::GetFocusAddress() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SourcePane::ToggleFocusBreakpoint
+//
+//  F9 on the line the keyboard is on, as a press on its margin.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SourcePane::ToggleFocusBreakpoint()
+{
+    int  row  = m_view->GetFocusRow();
+    int  line = (row >= 0 && row < (int) m_rowLines.size()) ? m_rowLines[(size_t) row] : 0;
+    int  file = m_fileId;
+
+
+
+    if (line <= 0 || !HasCode (line) || !SourceLineLookup::GetToggleAction (*m_state, file, line, CommandMode::AppleWin).has_value())
+    {
+        return false;
+    }
+
+    m_run ([this, file, line] (CommandMode mode) { return *SourceLineLookup::GetToggleAction (*m_state, file, line, mode); });
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SourcePane::OnDoubleClick
 //
 ////////////////////////////////////////////////////////////////////////////////

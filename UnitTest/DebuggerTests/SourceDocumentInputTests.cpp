@@ -14,6 +14,7 @@
 #include "Debugger/Source/SourcePathList.h"
 #include "Core/TextEncoding.h"
 #include "Ui/Debugger/OperandResultTip.h"
+#include "Ui/Debugger/RunActions.h"
 #include "Ui/Debugger/Panes/OperandTipController.h"
 #include "Ui/Debugger/Panes/SourceDocumentPanes.h"
 #include "Ui/Debugger/Panes/SourcePane.h"
@@ -112,6 +113,7 @@ namespace SourceDocumentInputTests
         using DebuggerWindow::GetOperandTips;
         using DebuggerWindow::OperandTipCell;
         using DebuggerWindow::OperandTipScreen;
+        using DebuggerWindow::OnMappedCommand;
     };
 
 
@@ -570,6 +572,42 @@ namespace SourceDocumentInputTests
 
             Key (window, VK_END, true);
             Assert::AreEqual (2, view->GetFocusRow(), L"Ctrl+End");
+        }
+
+
+        //  F9 in a focused document sets or clears the breakpoint on the line
+        //  the keyboard is on, not the PC's, and does nothing on a line with no
+        //  code. Ctrl+F10 runs to that line's address.
+        TEST_METHOD (F9SetsTheBreakpointOnTheFocusedLine)
+        {
+            CassoTheme       theme  = CassoTheme::MakeSkeuomorphic();
+            SourceHost       host;
+            SourceWindow     window (theme, host);
+            DxuiTextView   * view   = OpenDocument (window, MakeSnapshot());
+            RECT             bounds = view->GetBounds();
+
+
+
+            Press (window, POINT { bounds.left + kMenuX, bounds.top + GetRowY (1) });
+            Assert::IsTrue   (window.GetFocused() == view, L"the document has the focus");
+            host.echoes.clear();
+
+            (void) window.OnMappedCommand ((int) DebuggerKeySchemes::Action::ToggleBreakpoint);
+            Assert::AreEqual ((size_t) 1, host.echoes.size());
+            Assert::AreEqual (BreakpointActions::GetSourceBreakpoint ("main.a65", 2, CommandMode::AppleWin).echo, host.echoes.back(), L"set on LDA's line");
+
+            Key (window, VK_DOWN, false);
+            (void) window.OnMappedCommand ((int) DebuggerKeySchemes::Action::ToggleBreakpoint);
+            Assert::AreEqual (BreakpointActions::GetClearBreakpoint (kBreakpointId, CommandMode::AppleWin).echo, host.echoes.back(), L"cleared on RTS's line");
+
+            Key (window, VK_HOME, true);
+            (void) window.OnMappedCommand ((int) DebuggerKeySchemes::Action::ToggleBreakpoint);
+            Assert::AreEqual ((size_t) 2, host.echoes.size(), L"a comment can't take a breakpoint");
+
+            Key (window, VK_DOWN, false);
+            (void) window.OnMappedCommand ((int) DebuggerKeySchemes::Action::RunToCursor);
+            Assert::AreEqual ((size_t) 3, host.echoes.size());
+            Assert::AreEqual (RunActions::GetRunToCursor (0x0300).echo, host.echoes.back(), L"run to LDA's line");
         }
 
 
