@@ -150,8 +150,9 @@ public:
     static DriveRunSummary  GetRunSummary (const DiagnosticRun & run);
 
     //  The health of one test's report. A report whose run did not complete
-    //  is untested. The speed test is good for a mean within 3 RPM of 300,
-    //  warning within 6, and bad beyond, as the gauge's bands are. The verify
+    //  is untested. The speed test is good for a mean from 298.5 to 301.5
+    //  RPM, warning from 297.3 to 302.8, and bad beyond, as the gauge's
+    //  bands are. The verify
     //  is good with no failures, warning when no more sectors than a track's
     //  failed, and bad beyond. The stepper test is as GetStepperHealth has
     //  it. Any other test is untested.
@@ -201,9 +202,6 @@ private:
     static constexpr size_t           kDayStart       = 8;
     static constexpr size_t           kDayChars       = 2;
     static constexpr int              kMonthsInYear   = 12;
-    static constexpr double           kNominalRpm     = 300.0;
-    static constexpr double           kGoodBandRpm    = 3.0;
-    static constexpr double           kWarningBandRpm = 6.0;
 
     //  Used for good when the theme has no color for a good sector.
     static constexpr uint32_t  kFallbackGoodArgb = 0xFF3FA34D;

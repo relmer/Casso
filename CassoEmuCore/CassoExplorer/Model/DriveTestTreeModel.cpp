@@ -6,6 +6,7 @@
 #include "CassoLink/Diagnostics/AlignmentTest.h"
 #include "CassoLink/Diagnostics/CrossCheck.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
+#include "CassoLink/Diagnostics/DriveSuite.h"
 #include "CassoLink/Diagnostics/QuarterTrackScan.h"
 #include "CassoLink/Diagnostics/StepperTest.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
@@ -657,7 +658,7 @@ DriveHealth DriveTestTreeModel::GetReportHealth (const DiagnosticReport & report
     CrossCheckResult           crossResult;
     CrossCheckSide             crossSide   = CrossCheckSide::A;
     double                     sum         = 0.0;
-    double                     deviation   = 0.0;
+    DriveSuiteStepState        speed       = DriveSuiteStepState::Failed;
     int                        failing     = 0;
     bool                       isComplete  = report.status == DiagnosticStatus::Complete;
     bool                       hasReadings = false;
@@ -680,8 +681,8 @@ DriveHealth DriveTestTreeModel::GetReportHealth (const DiagnosticReport & report
             sum += reading.rpm;
         }
 
-        deviation = std::abs (sum / (double) readings.size() - kNominalRpm);
-        health    = (deviation <= kGoodBandRpm) ? DriveHealth::Good : (deviation <= kWarningBandRpm) ? DriveHealth::Warning : DriveHealth::Bad;
+        speed  = DriveSuite::ClassifySpeed (sum / (double) readings.size());
+        health = (speed == DriveSuiteStepState::Passed) ? DriveHealth::Good : (speed == DriveSuiteStepState::Warning) ? DriveHealth::Warning : DriveHealth::Bad;
     }
     else if (report.testId == TrackVerifyTest::kTestId)
     {

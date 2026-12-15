@@ -66,20 +66,21 @@ std::vector<DriveSuiteStep> DriveSuite::BuildPlan (const DriveSuiteSettings & se
 //
 //  DriveSuite::ClassifySpeed
 //
-//  The bands of the speed gauge: green within 3 RPM of 300, yellow within 6,
-//  and red beyond.
+//  The bands of the speed gauge: green from 298.5 to 301.5 RPM, yellow from
+//  297.3 to 302.8 outside that, and red beyond.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 DriveSuiteStepState DriveSuite::ClassifySpeed (double meanRpm)
 {
-    double  deviation = std::abs (meanRpm - kNominalRpm);
+    bool  green  = meanRpm >= kGreenLowRpm  && meanRpm <= kGreenHighRpm;
+    bool  yellow = meanRpm >= kYellowLowRpm && meanRpm <= kYellowHighRpm;
 
 
 
-    return (deviation <= kGreenBandRpm)  ? DriveSuiteStepState::Passed
-         : (deviation <= kYellowBandRpm) ? DriveSuiteStepState::Warning
-                                         : DriveSuiteStepState::Failed;
+    return green  ? DriveSuiteStepState::Passed
+         : yellow ? DriveSuiteStepState::Warning
+                  : DriveSuiteStepState::Failed;
 }
 
 

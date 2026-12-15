@@ -67,8 +67,6 @@ private:
     static constexpr int     kChartMinRpm         = 290;
     static constexpr int     kChartMaxRpm         = 310;
     static constexpr int     kChartNominalRpm     = 300;
-    static constexpr int     kBandLowRpm          = 297;
-    static constexpr int     kBandHighRpm         = 303;
     static constexpr double  kMsPerSecond         = 1000.0;
     static constexpr int     kCellSize            = 14;
     static constexpr int     kCellPitch           = 15;

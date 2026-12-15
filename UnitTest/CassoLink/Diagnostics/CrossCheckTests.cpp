@@ -405,7 +405,7 @@ public:
 
 
 
-        yellow.rpmB = 304.5;
+        yellow.rpmB = 302.5;
         red.rpmA    = 310.0;
 
         Assert::IsTrue (Evaluate (yellow).outcome == CrossCheckOutcome::SpeedOutOfRange);

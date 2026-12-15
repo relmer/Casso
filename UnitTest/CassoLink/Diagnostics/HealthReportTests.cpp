@@ -381,7 +381,7 @@ public:
     TEST_METHOD (Build_Health_IsAWordBesideEachColor)
     {
         std::string  good    = Build ({ MakeSpeedRun ("r1", "2026-12-13T10:00:00Z", { 301.0 }) });
-        std::string  warning = Build ({ MakeSpeedRun ("r1", "2026-12-13T10:00:00Z", { 295.0 }) });
+        std::string  warning = Build ({ MakeSpeedRun ("r1", "2026-12-13T10:00:00Z", { 297.5 }) });
         std::string  bad     = Build ({ MakeSpeedRun ("r1", "2026-12-13T10:00:00Z", { 280.0 }) });
 
 

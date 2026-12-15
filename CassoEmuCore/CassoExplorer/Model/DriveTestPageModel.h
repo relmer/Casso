@@ -5,6 +5,7 @@
 #include "CassoLink/Diagnostics/AlignmentTest.h"
 #include "CassoLink/Diagnostics/DiagnosticReport.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
+#include "CassoLink/Diagnostics/DriveSuite.h"
 #include "CassoLink/Diagnostics/QuarterTrackScan.h"
 #include "CassoLink/Diagnostics/StepperTest.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
@@ -89,8 +90,8 @@ class DriveTestPageModel
 public:
     static constexpr double              kGaugeLowRpm     = 290.0;
     static constexpr double              kGaugeHighRpm    = 310.0;
-    static constexpr double              kTargetLowRpm    = 299.0;
-    static constexpr double              kTargetHighRpm   = 301.0;
+    static constexpr double              kTargetLowRpm    = DriveSuite::kTargetLowRpm;
+    static constexpr double              kTargetHighRpm   = DriveSuite::kTargetHighRpm;
     static constexpr int                 kDriveCount      = 2;
     static constexpr std::array<int, 5>  kPassChoices     = { 1, 2, 3, 5, 10 };
     static constexpr int                 kPatternCount    = 5;

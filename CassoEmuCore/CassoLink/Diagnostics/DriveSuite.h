@@ -222,8 +222,16 @@ public:
     static constexpr int     kSpeedMs       = kSpeedSeconds * 1000;
     static constexpr int     kPatternCount  = TrackVerifyTest::kPatternAlternating + 1;
     static constexpr double  kNominalRpm    = 300.0;
-    static constexpr double  kGreenBandRpm  = 3.0;
-    static constexpr double  kYellowBandRpm = 6.0;
+
+    //  The speed bands. Yellow is the acceptable range of Apple's Disk ][
+    //  service procedure, 26 either side of center on its D-Speed scale,
+    //  and the target is the range that procedure adjusts a drive to.
+    static constexpr double  kGreenLowRpm   = 298.5;
+    static constexpr double  kGreenHighRpm  = 301.5;
+    static constexpr double  kYellowLowRpm  = 297.3;
+    static constexpr double  kYellowHighRpm = 302.8;
+    static constexpr double  kTargetLowRpm  = 299.5;
+    static constexpr double  kTargetHighRpm = 300.0;
 
     //  The test ids of the sections that are not a test's results.
     static constexpr Byte    kCheckTestId   = 4;

@@ -249,7 +249,7 @@ public:
 
 
 
-        steps.results[kSpeed] = MakeSpeed (296.0);
+        steps.results[kSpeed] = MakeSpeed (297.5);
 
         AssertSucceeded (suite.Run (steps, nullptr));
 
@@ -278,13 +278,13 @@ public:
 
     TEST_METHOD (ClassifySpeed_BandEdges_AreGreenYellowAndRed)
     {
-        Assert::IsTrue (DriveSuite::ClassifySpeed (297.0) == DriveSuiteStepState::Passed,  L"297 is green");
-        Assert::IsTrue (DriveSuite::ClassifySpeed (303.0) == DriveSuiteStepState::Passed,  L"303 is green");
-        Assert::IsTrue (DriveSuite::ClassifySpeed (296.9) == DriveSuiteStepState::Warning, L"296.9 is yellow");
-        Assert::IsTrue (DriveSuite::ClassifySpeed (294.0) == DriveSuiteStepState::Warning, L"294 is yellow");
-        Assert::IsTrue (DriveSuite::ClassifySpeed (306.0) == DriveSuiteStepState::Warning, L"306 is yellow");
-        Assert::IsTrue (DriveSuite::ClassifySpeed (293.9) == DriveSuiteStepState::Failed,  L"293.9 is red");
-        Assert::IsTrue (DriveSuite::ClassifySpeed (306.1) == DriveSuiteStepState::Failed,  L"306.1 is red");
+        Assert::IsTrue (DriveSuite::ClassifySpeed (298.5) == DriveSuiteStepState::Passed,  L"298.5 is green");
+        Assert::IsTrue (DriveSuite::ClassifySpeed (301.5) == DriveSuiteStepState::Passed,  L"301.5 is green");
+        Assert::IsTrue (DriveSuite::ClassifySpeed (298.4) == DriveSuiteStepState::Warning, L"298.4 is yellow");
+        Assert::IsTrue (DriveSuite::ClassifySpeed (297.3) == DriveSuiteStepState::Warning, L"297.3 is yellow");
+        Assert::IsTrue (DriveSuite::ClassifySpeed (302.8) == DriveSuiteStepState::Warning, L"302.8 is yellow");
+        Assert::IsTrue (DriveSuite::ClassifySpeed (297.2) == DriveSuiteStepState::Failed,  L"297.2 is red");
+        Assert::IsTrue (DriveSuite::ClassifySpeed (302.9) == DriveSuiteStepState::Failed,  L"302.9 is red");
     }
 
 

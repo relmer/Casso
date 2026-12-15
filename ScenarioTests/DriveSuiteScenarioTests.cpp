@@ -192,7 +192,7 @@ public:
     static constexpr size_t  kVerify0 = 3;
 
 
-    TEST_METHOD (CleanDrive_EveryStepPasses_AndTheRunHasEverySection)
+    TEST_METHOD (CleanDrive_EveryStepAfterSpeedPasses_AndTheRunHasEverySection)
     {
         ProgramRig     rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
         SuiteOutcome   outcome;
@@ -205,9 +205,13 @@ public:
 
         Assert::IsTrue (outcome.run.GetEnd() == DriveSuiteEnd::Complete, L"the suite finishes");
 
+        //  A sector image's track is 400 bits short of a revolution, so the
+        //  emulated drive turns at about 302.4 RPM, in the yellow band.
+        Assert::IsTrue (GetState (outcome, kSpeed) == DriveSuiteStepState::Warning, L"the speed is in the yellow band");
+
         for (size_t index = 0; index < outcome.run.GetPlan().size(); index++)
         {
-            Assert::IsTrue (GetState (outcome, index) == DriveSuiteStepState::Passed, std::format (L"step {} passed", index).c_str());
+            Assert::IsTrue (index == kSpeed || GetState (outcome, index) == DriveSuiteStepState::Passed, std::format (L"step {} passed", index).c_str());
         }
 
         Assert::IsTrue (outcome.saved.kind == DiagnosticRunKind::Suite);
@@ -280,6 +284,6 @@ public:
 
         Assert::IsTrue (isAnyBad, L"a verify finds the bad spot");
         Assert::IsTrue (outcome.run.GetEnd() == DriveSuiteEnd::Complete, L"the suite goes on");
-        Assert::IsTrue (GetState (outcome, kSpeed) == DriveSuiteStepState::Passed);
+        Assert::IsTrue (GetState (outcome, kSpeed) == DriveSuiteStepState::Warning);
     }
 };

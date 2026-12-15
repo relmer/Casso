@@ -341,8 +341,8 @@ void HealthReport::AppendSpeed (std::string & out, const Latest & latest)
 
     AppendSpeedChart (out, readings);
 
-    out += "<p class=\"note\">Good is an average within 3 RPM of 300. Warning is within 6 RPM. Bad is beyond 6 RPM. "
-           "The shaded band on the chart is 297 to 303 RPM.</p>\n";
+    out += "<p class=\"note\">Good is an average from 298.5 to 301.5 RPM. Warning is from 297.3 to 302.8 RPM. Bad is outside that. "
+           "The shaded band on the chart is 298.5 to 301.5 RPM.</p>\n";
 
 Error:
     return;
@@ -418,7 +418,7 @@ void HealthReport::AppendSpeedChart (std::string & out, const std::vector<SpeedR
                         kChartWidth, kChartHeight, kChartWidth, kChartHeight);
     out += "<title>Spindle speed in RPM over the run</title>\n";
     out += std::format ("<rect class=\"band\" x=\"{}\" y=\"{:.1f}\" width=\"{:.0f}\" height=\"{:.1f}\"/>\n",
-                        kChartLeft, MapY ((double) kBandHighRpm, low, high), plotW, MapY ((double) kBandLowRpm, low, high) - MapY ((double) kBandHighRpm, low, high));
+                        kChartLeft, MapY (DriveSuite::kGreenHighRpm, low, high), plotW, MapY (DriveSuite::kGreenLowRpm, low, high) - MapY (DriveSuite::kGreenHighRpm, low, high));
     out += std::format ("<line class=\"nominal\" x1=\"{}\" y1=\"{:.1f}\" x2=\"{}\" y2=\"{:.1f}\"/>\n",
                         kChartLeft, MapY ((double) kChartNominalRpm, low, high), kChartWidth - kChartRight, MapY ((double) kChartNominalRpm, low, high));
     out += std::format ("<line class=\"axis\" x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{:.0f}\"/>\n", kChartLeft, kChartTop, kChartLeft, bottom);

@@ -427,14 +427,14 @@ public:
 
 
 
-    TEST_METHOD (GetReportHealth_Speed_IsByTheDistanceOfTheAverageFromThreeHundred)
+    TEST_METHOD (GetReportHealth_Speed_IsByTheBandOfTheAverage)
     {
         Assert::IsTrue (DriveHealth::Good    == DriveTestTreeModel::GetReportHealth (MakeSpeedReport (300.0)));
-        Assert::IsTrue (DriveHealth::Good    == DriveTestTreeModel::GetReportHealth (MakeSpeedReport (297.5)));
-        Assert::IsTrue (DriveHealth::Warning == DriveTestTreeModel::GetReportHealth (MakeSpeedReport (295.0)));
-        Assert::IsTrue (DriveHealth::Warning == DriveTestTreeModel::GetReportHealth (MakeSpeedReport (306.0)));
-        Assert::IsTrue (DriveHealth::Bad     == DriveTestTreeModel::GetReportHealth (MakeSpeedReport (293.0)));
-        Assert::IsTrue (DriveHealth::Bad     == DriveTestTreeModel::GetReportHealth (MakeSpeedReport (310.0)));
+        Assert::IsTrue (DriveHealth::Good    == DriveTestTreeModel::GetReportHealth (MakeSpeedReport (298.6)));
+        Assert::IsTrue (DriveHealth::Warning == DriveTestTreeModel::GetReportHealth (MakeSpeedReport (297.5)));
+        Assert::IsTrue (DriveHealth::Warning == DriveTestTreeModel::GetReportHealth (MakeSpeedReport (302.5)));
+        Assert::IsTrue (DriveHealth::Bad     == DriveTestTreeModel::GetReportHealth (MakeSpeedReport (297.0)));
+        Assert::IsTrue (DriveHealth::Bad     == DriveTestTreeModel::GetReportHealth (MakeSpeedReport (303.0)));
     }
 
 

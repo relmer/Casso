@@ -109,8 +109,8 @@ A user has just acquired an old Disk ][ and has their Apple connected to Casso
 over CassoLink. They open the drive test, select the drive, insert any
 formatted disk, and start the speed test. The PC displays the spindle speed on
 a gauge, updated about once a second, against the 300 RPM target, with a strip
-chart of the last minute of readings. The gauge is green within 1% of 300 RPM,
-yellow within 2%, and red beyond that. With the drive's cover off, they turn
+chart of the last minute of readings. The gauge is green from 298.5 to 301.5 RPM,
+yellow from 297.3 to 302.8, and red beyond that. With the drive's cover off, they turn
 the speed trimpot and watch the gauge settle in the green band. They stop the
 test and the drive motor turns off.
 
@@ -134,8 +134,8 @@ compare the readings.
    and the connection works for other tasks.
 4. **Given** the drive is empty or its disk is unformatted, **When** the user starts
    the speed test, **Then** a message states that the test needs a formatted disk.
-5. **Given** a reading of 297 to 303 RPM, **Then** the gauge is green. **Given**
-   294 to 306 RPM outside that band, **Then** it is yellow. **Given** any other
+5. **Given** a reading of 298.5 to 301.5 RPM, **Then** the gauge is green. **Given**
+   297.3 to 302.8 RPM outside that band, **Then** it is yellow. **Given** any other
    reading, **Then** it is red.
 
 ---
@@ -608,9 +608,12 @@ the image's nibbles for that track.
 
 - **FR-003**: The speed test MUST report spindle speed to within ±0.5 RPM at least
   once a second, and MUST display the last 60 seconds of readings.
-- **FR-029**: The gauge MUST be green from 297 to 303 RPM, yellow from 294 to
-  306 RPM outside that, and red beyond. The drive's speed health MUST use the
-  same bands.
+- **FR-029**: The gauge MUST be green from 298.5 to 301.5 RPM, yellow from 297.3 to
+  302.8 RPM outside that, and red beyond. Yellow is the acceptable range of
+  Apple's Disk ][ Technical Procedures, 26 either side of center on the D-Speed
+  scale, where one unit measured 0.106 RPM in the emulator. The gauge MUST mark
+  299.5 to 300.0 RPM, the range that procedure adjusts a drive to, as the target.
+  The drive's speed health MUST use the same bands.
 
 **Disk check**
 
@@ -768,7 +771,7 @@ the image's nibbles for that track.
 
 - **SC-001**: On a drive whose speed has been measured by another tool, the speed
   test result is within 0.5 RPM of that measurement.
-- **SC-002**: A user can bring a drive's speed into the 299 to 301 RPM range with the
+- **SC-002**: A user can bring a drive's speed into the 299.5 to 300.0 RPM range with the
   speed test alone, in under 5 minutes.
 - **SC-003**: A full single-pass format and verify of 35 tracks finishes in under 3
   minutes.
