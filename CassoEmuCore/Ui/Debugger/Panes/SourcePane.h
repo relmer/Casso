@@ -142,8 +142,8 @@ public:
     std::optional<Word>  GetFocusAddress () const;
     void                 OnDoubleClick   (POINT atDip);
 
-    //  Sets or clears the breakpoint on the line the keyboard is on; false
-    //  when that line has no code.
+    //  Sets or clears the breakpoint on the line the keyboard is on, or on
+    //  the next line with code; false when no line from there on has code.
     bool                 ToggleFocusBreakpoint ();
 
     //  The glyph margin, as the disassembly's gutter: the pointer over it

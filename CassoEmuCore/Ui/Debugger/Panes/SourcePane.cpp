@@ -942,19 +942,28 @@ std::optional<Word> SourcePane::GetFocusAddress() const
 //
 //  SourcePane::ToggleFocusBreakpoint
 //
-//  F9 on the line the keyboard is on, as a press on its margin.
+//  F9 on the line the keyboard is on, as a press on its margin, or on the
+//  next line with code.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool SourcePane::ToggleFocusBreakpoint()
 {
-    int  row  = m_view->GetFocusRow();
-    int  line = (row >= 0 && row < (int) m_rowLines.size()) ? m_rowLines[(size_t) row] : 0;
-    int  file = m_fileId;
+    int   file  = m_fileId;
+    int   line  = 0;
+    bool  found = false;
 
 
 
-    if (line <= 0 || !HasCode (line) || !SourceLineLookup::GetToggleAction (*m_state, file, line, CommandMode::AppleWin).has_value())
+    //  On a line with no code, such as a declaration or a blank line, the
+    //  breakpoint goes on the next line that has some, as in Visual Studio.
+    for (int row = std::max (m_view->GetFocusRow(), 0); row < (int) m_rowLines.size() && !found; row++)
+    {
+        line  = m_rowLines[(size_t) row];
+        found = line > 0 && HasCode (line) && SourceLineLookup::GetToggleAction (*m_state, file, line, CommandMode::AppleWin).has_value();
+    }
+
+    if (!found)
     {
         return false;
     }

@@ -602,11 +602,12 @@ namespace SourceDocumentInputTests
 
             Key (window, VK_HOME, true);
             (void) window.OnMappedCommand ((int) DebuggerKeySchemes::Action::ToggleBreakpoint);
-            Assert::AreEqual ((size_t) 2, host.echoes.size(), L"a comment can't take a breakpoint");
+            Assert::AreEqual ((size_t) 3, host.echoes.size());
+            Assert::AreEqual (BreakpointActions::GetSourceBreakpoint ("main.a65", 2, CommandMode::AppleWin).echo, host.echoes.back(), L"a comment's goes on LDA's line, the next with code");
 
             Key (window, VK_DOWN, false);
             (void) window.OnMappedCommand ((int) DebuggerKeySchemes::Action::RunToCursor);
-            Assert::AreEqual ((size_t) 3, host.echoes.size());
+            Assert::AreEqual ((size_t) 4, host.echoes.size());
             Assert::AreEqual (RunActions::GetRunToCursor (0x0300).echo, host.echoes.back(), L"run to LDA's line");
         }
 
