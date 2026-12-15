@@ -540,6 +540,72 @@ public:
 
 
 
+    TEST_METHOD (ALetter_ClicksTheButtonItStarts_WithoutAlt)
+    {
+        DialogFixture   fixture;
+        DxuiButton    & yes = fixture.AddButton (IDYES);
+        DxuiButton    & no  = fixture.AddButton (IDNO);
+
+        yes.SetLabel (L"Yes");
+        no.SetLabel  (L"No");
+        fixture.controller.Begin (nullptr, IDYES, true, nullptr);
+
+        Assert::IsTrue   (fixture.controller.HandleKey ('N', false, false));
+        Assert::AreEqual (IDNO, fixture.host.lastResult);
+
+        Assert::IsFalse  (fixture.controller.HandleKey ('N', false, true), L"Ctrl+N is not the access key");
+        Assert::AreEqual (1, fixture.host.endCalls);
+    }
+
+
+
+
+    TEST_METHOD (AnAmpersandLetter_WinsOverAFirstLetter_AndASharedFirstLetterClicksNothing)
+    {
+        DialogFixture   fixture;
+        DxuiButton    & copy  = fixture.AddButton (IDYES);
+        DxuiButton    & cut   = fixture.AddButton (IDNO);
+        DxuiButton    & clear = fixture.AddButton (IDRETRY);
+        DxuiButton    & close = fixture.AddButton (IDCANCEL);
+
+        copy.SetLabel  (L"Copy");
+        cut.SetLabel   (L"C&ut");
+        clear.SetLabel (L"Clear");
+        close.SetLabel (L"Close");
+        fixture.controller.Begin (nullptr, IDYES, true, nullptr);
+
+        Assert::IsFalse  (fixture.controller.HandleKey ('C', false, false), L"three labels start with C");
+        Assert::AreEqual (0, fixture.host.endCalls);
+
+        Assert::IsTrue   (fixture.controller.HandleKey ('U', false, false));
+        Assert::AreEqual (IDNO, fixture.host.lastResult, L"the & letter");
+    }
+
+
+
+
+    TEST_METHOD (ALetter_InADialogWithATextBox_NeedsAlt)
+    {
+        DialogFixture   fixture;
+        DxuiButton    & no = fixture.AddButton (IDNO);
+
+        no.SetLabel (L"No");
+        (void) fixture.root.Add<DxuiTextInput>();
+        fixture.controller.Begin (nullptr, IDNO, true, nullptr);
+
+        Assert::IsFalse  (fixture.controller.HandleKey ('N', false, false), L"the letter is typed in the box");
+        Assert::AreEqual (0, fixture.host.endCalls);
+
+        DxuiInputState::SetKeyReader ([] (int vk) { return (SHORT) ((vk == VK_MENU) ? 0x8000 : 0); });
+        Assert::IsTrue   (fixture.controller.HandleKey ('N', false, false), L"Alt+N");
+        DxuiInputState::SetKeyReader (nullptr);
+
+        Assert::AreEqual (IDNO, fixture.host.lastResult);
+    }
+
+
+
+
     TEST_METHOD (End_Modal_ExitsTheLoopOnce_AndKeepsTheFirstResult)
     {
         DialogFixture  fixture;

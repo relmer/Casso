@@ -61,10 +61,12 @@ public:
 private:
     bool  MoveFocusByTab    (bool shift);
     bool  RouteKeyToFocused (WPARAM vk, bool shift);
+    bool  TryClickAccessKey (WPARAM vk);
     void  WireButtons       ();
 
-    static DxuiButton  * FindButtonById (IDxuiControl * node, int commandId);
-    static void          ForEachButton  (IDxuiControl * node, const std::function<void (DxuiButton *)> & fn);
+    static DxuiButton  * FindButtonById      (IDxuiControl * node, int commandId);
+    static void          ForEachButton       (IDxuiControl * node, const std::function<void (DxuiButton *)> & fn);
+    static void          ForEachShownControl (IDxuiControl * node, const std::function<void (IDxuiControl *)> & fn);
 
     IDxuiDialogHost   & m_host;
     DxuiFocusManager  & m_focus;

@@ -205,7 +205,7 @@ bool DxuiDialogController::HandleKey (WPARAM vk, bool shift, bool ctrl)
                 m_focus.GetFocusedControl()->SetFocusCueVisible (true);
             }
 
-            isHandled = RouteKeyToFocused (vk, shift);
+            isHandled = RouteKeyToFocused (vk, shift) || (!ctrl && TryClickAccessKey (vk));
             break;
     }
 
@@ -247,6 +247,122 @@ bool DxuiDialogController::TryClickButton (int commandId)
     }
 
     return fired;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiDialogController::TryClickAccessKey
+//
+//  A letter or digit clicks the visible, enabled button it is the access key
+//  of: the letter after the `&` in its label, or, for a label with no `&`,
+//  its first letter when no other button's label starts with it and no
+//  button's `&` letter is that key. A link or a toolbar button has no first
+//  letter key. Alt is not needed unless a text box is visible, where
+//  the letter is typed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiDialogController::TryClickAccessKey (WPARAM vk)
+{
+    bool          isLetter  = (vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9');
+    bool          hasText   = false;
+    wchar_t       key       = (wchar_t) towlower ((wint_t) vk);
+    DxuiButton  * marked    = nullptr;
+    DxuiButton  * byFirst   = nullptr;
+    int           firstHits = 0;
+
+
+
+    if (!isLetter)
+    {
+        return false;
+    }
+
+    ForEachShownControl (&m_root, [&] (IDxuiControl * control)
+    {
+        DxuiButton    * button = dynamic_cast<DxuiButton *> (control);
+        std::wstring    label;
+        auto            first  = label.end();
+
+
+
+        hasText = hasText || (control->IsEnabled() && control->GetAccessibleRole() == DxuiAccessibleRole::TextInput);
+
+        if (button == nullptr || !button->IsEnabled())
+        {
+            return;
+        }
+
+        if (button->GetAccelerator() != 0)
+        {
+            marked = (marked == nullptr && button->GetAccelerator() == key) ? button : marked;
+            return;
+        }
+
+        if (button->GetVariant() == DxuiButton::Variant::Link || button->GetVariant() == DxuiButton::Variant::Toolbar)
+        {
+            return;
+        }
+
+        label = button->GetAccessibleName();
+        first = std::ranges::find_if (label, [] (wchar_t ch) { return iswalnum (ch) != 0; });
+
+        if (first != label.end() && (wchar_t) towlower (*first) == key)
+        {
+            byFirst = button;
+            firstHits++;
+        }
+    });
+
+    if (hasText && !DxuiInputState::IsKeyDown (VK_MENU))
+    {
+        return false;
+    }
+
+    if (marked == nullptr && firstHits == 1)
+    {
+        marked = byFirst;
+    }
+
+    if (marked == nullptr)
+    {
+        return false;
+    }
+
+    marked->Click();
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiDialogController::ForEachShownControl
+//
+//  Every control in the tree under node, skipping a hidden control and
+//  everything under it, such as a property sheet's other pages.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiDialogController::ForEachShownControl (IDxuiControl * node, const std::function<void (IDxuiControl *)> & fn)
+{
+    if (node == nullptr || !node->IsVisible())
+    {
+        return;
+    }
+
+    fn (node);
+
+    for (size_t i = 0; i < node->GetChildCount(); ++i)
+    {
+        ForEachShownControl (node->GetChild (i), fn);
+    }
 }
 
 
