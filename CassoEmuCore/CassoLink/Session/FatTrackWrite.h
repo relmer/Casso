@@ -52,10 +52,10 @@ public:
     static constexpr int  kLastRead   = 27;     // 6.75
 
     //  Rings and tracks are fitted to a turn this many cells short of the
-    //  measured one, about 1%. A write fitted to the whole turn runs past the
+    //  measured one, about 2%. A write fitted to the whole turn runs past the
     //  seam when the motor turns a little slower, and destroys the sector
     //  that follows it.
-    static constexpr size_t  kSeamMarginCells = 500;
+    static constexpr size_t  kSeamMarginCells = 1000;
 
     //  The steps for a WOZ, NIB or NB2 file, each fitted to a turn of
     //  `turn` cells. E_INVALIDARG for no ring position or one past the

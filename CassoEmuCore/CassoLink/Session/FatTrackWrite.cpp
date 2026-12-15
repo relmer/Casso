@@ -51,7 +51,8 @@ HRESULT FatTrackWrite::BuildSteps (std::span<const Byte> fileBytes, std::span<co
         }
     }
 
-    CBREx (ring != nullptr, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (ring != nullptr,         HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (turn > kSeamMarginCells, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     for (int position = kFirstErase; erases.empty() && position <= kLastErase; position++)
     {
