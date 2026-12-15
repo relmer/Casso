@@ -330,6 +330,24 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  StartupDiskPicker::GetPickedPath
+//
+//  Escape, Cancel and the close box confirm nothing, which starts the
+//  machine without a disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring StartupDiskPicker::GetPickedPath (const PickerOutcome & outcome)
+{
+    return outcome.isConfirmed ? outcome.path : std::wstring();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  StartupDiskPicker::Run
 //
 //  OLE is initialized for the picker's drag and drop and its shell icons,
@@ -338,7 +356,7 @@ Error:
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT StartupDiskPicker::Run (HINSTANCE instance, HWND owner, const std::wstring & machineName, const ReceivingDrive & drive, const std::wstring & driveLabel,
-                                const std::string & activeTheme, std::wstring & outDiskPath, bool & outIsClosed)
+                                const std::string & activeTheme, std::wstring & outDiskPath)
 {
     HRESULT             hr       = S_OK;
     HRESULT             hrOle    = OleInitialize (nullptr);
@@ -349,15 +367,13 @@ HRESULT StartupDiskPicker::Run (HINSTANCE instance, HWND owner, const std::wstri
 
 
     outDiskPath.clear();
-    outIsClosed = false;
 
     host.Prepare (MakeRequest (machineName, drive, driveLabel, {}, {}), CassoExplorerPrefs::MapCassoTheme (activeTheme), owner, false);
 
     hr = host.RunModal (instance);
     CHR (hr);
 
-    outIsClosed = !host.GetOutcome().isConfirmed;
-    outDiskPath = host.GetOutcome().path;
+    outDiskPath = GetPickedPath (host.GetOutcome());
 
 Error:
     if (SUCCEEDED (hrOle))

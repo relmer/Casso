@@ -214,7 +214,7 @@ public:
 
     // Records a mounted disk's folder in the known-folder list Casso
     // Explorer and the picker share.
-    void  RecordKnownFolder (const std::string & imagePath);
+    static void  RecordKnownFolder (const std::string & imagePath);
 
     // Wires the store's decision report to the tools waiting on a reload.
     void  InstallIntentReplies ();

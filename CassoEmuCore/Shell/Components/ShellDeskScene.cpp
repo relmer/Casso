@@ -1264,6 +1264,22 @@ bool ShellDeskScene::IsBelowStripArea (const RECT & labelPx, bool onStrip) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDeskScene::IsDriveRowInBand
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDeskScene::IsDriveRowInBand() const
+{
+    return m_shell.DeskSceneActive() && !m_shell.CrtMonitorActive() && !m_shell.AreDrivesOnStrip() &&
+           m_deskScene.Composition().driveCount > 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDeskScene::SyncSceneViewReadout
 //
 //  The scene pose -- orbit, zoom and pan -- written across the middle of the
@@ -1352,7 +1368,8 @@ void ShellDeskScene::SyncSceneViewReadout()
 //  enough that it reads as furniture of the window rather than part of the
 //  machines, with room under it for its hint. Hidden wherever the scene is
 //  not the thing on screen -- fullscreen shows the picture, the 2D paths
-//  have no scene to turn.
+//  have no scene to turn, and with the monitor frame hidden the drives are a
+//  fixed row in the band.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1363,7 +1380,7 @@ void ShellDeskScene::LayoutSceneCompass()
     LONG   marginPx = m_shell.m_scaler.ToPx (10);
     LONG   hintH    = m_shell.m_scaler.ToPx (s_kCompassHintHeightDp);
     LONG   hintW    = m_shell.m_scaler.ToPx (s_kCompassHintWidthDp);
-    bool   show     = m_shell.DeskSceneActive() && !m_shell.m_renderer->GetD3D().IsFullscreen() &&
+    bool   show     = m_shell.CrtMonitorActive() && !m_shell.m_renderer->GetD3D().IsFullscreen() &&
                       (vp.right - vp.left) > sidePx * 3;
     RECT   rc       = {};
     RECT   hint     = {};
@@ -1632,9 +1649,10 @@ void ShellDeskScene::SyncSceneDriveLabels()
     const DeskSceneComposition &  comp    = onStrip ? m_stripComp : m_deskScene.Composition();
     bool                          visible = m_shell.DeskSceneActive() && (!stripOn || onStrip);
     float                         fontDip = s_kSceneDriveLabelFontDip;
-    // The strip has nothing in front of its drives, so it keeps the chrome
-    // label; the desk hands its names to the scene instead.
-    bool                                          inScene   = visible && !onStrip;
+    // Nothing is in front of the drives on the strip or in the band, so their
+    // disk labels are chrome text. On the desk they are drawn in the scene.
+    bool                                          inBand    = IsDriveRowInBand();
+    bool                                          inScene   = visible && !onStrip && !inBand;
     std::array<std::wstring, 2>                   names;
     std::array<std::wstring, s_kSceneLabelCount>  fullNames;
     int                                           halfW     = GetSceneLabelHalfWidthPx (comp);
@@ -1643,7 +1661,7 @@ void ShellDeskScene::SyncSceneDriveLabels()
     SIZE                                          cellPx    = { halfW * 2, stripH };
     IDxuiTextRenderer                           * text      = (m_shell.m_host != nullptr) ? m_shell.m_host->GetTextRenderer() : nullptr;
     float                                         fontPx    = fontDip * (float) m_shell.m_scaler.GetDpi() / (float) s_kBaseDpi;
-    bool                                          hoverOnly = !onStrip && !m_shell.IsDeskSlideActive();
+    bool                                          hoverOnly = !onStrip && !inBand && !m_shell.IsDeskSlideActive();
 
 
 
@@ -1724,7 +1742,7 @@ void ShellDeskScene::SyncSceneDriveLabels()
 
         // On the strip a long name scrolls under the pointer, as on the desk,
         // whose baked names keep their own periods.
-        if (onStrip)
+        if (onStrip || inBand)
         {
             SetStripLabelMarquee (m_sceneDriveLabel[i], i, name, nameRc);
         }
@@ -2051,7 +2069,7 @@ bool ShellDeskScene::UpdateSceneLabelHover (int x, int y, int64_t nowMs)
 
     // On the desk, the ray test picks the drive, as a click does. The projected
     // rectangles overlap in a stack: the //c's covers every drive on it.
-    if (m_shell.DeskSceneActive() && !stripOn)
+    if (m_shell.DeskSceneActive() && !stripOn && !IsDriveRowInBand())
     {
         float           extraT = 0.0f;
         int             extra  = GetExtraAt (x, y, extraT);
@@ -2077,7 +2095,7 @@ bool ShellDeskScene::UpdateSceneLabelHover (int x, int y, int64_t nowMs)
             hovered = s_kSceneTapeNameCell;
         }
     }
-    else if (m_shell.DeskSceneActive() && onStrip)
+    else if (m_shell.DeskSceneActive() && (onStrip || IsDriveRowInBand()))
     {
         for (int i = 0; i < comp.driveCount && i < (int) m_sceneDriveLabelRect.size(); i++)
         {

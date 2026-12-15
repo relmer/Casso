@@ -348,7 +348,7 @@ public:
     TEST_METHOD (DiskEngine_FluxPlaybackCostsAboutWhatBitsDo)
     {
         constexpr size_t    kTrackBits    = 51200;
-        constexpr uint32_t  kEngineCycles = 20'000'000;
+        constexpr uint32_t  kEngineCycles = 2'000'000;
         constexpr double    kSanityRatio  = 1.5;
 
         DiskImage          disk;

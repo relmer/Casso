@@ -31,6 +31,10 @@ ShellKeyOwner ShellKeyRouting::GetKeyOwner (
     {
         owner = ShellKeyOwner::PaddleExit;
     }
+    else if (state.isContextMenuOpen)
+    {
+        owner = ShellKeyOwner::ContextMenu;
+    }
     else if (state.toolbarOwnsKeyboard)
     {
         owner = ShellKeyOwner::Toolbar;

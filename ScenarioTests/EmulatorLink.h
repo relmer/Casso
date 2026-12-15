@@ -86,7 +86,7 @@ public:
             if (process.hProcess != nullptr)
             {
                 TerminateProcess (process.hProcess, 0);
-                WaitForSingleObject (process.hProcess, INFINITE);
+                WaitForSingleObject (process.hProcess, kStopMs);
                 CloseHandle (process.hProcess);
                 CloseHandle (process.hThread);
             }

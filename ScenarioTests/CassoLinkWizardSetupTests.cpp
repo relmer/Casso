@@ -5,6 +5,7 @@
 #include "FakeDiskFileIo.h"
 #include "GuestSession.h"
 #include "KeystrokeInjector.h"
+#include "MachineTime.h"
 #include "CassoLink/MachineSocketStream.h"
 #include "TestMachine.h"
 #include "TextScreenScraper.h"
@@ -178,8 +179,9 @@ public:
 
 
     //  A stream a connection opens over a stream the test creates: a close has
-    //  no effect, as closing a COM port does not unplug the cable, and a
-    //  pause runs the machine for its length. Each byte is added to `log`.
+    //  no effect, as closing a COM port does not unplug the cable, its time is
+    //  the machine's, and a pause runs the machine for its length. Each byte
+    //  is added to `log`.
     struct Paced : IByteStream
     {
         std::shared_ptr<IByteStream>    inner;
@@ -205,7 +207,7 @@ public:
         size_t    GetReadableCount() override             { return inner->GetReadableCount(); }
         bool      IsClosed() const override               { return inner->IsClosed(); }
         void      Close() override                        { }
-        uint64_t  GetTickMs() override                    { return inner->GetTickMs(); }
+        uint64_t  GetTickMs() override                    { return MachineTime::GetMs (*machine); }
         void      Pause (uint64_t microseconds) override  { machine->GetRunner().RunCycles (microseconds * kClockHz / 1'000'000); }
     };
 
@@ -304,7 +306,7 @@ public:
     //  The PC's COM port, sound devices, TCP listener and TCP connection: the
     //  machine's serial line, its cassette ports, the modem's line once it
     //  connects, and an Uthernet II's listening socket on the fake host
-    //  network.
+    //  network. Its time is the machine's.
     struct Factory : IByteStreamFactory
     {
         TestMachine                         * machine    = nullptr;
@@ -348,6 +350,16 @@ public:
         {
             outStream = std::make_unique<DualCassetteByteStream> (std::make_shared<EmulatedCassetteAudio> (*machine));
             return S_OK;
+        }
+
+        uint64_t  GetTickMs() override
+        {
+            return MachineTime::GetMs (*machine);
+        }
+
+        void  WaitIdle (std::condition_variable_any &, std::unique_lock<std::mutex> & lock, std::stop_token stop, DWORD ms, const std::function<bool()> & isReady) override
+        {
+            MachineTime::RunIdle (*machine, lock, stop, ms, isReady);
         }
 
         //  The connection from the modem once it connects, as a listening

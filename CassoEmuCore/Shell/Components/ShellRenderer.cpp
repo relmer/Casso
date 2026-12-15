@@ -1353,12 +1353,14 @@ void ShellRenderer::TakeScreenshot()
         //  all -- they are widgets in a band docked under it, where the desk
         //  scene models them inside the picture area. Full scene left them
         //  out, which made it identical to Screen only in every flat theme.
-        //  The band's surface runs from its top to the bottom of the client,
-        //  so the union takes the switch bar between them as well: those
-        //  switches are the machine's too.
+        //  The //c switch bar is under the drives, and those switches are the
+        //  machine's too, so it is part of the union.
         if (m_shell.m_chrome->IsDriveBandSurfaceVisible())
         {
-            inputs.machineChromePx = m_shell.m_chrome->GetDriveBandSurfaceBounds();
+            RECT  drives   = m_shell.m_chrome->GetDriveBandSurfaceBounds();
+            RECT  switches = m_shell.m_chrome->GetSwitchBandBounds();
+
+            UnionRect (&inputs.machineChromePx, &drives, &switches);
         }
     }
 

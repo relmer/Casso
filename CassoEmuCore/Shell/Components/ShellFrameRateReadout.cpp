@@ -120,15 +120,21 @@ void ShellFrameRateReadout::SyncFrameRateReadout()
     // either.
     {
         RECT  bar    = m_chrome.m_switchBand.GetBounds();
+        RECT  drives = m_chrome.m_driveBand.GetBounds();
         RECT  status = m_chrome.GetStatus().GetBand().GetBounds();
         LONG  bottom = client.bottom;
 
-        // Above whichever of the switch bar and the status bar is higher.
+        // Above the highest of the drive band, the switch bar, and the status bar.
         if (!m_shell.m_renderer->GetD3D().IsFullscreen())
         {
             if (bar.bottom > bar.top)
             {
                 bottom = (std::min) (bottom, bar.top);
+            }
+
+            if (drives.bottom > drives.top)
+            {
+                bottom = (std::min) (bottom, drives.top);
             }
 
             if (status.bottom > status.top)

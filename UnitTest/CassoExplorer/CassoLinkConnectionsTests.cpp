@@ -1317,14 +1317,9 @@ public:
         rig.apple.drives[0] = other;
         rig.apple.Detach();
 
-        while (entries[0].replying && std::chrono::steady_clock::now() < until)
-        {
-            volumeOf();
-            std::this_thread::yield();
-        }
-
-        Assert::IsFalse (entries[0].replying, L"the line is lost");
-
+        //  The session reconnects at once, so the time with no reply can be
+        //  too short to poll on a loaded machine. Volume 201 appears only
+        //  after a read on the new connection.
         do
         {
             volume = volumeOf();

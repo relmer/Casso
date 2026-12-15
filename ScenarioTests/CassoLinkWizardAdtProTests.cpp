@@ -5,6 +5,7 @@
 #include "FakeDiskFileIo.h"
 #include "FixtureProvider.h"
 #include "KeystrokeInjector.h"
+#include "MachineTime.h"
 #include "TestMachine.h"
 #include "TextScreenScraper.h"
 #include "CassoExplorer/Actions/ActionsLinkDisk.h"
@@ -71,7 +72,6 @@ public:
     static constexpr uint64_t      kScanCycles     = 6 * kClockHz;
     static constexpr int           kMaxKeyPresses  = 24;
     static constexpr DWORD         kTransferMs     = 8 * 60 * 1000;
-    static constexpr DWORD         kNoReplyMs      = 90 * 1000;
     static constexpr DWORD         kDsrMs          = 15 * 1000;
     static constexpr size_t        kFileNameStep   = 2;
     static constexpr DWORD         kAudioMs        = 3 * 60 * 1000;
@@ -84,7 +84,6 @@ public:
     static constexpr const char *  kServerIp       = "SERVER IP ADDR";
     static constexpr const char *  kConfigureDhcp  = "CONFIGURE DHCP";
     static constexpr DWORD         kReadyMs        = 2 * 60 * 1000;
-    static constexpr DWORD         kPollMs         = 100;
     static constexpr Byte          kKeyUp          = 0x0B;
     static constexpr Byte          kKeyDown        = 0x0A;
     static constexpr Byte          kKeyRight       = 0x15;
@@ -1000,21 +999,6 @@ public:
     }
 
 
-    //  Polls until `done` or `timeoutMs` pass.
-    static bool  WaitUntil (const std::function<bool()> & done, DWORD timeoutMs)
-    {
-        auto  deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds (timeoutMs);
-
-
-
-        while (!done() && std::chrono::steady_clock::now() < deadline)
-        {
-            std::this_thread::sleep_for (std::chrono::milliseconds (kPollMs));
-        }
-
-        return done();
-    }
-
 
     //  An offer's outcome: the offered image, drive 2's disk, the progress
     //  and screen at the end, a script step's failure, and the latest bytes
@@ -1106,7 +1090,7 @@ public:
             AssertSucceeded (connections.Start (settings.name));
             AssertSucceeded (connections.OfferDisk (settings.name, TextEncoding::WideToNarrow (fileName), run.offered));
 
-            run.isDone = WaitUntil ([&] ()
+            run.isDone = MachineTime::WaitUntil (machine, [&] ()
             {
                 LinkOfferProgress  progress = connections.GetOfferProgress (settings.name);
 
@@ -1340,21 +1324,5 @@ public:
         Assert::IsTrue (run.failure.empty(), Widen (run.failure).c_str());
         Assert::IsTrue (run.isDone, Widen (std::format ("ADTPro receives the disk ({} of {} blocks):\n{}{}", run.progress.blocksSent, run.progress.totalBlocks, run.screen, run.line)).c_str());
         Assert::IsTrue (run.received == run.offered, L"drive 2 has the offered image");
-    }
-
-
-    //  The settings the wizard used before MakeAdtProSettings returned an
-    //  ADTPro-compatible server: a CassoLink session on the serial line,
-    //  which drops ADTPro's request.
-    TEST_METHOD (ASerialSession_DropsAdtProsRequest)
-    {
-        OfferRun  run = RunSerialOffer (AppleModel::AppleIIe, LinkWizardChecklist::kDefaultIIcPort, LinkTransport::Serial, kNoReplyMs);
-
-
-
-        Logger::WriteMessage (run.line.c_str());
-        Assert::IsFalse (run.isDone, L"no transfer");
-        Assert::AreEqual (0, run.progress.blocksSent, L"no block sent");
-        Assert::IsTrue (run.screen.find ("HOST TIMEOUT") != std::string::npos, Widen ("ADTPro times out:\n" + run.screen).c_str());
     }
 };

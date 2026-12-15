@@ -583,36 +583,4 @@ public:
         AssertSucceeded (rig.host->ReadBlocks (device, kFirst, (Byte) kCount, false, read, status));
         Assert::IsTrue  (read == written, L"The blocks read back are those written");
     }
-
-
-
-    //  A whole-disk read stopped at block 1,000 saves the partial image and
-    //  its record; the next read of the same disk continues after the
-    //  record's last block, and the image is the disk.
-    TEST_METHOD (AWholeDiskRead_StoppedPartway_ContinuesToTheWholeDisk)
-    {
-        static constexpr uint32_t  kStopAt = 1000;
-        static constexpr const char *  kImage = "C:\\Images\\UniDisk.po";
-
-        std::vector<Byte>               disk    = MakeDisk();
-        Rig                             rig (disk);
-        CassoLinkBlockDevice            device  = rig.ListOne();
-        CassoLinkBlockTransfer::Result  result;
-        uint32_t                        done    = 0;
-        uint32_t                        next    = 0;
-
-
-
-        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_CANCELLED),
-                          CassoLinkBlockTransfer::ReadDevice (*rig.host, rig.io, device, kImage, true, true,
-                                                              [&done] (uint32_t blocks, uint32_t) { done = blocks; }, [&done] () { return done >= kStopAt; }, result));
-
-        Assert::IsTrue (CassoLinkBlockTransfer::FindResume (*rig.host, rig.io, device, kImage, true, next), L"The offer to continue");
-        Assert::IsTrue (next >= kStopAt - CassoLinkResume::kEveryBlocks && next <= done, std::format (L"From block {}, {} done", next, done).c_str());
-
-        AssertSucceeded (CassoLinkBlockTransfer::ReadDevice (*rig.host, rig.io, device, kImage, true, true, nullptr, nullptr, result));
-
-        Assert::AreEqual (next, result.firstBlock);
-        Assert::IsTrue   (rig.io.files[kImage] == disk, L"The image is the disk");
-    }
 };

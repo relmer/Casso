@@ -38,15 +38,19 @@ static constexpr LPCWSTR   s_kpszChevronShut  = L"\xE76C";
 //  NibblesView::Rebuild
 //
 //  The sections and lines for the selected track, rebuilt when the track,
-//  the row width or a kind's open state changes.
+//  its nibble count, the row width or a kind's open state changes. A track
+//  analyzed again can be at the same address, so the address alone misses
+//  it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void NibblesView::Rebuild() const
 {
-    const TrackAnalysis *  track  = m_context.GetTrack();
-    int                    perRow = GetPerRow();
-    uint32_t               open   = 0;
+    const TrackAnalysis *  track   = m_context.GetTrack();
+    int                    perRow  = GetPerRow();
+    uint32_t               open    = 0;
+    size_t                 nibbles = (track != nullptr) ? track->framed.nibbles.size() : 0;
+    int                    quarter = (track != nullptr && m_context.model != nullptr) ? m_context.model->GetQuarterTrack() : -1;
 
 
 
@@ -55,14 +59,16 @@ void NibblesView::Rebuild() const
         open |= m_isOpen[k] ? (1u << k) : 0u;
     }
 
-    if (track != m_builtFor || perRow != m_builtPerRow || open != m_builtOpen || m_context.trackB != m_builtForB)
+    if (track != m_builtFor || nibbles != m_builtNibbles || quarter != m_builtQuarter || perRow != m_builtPerRow || open != m_builtOpen || m_context.trackB != m_builtForB)
     {
-        m_builtFor    = track;
-        m_builtPerRow = perRow;
-        m_builtOpen   = open;
-        m_builtForB   = m_context.trackB;
+        m_builtFor     = track;
+        m_builtNibbles = nibbles;
+        m_builtQuarter = quarter;
+        m_builtPerRow  = perRow;
+        m_builtOpen    = open;
+        m_builtForB    = m_context.trackB;
         m_lines.clear();
-        m_sections = (track != nullptr && m_context.analysis != nullptr) ? NibbleSections::Build (*m_context.analysis, m_context.model->GetQuarterTrack()) : vector<NibbleSection>();
+        m_sections = (quarter >= 0 && m_context.analysis != nullptr) ? NibbleSections::Build (*m_context.analysis, quarter) : vector<NibbleSection>();
 
         for (int s = 0; s < static_cast<int> (m_sections.size()); s++)
         {
@@ -346,6 +352,7 @@ void NibblesView::PaintRow (IDxuiPainter & painter, IDxuiTextRenderer & text, co
     float                  pad      = m_scaler.ToPxf (1.0f);
     HRESULT                hrSize   = S_OK;
     std::wstring           extra;
+    int                    total    = static_cast<int> (std::min (track.framed.nibbles.size(), track.nibbleKinds.size()));
 
 
 
@@ -361,9 +368,11 @@ void NibblesView::PaintRow (IDxuiPainter & painter, IDxuiTextRenderer & text, co
     text.DrawString (std::format (L"{:04X}", line.firstNibble).c_str(), static_cast<float> (m_boundsDip.left), y, offW, rowH, theme.ForegroundMuted(), textPx,
                      DxuiTheme::kMonoFace, DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
 
-    for (int col = 0; col < line.count; col++)
+    //  A field that starts near the end of a track, as a WOZ track's can,
+    //  continues at the track's first nibble.
+    for (int col = 0; col < line.count && total > 0; col++)
     {
-        int                   n      = line.firstNibble + col;
+        int                   n      = (line.firstNibble + col) % total;
         const FramedNibble &  nibble = track.framed.nibbles[static_cast<size_t> (n)];
 
         x      = m_boundsDip.left + offW + col * cellW;
@@ -896,11 +905,13 @@ int NibblesView::HitLine (POINT pointPx) const
 
 int NibblesView::HitTest (POINT pointPx) const
 {
-    float  offW   = m_scaler.ToPxf (static_cast<float> (kOffsetDip));
-    float  cellW  = m_scaler.ToPxf (static_cast<float> (kCellDip));
-    int    line   = HitLine (pointPx);
-    int    col    = static_cast<int> ((pointPx.x - m_boundsDip.left - offW) / cellW);
-    int    nibble = -1;
+    float                  offW   = m_scaler.ToPxf (static_cast<float> (kOffsetDip));
+    float                  cellW  = m_scaler.ToPxf (static_cast<float> (kCellDip));
+    int                    line   = HitLine (pointPx);
+    int                    col    = static_cast<int> ((pointPx.x - m_boundsDip.left - offW) / cellW);
+    int                    nibble = -1;
+    const TrackAnalysis  * track  = m_context.GetTrack();
+    int                    count  = (track != nullptr) ? static_cast<int> (track->framed.nibbles.size()) : 0;
 
 
 
@@ -908,6 +919,8 @@ int NibblesView::HitTest (POINT pointPx) const
     {
         nibble = m_lines[static_cast<size_t> (line)].firstNibble + col;
     }
+
+    nibble = (nibble >= 0 && count > 0) ? nibble % count : -1;
 
     return nibble;
 }

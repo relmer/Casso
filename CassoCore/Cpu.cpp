@@ -47,6 +47,7 @@ void Cpu::Reset()
 
     m_hasLastBranch   = false;
     m_hasLastBranchTo = false;
+    m_isJammed        = false;
 
     std::fill (memory.begin(), memory.end(), Byte (0));
 }
@@ -167,9 +168,12 @@ void Cpu::TracePush (Byte opcode)
 //  whether the branch was taken: this used to infer it from PC having moved,
 //  and a taken branch with a zero displacement moves PC nowhere.
 //
-//  An illegal opcode is a 2-cycle NOP that keeps running rather than an
-//  assert: real software executes undocumented NMOS ops this table does not
-//  carry yet (GH #52), and trapping would break titles that work on hardware.
+//  An NMOS JAM opcode stops the CPU, as it does on a real 6502: PC stays at
+//  the JAM and every later step uses kJammedStepCycles until a reset clears
+//  m_isJammed.
+//
+//  The other illegal opcodes are the unstable undocumented ones, whose result
+//  depends on the chip. Each runs as a 2-cycle NOP.
 //
 ////////////////////////////////////////////////////////////////////////////////
 void Cpu::StepOne()
@@ -181,6 +185,13 @@ void Cpu::StepOne()
     Word               next        = 0;
 
 
+
+    if (m_isJammed)
+    {
+        m_lastCycles    = kJammedStepCycles;
+        m_lastPenalties = 0;
+        return;
+    }
 
     m_instructionStart = start;
 
@@ -194,18 +205,19 @@ void Cpu::StepOne()
         ObserveFetch (opcode);
     }
 
+    if (!microcode.isLegal && IsJamOpcode (opcode))
+    {
+        DEBUGMSG (L"JAM opcode $%02X at PC=$%04X; the CPU is halted until a reset\n", opcode, PC);
+
+        m_isJammed      = true;
+        m_lastCycles    = kJammedStepCycles;
+        m_lastPenalties = 0;
+
+        return;
+    }
+
     if (!microcode.isLegal)
     {
-        DEBUGMSG (L"Illegal opcode $%02X at PC=$%04X\n", opcode, PC);
-
-        // Do NOT break into the debugger on an illegal / not-yet-implemented
-        // opcode: real software (e.g. Space Quarks) legitimately executes NMOS
-        // undocumented ops we have not added yet (GH #52), and the DEBUGMSG above
-        // already records the opcode + PC. Treat it as a 2-cycle single-byte NOP
-        // and keep running. Uncomment the assert to break in while tracking down
-        // a specific illegal-opcode fault.
-        // ASSERT (false);
-
         m_lastCycles    = 2;
         m_lastPenalties = 0;
         ++PC;
@@ -286,6 +298,31 @@ void Cpu::StepOne()
         m_lastBranchTo    = PC;
         m_hasLastBranchTo = true;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsJamOpcode
+//
+//  The twelve NMOS opcodes that halt the CPU: $x2 for every high nibble but
+//  8, A, C and E, whose $x2 slots are 2-byte NOPs.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Cpu::IsJamOpcode (Byte opcode)
+{
+    constexpr Byte  kLowNibbleMask = 0x0F;
+    constexpr Byte  kJamLowNibble  = 0x02;
+    constexpr Byte  kNopColumnMask = 0x90;
+    constexpr Byte  kNopColumn     = 0x80;
+
+
+
+    return (opcode & kLowNibbleMask) == kJamLowNibble && (opcode & kNopColumnMask) != kNopColumn;
 }
 
 

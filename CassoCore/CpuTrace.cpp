@@ -144,6 +144,34 @@ bool CpuTrace::TryGetEntry (size_t index, Entry & entry) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CpuTrace::GetPcs
+//
+//  The recorded instructions' addresses, oldest first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuTrace::GetPcs (std::vector<Word> & outPcs) const
+{
+    Entry   entry = {};
+    size_t  size  = GetSize();
+
+
+
+    outPcs.clear();
+    outPcs.reserve (size);
+
+    for (size_t i = 0; i < size && TryGetEntry (i, entry); i++)
+    {
+        outPcs.push_back (entry.pc);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CpuTrace::RecordAccess
 //
 //  A bus access, stored on the newest entry as its last access. Only the

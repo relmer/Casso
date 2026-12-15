@@ -120,6 +120,7 @@ public:
     // The entries the ring has, oldest first.
     size_t    GetSize     () const;
     bool      TryGetEntry (size_t index, Entry & entry) const;
+    void      GetPcs      (std::vector<Word> & outPcs) const;
 
     // Writes the ring to a text file, oldest first. onProgress (may be
     // empty) is called periodically with (entriesWritten, totalEntries) so a

@@ -638,10 +638,19 @@ void ShellChrome::UpdateViewportLayout (int widthPx, int heightPx)
         // A machine with no Disk ][ controller composes no row at all, and a
         // band too small to solve leaves the scene empty rather than stale.
         // With auto-hide on, the band is gone and the strip has the drives.
+        //
+        // The band has no desk under it, so the fit omits the shadow margin
+        // in front of the drives.
         if (m_shell.m_scene->DeskSceneDriveCount() > 0 && !m_shell.AreDrivesOnStrip())
         {
+            DeskSceneMetrics  bandMetrics = m_shell.m_scene->GetScene().Metrics();
+
+
+
+            bandMetrics.drivePadDepthMm = 0.0f;
+
             composed = DeskSceneLayout::ComputeStrip (driveRow, m_shell.m_scaler.GetDpi(), m_shell.m_scene->DeskSceneDriveCount(),
-                                                      m_shell.m_scene->GetScene().Metrics(), comp,
+                                                      bandMetrics, comp,
                                                       DeskSceneLayout::kDriveBandGazeDownRad) == S_OK;
         }
 
@@ -990,14 +999,18 @@ void ShellChrome::SyncChromeBands()
 
 void ShellChrome::CollectDockedBands (IDxuiControl * (& outBands)[kDockedBandCount])
 {
+    IDxuiControl *  bottomBands[ChromeBandLayout::kBottomBandCount] = {};
+
+
+
     outBands[0] = &m_titleBand;
     outBands[1] = &m_navBand;
     outBands[2] = &m_toolbarBand;
     outBands[3] = &m_changeBand;
     outBands[4] = &m_standInBand;
-    outBands[5] = &m_status.GetBand();   // ahead of the drive band, so it is at the very bottom
-    outBands[6] = &m_driveBand;
-    outBands[7] = &m_switchBand;
+
+    ChromeBandLayout::GetBottomBands (m_status.GetBand(), m_switchBand, m_driveBand, bottomBands);
+    std::copy (std::begin (bottomBands), std::end (bottomBands), &outBands[5]);
 }
 
 
@@ -1371,9 +1384,9 @@ void ShellChrome::ApplyThemeToChrome (const CassoTheme & theme)
 //
 //  Settings > Theme opt in/out for the CRT monitor -- the escape hatch back to
 //  the flat picture at classic sizes (the 3D drives stay either way).
-//  Persists the choice, then re-runs the authoritative OnSize layout at the
-//  current client size so the monitor appears or disappears in place -- the
-//  window itself does not resize; Ctrl+0 reaches the mode's 100% default.
+//  Persists the choice, re-runs the OnSize layout at the current client
+//  size, and then posts the Ctrl+0 reset so the scene and the window fit the
+//  new layout.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1404,6 +1417,7 @@ void ShellChrome::SetCrtMonitorEnabled (bool enabled)
         (void) m_shell.OnSize ((UINT) (rcClient.right - rcClient.left),
                                (UINT) (rcClient.bottom - rcClient.top));
         m_shell.m_renderer->GetD3D().MarkRedrawNeeded();
+        PostMessage (m_shell.m_hwnd, WM_COMMAND, IDM_VIEW_RESET_SIZE, 0);
     }
 
 Error:
@@ -1443,9 +1457,9 @@ void ShellChrome::SetSwitchBarShown (bool shown)
 //
 //  ShellChrome::SetAutoHideDrives
 //
-//  Persists the choice, then re-runs the OnSize layout at the current client
-//  size. The window size stays the same, so with auto-hide on the picture
-//  area is taller by the drive band's height.
+//  Persists the choice, re-runs the OnSize layout at the current client
+//  size, and then posts the Ctrl+0 reset so the scene and the window fit the
+//  new layout.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1466,6 +1480,7 @@ void ShellChrome::SetAutoHideDrives (bool enabled)
         (void) m_shell.OnSize ((UINT) (rcClient.right - rcClient.left),
                                (UINT) (rcClient.bottom - rcClient.top));
         m_shell.m_renderer->GetD3D().MarkRedrawNeeded();
+        PostMessage (m_shell.m_hwnd, WM_COMMAND, IDM_VIEW_RESET_SIZE, 0);
     }
 
 Error:
@@ -2157,15 +2172,11 @@ void ShellChrome::RegisterDock()
     // is up does not push the question off the top of the chrome.
     m_chromeDock.SetDock (m_standInBand, DxuiDock::Top);
 
-    // The status bar, at the very bottom of the window under the drive bar;
-    // CollectDockedBands lists it ahead of the drive band.
+    // The bottom bands stack in the order of ChromeBandLayout::GetBottomBands,
+    // which CollectDockedBands calls.
     m_chromeDock.SetDock (m_status.GetBand(), DxuiDock::Bottom);
-    m_chromeDock.SetDock (m_driveBand,   DxuiDock::Bottom);
-
-    // Registered AFTER the drive band so the dock peels the drive bar off the
-    // very bottom first and the //c switch strip lands just above it (between
-    // the viewport and the joystick/paddle/mouse bar).
     m_chromeDock.SetDock (m_switchBand,  DxuiDock::Bottom);
+    m_chromeDock.SetDock (m_driveBand,   DxuiDock::Bottom);
     m_chromeDock.SetDock (m_centerBand,  DxuiDock::Fill);
 }
 
