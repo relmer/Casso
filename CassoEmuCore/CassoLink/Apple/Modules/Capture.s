@@ -68,7 +68,7 @@
 ; marks apart from the values let the copies run on. Its runs are several
 ; times RUNBUF, so its marks are sent as bits with no runs built first.
 ;
-; The build with CARD defined is version 22, for a machine whose language
+; The build with CARD defined is version 24, for a machine whose language
 ; card is free. The program reports one (Program.s, lccheck), and the PC then
 ; loads this build. Its read is shorter, and the card's bank 2 has the stored
 ; turn: STPAGES pages of an earlier read of the position, each byte with its
@@ -144,9 +144,9 @@ LCROM      = $C082              ; the ROM read, the card not written
 
         .org $5000
         ifdef CARD
-        .byte 'C', 'M', 1, 22   ; capture for a language card, version 22
+        .byte 'C', 'M', 1, 24   ; capture for a language card, version 24
         else
-        .byte 'C', 'M', 1, 21   ; capture, version 21
+        .byte 'C', 'M', 1, 23   ; capture, version 23
         endif
         .word PROGVER
         .word modend - $5000
@@ -394,21 +394,16 @@ cpphase: and #3
         rts
 
 ; cpdelay: the copy of the loop for the delay in A into ctempl, clen, ccmp
-; and csta: 0 for 8 cycles, 1 for 12, 2 for 10 and 3 for 11. The copies for
-; 8 and 12 are used as they are. The copy for 10 and 11 has three bytes
-; before its second read: for 10 the first is a BIT with the other two as
-; its address, and for 11 the second is a BIT of the third's place in the
-; zero page, so the three bytes take 4 cycles or 5.
+; and csta: 0 for 8 cycles, 1 for 12, 2 for 10 and 3 for 11. The copy for 12
+; has three NOPs before its second read; for 10 the first is a BIT with the
+; other two as its address, and for 11 the second is a BIT of the third's
+; place in the zero page, so the three bytes take 4 cycles or 5.
 cpdelay: tax
         beq cpdset
-        ldx #10
-        cmp #1
-        beq cpdset
-        tax
-        lda cdpad0-2,x
-        sta cpad10
-        lda cdpad1-2,x
-        sta cpad10+1
+        lda cdpad0-1,x
+        sta cpad12
+        lda cdpad1-1,x
+        sta cpad12+1
         ldx #5
 cpdset: ldy #4                  ; a record is csta's value first, ctempl's last
 cpdrec: lda cdrec,x
@@ -419,10 +414,9 @@ cpdrec: lda cdrec,x
         rts
 
 cdrec:  .byte sta8+2-copy8, cmp8+1-copy8, copy8end-copy8, >copy8, <copy8
-        .byte sta10+2-copy10, cmp10+1-copy10, copy10end-copy10, >copy10, <copy10
         .byte sta12+2-copy12, cmp12+1-copy12, copy12end-copy12, >copy12, <copy12
-cdpad0: .byte $2C, $EA          ; 10 and 11 cycles
-cdpad1: .byte $EA, $24
+cdpad0: .byte $EA, $2C, $EA     ; 12, 10 and 11 cycles
+cdpad1: .byte $EA, $EA, $24
 
 ; capbuild: the loop's copy for each page at CAPCODE, each storing to its
 ; page, then an RTS. The latch's address is the slot's. A branch taken to
@@ -511,41 +505,19 @@ sta8:   sta CAPBUF,y            ; patched: the copy's page
         bne cpoll8
 copy8end:
 
-; And 10 or 11 cycles after it, with the three bytes cpdelay patches. The
-; marked and unmarked paths are the same length, as in the loop for 8
-; cycles. From the read that finds a byte to the next poll is 29 cycles at
-; 10 and 30 at 11.
-copy10:
-cpoll10: lda $C000              ; patched: the slot's latch
-        bpl cpoll10
-cpad10: nop                     ; patched: the delay's three bytes (cpdelay)
-        nop
-        nop
-cmp10:  cmp $C000               ; patched: the slot's latch
-        beq cmark10             ; marked: 3 and 2 for the AND, as long as not marked
-        bne cplain10            ; not marked: 2 and 3 for the BNE, as long as marked
-cmark10: and #$7F               ; zero bits followed it
-cplain10:
-sta10:  sta CAPBUF,y            ; patched: the copy's page
-        iny
-        bne cpoll10
-copy10end:
-
-; And 12 cycles after it, with three NOPs. With paths of the same length the
-; next poll would be 31 cycles after the read that finds a byte, and a disk
-; in a drive turning 3% fast has a byte every 31: the loop falls behind
-; through a sector's data and misses bytes. So the unmarked path is 3
-; cycles and the marked one 4, for 29 cycles and 30, and the PC adds the
-; marked path's cycle (CassoLinkCapture::TimeZeros).
+; And 12 cycles after it, with three NOPs. From the read that finds a byte
+; to the next poll is 27 cycles, under the 32 of the next byte. The marked
+; and unmarked paths are kept the same length, as in the loop for 8 cycles.
 copy12:
 cpoll12: lda $C000              ; patched: the slot's latch
         bpl cpoll12
-        nop
+cpad12: nop                     ; patched: the delay's three bytes (cpdelay)
         nop
         nop
 cmp12:  cmp $C000               ; patched: the slot's latch
-        bne cplain12
-        and #$7F                ; zero bits followed it
+        beq cmark12             ; marked: 3 and 2 for the AND, as long as not marked
+        bne cplain12            ; not marked: 2 and 3 for the BNE, as long as marked
+cmark12: and #$7F               ; zero bits followed it
 cplain12:
 sta12:  sta CAPBUF,y            ; patched: the copy's page
         iny

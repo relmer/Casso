@@ -148,7 +148,7 @@ public:
 
                 Assert::IsTrue (SUCCEEDED (hr), TextEncoding::NarrowToWide (errors).c_str());
 
-                copy  = std::max ({ symbols["copy10end"] - symbols["copy10"], symbols["copy12end"] - symbols["copy12"], symbols["copy8end"] - symbols["copy8"] });
+                copy  = std::max ({ symbols["copy12end"] - symbols["copy12"], symbols["copy8end"] - symbols["copy8"] });
                 pages = (symbols["CAPEND"] - symbols["CAPBUF"]) / CaptureModuleModel::kPage;
                 end   = CaptureModuleModel::GetLoopPlaces (symbols["CAPCODE"], copy, pages).back() + 1;
 
@@ -165,14 +165,14 @@ public:
     }
 
 
-    //  The build with no card is the bytes of version 21 at kProgramVersion,
+    //  The build with no card is the bytes of version 23 at kProgramVersion,
     //  whose symbols the module is assembled with. A module changed with no new
     //  version is never loaded on an Apple that has the old one, as the PC
     //  loads a module again only for another id or version.
     TEST_METHOD (TheBuildWithNoCard_IsUnchanged)
     {
         static constexpr Word      kHashedVersion = 126;
-        static constexpr uint64_t  kHash          = 0x0F8819FC0A17B473;
+        static constexpr uint64_t  kHash          = 0xF1D3C2DB270F5FE8;
 
         std::vector<Byte>  module;
         uint64_t           hash   = 14695981039346656037ull;

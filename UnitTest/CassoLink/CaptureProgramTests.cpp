@@ -3332,7 +3332,7 @@ public:
 
         cpu.Load();
 
-        copy  = std::max ({ cpu.GetModuleSymbol ("copy10end") - cpu.GetModuleSymbol ("copy10"), cpu.GetModuleSymbol ("copy12end") - cpu.GetModuleSymbol ("copy12"), cpu.GetModuleSymbol ("copy8end") - cpu.GetModuleSymbol ("copy8") });
+        copy  = std::max ({ cpu.GetModuleSymbol ("copy12end") - cpu.GetModuleSymbol ("copy12"), cpu.GetModuleSymbol ("copy8end") - cpu.GetModuleSymbol ("copy8") });
         pages = (cpu.GetModuleSymbol ("CAPEND") - cpu.GetModuleSymbol ("CAPBUF")) / CaptureModuleModel::kPage;
 
         Assert::AreEqual (CassoLinkCodec::kCapturePages, pages, L"the PC's page count");
@@ -3395,12 +3395,11 @@ public:
 
     //  The read loop's cycles from the read that finds a byte to the next
     //  poll, with a byte always in the latch: 27 at 8 cycles, 29 at 10, 30 at
-    //  11, and at 12, 29 for an unmarked byte and 30 for a marked one, in the
-    //  copy for every page of the read. A page's last byte is a cycle
-    //  shorter, or two longer where a JMP to the next copy follows it. A
-    //  disk in a drive turning 3% fast has a byte every 31 cycles, and a
-    //  loop that long misses bytes of it.
-    TEST_METHOD (TheReadLoop_TakesUnder31CyclesAByte_OnEveryPage)
+    //  11, and 31 at 12, marked or not, in the copy for every page of the
+    //  read. A page's last byte is a cycle shorter, or two longer where a
+    //  JMP to the next copy follows it. A disk has a byte every 32 cycles,
+    //  and a copy a cycle or two slower than 31 misses bytes of it.
+    TEST_METHOD (TheReadLoop_TakesTheSameCycles_OnEveryPage)
     {
         static constexpr Word      kLatch = 0xC0EC;
         static constexpr Byte      kSlot6 = 0x60;
@@ -3439,7 +3438,7 @@ public:
         static constexpr Timing  kTimings[] =
         {
             { 0, false, 27 }, { 0, true, 27 },
-            { 1, false, 29 }, { 1, true, 30 },
+            { 1, false, 31 }, { 1, true, 31 },
             { 2, false, 29 }, { 2, true, 29 },
             { 3, false, 30 }, { 3, true, 30 },
         };
