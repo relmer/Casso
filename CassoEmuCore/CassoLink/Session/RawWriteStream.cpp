@@ -715,6 +715,34 @@ void RawWriteStream::MakeErase (size_t cells, RawWriteStream & outStream)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  RawWriteStream::MakeNoFluxErase
+//
+//  The module writes a self-sync byte ahead of the stream and two after it,
+//  so the turn has those few flux changes at the seam and no others.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RawWriteStream::MakeNoFluxErase (size_t cells, RawWriteStream & outStream)
+{
+    constexpr size_t  kByteCells = kBitsPerByte + kModuleZeros;
+
+
+
+    size_t  length = cells + s_kOverlapCells - s_kLeadInCells - s_kLeadOutCells;
+    size_t  count  = (length + kByteCells - 1) / kByteCells;
+
+
+
+    outStream.values.assign (count, (Byte) 0);
+    outStream.zeros.assign  (count, (Byte) kModuleZeros);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RawWriteStream::IsRawImage
 //
 ////////////////////////////////////////////////////////////////////////////////

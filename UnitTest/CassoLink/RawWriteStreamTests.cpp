@@ -519,6 +519,39 @@ public:
     }
 
 
+    //  A no-flux erase is $00 bytes only, each with the module's zeros: no
+    //  weak-bit filler and no flux changes in the bytes the module takes. It
+    //  has the turn's cells less up to a byte, and less than a byte more, as
+    //  the module adds cells around it so that the end of the write overlaps
+    //  the start.
+    TEST_METHOD (MakeNoFluxErase_IsAllZeroBytes_PastTheTurn)
+    {
+        static constexpr size_t  kTurn      = 51200;
+        static constexpr size_t  kByteCells = RawWriteStream::kBitsPerByte + RawWriteStream::kModuleZeros;
+
+        RawWriteStream     stream;
+        std::vector<Byte>  module;
+        size_t             count = 0;
+
+
+
+        RawWriteStream::MakeNoFluxErase (kTurn, stream);
+
+        Assert::IsFalse  (stream.values.empty());
+        Assert::AreEqual (stream.values.size(), stream.zeros.size());
+        Assert::IsTrue   (stream.GetCellCount() + RawWriteStream::kBitsPerByte >= kTurn, L"the erase has the turn's cells");
+        Assert::IsTrue   (stream.GetCellCount() < kTurn + kByteCells, L"the erase is no more than a byte past the turn");
+        Assert::IsTrue   (stream.BuildModuleStream (module, count));
+        Assert::AreEqual (stream.values.size(), count);
+
+        for (size_t i = 0; i < count; i++)
+        {
+            Assert::AreEqual ((Byte) 0x00, module[i], L"a module byte of the erase");
+            Assert::AreEqual ((Byte) RawWriteStream::kModuleZeros, module[RawWriteStream::kMaxBytes + i], L"a count of zeros of the erase");
+        }
+    }
+
+
     //  A track whose bits don't end on a byte is padded with zero bits.
     TEST_METHOD (FromBits_PadsThePartLastByte)
     {

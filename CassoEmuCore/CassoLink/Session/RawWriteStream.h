@@ -176,7 +176,12 @@ public:
 
     //  An erase of sync bytes for a track of `cells`: runs of sync bytes,
     //  each ended by a byte that isn't one, a little shorter than the track.
-    static void  MakeErase (size_t cells, RawWriteStream & outStream);
+    static void  MakeErase       (size_t cells, RawWriteStream & outStream);
+
+    //  An erase with no flux changes, for a turn of `cells`: $00 bytes, each
+    //  with kModuleZeros zeros, from the end of the module's lead-in to past
+    //  the turn, so the end of the write overlaps its start.
+    static void  MakeNoFluxErase (size_t cells, RawWriteStream & outStream);
 
 private:
     static constexpr size_t  s_kMinRevolution = 5600;
