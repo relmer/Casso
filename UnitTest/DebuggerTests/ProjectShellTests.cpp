@@ -686,6 +686,40 @@ namespace ProjectShellTests
 
         ////////////////////////////////////////////////////////////////////////////////
         //
+        //  AProjectWithOnlyItemsTheOpenOneHasOffersNothing
+        //
+        //  The machine project's breakpoint is the binary's too, so a merge
+        //  would add nothing, and nothing is offered.
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (AProjectWithOnlyItemsTheOpenOneHasOffersNothing)
+        {
+            ProjectRig  rig;
+
+
+
+            rig.channelFiles.WriteAllText (L"C:\\Work\\prog.bin", std::string ("\xA9\x41\x60", 3));
+
+            rig.Attach();
+            rig.Run ("BLOAD C:\\Work\\prog.bin 300");
+            rig.Run ("BP 500");
+            rig.Detach();
+
+            rig.Attach();
+            rig.Run ("BP 500");
+            rig.Run ("BLOAD C:\\Work\\prog.bin 300");
+
+            Assert::IsTrue  (rig.GetBreakpointAddresses() == std::vector<Word> { 0x0500 }, L"the binary's project is open");
+            Assert::IsFalse (rig.shell->GetDebugger().GetProject().GetMerge().HasOffer(), L"the binary's project has the machine project's breakpoint");
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
         //  NoStoreMeansNoProject
         //
         ////////////////////////////////////////////////////////////////////////////////

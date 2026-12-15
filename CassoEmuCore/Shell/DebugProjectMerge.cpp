@@ -50,26 +50,36 @@ bool DebugProjectMerge::HasItems (const DebugProject & project)
 //  The old project's breakpoint, watch, zero-page pointer and bookmark
 //  lines, each section after the line that clears it, saved for PROJECT
 //  MERGE; its settings, after SKIP CLEAR, are not offered. The prompt is
-//  posted to the UI thread.
+//  posted to the UI thread only when an item would be added: a line that
+//  sets a breakpoint, watch, pointer or bookmark and that the open project's
+//  lines don't have, as RunLines skips those. A setting such as BRKUNINIT ON
+//  and a line that disables or flags an item are not items.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DebugProjectMerge::Offer (const DebugProject & old, const std::string & intoLabel)
+void DebugProjectMerge::Offer (const DebugProject & old, const std::string & intoLabel, const std::vector<std::string> & openLines)
 {
-    std::vector<std::string>  lines;
-    bool                      hasItem = false;
+    static constexpr std::string_view  kFlagVerbs[] = { "BPD ", "BPCHANGE ", "WD ", "ZPD " };
+    std::set<std::string>              present (openLines.begin(), openLines.end());
+    std::vector<std::string>           lines;
+    bool                               hasItem = false;
 
 
 
     for (const std::string & line : old.engineScript)
     {
+        bool  isClear = std::ranges::find (s_kClearLines, line) != std::end (s_kClearLines);
+        bool  isFlag  = std::ranges::any_of (kFlagVerbs, [&line] (std::string_view v) { return line.starts_with (v); });
+
+
+
         if (line == "SKIP CLEAR")
         {
             break;
         }
 
         lines.push_back (line);
-        hasItem = hasItem || std::ranges::find (s_kClearLines, line) == std::end (s_kClearLines);
+        hasItem = hasItem || (!isClear && !isFlag && line != "BRKUNINIT ON" && !present.contains (line));
     }
 
     if (!hasItem)

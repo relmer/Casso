@@ -423,7 +423,7 @@ void ShellDebugProject::Sync()
 
         if (isSibling && DebugProjectMerge::HasItems (old))
         {
-            m_merge.Offer (old, scope.label);
+            m_merge.Offer (old, scope.label, m_project.engineScript);
         }
 
         return;
@@ -434,7 +434,7 @@ void ShellDebugProject::Sync()
 
     if (isOffer)
     {
-        m_merge.Offer (old, m_project.scope.label);
+        m_merge.Offer (old, m_project.scope.label, m_project.engineScript);
     }
 }
 
