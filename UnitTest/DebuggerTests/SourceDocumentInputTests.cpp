@@ -136,6 +136,7 @@ namespace SourceDocumentInputTests
         static constexpr int  kPadPx        = 6;
         static constexpr int  kTextX        = 300;
         static constexpr int  kMenuX        = 150;
+        static constexpr int  kViewWidthPx  = 1000;
 
         //  The mock renderer measures every character this wide, and LDA's
         //  code starts this many characters into its line.
@@ -616,7 +617,11 @@ namespace SourceDocumentInputTests
 
             Key (window, VK_DOWN, false);
             Assert::IsTrue   (window.GetSourceCursor()->first > 1, L"the next line's number");
-            Assert::AreEqual (1, window.GetSourceCursor()->second, L"column 1 on a line away from the caret");
+            Assert::IsTrue   (window.GetSourceCursor()->second > 1, L"the caret moves to the next line, in the same column");
+
+            Key (window, VK_END, true);
+            Key (window, VK_HOME, true);
+            Assert::AreEqual (1, window.GetSourceCursor()->second, L"column 1 on a line the caret is not on");
         }
 
 
@@ -734,6 +739,11 @@ namespace SourceDocumentInputTests
             screen.workAreas.push_back (RECT { 0, 0, 4000, 3000 });
             view = OpenDocument (window, snapshot);
             window.GetOperandTips().SetDeviceForTest (&text, screen);
+
+            //  The default layout makes the document too narrow for a short
+            //  operand to fit, so the view is widened. The long operand is cut
+            //  off at any width here.
+            view->Layout (RECT { view->GetBounds().left, view->GetBounds().top, view->GetBounds().left + kViewWidthPx, view->GetBounds().bottom }, scaler);
 
             Assert::IsTrue   (view->GetCellRectPx (1, SourceRows::kAnnotationCell, cell), L"LDA's operand is in view");
             Assert::IsTrue   (window.GetOperandTips().TryGet (POINT { cell.left + 1, (cell.top + cell.bottom) / 2 }, scaler, text, screen, layout, tipCell),
