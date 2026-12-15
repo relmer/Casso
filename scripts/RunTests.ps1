@@ -392,7 +392,10 @@ if ($insideGit) {
 #  Sharded unless -Serial is set. A filtered run is sharded too. Run serially,
 #  a filter that excludes one class runs the rest of the suite on one thread,
 #  which took the Debug scenario suite past 30 minutes.
-$runSerial   = $Serial
+#  An OnDemand_ test drives a real Apple over a serial port, which writes no
+#  output and uses no CPU for minutes at a time, so the shards' stall guard
+#  would stop it. Those run serially, where no guard runs.
+$runSerial   = $Serial -or ($Filter -match 'OnDemand')
 $shardFilter = $Filter ? $expression : ''
 
 if (-not $runSerial) {
