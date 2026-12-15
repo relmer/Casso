@@ -142,7 +142,7 @@ dependency on an unfinished task.
 - [x] T071 Accept a C condition in the breakpoint definition dialog while C debug info is loaded: check it with the C parser and the program's globals instead of 035's evaluator
 - [x] T072 Scenario test with `calls.sys.elf`: a condition on a struct member in `move` (for example `p->x == 15`) stops only when true, with the values checked at the stop
 - [x] T073 Make `CSoftStackRowsTests` and `SoftRegisterRowsTests` assert the row count before indexing, so an empty result fails the test instead of aborting the test host
-- [ ] T068 Add the CHANGELOG entry, then run `scripts/CheckStyle.ps1 -Mode Tree`, the full unit tests, and the debugger scenario tests before the merge into 035
+- [x] T068 Add the CHANGELOG entry, then run `scripts/CheckStyle.ps1 -Mode Tree`, the full unit tests, and the debugger scenario tests before the merge into 035
 
 ## Dependencies
 
