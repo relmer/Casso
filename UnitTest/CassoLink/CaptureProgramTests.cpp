@@ -2531,6 +2531,105 @@ public:
         Assert::AreEqual (plainWoz.GetTrackBitCount (plainWoz.ResolveQuarterTrack (0)), zeroBitsWoz.GetTrackBitCount (zeroBitsWoz.ResolveQuarterTrack (0)), L"And is as long");
     }
 
+
+    //  A track whose sector kSame has the data of the sector two before it,
+    //  read once with two other sectors' data misread so that read doesn't
+    //  align, is aligned as noisy. Its first read starts at sector kSame's
+    //  data field, whose bytes repeat two sectors short of a revolution, at
+    //  the earlier sector's copy. The WOZ has every sector, and a revolution
+    //  of bits or more.
+    TEST_METHOD (ATrackWithASectorLikeOneTwoBefore_KeepsEverySector)
+    {
+        static constexpr int     kSectors   = 16;
+        static constexpr int     kSame      = 5;
+        static constexpr int     kApart     = 2;
+        static constexpr int     kMisread   = 10;
+        static constexpr size_t  kSyncs     = 8;
+        static constexpr size_t  kProlog    = 3;
+        static constexpr size_t  kTenths    = 22;
+        static constexpr size_t  kOtherRead = 997;
+        static constexpr Byte    kFlip      = 0x15;
+
+        std::vector<Byte>                        revolution = MakeStandardRevolution (0);
+        std::vector<Byte>                        misread;
+        std::vector<CassoLinkCapture::Position>  positions (1);
+        CassoLinkCapture::Result                 result;
+        std::vector<Byte>                        nibbles;
+        std::set<int>                            sectors;
+        DiskImage                                woz;
+        size_t                                   length     = 0;
+
+
+
+        std::copy_n (revolution.begin() + (ptrdiff_t) GetDataAt (kSame - kApart), NibbleFormat::kDataNibbleCount, revolution.begin() + (ptrdiff_t) GetDataAt (kSame));
+
+        misread = revolution;
+
+        for (int sector : { kMisread, kMisread + 1 })
+        {
+            for (size_t at = GetDataAt (sector); at < GetDataAt (sector) + NibbleFormat::kDataNibbleCount; at++)
+            {
+                misread[at] = (Byte) (misread[at] ^ kFlip);
+            }
+        }
+
+        length                = revolution.size();
+        positions[0].position = 0;
+
+        for (size_t read = 0; read < CassoLinkCapture::kWholeReads; read++)
+        {
+            const std::vector<Byte>  & source = (read == 1) ? misread : revolution;
+            size_t                     first  = (read == 0) ? GetDataAt (kSame) - kProlog - kSyncs : read * kOtherRead;
+            std::vector<Byte>          bytes;
+
+            for (size_t at = 0; at < length * kTenths / 10; at++)
+            {
+                bytes.push_back (source[(first + at) % length]);
+            }
+
+            positions[0].reads.push_back (std::move (bytes));
+            positions[0].delays.push_back (CassoLinkCapture::kWholeDelays[read]);
+        }
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 0, "2026-12-14T00:00:00Z", 1, result));
+        AssertSucceeded (WozLoader::Load (result.woz, woz));
+
+        for (const auto & [value, zeros] : FrameTrack (result.woz))
+        {
+            nibbles.push_back (value);
+        }
+
+        for (size_t at = 0; at + 11 < nibbles.size(); at++)
+        {
+            if (nibbles[at] == 0xD5 && nibbles[at + 1] == 0xAA && nibbles[at + 2] == 0x96)
+            {
+                sectors.insert (((nibbles[at + 7] << 1) | 1) & nibbles[at + 8]);
+            }
+        }
+
+        Assert::AreEqual ((size_t) kSectors, sectors.size(), L"The WOZ has every sector");
+        Assert::IsTrue   (woz.GetTrackBitCount (woz.ResolveQuarterTrack (0)) >= length * 8, L"And a revolution of bits or more");
+    }
+
+
+    //  A whole track's stream two sectors short has lost sectors; its first
+    //  read's revolution, and a stream with every sector, haven't.
+    TEST_METHOD (AStreamTwoSectorsShort_HasLostSectors)
+    {
+        static constexpr int  kCut = 6;
+
+        CassoLinkCapture::Position  position   = MakeStandardPosition (0);
+        std::vector<Byte>           revolution = MakeStandardRevolution (0);
+        std::vector<Byte>           shorter    = revolution;
+
+
+
+        shorter.erase (shorter.begin() + (ptrdiff_t) GetDataAt (kCut), shorter.begin() + (ptrdiff_t) GetDataAt (kCut + 2));
+
+        Assert::IsTrue  (CassoLinkCapture::HasLostSectors (position, shorter),    L"Two sectors short");
+        Assert::IsFalse (CassoLinkCapture::HasLostSectors (position, revolution), L"Every sector");
+    }
+
     //  Whole reads at 8 cycles marked as a //c's IWM marks them: a byte with
     //  no zero bits after it one time in ten, and a sync byte nearly always.
     static void  MarkAsIwm (CassoLinkCapture::Position & ioPosition)
@@ -3233,12 +3332,12 @@ public:
 
         cpu.Load();
 
-        copy  = std::max (cpu.GetModuleSymbol ("copy12end") - cpu.GetModuleSymbol ("copy12"), cpu.GetModuleSymbol ("copy8end") - cpu.GetModuleSymbol ("copy8"));
+        copy  = std::max ({ cpu.GetModuleSymbol ("copy12end") - cpu.GetModuleSymbol ("copy12"), cpu.GetModuleSymbol ("copy8end") - cpu.GetModuleSymbol ("copy8") });
         pages = (cpu.GetModuleSymbol ("CAPEND") - cpu.GetModuleSymbol ("CAPBUF")) / CaptureModuleModel::kPage;
 
         Assert::AreEqual (CassoLinkCodec::kCapturePages, pages, L"the PC's page count");
         Assert::AreEqual ((size_t) CaptureModuleCpu::kCapBuf, (size_t) cpu.GetModuleSymbol ("CAPBUF"));
-        Assert::IsTrue (cpu.GetModuleSymbol ("CAPCODE") + pages * copy + 1 <= cpu.GetModuleSymbol ("CAPBUF"), L"the loops below CAPBUF");
+        Assert::IsTrue (CaptureModuleModel::GetLoopPlaces (cpu.GetModuleSymbol ("CAPCODE"), copy, pages).back() + 1 <= cpu.GetModuleSymbol ("CAPBUF"), L"the loops below CAPBUF");
         Assert::IsTrue (LinkProgram::kModuleAddress + cpu.module.size() <= cpu.GetModuleSymbol ("CAPCODE"), L"the module below CAPCODE");
     }
 
@@ -3291,6 +3390,99 @@ public:
 
         Logger::WriteMessage (std::format ("copy compare: {:.2f} cycles a value\n", perValue).c_str());
         Assert::IsTrue (perValue < 19.0, std::format (L"{:.2f} cycles a value", perValue).c_str());
+    }
+
+
+    //  The read loop's cycles from the read that finds a byte to the next
+    //  poll, with a byte always in the latch: 27 at 8 cycles, 29 at 10, 30 at
+    //  11, and 31 at 12, marked or not, in the copy for every page of the
+    //  read. A page's last byte is a cycle shorter, or two longer where a
+    //  JMP to the next copy follows it. A disk has a byte every 32 cycles,
+    //  and a copy a cycle or two slower than 31 misses bytes of it.
+    TEST_METHOD (TheReadLoop_TakesTheSameCycles_OnEveryPage)
+    {
+        static constexpr Word      kLatch = 0xC0EC;
+        static constexpr Byte      kSlot6 = 0x60;
+        static constexpr Byte      kByte  = 0x96;
+        static constexpr uint64_t  kJump  = 3;
+
+        struct LatchCpu : CaptureModuleCpu
+        {
+            bool    isMarking = false;
+            size_t  reads     = 0;
+
+            Byte  ReadByteSlow (Word address) override
+            {
+                Byte  value = kByte;
+
+                if (address != kLatch)
+                {
+                    value = CaptureModuleCpu::ReadByteSlow (address);
+                }
+                else if (++reads % 2 == 0 && !isMarking)
+                {
+                    value = kByte & CaptureModuleModel::kLowBits;   // the second read: the byte is on its way out
+                }
+
+                return value;
+            }
+        };
+
+        struct Timing
+        {
+            Byte      delay;
+            bool      isMarking;
+            uint64_t  cycles;
+        };
+
+        static constexpr Timing  kTimings[] =
+        {
+            { 0, false, 27 }, { 0, true, 27 },
+            { 1, false, 31 }, { 1, true, 31 },
+            { 2, false, 29 }, { 2, true, 29 },
+            { 3, false, 30 }, { 3, true, 30 },
+        };
+
+        for (bool card : { false, true })
+        {
+            for (const Timing & timing : kTimings)
+            {
+                LatchCpu             cpu;
+                std::vector<size_t>  places;
+                size_t               pages  = 0;
+                Byte                 stored = timing.isMarking ? (Byte) (kByte & CaptureModuleModel::kLowBits) : kByte;
+                std::wstring         label  = std::format (L"card {}, delay {}, marked {}", card, timing.delay, timing.isMarking);
+
+                cpu.Load (card);
+                cpu.isMarking = timing.isMarking;
+                cpu.Poke (cpu.GetProgramSymbol ("diskx"), kSlot6);
+
+                cpu.RegA() = timing.delay;
+                cpu.Call (cpu.GetModuleSymbol ("cpdelay"));
+                cpu.Call (cpu.GetModuleSymbol ("capbuild"));
+
+                pages  = (size_t) (cpu.GetModuleSymbol ("CAPEND") - cpu.GetModuleSymbol ("CAPBUF")) / CaptureModuleModel::kPage;
+                places = CaptureModuleModel::GetLoopPlaces (cpu.GetModuleSymbol ("CAPCODE"), cpu.Peek (cpu.GetModuleSymbol ("clen")), pages);
+
+                cpu.RegPC() = (Word) places[0];
+                cpu.RegY()  = 0;
+
+                for (size_t page = 0; page < pages; page++)
+                {
+                    uint64_t  start = cpu.cycles;
+                    uint64_t  whole = CaptureModuleModel::kPage * timing.cycles;
+                    uint64_t  spent = 0;
+
+                    Assert::IsTrue (cpu.RunTo ((Word) places[page + 1]), label.c_str());
+                    spent = cpu.cycles - start;
+
+                    Assert::IsTrue (spent == whole - 1 || spent == whole - 1 + kJump, std::format (L"{}, page {}: {} cycles", label, page, spent).c_str());
+                }
+
+                Assert::AreEqual (stored, cpu.Peek (cpu.GetModuleSymbol ("CAPBUF")), label.c_str());
+                Assert::AreEqual (stored, cpu.Peek ((Word) (cpu.GetModuleSymbol ("CAPEND") - 1)), label.c_str());
+            }
+        }
     }
 
 

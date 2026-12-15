@@ -38,6 +38,10 @@ Entries before versioning was introduced use dates only.
 - Fix raw captures of disks protected by timing bits, such as Rocky's Boots,
   that came out with the wrong zero bits and didn't boot. Capture such a disk
   again to fix its image.
+- Fix raw captures that came out with a track missing two sectors after one
+  read of the track went wrong.
+- Fix raw captures that skipped bytes in one read of every track when the
+  drive turned at full speed, which made tracks come out unstable.
 
 ## [1.34.1] - 2026-12-12
 
