@@ -449,9 +449,9 @@ public:
 
     //  A thickness of its own for a strip whose entries need more room than a
     //  button, such as pictures with text above and below; 0 for the usual.
-    void  SetBandDp         (int bandDp)                { m_bandDp = bandDp; }
-    bool  IsLabeled         (int commandId) const;
-    bool  TryGetEntryRect   (int commandId, RECT & outRect) const;
+    void  SetBandDp           (int bandDp)                { m_bandDp = bandDp; }
+    bool  IsLabeled           (int commandId) const;
+    bool  TryGetEntryRect     (int commandId, RECT & outRect) const;
     RECT  GetKeyboardPartRect () const override { return (m_focusIndex >= 0 && m_focusIndex < (int) m_slots.size()) ? m_slots[(size_t) m_focusIndex].rc : RECT {}; }
 
     //  Changes the icon an entry draws, as Explorer's View button shows the

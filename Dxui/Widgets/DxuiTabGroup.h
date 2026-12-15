@@ -96,8 +96,8 @@ public:
     //  Room a tab's pane keeps in a tool window's title bar, ahead of the
     //  menu button, for a control of its own; zero keeps none. Only the
     //  active tab's room is kept, and the title stops short of it.
-    void  SetTitleExtra     (IDxuiControl * content, int widthDip);
-    RECT  GetTitleExtraRect () const;
+    void  SetTitleExtra       (IDxuiControl * content, int widthDip);
+    RECT  GetTitleExtraRect   () const;
     RECT  GetKeyboardPartRect () const override { return (m_kbStop > 0) ? GetStopRect (m_kbStop) : RECT {}; }
 
     //  A mark ahead of a tab's title: a mark of the tab's own state, not a
