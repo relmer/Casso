@@ -144,12 +144,50 @@ bool CassoLinkCapture::BuildStream (const Position & position, Stream & outStrea
         return false;
     }
 
+    //  A stream that decodes fewer sectors than its first read's revolution
+    //  is reported unstable.
+    outUnstable     = outUnstable || HasLostSectors (position, outStream.bytes);
     outStream.quiet = IsQuiet (outStream.bytes, outStream.weak, marks);
 
     CountZeros (outStream.bytes, outStream.weak, marks, outStream.timed, position.reads.size() > kWholeReads, outStream.zeros, outStream.unsure, outStream.unsureData);
     ToBits (outStream, outStream.bits, outStream.starts);
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::HasLostSectors
+//
+//  Whether a whole track's stream decodes fewer sectors (CountSectors) than
+//  one revolution of the track's first read (FindReference). False for a
+//  position between tracks and for a first read that doesn't repeat.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::HasLostSectors (const Position & position, std::span<const Byte> stream)
+{
+    size_t  start     = 0;
+    size_t  length    = 0;
+    bool    thirteen  = false;
+    int     addressed = 0;
+    int     first     = 0;
+    int     track     = position.position / 4;
+
+
+
+    if (position.position % 4 != 0 || position.reads.empty() || !FindReference (position.reads[0], start, length))
+    {
+        return false;
+    }
+
+    first = CountSectors (std::span<const Byte> (position.reads[0]).subspan (start, length), track, thirteen, addressed);
+
+    return CountSectors (stream, track, thirteen, addressed) < first;
 }
 
 
@@ -364,6 +402,11 @@ bool CassoLinkCapture::CollectMarks (const Position & position, Stream & outStre
 
         tolerant = tolerant || whole > kWholeReads;
         noisy    = noisy && (!noisyUnstable || (tolerant && wholeAligned * 2 > whole));
+
+        //  A noisy stream with fewer sectors than the first read's revolution
+        //  started at a repeat short of a revolution, so the aligned stream
+        //  is used instead.
+        noisy    = noisy && !(hasStream && HasLostSectors (position, noisyStream.bytes));
     }
 
     if (noisy)

@@ -165,6 +165,10 @@ public:
     //  checksum right.
     static bool     IsStandardTrack (const Position & position);
 
+    //  Whether a whole track's stream decodes fewer sectors than one
+    //  revolution of the track's first read.
+    static bool     HasLostSectors  (const Position & position, std::span<const Byte> stream);
+
     //  Whether a whole track a //c's IWM read is plain, judged from its first
     //  kWholeReads reads alone: each has a revolution with an address field
     //  for every sector of a 16-sector track, its checksum right and ending

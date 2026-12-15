@@ -323,8 +323,9 @@ void CassoLinkCapture::TimeZeros (const Position & position, const std::vector<B
 //  kAlignBytes bytes have several values and repeat within
 //  s_kAnchorMismatch bytes between s_kShortestNoisy and
 //  s_kLongestRevolution later, with the kAlignBytes before it repeating at
-//  the same length, and that are nowhere else in that length. The
-//  revolution so starts and ends in bytes every pass reads alike.
+//  the same length, and that are nowhere else in that length or in the
+//  s_kShortestNoisy bytes after their repeat. The revolution so starts and
+//  ends in bytes every pass reads alike.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -361,7 +362,11 @@ bool CassoLinkCapture::FindNoisyStart (std::span<const Byte> read, size_t & outS
             }
         }
 
-        found     = length <= s_kLongestRevolution && IsUnique (read, start, length);
+        //  A window in a sector with the same data as one a few sectors
+        //  earlier repeats that much short of a revolution, and its copy at
+        //  the repeat is found again those sectors later. A revolution's
+        //  window is found again no sooner than s_kShortestNoisy later.
+        found     = length <= s_kLongestRevolution && IsUnique (read, start, length) && IsUnique (read, start + length, s_kShortestNoisy);
         outStart  = start;
         outLength = length;
     }
