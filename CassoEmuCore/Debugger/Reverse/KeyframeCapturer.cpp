@@ -233,6 +233,11 @@ HRESULT KeyframeCapturer::CaptureBoundary (
         m_keyframes.MarkNewestBoundary();
     }
 
+    if (m_observer != nullptr && m_keyframes.GetArena().GetCount() > 0)
+    {
+        m_observer->OnBoundaryTaken (m_keyframes.GetArena().GetInfo (m_keyframes.GetArena().GetCount() - 1).position);
+    }
+
     NotifyKeyframe (m_machine.GetRunner().GetPosition());
 
     m_span.NotePause (m_machine.GetRunner().GetPosition());

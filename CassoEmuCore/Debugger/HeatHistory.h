@@ -71,8 +71,11 @@ class MachineHost;
 //  gathered meanwhile is kept and the rebuilt heat merged into it. The
 //  window is replayed in parts, the newest seconds first, each merged as it
 //  comes in, so a long fade time shows the recent heat at once and the
-//  older fills in after. During a drag of the timeline, the rebuild waits
-//  for the drag to end; in cumulative mode, for fading mode to be chosen.
+//  older fills in after. A window stops at a boundary keyframe, which a
+//  replay loads, so the heat as of each boundary a window can reach is
+//  kept, and a rebuild from one starts from it, faded, as the live map
+//  does. During a drag of the timeline, the rebuild waits for the drag to
+//  end; in cumulative mode, for fading mode to be chosen.
 //
 //  Everything here runs on the thread that runs the machine.
 //
@@ -123,9 +126,20 @@ public:
     HeatAccessState  LookUpLastAccess (HeatSpace space, bool isWrite, Word address, HeatLastAccess & outAccess);
 
     void      OnKeyframeAdding  (uint64_t position, std::vector<Byte> & outSide) override;
+    void      OnBoundaryTaken   (uint64_t position) override;
     void      OnKeyframeLoaded  (uint64_t position) override;
 
 private:
+    //  The heat as of a boundary keyframe's cycle, as entries and their
+    //  heat, for a rebuild whose window starts there.
+    struct BoundaryHeat
+    {
+        uint64_t               position = 0;
+        uint64_t               cycle    = 0;
+        std::vector<uint32_t>  entries;
+        std::vector<float>     heat;
+    };
+
     //  Where, in seconds of machine time before the machine, a rebuild's
     //  window is cut into parts, so its newest part is short and comes in
     //  at once.
@@ -149,6 +163,8 @@ private:
     void      DropAnchor        ();
     void      RequestRebuild    ();
     void      SetHeatAside      (uint64_t cycle);
+    void      DropOldBoundaries (uint64_t cycle);
+    bool      AddBoundaryHeat   (uint64_t position, uint64_t cycle, std::vector<float> & ioHeat) const;
     size_t    FindWindowStart   (size_t target, uint64_t cycle) const;
     void      FindPartStarts    (size_t start, size_t target, uint64_t position, uint64_t cycle, std::vector<size_t> & outStarts) const;
     HRESULT   AddPart           (size_t index, uint64_t endPosition, uint64_t endCycle, HeatRebuildJob & ioJob);
@@ -203,6 +219,11 @@ private:
     std::vector<float>               m_aside;
     std::vector<float>               m_rebuilt;
     uint64_t                         m_asideCycle     = 0;
+
+    //  The heat at each boundary keyframe a rebuild's window can still reach,
+    //  oldest first. A rebuild stops at a boundary, and the live map has
+    //  the heat from before it, so the rebuild starts from this heat.
+    std::vector<BoundaryHeat>        m_boundaryHeat;
 
     //  Last accesses looked up in history, by entry, for the position they
     //  were looked up at.

@@ -104,6 +104,7 @@ void HeatHistory::OnMapStarted()
     m_awaited      = 0;
 
     m_lookups.clear();
+    m_boundaryHeat.clear();
     DropAnchor();
 
     isFound = m_keyframes != nullptr && m_keyframes->GetArena().TryFindByPosition (position, index);
@@ -149,6 +150,7 @@ void HeatHistory::OnMapStopped()
 
     m_diskCopier.ReleaseImages();
     m_lookups.clear();
+    m_boundaryHeat.clear();
 }
 
 
@@ -190,6 +192,7 @@ void HeatHistory::Reset()
     m_isRebuildDue = false;
 
     m_lookups.clear();
+    m_boundaryHeat.clear();
 }
 
 
@@ -239,6 +242,11 @@ void HeatHistory::OnKeyframeAdding (
 
     m_map.GetTotalsNow (m_now);
 
+    if (m_machine.GetCpu() != nullptr)
+    {
+        DropOldBoundaries (m_machine.GetCpu()->GetHistoryCycles());
+    }
+
     if (m_hasAnchor && m_keyframes->GetArena().GetCount() > 0 && TryFindKeyframe (m_anchorPosition, anchor))
     {
         newest  = m_keyframes->GetArena().GetCount() - 1;
@@ -282,6 +290,129 @@ void HeatHistory::OnKeyframeAdding (
     m_anchorTotals.swap (m_now);
     m_anchorPosition = position;
     m_hasAnchor      = true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatHistory::OnBoundaryTaken
+//
+//  A rebuild's window stops at a boundary keyframe, but the live map has
+//  the heat from before it, so the heat as of the boundary is kept here for
+//  a rebuild to start from. Only the warm entries are kept.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HeatHistory::OnBoundaryTaken (uint64_t position)
+{
+    const EmuCpu              * cpu  = m_machine.GetCpu();
+    const std::vector<float>  * heat = nullptr;
+    BoundaryHeat                kept;
+
+
+
+    if (!m_map.IsOn() || cpu == nullptr)
+    {
+        return;
+    }
+
+    kept.position = position;
+    kept.cycle    = cpu->GetHistoryCycles();
+
+    m_map.Fold (kept.cycle);
+
+    heat = &m_map.GetHeatTable();
+
+    for (size_t i = 0; i < heat->size(); i++)
+    {
+        if ((*heat)[i] != 0.0f)
+        {
+            kept.entries.push_back ((uint32_t) i);
+            kept.heat.push_back ((*heat)[i]);
+        }
+    }
+
+    std::erase_if (m_boundaryHeat, [position] (const BoundaryHeat & boundary) { return boundary.position >= position; });
+
+    DropOldBoundaries (kept.cycle);
+
+    m_boundaryHeat.push_back (std::move (kept));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatHistory::DropOldBoundaries
+//
+//  The heat at a boundary further back from cycle than a rebuild's window
+//  reaches has faded from any rebuild, so it goes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HeatHistory::DropOldBoundaries (uint64_t cycle)
+{
+    uint64_t  window = (uint64_t) (GetWindowSeconds() * AccessHeatMap::kCyclesPerSecond);
+
+
+
+    std::erase_if (m_boundaryHeat, [cycle, window] (const BoundaryHeat & boundary) { return boundary.cycle <= cycle && cycle - boundary.cycle >= window; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatHistory::AddBoundaryHeat
+//
+//  The heat kept at the boundary keyframe at position, faded from its cycle
+//  to cycle, is added to ioHeat; false when none is kept there or it is from
+//  before where the heat began.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool HeatHistory::AddBoundaryHeat (
+    uint64_t               position,
+    uint64_t               cycle,
+    std::vector<float>   & ioHeat) const
+{
+    float  fade = 1.0f;
+
+
+
+    if (position <= m_heatFrom)
+    {
+        return false;
+    }
+
+    for (const BoundaryHeat & boundary : m_boundaryHeat)
+    {
+        if (boundary.position != position)
+        {
+            continue;
+        }
+
+        fade = (float) std::pow (m_map.GetFadePerFrame(), (double) (cycle - std::min (boundary.cycle, cycle)) / (double) AccessHeatMap::kCyclesPerFrame);
+
+        for (size_t i = 0; i < boundary.entries.size(); i++)
+        {
+            if (boundary.entries[i] < ioHeat.size())
+            {
+                ioHeat[boundary.entries[i]] += boundary.heat[i] * fade;
+            }
+        }
+
+        return true;
+    }
+
+    return false;
 }
 
 
@@ -620,13 +751,28 @@ Error:
 //
 //  HeatHistory::OnKeyframeDrop
 //
-//  History is about to drop a keyframe: the anchor follows, then the
-//  stretches not yet kept.
+//  History is about to drop a keyframe: the heat kept at it goes, the
+//  anchor follows, then the stretches not yet kept.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void HeatHistory::OnKeyframeDrop (KeyframeDrop drop)
 {
+    size_t    count = m_keyframes->GetArena().GetCount();
+    uint64_t  gone  = 0;
+
+
+
+    if (drop == KeyframeDrop::All || count == 0)
+    {
+        m_boundaryHeat.clear();
+    }
+    else
+    {
+        gone = m_keyframes->GetArena().GetInfo ((drop == KeyframeDrop::Oldest) ? 0 : count - 1).position;
+        std::erase_if (m_boundaryHeat, [gone] (const BoundaryHeat & boundary) { return boundary.position == gone; });
+    }
+
     FollowDrop  (drop);
     TrimPending (drop);
 }
@@ -1216,7 +1362,8 @@ void HeatHistory::Service()
 //
 //  The heat shown is set aside as of now, since the rebuild covers
 //  everything up to here, and the rebuild goes out; with nothing in history
-//  to replay up to here, the heat simply starts from here.
+//  to replay up to here, the heat simply starts from here. A window that
+//  starts at a boundary starts from the heat kept there.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1245,10 +1392,21 @@ void HeatHistory::RequestRebuild()
     {
         m_map.ClearHeat (cpu->GetHistoryCycles());
         m_aside.clear();
+
+        m_rebuilt.assign (m_map.GetHeatTable().size(), 0.0f);
+
+        if (AddBoundaryHeat (m_machine.GetRunner().GetPosition(), m_asideCycle, m_rebuilt))
+        {
+            m_map.MergeHeat (m_rebuilt, m_asideCycle);
+        }
+
+        m_rebuilt.clear();
         BAIL_OUT_IF (true, S_OK);
     }
 
     m_rebuilt.assign (m_aside.size(), 0.0f);
+
+    AddBoundaryHeat (job->parts.back().startPosition, m_asideCycle, m_rebuilt);
 
     hr = m_rebuilder->Submit (job);
     CHR (hr);

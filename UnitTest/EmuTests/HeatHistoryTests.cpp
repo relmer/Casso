@@ -1178,6 +1178,69 @@ public:
     }
 
 
+    //  A rebuild stops at a boundary keyframe, as a BLOAD makes, but the live
+    //  map has the heat from before it; after a step back just after one,
+    //  the map has that heat as well.
+    TEST_METHOD (AStepBackAfterABoundaryKeepsTheHeatFromBeforeIt)
+    {
+        constexpr uint64_t                         kMoreCycles = 5'000;
+        constexpr float                            kHot        = 10.0f;
+        constexpr float                            kRelative   = 0.01f;
+
+        InlineWorkQueue                            queue;
+        ScratchHeatReplayer                        replayer;
+        std::vector<float>                         live;
+        std::vector<float>                         rebuilt;
+        size_t                                     checked     = 0;
+        uint64_t                                   at          = 0;
+        HRESULT                                    hr          = S_OK;
+
+
+
+        replayer.SetWorkQueue (&queue);
+
+        {
+            HeatHistoryRig  rig (ReverseSessionRig::MakeSettings (KeyframeSettings::kDefaultFrames), &replayer);
+            KeyframeStore & keyframes = rig.controller.GetKeyframes();
+
+
+
+            replayer.SetMachine (rig.machine.GetConfig(), rig.machine.GetCurrentMachineName());
+
+            rig.script.RunTo (rig.machine, UINT64_MAX);
+
+            hr = rig.controller.GetSeeker().OnMachineChanged();
+            AssertSucceeded (hr, L"OnMachineChanged");
+            Assert::IsTrue (keyframes.GetArena().GetInfo (keyframes.GetArena().GetCount() - 1).isBoundary, L"the change took a boundary keyframe");
+
+            rig.machine.GetRunner().RunCycles (kMoreCycles);
+
+            live = rig.GetMap().GetHeatTable();
+            at   = rig.machine.GetRunner().GetPosition() - 1;
+
+            rig.Seek (at);
+            queue.WaitAll();
+
+            rebuilt = rig.GetMap().GetHeatTable();
+
+            for (size_t i = 0; i < live.size(); i++)
+            {
+                if (live[i] < kHot)
+                {
+                    continue;
+                }
+
+                checked++;
+
+                Assert::IsTrue (std::fabs (live[i] - rebuilt[i]) <= live[i] * kRelative + 1.0f,
+                                std::format (L"entry {}: live heat {}, rebuilt {}", i, live[i], rebuilt[i]).c_str());
+            }
+
+            Assert::IsTrue (checked > 0, L"the run left hot entries, or the test proves nothing");
+        }
+    }
+
+
 private:
 
     //  Up to from, the shown totals are none; after it, the count
