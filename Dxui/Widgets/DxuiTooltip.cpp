@@ -341,8 +341,23 @@ RECT DxuiTooltip::GetPlacementAnchor() const
     RECT   anchor  = m_anchor;
     POINT  pointer = {};
     HWND   owner   = (m_popupHost != nullptr) ? m_popupHost->GetHwnd() : nullptr;
+    float  widthPx = 0.0f;
+    float  tallPx  = 0.0f;
+    LONG   boxW    = 0;
+    LONG   left    = 0;
 
 
+
+    //  A balloon held to a span is placed against an anchor as wide as it is,
+    //  centered on the anchor's, then moved in to fit.
+    if (!m_isPointerTip && m_hasSpan && MeasureBoxPx (widthPx, tallPx, m_spanText))
+    {
+        boxW = (LONG) std::ceil (widthPx);
+        left = (anchor.left + anchor.right) / 2 - boxW / 2;
+        left = std::max (m_spanLeft, std::min (left, m_spanRight - boxW));
+
+        return RECT { left, anchor.top, left + boxW, anchor.bottom };
+    }
 
     if (!m_isPointerTip)
     {

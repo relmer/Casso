@@ -231,6 +231,11 @@ public:
     //  The same switch as SetHasLifetime, for a tip such as an info tip's
     //  that is up until RequestHide or HideImmediate takes it down.
     void  SetExpires      (bool expires) { m_hasLifetime = expires; }
+    //  A balloon ShowAt opens stays between left and right, in the host's
+    //  client pixels: centered on its anchor, or moved in as far as it takes
+    //  to fit. text measures the balloon before one is up.
+    void  SetSpan         (LONG left, LONG right, IDxuiTextRenderer * text = nullptr) { m_hasSpan = true; m_spanLeft = left; m_spanRight = right; m_spanText = text; }
+
     //  Which side of its anchor a balloon opens on; below unless set.
     void  SetPlacement    (DxuiPopupPlacement placement) { m_placement = placement; }
 
@@ -424,6 +429,10 @@ private:
     uint32_t                              m_textArgb           = 0xFFE8EEF4;
     float                                 m_cornerDip          = DxuiTheme::kOverlayCornerRadiusDip;
     bool                                  m_isWholePixelFrame  = false;
+    bool                                  m_hasSpan            = false;
+    LONG                                  m_spanLeft           = 0;
+    LONG                                  m_spanRight          = 0;
+    IDxuiTextRenderer                   * m_spanText           = nullptr;
     DxuiShadow::Style                     m_shadowOnDark;
     DxuiShadow::Style                     m_shadowOnLight;
     int                                   m_viewportWPx        = 0;

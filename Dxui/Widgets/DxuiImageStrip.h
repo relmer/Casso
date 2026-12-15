@@ -112,6 +112,11 @@ public:
     RECT  GetPreviewAnchor () const { return GetPreviewAnchorFor (m_preview.GetSizeDip()); }
     int   GetBalloonPx     (const DxuiDpiScaler & scaler) const;
 
+    //  The balloon above the strip and the one below, shown with the labels
+    //  outside.
+    const DxuiTooltip & GetTopBalloon    () const { return m_topLabel;    }
+    const DxuiTooltip & GetBottomBalloon () const { return m_bottomLabel; }
+
     //  The popup's size: the picture and the frame's padding on each side.
     SIZE  GetPreviewSizeDip () const { return m_preview.GetSizeDip(); }
 
