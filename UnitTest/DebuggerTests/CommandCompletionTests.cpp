@@ -107,6 +107,21 @@ namespace DebuggerTests
 
 
 
+        TEST_METHOD (History_MatchesInEitherCase)
+        {
+            CommandCompletion          completion;
+            std::vector<std::wstring>  history = { L"BP main" };
+            std::wstring               result;
+
+
+
+            Assert::AreEqual (std::wstring (L" main"), completion.GetGhost (L"bp", true, history));
+            Assert::IsTrue   (completion.TryAcceptHistory (L"bp", history, result));
+            Assert::AreEqual (std::wstring (L"bp main"), result, L"the typed text keeps its case");
+        }
+
+
+
         TEST_METHOD (Tab_CompletesTheModesCommandsAndCycles)
         {
             CommandCompletion  completion;

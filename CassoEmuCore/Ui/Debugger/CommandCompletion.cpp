@@ -369,8 +369,8 @@ std::vector<std::wstring> CommandCompletion::GetCommandNames (CommandMode mode)
 //
 //  CommandCompletion::FindHistoryMatch
 //
-//  The newest earlier line longer than the typed text that starts with it.
-//  An empty box matches nothing.
+//  The newest earlier line longer than the typed text that starts with it,
+//  ignoring case, as F8's search does. An empty box matches nothing.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -383,7 +383,7 @@ std::wstring CommandCompletion::FindHistoryMatch (const std::wstring & text, con
 
     for (auto it = history.rbegin(); it != history.rend(); ++it)
     {
-        if (it->size() > text.size() && it->starts_with (text))
+        if (it->size() > text.size() && StartsWithNoCase (*it, text))
         {
             return *it;
         }
