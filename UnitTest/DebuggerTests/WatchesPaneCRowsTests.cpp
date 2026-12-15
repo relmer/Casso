@@ -371,13 +371,12 @@ namespace WatchesPaneCRowsTests
 
 
         //  A C stop's Auto rows are expressions with their members under them:
-        //  a pointer starts closed, and what the previous statement assigned is
-        //  in italics.
-        TEST_METHOD (CAutoRowsStartClosedAndTheAssignedOneIsItalic)
+        //  a pointer starts closed, and a pointer whose member the previous
+        //  statement assigned is red, not italic.
+        TEST_METHOD (CAutoRowsStartClosedAndTheAssignedOneIsRed)
         {
             Rig                                      rig;
             DebuggerViewSnapshot::CAutoWatch         base;
-            DebuggerViewSnapshot::CAutoWatch         member;
             DebuggerViewSnapshot::CAutoWatch         plain;
             DebuggerViewSnapshot::AutoWatchLine      line;
             WatchesPane                            * autos = nullptr;
@@ -387,28 +386,26 @@ namespace WatchesPaneCRowsTests
 
             base.key   = "p";
             base.rows  = { MakeRow ("p", "point *", "$0FF0", 0, true), MakeRow ("x", "uint8_t", "5", 1, false) };
-            member.key = "p->x";
-            member.rows = { MakeRow ("p->x", "uint8_t", "5", 0, false) };
-            member.isPrevious = true;
+            base.isPrevious    = true;
+            base.assignedPaths = { "p", "x" };
             plain.key  = "count";
             plain.rows = { MakeRow ("count", "unsigned int", "7", 0, false) };
 
             line.key   = "C:p";
             line.label = "p";
             rig.snapshot->autoWatches  = { line };
-            rig.snapshot->cAutoWatches = { base, plain, member };
+            rig.snapshot->cAutoWatches = { base, plain };
             rig.Apply();
 
             autos = static_cast<WatchesPane *> (rig.window.FindPaneForTest (DebuggerLayout::kAutos));
             grid  = static_cast<DxuiEditableGrid *> (autos->GetList());
 
-            Assert::AreEqual (3, grid->GetRowCount(), L"p closed with its member hidden, count, and p->x");
+            Assert::AreEqual (2, grid->GetRowCount(), L"p closed with its member hidden, and count");
             Assert::AreEqual (std::wstring (L"p"),    grid->GetCellsOfRow (0)[(size_t) kAutosNameCell].text);
             Assert::IsTrue   (grid->GetCellsOfRow (0)[(size_t) kAutosNameCell].twisty == DxuiListView::Cell::Twisty::Collapsed, L"p starts closed");
             Assert::AreEqual (std::wstring (L"count"), grid->GetCellsOfRow (1)[(size_t) kAutosNameCell].text);
-            Assert::AreEqual (std::wstring (L"p->x"),  grid->GetCellsOfRow (2)[(size_t) kAutosNameCell].text);
-            Assert::IsTrue   (grid->GetCellsOfRow (2)[(size_t) kAutosNameCell].weight == DxuiFontWeight::Italic,  L"what the previous statement assigned");
-            Assert::IsTrue   (grid->GetCellsOfRow (1)[(size_t) kAutosNameCell].weight != DxuiFontWeight::Italic);
+            Assert::AreNotEqual (grid->GetCellsOfRow (1)[(size_t) kAutosValueCell].argb, grid->GetCellsOfRow (0)[(size_t) kAutosValueCell].argb, L"p is red");
+            Assert::IsTrue      (grid->GetCellsOfRow (0)[(size_t) kAutosNameCell].weight != DxuiFontWeight::Italic, L"no italics");
         }
 
 

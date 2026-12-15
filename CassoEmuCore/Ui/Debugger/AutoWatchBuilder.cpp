@@ -144,9 +144,9 @@ void AutoWatchBuilder::BuildCWatches (DebugSession & session, size_t frame, Debu
 //  reads or writes, each as an expression with its members under it: locals,
 //  parameters, globals, and member expressions such as `p->x` or `a[2]`, in
 //  the order they appear, each member expression after its variable. Then,
-//  marked previous, what the statement above the line in the source assigned.
-//  The variable an assigned member or element is in is not listed for it. The
-//  assembly rows are replaced, as the instruction's registers and
+//  marked previous, what the statement above the line in the source assigned:
+//  for an element or member, the variable it is in, with the rows down to it
+//  marked. The assembly rows are replaced, as the instruction's registers and
 //  addresses are not what a C line is about. A stop that is not in a C
 //  function with line info has the assembly rows.
 //
@@ -164,15 +164,36 @@ void AutoWatchBuilder::BuildCAutoWatches (DebugSession & session, DebuggerViewSn
     const CFrame                                     * pFrame         = nullptr;
     CWatchFrame                                        watchFrame;
     bool                                               isSameFunction = false;
-    auto                                               addRows        = [&] (const Reference & reference, bool isPrevious)
+    auto                                               markAssigned   = [] (DebuggerViewSnapshot::CAutoWatch & watch, const std::string & assignedText)
+    {
+        watch.isPrevious = true;
+
+        for (const CWatchRow & row : watch.rows)
+        {
+            if (IsOnPath (row.path, assignedText))
+            {
+                watch.assignedPaths.insert (row.path);
+            }
+        }
+    };
+    auto                                               addRows        = [&] (const Reference & reference, const std::string & assignedText)
     {
         std::vector<CWatchRow>  rows;
         bool                    isLocal = false;
+        auto                    found   = std::ranges::find_if (autos, [&] (const DebuggerViewSnapshot::CAutoWatch & each) { return each.key == reference.text; });
 
 
 
+        //  A variable the line lists is marked when the previous statement
+        //  assigned an element or member of it, and not when it assigned the
+        //  variable itself.
         if (listed.contains (reference.text))
         {
+            if (!assignedText.empty() && assignedText != reference.text && found != autos.end())
+            {
+                markAssigned (*found, assignedText);
+            }
+
             return;
         }
 
@@ -214,7 +235,12 @@ void AutoWatchBuilder::BuildCAutoWatches (DebugSession & session, DebuggerViewSn
         }
 
         listed.insert (reference.text);
-        autos.push_back ({ reference.text, std::move (rows), isPrevious });
+        autos.push_back ({ reference.text, std::move (rows) });
+
+        if (!assignedText.empty())
+        {
+            markAssigned (autos.back(), assignedText);
+        }
     };
 
 
@@ -278,13 +304,13 @@ void AutoWatchBuilder::BuildCAutoWatches (DebugSession & session, DebuggerViewSn
 
     for (const Reference & reference : references)
     {
-        addRows ({ reference.root, reference.root, 0, 0 }, false);
-        addRows (reference, false);
+        addRows ({ reference.root, reference.root, 0, 0 }, "");
+        addRows (reference, "");
     }
 
     for (const Reference & reference : assigned)
     {
-        addRows (reference, true);
+        addRows ({ reference.root, reference.root, 0, 0 }, reference.text);
     }
 
     for (const DebuggerViewSnapshot::CAutoWatch & watch : autos)
@@ -302,6 +328,30 @@ void AutoWatchBuilder::BuildCAutoWatches (DebugSession & session, DebuggerViewSn
 
     snapshot.autoWatches   = std::move (lines);
     snapshot.cAutoWatches  = std::move (autos);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AutoWatchBuilder::IsOnPath
+//
+//  Whether a row's path is the expression or the start of one of its
+//  members or elements: `gGrid[0]` is on the path to `gGrid[0][1]`, and `p`
+//  to `p->y`, but `p` is not on the path to `pq`.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AutoWatchBuilder::IsOnPath (const std::string & path, const std::string & text)
+{
+    if (!text.starts_with (path))
+    {
+        return false;
+    }
+
+    return text.size() == path.size() || text[path.size()] == '[' || text[path.size()] == '.' || text.compare (path.size(), 2, "->") == 0;
 }
 
 

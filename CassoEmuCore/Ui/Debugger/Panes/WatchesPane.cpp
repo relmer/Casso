@@ -519,15 +519,6 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
             DxuiListView::Cell  value = { TextEncoding::NarrowToWide (item.value) };
             auto                used  = std::ranges::find_if (basicAutos, [&item] (const BasicAutoWatches::Row & each) { return each.item.name == item.name; });
 
-            //  A variable the statement just run used is in italics, as the
-            //  Auto rows mark what the previous instruction touched.
-            if (used != basicAutos.end() && used->isPrevious)
-            {
-                name.weight  = DxuiFontWeight::Italic;
-                value.weight = name.weight;
-                name.tip     = ColorLegend::GetText (ColorLegend::Meaning::PreviousStatement);
-            }
-
             if (used != basicAutos.end() && used->isChanged)
             {
                 value.argb = changed;
@@ -620,13 +611,6 @@ void WatchesPane::ApplyAutoRows (const DebuggerViewSnapshot & snapshot)
         DxuiListView::Cell  name  = BasicWatches::MakeNameCell (used.item.name, otherLabels);
         DxuiListView::Cell  value = { TextEncoding::NarrowToWide (used.item.value) };
 
-        if (used.isPrevious)
-        {
-            name.weight  = DxuiFontWeight::Italic;
-            value.weight = name.weight;
-            name.tip     = ColorLegend::GetText (ColorLegend::Meaning::PreviousStatement);
-        }
-
         if (used.isChanged)
         {
             value.argb = changed;
@@ -641,34 +625,10 @@ void WatchesPane::ApplyAutoRows (const DebuggerViewSnapshot & snapshot)
     {
         for (const DebuggerViewSnapshot::CAutoWatch & watch : snapshot.cAutoWatches)
         {
-            size_t  first = rows.size();
-
-
-
             //  A struct, union, array or pointer starts closed, with what is in
-            //  it under it once opened, as in Locals.
-            AddCRows (watch.rows, 0, "A:", rows);
-
-            if (rows.size() > first)
-            {
-                DxuiListView::Cell  & name  = rows[first].cells[kFirstFieldColumn];
-                DxuiListView::Cell  & value = rows[first].cells[kFirstFieldColumn + 1];
-
-
-
-                if (watch.isPrevious)
-                {
-                    name.weight  = DxuiFontWeight::Italic;
-                    value.weight = name.weight;
-                    name.tip     = kpszPreviousAssignmentTip;
-                }
-
-                if (changes.IsChanged ("A:C:" + watch.key))
-                {
-                    value.argb = changed;
-                    value.tip  = ColorLegend::GetText (ColorLegend::Meaning::Changed);
-                }
-            }
+            //  it under it once opened, as in Locals. The rows down to what the
+            //  previous statement assigned are red.
+            AddCRows (watch.rows, 0, "A:", rows, &watch.assignedPaths);
         }
     }
     else if (!snapshot.autoWatches.empty())
@@ -678,12 +638,6 @@ void WatchesPane::ApplyAutoRows (const DebuggerViewSnapshot & snapshot)
             const DebuggerViewSnapshot::AutoWatchLine & line  = snapshot.autoWatches[i];
             DxuiListView::Cell                          name  = { TextEncoding::NarrowToWide (line.label) };
             DxuiListView::Cell                          value = { TextEncoding::NarrowToWide (line.value) };
-
-            //  What the previous instruction touched is in italics, apart
-            //  from a disabled watch's muted text.
-            name.weight  = line.isPrevious ? DxuiFontWeight::Italic : DxuiFontWeight::Normal;
-            value.weight = name.weight;
-            name.tip     = line.isPrevious ? ColorLegend::GetText (ColorLegend::Meaning::PreviousAutoWatch) : L"";
 
             //  A memory watch's symbol and address in the colors the code
             //  pane draws them in.
@@ -840,11 +794,14 @@ void WatchesPane::RemoveIdCells (std::vector<DxuiEditableGrid::GridRow> & rows) 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WatchesPane::AddCRows (const std::vector<CWatchRow> & cRows, size_t first, const std::string & key, std::vector<DxuiEditableGrid::GridRow> & rows)
+void WatchesPane::AddCRows (const std::vector<CWatchRow> & cRows, size_t first, const std::string & key, std::vector<DxuiEditableGrid::GridRow> & rows,
+                            const std::set<std::string> * pAssigned)
 {
-    constexpr int  kShown    = INT_MAX;
-    int            hideBelow = kShown;
-    uint32_t       error     = (m_look.GetTheme() != nullptr) ? m_look.GetTheme()->ErrorForeground() : 0;
+    constexpr int        kShown    = INT_MAX;
+    int                  hideBelow = kShown;
+    uint32_t             error     = (m_look.GetTheme() != nullptr) ? m_look.GetTheme()->ErrorForeground() : 0;
+    uint32_t             changed   = m_look.GetTextColors().changed;
+    const StopChanges  & changes   = m_latest.GetStopChanges();
 
 
 
@@ -879,6 +836,11 @@ void WatchesPane::AddCRows (const std::vector<CWatchRow> & cRows, size_t first, 
         else if (row.isError)
         {
             value.argb = error;
+        }
+        else if (changes.IsChanged ("C" + key + row.path) || (pAssigned != nullptr && pAssigned->contains (row.path)))
+        {
+            value.argb = changed;
+            value.tip  = ColorLegend::GetText (ColorLegend::Meaning::Changed);
         }
 
         rows.push_back ({ { MakeIdCell (L""), name, value, MakeTypeCell (TextEncoding::NarrowToWide (row.typeName)) },

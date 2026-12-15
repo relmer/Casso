@@ -1322,6 +1322,11 @@ public:
         MemoryHandlers                        memory;
         SymbolHandlers                        symbols;
 
+        //  The window's state and builder, from stop to stop, so the Auto rows
+        //  have what the statement at the stop before assigned.
+        std::unique_ptr<DebuggerViewState>    viewState   = std::make_unique<DebuggerViewState>();
+        std::unique_ptr<DebugViewBuilder>     viewBuilder = std::make_unique<DebugViewBuilder>();
+
         BloadSession (const std::string & name, const std::string & sourceName)
         {
             FixtureProvider    fixtures;
@@ -1378,8 +1383,6 @@ public:
         //  The snapshot the window builds at the current stop.
         std::unique_ptr<DebuggerViewSnapshot>  GetSnapshot()
         {
-            std::unique_ptr<DebuggerViewState>     state    = std::make_unique<DebuggerViewState>();
-            std::unique_ptr<DebugViewBuilder>      builder  = std::make_unique<DebugViewBuilder>();
             std::shared_ptr<DebugViewCapture>      capture  = std::make_shared<DebugViewCapture>();
             std::unique_ptr<DebuggerViewSnapshot>  snapshot = std::make_unique<DebuggerViewSnapshot>();
             DebugViewInput                         input;
@@ -1391,7 +1394,7 @@ public:
 
             input.capture  = capture;
             input.isPaused = true;
-            *snapshot      = builder->Build (*state, input);
+            *snapshot      = viewBuilder->Build (*viewState, input);
 
             return snapshot;
         }
@@ -1472,27 +1475,49 @@ public:
     }
 
 
-    //  `p->y = ny;` has p, p->y and ny, then p->x, which the line above it
-    //  assigned, and not nx, which that line only read.
+    //  `p->y = ny;` has p, p->y and ny, and not nx, which the line above it
+    //  only read. p is marked, as that line assigned p->x.
     TEST_METHOD (AutosListWhatThePreviousStatementAssignedAndNotWhatItRead)
     {
         BloadSession  s ("calls.sys.elf", "calls.c");
 
 
 
-        Assert::AreEqual (std::string ("p p->y ny *p->x "), GetAutoLabelsAt (s, 60));
+        Assert::AreEqual (std::string ("*p p->y ny "), GetAutoLabelsAt (s, 60));
     }
 
 
-    //  `++count;` has the global `count`, and p with p->y, which the line
-    //  above it assigned; p is the base of p->y and is not marked.
+    //  `++count;` has the global `count`, and p, marked, as the line above it
+    //  assigned p->y. There is no row for p->y.
     TEST_METHOD (AutosListAGlobalAndTheBaseOfAnAssignedMember)
     {
         BloadSession  s ("calls.sys.elf", "calls.c");
 
 
 
-        Assert::AreEqual (std::string ("count p *p->y "), GetAutoLabelsAt (s, 61));
+        Assert::AreEqual (std::string ("count *p "), GetAutoLabelsAt (s, 61));
+    }
+
+
+    //  Back at the inner loop's header from its body, Autos have col and
+    //  gGrid, marked, with the rows down to the element the body wrote.
+    TEST_METHOD (AutosListTheArrayOfTheElementTheLoopBodyAssigned)
+    {
+        BloadSession                           s ("calls.sys.elf", "calls.c");
+        std::unique_ptr<DebuggerViewSnapshot>  snapshot;
+
+
+
+        GetAutoLabelsAt (s, 111);
+        GetAutoLabelsAt (s, 109);
+
+        snapshot = s.GetSnapshot();
+        Assert::AreEqual ((size_t) 2, snapshot->autoWatches.size(), L"col and gGrid");
+        Assert::AreEqual (std::string ("col"),   snapshot->autoWatches[0].label);
+        Assert::AreEqual (std::string ("gGrid"), snapshot->autoWatches[1].label);
+        Assert::IsTrue   (snapshot->autoWatches[1].isPrevious && !snapshot->autoWatches[0].isPrevious);
+        Assert::IsTrue ((std::set<std::string> { "gGrid", "gGrid[0]", "gGrid[0][0]" }) == snapshot->cAutoWatches.back().assignedPaths,
+                        L"the element of the first pass, r and col as they were then");
     }
 
 

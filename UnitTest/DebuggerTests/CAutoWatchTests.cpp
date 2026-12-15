@@ -50,8 +50,10 @@ namespace DebuggerTests
                 handlers.session.GetFiles().SetSourceTexts ({ { kFile, lines } });
             }
 
-            //  A stop at the line, with each local's value.
-            void  Stop (uint32_t line, const std::vector<std::pair<const char *, const char *>> & locals, Word pc = kPc)
+            //  A stop at the line, with each local's value, and the rows under
+            //  the last local.
+            void  Stop (uint32_t line, const std::vector<std::pair<const char *, const char *>> & locals, Word pc = kPc,
+                        const std::vector<CWatchRow> & children = {})
             {
                 CFrame  frame;
 
@@ -75,6 +77,7 @@ namespace DebuggerTests
                     snapshot.cLocals.push_back (row);
                 }
 
+                snapshot.cLocals.insert (snapshot.cLocals.end(), children.begin(), children.end());
                 snapshot.autoWatches = { { "R:A", "A", "00" } };
                 builder.BuildCAutoWatches (handlers.session, snapshot);
             }
@@ -296,9 +299,9 @@ namespace DebuggerTests
         }
 
 
-        //  A member the statement above assigned is no reason to list the
-        //  variable it is in, which the line does not mention.
-        TEST_METHOD (AnAssignedMemberDoesNotListItsVariable)
+        //  A member the statement above assigned lists the variable it is in,
+        //  marked, with no row for the member itself.
+        TEST_METHOD (AnAssignedMemberListsItsVariable)
         {
             Rig  rig ({ "int count (void)", "{", "    p->x = 4;", "    sum += i;", "}" });
 
@@ -306,7 +309,30 @@ namespace DebuggerTests
 
             rig.Stop (4, { { "i", "2" }, { "sum", "1" }, { "p", "$0FF0" } });
 
-            Assert::AreEqual (std::string ("sum=1 i=2 "), rig.GetText());
+            Assert::AreEqual (std::string ("sum=1 i=2 *p=$0FF0 "), rig.GetText());
+        }
+
+
+        //  The rows on the path to an assigned element are the ones marked,
+        //  and their siblings are not.
+        TEST_METHOD (TheRowsDownToTheAssignedElementAreMarked)
+        {
+            Rig  rig ({ "int count (void)", "{", "    a[i][j] = 4;", "    sum += i;", "}" });
+
+
+
+            std::vector<CWatchRow>  children = { { .path = "a[0]",    .name = "[0]", .depth = 1 },
+                                                 { .path = "a[0][0]", .name = "[0]", .depth = 2 },
+                                                 { .path = "a[0][1]", .name = "[1]", .depth = 2 },
+                                                 { .path = "a[1]",    .name = "[1]", .depth = 1 } };
+
+
+
+            rig.Stop (3, { { "i", "0" }, { "j", "1" }, { "sum", "1" }, { "a", "{...}" } }, 0x0310, children);
+            rig.Stop (4, { { "i", "0" }, { "j", "1" }, { "sum", "1" }, { "a", "{...}" } }, 0x0320, children);
+
+            Assert::AreEqual (std::string ("sum=1 i=0 *a={...} "), rig.GetText());
+            Assert::IsTrue   ((std::set<std::string> { "a", "a[0]", "a[0][1]" }) == rig.snapshot.cAutoWatches.back().assignedPaths);
         }
 
 

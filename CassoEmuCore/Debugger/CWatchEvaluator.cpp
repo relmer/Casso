@@ -818,6 +818,12 @@ void CWatchEvaluator::AddChildRows (const std::string & path, const CValue & val
             break;
 
         case CType::Kind::Array:
+            if (type.dimensions.size() > 1)
+            {
+                AddSubarrayRows (base, value, underlying, depth, rows);
+                break;
+            }
+
             elementSize = CTypeFormatter::GetElementSize (*m_info, underlying, count);
 
             for (uint32_t i = 0; type.dimensions.size() == 1 && i < count && i < kMaxElements; i++)
@@ -852,6 +858,67 @@ void CWatchEvaluator::AddChildRows (const std::string & path, const CValue & val
 
         default:
             break;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CWatchEvaluator::AddSubarrayRows
+//
+//  The elements of an array of more than one dimension, indexed in the
+//  dimensions `value` skips: a row for each subarray, as `[0]`, with its
+//  elements under it, down to the elements of the last dimension.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CWatchEvaluator::AddSubarrayRows (const std::string & base, const CValue & value, int underlying, int depth, std::vector<CWatchRow> & rows)
+{
+    const CType           & type        = m_info->types[underlying];
+    CExpressionEvaluator    evaluator (*m_info, *this);
+    uint32_t                count       = type.dimensions[value.skippedDimensions];
+    uint32_t                elementSize = CTypeFormatter::GetSize (*m_info, type.target);
+    bool                    isLast      = value.skippedDimensions + 1 == type.dimensions.size();
+
+
+
+    for (size_t i = value.skippedDimensions + 1; i < type.dimensions.size(); i++)
+    {
+        elementSize *= type.dimensions[i];
+    }
+
+    for (uint32_t i = 0; i < count && i < kMaxElements; i++)
+    {
+        std::string  path = std::format ("{}[{}]", base, i);
+        CValue       part = GetElement (value, i, elementSize, isLast ? type.target : value.type);
+        CWatchRow    row;
+
+
+
+        if (isLast)
+        {
+            AddRows (path, std::format ("[{}]", i), part, depth, rows);
+            continue;
+        }
+
+        part.skippedDimensions = value.skippedDimensions + 1;
+        row.path               = path;
+        row.name               = std::format ("[{}]", i);
+        row.depth              = depth;
+        row.typeName           = evaluator.GetTypeName (part);
+        row.value              = FormatPartialArray (part);
+        row.isExpandable       = true;
+        row.info               = m_info;
+        row.type               = part.type;
+        rows.push_back (row);
+
+        if (depth < kMaxDepth)
+        {
+            AddSubarrayRows (path, part, underlying, depth + 1, rows);
+        }
     }
 }
 

@@ -2006,7 +2006,7 @@ when a BASIC line breakpoint is set.
   it ran; see [heat columns](#heat-columns).
 - **Watches** lists the variables while the machine is stopped in a running
   program. The Automatic section has the ones the statement being run uses,
-  then in italics the ones the statement just run used, so a step past
+  then the ones the statement just run used, so a step past
   `I = I + 1` lists I there too; a value that changed since the last stop is in
   the changed color. `W` with a variable or array element as Applesoft writes
   it, such as `A$`, `N%` or `X(2,3)`, watches it, as it does a plain name the
@@ -2104,12 +2104,16 @@ again. It has no add row, so a C watch is typed into the Watches pane.
   line reads or writes, in the order the line has it. They are parameters,
   locals and globals, and each member expression such as `p->x`, `p.y` or `a[2]`
   is a row after its variable. A variable that has members, such as
-  a pointer or a struct, is a row that starts closed. Then, in italics, what
+  a pointer or a struct, is a row that starts closed. Then, in red, what
   the statement above the line in the source assigned: the target of `=` or of
   a compound assignment such as `+=`, and the operand of `++` or `--`. What
   that statement only read is not listed, and a variable it assigned that the
-  line also uses is listed once. A member that was assigned is listed
-  with its variable, which is not in italics. The text is read as C: names in
+  line also uses is listed once. For an element or member, such as
+  `gGrid[r][col]` or `p->y`, the row is the variable it is in, and its value is
+  red. Opened, the rows down to the element or member are red, as `[0]` and
+  then `[1]` inside it, picked by the subscripts' values when the statement
+  ran. As in Visual Studio, any row whose value changed since the last stop is
+  red, opened rows included, and no row is in italics. The text is read as C: names in
   comments and string literals, and called functions, are not rows. The
   statement above is the nearest line above with code; a brace in the first
   column ends the search, so a function's first statement has no statement above. A stop

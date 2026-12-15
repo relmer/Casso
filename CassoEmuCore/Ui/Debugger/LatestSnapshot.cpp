@@ -38,6 +38,29 @@ void LatestSnapshot::UpdateStopChanges()
         values["A:" + line.key] = line.value;
     }
 
+    //  Each C row under a watch, an Auto row and a local, by the key
+    //  WatchesPane::AddCRows checks.
+    for (const DebuggerViewSnapshot::WatchLine & watch : m_snapshot->watches)
+    {
+        for (const CWatchRow & row : watch.cRows)
+        {
+            values[std::format ("CW{}:{}", watch.id, row.path)] = row.value;
+        }
+    }
+
+    for (const DebuggerViewSnapshot::CAutoWatch & watch : m_snapshot->cAutoWatches)
+    {
+        for (const CWatchRow & row : watch.rows)
+        {
+            values["CA:" + row.path] = row.value;
+        }
+    }
+
+    for (const CWatchRow & row : m_snapshot->cLocals)
+    {
+        values["CL:" + row.path] = row.value;
+    }
+
     for (const auto & entry : m_snapshot->stack)
     {
         values[std::format ("S:{:04X}", entry.address)] = std::format ("{:02X}", entry.value);

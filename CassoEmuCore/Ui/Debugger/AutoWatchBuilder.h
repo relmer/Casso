@@ -118,6 +118,7 @@ private:
     static void  ScanReferences          (const std::string & text, size_t from, size_t to, std::vector<Reference> & references);
     static bool  TryGetPreviousStatement (const DebugSession & session, int file, int line, std::string & text);
     static bool  IsGlobalName            (const DebugSession & session, const std::string & name);
+    static bool  IsOnPath                (const std::string & path, const std::string & text);
     static bool  TryGetIndex             (DebugSession & session, const DebuggerViewSnapshot & snapshot, const CWatchFrame & frame,
                                           const std::string & expression, std::string & value);
 };

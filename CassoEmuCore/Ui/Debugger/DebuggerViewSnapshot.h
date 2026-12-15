@@ -187,12 +187,15 @@ struct DebuggerViewSnapshot
 
     //  A C stop's Auto row: an expression the source line reads or writes, or
     //  the previous statement wrote, with the rows under it for a struct,
-    //  array or pointer. `key` is the expression.
+    //  array or pointer. `key` is the expression. `assignedPaths` has the path
+    //  of each row from the variable down to what the previous statement
+    //  assigned in it, as `gGrid`, `gGrid[0]` and `gGrid[0][1]`.
     struct CAutoWatch
     {
         std::string             key;
         std::vector<CWatchRow>  rows;
         bool                    isPrevious = false;
+        std::set<std::string>   assignedPaths;
     };
 
     //  Each source line's operand, then its result: file and line to both.

@@ -113,8 +113,6 @@ private:
     static constexpr int  kAddedWaitMs      = 2000;   // the milliseconds after a Tab's add before its value edit is dropped
     static constexpr int  kDeleteId         = 3;      // the bar's Delete, after UndoBarCommands' ids
 
-    static constexpr const wchar_t * kpszPreviousAssignmentTip = L"Assigned by the previous statement";
-
     std::vector<DxuiListView::Cell>  MakeHeading      (const std::wstring & title) const;
     DxuiListView::Cell               MakeIdCell       (const std::wstring & text) const;
     DxuiListView::Cell               MakeTypeCell     (const std::wstring & text) const;
@@ -135,7 +133,7 @@ private:
     //  press on a row's expander, Enter on the row, or the Right and Left
     //  arrows expand or collapse it.
     void                             AddCRows       (const std::vector<CWatchRow> & cRows, size_t first, const std::string & key,
-                                                     std::vector<DxuiEditableGrid::GridRow> & rows);
+                                                     std::vector<DxuiEditableGrid::GridRow> & rows, const std::set<std::string> * pAssigned = nullptr);
     DxuiListView::Cell::Twisty       GetTwisty      (const CWatchRow & row, const std::string & key) const;
     static int                       GetTreeDepth   (const CWatchRow & row, DxuiListView::Cell::Twisty twisty);
     static void                      SetMissingCell (const CWatchRow & row, DxuiListView::Cell & value);
