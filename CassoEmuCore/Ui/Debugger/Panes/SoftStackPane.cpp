@@ -5,6 +5,7 @@
 #include "Core/TextEncoding.h"
 #include "Debugger/CSoftStackRows.h"
 #include "Ui/Debugger/DebuggerLayout.h"
+#include "Ui/Debugger/DensePaneList.h"
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
 #include "Ui/Debugger/Panes/MemoryPane.h"
 #include "Ui/Debugger/Panes/MemoryWindows.h"
@@ -239,6 +240,7 @@ void SoftStackPane::Apply (const DebuggerViewSnapshot & snapshot)
     }
 
     m_list->SetRows (std::move (rows));
+    DensePaneList::FitColumnsWhilePaused (m_list, snapshot.isPaused, m_fittedText);
 
     if (isChanged || hadLine != !text.empty())
     {

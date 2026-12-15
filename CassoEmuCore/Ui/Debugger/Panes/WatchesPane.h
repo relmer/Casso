@@ -193,4 +193,5 @@ private:
     std::vector<CWatchRow>         m_cRows;
     std::vector<std::string>       m_cKeys;
     std::set<std::string>          m_cExpanded;
+    std::wstring                   m_fittedText;
 };

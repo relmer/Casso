@@ -3,6 +3,7 @@
 #include "Ui/Debugger/Panes/CallStackPane.h"
 #include "Ui/Debugger/SessionActions.h"
 #include "Ui/Debugger/ColorLegend.h"
+#include "Ui/Debugger/DensePaneList.h"
 
 #include "Debugger/CallStack.h"
 #include "Core/TextEncoding.h"
@@ -136,7 +137,8 @@ void CallStackPane::ActivateRow (int row)
 void CallStackPane::Apply (
     const CallStackData             & data,
     const std::vector<BasicFrame>   & basicFrames,
-    const std::vector<CFrame>       & cFrames)
+    const std::vector<CFrame>       & cFrames,
+    bool                              isPaused)
 {
     std::vector<std::vector<DxuiListView::Cell>>  cells;
     std::vector<Row>                              rows    = GetCRows (cFrames);
@@ -173,6 +175,8 @@ void CallStackPane::Apply (
 
         m_list->ResetAutoFit();
     }
+
+    DensePaneList::FitColumnsWhilePaused (m_list, isPaused, m_fittedText);
 
     if (data.mechanism != m_mechanism)
     {

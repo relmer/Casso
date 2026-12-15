@@ -82,7 +82,8 @@ public:
     DxuiButton              * GetModeButton () const { return m_modeButton; }
 
     void  Configure ();
-    void  Apply     (const CallStackData & data, const std::vector<BasicFrame> & basicFrames, const std::vector<CFrame> & cFrames = {});
+    void  Apply     (const CallStackData & data, const std::vector<BasicFrame> & basicFrames, const std::vector<CFrame> & cFrames = {},
+                    bool isPaused = true);
 
     void  SetColors (const DebuggerTextColors::Set & colors) { m_colors = colors; }
 
@@ -122,4 +123,5 @@ private:
     std::vector<Row>           m_rows;
     CallStackMechanism         m_mechanism  = CallStackMechanism::Hybrid;
     DebuggerTextColors::Set    m_colors;
+    std::wstring               m_fittedText;
 };

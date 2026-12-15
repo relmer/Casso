@@ -164,7 +164,7 @@ IDxuiControl * CallStackController::GetContent() const
 void CallStackController::Apply (const DebuggerViewSnapshot & snapshot)
 {
     m_model->SetColors (m_look.GetTextColors());
-    m_model->Apply     (snapshot.callStack, BasicWatches::IsStoppedInProgram (snapshot.basic) ? snapshot.basic->frames : std::vector<BasicFrame>(), snapshot.cFrames);
+    m_model->Apply     (snapshot.callStack, BasicWatches::IsStoppedInProgram (snapshot.basic) ? snapshot.basic->frames : std::vector<BasicFrame>(), snapshot.cFrames, snapshot.isPaused);
 }
 
 

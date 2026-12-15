@@ -13,6 +13,7 @@
 #include "Ui/Debugger/UndoBarCommands.h"
 #include "Ui/Debugger/ColorLegend.h"
 #include "Ui/Debugger/DebuggerLayout.h"
+#include "Ui/Debugger/DensePaneList.h"
 #include "Ui/Debugger/Panes/BasicPanes.h"
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
 
@@ -530,6 +531,7 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
     //  As in Visual Studio, the grid's last row adds a watch: an expression
     //  typed into it in place becomes one.
     m_grid->SetGridRows (std::move (rows));
+    DensePaneList::FitColumnsWhilePaused (m_grid, snapshot.isPaused, m_fittedText);
 }
 
 
@@ -693,6 +695,7 @@ void WatchesPane::ApplyAutoRows (const DebuggerViewSnapshot & snapshot)
     AddExpanderSlots (rows);
 
     m_grid->SetGridRows (std::move (rows));
+    DensePaneList::FitColumnsWhilePaused (m_grid, snapshot.isPaused, m_fittedText);
 }
 
 
@@ -722,6 +725,7 @@ void WatchesPane::ApplyLocalRows (const DebuggerViewSnapshot & snapshot)
     AddExpanderSlots (rows);
 
     m_grid->SetGridRows (std::move (rows));
+    DensePaneList::FitColumnsWhilePaused (m_grid, snapshot.isPaused, m_fittedText);
 }
 
 

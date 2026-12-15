@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/CallStackPane.h"
+#include "Ui/Debugger/DensePaneList.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -82,6 +83,34 @@ namespace DebuggerTests
             pane.ActivateRow (2);
             Assert::IsTrue (selected == (size_t) 2);
             Assert::IsTrue (shownCode == (Word) 0x3000, L"no line, so the address opens in the disassembly");
+        }
+
+
+        //  The columns fit the rows again only while the machine is paused,
+        //  and only when the rows changed since the last fit.
+        TEST_METHOD (TheColumnsFitTheRowsOnlyWhilePausedAndWhenTheyChange)
+        {
+            DxuiListView   list;
+            DxuiButton     button;
+            CallStackPane  pane (&list, &button, [] (const DebuggerActionBuilder &) {}, [] (Word) {}, [] (Word) {});
+            std::wstring   fitted;
+            std::wstring   first;
+
+
+
+            pane.Configure();
+            pane.Apply ({}, {}, MakeFrames(), false);
+
+            DensePaneList::FitColumnsWhilePaused (&list, false, fitted);
+            Assert::IsTrue (fitted.empty(), L"a running machine fits nothing");
+
+            DensePaneList::FitColumnsWhilePaused (&list, true, fitted);
+            Assert::IsFalse (fitted.empty());
+            first = fitted;
+
+            pane.Apply ({}, {}, { MakeFrames()[0] }, false);
+            DensePaneList::FitColumnsWhilePaused (&list, true, fitted);
+            Assert::IsTrue (fitted != first, L"new rows are fitted again");
         }
     };
 }

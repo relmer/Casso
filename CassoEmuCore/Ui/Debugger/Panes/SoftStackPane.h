@@ -82,4 +82,5 @@ private:
     DxuiListView                       * m_list    = nullptr;
     std::unique_ptr<DebuggerPaneFrame>   m_frame;
     std::vector<Word>                    m_rowAddresses;
+    std::wstring                         m_fittedText;
 };
