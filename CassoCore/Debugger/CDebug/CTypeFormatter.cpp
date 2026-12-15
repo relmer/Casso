@@ -634,6 +634,7 @@ std::string CTypeFormatter::FormatArray (const CDebugInfo & info, int arrayType,
     const CType  & array       = info.types[GetUnderlyingType (info, arrayType)];
     std::string    text        = "{";
     int            element     = array.target;
+    std::string    rowType;
 
 
 
@@ -643,10 +644,17 @@ std::string CTypeFormatter::FormatArray (const CDebugInfo & info, int arrayType,
     }
 
     //  A dimension after the first makes each element an array itself, which
-    //  reads as a summary.
+    //  reads as a summary: `{3 x uint8_t[4]}`.
     if (array.dimensions.size() > 1)
     {
-        return std::format ("{{{} x {}}}", count, GetTypeName (info, array.target));
+        rowType = GetTypeName (info, array.target);
+
+        for (size_t i = 1; i < array.dimensions.size(); i++)
+        {
+            rowType += std::format ("[{}]", array.dimensions[i]);
+        }
+
+        return std::format ("{{{} x {}}}", count, rowType);
     }
 
     for (uint32_t i = 0; i < count; i++)

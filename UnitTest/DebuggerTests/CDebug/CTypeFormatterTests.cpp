@@ -267,6 +267,21 @@ namespace DebuggerTests
 
 
 
+        //  An array of more than one dimension reads as its count of rows and
+        //  the type of a row.
+        TEST_METHOD (ATwoDimensionalArraySummaryHasItsRowType)
+        {
+            CDebugInfo  info;
+            int         u8   = AddWrapper (info, CType::Kind::Typedef, AddBase (info, "unsigned char", 1, CBaseEncoding::UnsignedChar), "uint8_t");
+            int         grid = AddType (info, { .kind = CType::Kind::Array, .target = u8, .dimensions = { 3, 4 } });
+
+
+
+            Assert::AreEqual (std::string ("{3 x uint8_t[4]}"), Format (info, grid, std::vector<Byte> (12, 0)));
+        }
+
+
+
         TEST_METHOD (UnsupportedShowsRawBytes)
         {
             CDebugInfo  info;
