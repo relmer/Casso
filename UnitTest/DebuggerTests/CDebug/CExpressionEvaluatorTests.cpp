@@ -395,7 +395,7 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("'local' isn't in scope here"), rig.Error ("local + 1"), L"a C variable out of scope is not a symbol");
             Assert::AreEqual (std::string ("'zz' isn't in scope here"),    rig.Error ("zz"));
             Assert::AreEqual (std::string ("'b' has no member 'z'"),        rig.Error ("b->z"));
-            Assert::AreEqual (std::string ("optimized out"),                rig.Error ("gone + 1"));
+            Assert::AreEqual (std::string ("<optimized out>"),              rig.Error ("gone + 1"));
             Assert::AreEqual (std::string ("can't read memory at $C000"),  rig.Error ("*(int *) 0xC000"));
             Assert::AreEqual (std::string (CExpressionEvaluator::kpszDivideByZero), rig.Error ("1 / 0"));
             Assert::AreEqual (std::string (CExpressionParser::kpszCallError), rig.Error ("f (1)"));

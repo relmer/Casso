@@ -177,8 +177,10 @@ namespace DebuggerTests
             rows = Evaluate (rig, "pos");
 
             Assert::AreEqual (std::string ("9"),  FindRow (rows, "pos.x").value);
-            Assert::AreEqual (std::string ("optimized out"), FindRow (rows, "pos.y").value);
+            Assert::AreEqual (std::string ("<optimized out>"), FindRow (rows, "pos.y").value);
             Assert::IsTrue   (FindRow (rows, "pos.y").isError);
+            Assert::IsTrue   (FindRow (rows, "pos.y").isMissing);
+            Assert::AreEqual (std::string ("{x=9, y=<optimized out>, dx=-2, dy=2}"), FindRow (rows, "pos").value, L"the summary has the short form");
             Assert::AreEqual (std::string ("-2"), FindRow (rows, "pos.dx").value);
             Assert::AreEqual (std::string ("2"),  FindRow (rows, "pos.dy").value);
             Assert::IsFalse  (FindRow (rows, "pos.x").targets.empty());

@@ -286,7 +286,7 @@ std::string CTypeFormatter::GetMissingText (const CValueBytes & value)
 
     if (isOptimizedOut && !value.missingText.empty())
     {
-        return value.missingText;
+        return kpszNotLive;
     }
 
     return isOptimizedOut ? kpszOptimizedOut : isNotAvailable ? kpszNotAvailable : "";
@@ -298,14 +298,33 @@ std::string CTypeFormatter::GetMissingText (const CValueBytes & value)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CTypeFormatter::GetOptimizedOutText
-//
-//  The place is the first location list entry with a piece in a register or
-//  memory. A variable the list never puts anywhere reads as not kept.
+//  CTypeFormatter::GetMissingDetail
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string CTypeFormatter::GetOptimizedOutText (const CVariableLocation & location, uint32_t pc)
+std::string CTypeFormatter::GetMissingDetail (const CValueBytes & value)
+{
+    bool  isOptimizedOut = std::ranges::any_of (value.states, [] (CByteState state) { return state == CByteState::OptimizedOut; });
+
+
+
+    return isOptimizedOut ? value.missingText : std::string();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CTypeFormatter::GetNotLiveDetail
+//
+//  The place is the first location list entry with a piece in a register or
+//  memory. A variable the list never puts anywhere has no detail.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string CTypeFormatter::GetNotLiveDetail (const CVariableLocation & location, uint32_t pc)
 {
     std::string  where;
 
@@ -321,7 +340,7 @@ std::string CTypeFormatter::GetOptimizedOutText (const CVariableLocation & locat
         }
     }
 
-    return kpszOptimizedOut;
+    return std::string();
 }
 
 

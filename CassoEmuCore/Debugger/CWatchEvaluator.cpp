@@ -886,6 +886,8 @@ CWatchRow CWatchEvaluator::MakeRow (const std::string & path, const std::string 
     row.value        = value.bitSize != 0 ? CTypeFormatter::FormatBitField (*m_info, bits, value.bytes)
                                           : CTypeFormatter::FormatValue (*m_info, value.type, value.bytes, m_lookup);
     row.isError      = isScalar && !CTypeFormatter::GetMissingText (value.bytes).empty();
+    row.isMissing    = row.isError;
+    row.detail       = CTypeFormatter::GetMissingDetail (value.bytes);
     row.isExpandable = CTypeFormatter::IsExpandable (*m_info, value.type) && !row.isError;
     row.info         = m_info;
     row.type         = value.type;

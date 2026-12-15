@@ -64,4 +64,6 @@ struct CWatchRow
     uint32_t                            bitOffset    = 0;
     uint32_t                            bitSize      = 0;
     std::vector<Byte>                   storage;
+    bool                                isMissing    = false;   // the value is optimized out, not live here or not available
+    std::string                         detail;                 // where a value not live here is live, for the row's tip
 };

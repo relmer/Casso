@@ -28,14 +28,14 @@ class CTypeFormatter
 public:
     using SymbolLookup = std::function<bool (Word address, std::string & name)>;
 
-    static constexpr const char  * kpszOptimizedOut = "optimized out";
-    static constexpr const char  * kpszNotAvailable = "not available";
-
-    //  The placeholder texts for a variable with no value at the PC. The
-    //  first form is for a variable that is in a register or memory at
-    //  other addresses (`not live here (in RC3 from $20F0 to $20FB)`), the
-    //  second for one with no location at all, which reads as optimized out.
-    static constexpr const char  * kpszNotLiveFormat = "not live here (in {} from ${:04X} to ${:04X})";
+    //  The placeholder texts for a variable with no value at the PC: one in
+    //  a register or memory at other addresses is not live here, and one with
+    //  no location at all is optimized out. Where a variable not live here is
+    //  live is the detail, for a tip: `in RC3 from $20F0 to $20FB`.
+    static constexpr const char  * kpszOptimizedOut  = "<optimized out>";
+    static constexpr const char  * kpszNotLive       = "<not live here>";
+    static constexpr const char  * kpszNotAvailable  = "not available";
+    static constexpr const char  * kpszNotLiveFormat = "in {} from ${:04X} to ${:04X}";
 
     //  The type under any typedef, const, and volatile; -1 for void.
     static int          GetUnderlyingType (const CDebugInfo & info, int type);
@@ -50,13 +50,17 @@ public:
     //  watch pane can expand.
     static bool         IsExpandable      (const CDebugInfo & info, int type);
 
-    //  "optimized out" or "not available" when any byte is, for a value that
-    //  is not a struct, union, or array; empty when every byte is there.
+    //  `<optimized out>`, `<not live here>` or `not available` when any byte
+    //  is, for a value that is not a struct, union, or array; empty when every
+    //  byte is there.
     static std::string  GetMissingText    (const CValueBytes & value);
 
-    //  The text for a variable with no value at a PC: where it is live at
-    //  other addresses, or that the compiler never kept it.
-    static std::string  GetOptimizedOutText (const CVariableLocation & location, uint32_t pc);
+    //  Where a value not live here is live, for a tip; empty otherwise.
+    static std::string  GetMissingDetail  (const CValueBytes & value);
+
+    //  Where a variable with no value at a PC is live at other addresses;
+    //  empty when it has no location at all.
+    static std::string  GetNotLiveDetail  (const CVariableLocation & location, uint32_t pc);
 
     static std::string  FormatValue       (const CDebugInfo & info, int type, const CValueBytes & value, const SymbolLookup & lookup);
 

@@ -608,6 +608,28 @@ namespace WatchesPaneCRowsTests
         }
 
 
+        //  A value not live here is a short dimmed placeholder, in no error
+        //  color, with where it is live in its tip.
+        TEST_METHOD (AValueNotLiveHereIsDimmedWithWhereItIsLiveInItsTip)
+        {
+            Rig       rig (true);
+            CWatchRow gone = MakeRow ("whole", "uint8_t", "<not live here>", 0, false);
+
+
+
+            gone.isError   = true;
+            gone.isMissing = true;
+            gone.detail    = "in RC23 from $21D5 to $21E9";
+            rig.snapshot->cLocals = { gone };
+            rig.Apply();
+
+            Assert::AreEqual    (std::wstring (L"<not live here>"), rig.GetText (0, kValueCell));
+            Assert::IsTrue      (rig.GetGrid()->GetCellsOfRow (0)[(size_t) rig.ToList (kValueCell)].dim);
+            Assert::AreNotEqual (rig.theme.ErrorForeground(), rig.GetGrid()->GetCellsOfRow (0)[(size_t) rig.ToList (kValueCell)].argb);
+            Assert::AreEqual    (std::wstring (L"Not live here. It is in RC23 from $21D5 to $21E9."), rig.GetGrid()->GetCellsOfRow (0)[(size_t) rig.ToList (kValueCell)].tip);
+        }
+
+
         //  A C watch is one row with its ID, the first C row's name
         //  and type, and the value as text; what is under a value that
         //  expands is listed after it only when it is open.

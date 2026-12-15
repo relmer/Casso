@@ -311,7 +311,7 @@ HRESULT CWatchContext::Read (const CVariableLocation & location, uint32_t size, 
 
     if (std::ranges::find (out.states, CByteState::OptimizedOut) != out.states.end())
     {
-        out.missingText = CTypeFormatter::GetOptimizedOutText (location, m_frame.pc);
+        out.missingText = CTypeFormatter::GetNotLiveDetail (location, m_frame.pc);
     }
 
 Error:

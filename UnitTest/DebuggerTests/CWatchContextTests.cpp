@@ -295,7 +295,8 @@ namespace DebuggerTests
             listed.list.entries.push_back ({ .begin = kPc + 0x10, .end = kPc + 0x20,
                                              .expression = { { MakeRegister (CRegisterMap::kDwarfRcBase + 4), MakeRegister (CRegisterMap::kDwarfX) } } });
             AssertSucceeded (context.Read (listed, 2, value));
-            Assert::AreEqual (std::string ("not live here (in RC4 and X from $2110 to $2120)"), CTypeFormatter::GetMissingText (value));
+            Assert::AreEqual (std::string ("<not live here>"),                 CTypeFormatter::GetMissingText (value));
+            Assert::AreEqual (std::string ("in RC4 and X from $2110 to $2120"), CTypeFormatter::GetMissingDetail (value), L"the detail is for the tip");
 
             empty.kind = CLocationKind::List;
             empty.list.entries.push_back ({ .begin = kPc, .end = kPc + 0x10, .expression = { { { .kind = CPieceKind::Empty } } } });

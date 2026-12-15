@@ -220,7 +220,7 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("struct ball *"), CTypeFormatter::GetTypeName (info, ptr));
 
             value.states[1] = CByteState::OptimizedOut;
-            Assert::AreEqual (std::string ("{x=5, y=optimized out, dx=-1, dy=1}"), CTypeFormatter::FormatValue (info, ball, value, nullptr));
+            Assert::AreEqual (std::string ("{x=5, y=<optimized out>, dx=-1, dy=1}"), CTypeFormatter::FormatValue (info, ball, value, nullptr));
             Assert::IsTrue (CTypeFormatter::IsExpandable (info, ball));
             Assert::IsTrue (CTypeFormatter::IsExpandable (info, ptr));
         }
@@ -306,7 +306,7 @@ namespace DebuggerTests
 
 
             value.states[1] = CByteState::OptimizedOut;
-            Assert::AreEqual (std::string ("optimized out"), CTypeFormatter::FormatValue (info, u16, value, nullptr));
+            Assert::AreEqual (std::string ("<optimized out>"), CTypeFormatter::FormatValue (info, u16, value, nullptr));
 
             value.states[1] = CByteState::Available;
             value.states[0] = CByteState::NotAvailable;

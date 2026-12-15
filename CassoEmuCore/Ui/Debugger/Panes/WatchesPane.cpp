@@ -461,6 +461,13 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
         value.tip = ColorLegend::JoinLines ({ watch.enabled ? L"" : ColorLegend::GetText (ColorLegend::Meaning::DisabledWatch),
                                               value.argb == 0 ? L"" : ColorLegend::GetText (ColorLegend::Meaning::Changed) });
 
+        //  A C value that is not there is dimmed. Where it is live is in the
+        //  tip.
+        if (!watch.cRows.empty() && watch.cRows[0].isMissing)
+        {
+            SetMissingCell (watch.cRows[0], value);
+        }
+
         //  The expression edits as its address or BASIC name; a BASIC watch's
         //  value is the program's to change.
         rows.push_back ({ { id, name, value, MakeTypeCell (GetWatchType (watch)) },
@@ -865,7 +872,11 @@ void WatchesPane::AddCRows (const std::vector<CWatchRow> & cRows, size_t first, 
         name.twisty    = GetTwisty (row, key);
         name.treeDepth = GetTreeDepth (row, name.twisty);
 
-        if (row.isError)
+        if (row.isMissing)
+        {
+            SetMissingCell (row, value);
+        }
+        else if (row.isError)
         {
             value.argb = error;
         }
@@ -877,6 +888,26 @@ void WatchesPane::AddCRows (const std::vector<CWatchRow> & cRows, size_t first, 
         m_cRows.push_back (row);
         m_cKeys.push_back (key + row.path);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPane::SetMissingCell
+//
+//  A value that is not there reads as a short dimmed placeholder, and where
+//  it is live at other addresses is the cell's tip.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WatchesPane::SetMissingCell (const CWatchRow & row, DxuiListView::Cell & value)
+{
+    value.argb = 0;
+    value.dim  = true;
+    value.tip  = row.detail.empty() ? L"" : std::format (L"Not live here. It is {}.", TextEncoding::NarrowToWide (row.detail));
 }
 
 

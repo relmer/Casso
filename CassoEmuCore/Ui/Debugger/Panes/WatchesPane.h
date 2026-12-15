@@ -138,6 +138,7 @@ private:
                                                      std::vector<DxuiEditableGrid::GridRow> & rows);
     DxuiListView::Cell::Twisty       GetTwisty      (const CWatchRow & row, const std::string & key) const;
     static int                       GetTreeDepth   (const CWatchRow & row, DxuiListView::Cell::Twisty twisty);
+    static void                      SetMissingCell (const CWatchRow & row, DxuiListView::Cell & value);
     bool                             IsOnExpander   (int row, int x) const;
     bool                             TryToggleC     (int row);
     const CWatchRow                * GetCRowAt      (int row, std::string & key) const;

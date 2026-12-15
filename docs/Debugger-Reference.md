@@ -2089,10 +2089,11 @@ again. It has no add row, so a C watch is typed into the Watches pane.
   it, one step in. A pointer opens to what it points to. The Left arrow on a
   member selects its parent row.
 - A value that can't be read has the reason in the Value cell, in the error
-  color. A variable with no location at the PC is `not live here (in RC3 from
-  $20F0 to $20FB)` when the debug info puts it elsewhere at other addresses,
-  with the places and the range, and `optimized out` when it never
-  has a location. A variable with a constant value shows the value. The
+  color. A variable with no location at the PC is a dimmed `<not live here>`
+  when the debug info puts it elsewhere at other addresses, and its tip has
+  the places and the range (`in RC3 from $20F0 to $20FB`). It is a dimmed
+  `<optimized out>` when it never has a location. A struct's summary has the
+  same short forms: `{whole=<not live here>, ...}`. A variable with a constant value shows the value. The
   other texts are `not available` where the location can't be read, such as a register of an
   outer frame with no history at its call, `'x' isn't in scope here`,
   `'x' has no member 'm'`, or `can't read memory at $hhhh`. A struct's members

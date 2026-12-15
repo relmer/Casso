@@ -131,8 +131,9 @@ struct CVariableLocation
 //
 //  A value read from its location, byte by byte, with the state of each
 //  byte: a byte from an empty piece is optimized out, and a byte from an
-//  unreadable register or memory is not available. `missingText` is the
-//  text for optimized-out bytes when the location says more than that.
+//  unreadable register or memory is not available. `missingText` is where
+//  the value is live at other addresses, when its optimized-out bytes are
+//  only not live here.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
