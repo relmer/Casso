@@ -466,7 +466,7 @@ namespace DisassemblyOptionsTests
             window.GetCodeGroup().ToggleOption (Option::Addresses);
 
             Assert::IsFalse  (window.GetCodeList (0)->IsColumnVisible (DisassemblyCells::kAddressColumn), L"no address column");
-            Assert::AreEqual (std::string ("-address bytes -source symbols -lines values pointers arrow -colon -heat dim=code"), host.options, L"the choice is saved");
+            Assert::AreEqual (std::string ("-address bytes -source symbols -lines values pointers arrow -colon -heat source-heat source-lines dim=code"), host.options, L"the choice is saved");
             Assert::IsNotNull (window.GetCodeGroup().GetView (0).GetBar(), L"each view has its options bar");
         }
 
