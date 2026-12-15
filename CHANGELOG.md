@@ -6,6 +6,31 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 Versioned entries use `MAJOR.MINOR.PATCH` from [Version.h](CassoCore/Version.h).
 Entries before versioning was introduced use dates only.
 
+## [Unreleased]
+
+### Added
+
+#### Debugger
+
+- Debug C programs built with llvm-mos. Set breakpoints on C lines, step
+  into, over, and out by C statement, and see each variable's value with its
+  type, including structs, arrays, and pointers.
+- See parameters, locals, and globals in Autos, Locals, and Watches, and
+  type C expressions such as `p->x == 11` in watches and breakpoint
+  conditions.
+- Inlined functions appear on the call stack at the line each one is on.
+- Add the Imaginary registers pane for llvm-mos's RC0-RC31 and the Soft stack
+  pane for its stack frames.
+- Load cc65 debug files for C source lines, breakpoints, and stepping. When
+  one loads, an infobar lists the C features cc65 debug files don't have.
+
+### Changed
+
+#### Casso
+
+- Press a dialog button's letter to choose it, without Alt, in a dialog with
+  no text box.
+
 ## [1.34.0] - 2026-12-11: The one with the wizard
 
 ### Added
