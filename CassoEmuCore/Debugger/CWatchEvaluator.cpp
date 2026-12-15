@@ -767,16 +767,50 @@ bool CWatchEvaluator::IsSimplePath (const std::string & path)
 //
 //  CWatchEvaluator::AddRows
 //
+//  A struct, union or array with a row for every member or element, each
+//  optimized out or not live, is one row with that value and nothing under it.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void CWatchEvaluator::AddRows (const std::string & path, const std::string & name, const CValue & value, int depth, std::vector<CWatchRow> & rows)
 {
+    size_t       first        = rows.size();
+    bool         isAllMissing = false;
+    std::string  text         = {};
+
+
+
     rows.push_back (MakeRow (path, name, value, depth));
 
-    if (rows.back().isExpandable && depth < kMaxDepth)
+    if (!rows.back().isExpandable || depth >= kMaxDepth)
     {
-        AddChildRows (path, value, depth + 1, rows);
+        return;
     }
+
+    AddChildRows (path, value, depth + 1, rows);
+
+    isAllMissing = rows.size() > first + 1 &&
+               std::ranges::all_of (rows.begin() + (std::ptrdiff_t) first + 1, rows.end(), [depth] (const CWatchRow & row)
+               {
+                   return row.depth > depth && (row.depth != depth + 1 || row.isMissing);
+               });
+
+    if (!isAllMissing || m_info->types[CTypeFormatter::GetUnderlyingType (*m_info, value.type)].kind == CType::Kind::Pointer)
+    {
+        return;
+    }
+
+    text = rows[first + 1].value;
+
+    for (size_t i = first + 2; i < rows.size(); i++)
+    {
+        text = (rows[i].depth == depth + 1 && rows[i].value != text) ? CTypeFormatter::kpszOptimizedOut : text;
+    }
+
+    rows.resize (first + 1);
+    rows[first].value        = text;
+    rows[first].isMissing    = true;
+    rows[first].isExpandable = false;
 }
 
 

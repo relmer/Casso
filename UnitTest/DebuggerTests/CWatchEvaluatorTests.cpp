@@ -188,6 +188,27 @@ namespace DebuggerTests
 
 
 
+        //  A struct none of whose members is there is one dimmed row, with no
+        //  rows under it, instead of a row for each member.
+        TEST_METHOD (AStructWithEveryMemberOptimizedOutIsOneRow)
+        {
+            Rig                     rig;
+            std::vector<CWatchRow>  rows;
+
+
+
+            rig.info->blocks[0].variables.push_back (rig.AddVariable ("gone", rig.ball, CVariableScope::Local, 0, { { .kind = CPieceKind::Empty, .size = 4 } }));
+            rows = Evaluate (rig, "gone");
+
+            Assert::AreEqual ((size_t) 1, rows.size());
+            Assert::AreEqual (std::string ("<optimized out>"), rows[0].value);
+            Assert::IsTrue   (rows[0].isMissing);
+            Assert::IsFalse  (rows[0].isExpandable);
+            Assert::AreEqual ((size_t) 4, Evaluate (rig, "pos").size() - 1, L"a struct with one member there still has its rows");
+        }
+
+
+
         TEST_METHOD (TypedPathsReadThroughPointers)
         {
             Rig  rig;
