@@ -190,6 +190,9 @@ void WatchesPane::Configure()
                               { { L"Value", 0, false, DxuiTextHAlign::Left }, true,  false },
                               { { L"Type",  0, true,  DxuiTextHAlign::Left }, false, false } });
 
+    //  Only a manual watch has an ID, so the other lists hide the column.
+    m_grid->SetColumnVisible (0, m_kind == Kind::Watches);
+
     m_grid->SetHasAddRow       (m_kind == Kind::Watches);
     m_grid->SetAddRowText      (L"Add new watch");
     m_grid->SetAddsOnFirstField (true);

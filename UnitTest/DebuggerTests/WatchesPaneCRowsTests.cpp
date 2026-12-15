@@ -411,6 +411,28 @@ namespace WatchesPaneCRowsTests
         }
 
 
+        //  Only the Watches pane has the ID column before the Name column.
+        TEST_METHOD (OnlyTheWatchesPaneHasTheIdColumn)
+        {
+            Rig            rig;
+            WatchesPane  * autos  = nullptr;
+            WatchesPane  * locals = nullptr;
+
+
+
+            rig.Apply();
+
+            autos  = static_cast<WatchesPane *> (rig.window.FindPaneForTest (DebuggerLayout::kAutos));
+            locals = static_cast<WatchesPane *> (rig.window.FindPaneForTest (DebuggerLayout::kLocals));
+
+            Assert::IsNotNull (autos);
+            Assert::IsNotNull (locals);
+            Assert::IsTrue    (rig.GetGrid()->IsColumnVisible (0));
+            Assert::IsFalse   (autos->GetList()->IsColumnVisible (0));
+            Assert::IsFalse   (locals->GetList()->IsColumnVisible (0));
+        }
+
+
         //  A frame with no locals has no rows, and the Locals pane has no add row.
         TEST_METHOD (NoLocalsHaveNoRows)
         {
