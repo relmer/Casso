@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Debugger/AccessHeatMap.h"
+#include "Debugger/HeatCountDelta.h"
 #include "Debugger/HeatRebuildJob.h"
 #include "Debugger/Reverse/IHistoryObserver.h"
 #include "Debugger/Reverse/KeyframeStore.h"
@@ -139,19 +140,23 @@ private:
     double    GetWindowSeconds  () const { return m_map.GetFadeSeconds() * kWindowFades; }
 
     void      OnKeyframeDrop    (KeyframeDrop drop);
+    void      FollowDrop        (KeyframeDrop drop);
+    void      TrimPending       (KeyframeDrop drop);
     bool      TryFindKeyframe   (uint64_t position, size_t & outIndex) const;
     bool      TryWalk           (size_t from, size_t to, std::vector<int64_t> & ioTotals);
     bool      TryApplyStretch   (size_t index, bool isSubtracting, std::vector<int64_t> & ioTotals);
     void      SetAnchor         (uint64_t position, const std::vector<int64_t> & totals);
     void      DropAnchor        ();
     void      RequestRebuild    ();
+    void      SetHeatAside      (uint64_t cycle);
     size_t    FindWindowStart   (size_t target, uint64_t cycle) const;
     void      FindPartStarts    (size_t start, size_t target, uint64_t position, uint64_t cycle, std::vector<size_t> & outStarts) const;
     HRESULT   AddPart           (size_t index, uint64_t endPosition, uint64_t endCycle, HeatRebuildJob & ioJob);
     HRESULT   CopyInputs        (size_t journalIndex, uint64_t position, std::vector<InputRecord> & outInputs) const;
     HRESULT   FindInStretch     (size_t index, uint64_t endPosition, uint64_t endCycle, const HeatRebuildJob::Query & query, bool & outIsFound, HeatLastAccess & outAccess);
     bool      HasCountIn        (size_t index, size_t entry, bool & outHasSide);
-    bool      TryGetCounts      (size_t index, const Byte *& outBytes, size_t & outSize) const;
+    bool      TryGetCounts      (size_t index, const std::vector<Byte> *& outDelta);
+    bool      TryLoadRecord     (size_t holder);
 
     //  The last access a query asks for, in the stretches before the machine.
     HeatAccessState  SearchHistory (const HeatRebuildJob::Query & query, HeatLastAccess & outAccess);
@@ -169,9 +174,15 @@ private:
     std::vector<int64_t>             m_now;
     std::vector<int64_t>             m_walk;
     std::vector<Byte>                m_delta;
-    std::vector<Byte>                m_counts;
-    std::vector<uint64_t>            m_bits;
-    SnapshotCompressor               m_compressor;
+
+    //  The stretches not yet in a record, oldest first, and the record last
+    //  read, by the position of the keyframe it is kept with.
+    std::vector<HeatCountDelta::Stretch>  m_pending;
+    std::vector<HeatCountDelta::Stretch>  m_record;
+    uint64_t                              m_recordAt   = UINT64_MAX;
+    std::vector<Byte>                     m_counts;
+    std::vector<uint64_t>                 m_bits;
+    SnapshotCompressor                    m_compressor;
 
     //  The written bits at the oldest keyframe, kept as history dropped the
     //  one before it, and that keyframe's position; none while empty.
@@ -184,6 +195,14 @@ private:
     bool                             m_isRebuildDue   = false;
     bool                             m_isDragging     = false;
     bool                             m_isCumulative   = false;
+
+    //  The heat shown when the rebuild in flight went out, as of m_asideCycle,
+    //  and the parts of the rebuild merged so far, faded to that cycle. The
+    //  shown heat stays on the map until the last part is in, then the
+    //  rebuilt heat takes its place in one step.
+    std::vector<float>               m_aside;
+    std::vector<float>               m_rebuilt;
+    uint64_t                         m_asideCycle     = 0;
 
     //  Last accesses looked up in history, by entry, for the position they
     //  were looked up at.
