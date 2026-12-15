@@ -20,7 +20,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT FatTrackWrite::BuildSteps (std::span<const Byte> fileBytes, std::span<const int> rings, size_t turn, std::vector<FatTrackStep> & outSteps)
+HRESULT FatTrackWrite::BuildSteps (std::span<const Byte> fileBytes, std::span<const int> rings, size_t turn, std::vector<FatTrackStep> & outSteps, std::span<const int> erases)
 {
     HRESULT                     hr       = S_OK;
     std::vector<RawWriteTrack>  tracks;
@@ -28,6 +28,7 @@ HRESULT FatTrackWrite::BuildSteps (std::span<const Byte> fileBytes, std::span<co
     const RawWriteStream      * ring     = nullptr;
     int                         tooLong  = -1;
     bool                        hasRings = !rings.empty();
+    std::vector<int>            erased (erases.begin(), erases.end());
 
 
 
@@ -52,7 +53,17 @@ HRESULT FatTrackWrite::BuildSteps (std::span<const Byte> fileBytes, std::span<co
 
     CBREx (ring != nullptr, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    for (int position = kFirstErase; position <= kLastErase; position++)
+    for (int position = kFirstErase; erased.empty() && position <= kLastErase; position++)
+    {
+        erased.push_back (position);
+    }
+
+    for (int position : erased)
+    {
+        CBRAEx (position >= 0 && position < RawWriteStream::kWritablePositions, E_INVALIDARG);
+    }
+
+    for (int position : erased)
     {
         FatTrackStep  step;
 

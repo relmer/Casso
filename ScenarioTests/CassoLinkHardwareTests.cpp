@@ -297,7 +297,8 @@ public:
     //  4.5 to 6.75 are read in quarter steps, each CassoLinkCapture::
     //  kWholeReads times, with the sectors that verify in each read logged
     //  to fat.log in CASSO_LINK_OUT and the reads saved as fat.reads. With
-    //  CASSO_FAT_READ_ONLY set, nothing is written. Run only when
+    //  CASSO_FAT_READ_ONLY set, nothing is written. CASSO_FAT_ERASES, as
+    //  18,20,22,24,26, sets the erases' positions. Run only when
     //  CASSO_LINK_PORT, CASSO_LINK_DRIVE and CASSO_FAT_IMAGE are set.
     TEST_METHOD (OnDemand_RealApple_WritesAFatTrack)
     {
@@ -313,6 +314,7 @@ public:
         std::vector<Byte>                        module;
         std::vector<Byte>                        file;
         std::vector<int>                         rings;
+        std::vector<int>                         erases;
         std::vector<FatTrackStep>                steps;
         std::vector<CassoLinkCapture::Position>  positions;
         std::vector<Byte>                        reads;
@@ -331,6 +333,11 @@ public:
         drive = std::stoi (driveSet);
         Assert::IsTrue (drive == 1 || drive == 2, L"CASSO_LINK_DRIVE must be 1 or 2.");
         Assert::IsTrue (FatTrackWrite::TryParsePositions (GetSetting ("CASSO_FAT_RINGS", "22"), rings), L"CASSO_FAT_RINGS isn't a list of quarter-track positions.");
+
+        if (!GetSetting ("CASSO_FAT_ERASES", "").empty())
+        {
+            Assert::IsTrue (FatTrackWrite::TryParsePositions (GetSetting ("CASSO_FAT_ERASES", ""), erases), L"CASSO_FAT_ERASES isn't a list of quarter-track positions.");
+        }
 
         {
             std::ifstream  in (image, std::ios::binary);
@@ -357,7 +364,7 @@ public:
             Assert::IsTrue (revolution > 0.0, L"The drive couldn't be timed.");
             log << std::format ("drive {}: revolution {:.3f} ms, rings at {}\n", drive, revolution, GetSetting ("CASSO_FAT_RINGS", "22"));
 
-            AssertSucceeded (FatTrackWrite::BuildSteps (file, rings, (size_t) TrackMeasures::GetBitsPerTurn (revolution), steps));
+            AssertSucceeded (FatTrackWrite::BuildSteps (file, rings, (size_t) TrackMeasures::GetBitsPerTurn (revolution), steps, erases));
             AssertSucceeded (host.BuildRawWriteModule (module));
             AssertSucceeded (host.EnsureModule (module));
 

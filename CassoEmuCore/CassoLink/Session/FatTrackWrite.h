@@ -54,8 +54,10 @@ public:
     //  The steps for a WOZ, NIB or NB2 file, each fitted to a turn of
     //  `turn` cells. E_INVALIDARG for no ring position or one past the
     //  module's, ERROR_INVALID_DATA for a file with no track 5, a ring
-    //  that doesn't fit the turn, or arcs between tracks 4 and 7.
-    static HRESULT  BuildSteps (std::span<const Byte> fileBytes, std::span<const int> rings, size_t turn, std::vector<FatTrackStep> & outSteps);
+    //  that doesn't fit the turn, or arcs between tracks 4 and 7. With
+    //  `erases`, the erases are at those positions in place of kFirstErase
+    //  to kLastErase.
+    static HRESULT  BuildSteps (std::span<const Byte> fileBytes, std::span<const int> rings, size_t turn, std::vector<FatTrackStep> & outSteps, std::span<const int> erases = {});
 
     //  Quarter-track positions from a comma-separated list, as 19,22.
     //  False for an empty list or one with an entry that isn't a number.
