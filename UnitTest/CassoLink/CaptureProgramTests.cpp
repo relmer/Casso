@@ -854,7 +854,7 @@ public:
         for (int each = 0; each < CassoLinkCapture::kWholeReads + zeroBitReads; each++)
         {
             bool               zeroBits = each >= CassoLinkCapture::kWholeReads;
-            Byte               delay    = zeroBits ? CassoLinkCapture::kZeroBitDelay : CassoLinkCapture::kWholeDelays[each];
+            Byte               delay    = (each < CassoLinkCapture::kWholeReads) ? CassoLinkCapture::kWholeDelays[each] : CassoLinkCapture::kZeroBitDelay;
             std::vector<Byte>  read;
 
             for (size_t at = 0; at < kReadBytes; at++)
@@ -1090,7 +1090,7 @@ public:
         for (int each = 0; each < kReads; each++)
         {
             bool               zeroBits = each >= CassoLinkCapture::kWholeReads;
-            Byte               delay    = zeroBits ? CassoLinkCapture::kZeroBitDelay : CassoLinkCapture::kWholeDelays[each];
+            Byte               delay    = (each < CassoLinkCapture::kWholeReads) ? CassoLinkCapture::kWholeDelays[each] : CassoLinkCapture::kZeroBitDelay;
             std::vector<Byte>  read;
 
             for (size_t at = 0; at < kReadBytes; at++)
