@@ -201,9 +201,12 @@ void HeatHistory::Reset()
 //  HeatHistory::OnKeyframeAdding
 //
 //  The counts made since the keyframe before, which is the newest held:
-//  the totals now less the totals there, followed from the anchor. The new
-//  keyframe becomes the anchor. The written bits go beside them, or a note
-//  that they have not changed since the keyframe before.
+//  the totals now less the totals there, followed from the anchor. They wait
+//  with the stretches not yet kept until there are enough for a record,
+//  which goes beside this keyframe; until then the keyframe keeps a mark
+//  that its counts are in a later record. The new keyframe becomes the
+//  anchor. The written bits go beside them, or a note that they have not
+//  changed since the keyframe before.
 //
 //  This runs on the thread that runs the machine, at every keyframe, over
 //  all 1.3 million totals, so nothing is copied that need not be: an anchor
@@ -254,8 +257,16 @@ void HeatHistory::OnKeyframeAdding (
     {
         HeatCountDelta::Encode (m_now.data(), earlier->data(), m_now.size(), m_delta);
 
-        hr = HeatCountDelta::Pack (m_delta, m_compressor, m_counts);
-        IGNORE_RETURN_VALUE (hr, S_OK);
+        m_pending.push_back ({ position, m_delta });
+        m_counts.assign (1, HeatCountDelta::kLaterMark);
+
+        if (m_pending.size() >= HeatCountDelta::kRecordStretches)
+        {
+            hr = HeatCountDelta::MakeRecord (position, m_pending, m_compressor, m_counts);
+            IGNORE_RETURN_VALUE (hr, S_OK);
+
+            m_pending.clear();
+        }
     }
 
     isChanged = m_map.TakeKeptChange() || m_keyframes->GetArena().GetCount() == 0;
@@ -520,22 +531,18 @@ bool HeatHistory::HasCountIn (
     size_t    entry,
     bool    & outHasSide)
 {
-    HRESULT       hr      = S_OK;
-    const Byte  * side    = nullptr;
-    size_t        size    = 0;
-    uint64_t      count   = 0;
-    bool          isRead  = false;
+    HRESULT                     hr      = S_OK;
+    const std::vector<Byte>   * delta   = nullptr;
+    uint64_t                    count   = 0;
+    bool                        isRead  = false;
 
 
 
-    outHasSide = TryGetCounts (index, side, size);
+    outHasSide = TryGetCounts (index, delta);
 
     BAIL_OUT_IF (!outHasSide, S_OK);
 
-    hr = HeatCountDelta::Unpack (side, size, m_compressor, m_delta);
-    CHR (hr);
-
-    isRead = HeatCountDelta::TryGetCount (m_delta.data(), m_delta.size(), entry, count);
+    isRead = HeatCountDelta::TryGetCount (delta->data(), delta->size(), entry, count);
     CBREx (isRead, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
 Error:
@@ -613,9 +620,89 @@ Error:
 //
 //  HeatHistory::OnKeyframeDrop
 //
-//  History is about to drop a keyframe: when it is the anchor, the anchor
-//  moves to the neighbor that stays, by the counts of the stretch between,
-//  which are still there to read. Dropping everything drops the anchor.
+//  History is about to drop a keyframe: the anchor follows, then the
+//  stretches not yet kept.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HeatHistory::OnKeyframeDrop (KeyframeDrop drop)
+{
+    FollowDrop  (drop);
+    TrimPending (drop);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatHistory::TrimPending
+//
+//  The stretches not yet kept lose the keyframe that goes. A newest that
+//  kept a record gives its stretches before it back to wait for the next
+//  one, since its record goes with it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HeatHistory::TrimPending (KeyframeDrop drop)
+{
+    size_t                                  count  = m_keyframes->GetArena().GetCount();
+    size_t                                  index  = 0;
+    uint64_t                                gone   = 0;
+    std::vector<HeatCountDelta::Stretch>    record;
+
+
+
+    m_recordAt = UINT64_MAX;
+
+    if (drop == KeyframeDrop::All || count == 0)
+    {
+        m_pending.clear();
+        return;
+    }
+
+    if (drop == KeyframeDrop::Oldest)
+    {
+        gone = m_keyframes->GetArena().GetInfo (0).position;
+        std::erase_if (m_pending, [gone] (const HeatCountDelta::Stretch & stretch) { return stretch.position == gone; });
+        return;
+    }
+
+    gone = m_keyframes->GetArena().GetInfo (count - 1).position;
+
+    if (!m_pending.empty())
+    {
+        std::erase_if (m_pending, [gone] (const HeatCountDelta::Stretch & stretch) { return stretch.position == gone; });
+        return;
+    }
+
+    if (TryLoadRecord (count - 1))
+    {
+        record.swap (m_record);
+        m_recordAt = UINT64_MAX;
+
+        for (HeatCountDelta::Stretch & stretch : record)
+        {
+            if (stretch.position != gone && TryFindKeyframe (stretch.position, index))
+            {
+                m_pending.push_back (std::move (stretch));
+            }
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatHistory::FollowDrop
+//
+//  When the keyframe about to go is the anchor, the anchor moves to the
+//  neighbor that stays, by the counts of the stretch between, which are
+//  still there to read. Dropping everything drops the anchor.
 //  Dropping the newest drops a future, and the map's records from it, from
 //  the keyframe before it or the machine, whichever is earlier, are
 //  forgotten. Dropping the oldest keeps the written bits at the keyframe
@@ -623,7 +710,7 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void HeatHistory::OnKeyframeDrop (KeyframeDrop drop)
+void HeatHistory::FollowDrop (KeyframeDrop drop)
 {
     size_t    count     = m_keyframes->GetArena().GetCount();
     size_t    index     = (drop == KeyframeDrop::Oldest) ? 0 : count - 1;
@@ -760,25 +847,17 @@ bool HeatHistory::TryApplyStretch (
     bool                    isSubtracting,
     std::vector<int64_t>  & ioTotals)
 {
-    HRESULT       hr        = S_OK;
-    const Byte  * side      = nullptr;
-    size_t        size      = 0;
-    bool          isApplied = true;
-    bool          hasCounts = false;
+    const std::vector<Byte>  * delta     = nullptr;
+    bool                       isApplied = true;
 
 
 
-    hasCounts = TryGetCounts (index, side, size);
+    if (TryGetCounts (index, delta))
+    {
+        isApplied = HeatCountDelta::TryApply (delta->data(), delta->size(), isSubtracting, ioTotals.data(), ioTotals.size());
+    }
 
-    BAIL_OUT_IF (!hasCounts, S_OK);
-
-    hr = HeatCountDelta::Unpack (side, size, m_compressor, m_delta);
-    CHR (hr);
-
-    isApplied = HeatCountDelta::TryApply (m_delta.data(), m_delta.size(), isSubtracting, ioTotals.data(), ioTotals.size());
-
-Error:
-    return SUCCEEDED (hr) && isApplied;
+    return isApplied;
 }
 
 
@@ -789,24 +868,28 @@ Error:
 //
 //  HeatHistory::TryGetCounts
 //
-//  The packed counts kept with keyframe index; false when it kept none.
+//  The counts of the stretch ending at keyframe index; false when it kept
+//  none. A keyframe marked as having them in a later record finds them with
+//  the stretches not yet kept, or in the first record after it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool HeatHistory::TryGetCounts (
-    size_t          index,
-    const Byte   *& outBytes,
-    size_t        & outSize) const
+    size_t                       index,
+    const std::vector<Byte>   *& outDelta)
 {
-    const Byte              * side    = nullptr;
-    size_t                    size    = 0;
+    const Byte              * side     = nullptr;
+    size_t                    size     = 0;
+    size_t                    holder   = index;
+    size_t                    count    = m_keyframes->GetArena().GetCount();
+    uint64_t                  position = m_keyframes->GetArena().GetInfo (index).position;
+    bool                      isMarked = false;
     HeatKeyframeSide::Part    counts;
     HeatKeyframeSide::Part    written;
 
 
 
-    outBytes = nullptr;
-    outSize  = 0;
+    outDelta = nullptr;
 
     m_keyframes->GetSide (index, side, size);
 
@@ -815,9 +898,96 @@ bool HeatHistory::TryGetCounts (
         return false;
     }
 
-    outBytes = counts.bytes;
-    outSize  = counts.size;
-    return true;
+    isMarked = HeatCountDelta::IsLaterMark (counts.bytes, counts.size);
+
+    if (isMarked)
+    {
+        for (const HeatCountDelta::Stretch & stretch : m_pending)
+        {
+            if (stretch.position == position)
+            {
+                outDelta = &stretch.delta;
+                return true;
+            }
+        }
+
+        do
+        {
+            holder++;
+
+            if (holder >= count)
+            {
+                return false;
+            }
+
+            m_keyframes->GetSide (holder, side, size);
+
+            if (!HeatKeyframeSide::TrySplit (side, size, counts, written))
+            {
+                return false;
+            }
+        }
+        while (counts.size == 0 || HeatCountDelta::IsLaterMark (counts.bytes, counts.size));
+    }
+
+    if (!TryLoadRecord (holder))
+    {
+        return false;
+    }
+
+    for (const HeatCountDelta::Stretch & stretch : m_record)
+    {
+        if (stretch.position == position)
+        {
+            outDelta = &stretch.delta;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatHistory::TryLoadRecord
+//
+//  The record kept with keyframe holder becomes the one last read, unless
+//  it is already.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool HeatHistory::TryLoadRecord (size_t holder)
+{
+    HRESULT                   hr       = S_OK;
+    const Byte              * side     = nullptr;
+    size_t                    size     = 0;
+    uint64_t                  position = m_keyframes->GetArena().GetInfo (holder).position;
+    bool                      isSplit  = false;
+    HeatKeyframeSide::Part    counts;
+    HeatKeyframeSide::Part    written;
+
+
+
+    BAIL_OUT_IF (m_recordAt == position, S_OK);
+
+    m_recordAt = UINT64_MAX;
+
+    m_keyframes->GetSide (holder, side, size);
+
+    isSplit = HeatKeyframeSide::TrySplit (side, size, counts, written);
+    CBREx (isSplit, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    hr = HeatCountDelta::ReadRecord (counts.bytes, counts.size, position, m_compressor, m_record);
+    CHR (hr);
+
+    m_recordAt = position;
+
+Error:
+    return SUCCEEDED (hr);
 }
 
 
@@ -931,10 +1101,10 @@ void HeatHistory::DropAnchor()
 //
 //  HeatHistory::OnMoved
 //
-//  The heat counted on the way here is the totals' alone, and the heat is
-//  cleared, to be rebuilt for here; a rebuild still running is for where
-//  the machine was, and is dropped. During a drag the rebuild waits for the
-//  drag to end.
+//  The heat counted on the way here is the totals' alone. The heat shown
+//  stays until a rebuild for here replaces it; a rebuild still running is
+//  for where the machine was, and is dropped. During a drag the rebuild
+//  waits for the drag to end.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -949,7 +1119,7 @@ void HeatHistory::OnMoved (bool isInterim)
         return;
     }
 
-    m_map.ClearHeat (cpu->GetHistoryCycles());
+    SetHeatAside (cpu->GetHistoryCycles());
 
     if (m_rebuilder != nullptr && m_awaited != 0)
     {
@@ -998,14 +1168,33 @@ void HeatHistory::Service()
     {
         isOurs = m_awaited != 0 && result.generation == m_awaited;
 
-        if (isOurs && SUCCEEDED (result.hr))
+        if (isOurs && SUCCEEDED (result.hr) && result.heat.size() == m_rebuilt.size())
         {
-            m_map.MergeHeat (result.heat, result.cycle);
+            float  fade = (float) std::pow (m_map.GetFadePerFrame(), (double) (m_asideCycle - std::min (result.cycle, m_asideCycle)) / (double) AccessHeatMap::kCyclesPerFrame);
+
+
+
+            for (size_t i = 0; i < m_rebuilt.size(); i++)
+            {
+                m_rebuilt[i] += result.heat[i] * fade;
+            }
         }
 
         if (isOurs && result.isLast)
         {
+            //  The map holds the heat set aside plus what was gathered since;
+            //  the rebuilt heat less the heat set aside leaves the rebuilt
+            //  heat plus what was gathered since.
+            for (size_t i = 0; i < m_rebuilt.size() && i < m_aside.size(); i++)
+            {
+                m_rebuilt[i] -= m_aside[i];
+            }
+
+            m_map.MergeHeat (m_rebuilt, m_asideCycle);
+
             m_awaited = 0;
+            m_aside.clear();
+            m_rebuilt.clear();
         }
 
         isTaken = m_rebuilder->TryTakeResult (result);
@@ -1025,9 +1214,9 @@ void HeatHistory::Service()
 //
 //  HeatHistory::RequestRebuild
 //
-//  The heat is cleared as of now, since the rebuild covers everything up to
-//  here, and the rebuild goes out; with nothing in history to replay up to
-//  here, the heat simply starts from here.
+//  The heat shown is set aside as of now, since the rebuild covers
+//  everything up to here, and the rebuild goes out; with nothing in history
+//  to replay up to here, the heat simply starts from here.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1044,7 +1233,7 @@ void HeatHistory::RequestRebuild()
 
     BAIL_OUT_IF (!m_map.IsOn() || cpu == nullptr || m_keyframes == nullptr, S_OK);
 
-    m_map.ClearHeat (cpu->GetHistoryCycles());
+    SetHeatAside (cpu->GetHistoryCycles());
 
     job = std::make_shared<HeatRebuildJob>();
     CPRA (job);
@@ -1052,7 +1241,14 @@ void HeatHistory::RequestRebuild()
     hr = MakeRebuildJob (*job, hasWindow);
     CHR (hr);
 
-    BAIL_OUT_IF (!hasWindow, S_OK);
+    if (!hasWindow)
+    {
+        m_map.ClearHeat (cpu->GetHistoryCycles());
+        m_aside.clear();
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    m_rebuilt.assign (m_aside.size(), 0.0f);
 
     hr = m_rebuilder->Submit (job);
     CHR (hr);
@@ -1061,6 +1257,31 @@ void HeatHistory::RequestRebuild()
 
 Error:
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatHistory::SetHeatAside
+//
+//  The counts not yet folded go to the totals alone, and the heat shown is
+//  kept as of cycle, to be replaced by a rebuild for here.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HeatHistory::SetHeatAside (uint64_t cycle)
+{
+    m_aside = m_map.GetHeatTable();
+
+    m_map.ClearHeat (cycle);
+    m_map.MergeHeat (m_aside, cycle);
+
+    m_aside      = m_map.GetHeatTable();
+    m_asideCycle = cycle;
+    m_rebuilt.clear();
 }
 
 

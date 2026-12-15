@@ -145,6 +145,8 @@ namespace HeatMapPaneWindowTests
 
     TEST_CLASS (HeatMapPaneWindowTests)
     {
+        static constexpr int64_t  kPastDelayMs = 60000;   // past any tip's delay
+
     public:
 
         static void Build (HeatMapWindow & window)
@@ -882,6 +884,7 @@ namespace HeatMapPaneWindowTests
 
             tip = window.GetFloatingPanes().FindTip (DebuggerLayout::kHeatMap);
             Assert::IsNotNull (tip, L"the floating window has a tooltip");
+            const_cast<DxuiTooltip *> (tip)->Tick ((int64_t) GetTickCount64() + kPastDelayMs);
             Assert::IsTrue    (tip->IsVisible(), L"the cell's tip is up in the floating window");
             Assert::AreEqual  (view->GetTipText (target), tip->GetText());
             Assert::IsFalse   (window.GetTooltip().IsVisible(), L"and not in the debugger window");
@@ -889,9 +892,9 @@ namespace HeatMapPaneWindowTests
 
 
 
-        //  A floating map's tip is up in the floating window at once, and its
-        //  last writer and reader lines are filled in once a snapshot
-        //  contains them.
+        //  A floating map's tip is up in the floating window once the delay
+        //  passes, and its last writer and reader lines are filled in once a
+        //  snapshot contains them.
         TEST_METHOD (AFloatingMapsTipIsFilledInOnceItsWriterAndReaderArrive)
         {
             CassoTheme             theme    = CassoTheme::MakeSkeuomorphic();
@@ -920,6 +923,7 @@ namespace HeatMapPaneWindowTests
 
             tip = window.GetFloatingPanes().FindTip (DebuggerLayout::kHeatMap);
             Assert::IsNotNull (tip, L"the floating window has a tooltip");
+            const_cast<DxuiTooltip *> (tip)->Tick ((int64_t) GetTickCount64() + kPastDelayMs);
             Assert::IsTrue    (tip->IsVisible(), L"up before its writer and reader are in");
             Assert::IsTrue    (tip->GetText().contains (s_kchEllipsis), L"with ellipses in their place");
 
@@ -1012,10 +1016,10 @@ namespace HeatMapPaneWindowTests
 
 
 
-        //  The tip is up at once, with no dwell, before the machine has looked
+        //  The tip is up once the delay passes, before the machine has looked
         //  up what last wrote and read the cell; those lines are filled in
         //  when they arrive.
-        TEST_METHOD (OverTheMapTheTipShowsAtOnceWithNoDwell)
+        TEST_METHOD (OverTheMapTheTipShowsOnceTheDelayPasses)
         {
             CassoTheme       theme  = CassoTheme::MakeSkeuomorphic();
             HeatMapHost      host;
@@ -1037,6 +1041,7 @@ namespace HeatMapPaneWindowTests
             move.positionDip = { cell.left + 1, cell.top + 1 };
             (void) window.OnMouse (move);
 
+            const_cast<DxuiTooltip &> (window.GetTooltip()).Tick ((int64_t) GetTickCount64() + kPastDelayMs);
             Assert::IsTrue  (window.GetTooltip().IsVisible(), L"up before its writer and reader are in");
             Assert::IsTrue  (window.GetTooltip().GetText().contains (s_kchEllipsis), L"with ellipses in their place");
             Assert::IsTrue  (view->GetHover().has_value(), L"and the cell is framed");

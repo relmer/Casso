@@ -219,5 +219,60 @@ namespace DebuggerTests
             Assert::IsFalse (HeatCountDelta::TryApply (pastTheEnd.data(), pastTheEnd.size(), false, totals.data(), kEntries), L"a segment past the last entry");
             Assert::IsFalse (HeatCountDelta::TryApply (bytes.data(), bytes.size(), false, totals.data(), kEntries - 1), L"a delta for more entries than there are");
         }
+
+
+        //  A record of several stretches gives back each stretch's delta at
+        //  its keyframe, packs smaller than the stretches packed apart, and
+        //  never starts like the mark of a stretch kept later.
+        TEST_METHOD (ARecordGivesBackEveryStretchAndPacksSmallerThanApart)
+        {
+            constexpr uint64_t                     kAt       = 1000000;
+            SnapshotCompressor                     compressor;
+            std::vector<int64_t>                   earlier   (kEntries, 0);
+            std::vector<int64_t>                   later     (kEntries, 0);
+            std::vector<HeatCountDelta::Stretch>   stretches;
+            std::vector<HeatCountDelta::Stretch>   read;
+            std::vector<Byte>                      record;
+            std::vector<Byte>                      packed;
+            size_t                                 apart     = 0;
+            HRESULT                                hr        = S_OK;
+
+
+
+            for (size_t k = 0; k < HeatCountDelta::kRecordStretches; k++)
+            {
+                for (size_t i = 0; i < 600; i++)
+                {
+                    later[(i * 37) % kEntries] = (int64_t) (i % 50 + k + 1);
+                }
+
+                stretches.push_back ({ kAt - 30000 * (HeatCountDelta::kRecordStretches - 1 - k), {} });
+                HeatCountDelta::Encode (later.data(), earlier.data(), kEntries, stretches.back().delta);
+
+                hr = HeatCountDelta::Pack (stretches.back().delta, compressor, packed);
+                AssertSucceeded (hr, L"Pack");
+                apart += packed.size();
+            }
+
+            hr = HeatCountDelta::MakeRecord (kAt, stretches, compressor, record);
+            AssertSucceeded (hr, L"MakeRecord");
+            Assert::IsTrue  (record.size() < apart, L"packed together, smaller than apart");
+            Assert::IsFalse (HeatCountDelta::IsLaterMark (record.data(), record.size()), L"and unlike the mark");
+
+            hr = HeatCountDelta::ReadRecord (record.data(), record.size(), kAt, compressor, read);
+            AssertSucceeded (hr, L"ReadRecord");
+            Assert::AreEqual (stretches.size(), read.size());
+
+            for (size_t k = 0; k < read.size(); k++)
+            {
+                Assert::AreEqual (stretches[k].position, read[k].position, L"each at its keyframe");
+                Assert::IsTrue   (stretches[k].delta == read[k].delta,     L"with its delta");
+            }
+
+            record.pop_back();
+
+            hr = HeatCountDelta::ReadRecord (record.data(), record.size(), kAt, compressor, read);
+            Assert::IsTrue (FAILED (hr), L"cut short, it fails");
+        }
     };
 }

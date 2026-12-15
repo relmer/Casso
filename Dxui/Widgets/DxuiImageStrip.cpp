@@ -1257,8 +1257,9 @@ void DxuiImageStrip::PaintLabelPair (
 //  DxuiImageStrip::ShowOutsideLabels
 //
 //  The pair passed in this paint goes in a balloon above the strip and one
-//  below it, each centered on the point it labels. With no pair passed, both
-//  balloons are hidden.
+//  below it, each centered on the point it labels but moved in as far as it
+//  takes to stay over the pictures. With no pair passed, both balloons are
+//  hidden.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1288,6 +1289,7 @@ void DxuiImageStrip::ShowOutsideLabels (const IDxuiTheme & theme)
         }
 
         label->SetTheme (theme);
+        label->SetSpan  (m_rc.left, m_rc.right, m_text);
         label->ShowAt   (anchor, text);
     }
 }

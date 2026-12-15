@@ -489,6 +489,130 @@ bool HeatCountDelta::TryReadNumber (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HeatCountDelta::MakeRecord
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT HeatCountDelta::MakeRecord (
+    uint64_t                     position,
+    const std::vector<Stretch> & stretches,
+    SnapshotCompressor         & compressor,
+    std::vector<Byte>          & outBytes)
+{
+    HRESULT            hr       = S_OK;
+    bool               hasAny   = !stretches.empty();
+    std::vector<Byte>  joined;
+    std::vector<Byte>  packed;
+
+
+
+    outBytes.clear();
+
+    CBREx (hasAny, E_INVALIDARG);
+
+    AppendNumber (stretches.size(), outBytes);
+
+    for (const Stretch & stretch : stretches)
+    {
+        CBREx (stretch.position <= position, E_INVALIDARG);
+
+        AppendNumber (position - stretch.position, outBytes);
+        AppendNumber (stretch.delta.size(),        outBytes);
+
+        joined.insert (joined.end(), stretch.delta.begin(), stretch.delta.end());
+    }
+
+    hr = Pack (joined, compressor, packed);
+    CHR (hr);
+
+    outBytes.insert (outBytes.end(), packed.begin(), packed.end());
+
+Error:
+    if (FAILED (hr))
+    {
+        outBytes.clear();
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatCountDelta::ReadRecord
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT HeatCountDelta::ReadRecord (
+    const Byte           * bytes,
+    size_t                 size,
+    uint64_t               position,
+    SnapshotCompressor   & compressor,
+    std::vector<Stretch> & outStretches)
+{
+    HRESULT              hr      = S_OK;
+    size_t               at      = 0;
+    size_t               from    = 0;
+    size_t               left    = 0;
+    bool                 isWhole = false;
+    uint64_t             count   = 0;
+    uint64_t             before  = 0;
+    uint64_t             length  = 0;
+    bool                 isRead  = false;
+    std::vector<Byte>    joined;
+    std::vector<size_t>  lengths;
+
+
+
+    outStretches.clear();
+
+    isRead = TryReadNumber (bytes, size, at, count);
+    CBREx (isRead && count > 0 && count <= kRecordStretches, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    outStretches.resize ((size_t) count);
+
+    for (Stretch & stretch : outStretches)
+    {
+        isRead = TryReadNumber (bytes, size, at, before) && TryReadNumber (bytes, size, at, length);
+        CBREx (isRead && before <= position, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        stretch.position = position - before;
+        lengths.push_back ((size_t) length);
+    }
+
+    hr = Unpack (bytes + at, size - at, compressor, joined);
+    CHR (hr);
+
+    for (size_t i = 0; i < outStretches.size(); i++)
+    {
+        left = joined.size() - from;
+        CBREx (lengths[i] <= left, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        outStretches[i].delta.assign (joined.begin() + (ptrdiff_t) from, joined.begin() + (ptrdiff_t) (from + lengths[i]));
+        from += lengths[i];
+    }
+
+    isWhole = from == joined.size();
+    CBREx (isWhole, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+Error:
+    if (FAILED (hr))
+    {
+        outStretches.clear();
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HeatCountDelta::GetIncrease
 //
 ////////////////////////////////////////////////////////////////////////////////

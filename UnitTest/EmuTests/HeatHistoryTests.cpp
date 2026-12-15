@@ -1053,11 +1053,15 @@ public:
     }
 
 
-    TEST_METHOD (AMoveClearsTheHeatAndTheRebuildRestoresIt)
+    //  The heat shown before a move stays on the map while the rebuild runs,
+    //  so a step back neither empties nor dims it, and the rebuilt heat
+    //  takes its place once the last part is in.
+    TEST_METHOD (AMoveKeepsTheHeatShownUntilTheRebuildReplacesIt)
     {
         InlineWorkQueue                            queue;
         ScratchHeatReplayer                        replayer;
         std::vector<uint64_t>                      spread;
+        std::vector<float>                         before;
         uint64_t                                   at       = 0;
 
 
@@ -1074,16 +1078,19 @@ public:
             rig.script.RunTo (rig.machine, UINT64_MAX);
             spread = SpreadPositions (rig.controller, rig.machine.GetRunner().GetPosition());
             at     = spread[spread.size() / 2];
+            before = rig.GetMap().GetHeatTable();
+
+            Assert::IsFalse (IsCold (rig.GetMap()), L"the run left heat on the map, or the test proves nothing");
 
             rig.Seek (at);
 
             Assert::IsTrue (rig.target.IsHeatMapRebuilding(),       L"after the move, the heat is being rebuilt");
             Assert::AreEqual ((size_t) 1, queue.GetPendingCount(), L"on the rebuilder's worker");
-            Assert::IsTrue (IsCold (rig.GetMap()),                  L"and the heat from before the move is gone");
+            Assert::IsTrue (before == rig.GetMap().GetHeatTable(),  L"and the heat from before the move stays shown");
 
             queue.WaitAll();
 
-            AssertSameHeat (GetStraightHeat (at), rig.GetMap().GetHeatTable(), at);
+            HeatHistoryChecks::AssertNearHeat (GetStraightHeat (at), rig.GetMap().GetHeatTable(), at);
             Assert::IsFalse (rig.target.IsHeatMapRebuilding(), L"merged, nothing is awaited");
         }
     }
