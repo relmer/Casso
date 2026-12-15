@@ -1160,6 +1160,17 @@ bool CommandLine::RouteCompletionKey (const DxuiKeyEvent & ev)
         ShowHistoryList();
         return true;
 
+    //  Escape empties the line; with the line empty it goes on, and
+    //  Shift+Escape closes the pane.
+    case VK_ESCAPE:
+        if (ev.shift || text.empty())
+        {
+            return false;
+        }
+
+        isChanged = true;
+        break;
+
     default:
         return false;
     }
@@ -1748,7 +1759,8 @@ bool ConsolePane::Tick (int64_t nowMs)
 //  The command line's own keys: Ctrl+C with nothing selected in it copies
 //  what is selected in the text above, since a click in the text puts the
 //  focus in the command line; Ctrl+L, which clears the output; the
-//  completion keys; and Up and Down, which walk the lines run before.
+//  completion keys; Escape, which empties the line; and Up and Down, which
+//  walk the lines run before.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

@@ -232,6 +232,28 @@ namespace DebuggerCompletionWindowTests
             window.Press (VK_RIGHT);
             Assert::AreEqual (std::wstring (L"bpm 400"), window.GetConsolePane().GetCommandLine().GetBox()->GetText(), L"Right takes the gray line");
         }
+
+
+
+        TEST_METHOD (Escape_EmptiesTheLine)
+        {
+            CassoTheme        theme = CassoTheme::MakeSkeuomorphic();
+            CompletionHost    host;
+            CompletionWindow  window (theme, host);
+            DxuiTextInput   * box   = nullptr;
+
+
+
+            Open (window);
+            box = window.GetConsolePane().GetCommandLine().GetBox();
+            box->SetText (L"bp 300");
+            box->SetSelection (6, 6);
+
+            window.Press (VK_ESCAPE);
+
+            Assert::AreEqual (std::wstring(), box->GetText());
+            Assert::AreEqual ((size_t) 0, host.lines.size(), L"nothing ran");
+        }
     };
 
 
