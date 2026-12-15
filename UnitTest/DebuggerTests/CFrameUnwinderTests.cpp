@@ -273,6 +273,28 @@ namespace DebuggerTests
         }
 
 
+        //  Stopped in code with line 0 in the line table, such as the code
+        //  after a call returns: the frame has the line of the row before it,
+        //  as the source view does.
+        TEST_METHOD (ALineZeroRowHasTheLineBeforeIt)
+        {
+            static constexpr uint32_t  kLineZero = kSumToCall + 3;
+            Rig                        rig;
+            std::vector<CFrame>        frames;
+
+
+
+            rig.info.lines.insert (rig.info.lines.begin() + 9, CLineRow { .address = kLineZero, .file = 0, .line = 0 });
+
+            frames = CFrameUnwinder::Unwind (rig.info, kLineZero + 1, kLiveRs0, {});
+
+            Assert::AreEqual ((size_t) 1, frames.size());
+            Assert::AreEqual (std::string ("sumTo"), frames[0].name);
+            Assert::AreEqual (0, frames[0].file);
+            Assert::AreEqual (55u, frames[0].line, L"the line of the row before the line 0 row");
+        }
+
+
         //  A caller in code with no C function, such as the startup code that
         //  calls main, has no frame.
         TEST_METHOD (ACallerWithNoCFunctionHasNoFrame)

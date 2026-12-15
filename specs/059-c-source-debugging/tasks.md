@@ -136,7 +136,7 @@ dependency on an unfinished task.
 
   Measured in a Debug build: the ELF reads in 1.6 ms. The watch list of 20 C watches and the frame rows after a stop take about 1.5 ms (median of five stops).
 
-- [ ] T067 Run quickstart.md end to end on a Debug build
+- [x] T067 Run quickstart.md end to end on a Debug build
 - [x] T069 Unit tests for `WatchEdits::GetCEditActions`, the `Kind::C` path in `CassoEmuCore/Debugger/Handlers/WatchHandlers.cpp`, and the Watches pane's C row and Locals building
 - [x] T070 Expand and collapse C watch rows with the Right and Left arrow keys as well as Enter, and Tab through the Watches pane's C rows, Locals, and edits on screen
 - [x] T071 Accept a C condition in the breakpoint definition dialog while C debug info is loaded: check it with the C parser and the program's globals instead of 035's evaluator

@@ -149,12 +149,18 @@ CWatchFrame CFrameUnwinder::GetWatchFrame (const CFrame & frame)
 //  CFrameUnwinder::TryFindLine
 //
 //  A row covers the addresses up to the next row's; an end of sequence row
-//  ends one and covers nothing.
+//  ends one and covers nothing. A row with line 0 takes the line of the
+//  nearest row before it in its sequence, as ElfDebugFileBuilder::AddLines
+//  does for the source view.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool CFrameUnwinder::TryFindLine (const CDebugInfo & info, uint32_t pc, int & file, uint32_t & line)
 {
+    const CLineRow  * lastLine = nullptr;
+
+
+
     for (size_t i = 0; i + 1 < info.lines.size(); i++)
     {
         const CLineRow  & row  = info.lines[i];
@@ -162,13 +168,24 @@ bool CFrameUnwinder::TryFindLine (const CDebugInfo & info, uint32_t pc, int & fi
 
 
 
-        if (row.isEndSequence || row.line == 0 || pc < row.address || pc >= next.address)
+        if (row.isEndSequence)
+        {
+            lastLine = nullptr;
+            continue;
+        }
+
+        if (row.line != 0)
+        {
+            lastLine = &row;
+        }
+
+        if (lastLine == nullptr || pc < row.address || pc >= next.address)
         {
             continue;
         }
 
-        file = row.file;
-        line = row.line;
+        file = lastLine->file;
+        line = lastLine->line;
         return true;
     }
 
