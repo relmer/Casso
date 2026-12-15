@@ -246,8 +246,8 @@ namespace SourceDocumentInputTests
 
 
         //  The pointer over a line with code in the glyph margin draws the
-        //  gray breakpoint there; a line with no code, or the text, draws
-        //  none.
+        //  gray breakpoint there; over a line with no code, on the next line
+        //  with code; over the text, none.
         TEST_METHOD (TheGlyphMarginDrawsTheGrayBreakpointOnALineWithCode)
         {
             PaneRig  rig;
@@ -258,17 +258,18 @@ namespace SourceDocumentInputTests
             Assert::IsTrue  (rig.view.GetRows()[1].icon == rig.hover, L"the gray breakpoint");
             Assert::IsTrue  (rig.view.GetRows()[2].icon == rig.enabled, L"the RTS's breakpoint as it is");
 
-            Assert::IsTrue  (rig.pane.SetGutterHover (POINT { GetGutterX(), GetRowY (0) }), L"over the comment");
-            Assert::IsTrue  (rig.view.GetRows()[1].icon == nullptr, L"the comment has no code, so no gray breakpoint");
+            Assert::IsFalse (rig.pane.SetGutterHover (POINT { GetGutterX(), GetRowY (0) }), L"over the comment: LDA's line, as before");
+            Assert::IsTrue  (rig.view.GetRows()[1].icon == rig.hover, L"the gray breakpoint on the next line with code");
             Assert::IsTrue  (rig.view.GetRows()[0].icon == nullptr);
 
-            Assert::IsFalse (rig.pane.SetGutterHover (POINT { kTextX, GetRowY (1) }), L"over the text, as over the comment: none");
+            Assert::IsTrue  (rig.pane.SetGutterHover (POINT { kTextX, GetRowY (1) }), L"over the text");
+            Assert::IsTrue  (rig.view.GetRows()[1].icon == nullptr, L"no gray breakpoint");
         }
 
 
         //  A press on the glyph margin sets a breakpoint on a line with code,
-        //  clears the one there, and does nothing on a line with no code. A
-        //  press on the text isn't the margin's.
+        //  clears the one there, and on a line with no code, sets one on the
+        //  next line with code. A press on the text isn't the margin's.
         TEST_METHOD (APressOnTheGlyphMarginSetsOrClearsTheBreakpoint)
         {
             PaneRig  rig;
@@ -283,10 +284,11 @@ namespace SourceDocumentInputTests
             Assert::AreEqual (BreakpointActions::GetClearBreakpoint (kBreakpointId, CommandMode::AppleWin).echo, rig.echoes.back(), L"cleared on RTS's line");
 
             Assert::IsTrue   (rig.pane.ClickGutter (POINT { GetGutterX(), GetRowY (0) }), L"the press is the margin's");
-            Assert::AreEqual ((size_t) 2, rig.echoes.size(), L"but a comment can't take a breakpoint");
+            Assert::AreEqual ((size_t) 3, rig.echoes.size());
+            Assert::AreEqual (BreakpointActions::GetSourceBreakpoint ("main.a65", 2, CommandMode::AppleWin).echo, rig.echoes.back(), L"the comment's goes on LDA's line");
 
             Assert::IsFalse  (rig.pane.ClickGutter (POINT { kTextX, GetRowY (1) }), L"a press on the text");
-            Assert::AreEqual ((size_t) 2, rig.echoes.size());
+            Assert::AreEqual ((size_t) 3, rig.echoes.size());
         }
 
 

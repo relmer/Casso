@@ -147,9 +147,9 @@ public:
     bool                 ToggleFocusBreakpoint ();
 
     //  The glyph margin, as the disassembly's gutter: the pointer over it
-    //  puts the gray breakpoint on a line with code, true when that line
-    //  changed; and a press on it sets or clears the line's breakpoint,
-    //  true when the press was on the margin.
+    //  puts the gray breakpoint on a line with code, or the next one, true
+    //  when that line changed; and a press on it sets or clears that line's
+    //  breakpoint, true when the press was on the margin.
     bool  SetGutterHover (POINT atDip);
     bool  ClickGutter    (POINT atDip);
 
@@ -226,14 +226,15 @@ private:
     //  in the middle by a scroll to it.
     static constexpr int  kEdgeLines = 2;
 
-    bool                TryGetTextAt    (POINT atDip, std::wstring & text, int & ch) const;
-    void                LoadFile        (int fileId);
-    void                Rebuild         ();
-    void                ShowLooseBanner ();
-    void                ScrollTo        (int line);
-    int                 GetRowOfLine    (int line) const;
-    bool                HasCode         (int line) const;
-    std::string         GetFileName     (int fileId) const;
+    bool                TryGetTextAt       (POINT atDip, std::wstring & text, int & ch) const;
+    void                LoadFile           (int fileId);
+    void                Rebuild            ();
+    void                ShowLooseBanner    ();
+    void                ScrollTo           (int line);
+    int                 GetRowOfLine       (int line) const;
+    std::optional<int>  FindBreakpointLine (int row) const;
+    bool                HasCode            (int line) const;
+    std::string         GetFileName        (int fileId) const;
 
     DxuiTextView    * m_view   = nullptr;
     DxuiInfoBar     * m_banner = nullptr;

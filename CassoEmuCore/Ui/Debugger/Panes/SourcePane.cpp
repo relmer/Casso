@@ -949,26 +949,17 @@ std::optional<Word> SourcePane::GetFocusAddress() const
 
 bool SourcePane::ToggleFocusBreakpoint()
 {
-    int   file  = m_fileId;
-    int   line  = 0;
-    bool  found = false;
+    int                 file = m_fileId;
+    std::optional<int>  line = FindBreakpointLine (std::max (m_view->GetFocusRow(), 0));
 
 
 
-    //  On a line with no code, such as a declaration or a blank line, the
-    //  breakpoint goes on the next line that has some, as in Visual Studio.
-    for (int row = std::max (m_view->GetFocusRow(), 0); row < (int) m_rowLines.size() && !found; row++)
-    {
-        line  = m_rowLines[(size_t) row];
-        found = line > 0 && HasCode (line) && SourceLineLookup::GetToggleAction (*m_state, file, line, CommandMode::AppleWin).has_value();
-    }
-
-    if (!found)
+    if (!line.has_value())
     {
         return false;
     }
 
-    m_run ([this, file, line] (CommandMode mode) { return *SourceLineLookup::GetToggleAction (*m_state, file, line, mode); });
+    m_run ([this, file, at = *line] (CommandMode mode) { return *SourceLineLookup::GetToggleAction (*m_state, file, at, mode); });
     return true;
 }
 
@@ -984,13 +975,14 @@ bool SourcePane::ToggleFocusBreakpoint()
 
 void SourcePane::OnDoubleClick (POINT atDip)
 {
-    std::optional<int>  line  = GetLineAt (atDip);
+    std::optional<int>  under = GetLineAt (atDip);
+    std::optional<int>  line  = under.has_value() ? FindBreakpointLine (GetRowOfLine (*under)) : std::nullopt;
     int                 file  = m_fileId;
 
 
 
     //  The window builds the action at once, in the session's mode.
-    if (line.has_value() && HasCode (*line) && SourceLineLookup::GetToggleAction (*m_state, file, *line, CommandMode::AppleWin).has_value())
+    if (line.has_value())
     {
         m_run ([this, file, at = *line] (CommandMode mode) { return *SourceLineLookup::GetToggleAction (*m_state, file, at, mode); });
     }
@@ -1022,14 +1014,16 @@ bool SourcePane::HasCode (int line) const
 //
 //  SourcePane::SetGutterHover
 //
-//  Rows are built again only when the line under the pointer changes.
+//  The gray breakpoint is on the line a press would set one on. Rows are
+//  built again only when that line changes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool SourcePane::SetGutterHover (POINT atDip)
 {
-    std::optional<int>  line  = m_view->IsInGutter (atDip) ? GetLineAt (atDip) : std::nullopt;
-    int                 hover = (line.has_value() && HasCode (*line)) ? *line : -1;
+    std::optional<int>  under = m_view->IsInGutter (atDip) ? GetLineAt (atDip) : std::nullopt;
+    std::optional<int>  line  = under.has_value() ? FindBreakpointLine (GetRowOfLine (*under)) : std::nullopt;
+    int                 hover = line.value_or (-1);
 
 
 
@@ -1057,14 +1051,16 @@ bool SourcePane::SetGutterHover (POINT atDip)
 //  SourcePane::ClickGutter
 //
 //  A press anywhere on the margin is the margin's, so it doesn't start a
-//  selection in the text; on a line with no code it does nothing.
+//  selection in the text. On a line with no code the breakpoint goes on the
+//  next line that has some.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool SourcePane::ClickGutter (POINT atDip)
 {
-    std::optional<int>  line = GetLineAt (atDip);
-    int                 file = m_fileId;
+    std::optional<int>  under = GetLineAt (atDip);
+    std::optional<int>  line  = under.has_value() ? FindBreakpointLine (GetRowOfLine (*under)) : std::nullopt;
+    int                 file  = m_fileId;
 
 
 
@@ -1073,7 +1069,7 @@ bool SourcePane::ClickGutter (POINT atDip)
         return false;
     }
 
-    if (line.has_value() && HasCode (*line) && SourceLineLookup::GetToggleAction (*m_state, file, *line, CommandMode::AppleWin).has_value())
+    if (line.has_value())
     {
         m_run ([this, file, at = *line] (CommandMode mode) { return *SourceLineLookup::GetToggleAction (*m_state, file, at, mode); });
     }
@@ -1740,4 +1736,39 @@ int SourcePane::GetRowOfLine (int line) const
     }
 
     return (int) (found - m_rowLines.begin());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourcePane::FindBreakpointLine
+//
+//  The line on a row that can take a breakpoint, or the first such line on
+//  the rows after it, as in Visual Studio: a declaration, comment or blank
+//  line moves the breakpoint to the code that follows. None for a row of -1.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<int> SourcePane::FindBreakpointLine (int row) const
+{
+    std::optional<int>  found;
+
+
+
+    for (int at = row; at >= 0 && at < (int) m_rowLines.size() && !found.has_value() && m_state.has_value(); at++)
+    {
+        int  line = m_rowLines[(size_t) at];
+
+
+
+        if (line > 0 && HasCode (line) && SourceLineLookup::GetToggleAction (*m_state, m_fileId, line, CommandMode::AppleWin).has_value())
+        {
+            found = line;
+        }
+    }
+
+    return found;
 }
