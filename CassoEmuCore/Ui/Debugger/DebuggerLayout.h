@@ -104,6 +104,7 @@ public:
     static std::wstring                       GetDiagnosticsPaneId (const std::string & id);
     static bool                               TryGetDiagnosticsId  (const std::wstring & pane, std::string & id);
     static DxuiPaneLayout                     MakeDefault          ();
+    static void                               AddMissing           (DxuiPaneLayout & layout);
 
     //  A saved arrangement: panes this version does not have are dropped and
     //  panes it has that the text lacks are added, so a layout saved by an

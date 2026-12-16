@@ -1161,6 +1161,63 @@ bool DxuiPaneLayout::FloatGroup (const std::vector<std::wstring> & panes, const 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiPaneLayout::FloatInto
+//
+//  Each pane floats first, so a docked pane takes its home as Float gives
+//  it, and then joins the window with the window's monitor and rect.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiPaneLayout::FloatInto (const std::vector<std::wstring> & panes, const std::wstring & window, size_t index, const std::wstring & active)
+{
+    std::vector<std::wstring>  tabs   = GetFloatingPanes (window);
+    Floating                   target;
+    bool                       isFree = false;
+
+
+
+    isFree = !panes.empty() && !tabs.empty() && std::ranges::find (panes, active) != panes.end() &&
+             std::ranges::none_of (panes, [&tabs] (const std::wstring & pane) { return std::ranges::find (tabs, pane) != tabs.end(); });
+
+    if (!isFree)
+    {
+        return false;
+    }
+
+    target = *std::ranges::find_if (m_floating, [&window] (const Floating & f) { return f.window == window; });
+
+    for (const std::wstring & pane : panes)
+    {
+        if (!IsFloating (pane) && !Float (pane, target.monitorKey, target.rectDip))
+        {
+            return false;
+        }
+
+        for (Floating & entry : m_floating)
+        {
+            if (entry.pane == pane)
+            {
+                entry.window     = window;
+                entry.monitorKey = target.monitorKey;
+                entry.rectDip    = target.rectDip;
+            }
+        }
+    }
+
+    index = std::min (index, tabs.size());
+    tabs.insert (tabs.begin() + (ptrdiff_t) index, panes.begin(), panes.end());
+
+    SetFloatingTabs (window, tabs, active);
+    FixActiveTabs();
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiPaneLayout::SetFloatingRect
 //
 ////////////////////////////////////////////////////////////////////////////////

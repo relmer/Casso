@@ -96,7 +96,7 @@ namespace DebuggerLayoutTests
                 Assert::IsTrue (layout.IsDocked (pane), pane);
             }
 
-            Assert::AreEqual ((size_t) 6, layout.GetGroup (DebuggerLayout::GetMemoryPaneId (1)).size(), L"the four memory windows, the heat map and its ranges");
+            Assert::AreEqual ((size_t) 4, layout.GetGroup (DebuggerLayout::GetMemoryPaneId (2)).size(), L"the other memory windows and the heat ranges");
             Assert::IsTrue   (IsInGroup (layout, DebuggerLayout::kConsole, DebuggerLayout::kTrace), L"the trace is a tab of the console");
         }
 
@@ -257,30 +257,6 @@ namespace DebuggerLayoutTests
 
             Assert::IsFalse (saved.Contains (DebuggerLayout::kLocals));
             Assert::IsTrue  (IsInGroup (restored, DebuggerLayout::kWatches, DebuggerLayout::kLocals));
-        }
-
-
-        TEST_METHOD (PanesSitWhereTheyDidBeforeDocking)
-        {
-            DxuiPaneLayout                          layout = DebuggerLayout::MakeDefault();
-            std::vector<DxuiPaneLayout::GroupRect>  groups = layout.Arrange (RECT { 0, 0, 1000, 800 }, nullptr, nullptr);
-            RECT                                    code   = FindGroup (groups, DebuggerLayout::kCode);
-            RECT                                    source = FindGroup (groups, DebuggerLayout::kSource);
-            RECT                                    cons   = FindGroup (groups, DebuggerLayout::kConsole);
-            RECT                                    regs   = FindGroup (groups, DebuggerLayout::kRegisters);
-            RECT                                    bps    = FindGroup (groups, DebuggerLayout::kBreakpoints);
-            RECT                                    memory = FindGroup (groups, DebuggerLayout::GetMemoryPaneId (1));
-            RECT                                    stack  = FindGroup (groups, DebuggerLayout::kStack);
-
-
-
-            Assert::IsTrue (source.right <= code.left,    L"source left of code");
-            Assert::IsTrue (cons.top     >= code.bottom,  L"console below code");
-            Assert::IsTrue (regs.left    >= code.right,   L"registers on the right");
-            Assert::IsTrue (stack.left   >= regs.right,   L"stack beside the registers");
-            Assert::IsTrue (bps.top      >= regs.bottom,  L"breakpoints below registers");
-            Assert::IsTrue (memory.top   >= bps.bottom,   L"memory below breakpoints");
-            Assert::AreEqual ((long) 800, memory.bottom);
         }
 
 

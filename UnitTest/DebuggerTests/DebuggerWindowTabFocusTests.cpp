@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "DebuggerTests/ClassicDebuggerLayout.h"
+
 #include "CaptureTests/FakeHostDialogs.h"
 #include "Core/TextEncoding.h"
 #include "Ui/Chrome/CassoTheme.h"
@@ -52,7 +54,7 @@ namespace DebuggerTabFocusTests
 
         IHostDialogs &  GetHostDialogs()         noexcept override { return m_dialogs; }
         std::string     GetDebuggerKeyScheme()            override { return {}; }
-        std::string     GetDebuggerLayout()               override { return {}; }
+        std::string     GetDebuggerLayout()               override { return ClassicDebuggerLayout::MakeText(); }
         std::string     GetDebuggerOpenViews()            override { return {}; }
 
         SourceLookup  FindDebuggerSource         (const DebugSourceFile &, const std::wstring &, const std::string &)                     override { return {}; }

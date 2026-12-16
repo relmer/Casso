@@ -79,6 +79,10 @@ public:
     void  Track       (POINT pointDip);
     void  ClearTarget ();
 
+    //  While on, a drag offers only the tab drops: the center of each group's
+    //  guide and its tab strip, as a floating window's tabs are all it has.
+    void  SetTabsOnly (bool on) { m_tabsOnly = on; }
+
     bool                               IsDragging       () const { return !m_pane.empty(); }
     const std::wstring               & GetPane          () const { return m_pane; }
     const std::vector<std::wstring>  & GetPanes         () const { return m_panes; }
@@ -146,6 +150,7 @@ private:
     std::vector<DxuiDockDropZone>    m_zones;
     int                              m_hoverZone     = -1;
     int                              m_compassGroup  = -1;
+    bool                             m_tabsOnly      = false;
     bool                             m_isPointerDrag = false;
     mutable std::vector<GuideImage>  m_guideImages;
 };

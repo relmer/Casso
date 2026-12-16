@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "DebuggerTests/ClassicDebuggerLayout.h"
+
 #include "../Dxui/MockDxuiPainter.h"
 #include "../Dxui/MockDxuiTextRenderer.h"
 #include "Debugger/CDebug/CDebugInfo.h"
@@ -31,6 +33,9 @@ namespace BranchArrowClickTests
 
     class ArrowHost : public NullDebuggerWindowHost
     {
+    public:
+        std::string  GetDebuggerLayout() override { return ClassicDebuggerLayout::MakeText(); }
+
     public:
         static constexpr int  kSourceLines = 200;
 

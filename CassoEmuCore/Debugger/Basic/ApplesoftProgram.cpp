@@ -128,6 +128,30 @@ std::optional<Word> ApplesoftProgram::GetCurrentLine() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ApplesoftProgram::HasTables
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ApplesoftProgram::HasTables() const
+{
+    Word  program   = PeekWord (kTxtTab);
+    Word  variables = PeekWord (kVarTab);
+    Word  arrays    = PeekWord (kAryTab);
+    Word  strings   = PeekWord (kStrEnd);
+    Word  top       = PeekWord (kMemSiz);
+
+
+
+    return program < variables && variables <= arrays && arrays <= strings && strings <= top &&
+           (arrays - variables) % kVariableBytes == 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ApplesoftProgram::IsAtPrompt
 //
 //  The return address anywhere in the stack in use: GETLN calls the

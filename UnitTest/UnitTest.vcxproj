@@ -1739,6 +1739,7 @@
     <ClInclude Include="UiTests\InMemoryFileSystem.h" />
     <ClInclude Include="DebuggerTests\CDebug\DwarfImageBuilder.h" />
     <ClInclude Include="DebuggerTests\CDebug\MockLocationContext.h" />
+    <ClInclude Include="DebuggerTests\ClassicDebuggerLayout.h" />
     <ClInclude Include="DebuggerTests\ControllerRig.h" />
     <ClInclude Include="DebuggerTests\DebuggerViewStateTestRig.h" />
     <ClInclude Include="DebuggerTests\FakeDiagnosticsProvider.h" />

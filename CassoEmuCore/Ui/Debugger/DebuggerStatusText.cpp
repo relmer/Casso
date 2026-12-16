@@ -177,7 +177,7 @@ std::wstring DebuggerStatusText::GetHistoryText (
             return std::format (L"History buffer remaining {}%", left);
         }
 
-        return std::format (L"History since {}, buffer remaining {}%", clock, left);
+        return std::format (L"Wayback Machine starts at {}, buffer remaining {}%", clock, left);
     }
 
     emulated = FormatTime (status.beginCycle, locale);
@@ -253,7 +253,7 @@ std::vector<std::wstring> DebuggerStatusText::GetHistoryFitTexts (LPCWSTR locale
         clock      = FormatClock (time, locale);
 
         texts.push_back (std::format (L"History begins at {} (Power + {}, cycle {})", clock, emulated, cycle));
-        texts.push_back (std::format (L"History since {}, buffer remaining 100%", clock));
+        texts.push_back (std::format (L"Wayback Machine starts at {}, buffer remaining 100%", clock));
     }
 
     texts.push_back (L"History off");

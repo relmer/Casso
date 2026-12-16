@@ -185,7 +185,6 @@ DxuiPaneLayout DebuggerLayout::Restore (const std::wstring & text)
 {
     DxuiPaneLayout             layout;
     std::vector<std::wstring>  ids        = GetPaneIds();
-    bool                       addedAutos = false;
 
 
 
@@ -203,6 +202,27 @@ DxuiPaneLayout DebuggerLayout::Restore (const std::wstring & text)
     {
         return MakeDefault();
     }
+
+    AddMissing (layout);
+    return layout;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerLayout::AddMissing
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerLayout::AddMissing (DxuiPaneLayout & layout)
+{
+    std::vector<std::wstring>  ids        = GetPaneIds();
+    bool                       addedAutos = false;
+
+
 
     //  A memory window or the heat map the text lacks joins the first memory
     //  window, and the trace and a
@@ -236,15 +256,13 @@ DxuiPaneLayout DebuggerLayout::Restore (const std::wstring & text)
     {
         layout.Activate (kAutos);
     }
-
-    return layout;
 }
 
 
 
 
 
-////////////////////////////////////////////////////////////////////////////////
+////
 //
 //  DebuggerLayout::FixVariableTabOrder
 //
@@ -795,114 +813,42 @@ std::set<std::wstring> DebuggerLayout::ParseBasicOpened (const std::string & tex
 //
 //  DebuggerLayout::MakeDefault
 //
-//  Built by the same operations a user would perform, so the default is a
-//  layout like any other and saves and restores the same way.
-//
-//  On the left the disassembly over the console, which has the trace, the
-//  event logs and the device panels as tabs; on the right the registers
-//  beside the stack, then watches, call stack, breakpoints and memory, top to
-//  bottom, with the heat map a tab beside the memory windows.
+//  The owner's arrangement of 2026-12-15, in the text a layout saves as,
+//  with the source documents between the trace and the disassembly:
+//  each split a fraction of its parent, so it fits a monitor of any size or
+//  shape. A pane it lacks joins the place Restore gives a pane missing from
+//  a saved layout.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 DxuiPaneLayout DebuggerLayout::MakeDefault()
 {
-    DxuiPaneLayout  layout  = DxuiPaneLayout::MakeSingle (kCode);
-    std::wstring    memory1 = GetMemoryPaneId (1);
+    static constexpr const wchar_t  * s_kpszTree =
+        L"(split h 0.7479 (split h 0.6150 (split v 0.8001 "
+        L"(tabs 0 \"console\" \"trace\" \"source\" \"source2\" \"source3\" \"source4\" \"source5\" \"source6\" \"source7\" \"source8\" \"code\" \"code2\" \"code3\" \"code4\" \"basicprogram\") "
+        L"(split v 0.5000 (tabs 0 \"disklog\" \"inputlog\" \"videolog\" \"soundlog\" \"seriallog\" \"networklog\" \"profiler\" \"diag-clock\" \"diag-keyboard\" \"diag-video\" \"diag-mmu\" \"diag-disk\" \"diag-printer\" \"diag-cassette\") "
+        L"(split h 0.5000 (tabs 0 \"autos\" \"locals\" \"watches\") "
+        L"(tabs 0 \"breakpoints\" \"softregisters\" \"softstack\" \"callstack\" \"registers\" \"stack\")))) "
+        L"(split v 0.1979 (tabs 0 \"symbols\" \"machinesymbols\" \"bookmarks\" \"stepfilters\" \"datablocks\") "
+        L"(tabs 3 \"memory2\" \"memory3\" \"memory4\" \"heatranges\"))) "
+        L"(split v 0.2909 (tabs 0 \"memory1\") "
+        L"(tabs 0 \"heatmap\")))";
 
 
 
-    layout.Add        (kConsole,     L"");
-    layout.DockToSide (kConsole,     kCode,        DxuiDockSide::Bottom);
-    layout.Add        (kRegisters,   L"");
-    layout.Add        (kAutos,       L"");
-    layout.DockToSide (kAutos,       kRegisters,   DxuiDockSide::Bottom);
-    layout.Add        (kLocals,      kAutos);
-    layout.Add        (kWatches,     kAutos);
-    layout.Add        (kCallStack,   L"");
-    layout.DockToSide (kCallStack,   kAutos,       DxuiDockSide::Bottom);
-    layout.Add        (kBreakpoints, L"");
-    layout.DockToSide (kBreakpoints, kCallStack,   DxuiDockSide::Bottom);
-    layout.Add        (memory1,      L"");
-    layout.DockToSide (memory1,      kBreakpoints, DxuiDockSide::Bottom);
-    layout.Add        (kStack,       L"");
-    layout.DockToSide (kStack,       kRegisters,   DxuiDockSide::Right);
+    DxuiPaneLayout  layout;
 
-    //  The imaginary registers and the soft stack sit below the stack, and
-    //  show only while llvm-mos debug info is loaded.
-    layout.Add        (kSoftRegisters, L"");
-    layout.DockToSide (kSoftRegisters, kStack,     DxuiDockSide::Bottom);
-    layout.Add        (kSoftStack,     L"");
-    layout.DockToSide (kSoftStack,     kSoftRegisters, DxuiDockSide::Bottom);
 
-    for (int window = 2; window <= DebuggerViewState::kMaxMemoryWindows; window++)
+
+    if (!DxuiPaneLayout::TryParse (std::wstring (L"dxui-layout 1\ntree ") + s_kpszTree + L"\n", layout))
     {
-        layout.Add (GetMemoryPaneId (window), memory1);
+        return DxuiPaneLayout::MakeSingle (kCode);
     }
 
-    //  The heat map is a tab beside the memory windows, since a cell clicked
-    //  on it is shown in one, and the ranges it can be focused on beside it.
-    layout.Add (kHeatMap,    memory1);
-    layout.Add (kHeatRanges, memory1);
-
-    for (int view = 1; view < DebuggerViewState::kMaxCodeViews; view++)
-    {
-        layout.Add (GetCodePaneId (view), kCode);
-    }
-
-    layout.Add (kTrace,    kConsole);
-    layout.Add (kDiskLog,  kConsole);
-    layout.Add (kInputLog, kConsole);
-    layout.Add (kVideoLog, kConsole);
-    layout.Add (kSoundLog, kConsole);
-    layout.Add (kSerialLog, kConsole);
-    layout.Add (kNetworkLog, kConsole);
-
-    //  The BASIC program is a tab of the disassembly, the profiler of the
-    //  console, and both symbols panes, the bookmarks, the step filters and
-    //  the data ranges of the breakpoints.
-    layout.Add (kBasicProgram,   kCode);
-    layout.Add (kProfiler,       kConsole);
-    layout.Add (kSymbols,        kBreakpoints);
-    layout.Add (kMachineSymbols, kBreakpoints);
-    layout.Add (kBookmarks,      kBreakpoints);
-    layout.Add (kStepFilters,    kBreakpoints);
-    layout.Add (kDataBlocks,     kBreakpoints);
-
-    for (const DiagnosticsPanel & panel : s_kDiagnosticsPanels)
-    {
-        layout.Add (GetDiagnosticsPaneId (panel.id), kConsole);
-    }
-
-    //  The source documents sit left of the disassembly, and show only
-    //  while a debug file is loaded.
-    layout.Add        (kSource,      L"");
-    layout.DockToSide (kSource,      kCode,        DxuiDockSide::Left);
-
-    for (int slot = 1; slot < SourceDocuments::kMaxDocuments; slot++)
-    {
-        layout.Add (GetSourcePaneId (slot), kSource);
-    }
-
-    layout.Activate (kSource);
-    layout.Activate (kCode);
+    //  A device panel the text lacks joins the console's tabs in front, so
+    //  the console is brought forward again.
+    AddMissing (layout);
     layout.Activate (kConsole);
-    layout.Activate (kAutos);
-    layout.Activate (memory1);
-
-    //  The left column about three fifths of the width, the disassembly two
-    //  fifths of its height, and the right column's rows about equal, the
-    //  registers and the stack sharing the first. A path is the split's
-    //  place in the tree, one digit a level.
-    layout.SetRatio (L"",     0.615f);
-    layout.SetRatio (L"0",    0.41f);
-    layout.SetRatio (L"00",   0.35f);
-    layout.SetRatio (L"1",    0.20f);
-    layout.SetRatio (L"10",   0.50f);
-    layout.SetRatio (L"11",   0.25f);
-    layout.SetRatio (L"111",  0.37f);
-    layout.SetRatio (L"1111", 0.50f);
-
     return layout;
 }
 
@@ -910,7 +856,7 @@ DxuiPaneLayout DebuggerLayout::MakeDefault()
 
 
 
-////////////////////////////////////////////////////////////////////////////////
+////
 //
 //  DebuggerLayout::GetCommandBarDock
 //

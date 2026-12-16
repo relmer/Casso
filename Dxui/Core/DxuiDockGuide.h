@@ -34,6 +34,7 @@ enum class DxuiDockGuideKind
     SmallCross,
     LargeCross,
     Edge,
+    Tab,        // an edge guide's box holding the center button alone, for a floating window
 };
 
 enum class DxuiDockGuideButton

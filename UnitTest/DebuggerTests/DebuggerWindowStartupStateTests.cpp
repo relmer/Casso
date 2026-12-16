@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "DebuggerTests/ClassicDebuggerLayout.h"
+
 #include "CaptureTests/FakeHostDialogs.h"
 #include "ControllerRig.h"
 #include "Debugger/Source/SourcePathList.h"
@@ -268,6 +270,7 @@ namespace DebuggerStartupStateTests
 
 
 
+            host.layout = ClassicDebuggerLayout::MakeText();
             scaler.SetDpi (96);
             window.OnCreate();
             window.Layout (RECT { 0, 0, 1400, 900 }, scaler);

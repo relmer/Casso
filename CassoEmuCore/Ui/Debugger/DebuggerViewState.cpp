@@ -465,7 +465,7 @@ DebuggerViewSnapshot::BasicState DebuggerViewState::ReadBasic (DebugSession & se
     state.hasProgram  = program.TryGetListing (state.lines);
     state.line        = program.IsAtPrompt (session.GetTarget().GetRegisters().sp) ? std::nullopt : program.GetCurrentLine();
     state.textPointer = (Word) ((low | (high << 8)) + (session.GetTarget().GetRegisters().pc == BasicStopMonitor::kStatement ? 0 : 1));
-    state.hasValues   = (isPaused || !state.line.has_value()) && isVisible && state.hasProgram;
+    state.hasValues   = (isPaused || !state.line.has_value()) && isVisible && state.hasProgram && program.HasTables();
 
     if (state.hasValues)
     {

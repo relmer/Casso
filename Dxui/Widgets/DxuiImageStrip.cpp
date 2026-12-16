@@ -273,6 +273,7 @@ void DxuiImageStrip::Layout (
         {
             lead  = GetSideLabelPx (m_source->GetLeadingLabel(),  false);
             trail = GetSideLabelPx (m_source->GetTrailingLabel(), true);
+            lead  = (lead > 0 && !m_leadCaption.empty()) ? GetSideLabelPx (m_leadCaption, false) : lead;
         }
 
         //  The pictures keep at least half the strip.
@@ -453,7 +454,16 @@ void DxuiImageStrip::Paint (
     PaintPartChrome (painter, theme, m_lead,  Part::Leading);
     PaintPartChrome (painter, theme, m_trail, Part::Trailing);
 
-    PaintSideLabel (painter, text, theme, lead,  m_lead,  false);
+    if (!m_leadCaption.empty() && !lead.empty())
+    {
+        PaintSideLabel   (painter, text, theme, m_leadCaption, m_lead, false);
+        PaintCornerLabel (painter, text, theme, lead);
+    }
+    else
+    {
+        PaintSideLabel (painter, text, theme, lead, m_lead, false);
+    }
+
     PaintSideLabel (painter, text, theme, trail, m_trail, true);
 
     //  A line being dragged stands under the pointer, labeled for the point
@@ -1626,6 +1636,71 @@ void DxuiImageStrip::PaintSideLabel (
     hr = text.DrawString (label.c_str(), left, (float) rc.top, width, (float) (rc.bottom - rc.top), ink,
                           size, DxuiTheme::kBodyFace,
                           DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiImageStrip::PaintCornerLabel
+//
+//  The leading label in a rounded box of the background color, over the
+//  left end of the first picture and centered top to bottom. With the
+//  pointer over the strip it is fainter the nearer the pointer is, and gone
+//  with the pointer on it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiImageStrip::PaintCornerLabel (
+    IDxuiPainter        & painter,
+    IDxuiTextRenderer   & text,
+    const IDxuiTheme    & theme,
+    const std::wstring  & label)
+{
+    HRESULT  hr     = S_OK;
+    float    size   = m_scaler.ToPxf (kLabelFontDip);
+    float    pad    = m_scaler.ToPxf (kLabelPadDip);
+    float    width  = 0.0f;
+    float    height = 0.0f;
+    float    left   = (float) m_rc.left + pad;
+    float    top    = 0.0f;
+    float    fade   = m_scaler.ToPxf (kCornerFadeDip);
+    float    away   = fade;
+    float    alpha  = 1.0f;
+    auto     faded  = [&alpha] (uint32_t argb) { return (argb & 0x00FFFFFFu) | ((uint32_t) std::lround (((argb >> 24) & 0xFFu) * alpha) << 24); };
+
+
+
+    hr = text.MeasureString (label.c_str(), size, DxuiTheme::kBodyFace, width, height);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    width  += pad * 4.0f;
+    height += pad;
+    top     = (float) (m_rc.top + m_rc.bottom) / 2.0f - height / 2.0f;
+
+    if (m_hovered >= 0)
+    {
+        float  dx = std::max ({ left - (float) m_pointer.x, (float) m_pointer.x - (left + width),  0.0f });
+        float  dy = std::max ({ top  - (float) m_pointer.y, (float) m_pointer.y - (top  + height), 0.0f });
+
+        away = std::sqrt (dx * dx + dy * dy);
+    }
+
+    alpha = std::clamp (away / fade, 0.0f, 1.0f);
+
+    if (alpha <= 0.0f)
+    {
+        return;
+    }
+
+    painter.FillRoundedRect (left, top, width, height, pad, faded (theme.Background()));
+
+    hr = text.DrawString (label.c_str(), left, top, width, height, faded (theme.Foreground()),
+                          size, DxuiTheme::kBodyFace,
+                          DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
     IGNORE_RETURN_VALUE (hr, S_OK);
 }
 

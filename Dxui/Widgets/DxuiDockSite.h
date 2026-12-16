@@ -322,6 +322,9 @@ public:
     //  A drag of a whole group, from its title bar: the panes move together,
     //  in order, with `active` still the one shown.
     void                               BeginGroupDrag  (const std::vector<std::wstring> & panes, const std::wstring & active);
+
+    //  While on, a drag here offers only tab drops; see DxuiDockDrag::SetTabsOnly.
+    void                               SetDragTabsOnly (bool on) { m_drag.SetTabsOnly (on); }
     const std::vector<std::wstring> &  GetDraggedPanes () const { return m_drag.GetPanes(); }
 
     //  While a drag hovers a group's tabs or title bar, that group and where

@@ -68,6 +68,13 @@ public:
     //  strip lying down, outside its bounds, in place of the label room.
     void  SetLabelsOutside (bool isOutside)                 { m_isLabelsOutside = isOutside; }
 
+    //  Text in the leading room in place of the leading label, lying down
+    //  with the labels outside. The leading label is then drawn in a box
+    //  over the first picture, centered top to bottom. It fades out as the
+    //  pointer nears it, since the pointer's own label has the time there,
+    //  and back in as the pointer moves away.
+    void  SetLeadingCaption (const std::wstring & caption)  { m_leadCaption = caption; }
+
     //  The end labels of a strip lying down in a row under the pictures, the
     //  leading one under the first picture and aligned to its left edge, the
     //  trailing one under the last and aligned to its right edge, in place of
@@ -163,6 +170,7 @@ private:
     static constexpr float  kLabelFontDip     = 11.0f;
     static constexpr float  kLabelPadDip      = 3.0f;
     static constexpr float  kSidePadDip       = 6.0f;
+    static constexpr float  kCornerFadeDip    = 48.0f;  // how far from the corner label the pointer starts to fade it
     static constexpr float  kLiveDotDip       = 6.0f;
     static constexpr float  kHoverLineDip     = 1.0f;   // the line at the pointer, thinner than the playhead's
 
@@ -180,6 +188,7 @@ private:
     void  HideOverlap       (IDxuiTextRenderer & text, std::wstring & label, float centerX, const std::wstring & other, float otherX) const;
     int   GetSideLabelPx    (const std::wstring & label, bool isTrailing) const;
     void  PaintSideLabel    (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const std::wstring & label, const RECT & rc, bool isTrailing);
+    void  PaintCornerLabel  (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const std::wstring & label);
 
     void  PlaceEndLabelsBelow();
 
@@ -207,6 +216,7 @@ private:
     DxuiTooltip                     m_topLabel;
     DxuiTooltip                     m_bottomLabel;
     bool                            m_isLabelsOutside    = false;
+    std::wstring                    m_leadCaption;
     bool                            m_isEndLabelsBelow   = false;
     bool                            m_isLabelPairPending = false;
     std::wstring                    m_pendingTop;

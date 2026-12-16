@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "DebuggerTests/ClassicDebuggerLayout.h"
+
 #include "../Dxui/MockDxuiPainter.h"
 #include "Ui/Debugger/BreakpointActions.h"
 #include "../Dxui/MockDxuiTextRenderer.h"
@@ -50,6 +52,9 @@ namespace SourceDocumentInputTests
 
     class SourceHost : public NullDebuggerWindowHost
     {
+    public:
+        std::string  GetDebuggerLayout() override { return ClassicDebuggerLayout::MakeText(); }
+
     public:
         void  RunDebuggerAction (const DebuggerAction & action) override { echoes.push_back (action.echo); }
 

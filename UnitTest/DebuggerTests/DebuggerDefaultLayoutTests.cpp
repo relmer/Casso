@@ -51,61 +51,54 @@ namespace DebuggerDefaultLayoutTests
         }
 
 
-        TEST_METHOD (TheConsoleCarriesTheTraceAndTheDevicePanels)
+        TEST_METHOD (TheConsoleCarriesTheTraceAndTheDisassembly)
         {
             DxuiPaneLayout  layout = DebuggerLayout::MakeDefault();
 
 
 
             Assert::IsTrue (IsInGroup (layout, DebuggerLayout::kConsole, DebuggerLayout::kTrace));
+            Assert::IsTrue (IsInGroup (layout, DebuggerLayout::kConsole, DebuggerLayout::kCode));
+            Assert::IsTrue (IsInGroup (layout, DebuggerLayout::kConsole, DebuggerLayout::kSource));
 
             for (const DebuggerLayout::DiagnosticsPanel & panel : DebuggerLayout::GetDiagnosticsPanels())
             {
-                Assert::IsTrue (IsInGroup (layout, DebuggerLayout::kConsole, DebuggerLayout::GetDiagnosticsPaneId (panel.id)));
+                Assert::IsTrue (layout.Contains (DebuggerLayout::GetDiagnosticsPaneId (panel.id)), L"every device panel has a place");
             }
 
-            Assert::AreEqual ((size_t) 1, layout.GetGroup (DebuggerLayout::kCallStack).size(), L"the call stack is a group of its own");
-            Assert::AreEqual ((size_t) 1, layout.GetGroup (DebuggerLayout::kStack).size(),     L"so is the stack");
+            Assert::IsTrue (IsInGroup (layout, DebuggerLayout::kDiskLog, DebuggerLayout::kInputLog), L"the event logs share a group");
+            Assert::IsTrue (IsInGroup (layout, DebuggerLayout::kBreakpoints, DebuggerLayout::kRegisters), L"the registers are a tab of the breakpoints");
         }
 
 
-        TEST_METHOD (TheRightColumnRunsTopToBottom)
+        //  On the right, Memory 1 over the heat map, each the whole width of
+        //  the column; the heat map reaches the bottom.
+        TEST_METHOD (MemoryOverTheHeatMapOnTheRight)
         {
             DxuiPaneLayout                          layout = DebuggerLayout::MakeDefault();
             std::vector<DxuiPaneLayout::GroupRect>  groups = layout.Arrange (RECT { 0, 0, 1900, 1760 }, nullptr, nullptr);
-            RECT                                    code   = FindGroup (groups, DebuggerLayout::kCode);
             RECT                                    cons   = FindGroup (groups, DebuggerLayout::kConsole);
-            RECT                                    regs   = FindGroup (groups, DebuggerLayout::kRegisters);
-            RECT                                    stack  = FindGroup (groups, DebuggerLayout::kStack);
-            RECT                                    watch  = FindGroup (groups, DebuggerLayout::kWatches);
-            RECT                                    calls  = FindGroup (groups, DebuggerLayout::kCallStack);
-            RECT                                    bps    = FindGroup (groups, DebuggerLayout::kBreakpoints);
             RECT                                    memory = FindGroup (groups, DebuggerLayout::GetMemoryPaneId (1));
+            RECT                                    heat   = FindGroup (groups, DebuggerLayout::kHeatMap);
 
 
 
-            Assert::IsTrue (cons.top    >= code.bottom,  L"console below the disassembly");
-            Assert::IsTrue (cons.bottom == 1760,         L"the console reaches the bottom");
-            Assert::IsTrue (regs.left   >= code.right,   L"registers on the right");
-            Assert::IsTrue (stack.left  >= regs.right,   L"stack beside the registers");
-            Assert::IsTrue (stack.top   == regs.top,     L"on the same row");
-            Assert::IsTrue (watch.top   >= regs.bottom,  L"watches below them");
-            Assert::IsTrue (watch.left  == regs.left && watch.right == stack.right, L"across the column");
-            Assert::IsTrue (calls.top   >= watch.bottom, L"then the call stack");
-            Assert::IsTrue (bps.top     >= calls.bottom, L"then breakpoints");
-            Assert::IsTrue (memory.top  >= bps.bottom,   L"then memory");
-            Assert::IsTrue (memory.bottom == 1760,       L"which reaches the bottom");
-            Assert::IsTrue (code.bottom < 1760 / 2,      L"the disassembly takes less height than the console");
+            Assert::IsTrue (memory.left >= cons.right,   L"memory right of the console");
+            Assert::IsTrue (heat.top    >= memory.bottom, L"the heat map below Memory 1");
+            Assert::IsTrue (heat.left   == memory.left && heat.right == memory.right, L"in the same column");
+            Assert::IsTrue (heat.right  == 1900 && heat.bottom == 1760, L"at the bottom right");
         }
 
 
-        TEST_METHOD (TheMemoryWindowsAreTabsOfTheFirst)
+        TEST_METHOD (TheOtherMemoryWindowsAreTabsTogether)
         {
             DxuiPaneLayout  layout = DebuggerLayout::MakeDefault();
 
 
 
-            Assert::AreEqual ((size_t) DebuggerViewState::kMaxMemoryWindows + 2, layout.GetGroup (DebuggerLayout::GetMemoryPaneId (1)).size(), L"and the heat map and its ranges beside them");
+            Assert::AreEqual ((size_t) 1, layout.GetGroup (DebuggerLayout::GetMemoryPaneId (1)).size(), L"Memory 1 alone");
+            Assert::AreEqual ((size_t) 1, layout.GetGroup (DebuggerLayout::kHeatMap).size(),             L"the heat map alone");
+            Assert::IsTrue   (IsInGroup (layout, DebuggerLayout::GetMemoryPaneId (2), DebuggerLayout::kHeatRanges), L"the heat ranges with the other memory windows");
         }
 
 

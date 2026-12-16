@@ -60,7 +60,7 @@ public:
     //  evenly to kFullArgb when full.
     static uint32_t      GetBudgetColor  (float fill);
 
-    //  "History off" while not recording; "History since 10:12:43 AM, buffer
+    //  "History off" while not recording; "Wayback Machine starts at 10:12:43 AM, buffer
     //  remaining 37%" while the budget fills; once full, where history
     //  begins: "History begins at 7:15:33 AM (Power + 6:48.1, cycle
     //  416,512,334)".

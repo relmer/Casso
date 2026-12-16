@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "DebuggerTests/ClassicDebuggerLayout.h"
+
 #include "CaptureTests/FakeHostDialogs.h"
 #include "Debugger/Source/SourcePathList.h"
 #include "Ui/Chrome/CassoTheme.h"
@@ -210,17 +212,15 @@ namespace HeatMapPaneWindowTests
 
 
 
-        TEST_METHOD (TheDefaultLayoutTabsTheHeatMapWithTheMemoryWindows)
+        TEST_METHOD (TheDefaultLayoutHasTheHeatMapAlone)
         {
             DxuiPaneLayout             layout = DebuggerLayout::Restore (L"");
             std::vector<std::wstring>  group;
 
 
 
-            Assert::IsTrue (layout.Contains (DebuggerLayout::kHeatMap));
-
-            group = layout.GetGroup (DebuggerLayout::GetMemoryPaneId (1));
-            Assert::IsTrue (std::ranges::find (group, std::wstring (DebuggerLayout::kHeatMap)) != group.end(), L"a tab beside Memory 1");
+            Assert::IsTrue   (layout.Contains (DebuggerLayout::kHeatMap));
+            Assert::AreEqual ((size_t) 1, layout.GetGroup (DebuggerLayout::kHeatMap).size(), L"a group of its own");
 
             group = layout.GetGroup (DebuggerLayout::kConsole);
             Assert::IsTrue (std::ranges::find (group, std::wstring (DebuggerLayout::kHeatMap)) == group.end(), L"no longer beside the console");
@@ -228,7 +228,8 @@ namespace HeatMapPaneWindowTests
 
 
 
-        TEST_METHOD (TheDefaultLayoutHoldsThePaneOpenBehindMemoryAndRecordsNothingUntilInFront)
+        //  In the layout before 2026-12-15 the heat map is a tab behind Memory 1.
+        TEST_METHOD (BehindMemoryThePaneRecordsNothingUntilInFront)
         {
             CassoTheme                 theme  = CassoTheme::MakeSkeuomorphic();
             HeatMapHost                host;
@@ -237,11 +238,13 @@ namespace HeatMapPaneWindowTests
 
 
 
+            host.layout         = ClassicDebuggerLayout::MakeText();
+            host.heatMapOptions = "fade=10 view=all";
             Build (window);
             window.SyncHeatMapRecording();
             panes = window.GetViewMenuPanes();
 
-            Assert::IsTrue  (window.IsPaneShown (DebuggerLayout::kHeatMap), L"open by default");
+            Assert::IsTrue  (window.IsPaneShown (DebuggerLayout::kHeatMap), L"open");
             Assert::IsTrue  (host.recording.empty(), L"behind Memory 1 it records nothing");
             Assert::IsTrue  (std::ranges::find (panes, std::wstring (DebuggerLayout::kHeatMap)) != panes.end(), L"the View menu lists it");
 
@@ -319,6 +322,8 @@ namespace HeatMapPaneWindowTests
 
 
 
+            host.layout         = ClassicDebuggerLayout::MakeText();
+            host.heatMapOptions = "fade=10 view=all";
             Build (window);
             window.ShowPane (DebuggerLayout::kHeatMap);
             Relayout (window);
@@ -399,6 +404,8 @@ namespace HeatMapPaneWindowTests
 
 
 
+            host.layout         = ClassicDebuggerLayout::MakeText();
+            host.heatMapOptions = "fade=10 view=all";
             Build (window);
             window.ShowPane (DebuggerLayout::kHeatMap);
             Relayout (window);

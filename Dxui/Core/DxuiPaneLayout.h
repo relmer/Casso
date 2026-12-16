@@ -192,6 +192,12 @@ public:
     bool  FloatGroup  (const std::vector<std::wstring> & panes, const std::wstring & active,
                        const std::wstring & monitorKey, const RECT & rectDip);
 
+    //  Panes into another floating window as tabs, before its tab at `index`
+    //  (its tab count or more for last), `active` the tab shown. Each pane
+    //  keeps the home it had. False when a pane is in that window already or
+    //  the window doesn't exist.
+    bool  FloatInto   (const std::vector<std::wstring> & panes, const std::wstring & window, size_t index, const std::wstring & active);
+
     //  A floating window moved or resized, and its tabs reordered or another
     //  shown, as the window reports them; false when nothing changed.
     bool  SetFloatingRect (const std::wstring & window, const std::wstring & monitorKey, const RECT & rectDip);

@@ -15,8 +15,8 @@
 //  DebuggerWindow::ConfigureTimeline
 //
 //  The history timeline is a toolbar holding the strip of thumbnails, with
-//  where history begins before the pictures and Live after them, where
-//  live time is, and a grab handle; it docks and floats through a Dxui
+//  "Wayback Machine" before the pictures, the time history begins on the
+//  first of them, Live after them, and a grab handle; it docks and floats through a Dxui
 //  toolbar host of its own, as the command bar does, and keeps its place in
 //  the debugger's preferences. Docked, the strip runs the whole length of
 //  its band, less what the command bar takes when it shares the band;
@@ -41,8 +41,8 @@ void DebuggerWindow::ConfigureTimeline()
 
     m_timelineCommand        = std::make_shared<DxuiCommand>();
     m_timelineCommand->id    = kTimelineId;
-    m_timelineCommand->label = L"History timeline";
-    m_timelineCommand->tip   = L"History timeline";
+    m_timelineCommand->label = L"Wayback Machine timeline";
+    m_timelineCommand->tip   = L"Wayback Machine timeline";
 
     entry.command       = m_timelineCommand;
     entry.custom        = &m_timeline.GetStrip();
@@ -53,6 +53,7 @@ void DebuggerWindow::ConfigureTimeline()
     m_timeline.SetSource        (thumbnails);
     m_timeline.SetPopupHost     (GetPopupHost());
     m_timeline.SetLabelsOutside (true);
+    m_timeline.SetStartCaption  (L"Wayback Machine");
     m_timeline.SetTextRenderer  (GetTextRenderer());
 
     m_timelineBar->SetTextRenderer (GetTextRenderer());

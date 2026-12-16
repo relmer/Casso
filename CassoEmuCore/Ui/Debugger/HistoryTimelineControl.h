@@ -36,6 +36,7 @@ public:
     void  SetPopupHost     (DxuiHwndSource * host)       { m_strip.SetPopupHost (host); }
     void  SetTextRenderer  (IDxuiTextRenderer * text)    { m_strip.SetTextRenderer (text); }
     void  SetLabelsOutside (bool isOutside)              { m_strip.SetLabelsOutside (isOutside); }
+    void  SetStartCaption  (const std::wstring & caption) { m_strip.SetLeadingCaption (caption); }
     bool  IsViewOnly       () const                      { return m_viewOnly != nullptr; }
 
     //  The end labels under the first and last pictures, not beside them.

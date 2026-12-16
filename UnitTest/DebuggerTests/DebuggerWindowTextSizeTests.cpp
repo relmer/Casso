@@ -426,6 +426,7 @@ namespace DebuggerTests
 
 
             Assert::IsNotNull (found, pane.c_str());
+            Logger::WriteMessage (std::format (L"active={} shown={} b={},{},{},{}", window.GetDockSite()->GetPaneLayout().ToText(), over->IsVisible(), bounds.left, bounds.top, bounds.right, bounds.bottom).c_str());
             Assert::IsTrue    (over->IsVisible() && bounds.right > bounds.left && bounds.bottom > bounds.top, L"the pane is on screen");
 
             for (IDxuiControl * control : found->GetControls())
@@ -483,6 +484,18 @@ namespace DebuggerTests
 
 
 
+        //  A pane brought to the front of its group, as the default layout
+        //  can have it behind another tab.
+        static void ShowPane (TextSizeWindow & window, const std::wstring & pane)
+        {
+            DxuiPaneLayout  layout = window.GetDockSite()->GetPaneLayout();
+
+            (void) layout.Activate (pane);
+            window.GetDockSite()->SetPaneLayout (layout);
+        }
+
+
+
         TEST_METHOD (CtrlWheelOverTheDisassemblyZoomsOnlyTheDisassembly)
         {
             CassoTheme          theme  = CassoTheme::MakeSkeuomorphic();
@@ -494,6 +507,8 @@ namespace DebuggerTests
 
             scaler.SetDpi (96);
             window.OnCreate();
+            window.Layout (RECT { 0, 0, 1100, 840 }, scaler);
+            ShowPane (window, DebuggerLayout::GetCodePaneId (0));
             window.Layout (RECT { 0, 0, 1100, 840 }, scaler);
 
             CheckZoomsOnlyThePane (window, DebuggerLayout::GetCodePaneId (0), window.GetCodeList (0));
@@ -512,6 +527,8 @@ namespace DebuggerTests
 
             scaler.SetDpi (96);
             window.OnCreate();
+            window.Layout (RECT { 0, 0, 1100, 840 }, scaler);
+            ShowPane (window, DebuggerLayout::kRegisters);
             window.Layout (RECT { 0, 0, 1100, 840 }, scaler);
 
             CheckZoomsOnlyThePane (window, DebuggerLayout::kRegisters, window.FindPaneForTest (DebuggerLayout::kRegisters)->GetLists().front());
@@ -1188,7 +1205,8 @@ namespace DebuggerTests
             scaler.SetDpi (96);
             window.OnCreate();
             layout = window.GetDockSite()->GetPaneLayout();
-            Assert::IsTrue (layout.TabWith (DebuggerLayout::kConsole, DebuggerLayout::kCode), L"the console is a tab of the disassembly's group");
+            (void) layout.TabWith (DebuggerLayout::kConsole, DebuggerLayout::kCode);
+            Assert::IsTrue (layout.GetGroup (DebuggerLayout::kCode) == layout.GetGroup (DebuggerLayout::kConsole), L"the console is a tab of the disassembly's group");
             (void) layout.Activate (DebuggerLayout::kConsole);
             window.GetDockSite()->SetPaneLayout (layout);
             window.Layout (RECT { 0, 0, 1100, 840 }, scaler);
