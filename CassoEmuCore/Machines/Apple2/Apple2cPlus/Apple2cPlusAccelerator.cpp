@@ -65,11 +65,11 @@ bool Apple2cPlusAccelerator::OnIoAccess (Word address, bool isWrite, Byte value,
 
     if (address >= s_kSpeakerStart && address <= s_kSpeakerEnd && (m_mask & 1) != 0)
     {
-        SlowFor (kShortDelayMs);
+        SlowFor (kShortDelayMs, SlowdownReason::Speaker);
     }
     else if (address >= s_kPaddleStart && address <= s_kPaddleEnd && (m_gameIo & s_kPaddleDelay) != 0)
     {
-        SlowFor (kShortDelayMs);
+        SlowFor (kShortDelayMs, SlowdownReason::Paddle);
     }
     else if (address >= s_kSlotIoStart)
     {
@@ -77,7 +77,7 @@ bool Apple2cPlusAccelerator::OnIoAccess (Word address, bool isWrite, Byte value,
 
         if (slot != 0 && (m_mask & (1 << slot)) != 0)
         {
-            SlowFor (kSlotDelayMs);
+            SlowFor (kSlotDelayMs, GetSlotReason (slot));
         }
     }
 
@@ -120,14 +120,83 @@ Byte Apple2cPlusAccelerator::Scale (Byte cpuCycles)
 
     if (!m_fast || IsSlowedNow())
     {
+        m_sample.cycles     += cpuCycles;
+        m_sample.slowCycles += cpuCycles;
+        m_sample.reason      = GetSlowdownReason();
+
         return cpuCycles;
     }
 
-    m_remainder += (uint64_t) cpuCycles * m_busHz;
-    machine      = m_remainder / kFastHz;
-    m_remainder %= kFastHz;
+    m_remainder     += (uint64_t) cpuCycles * m_busHz;
+    machine          = m_remainder / kFastHz;
+    m_remainder     %= kFastHz;
+    m_sample.cycles += machine;
 
     return (Byte) machine;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TakeSpeedSample
+//
+////////////////////////////////////////////////////////////////////////////////
+
+AcceleratorSpeedSample Apple2cPlusAccelerator::TakeSpeedSample()
+{
+    return std::exchange (m_sample, {});
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSlowdownReason
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SlowdownReason Apple2cPlusAccelerator::GetSlowdownReason() const
+{
+    if (!m_fast)
+    {
+        return SlowdownReason::Off;
+    }
+
+    return IsSlowedNow() ? m_slowReason : SlowdownReason::None;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSlotReason
+//
+//  Slots 1 and 2 are the serial ports, and slots 5 and 6 the disk port.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SlowdownReason Apple2cPlusAccelerator::GetSlotReason (int slot)
+{
+    constexpr int  kSerialPort1Slot = 1;
+    constexpr int  kSerialPort2Slot = 2;
+    constexpr int  kFirstDiskSlot   = 5;
+    constexpr int  kLastDiskSlot    = 6;
+
+
+
+    if (slot == kSerialPort1Slot || slot == kSerialPort2Slot)
+    {
+        return (slot == kSerialPort1Slot) ? SlowdownReason::SerialPort1 : SlowdownReason::SerialPort2;
+    }
+
+    return (slot >= kFirstDiskSlot && slot <= kLastDiskSlot) ? SlowdownReason::Disk : SlowdownReason::Slot;
 }
 
 
@@ -147,6 +216,8 @@ void Apple2cPlusAccelerator::Reset()
     m_unlockCount = 0;
     m_slowUntil   = 0;
     m_remainder   = 0;
+    m_slowReason  = SlowdownReason::None;
+    m_sample      = {};
 }
 
 
@@ -286,15 +357,18 @@ bool Apple2cPlusAccelerator::ReadRegister (Word address, Byte & outValue) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Apple2cPlusAccelerator::SlowFor (uint32_t milliseconds)
+void Apple2cPlusAccelerator::SlowFor (uint32_t milliseconds, SlowdownReason reason)
 {
     uint64_t  now   = (m_busCycles != nullptr) ? *m_busCycles : 0;
     uint64_t  until = now + (uint64_t) m_busHz * milliseconds / s_kMsPerSecond;
 
 
 
-    if (m_fast && !m_delaysOff)
+    //  The reason is the one that ends the slowdown, so a speaker click during
+    //  a disk access doesn't replace it.
+    if (m_fast && !m_delaysOff && until >= m_slowUntil)
     {
-        m_slowUntil = std::max (m_slowUntil, until);
+        m_slowUntil  = until;
+        m_slowReason = reason;
     }
 }

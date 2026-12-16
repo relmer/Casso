@@ -131,11 +131,11 @@ public:
     //  also enables the drives (IDiskPortHook). Caller-owned.
     void   SetPortHook (IDiskPortHook * hook) { m_portHook = hook; }
 
-    // Whether the guest moved data through the latch since the last call: an
-    // access to the Q6 or Q7 switches with a floppy enabled, its motor on,
-    // and the drive not set to load at real speed. Clears the flag. It is
-    // polled once per slice, and a load runs at Maximum while it is set.
-    bool   ConsumeDataActivity ()                       { bool was = m_hasDataActivity; m_hasDataActivity = false; return was; }
+    // Whether the guest accessed the controller's switches since the last
+    // call, with a floppy enabled, its motor on, and the drive not set to
+    // load at real speed. Clears the flag. It is polled once per slice, and a
+    // load runs at Maximum while it is set.
+    bool   ConsumeActivity     ()                       { bool was = m_hasActivity; m_hasActivity = false; return was; }
     void   SetRealSpeed        (int drive, bool isOn)   { m_isRealSpeed[(size_t) drive] = isOn; }
     bool   IsRealSpeed         (int drive) const        { return m_isRealSpeed[(size_t) drive]; }
 
@@ -211,7 +211,7 @@ public:
 
 private:
     bool  PollFloppyEnable      ();
-    void  NoteDataAccess        (int offset, bool isEnabled);
+    void  NoteAccess            (bool isEnabled);
     void  HandleSwitch          (int offset);
     void  HandlePhase           (int phase, bool on);
     void  OnLatchLoad           ();
@@ -253,8 +253,8 @@ private:
     std::array<bool, kDriveCount>                                         m_isWriteBlocked = {};
     std::array<bool, kDriveCount>                                         m_isRealSpeed    = {};
 
-    // Set by an access that moves data; cleared by ConsumeDataActivity.
-    bool                 m_hasDataActivity = false;
+    // Set by an access with the motor on; cleared by ConsumeActivity.
+    bool                 m_hasActivity = false;
 
     // Issue #67 deliverable 1: motor spin-up window remainder.
     // Constant kMotorSpinupCycles lives in the public section

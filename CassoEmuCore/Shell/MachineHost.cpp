@@ -4,6 +4,7 @@
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
 #include "Devices/Floppy35/Apple2cSmartPort.h"
 #include "Machines/Apple2/Apple2cPlus/Apple2cPlusAccelerator.h"
+#include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
 #include "Devices/Floppy35/Apple35ControllerCard.h"
 #include "Devices/Floppy35/LironCard.h"
 #include "CassoLink/RunningCassoRegistry.h"
@@ -1128,6 +1129,8 @@ void MachineHost::SoftReset()
     {
         m_joyport->OnMachineReset();
     }
+
+    PressEscapeForReset();
 }
 
 
@@ -1217,6 +1220,36 @@ void MachineHost::PowerCycle()
     {
         m_joyport->OnMachineReset();
     }
+
+    PressEscapeForReset();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::PressEscapeForReset
+//
+//
+//  Esc is down when the user holds it through the reset, and whenever the
+//  machine's accelerator is turned off in its settings.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::PressEscapeForReset()
+{
+    bool  isAcceleratorOff = m_accelerator != nullptr && m_config != nullptr && !m_config->accelerator;
+
+
+
+    if ((m_isEscapeHeld || isAcceleratorOff) && m_refs.iieKeyboard != nullptr)
+    {
+        m_refs.iieKeyboard->HoldEscapeThroughReset();
+    }
+
+    m_isEscapeHeld = false;
 }
 
 

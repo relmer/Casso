@@ -304,6 +304,9 @@ public:
     //  device on the bus with the card's ROM on a ][ or ][+, null where the
     //  //e's MMU has it. Either ROM is empty when its file isn't installed.
     //  Set by the machine build.
+    //  Esc is down through the next reset or power cycle.
+    void  HoldEscapeThroughReset() noexcept { m_isEscapeHeld = true; }
+
     void  SetDisk2Roms (std::vector<Byte> rom16, std::vector<Byte> rom13, class RomDevice * device);
 
     static constexpr const char *  s_kDisk2Rom16 = "Disk2.rom";
@@ -381,6 +384,7 @@ private:
     //  Power-on bytes the fill must not decide: the power-up byte and the
     //  monitor's random seed.
     void  ApplyPowerOnOverrides();
+    void  PressEscapeForReset  ();
 
     //  The card's ROM to match the disk in drive 1: the 13-sector ROM for a
     //  13-sector disk, the 16-sector ROM for any other, when both are set.
@@ -448,6 +452,7 @@ private:
     // frame budget.
     std::unique_ptr<DiskImageStore>  m_diskStore;
     std::unique_ptr<MachineConfig>   m_config;
+    bool                             m_isEscapeHeld = false;
 
     // The recorder plugged into the cassette jacks. It is the owner's, not the
     // machine's, so it outlives every rebuild; each new cassette port is

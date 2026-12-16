@@ -743,7 +743,7 @@ void WindowCommandManager::OnMachineCommand (int id)
 
         case IDM_MACHINE_POWERCYCLE:
         {
-            m_shell.PostCommand (static_cast<WORD> (id));
+            m_shell.RequestPowerCycle();
             break;
         }
 

@@ -15,14 +15,14 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  FloppyDataActivityTests
+//  FloppyActivityTests
 //
-//  Which Disk II accesses count as moving data, for running a floppy load at
-//  Maximum speed: the Q6 and Q7 switches, read or written, with the motor on.
+//  Which Disk II accesses count as activity, for running a floppy load at
+//  Maximum speed: any switch, read or written, with the motor on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-TEST_CLASS (FloppyDataActivityTests)
+TEST_CLASS (FloppyActivityTests)
 {
 public:
 
@@ -80,7 +80,7 @@ public:
         controller->Write (kMotorOn, 0);
         (void) controller->Read (kQ6Low);
 
-        Assert::IsFalse (controller->ConsumeDataActivity(), L"the boot ROM reads an empty drive while it waits for a disk");
+        Assert::IsFalse (controller->ConsumeActivity(), L"the boot ROM reads an empty drive while it waits for a disk");
     }
 
 
@@ -94,8 +94,8 @@ public:
         controller->Write (kMotorOn, 0);
         (void) controller->Read (kQ6Low);
 
-        Assert::IsTrue  (controller->ConsumeDataActivity());
-        Assert::IsFalse (controller->ConsumeDataActivity(), L"the flag clears once read");
+        Assert::IsTrue  (controller->ConsumeActivity());
+        Assert::IsFalse (controller->ConsumeActivity(), L"the flag clears once read");
     }
 
 
@@ -110,11 +110,11 @@ public:
         controller->Write (kQ7High, 0);
         controller->Write (kQ6High, 0xFF);
 
-        Assert::IsTrue (controller->ConsumeDataActivity());
+        Assert::IsTrue (controller->ConsumeActivity());
     }
 
 
-    TEST_METHOD (MotorOnWithNoDataAccessDoesNotCount)
+    TEST_METHOD (MotorLeftRunningWithNoAccessDoesNotCount)
     {
         Rig     rig        = MakeRig();
         auto &  controller = rig.controller;
@@ -122,10 +122,42 @@ public:
 
 
         controller->Write (kMotorOn, 0);
-        (void) controller->Read (kPhase0On);
+        Assert::IsTrue (controller->ConsumeActivity(), L"the motor switch");
+
         controller->Tick (Disk2Controller::kMotorSpindownCycles);
 
-        Assert::IsFalse (controller->ConsumeDataActivity(), L"a program playing music with the drive running");
+        Assert::IsFalse (controller->ConsumeActivity(), L"a program playing music with the drive running");
+    }
+
+
+    TEST_METHOD (HeadStepCounts)
+    {
+        Rig     rig        = MakeRig();
+        auto &  controller = rig.controller;
+
+
+
+        controller->Write (kMotorOn, 0);
+        (void) controller->ConsumeActivity();
+        (void) controller->Read (kPhase0On);
+
+        Assert::IsTrue (controller->ConsumeActivity(), L"a seek");
+    }
+
+
+    TEST_METHOD (IwmHeadStepCounts)
+    {
+        Rig     rig        = MakeRig();
+        auto &  controller = rig.controller;
+
+
+
+        controller->SetIwmMode (true);
+        controller->Write (kMotorOn, 0);
+        (void) controller->ConsumeActivity();
+        (void) controller->Read (kPhase0On);
+
+        Assert::IsTrue (controller->ConsumeActivity(), L"a seek on the //c's 5.25-inch drive");
     }
 
 
@@ -139,7 +171,7 @@ public:
         (void) controller->Read (kQ6Low);
         controller->Write (kMotorOff, 0);
 
-        Assert::IsFalse (controller->ConsumeDataActivity());
+        Assert::IsFalse (controller->ConsumeActivity());
     }
 
 
@@ -154,7 +186,7 @@ public:
         controller->Write (kMotorOn, 0);
         (void) controller->Read (kQ6Low);
 
-        Assert::IsFalse (controller->ConsumeDataActivity());
+        Assert::IsFalse (controller->ConsumeActivity());
     }
 
 
@@ -169,7 +201,7 @@ public:
         controller->Write (kMotorOn, 0);
         (void) controller->Read (kQ6Low);
 
-        Assert::IsTrue (controller->ConsumeDataActivity(), L"the //c's 5.25-inch drive");
+        Assert::IsTrue (controller->ConsumeActivity(), L"the //c's 5.25-inch drive");
     }
 
 
@@ -185,6 +217,6 @@ public:
         controller->Write (kMotorOn, 0);
         (void) controller->Read (kQ6Low);
 
-        Assert::IsFalse (controller->ConsumeDataActivity(), L"a SmartPort hard drive on the same IWM");
+        Assert::IsFalse (controller->ConsumeActivity(), L"a SmartPort hard drive on the same IWM");
     }
 };
