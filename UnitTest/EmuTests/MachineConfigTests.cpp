@@ -231,6 +231,30 @@ public:
             L"Error should mention the invalid CPU type");
     }
 
+    //  The CPU's clock is the machine's unless the timing section has a
+    //  separate one.
+    TEST_METHOD (Load_CpuClockSpeed)
+    {
+        const std::string      kClockKey = "\"clockSpeed\"";
+        std::string            json      = MinimalJson();
+        MachineConfig          config;
+        std::string            error;
+        std::vector<fs::path>  paths     = { "/mock" };
+
+
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::AreEqual (1023000u, config.GetCpuClockHz());
+
+        json.insert (json.find (kClockKey), "\"cpuClockSpeed\": 4000000, ");
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::AreEqual (4000000u, config.GetCpuClockHz());
+        Assert::AreEqual (1023000u, config.clockSpeed);
+    }
+
     TEST_METHOD (Load_Cpu65C02_Accepted)
     {
         MachineConfig config;

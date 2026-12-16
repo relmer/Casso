@@ -10,6 +10,12 @@ Entries before versioning was introduced use dates only.
 
 ### Added
 
+#### Casso
+
+- Add a 4 MHz accelerator switch below the CPU speed in the //c Plus's
+  machine settings. With it off, the CPU speeds are 1 MHz and 2 MHz.
+- Start the //c Plus at 1 MHz when Esc is down during Reset or Power.
+
 #### Casso Explorer
 
 - Record the Casso version, its build commit and the CassoLink versions in a
@@ -20,6 +26,9 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
+- Show the //c Plus's speeds as 4 MHz and 8 MHz.
+- Show in the status bar, beside the selected speed, when the //c Plus is
+  slowed or a disk or tape loads at maximum speed, with an icon for the reason.
 - Start the machine without a disk when the boot disk picker is closed with
   Escape, Cancel or its close box, instead of quitting.
 - Put the //c switch bar at the bottom of the window, below the drives.

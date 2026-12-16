@@ -161,6 +161,8 @@
     <ClCompile Include="Audio\TapeAudioSource.cpp" />
     <ClCompile Include="Devices\Tape\TapeTurboGovernor.cpp" />
     <ClCompile Include="Shell\FloppyTurboGovernor.cpp" />
+    <ClCompile Include="Shell\AcceleratorSlowdownGovernor.cpp" />
+    <ClCompile Include="Shell\TurboDisplayHold.cpp" />
     <ClCompile Include="Config\RealSpeedDiskList.cpp" />
     <ClCompile Include="Devices\Disk\WozRealSpeedTag.cpp" />
     <ClCompile Include="Devices\Disk\Stamp\CassSettings.cpp" />
@@ -1676,6 +1678,8 @@
     <ClInclude Include="Audio\TapeAudioSource.h" />
     <ClInclude Include="Devices\Tape\TapeTurboGovernor.h" />
     <ClInclude Include="Shell\FloppyTurboGovernor.h" />
+    <ClInclude Include="Shell\AcceleratorSlowdownGovernor.h" />
+    <ClInclude Include="Shell\TurboDisplayHold.h" />
     <ClInclude Include="Config\RealSpeedDiskList.h" />
     <ClInclude Include="Devices\Disk\WozRealSpeedTag.h" />
     <ClInclude Include="Devices\Disk\Stamp\CassSettings.h" />
