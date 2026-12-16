@@ -422,7 +422,7 @@ public:
         }
 
         Assert::IsTrue (isFound, L"the image has a track 5");
-        Assert::IsTrue (fittedRing.FitToTurn (kTurn - FatTrackWrite::kSeamMarginCells, fit));
+        Assert::IsTrue (fittedRing.FitToTurn (kTurn, fit));
         Assert::AreEqual (S_OK, FatTrackWrite::BuildSteps (file, rings, kTurn, steps));
 
         for (const FatTrackStep & step : steps)
@@ -438,7 +438,7 @@ public:
                 Assert::IsTrue   (step.stream.values == fittedRing.values, L"the ring's bytes");
                 Assert::IsTrue   (step.stream.zeros  == fittedRing.zeros,  L"the ring's zeros");
                 Assert::AreEqual (fit.written, step.fit.written);
-                Assert::AreEqual (kTurn - FatTrackWrite::kSeamMarginCells, step.fit.turn);
+                Assert::AreEqual ((size_t) kTurn, step.fit.turn);
                 Assert::IsTrue   (step.fit.fits);
             }
         }
@@ -531,6 +531,6 @@ public:
 
         Assert::IsTrue (erase.starts_with ("erase with no flux at 4.75: "), TextEncoding::NarrowToWide (erase).c_str());
         Assert::IsTrue (ring.starts_with  ("ring at 5.5: "),               TextEncoding::NarrowToWide (ring).c_str());
-        Assert::IsTrue (ring.find (std::format (" for a turn of {}", kTurn - FatTrackWrite::kSeamMarginCells)) != std::string::npos, TextEncoding::NarrowToWide (ring).c_str());
+        Assert::IsTrue (ring.find (std::format (" for a turn of {}", kTurn)) != std::string::npos, TextEncoding::NarrowToWide (ring).c_str());
     }
 };

@@ -51,8 +51,7 @@ HRESULT FatTrackWrite::BuildSteps (std::span<const Byte> fileBytes, std::span<co
         }
     }
 
-    CBREx (ring != nullptr,         HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
-    CBREx (turn > kSeamMarginCells, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (ring != nullptr, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     for (int position = kFirstErase; erases.empty() && position <= kLastErase; position++)
     {
@@ -87,7 +86,7 @@ HRESULT FatTrackWrite::BuildSteps (std::span<const Byte> fileBytes, std::span<co
         step.position = position;
         step.stream   = *ring;
 
-        fits = step.stream.FitToTurn (turn - kSeamMarginCells, step.fit);
+        fits = step.stream.FitToTurn (turn, step.fit);
         CBREx (fits, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
         outSteps.push_back (std::move (step));
@@ -117,7 +116,7 @@ HRESULT FatTrackWrite::BuildSteps (std::span<const Byte> fileBytes, std::span<co
         step.position = track.position;
         step.stream   = std::move (track.stream);
 
-        fits = step.stream.FitToTurn (turn - kSeamMarginCells, step.fit);
+        fits = step.stream.FitToTurn (turn, step.fit);
         IGNORE_RETURN_VALUE (fits, false);
         outSteps.push_back (std::move (step));
     }
