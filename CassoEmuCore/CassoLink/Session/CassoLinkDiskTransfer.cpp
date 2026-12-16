@@ -585,8 +585,8 @@ void CassoLinkDiskTransfer::EndStatus (LinkOperation & operation, const char * m
 //
 //  CassoLinkDiskTransfer::IsAutomaticRaw
 //
-//  The same signs as Full Send's: unreadable sectors on a disk assessed as
-//  copy-protected, or a condition of the Copy-protected disks section.
+//  The same signs as Full Send's: any unreadable sector, or a condition of
+//  the Copy-protected disks section.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -595,7 +595,7 @@ bool CassoLinkDiskTransfer::IsAutomaticRaw (const std::vector<Byte> & sectors, c
     std::array<int, NibbleFormat::kTrackCount>  perTrack    = {};
     int                                         emptyTracks = 0;
     bool                                        isDamage    = false;
-    bool                                        readSign    = false;
+    bool                                        readSign    = choices.readErrors && !unreadable.empty();
     ProtectionSigns                             signs       = FullSendProtection::Find (sectors);
 
 
@@ -611,7 +611,6 @@ bool CassoLinkDiskTransfer::IsAutomaticRaw (const std::vector<Byte> & sectors, c
     emptyTracks = (int) std::count (perTrack.begin(), perTrack.end(), NibbleFormat::kSectorsPerTrack);
     isDamage    = !unreadable.empty()
                && std::string (FullSendDisk::AssessDamage (sectors, emptyTracks, (int) unreadable.size())) != FullSendManifest::kStatusProtected;
-    readSign    = choices.readErrors && !unreadable.empty() && !isDamage;
 
     //  Scattered unreadable sectors are damage, and then a missing file
     //  system or an unknown boot loader isn't a sign: a custom boot disk
@@ -660,7 +659,8 @@ HRESULT CassoLinkDiskTransfer::ChooseAutomatic (LinkOperation & operation, const
 
         if (operation.status != nullptr)
         {
-            operation.status->AddLine ("The disk shows signs of copy protection, so it's captured raw", operation.drive);
+            operation.status->AddLine (operation.unreadable.empty() ? "The disk shows signs of copy protection, so it's captured raw"
+                                                                    : "The disk has unreadable sectors, so it's captured raw", operation.drive);
         }
     }
     else if (choices.volumeWoz)
