@@ -583,6 +583,7 @@
     <ClCompile Include="Shell\HeadlessMachineFactory.cpp" />
     <ClCompile Include="Shell\ScratchMachineRenderer.cpp" />
     <ClCompile Include="Shell\ScratchHeatReplayer.cpp" />
+    <ClCompile Include="Shell\LiveCallRecord.cpp" />
     <ClCompile Include="Shell\ScratchCallReplayer.cpp" />
     <ClCompile Include="Shell\ScratchReplayMachine.cpp" />
     <ClCompile Include="Core\EmuCpu.cpp" />
@@ -2553,6 +2554,7 @@
     <ClInclude Include="Shell\HeadlessMachineFactory.h" />
     <ClInclude Include="Shell\ScratchMachineRenderer.h" />
     <ClInclude Include="Shell\ScratchHeatReplayer.h" />
+    <ClInclude Include="Shell\LiveCallRecord.h" />
     <ClInclude Include="Shell\ScratchCallReplayer.h" />
     <ClInclude Include="Shell\ScratchReplayMachine.h" />
     <ClInclude Include="Shell\IRomSource.h" />

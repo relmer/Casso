@@ -1238,6 +1238,8 @@ void ShellDebugger::NotifyDebugReset (bool isPowerCycle)
         m_debugSession->OnReset (isPowerCycle);
     }
 
+    m_history.GetLiveCalls().OnReset (isPowerCycle);
+
     //  Ctrl-Open-Apple-Reset boots the disk in drive 1 as a power cycle
     //  does: the firmware reads Open Apple after the reset and cold starts.
     if (isPowerCycle || (keyboard != nullptr && keyboard->IsOpenAppleDown()))
@@ -1544,7 +1546,22 @@ void ShellDebugger::ServiceDebugger()
 
 void ShellDebugger::AttachDebugger (std::unique_ptr<DebuggerController> controller)
 {
+    CallRecord        liveRecord;
+    CallRecordCopies  liveCopies;
+
+
+
     m_debugController = std::move (controller);
+
+    //  The calls from before the debugger opened, and their copies at
+    //  keyframes, become the debugger's, so its call stack starts with them.
+    m_history.GetLiveCalls().Stop();
+
+    if (m_history.GetLiveCalls().TryTake (liveRecord, liveCopies) && m_debugController->GetSession().GetCallRecords().IsRecording())
+    {
+        m_debugController->GetSession().GetCallRecords().Adopt (liveRecord);
+        m_debugController->GetCallHistory().AdoptCopies (std::move (liveCopies));
+    }
 
     SetDebugRunDriver  (&m_debugController->GetRunDriver());
     SetDebugSession    (&m_debugController->GetSession());

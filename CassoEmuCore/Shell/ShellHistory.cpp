@@ -289,6 +289,17 @@ void ShellHistory::StartRecording()
         DEBUGMSG (L"Reverse execution could not start recording: 0x%08X\n", hr);
     }
 
+    //  Without a debugger, the calls go to a record here from the start of
+    //  history, so a debugger opened later starts with them.
+    if (m_reverseHost->IsRecording() && m_context.GetDebugController() == nullptr)
+    {
+        m_liveCalls.Start (m_reverseHost->GetController());
+    }
+    else
+    {
+        m_liveCalls.Drop();
+    }
+
     //  A history begun again: the timeline's pictures were of the old one,
     //  and the next are drawn on a machine built as this one is, as are the
     //  heat map's rebuilds and its look-ups of last accesses, and the call
@@ -342,6 +353,7 @@ void ShellHistory::StartRecording()
 
 void ShellHistory::StopRecording()
 {
+    m_liveCalls.Drop();
     m_eventLogs.Stop();
     m_historyThumbnails.Attach (nullptr);
     m_historyThumbnails.GetPlayhead().SetRecording (false);
@@ -964,8 +976,9 @@ void ShellHistory::SyncHeat (bool isAttached)
 
 void ShellHistory::ServiceCalls()
 {
-    ReverseController  * controller = (m_reverseHost != nullptr) ? &m_reverseHost->GetController() : nullptr;
-    bool                 isLinked   = controller != nullptr;
+    ReverseController  * controller  = (m_reverseHost != nullptr) ? &m_reverseHost->GetController() : nullptr;
+    bool                 isLinked    = controller != nullptr;
+    bool                 isRecording = false;
 
 
 
@@ -973,6 +986,11 @@ void ShellHistory::ServiceCalls()
     {
         return;
     }
+
+    //  The debugger's call record goes on while its window is closed as long
+    //  as history is on, so its copies at keyframes go on too.
+    isRecording = m_context.GetDebugController()->IsOpen() || (m_reverseHost != nullptr && m_reverseHost->IsRecording());
+    m_context.GetDebugController()->GetSession().GetCallRecords().SetRecording (isRecording);
 
     m_context.GetDebugController()->GetCallHistory().Attach (controller, isLinked ? &m_callReplayer : nullptr);
     m_context.GetDebugController()->GetCallHistory().Service();
