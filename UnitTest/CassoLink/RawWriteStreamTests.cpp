@@ -592,8 +592,8 @@ public:
 
         Assert::IsFalse  (stream.values.empty());
         Assert::AreEqual (stream.values.size(), stream.zeros.size());
-        Assert::IsTrue   (stream.GetCellCount() + RawWriteStream::kBitsPerByte >= kTurn, L"the erase has the turn's cells");
-        Assert::IsTrue   (stream.GetCellCount() < kTurn + kByteCells, L"the erase is no more than a byte past the turn");
+        Assert::IsTrue   (stream.GetCellCount() >= kTurn + kTurn / 100, L"the erase goes 1% past the turn");
+        Assert::IsTrue   (stream.GetCellCount() < kTurn + kTurn / 100 + kByteCells, L"the erase is no more than a byte past that");
         Assert::IsTrue   (stream.BuildModuleStream (module, count));
         Assert::AreEqual (stream.values.size(), count);
 

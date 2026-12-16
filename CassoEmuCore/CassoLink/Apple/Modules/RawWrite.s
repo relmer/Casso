@@ -23,6 +23,10 @@
 ; the stream into the program's end of a write, which writes two self-sync
 ; bytes before write mode is turned off.
 ;
+; A stream whose first value is 0 is an erase with no flux changes. Write
+; mode starts with a 0 loaded in place of the self-sync byte (rplay), and is
+; turned off with no self-sync bytes written (rdone).
+;
 ; A byte whose count of zeros is RGAP is a stretch the drive doesn't write
 ; (rgap). Its value, a self-sync byte, is the last the drive writes, and
 ; after it the stream has three bytes for each part of the stretch: a wait,
@@ -54,7 +58,7 @@ RGDOWN     = 9                  ; or down
 RGWRITE    = $FF                ; or the drive writes again
 
         .org $5000
-        .byte 'C', 'M', 4, 2    ; raw write, version 2
+        .byte 'C', 'M', 4, 3    ; raw write, version 3
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -279,12 +283,15 @@ wrok:   lda #1                  ; the one stream of one, for the bar's end
 wrdone: jmp p_opdone
 
 ; rplay: write mode with a self-sync byte loaded, as the program's player
-; starts, and the first copy 40 cycles after that store.
+; starts, and the first copy 40 cycles after that store. An erase has a 0
+; loaded instead.
 rplay:  ldx p_diskx
         lda p_Q6H,x
         lda p_Q7L,x
+        lda RVALS               ; 0 for an erase
+        beq rpload
         lda #$FF
-        sta p_Q7H,x
+rpload: sta p_Q7H,x
         ora p_Q6L,x             ; 4
         ldy #0                  ; 2
         jsr p_dly12             ; 12
@@ -513,12 +520,15 @@ rgwrite: sty gy
         rts                     ; 6, 3 in the copy and 9 to its store: 40
 
 ; rdone: the end of a raw write, 20 cycles after the last store, to the
-; program's end of a write 31 after it, as its player has it.
-rdone:  nop                     ; 8
-        nop
-        nop
-        nop
+; program's end of a write 31 after it, as its player has it. An erase ends
+; here.
+rdone:  lda RVALS               ; 4
+        beq rderase             ; 2
+        nop                     ; 2
         jmp p_pdone             ; 3
+rderase: lda p_Q7L,x            ; read mode
+        lda p_Q6L,x
+        rts
 
 ; wlmpl: the loop for one page, copied by rbuild. Cycles from the store to
 ; the jump into a run are 17; each run is 2 for each nop, then 6 more, and

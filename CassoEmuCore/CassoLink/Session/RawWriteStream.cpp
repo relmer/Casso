@@ -764,8 +764,9 @@ void RawWriteStream::MakeErase (size_t cells, RawWriteStream & outStream)
 //
 //  RawWriteStream::MakeNoFluxErase
 //
-//  The module writes a self-sync byte ahead of the stream and two after it,
-//  so the turn has those few flux changes at the seam and no others.
+//  The module omits the self-sync bytes around a stream that starts with a
+//  0, so the turn has no flux changes but those of the write current turned
+//  on and off.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -775,7 +776,7 @@ void RawWriteStream::MakeNoFluxErase (size_t cells, RawWriteStream & outStream)
 
 
 
-    size_t  length = cells + s_kOverlapCells - s_kLeadInCells - s_kLeadOutCells;
+    size_t  length = cells + cells * s_kEraseExtra / 100;
     size_t  count  = (length + kByteCells - 1) / kByteCells;
 
 

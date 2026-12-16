@@ -179,8 +179,8 @@ public:
     static void  MakeErase       (size_t cells, RawWriteStream & outStream);
 
     //  An erase with no flux changes, for a turn of `cells`: $00 bytes, each
-    //  with kModuleZeros zeros, from the end of the module's lead-in to past
-    //  the turn, so the end of the write overlaps its start.
+    //  with kModuleZeros zeros, s_kEraseExtra longer than the turn,
+    //  so the old track is fully erased on a slow drive.
     static void  MakeNoFluxErase (size_t cells, RawWriteStream & outStream);
 
 private:
@@ -201,6 +201,7 @@ private:
     static constexpr Byte    s_kEraseEnd      = 0x96;     // the byte that ends each of an erase's sync runs
     static constexpr size_t  s_kEraseRun      = 16;       // an erase's sync run and the byte that ends it
     static constexpr size_t  s_kErasePercent  = 97;       // an erase's length, as a percentage of the track it replaces
+    static constexpr size_t  s_kEraseExtra    = 1;        // the part of a turn added to an erase with no flux changes, as a percentage
 
     //  The cells the module writes around the stream: ahead of it, the
     //  self-sync byte write mode starts with (rplay in RawWrite.s);

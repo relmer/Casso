@@ -528,15 +528,13 @@ public:
     //  (track 5 of a WOZ built in memory) at 5 and 5.5, then the tracks
     //  outside the ring. Each ring is on the drive at its position after
     //  every step, so nothing written later passed over it, an erased
-    //  position the rings don't use has no flux but a few changes at the
-    //  seams, and tracks 0, 4 and 7 are there. The emulated stepper moves
+    //  position the rings don't use has no flux at all, and tracks 0, 4 and 7 are there. The emulated stepper moves
     //  half tracks, so a write at a quarter position (odd) lands a half track
     //  away, where the arm stays; those steps are built and checked in the
     //  unit tests and left out here. The emulated drive has no write width and
     //  no bleed, so this checks positions only.
     TEST_METHOD (TheFatTrackWrite_LeavesTheRingAtEachPosition_AndTracksFourAndSevenBeside)
     {
-        static constexpr size_t  kSeamFlux = 3 * RawWriteStream::kBitsPerByte;
         static constexpr int     kRingLow  = 20;
         static constexpr int     kRingHigh = 22;
         static constexpr int     kLow      = 0;
@@ -610,10 +608,10 @@ public:
 
             if (step.kind == FatTrackStep::Kind::Erase && !isRing)
             {
-                bool  isQuiet = flux <= kSeamFlux;
+                bool  isQuiet = flux == 0;
 
                 failed += isQuiet ? 0 : 1;
-                Logger::WriteMessage (std::format ("Erased position {}: {} flux changes{}\n", step.position, flux, isQuiet ? "" : ", more than the seams have").c_str());
+                Logger::WriteMessage (std::format ("Erased position {}: {} flux changes{}\n", step.position, flux, isQuiet ? "" : ", not erased").c_str());
             }
             else if (step.kind != FatTrackStep::Kind::Erase)
             {
