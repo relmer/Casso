@@ -784,6 +784,11 @@ public:
 
         while (std::getline (lines, line))
         {
+            if (line.ends_with ('\r'))
+            {
+                line.pop_back();
+            }
+
             if (!line.empty())
             {
                 expected.push_back (line);
