@@ -2,6 +2,7 @@
 
 #include "DxuiWindow.h"
 
+#include "Core/DxuiClipboard.h"
 #include "Core/DxuiEvents.h"
 #include "Core/DxuiIconImage.h"
 #include "Core/DxuiWindowFrame.h"
@@ -1389,6 +1390,58 @@ bool DxuiWindow::RouteOverlayChar (wchar_t ch)
 
     (void) OnOverlayChar (ch);
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetDialogTitle
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DxuiWindow::GetDialogTitle() const
+{
+    HWND          hwnd   = GetHwnd();
+    int           length = (hwnd != nullptr) ? GetWindowTextLengthW (hwnd) : 0;
+    std::wstring  title (length, L'\0');
+
+
+
+    if (length > 0)
+    {
+        length = GetWindowTextW (hwnd, title.data(), length + 1);
+        title.resize (length);
+    }
+
+    return title;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CopyDialogText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWindow::CopyDialogText (const std::wstring & text)
+{
+    HWND         hwnd  = GetHwnd();
+    FLASHWINFO   flash = { sizeof (flash), hwnd, FLASHW_CAPTION, 1, 0 };
+
+
+
+    DxuiClipboard::SetText (hwnd, text);
+
+    if (hwnd != nullptr)
+    {
+        FlashWindowEx (&flash);
+    }
 }
 
 

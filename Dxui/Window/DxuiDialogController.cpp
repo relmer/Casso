@@ -144,8 +144,9 @@ void DxuiDialogController::Deactivate()
 //  Dialog key routing (modal or modeless): Tab / Shift+Tab move focus;
 //  Escape fires the IDCANCEL button (or resolves IDCANCEL directly);
 //  Enter lets the focused control claim it first, else fires the default
-//  button; any other key routes to the focused control. Returns true when
-//  the key was consumed.
+//  button; any other key routes to the focused control. A Ctrl+C the focused
+//  control doesn't use copies the dialog's text. Returns true when the key
+//  was consumed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -206,6 +207,13 @@ bool DxuiDialogController::HandleKey (WPARAM vk, bool shift, bool ctrl)
             }
 
             isHandled = RouteKeyToFocused (vk, shift) || (!ctrl && TryClickAccessKey (vk));
+
+            if (!isHandled && ctrl && !shift && vk == 'C')
+            {
+                m_host.CopyDialogText (BuildCopyText (m_host.GetDialogTitle(), &m_root));
+                isHandled = true;
+            }
+
             break;
     }
 
@@ -218,6 +226,54 @@ bool DxuiDialogController::HandleKey (WPARAM vk, bool shift, bool ctrl)
     }
 
     return isHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiDialogController::BuildCopyText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DxuiDialogController::BuildCopyText (const std::wstring & title, IDxuiControl * root)
+{
+    static constexpr const wchar_t  * kRule = L"---------------------------\r\n";
+
+
+
+    std::wstring  body;
+    std::wstring  buttons;
+
+
+
+    ForEachShownControl (root, [&] (IDxuiControl * control)
+    {
+        DxuiAccessibleRole  role = control->GetAccessibleRole();
+        std::wstring        name = control->GetAccessibleName();
+
+
+
+        if (name.empty())
+        {
+            return;
+        }
+
+        if (role == DxuiAccessibleRole::Button)
+        {
+            buttons += (buttons.empty() ? L"" : L"   ") + name;
+        }
+        else if (role == DxuiAccessibleRole::Label || role == DxuiAccessibleRole::Checkbox)
+        {
+            body += name + L"\r\n";
+        }
+    });
+
+    std::erase (buttons, L'&');
+
+    return std::format (L"{0}{1}\r\n{0}{2}{0}{3}\r\n{0}", kRule, title, body, buttons);
 }
 
 

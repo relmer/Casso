@@ -48,6 +48,17 @@ namespace DxuiDialogControllerTestTypes
             lastFocused = focused;
         }
 
+        std::wstring  GetDialogTitle() const override { return L"Casso Wayback Machine"; }
+
+        void  CopyDialogText (const std::wstring & text) override
+        {
+            copyCalls++;
+            copied = text;
+        }
+
+        int             copyCalls        = 0;
+        std::wstring    copied;
+
         int             endCalls         = 0;
         int             lastResult       = 0;
         int             invalidates      = 0;
@@ -666,5 +677,68 @@ public:
         Assert::IsFalse  (fixture.controller.IsModalDone());
         Assert::AreEqual (IDCANCEL, fixture.controller.GetModalResult());
         Assert::IsTrue   (fixture.controller.IsActive());
+    }
+
+
+
+
+    TEST_METHOD (CtrlC_CopiesTheTitleTextAndButtons)
+    {
+        DialogFixture   fixture;
+        DxuiLabel     & label     = fixture.root.Add<DxuiLabel>();
+        DxuiButton    & yes       = fixture.AddButton (IDYES);
+        DxuiButton    & no        = fixture.AddButton (IDNO);
+        bool            isHandled = false;
+
+        label.SetText (L"Discard it and make the change?");
+        yes.SetLabel  (L"&Yes");
+        no.SetLabel   (L"&No");
+
+        fixture.controller.Begin (nullptr, IDNO, true, nullptr);
+        isHandled = fixture.controller.HandleKey ('C', false, true);
+
+        Assert::IsTrue   (isHandled);
+        Assert::AreEqual (1, fixture.host.copyCalls);
+        Assert::AreEqual (std::wstring (L"---------------------------\r\nCasso Wayback Machine\r\n---------------------------\r\n"
+                                        L"Discard it and make the change?\r\n---------------------------\r\nYes   No\r\n"
+                                        L"---------------------------\r\n"),
+                          fixture.host.copied);
+        Assert::AreEqual (0, fixture.host.endCalls, L"the dialog stays open");
+    }
+
+
+
+
+    TEST_METHOD (CtrlC_TheFocusedControlUsesFirst)
+    {
+        DialogFixture      fixture;
+        MockDxuiControl  & box       = fixture.AddControl();
+        bool               isHandled = false;
+
+        box.SetFocusable (true);
+        box.consumeKey = true;
+
+        fixture.controller.Begin (nullptr, IDOK, true, &box);
+        isHandled = fixture.controller.HandleKey ('C', false, true);
+
+        Assert::IsTrue   (isHandled);
+        Assert::AreEqual (1, box.keyCount);
+        Assert::AreEqual (0, fixture.host.copyCalls);
+    }
+
+
+
+
+    TEST_METHOD (C_WithoutCtrlCopiesNothing)
+    {
+        DialogFixture  fixture;
+        bool           isHandled = false;
+
+        fixture.AddButton (IDOK);
+        fixture.controller.Begin (nullptr, IDOK, true, nullptr);
+        isHandled = fixture.controller.HandleKey ('C', false, false);
+
+        Assert::IsFalse  (isHandled);
+        Assert::AreEqual (0, fixture.host.copyCalls);
     }
 };

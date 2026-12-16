@@ -54,6 +54,11 @@ public:
     bool                 HandleKey      (WPARAM vk, bool shift, bool ctrl);
     bool                 TryClickButton (int commandId);
 
+    //  The dialog's text as Windows' message box copies it: the title, the
+    //  text of every shown label, then the buttons' labels, between lines of
+    //  dashes.
+    static std::wstring  BuildCopyText  (const std::wstring & title, IDxuiControl * root);
+
     bool  IsActive       () const { return m_isActive; }
     bool  IsModalDone    () const { return m_isModalDone; }
     int   GetModalResult () const { return m_modalResult; }
