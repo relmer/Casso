@@ -162,7 +162,7 @@ Byte Disk2Controller::Read (Word address)
             value = HandleReadDispatch();
         }
 
-        NoteDataAccess (offset, enabled);
+        NoteAccess (enabled);
     }
 
     if (m_portHook != nullptr && m_portHook->OnIwmAccess (offset, false, 0, port))
@@ -214,7 +214,7 @@ void Disk2Controller::Write (Word address, Byte value)
             OnLatchLoad();
         }
 
-        NoteDataAccess (offset, enabled);
+        NoteAccess (enabled);
     }
 
     if (m_portHook != nullptr)
@@ -286,7 +286,7 @@ Byte Disk2Controller::AccessIwm (int offset, bool isWrite, Byte value)
     }
 
     SyncIwmMotor();
-    NoteDataAccess (offset, enabled && m_iwm.IsMotorSwitchOn());
+    NoteAccess (enabled && m_iwm.IsMotorSwitchOn());
 
     if (enabled && isWrite && m_q6 && m_q7 && m_iwm.IsMotorSwitchOn())
     {
@@ -583,28 +583,27 @@ bool Disk2Controller::PollFloppyEnable()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  NoteDataAccess
+//  NoteAccess
 //
-//  Sets the data activity flag for an access that moves data: the Q6 and Q7
-//  switches, read or written, with a floppy enabled and its motor on. A
-//  motor left on with no such access, and the spindown after the last one,
-//  don't set it. Neither does an empty drive, which the boot ROM reads
-//  forever while it waits for a disk, nor a drive set to load at real speed.
+//  Sets the activity flag for any access to the controller's switches with a
+//  floppy enabled and its motor on: a data read or write, a head step, a
+//  drive select or the motor switch. A motor left on with no access, and the
+//  spindown after the last one, don't set it. Neither does an empty drive,
+//  which the boot ROM reads forever while it waits for a disk, nor a drive
+//  set to load at real speed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Disk2Controller::NoteDataAccess (int offset, bool isEnabled)
+void Disk2Controller::NoteAccess (bool isEnabled)
 {
-    constexpr int        kFirstDataSwitch = 0xC;
-    bool                 isData           = offset >= kFirstDataSwitch;
-    const DiskImage    * disk             = m_activeDisk[(size_t) m_activeDrive];
-    bool                 hasDisk          = disk != nullptr && disk->IsLoaded();
+    const DiskImage  * disk    = m_activeDisk[(size_t) m_activeDrive];
+    bool               hasDisk = disk != nullptr && disk->IsLoaded();
 
 
 
-    if (isEnabled && isData && hasDisk && m_motorOn && !m_isRealSpeed[(size_t) m_activeDrive])
+    if (isEnabled && hasDisk && m_motorOn && !m_isRealSpeed[(size_t) m_activeDrive])
     {
-        m_hasDataActivity = true;
+        m_hasActivity = true;
     }
 }
 

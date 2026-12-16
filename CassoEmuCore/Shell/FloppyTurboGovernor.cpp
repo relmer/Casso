@@ -79,12 +79,12 @@ bool FloppyTurboGovernor::ConsumeActivity (
 
     for (Disk2Controller * controller : controllers)
     {
-        hadActivity = controller->ConsumeDataActivity() || hadActivity;
+        hadActivity = controller->ConsumeActivity() || hadActivity;
     }
 
     for (Sony35Drive * drive : drives)
     {
-        hadActivity = drive->ConsumeDataActivity() || hadActivity;
+        hadActivity = drive->ConsumeActivity() || hadActivity;
     }
 
     return hadActivity;

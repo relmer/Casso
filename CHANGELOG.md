@@ -27,6 +27,7 @@ Entries before versioning was introduced use dates only.
 #### Casso
 
 - Show the //c Plus's speeds as 4 MHz and 8 MHz.
+- Keep a fast floppy load at maximum speed while the head moves.
 - Show in the status bar, beside the selected speed, when the //c Plus is
   slowed or a disk or tape loads at maximum speed, with an icon for the reason.
 - Start the machine without a disk when the boot disk picker is closed with

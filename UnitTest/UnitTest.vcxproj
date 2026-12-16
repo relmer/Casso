@@ -177,7 +177,7 @@
     <ClCompile Include="EmuTests\FloppyTurboGovernorTests.cpp" />
     <ClCompile Include="EmuTests\AcceleratorSlowdownGovernorTests.cpp" />
     <ClCompile Include="EmuTests\TurboDisplayHoldTests.cpp" />
-    <ClCompile Include="EmuTests\FloppyDataActivityTests.cpp" />
+    <ClCompile Include="EmuTests\FloppyActivityTests.cpp" />
     <ClCompile Include="EmuTests\RealSpeedDiskListTests.cpp" />
     <ClCompile Include="EmuTests\WozRealSpeedTagTests.cpp" />
     <ClCompile Include="UiTests\TapeDeckWidgetTests.cpp" />
