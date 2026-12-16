@@ -137,29 +137,73 @@ void RawWriteStream::Split (std::span<const uint8_t> bits, RawWriteStream & outS
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  RawWriteStream::FindSyncs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RawWriteStream::FindSyncs (std::vector<bool> & outSyncs) const
+{
+    constexpr size_t  kMarkBytes = 3;
+
+
+
+    size_t  count = values.size();
+
+
+
+    outSyncs.assign (count, false);
+
+    for (size_t at = 0; at < count; at++)
+    {
+        outSyncs[at] = IsSyncByte (at);
+    }
+
+    for (size_t at = 0; at < count; at++)
+    {
+        if (values[at] != s_kPrologFirst || values[(at + 1) % count] != s_kPrologSecond || values[(at + 2) % count] != s_kDataMark)
+        {
+            continue;
+        }
+
+        for (size_t i = 0; i < s_kDataBytes; i++)
+        {
+            outSyncs[(at + kMarkBytes + i) % count] = false;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RawWriteStream::FindSyncRun
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool RawWriteStream::FindSyncRun (size_t & outAt, size_t & outLength) const
 {
-    size_t  count = values.size();
+    size_t             count = values.size();
+    std::vector<bool>  syncs;
 
 
 
     outAt     = 0;
     outLength = 0;
 
+    FindSyncs (syncs);
+
     for (size_t at = 0; at < count; at++)
     {
         size_t  run = 0;
 
-        if (!IsSyncByte (at) || IsSyncByte ((at + count - 1) % count))
+        if (!syncs[at] || syncs[(at + count - 1) % count])
         {
             continue;
         }
 
-        while (run < count && IsSyncByte ((at + run) % count))
+        while (run < count && syncs[(at + run) % count])
         {
             run++;
         }
@@ -486,17 +530,20 @@ bool RawWriteStream::FitToTurn (size_t cells, RawWriteFit & outFit)
 
 bool RawWriteStream::DropGapSync (size_t first, size_t end, size_t & ioTotal)
 {
-    size_t  bestAt  = 0;
-    size_t  bestRun = 0;
-    size_t  at      = first;
+    size_t             bestAt  = 0;
+    size_t             bestRun = 0;
+    size_t             at      = first;
+    std::vector<bool>  syncs;
 
 
+
+    FindSyncs (syncs);
 
     while (at < end)
     {
         size_t  run = 0;
 
-        while (at + run < end && IsSyncByte (at + run))
+        while (at + run < end && syncs[at + run])
         {
             run++;
         }

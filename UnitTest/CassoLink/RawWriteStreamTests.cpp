@@ -284,6 +284,59 @@ public:
     }
 
 
+    //  $FF bytes of sector data with a zero bit after each, as a capture can
+    //  have, look like the track's longest sync run. The seam goes between
+    //  sectors, and the fit drops only bytes from the gaps.
+    TEST_METHOD (FitToTurn_WithALongRunOfFFInTheData_LeavesTheDataWhole)
+    {
+        static constexpr size_t  kSectors   = 16;
+        static constexpr size_t  kGap       = 20;
+        static constexpr size_t  kDataBytes = 343;
+        static constexpr size_t  kRunAt     = 218;
+        static constexpr size_t  kRun       = 98;
+
+        Bits               bits;
+        RawWriteStream     stream;
+        RawWriteFit        fit;
+        std::vector<Byte>  data (kDataBytes);
+        std::vector<Byte>  field = { 0xD5, 0xAA, 0xAD };
+
+
+
+        FillRandom (data);
+        std::fill_n (data.begin() + kRunAt, kRun, (Byte) 0xFF);
+        field.insert (field.end(), data.begin(), data.end());
+
+        for (size_t i = 0; i < kSectors; i++)
+        {
+            for (size_t sync = 0; sync < kGap; sync++)
+            {
+                AppendByte (0xFF, RawWriteStream::kSyncZeros, bits);
+            }
+
+            for (size_t at = 0; at < field.size(); at++)
+            {
+                bool  isInRun = at >= kRunAt + 3 && at < kRunAt + 3 + kRun;
+
+                AppendByte (field[at], isInRun ? 1 : 0, bits);
+            }
+        }
+
+        RawWriteStream::FromBits (bits, stream);
+
+        Assert::IsTrue (stream.FitToTurn (bits.size() - 300, fit));
+        Assert::IsTrue (fit.gapSyncs > 0);
+
+        for (size_t i = 0, from = 0; i < kSectors; i++)
+        {
+            auto  found = std::search (stream.values.begin() + (ptrdiff_t) from, stream.values.end(), field.begin(), field.end());
+
+            Assert::IsTrue (found != stream.values.end(), std::format (L"sector {} has all its data", i).c_str());
+            from = (size_t) (found - stream.values.begin()) + field.size();
+        }
+    }
+
+
     //  A packed track longer than the turn can't be fitted, since only sync
     //  bytes are dropped.
     TEST_METHOD (FitToTurn_WithNoSyncGap_FailsPastTheTurn)

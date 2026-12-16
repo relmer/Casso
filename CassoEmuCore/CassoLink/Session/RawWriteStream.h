@@ -190,6 +190,8 @@ private:
     static constexpr size_t  s_kOverlapCells  = 40;
     static constexpr Byte    s_kPrologFirst   = 0xD5;
     static constexpr Byte    s_kPrologSecond  = 0xAA;
+    static constexpr Byte    s_kDataMark      = 0xAD;     // the byte after D5 AA at the start of a sector's data
+    static constexpr size_t  s_kDataBytes     = 343;      // a 16-sector data field's bytes, with its checksum
     static constexpr size_t  s_kGroupBytes    = 200;      // the stretch a group of prologs is counted over
     static constexpr size_t  s_kWeakZeros     = 16;       // the fewest zero bits FitToTurn leaves in a weak-bit run it shortens, and the shortest run written as weak
     static constexpr Byte    s_kWeakFlux      = 0x80;     // a weak-bit run's filler byte: one flux change, then seven cells with none
@@ -237,8 +239,13 @@ private:
     //  once first, since the track's first bit can be inside a byte.
     static size_t  FindByteStart (std::span<const uint8_t> bits);
 
-    //  The longest run of sync bytes, which may wrap past the end: its first
-    //  byte and length. False for none.
+    //  Whether each byte is a sync byte outside the sectors' data. A capture
+    //  can have zero bits after $FF bytes of data, which then look like sync
+    //  bytes.
+    void  FindSyncs   (std::vector<bool> & outSyncs) const;
+
+    //  The longest run of sync bytes (FindSyncs), which may wrap past the end:
+    //  its first byte and length. False for none.
     bool  FindSyncRun (size_t & outAt, size_t & outLength) const;
 
     //  Whether a position is one a plan's arcs and erases are written over.
