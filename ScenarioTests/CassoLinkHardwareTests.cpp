@@ -28,6 +28,7 @@
 #include "CassoLink/Session/CassoLinkDiskTransfer.h"
 #include "CassoLink/Session/FatTrackWrite.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple2/Common/IDisk2EventSink.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Machines/Apple2/Common/TrackLayoutWriter.h"
 #include "CassoLink/Session/TrackMeasures.h"
@@ -1613,6 +1614,98 @@ public:
 
         Logger::WriteMessage (log.c_str());
     }
+
+    //  The head's steps and the sectors read, each with the time in cycles.
+    class DiskEventLog : public IDisk2EventSink
+    {
+    public:
+        void OnMotorCommandOn()  override {}
+        void OnMotorEngaged()    override { Add ("motor on"); }
+        void OnMotorCommandOff() override {}
+        void OnMotorDisengaged() override { Add ("motor off"); }
+
+        void OnHeadStep      (int, int newQt)                override { position = newQt; Add (std::format ("step {}", newQt / 4.0)); }
+        void OnHeadBump      (int atQt)                      override { position = atQt;  Add (std::format ("bump {}", atQt / 4.0)); }
+        void OnAddressMark   (int track, int sector, int)    override { Add (std::format ("addr {} t{} s{}", position / 4.0, track, sector)); }
+        void OnDataMarkRead  (int track, int sector, int, int) override { Add (std::format ("data {} t{} s{}", position / 4.0, track, sector)); }
+        void OnDataMarkWrite (int track, int sector, int, int) override { Add (std::format ("WRITE {} t{} s{}", position / 4.0, track, sector)); }
+
+        void OnDriveSelect  (int drive) override { Add (std::format ("drive {}", drive + 1)); }
+        void OnDiskInserted (int) override {}
+        void OnDiskEjected  (int) override {}
+
+        void Add (const std::string & text) { lines += std::format ("{:>12} {}\n", cycles, text); }
+
+        uint64_t     cycles   = 0;
+        int          position = 0;
+        std::string  lines;
+    };
+
+
+    //  Boots CASSO_TRACE_IMAGE in a //c with no window, and writes its disk
+    //  events and its hi-res pages to CASSO_LINK_OUT. CASSO_TRACE_KEYS has
+    //  the keys, each as its time in millions of cycles and its character
+    //  code in hex: "60:41,70:1B".
+    TEST_METHOD (OnDemand_ImageFile_LogsTheDiskEventsOfABoot)
+    {
+        std::string                     path    = GetSetting ("CASSO_TRACE_IMAGE",  "");
+        std::string                     folder  = GetSetting ("CASSO_LINK_OUT",     "");
+        std::string                     keys    = GetSetting ("CASSO_TRACE_KEYS",   "");
+        uint64_t                        total   = std::stoull (GetSetting ("CASSO_TRACE_CYCLES", "100")) * s_kMillion;
+        std::ifstream                   file (path, std::ios::binary);
+        std::vector<Byte>               bytes ((std::istreambuf_iterator<char> (file)), std::istreambuf_iterator<char>());
+        TestMachine                     machine ("Apple2c", TestMachine::Video::Timed);
+        DiskEventLog                    log;
+        std::multimap<uint64_t, Byte>   presses;
+        std::stringstream               entries (keys);
+        std::string                     entry;
+
+
+
+        while (std::getline (entries, entry, ','))
+        {
+            size_t  colon = entry.find (':');
+
+            presses.emplace (std::stoull (entry.substr (0, colon)) * s_kMillion, (Byte) std::stoul (entry.substr (colon + 1), nullptr, 16));
+        }
+
+        Assert::IsFalse (bytes.empty(), L"CASSO_TRACE_IMAGE has no bytes");
+        machine.PowerCycle();
+        AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, path, DiskFormat::Woz, bytes));
+        machine.GetRefs().diskController->SetEventSink (&log);
+
+        while (log.cycles < total)
+        {
+            while (!presses.empty() && presses.begin()->first <= log.cycles)
+            {
+                log.Add (std::format ("key {:02X}", presses.begin()->second));
+                machine.GetRefs().keyboard->PressKey (presses.begin()->second);
+                presses.erase (presses.begin());
+            }
+
+            machine.RunCycles (s_kTraceSlice);
+            log.cycles += s_kTraceSlice;
+
+            if (log.cycles % s_kTraceScreen == 0)
+            {
+                std::ofstream  screen (std::format ("{}\\screen-{:04}.bin", folder, log.cycles / s_kMillion), std::ios::binary);
+
+                log.Add (std::format ("pc {:04X}", machine.GetCpu()->GetPC()));
+
+                for (int at = s_kHiResFirst; at < s_kHiResEnd; at++)
+                {
+                    screen.put ((char) machine.GetMemoryBus().ReadByte ((Word) at));
+                }
+            }
+        }
+
+        machine.GetRefs().diskController->SetEventSink (nullptr);
+        std::ofstream (folder + "\\events.log") << log.lines;
+    }
+
+    static constexpr uint64_t  s_kMillion       = 1'000'000ULL;
+    static constexpr uint64_t  s_kTraceSlice    = 2'000ULL;
+    static constexpr uint64_t  s_kTraceScreen   = 5'000'000ULL;
 
     static constexpr uint64_t  s_kRunBootCycles = 60'000'000ULL;
     static constexpr uint64_t  s_kRunKeyCycles  = 30'000'000ULL;
