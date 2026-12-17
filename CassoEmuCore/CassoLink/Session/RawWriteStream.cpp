@@ -368,20 +368,11 @@ size_t RawWriteStream::GetCellCount() const
 
 bool RawWriteStream::FitToTurn (size_t cells, RawWriteFit & outFit)
 {
-    constexpr size_t  kSyncCells = kBitsPerByte + kSyncZeros;
-
-
-
-    size_t  count     = values.size();
-    size_t  bestAt    = 0;
-    size_t  bestRun   = 0;
-    size_t  middle    = 0;
-    size_t  headSyncs = 0;
-    size_t  tailSyncs = 0;
-    size_t  headCells = 0;
-    size_t  total     = 0;
-    size_t  low       = cells + s_kOverlapCells - s_kLeadInCells - s_kLeadOutCells;
-    bool    sync      = false;
+    RawWriteStream  original = *this;
+    size_t          bestAt   = 0;
+    size_t          bestRun  = 0;
+    size_t          fillerAt = 0;
+    bool            sync     = false;
 
 
 
@@ -395,6 +386,109 @@ bool RawWriteStream::FitToTurn (size_t cells, RawWriteFit & outFit)
     {
         return false;
     }
+
+    FitAtSeam (cells, bestAt, bestRun, sync, outFit);
+
+    //  A track too long for the turn has its end written over its start. When the
+    //  seam is in a sync run, the overlap lands on what follows the run, a
+    //  field or marker such as Lode Runner's D4 D5 D6 on track 0, so the seam
+    //  is moved to a filler run that takes it. A seam at a prolog, as
+    //  Karateka's tracks have, doesn't move: their runs of one byte are data.
+    if (!outFit.fits && sync && original.FindFiller (outFit.written - outFit.longest, fillerAt))
+    {
+        *this = std::move (original);
+
+        FitAtSeam (cells, fillerAt, 0, false, outFit);
+    }
+
+    return outFit.fits;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::FindFiller
+//
+//  The first byte of the longest run of one byte, with the same zero bits
+//  after each, when the run's cells are more than `overlap` and
+//  s_kFillerSlack more: a track's filler, such as Lode Runner's run of BA
+//  on track 0, which a write's end can overlap without changing what a
+//  loader reads.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWriteStream::FindFiller (size_t overlap, size_t & outAt) const
+{
+    size_t  count     = values.size();
+    size_t  bestCells = 0;
+
+
+
+    outAt = 0;
+
+    for (size_t at = 0; at < count; at++)
+    {
+        size_t  before = (at + count - 1) % count;
+        size_t  run    = 0;
+        size_t  cells  = 0;
+
+        if (values[before] == values[at] && zeros[before] == zeros[at])
+        {
+            continue;
+        }
+
+        while (run < count && values[(at + run) % count] == values[at] && zeros[(at + run) % count] == zeros[at])
+        {
+            cells += kBitsPerByte + zeros[(at + run) % count];
+            run++;
+        }
+
+        if (cells > bestCells)
+        {
+            bestCells = cells;
+            outAt     = at;
+        }
+    }
+
+    return count > 0 && bestCells > overlap + s_kFillerSlack;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::FitAtSeam
+//
+//  The stream turned to start at the seam, a sync run of `run` bytes from
+//  `at`, or the byte at `at` for none, and fitted to the turn.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RawWriteStream::FitAtSeam (size_t cells, size_t bestAt, size_t bestRun, bool sync, RawWriteFit & outFit)
+{
+    constexpr size_t  kSyncCells = kBitsPerByte + kSyncZeros;
+
+
+
+    size_t  count     = values.size();
+    size_t  middle    = 0;
+    size_t  headSyncs = 0;
+    size_t  tailSyncs = 0;
+    size_t  headCells = 0;
+    size_t  total     = 0;
+    size_t  low       = cells + s_kOverlapCells - s_kLeadInCells - s_kLeadOutCells;
+
+
+
+    outFit.addedSyncs = 0;
+    outFit.tailSyncs  = 0;
+    outFit.weakCells  = 0;
+    outFit.gapSyncs   = 0;
 
     middle = (bestAt + bestRun / 2) % count;
 
@@ -470,8 +564,6 @@ bool RawWriteStream::FitToTurn (size_t cells, RawWriteFit & outFit)
     outFit.written = total;
     outFit.longest = GetLongestFit (cells, headCells);
     outFit.fits    = total <= outFit.longest;
-
-    return outFit.fits;
 }
 
 

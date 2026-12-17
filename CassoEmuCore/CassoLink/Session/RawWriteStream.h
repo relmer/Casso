@@ -259,6 +259,16 @@ private:
     //  False for an empty stream.
     bool  FindSeam (size_t & outAt, size_t & outLength, bool & outSync) const;
 
+    //  The cells a filler run has past the overlap it takes (FindFiller).
+    static constexpr size_t  s_kFillerSlack = 8 * (kBitsPerByte + kSyncZeros);
+
+    //  The first byte of the longest run of one byte, when it is long enough
+    //  to take an overlap of `overlap` cells. False for none.
+    bool  FindFiller (size_t overlap, size_t & outAt) const;
+
+    //  The stream turned to its seam and fitted to a turn of `cells`.
+    void  FitAtSeam (size_t cells, size_t bestAt, size_t bestRun, bool sync, RawWriteFit & outFit);
+
     bool  IsSyncByte (size_t at) const { return values[at] == s_kSyncValue && zeros[at] >= 1 && zeros[at] <= kSyncZeros; }
 };
 

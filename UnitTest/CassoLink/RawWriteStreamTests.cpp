@@ -176,6 +176,91 @@ public:
     }
 
 
+    //  A track of data with one run of 16 sync bytes and a D4 D5 D6 marker
+    //  right after it, as Lode Runner's track 0 has, and a run of `filler`
+    //  BA bytes elsewhere, too long for its turn by `over` cells.
+    static void  MakeMarkedTrack (size_t filler, size_t over, RawWriteStream & outStream, size_t & outTurn)
+    {
+        static constexpr size_t  kBytes = 6300;
+        static constexpr size_t  kSyncs = 16;
+        static constexpr size_t  kRunAt = 3000;
+        static constexpr size_t  kBAAt  = 5000;
+
+        outStream = RawWriteStream();
+
+        for (size_t at = 0; at < kBytes; at++)
+        {
+            outStream.values.push_back ((Byte) (0x96 + (at * 7) % 0x60));
+            outStream.zeros.push_back  (0);
+        }
+
+        for (size_t at = 0; at < kSyncs; at++)
+        {
+            outStream.values[kRunAt + at] = 0xFF;
+            outStream.zeros[kRunAt + at]  = RawWriteStream::kSyncZeros;
+        }
+
+        outStream.values[kRunAt + kSyncs]     = 0xD4;
+        outStream.values[kRunAt + kSyncs + 1] = 0xD5;
+        outStream.values[kRunAt + kSyncs + 2] = 0xD6;
+
+        std::fill_n (outStream.values.begin() + kBAAt, filler, (Byte) 0xBA);
+
+        outTurn = outStream.GetCellCount() - over;
+    }
+
+
+    //  The first byte after the sync bytes a fitted stream starts with.
+    static Byte  GetFirstAfterSeam (const RawWriteStream & stream)
+    {
+        size_t  at = 0;
+
+        while (at < stream.values.size() && stream.values[at] == 0xFF)
+        {
+            at++;
+        }
+
+        return stream.values[at];
+    }
+
+
+    //  A track too long for the turn, with its only sync run right ahead of
+    //  a marker, has its seam at a run of filler bytes long enough to take
+    //  the overlap, so the end of the write lands on the filler, not the
+    //  marker.
+    TEST_METHOD (FitToTurn_PutsATooLongTracksOverlap_OnFiller)
+    {
+        RawWriteStream  stream;
+        RawWriteFit     fit;
+        size_t          turn = 0;
+
+
+
+        MakeMarkedTrack (120, 500, stream, turn);
+
+        Assert::IsFalse (stream.FitToTurn (turn, fit), L"The track is too long, so it wraps");
+        Assert::AreEqual ((Byte) 0xBA, GetFirstAfterSeam (stream), L"The overlap is on the filler");
+        Assert::IsTrue  ((fit.written - fit.longest) + 8 * (RawWriteStream::kBitsPerByte + RawWriteStream::kSyncZeros) < 120 * RawWriteStream::kBitsPerByte, L"The filler is longer than the overlap");
+    }
+
+
+    //  With no run long enough to take the overlap, the seam stays in the
+    //  sync run.
+    TEST_METHOD (FitToTurn_KeepsTheSeamInTheSyncRun_WithNoFillerForTheOverlap)
+    {
+        RawWriteStream  stream;
+        RawWriteFit     fit;
+        size_t          turn = 0;
+
+
+
+        MakeMarkedTrack (20, 500, stream, turn);
+
+        Assert::IsFalse (stream.FitToTurn (turn, fit), L"The track is too long, so it wraps");
+        Assert::AreEqual ((Byte) 0xD4, GetFirstAfterSeam (stream), L"The seam is in the sync run");
+    }
+
+
     //  A track longer than the turn with weak-bit stretches, as Karateka's
     //  track 2.5, is fitted by shortening its longest runs of zero bits, each
     //  left long enough to read as weak; its bytes stay as they are.
