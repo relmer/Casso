@@ -991,6 +991,10 @@ Byte Disk2Controller::HandleReadDispatch()
 //  one going off finishes the half-track step. A fast seek with three
 //  phases on centers the head on the middle one.
 //
+//  The arm takes milliseconds to move. When the last phase goes off within
+//  kArmReleaseCycles of the one before it, the arm had no time to follow the
+//  phase left on between the two, so the head is back where it was.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disk2Controller::HandlePhase (int phase, bool on)
@@ -999,6 +1003,7 @@ void Disk2Controller::HandlePhase (int phase, bool on)
     int     prevQt       = quarterTrack;
     int     qtDelta      = 0;
     int     postRaw      = prevQt;
+    bool    isReleased   = false;
 
 
 
@@ -1011,11 +1016,27 @@ void Disk2Controller::HandlePhase (int phase, bool on)
         m_phases = static_cast<uint8_t> (m_phases & ~(1 << phase));
     }
 
-    qtDelta      = GetPull (m_phases, prevQt);
+    isReleased = !on && m_phases == 0 && m_release.drive == m_activeDrive && m_cpuCycleSource != nullptr
+                 && *m_cpuCycleSource - m_release.cycle <= kArmReleaseCycles;
+
+    qtDelta      = isReleased ? m_release.quarterTrack - prevQt : GetPull (m_phases, prevQt);
     postRaw      = prevQt + qtDelta;
     quarterTrack = std::clamp (postRaw, 0, kMaxQuarterTrack);
 
-    if (quarterTrack != prevQt)
+    if (on || isReleased)
+    {
+        m_release.drive = -1;
+    }
+    else if (quarterTrack != prevQt && m_cpuCycleSource != nullptr)
+    {
+        m_release = { m_activeDrive, prevQt, *m_cpuCycleSource, m_headState[(size_t) m_activeDrive] };
+    }
+
+    if (isReleased)
+    {
+        m_headState[(size_t) m_activeDrive] = m_release.head;
+    }
+    else if (quarterTrack != prevQt)
     {
         m_headState[(size_t) m_activeDrive] = m_faults[(size_t) m_activeDrive].AdvanceHead (m_headState[(size_t) m_activeDrive], prevQt, quarterTrack);
     }

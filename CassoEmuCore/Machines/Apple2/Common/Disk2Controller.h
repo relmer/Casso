@@ -65,6 +65,10 @@ public:
     // cares about the LSS-stable bit, which is much shorter.
     static constexpr uint32_t  kMotorSpinupCycles = 0x2EC;
 
+    // The most cycles between two phases turned off for the arm to stay
+    // between them. A step takes the arm milliseconds.
+    static constexpr uint32_t  kArmReleaseCycles = 100;
+
     explicit Disk2Controller (int slot);
 
     int  GetSlot () const { return m_slot; }
@@ -256,6 +260,19 @@ private:
     // Each drive's faults, and the step history its head faults depend on.
     std::array<DriveFaultModel, kDriveCount>  m_faults;
     std::array<FaultHeadState, kDriveCount>   m_headState = {};
+
+    // The head before the last phase change that turned a phase off and
+    // moved it: the drive, or -1 for none, the quarter track, the CPU's cycle
+    // count then, and the head's faults.
+    struct ArmRelease
+    {
+        int             drive        = -1;
+        int             quarterTrack = 0;
+        uint64_t        cycle        = 0;
+        FaultHeadState  head;
+    };
+
+    ArmRelease           m_release;
 
     bool                 m_motorOn      = false;
 

@@ -21,7 +21,7 @@ DTRESLEN   = DTRESPAGES * 256
 DSREADID   = 7                  ; its test id
 
         .org $5000
-        .byte 'C', 'M', 8, 1    ; disk scan, version 1
+        .byte 'C', 'M', 8, 2    ; disk scan, version 2
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in

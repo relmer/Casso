@@ -376,15 +376,16 @@ dinone: sec
 ; writing command and then its request. With it, the request is moved to the
 ; start of p_PKTBUF, where the command's code reads it, p_lenlo is set to the
 ; request's length, as for a request sent alone, dtarmed is set to the
-; drive checked, and the command returns in A. A byte other than a packet's
-; first, a damaged packet, a packet other than CMDDTGO, one with no command,
+; drive checked, and the command returns in A. The keepalive byte, CMDDTACK,
+; starts the wait again, so the PC keeps the Apple waiting while the user
+; decides. A byte other than a packet's first or the keepalive, a damaged packet, a packet other than CMDDTGO, one with no command,
 ; or the end of the wait ends the test with status 2 through dtend, which
 ; turns the motor off.
 ;
 ; While the drive was read, the 6551 had room for only one byte, so a Cancel
 ; sent then is its first byte alone, which ends the wait here.
 dtawait: lda #0
-        sta dtwl
+dawagain: sta dtwl
         sta dtwm
         lda #DTWAITHI
         sta dtwh
@@ -398,7 +399,11 @@ dawpoll: jsr dtpoll             ; 33 on a serial card, its JSR included
         bne dawpoll
 dawstop: lda #DTCANCELED
         jmp dtend
-dawbyte: cmp #$C1               ; a packet's first byte
+dawbyte: cmp #CMDDTACK
+        bne dawpkt
+        lda #0
+        beq dawagain            ; always
+dawpkt: cmp #$C1                ; a packet's first byte
         bne dawstop
         jsr p_gestart           ; the rest of its envelope, as getenvt reads it
         bcs dawstop
@@ -421,6 +426,82 @@ dawmove: lda p_PKTBUF+1,x
         sta dtarmed
         lda dtgocmd
         rts
+
+; dtrow: the screen's row for the drive's bar cleared, for a test's status line.
+; Y is 0. A drive other than 1 or 2 has no row, and C is set.
+dtrow:  ldx p_drive
+        dex
+        cpx #2
+        bcs dtrdone
+        lda #0
+        sta p_barcells          ; no inverse text
+        lda p_barrowhi,x
+        pha
+        lda p_barrowlo,x
+        tax
+        pla
+        jsr p_fullrow
+        clc
+dtrdone: rts
+
+; dtsay: the message at offset X of dtmsgs as the status line. C is set when
+; the drive has no row.
+dtsay:  stx dtshown
+        jsr dtrow
+        bcs dtrdone
+dsychar: ldx dtshown
+        lda dtmsgs,x
+        beq dsyend
+        jsr p_putch
+        inc dtshown
+        bne dsychar             ; always
+dsyend: clc
+        rts
+
+; dttrack: the status line for track A.
+dttrack: asl a
+        asl a
+
+; dtquart: the status line for quarter-track position A: TRACK, the track, and
+; .25, .50 or .75 between two whole tracks. Drawing it takes a few thousandths
+; of a second, so a test draws it only where it sends to the PC or moves the
+; arm. The program's scr, tmp and tmp2 are overwritten, and A, X and Y.
+dtquart: sta dtshowq
+        ldx #DTMTRACK
+        jsr dtsay
+        bcs dtrdone
+        lda dtshowq
+        lsr a
+        lsr a
+        jsr p_putdec2
+        lda dtshowq
+        and #3
+        beq dtqdone
+        sta dtshown
+        lda #'.'
+        jsr p_putch
+        ldx dtshown
+        lda p_qtens-1,x
+        jsr p_putch
+        lda dtshown
+        lsr a                   ; 5 after .25 and .75, 0 after .50
+        lda #'0'
+        bcc dtqlast
+        lda #'5'
+dtqlast: jsr p_putch
+dtqdone: rts
+
+dtmsgs:  .text "Checking the disk"
+         .byte 0
+dtmwait1: .text "Waiting for the PC"
+         .byte 0
+dtmtrk1: .text "Track "
+         .byte 0
+DTMCHECK = 0
+DTMWAIT  = dtmwait1 - dtmsgs
+DTMTRACK = dtmtrk1 - dtmsgs
+dtshown: .byte 0
+dtshowq: .byte 0
 
 ; dtnotsup: a command the module lists but doesn't run yet, with its test id
 ; in A. The results area's header is set as for a test, and the test ends at
@@ -856,7 +937,12 @@ vsiset: lda vp
 ; with the drive's motor on since the check, through the module's ckgo,
 ; which runs the module's writing command for that command's code and ends
 ; the check with status 2 for any other.
-ckrun:  jsr dtopen
+ckrun:  lda p_PKTBUF            ; the drive, for the status line
+        and #$7F
+        sta p_drive
+        ldx #DTMCHECK
+        jsr dtsay
+        jsr dtopen
         jsr vrtab
         jsr vsinit
         jsr p_motoron
@@ -896,6 +982,8 @@ cknext: jsr dtpoll
         lda vtrack
         cmp #VTRACKS
         bne cktrack
+        ldx #DTMWAIT            ; drawn before the reply, as the go-ahead can follow
+        jsr dtsay               ; the reply at once and the link isn't read here
         lda #CMDDTCHECKR
         ldx #CKREPLY
         jsr dtsend

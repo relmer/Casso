@@ -57,7 +57,7 @@ ALREADLIM  = 112                ; and its nibbles, in 256s: 28,672, about 4.5 re
 ALEND      = $FF                ; CMDSTALIGNR's track for the read of track 0 at the end
 
         .org $5000
-        .byte 'C', 'M', 7, 1    ; step test, version 1
+        .byte 'C', 'M', 7, 2    ; step test, version 2
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -180,11 +180,13 @@ ssfirst: sta spos
         bcc sswp
         lda #DTPROT
         jmp dtend
-sswp:   ldx p_drive             ; the arm to track 0, from as far out as it can be when unknown
-        lda p_curhalf-1,x
+sswp:   ldx p_drive             ; stage 0: the arm to track 0's stop, from as far out as it can be
+        lda sstage
+        beq ssrecal
+        lda p_curhalf-1,x       ; stage 1: from where stage 0 parked it, when known
         cmp #$FF
         bne ssknown
-        lda #80
+ssrecal: lda #80
         sta p_curhalf-1,x
 ssknown: lda #0
         sta p_target
@@ -311,6 +313,7 @@ s1pos:  jsr stclear
         bcc s1up
         sbc #2
         jsr stgo
+        jsr stfree
         jsr sterase
 s1up:   lda spos                ; and 2 above, or the last position
         clc
@@ -322,9 +325,11 @@ s1up:   lda spos                ; and 2 above, or the last position
         jmp s1write
 s1above: sta stq
         jsr stgo
+        jsr stfree
         jsr sterase
 s1write: lda spos               ; the position written
         jsr stgo
+        jsr stfree
         lda spos
         jsr stwrite
         lda stq                 ; read from above
@@ -465,8 +470,18 @@ splnext: dex
 splend: rts
 
 ; stsend: sreclen bytes of sres stored at stp and sent as CMDSTSTEPR, after
-; the position in A.
+; the position in A: a whole track in stage 0 and a quarter-track position in
+; stage 1. The status line is drawn with the quarter-track position, and with
+; track 0 for STSTART and STEND, the reads of track 0.
 stsend: sta dtpkt
+        cmp #STSTART
+        bcc stsknown
+        lda #0
+stsknown: ldx sstage
+        bne stsq
+        asl a
+        asl a
+stsq:   jsr dtquart
         ldy #0
 stscopy: lda sres,y
         sta (stp),y
@@ -673,6 +688,22 @@ sgdone: lda #STSETTLE
         jsr stphoff
 sgodd:  rts
 
+; stfree: the phases off before a write or an erase, at an odd position with
+; phase 1 on. The drive doesn't write while phase 1 is on (Sather, page 9-7),
+; and it is one of the two phases at the first and third quarters of every
+; even track. The switches are 4 cycles apart, so the arm has no time to
+; move to the phase that is turned off last. The next stgo turns both on
+; again.
+stfree: lda scur
+        and #5
+        cmp #1
+        bne sfdone
+        ldx p_diskx
+        lda p_PHASEOFF,x
+        lda p_PHASEOFF+4,x
+        lda p_PHASEOFF+2,x
+sfdone: rts
+
 ; stup: a quarter step up. From a half track the next phase is turned on,
 ; which puts the arm between the two; from between two half tracks the lower
 ; one's phase is turned off.
@@ -836,6 +867,8 @@ agdisk: lda #<(dtarea+DTDATA)
 agloop: ldx alix
         lda altrks,x
         sta altrk
+        jsr dttrack
+        lda altrk
         asl a
         asl a
         sta alctr
@@ -1334,7 +1367,9 @@ qstore: jsr qaddr
 
 ; qsend: the qgcount positions from qgfirst sent as CMDDTSCANR, and the next
 ; group started after qpos.
-qsend:  lda qgfirst
+qsend:  lda qpos
+        jsr dtquart
+        lda qgfirst
         sta dtpkt
         jsr qaddr
         lda qgcount

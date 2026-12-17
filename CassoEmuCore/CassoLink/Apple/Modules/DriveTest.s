@@ -38,7 +38,7 @@ DSIDLEMAX  = 2                  ; readings sent with no keepalive before the tes
 DSDUMMY    = 4                  ; dssum's offset of the sums a sync pass adds to
 
         .org $5000
-        .byte 'C', 'M', 6, 1    ; drive test, version 1
+        .byte 'C', 'M', 6, 2    ; drive test, version 2
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -444,7 +444,9 @@ dsndone: rts
 ; every rewrite, and compared as written.
 ;
 ; Write protection is checked after the motor starts and before any write;
-; a protected disk ends the test with status 3 and ERRPROTECT.
+; a protected disk ends the test with status 3 and ERRPROTECT. A first pass
+; that writes takes the arm to track 0's stop before its first track, and
+; every track of a pass that writes is reached by steps alone (vstep).
 ;
 ; The pattern byte's bit 7 turns on the neighbor-track check: after track N
 ; is read, N + 1 is written, and N is read again. A sector that passed the
@@ -549,9 +551,14 @@ dvlast: sta vlast
         lda vro
         bne dvloop
         jsr p_wpsense
-        bcc dvloop
+        bcc dvrecal
         lda #DTPROT
         jmp dtend
+dvrecal: lda vkeep
+        bne dvloop
+        ldx p_drive             ; the first pass: the arm's position is unknown, so
+        lda #$FF                ; vstep takes it to track 0's stop first
+        sta p_curhalf-1,x
 dvloop: lda vlast
         cmp vtrack
         bcs dvtrack
@@ -596,7 +603,7 @@ dvsave: lda vres,x
         ldx vtrack
         jsr vphase
         lda vtrack
-        jsr vseek
+        jsr vstep
         lda vtrack
         jsr vread
         jsr vclass
@@ -626,6 +633,15 @@ ckgo:   cmp #CMDDTVERIFY
         jmp dtverify
 ckgono: lda #DTCANCELED
         jmp dtend
+
+; vstep: the arm to track A by steps alone (the program's seekto). The
+; program's seek also reads an address field and, when its track byte isn't
+; A, takes that byte as the arm's track and steps again. A disk under test
+; can have fields with any track byte, such as the stepper test's, whose
+; track bytes are quarter-track positions up to 139, so a write never
+; follows a seek.
+vstep:  sta p_track
+        jmp p_seekto
 
 ; vopts: the request's options: the pattern, read only and the
 ; neighbor-track check from the pattern byte; the flags, 0 when the request
@@ -736,6 +752,8 @@ vphase: sta dtarea+VPHASEAT
         sta dtpkt+1
         stx dtarea+VPTRKAT
         stx dtpkt
+        txa
+        jsr dttrack
         lda #CMDDTPHASE
         ldx #2
         jmp dtsend
@@ -743,7 +761,7 @@ vphase: sta dtarea+VPHASEAT
 ; vwrtrk: track A written as the flags specify: its data from the PC, or the
 ; pattern rewritten in place, or formatted half a sector on, or formatted.
 vwrtrk: sta vwtrk
-        jsr vseek
+        jsr vstep
         lda vflags
         and #VFDATA
         bne vwdata

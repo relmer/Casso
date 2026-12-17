@@ -308,6 +308,48 @@ namespace Disk2ControllerEventTests
         }
 
 
+        TEST_METHOD (PhaseChange_bothPhasesOffTogether_leavesTheHeadBetween)
+        {
+            Disk2Controller  ctrl (6);
+            uint64_t         cycles = 1000;
+
+
+
+            ctrl.SetCpuCycleSource (&cycles);
+
+            // Phases 1 and 2 on: qt 3. Both off, 4 cycles apart: still qt 3.
+            ctrl.Write (0xC0E3, 0x00);
+            ctrl.Write (0xC0E5, 0x00);
+            Assert::AreEqual (3, ctrl.GetQuarterTrack());
+
+            cycles += 20000;
+            ctrl.Write (0xC0E4, 0x00);
+            cycles += 4;
+            ctrl.Write (0xC0E2, 0x00);
+            Assert::AreEqual (3, ctrl.GetQuarterTrack());
+        }
+
+
+        TEST_METHOD (PhaseChange_phasesOffFarApart_movesTheHeadToTheLastPhase)
+        {
+            Disk2Controller  ctrl (6);
+            uint64_t         cycles = 1000;
+
+
+
+            ctrl.SetCpuCycleSource (&cycles);
+
+            ctrl.Write (0xC0E3, 0x00);
+            ctrl.Write (0xC0E5, 0x00);
+
+            cycles += 20000;
+            ctrl.Write (0xC0E4, 0x00);
+            cycles += Disk2Controller::kArmReleaseCycles + 1;
+            ctrl.Write (0xC0E2, 0x00);
+            Assert::AreEqual (2, ctrl.GetQuarterTrack());
+        }
+
+
         TEST_METHOD (PhaseChange_threePhasesOn_centersTheHeadOnTheMiddlePhase)
         {
             Disk2Controller  ctrl (6);

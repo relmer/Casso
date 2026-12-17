@@ -880,6 +880,7 @@ void CassoLinkSession::Run (std::stop_token stop)
     bool                            lost    = false;
     bool                            summary = false;
     std::optional<std::string>      note;
+    std::string                     text;
     const char                    * status  = nullptr;
     bool                            server  = m_settings.IsAdtProServer();
     std::shared_ptr<LinkOperation>  operation;
@@ -1010,10 +1011,12 @@ void CassoLinkSession::Run (std::stop_token stop)
         //  has the disks sent.
         if (operation->kind != LinkOperationKind::Enumerate && operation->kind != LinkOperationKind::CheckLinkDisk)
         {
-            bool  isEnded = operation->kind == LinkOperationKind::FullSend && hr == HRESULT_FROM_WIN32 (ERROR_CANCELLED) && !operation->message.empty();
+            bool  isCanceled = hr == HRESULT_FROM_WIN32 (ERROR_CANCELLED);
+            bool  isEnded    = operation->kind == LinkOperationKind::FullSend && isCanceled && !operation->message.empty();
 
             m_sink.OnFinished (*operation, SUCCEEDED (hr) ? std::format ("{}: done", DescribeOperation (*operation))
                                          : isEnded        ? operation->message
+                                         : isCanceled     ? std::format ("{}: canceled", DescribeOperation (*operation))
                                                           : std::format ("{}: failed (error 0x{:08X}){}{}", DescribeOperation (*operation), (uint32_t) hr,
                                                                          operation->message.empty() ? "" : ": ", operation->message));
         }
@@ -1032,9 +1035,22 @@ void CassoLinkSession::Run (std::stop_token stop)
             //  A Full Send's summary fills a history line, so it has no OK.
             status  = (SUCCEEDED (hr) || (operation->kind == LinkOperationKind::FullSend && hr == HRESULT_FROM_WIN32 (ERROR_CANCELLED))) ? "OK " : "ERR";
             summary = operation->kind == LinkOperationKind::FullSend && !operation->fullSendSummary.empty() && status[0] == 'O';
+            text    = DescribeOperation (*operation, std::nullopt, SUCCEEDED (hr) || operation->kind == LinkOperationKind::FullSend);
+
+            //  A canceled operation isn't an error: "Canceled testing D1".
+            if (status[0] == 'E' && hr == HRESULT_FROM_WIN32 (ERROR_CANCELLED) && !text.empty())
+            {
+                text[0] = (char) tolower ((unsigned char) text[0]);
+                text    = "Canceled " + text;
+            }
+            else if (!summary)
+            {
+                text = std::format ("{} {}", status, text);
+            }
+
             logged  = m_connector.LogOnApple (FitToApple (*operation,
                                                           summary ? DescribeOperation (*operation, std::nullopt, true)
-                                                                  : std::format ("{} {}", status, DescribeOperation (*operation, std::nullopt, SUCCEEDED (hr) || operation->kind == LinkOperationKind::FullSend)),
+                                                                  : text,
                                                           m_host->GetLogLength()));
             IGNORE_RETURN_VALUE (logged, S_OK);
 
@@ -1373,6 +1389,10 @@ std::optional<std::string> CassoLinkSession::GetDriveNote (const LinkOperation &
         case LinkOperationKind::RemoveDirectory:
         case LinkOperationKind::Krunch:
             return succeeded ? std::optional<std::string> (std::string()) : std::nullopt;
+
+        //  The test that ran is the drive's note until it ends.
+        case LinkOperationKind::DriveTest:
+            return std::string();
 
         default:
             return std::nullopt;

@@ -2,6 +2,7 @@
 
 #include "../../EhmTestHelper.h"
 #include "../ProgramRig.h"
+#include "../../EmuTests/TextScreenScraper.h"
 #include "FakeDiskCheck.h"
 #include "CassoLink/Diagnostics/DiskCheckGate.h"
 #include "CassoLink/CassoLinkCodec.h"
@@ -290,14 +291,14 @@ public:
             answer = true;
         }
 
-        bool  ConfirmErase (const std::string & text) override
+        bool  ConfirmErase (const std::string & text, const KeepWaitingFn & keepWaiting) override
         {
             if (m_onConfirm)
             {
                 m_onConfirm();
             }
 
-            return FakeDiskCheckPrompt::ConfirmErase (text);
+            return FakeDiskCheckPrompt::ConfirmErase (text, keepWaiting);
         }
 
     private:
@@ -351,6 +352,43 @@ public:
         Assert::AreEqual<int> (kStatusNotChecked, run.results.at (kStatusOffset), L"the test status");
         Assert::IsFalse (rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0)->IsDirty(), L"the disk has no writes");
         Assert::IsTrue (before == rig.Sectors(), L"the disk's sectors are the same");
+    }
+
+
+    //  Drive 1's bar row, where a test draws its track, with its trailing
+    //  spaces cut.
+    static std::string  GetStatusLine (ProgramRig & rig)
+    {
+        static constexpr size_t  kBarRow = 8;
+
+        std::string  text = TextScreenScraper::Scrape40 (rig.machine.GetMemoryBus(), 0x0400)[kBarRow];
+
+
+
+        return text.substr (0, text.find_last_not_of (' ') + 1);
+    }
+
+
+    TEST_METHOD (Verify_DrawsTheWaitForThePc_ThenTheTrack)
+    {
+        ProgramRig                rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
+        const Byte                request[] = { 1, 17, 17, 1, 0 };
+        std::vector<std::string>  log;
+        std::string               waiting;
+        std::string               track;
+        ConfirmingPrompt          prompt (log, [&] () { waiting = GetStatusLine (rig); });
+        CassoLinkStatus           status;
+        DiskCheckOutcome          outcome = DiskCheckOutcome::CheckFailed;
+
+
+
+        AssertSucceeded (rig.host->RunCheckedDriveTest (1, CassoLinkCodec::kDriveTestVerify, request, prompt, false,
+                                                        [&] (const CassoLinkPacket & packet) { track += std::format ("{:02X}:{} ", packet.command, GetStatusLine (rig)); }, status, outcome));
+
+
+
+        Assert::AreEqual (std::string ("Waiting for the PC"), waiting);
+        Assert::IsTrue (track.find ("Track 17") != std::string::npos, TextEncoding::NarrowToWide (track).c_str());
     }
 
 

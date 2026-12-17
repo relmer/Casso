@@ -4,6 +4,7 @@
 #include "CassoExplorer/Model/DriveSuiteRun.h"
 #include "CassoLink/ProgramRig.h"
 #include "CassoLink/SteppedByteStream.h"
+#include "EmuTests/TextScreenScraper.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/DriveFaultModel.h"
 #include "Core/TextEncoding.h"
@@ -216,6 +217,29 @@ public:
 
         Assert::IsTrue (outcome.saved.kind == DiagnosticRunKind::Suite);
         Assert::IsTrue (GetTestIds (outcome.saved) == std::vector<Byte> { DriveSuite::kCheckTestId, 1, 5, 2, 2, 2, 2, 2, DriveSuite::kResultTestId });
+
+        AssertAppleScreen (rig);
+    }
+
+
+    //  The Apple's screen at the end of a suite: the last step's label and
+    //  test, and a history line for an earlier step.
+    static void  AssertAppleScreen (ProgramRig & rig)
+    {
+        std::string  screen;
+
+
+
+        for (const std::string & row : TextScreenScraper::Scrape40 (rig.machine.GetMemoryBus(), 0x0400))
+        {
+            screen += row + "\n";
+        }
+
+        Logger::WriteMessage (screen.c_str());
+
+        Assert::IsTrue (screen.find ("Full drive test: step 8 of 8")                != std::string::npos, L"the step");
+        Assert::IsTrue (screen.find ("D1: Format and verify, Alternating")          != std::string::npos, L"the test");
+        Assert::IsTrue (screen.find ("Passed: stepper test")                        != std::string::npos, L"the history");
     }
 
 

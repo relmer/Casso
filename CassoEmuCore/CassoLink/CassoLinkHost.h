@@ -581,6 +581,7 @@ public:
     HRESULT  RunDiskCheck              (Byte drive, DiskCheckReply & outReply, CassoLinkStatus & outStatus, bool & outIsWaiting) override;
     HRESULT  SendDiskCheckGo           (Byte command, std::span<const Byte> request) override;
     HRESULT  EndDiskCheck              (CassoLinkStatus & outStatus) override;
+    HRESULT  KeepDiskCheckWaiting      () override { return SendDriveTestAck(); }
 
     HRESULT  ReadDriveTestResults      (std::vector<Byte> & outResults, CassoLinkStatus & outStatus);
     HRESULT  BuildDriveTestModule      (std::vector<Byte> & outModule) const;

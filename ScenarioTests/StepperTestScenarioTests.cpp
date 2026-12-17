@@ -9,6 +9,7 @@
 #include "CassoLink/Diagnostics/DiskCheckGate.h"
 #include "CassoLink/Diagnostics/FakeDiskCheck.h"
 #include "CassoLink/Diagnostics/StepperTest.h"
+#include "CassoLink/Diagnostics/TrackVerifyTest.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/DriveFaultModel.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
@@ -257,5 +258,60 @@ public:
 
         Assert::IsTrue  (HasKind (findings, StepFindingKind::Backlash),  L"backlash");
         Assert::IsFalse (HasKind (findings, StepFindingKind::ShortStep), L"no short step");
+    }
+
+
+    //  Stage 0 writes address fields whose track byte is 4 times the track.
+    //  A format and verify with the neighbor check, run on those tracks
+    //  next, steps to each track without reading them, so every sector
+    //  passes.
+    TEST_METHOD (Verify_AfterStageZero_PassesEverySector)
+    {
+        ProgramRig                rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
+        const Byte                request[] = { 1, 3, 6, 1, TrackVerifyTest::kNeighborCheckBit };
+        std::vector<std::string>  log;
+        FakeDiskCheckPrompt       prompt (log);
+        StepperRun                live;
+        StageRun                  stage;
+        CassoLinkStatus           status;
+        DiskCheckOutcome          outcome = DiskCheckOutcome::CheckFailed;
+        HRESULT                   decoded = S_OK;
+        int                       tracks  = 0;
+        int                       failed  = 0;
+
+
+
+        StepperTest::InitRun (live);
+        RunStage (rig, StepperTest::kStageTracks, 3, 7, live, stage);
+
+        prompt.answer = true;
+        rig.stream->CloseAfter (rig.stream->GetCycles() + kRunCycles);
+
+        AssertSucceeded (rig.host->RunCheckedDriveTest (1, CassoLinkCodec::kDriveTestVerify, request, prompt, false, [&] (const CassoLinkPacket & packet)
+        {
+            int                                                          track = 0;
+            std::array<VerifyResult, TrackVerifyTest::kSectorsPerTrack>  results;
+
+
+
+            if (packet.command != CassoLinkCodec::kDriveTestTrack)
+            {
+                return;
+            }
+
+            decoded = SUCCEEDED (decoded) ? TrackVerifyTest::DecodeTrack (packet.payload, track, results) : decoded;
+            tracks++;
+
+            for (VerifyResult result : results)
+            {
+                failed += (result != VerifyResult::Pass) ? 1 : 0;
+            }
+        }, status, outcome));
+
+        AssertSucceeded (decoded);
+        Assert::IsTrue (outcome == DiskCheckOutcome::Go, L"the check goes ahead");
+        Assert::AreEqual<int> (0, status.error, L"the Status");
+        Assert::AreEqual<int> (4, tracks, L"each track is reported");
+        Assert::AreEqual<int> (0, failed, L"every sector passes");
     }
 };
