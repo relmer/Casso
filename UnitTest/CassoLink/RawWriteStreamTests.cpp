@@ -261,6 +261,54 @@ public:
     }
 
 
+    //  A run of one byte inside a sector's data field, as a DOS sector of
+    //  zeros has, is data: the seam stays in the sync run, as with no filler.
+    TEST_METHOD (FitToTurn_DoesntPutTheSeam_InADataField)
+    {
+        RawWriteStream  stream;
+        RawWriteFit     fit;
+        size_t          turn = 0;
+
+
+
+        MakeMarkedTrack (120, 500, stream, turn);
+
+        stream.values[4900] = 0xD5;
+        stream.values[4901] = 0xAA;
+        stream.values[4902] = 0xAD;
+
+        Assert::IsFalse (stream.FitToTurn (turn, fit), L"The track is too long, so it wraps");
+        Assert::AreEqual ((Byte) 0xD4, GetFirstAfterSeam (stream), L"The seam is in the sync run");
+    }
+
+
+    //  A track that fits the turn within a few cells has sync bytes dropped
+    //  between sectors, for a margin against the drive's speed drifting.
+    TEST_METHOD (FitToTurn_LeavesAMargin_ForATrackThatJustFits)
+    {
+        RawWriteStream  stream;
+        RawWriteFit     fit;
+        size_t          turn = 0;
+
+
+
+        MakeMarkedTrack (0, 0, stream, turn);
+
+        for (size_t gap : { 1000, 2000, 4000, 5500 })
+        {
+            for (size_t at = 0; at < 20; at++)
+            {
+                stream.values[gap + at] = 0xFF;
+                stream.zeros[gap + at]  = RawWriteStream::kSyncZeros;
+            }
+        }
+
+        Assert::IsTrue (stream.FitToTurn (stream.GetCellCount(), fit));
+        Assert::IsTrue (fit.gapSyncs > 0, L"Sync bytes are dropped between sectors");
+        Assert::IsTrue (fit.written + turn / 500 <= fit.longest, L"The track ends a margin short of the longest fit");
+    }
+
+
     //  A track longer than the turn with weak-bit stretches, as Karateka's
     //  track 2.5, is fitted by shortening its longest runs of zero bits, each
     //  left long enough to read as weak; its bytes stay as they are.

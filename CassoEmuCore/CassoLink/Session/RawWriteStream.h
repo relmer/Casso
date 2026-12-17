@@ -186,6 +186,10 @@ private:
     static constexpr Byte    s_kPrologFirst   = 0xD5;
     static constexpr Byte    s_kPrologSecond  = 0xAA;
     static constexpr size_t  s_kGroupBytes    = 200;      // the stretch a group of prologs is counted over
+    static constexpr size_t  s_kDriftShare    = 500;      // a fitted track's margin under the longest fit, as a share of the turn
+    static constexpr Byte    s_kDataThird     = 0xAD;     // the third byte of a data field's D5 AA AD prolog
+    static constexpr size_t  s_kPrologBytes   = 3;        // a prolog's bytes
+    static constexpr size_t  s_kFieldBytes    = 350;      // a 6-and-2 data field: its prolog, 343 bytes, and its epilog
     static constexpr size_t  s_kWeakZeros     = 16;       // the fewest zero bits FitToTurn leaves in a weak-bit run it shortens, and the shortest run written as weak
     static constexpr Byte    s_kWeakFlux      = 0x80;     // a weak-bit run's filler byte: one flux change, then seven cells with none
     static constexpr size_t  s_kSectorBytes   = 16;       // the bytes from a D5 AA that IsOffCenterRead looks for in the tracks beside
@@ -265,6 +269,9 @@ private:
     //  The first byte of the longest run of one byte, when it is long enough
     //  to take an overlap of `overlap` cells. False for none.
     bool  FindFiller (size_t overlap, size_t & outAt) const;
+
+    //  Whether a byte is in a sector's data field.
+    bool  IsInDataField (size_t at) const;
 
     //  The stream turned to its seam and fitted to a turn of `cells`.
     void  FitAtSeam (size_t cells, size_t bestAt, size_t bestRun, bool sync, RawWriteFit & outFit);

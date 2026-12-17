@@ -435,7 +435,7 @@ bool RawWriteStream::FindFiller (size_t overlap, size_t & outAt) const
         size_t  run    = 0;
         size_t  cells  = 0;
 
-        if (values[before] == values[at] && zeros[before] == zeros[at])
+        if ((values[before] == values[at] && zeros[before] == zeros[at]) || IsInDataField (at))
         {
             continue;
         }
@@ -454,6 +454,38 @@ bool RawWriteStream::FindFiller (size_t overlap, size_t & outAt) const
     }
 
     return count > 0 && bestCells > overlap + s_kFillerSlack;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::IsInDataField
+//
+//  Whether a byte is within s_kFieldBytes after a D5 AA AD data
+//  prolog: a run of one byte there, such as a sector of zeros, is data.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWriteStream::IsInDataField (size_t at) const
+{
+    size_t  count = values.size();
+
+
+
+    for (size_t back = s_kPrologBytes; back <= std::min (count, s_kFieldBytes); back++)
+    {
+        size_t  first = (at + count - back) % count;
+
+        if (values[first] == s_kPrologFirst && values[(first + 1) % count] == s_kPrologSecond && values[(first + 2) % count] == s_kDataThird)
+        {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 
@@ -550,6 +582,23 @@ void RawWriteStream::FitAtSeam (size_t cells, size_t bestAt, size_t bestRun, boo
     //  Then the longest runs of sync bytes between sectors, one sync byte at
     //  a time, to no fewer than s_kGapSyncs.
     while (total > GetLongestFit (cells, headCells))
+    {
+        bool  dropped = DropGapSync (headSyncs, values.size() - tailSyncs, total);
+
+        if (!dropped)
+        {
+            break;
+        }
+
+        outFit.gapSyncs++;
+    }
+
+    //  A drive's speed drifts from the turn it was timed at, so a track that
+    //  fits within a few cells can run its end past the sync bytes ahead of
+    //  the seam: Zork II's track 19 fit by one cell and lost the sector after
+    //  its seam. Sync bytes between sectors are dropped for a margin of
+    //  1/s_kDriftShare of the turn, where there are enough.
+    while (total + cells / s_kDriftShare > GetLongestFit (cells, headCells) && total <= GetLongestFit (cells, headCells))
     {
         bool  dropped = DropGapSync (headSyncs, values.size() - tailSyncs, total);
 
