@@ -40,6 +40,8 @@ Entries before versioning was introduced use dates only.
   read of the track went wrong.
 - Fix raw captures that skipped bytes in one read of every track when the
   drive turned at full speed, which made tracks come out unstable.
+- Fix raw captures that reported a track unstable when one read of the track
+  went wrong.
 
 ## [1.34.1] - 2026-12-12
 
