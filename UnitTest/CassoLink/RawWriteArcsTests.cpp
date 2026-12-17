@@ -523,8 +523,9 @@ public:
 
     //  A ring's turn: each sector after sync bytes and one 8-bit $FF, with
     //  sync bytes between. A sector of the other position, read off center,
-    //  turns to bad bytes after kRingGoodBytes when `isOffCenterBad`.
-    static RawWriteStream MakeRingTrack (bool isUpper, bool isOffCenterBad, uint32_t seed)
+    //  turns to bad bytes after kRingGoodBytes when `isOffCenterBad`. The
+    //  sector with first byte `missing` is sync bytes, as a read that lacks it.
+    static RawWriteStream MakeRingTrack (bool isUpper, bool isOffCenterBad, uint32_t seed, Byte missing = 0)
     {
         Bits            bits;
         RawWriteStream  stream;
@@ -535,18 +536,19 @@ public:
         {
             std::vector<Byte>  data   = MakeData (seed + (uint32_t) i);
             bool               isBad  = isOffCenterBad && IsUpperKey (i) != isUpper;
+            bool               isGone = kRingKeys[i] == missing;
 
             for (size_t s = 0; s < kRingLeadSyncs; s++)
             {
                 AppendByte (0xFF, kSyncCells - 8, bits);
             }
 
-            AppendByte (0xFF,         0, bits);
-            AppendByte (kRingKeys[i], 0, bits);
+            AppendByte (0xFF,                              0, bits);
+            AppendByte (isGone ? (Byte) 0xFF : kRingKeys[i], isGone ? kSyncCells - 8 : 0, bits);
 
             for (size_t at = 0; at < kRingBytes; at++)
             {
-                AppendByte (isBad && at >= kRingGoodBytes ? (Byte) 0x80 : data[at % data.size()], 0, bits);
+                AppendByte (isGone ? (Byte) 0xFF : isBad && at >= kRingGoodBytes ? (Byte) 0x80 : data[at % data.size()], 0, bits);
             }
 
             for (size_t s = 0; s < kRingGapSyncs; s++)
@@ -571,7 +573,7 @@ public:
 
 
     //  Each sector of a ring is written at the position that reads all of it,
-    //  two sectors to an arc, and a ring whose positions read alike is split
+    //  an arc to a sector when long sync runs are between them, and a ring whose positions read alike is split
     //  the same way. No arc is at the angle of one at the other position.
     TEST_METHOD (PlanRings_WritesEachSectorAtThePositionThatReadsItWhole)
     {
@@ -594,7 +596,7 @@ public:
         {
             int  lower = plan.positions.front();
 
-            Assert::AreEqual ((size_t) 4, plan.arcs.size());
+            Assert::AreEqual (std::size (kRingKeys), plan.arcs.size());
             Assert::IsTrue (plan.erased == std::vector<int> { lower, lower + 2 });
 
             for (const RawWriteArcPlan::Arc & arc : plan.arcs)
@@ -609,6 +611,43 @@ public:
                     size_t  after = (other.start + plan.turn - arc.start) % plan.turn;
 
                     Assert::IsTrue (&other == &arc || after >= arc.cells, L"An arc starts inside another");
+                }
+            }
+        }
+    }
+
+
+    //  An upper read that lacks the sector after one of its arcs, as Lode
+    //  Runner's track 28.5 lacks 9D, has that arc end after its sectors,
+    //  with room before the next arc at either position.
+    TEST_METHOD (PlanRings_EndsAnArc_BeforeTheNextArc_WhenTheReadLacksTheSectorAfterIt)
+    {
+        RawWriteStream                     low   = MakeRingTrack (false, true, 100);
+        RawWriteStream                     high  = MakeRingTrack (true,  true, 100, 0x9D);
+        RawWriteStream                     lowB  = MakeRingTrack (false, true, 200);
+        RawWriteStream                     highB = MakeRingTrack (true,  true, 200);
+        std::vector<RawWriteArcs::Source>  sources;
+        std::vector<RawWriteArcPlan>       plans;
+
+
+
+        sources = { { 52, &low }, { 54, &high }, { 58, &lowB }, { 60, &highB } };
+
+        RawWriteArcs::PlanRings (sources, plans);
+
+        Assert::AreEqual ((size_t) 2, plans.size());
+
+        for (const RawWriteArcPlan & plan : plans)
+        {
+            Assert::IsTrue (plan.crowded.empty(), L"Every arc ends before the next");
+
+            for (const RawWriteArcPlan::Arc & arc : plan.arcs)
+            {
+                for (const RawWriteArcPlan::Arc & other : plan.arcs)
+                {
+                    size_t  after = (other.start + plan.turn - arc.start) % plan.turn;
+
+                    Assert::IsTrue (&other == &arc || after >= arc.cells + 320, L"An arc ends less than a handoff before another starts");
                 }
             }
         }

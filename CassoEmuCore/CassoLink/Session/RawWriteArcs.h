@@ -55,6 +55,7 @@ struct RawWriteArcPlan
     std::vector<int>                  erased;        // the positions erased with sync bytes before the arcs are written
     std::vector<int>                  positions;     // every position of the group, none of which is written as a track
     std::vector<std::pair<int, int>>  lost;          // the positions of two arcs at the same angle, one of which is lost
+    std::vector<std::pair<int, int>>  crowded;       // the positions of an arc that ends less than a handoff before the next arc, and the next arc's
 };
 
 
@@ -152,6 +153,12 @@ private:
     static constexpr size_t  kRingLead      = 5;        // the sync bytes of a sector's arc before its first byte
     static constexpr size_t  kDirtyZeros    = 5;        // the zero bits in a row that end a sector's good bytes
     static constexpr size_t  kMinSectors    = 4;        // the fewest sectors of a ring's turn
+    static constexpr size_t  kArcTailBytes  = 24;       // the bytes of a ring's arc past its last sector's good bytes
+    static constexpr size_t  kHandoffCells  = 320;      // the cells of a ring's turn left between the end of one arc and the start of the next
+    static constexpr size_t  kNearAngle     = 2;        // the percent of a turn within which an upper sector is the lower sector with its first byte
+
+    //  Cuts a ring plan's arcs to end kHandoffCells before the next arc.
+    static void  KeepHandoffs (const std::vector<size_t> & needs, RawWriteArcPlan & ioPlan);
 
     //  A sector of a ring's turn: its first byte, and where its arc begins, a
     //  few sync bytes before that byte.
@@ -173,6 +180,7 @@ private:
         size_t  first = 0;
         size_t  end   = 0;
         size_t  start = 0;
+        size_t  need  = 0;     // the bytes from its first to its last sector's last good byte
     };
 
     //  A ring's two turns, lower first.

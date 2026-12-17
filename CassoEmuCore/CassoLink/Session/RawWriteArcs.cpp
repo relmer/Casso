@@ -1178,6 +1178,7 @@ void RawWriteArcs::PlanRings (std::span<const Source> sources, std::vector<RawWr
 bool RawWriteArcs::TryPlanRing (const Ring & ring, const std::map<Byte, int> & sides, const std::map<Byte, double> & angles, RawWriteArcPlan & outPlan)
 {
     std::vector<RingArc>  arcs;
+    std::vector<size_t>   needs;
     size_t                count[2] = {};
 
 
@@ -1205,7 +1206,10 @@ bool RawWriteArcs::TryPlanRing (const Ring & ring, const std::map<Byte, int> & s
         count[each.side]++;
 
         outPlan.arcs.push_back (std::move (arc));
+        needs.push_back (each.need);
     }
+
+    KeepHandoffs (needs, outPlan);
 
     for (size_t one = 0; one < outPlan.arcs.size(); one++)
     {
@@ -1224,6 +1228,64 @@ bool RawWriteArcs::TryPlanRing (const Ring & ring, const std::map<Byte, int> & s
     });
 
     return count[0] > 0 && count[1] > 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteArcs::KeepHandoffs
+//
+//  Each arc is cut to end kHandoffCells before the next arc in angle starts,
+//  at either position, since a write a half track away trims what it passes.
+//  An arc isn't cut short of `needs`, its sectors' good bytes: one that
+//  can't end in time is added to the plan's crowded, with the next arc's
+//  position.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RawWriteArcs::KeepHandoffs (const std::vector<size_t> & needs, RawWriteArcPlan & ioPlan)
+{
+    size_t               turn  = ioPlan.turn;
+    std::vector<size_t>  order (ioPlan.arcs.size());
+
+
+
+    if (turn == 0 || order.size() < 2)
+    {
+        return;
+    }
+
+    std::iota (order.begin(), order.end(), (size_t) 0);
+    std::ranges::sort (order, {}, [&ioPlan] (size_t at) { return ioPlan.arcs[at].start; });
+
+    for (size_t i = 0; i < order.size(); i++)
+    {
+        RawWriteArcPlan::Arc &  arc   = ioPlan.arcs[order[i]];
+        RawWriteArcPlan::Arc &  next  = ioPlan.arcs[order[(i + 1) % order.size()]];
+        size_t                  room  = (next.start + turn - arc.start) % turn;
+        size_t                  limit = room > kHandoffCells ? room - kHandoffCells : 0;
+
+        while (arc.cells > limit && arc.stream.values.size() > needs[order[i]])
+        {
+            arc.cells -= RawWriteStream::kBitsPerByte + arc.stream.zeros.back();
+            arc.stream.values.pop_back();
+            arc.stream.zeros.pop_back();
+        }
+
+        if (!arc.stream.zeros.empty())
+        {
+            arc.cells -= arc.stream.zeros.back();
+            arc.stream.zeros.back() = 0;
+        }
+
+        if (arc.cells > limit)
+        {
+            ioPlan.crowded.push_back ({ arc.position, next.position });
+        }
+    }
 }
 
 
@@ -1280,10 +1342,29 @@ bool RawWriteArcs::TryListArcs (const Ring & ring, const std::map<Byte, int> & s
             return false;
         }
 
+        size_t  count = ring.streams[side]->values.size();
+        auto    lower = std::find_if (ring.sectors[0].begin(), ring.sectors[0].end(), [key] (const Sector & sector) { return sector.key == key; });
+
         arc.side  = side;
         arc.first = has->first;
         arc.end   = GetArcEnd (*ring.streams[side], ring.sectors[side], sides, *has);
+        arc.need  = (has->at + count - has->first) % count + has->good;
         arc.start = side == 0 ? has->start : (has->start * ring.turns[0] / ring.turns[1] + offset) % ring.turns[0];
+
+        //  An upper sector the lower turn also reads near the same angle goes
+        //  at its angle there. An off-center read is stretched unevenly, so
+        //  one offset for the whole turn can put a sector a percent of a turn
+        //  away from it. A sector with the same first byte farther away is
+        //  another sector.
+        if (side == 1 && lower != ring.sectors[0].end() && lower->good >= kMinArcBytes)
+        {
+            size_t  apart = (lower->start + ring.turns[0] - arc.start) % ring.turns[0];
+
+            if (std::min (apart, ring.turns[0] - apart) * kPercent < ring.turns[0] * kNearAngle)
+            {
+                arc.start = lower->start;
+            }
+        }
 
         sectors.push_back (arc);
     }
@@ -1301,14 +1382,16 @@ bool RawWriteArcs::TryListArcs (const Ring & ring, const std::map<Byte, int> & s
             continue;
         }
 
-        outArcs.back().end = sector.end + (sector.first < outArcs.back().first ? count : 0);
+        outArcs.back().need = (sector.first + count - outArcs.back().first) % count + sector.need;
+        outArcs.back().end  = sector.end + (sector.first < outArcs.back().first ? count : 0);
     }
 
     //  The last arc of the turn is joined to the first as any other two are.
     if (outArcs.size() > 1 && outArcs.back().side == outArcs.front().side &&
         outArcs.back().end % ring.streams[outArcs.front().side]->values.size() == outArcs.front().first)
     {
-        outArcs.back().end += outArcs.front().end - outArcs.front().first;
+        outArcs.back().need  = outArcs.back().end - outArcs.back().first + outArcs.front().need;
+        outArcs.back().end  += outArcs.front().end - outArcs.front().first;
         outArcs.erase (outArcs.begin());
     }
 
@@ -1324,14 +1407,17 @@ bool RawWriteArcs::TryListArcs (const Ring & ring, const std::map<Byte, int> & s
 //  RawWriteArcs::GetArcEnd
 //
 //  The byte after a sector's arc: the first of the next sector's arc in the
-//  turn, or a bad byte before it. Past the turn's end when the arc wraps.
+//  turn, a bad byte before it, or kArcTailBytes past the sector's good bytes,
+//  whichever is first. Past the turn's end when the arc wraps. Without the
+//  last limit, a read that lacks the next sector, as Lode Runner's track
+//  28.5 lacks 9D, runs the arc over that sector at the other position.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 size_t RawWriteArcs::GetArcEnd (const RawWriteStream & stream, const std::vector<Sector> & sectors, const std::map<Byte, int> & sides, const Sector & sector)
 {
     size_t  count = stream.values.size();
-    size_t  stop  = sector.at + count;
+    size_t  stop  = sector.at + std::min (count, sector.good + kArcTailBytes);
     size_t  end   = sector.at + 1;
 
 
@@ -1617,6 +1703,11 @@ std::string RawWriteArcs::DescribePlan (const RawWriteArcPlan & plan)
     for (const auto & [first, second] : plan.lost)
     {
         text += std::format (" Tracks {} and {} have data at the same angle, and one of them is lost.", first / (double) kFullTrack, second / (double) kFullTrack);
+    }
+
+    for (const auto & [first, second] : plan.crowded)
+    {
+        text += std::format (" An arc at track {} ends less than {} cells before the next, at track {}.", first / (double) kFullTrack, kHandoffCells, second / (double) kFullTrack);
     }
 
     return text;
