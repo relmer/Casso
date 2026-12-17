@@ -2105,6 +2105,43 @@ void CassoLinkCapture::UniteSyncZeros (std::map<int, Stream> & ioStreams)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkCapture::IsDataRun
+//
+//  Whether the run of FF of `count` bytes from `first` is data, not sync
+//  bytes: the stream's zero bits are counted, some byte has one or more
+//  after it, and fewer than half the run's bytes do. Lode Runner's track 31.5 has a run of 32 in
+//  a sector. On a track whose sync bytes come in shorter runs, as a raw
+//  write's erase has, that run is otherwise the longest, and FitGap
+//  stretches the sector.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::IsDataRun (std::span<const Byte> bytes, std::span<const uint8_t> zeros, size_t first, size_t count)
+{
+    size_t  length = bytes.size();
+    size_t  synced = 0;
+
+
+
+    if (length == 0 || zeros.size() != length || std::none_of (zeros.begin(), zeros.end(), [] (uint8_t each) { return each > 0; }))
+    {
+        return false;
+    }
+
+    for (size_t at = first; at < first + count; at++)
+    {
+        synced += zeros[at % length] > 0 ? 1 : 0;
+    }
+
+    return synced * 2 < count;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkCapture::FindGap
 //
 //  The track's gap: its longest run of sync bytes, s_kGapSyncs or more,
@@ -2132,7 +2169,7 @@ bool CassoLinkCapture::FindGap (const Stream & stream, size_t & outFirst, size_t
 
         run = (sync && run < length) ? run + 1 : 0;
 
-        if (run > longest)
+        if (run > longest && !IsDataRun (stream.bytes, stream.zeros, at + 1 - run, run))
         {
             longest  = run;
             outEnd   = at + 1;
@@ -2194,7 +2231,7 @@ void CassoLinkCapture::FitGap (Stream & ioStream, double bits)
             continue;
         }
 
-        if (run >= s_kGapSyncs)
+        if (run >= s_kGapSyncs && !IsDataRun (ioStream.bytes, ioStream.zeros, at - run, run))
         {
             runs.push_back ({ run, at - run });
         }

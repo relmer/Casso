@@ -1018,6 +1018,41 @@ public:
     }
 
 
+    //  A run of 8-bit FF in a sector, as Lode Runner's track 31.5 has, is
+    //  data, so FitGap doesn't stretch it to fit the track, even where it is
+    //  the longest run because an erase's sync bytes come in runs of 15. A
+    //  gap whose last byte has no zero bits is sync bytes, and so is any run
+    //  of a stream whose zero bits aren't counted or are all none.
+    TEST_METHOD (ARunOfFFInASector_IsData_NotAGap)
+    {
+        static constexpr size_t  kLength  = 400;
+        static constexpr size_t  kDataAt  = 100;
+        static constexpr size_t  kDataRun = 32;
+        static constexpr size_t  kGapAt   = 380;
+        static constexpr size_t  kGapRun  = 15;
+
+        std::vector<Byte>     bytes (kLength, 0xD5);
+        std::vector<uint8_t>  zeros (kLength, 0);
+
+
+
+        std::fill (bytes.begin() + kDataAt, bytes.begin() + kDataAt + kDataRun, (Byte) 0xFF);
+
+        for (size_t each = 0; each < kGapRun; each++)
+        {
+            size_t  at = (kGapAt + each) % kLength;
+
+            bytes[at] = 0xFF;
+            zeros[at] = each + 1 < kGapRun ? 2 : 0;
+        }
+
+        Assert::IsTrue  (CassoLinkCapture::IsDataRun (bytes, zeros, kDataAt, kDataRun), L"A sector's run of 8-bit FF");
+        Assert::IsFalse (CassoLinkCapture::IsDataRun (bytes, zeros, kGapAt, kGapRun),   L"An erase's sync run, across the stream's end");
+        Assert::IsFalse (CassoLinkCapture::IsDataRun (bytes, {},    kDataAt, kDataRun), L"A stream with no counted zero bits");
+        Assert::IsFalse (CassoLinkCapture::IsDataRun (bytes, std::vector<uint8_t> (kLength, 0), kDataAt, kDataRun), L"A stream with no zero bits after any byte");
+    }
+
+
 
     //  A captured image's META identifies the Casso build, and the link
     //  program and capture module when the capture ran over the link.

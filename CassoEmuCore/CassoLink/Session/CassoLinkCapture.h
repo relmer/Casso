@@ -187,6 +187,10 @@ public:
     static double   GetTwoZeroBitCutoff (double syncSet, double syncRead);
     static bool     IsShareNearCutoff   (int set, int read, double cutoff);
 
+    //  Whether the run of FF of `count` bytes from `first`, which can cross
+    //  the end of a revolution, is a sector's data, not sync bytes (FitGap).
+    static bool     IsDataRun (std::span<const Byte> bytes, std::span<const uint8_t> zeros, size_t first, size_t count);
+
     //  The bytes of a position's stream whose zero bits more reads would
     //  settle (CountZeros), 0 when it has no stream.
     static size_t   CountUnsure         (const Position & position);
