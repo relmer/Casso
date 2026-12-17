@@ -1209,7 +1209,12 @@ bool RawWriteArcs::TryPlanRing (const Ring & ring, const std::map<Byte, int> & s
         needs.push_back (each.need);
     }
 
-    KeepHandoffs (needs, outPlan);
+    //  Arcs that overlap in angle write over each other from a half track
+    //  away, so the ring isn't planned.
+    if (!KeepHandoffs (needs, outPlan))
+    {
+        return false;
+    }
 
     for (size_t one = 0; one < outPlan.arcs.size(); one++)
     {
@@ -1242,20 +1247,21 @@ bool RawWriteArcs::TryPlanRing (const Ring & ring, const std::map<Byte, int> & s
 //  at either position, since a write a half track away trims what it passes.
 //  An arc isn't cut short of `needs`, its sectors' good bytes: one that
 //  can't end in time is added to the plan's crowded, with the next arc's
-//  position.
+//  position. False when an arc can't end before the next starts.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void RawWriteArcs::KeepHandoffs (const std::vector<size_t> & needs, RawWriteArcPlan & ioPlan)
+bool RawWriteArcs::KeepHandoffs (const std::vector<size_t> & needs, RawWriteArcPlan & ioPlan)
 {
     size_t               turn  = ioPlan.turn;
     std::vector<size_t>  order (ioPlan.arcs.size());
+    bool                 apart = true;
 
 
 
     if (turn == 0 || order.size() < 2)
     {
-        return;
+        return true;
     }
 
     std::iota (order.begin(), order.end(), (size_t) 0);
@@ -1285,7 +1291,11 @@ void RawWriteArcs::KeepHandoffs (const std::vector<size_t> & needs, RawWriteArcP
         {
             ioPlan.crowded.push_back ({ arc.position, next.position });
         }
+
+        apart = apart && arc.cells <= room;
     }
+
+    return apart;
 }
 
 
@@ -1349,14 +1359,14 @@ bool RawWriteArcs::TryListArcs (const Ring & ring, const std::map<Byte, int> & s
         arc.first = has->first;
         arc.end   = GetArcEnd (*ring.streams[side], ring.sectors[side], sides, *has);
         arc.need  = (has->at + count - has->first) % count + has->good;
-        arc.start = side == 0 ? has->start : (has->start * ring.turns[0] / ring.turns[1] + offset) % ring.turns[0];
+        arc.start = side == 0 ? has->start : (has->start * ring.turns[0] / ring.turns[1] + GetLocalOffset (ring, *has, offset)) % ring.turns[0];
 
         //  An upper sector the lower turn also reads near the same angle goes
         //  at its angle there. An off-center read is stretched unevenly, so
         //  one offset for the whole turn can put a sector a percent of a turn
         //  away from it. A sector with the same first byte farther away is
         //  another sector.
-        if (side == 1 && lower != ring.sectors[0].end() && lower->good >= kMinArcBytes)
+        if (side == 1 && lower != ring.sectors[0].end() && lower->good >= kMinArcBytes && IsSameSector (ring, *lower, *has))
         {
             size_t  apart = (lower->start + ring.turns[0] - arc.start) % ring.turns[0];
 
@@ -1471,8 +1481,80 @@ void RawWriteArcs::CopyBytes (const RawWriteStream & stream, size_t first, size_
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  RawWriteArcs::GetLocalOffset
+//
+//  The offset of the upper sector with the same bytes at both positions that
+//  is nearest before `upper` in the upper turn, or `offset` with none. An
+//  off-center read is stretched unevenly, so the offset near a sector places
+//  it better than the offset of the whole turn.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t RawWriteArcs::GetLocalOffset (const Ring & ring, const Sector & upper, size_t offset)
+{
+    size_t  nearest = ring.turns[1];
+    size_t  local   = offset;
+
+
+
+    for (const Sector & other : ring.sectors[1])
+    {
+        size_t  before = (upper.start + ring.turns[1] - other.start) % ring.turns[1];
+        auto    lower  = std::find_if (ring.sectors[0].begin(), ring.sectors[0].end(), [&other] (const Sector & sector) { return sector.key == other.key; });
+
+        if (lower == ring.sectors[0].end() || before >= nearest || !IsSameSector (ring, *lower, other))
+        {
+            continue;
+        }
+
+        nearest = before;
+        local   = (lower->start + ring.turns[0] - other.start * ring.turns[0] / ring.turns[1] % ring.turns[0]) % ring.turns[0];
+    }
+
+    return local;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteArcs::IsSameSector
+//
+//  Whether a lower and an upper sector have the same first kSameBytes bytes,
+//  or as many as both read well.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWriteArcs::IsSameSector (const Ring & ring, const Sector & lower, const Sector & upper)
+{
+    const RawWriteStream &  low   = *ring.streams[0];
+    const RawWriteStream &  high  = *ring.streams[1];
+    size_t                  bytes = std::min ({ kSameBytes, lower.good, upper.good });
+
+
+
+    for (size_t i = 0; i < bytes; i++)
+    {
+        if (low.values[(lower.at + i) % low.values.size()] != high.values[(upper.at + i) % high.values.size()])
+        {
+            return false;
+        }
+    }
+
+    return bytes >= kSameBytes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RawWriteArcs::GetRingOffset
 //
+//  A ring is aligned by the sectors with the same bytes at both positions.
 //  A ring whose two turns have no sector in common is aligned by the angles
 //  between sectors, from the ring with the most in common: each pair of a
 //  lower and an upper sector has an offset, and the one most others are
@@ -1489,28 +1571,24 @@ size_t RawWriteArcs::GetRingOffset (const Ring & ring, const std::map<Byte, doub
 
 
 
+    //  Sectors with the same bytes at both positions: each pair's offset,
+    //  and the one most pairs are near is taken. A first byte alone can be
+    //  a bad read of another sector's, as Lode Runner's track 18 has a 9F
+    //  where 9D is.
     for (const Sector & upper : ring.sectors[1])
     {
         for (const Sector & lower : ring.sectors[0])
         {
-            size_t  good = std::min (lower.good, upper.good);
-
-            if (lower.key != upper.key || good <= best)
+            if (lower.key == upper.key && IsSameSector (ring, lower, upper))
             {
-                continue;
+                offsets.push_back ((lower.start + ring.turns[0] - upper.start * ring.turns[0] / ring.turns[1] % ring.turns[0]) % ring.turns[0]);
             }
-
-            best   = good;
-            offset = (lower.start + ring.turns[0] - upper.start * ring.turns[0] / ring.turns[1]) % ring.turns[0];
         }
     }
 
-    if (best > 0)
-    {
-        return offset;
-    }
+    best = offsets.size();
 
-    for (const Sector & upper : ring.sectors[1])
+    for (const Sector & upper : best > 0 ? std::span<const Sector>() : std::span<const Sector> (ring.sectors[1]))
     {
         for (const Sector & lower : ring.sectors[0])
         {

@@ -157,8 +157,11 @@ private:
     static constexpr size_t  kHandoffCells  = 320;      // the cells of a ring's turn left between the end of one arc and the start of the next
     static constexpr size_t  kNearAngle     = 2;        // the percent of a turn within which an upper sector is the lower sector with its first byte
 
+    static constexpr size_t  kSameBytes     = 32;       // the first bytes of a sector that match at both positions of a ring when it is one sector
+
     //  Cuts a ring plan's arcs to end kHandoffCells before the next arc.
-    static void  KeepHandoffs (const std::vector<size_t> & needs, RawWriteArcPlan & ioPlan);
+    //  False when two arcs overlap.
+    static bool  KeepHandoffs (const std::vector<size_t> & needs, RawWriteArcPlan & ioPlan);
 
     //  A sector of a ring's turn: its first byte, and where its arc begins, a
     //  few sync bytes before that byte.
@@ -191,6 +194,12 @@ private:
         const RawWriteStream  * streams[2] = {};
         std::vector<Sector>     sectors[2];
     };
+
+    //  The offset that places an upper sector in the lower turn's angles.
+    static size_t  GetLocalOffset (const Ring & ring, const Sector & upper, size_t offset);
+
+    //  Whether a ring's lower and upper sector are one sector.
+    static bool  IsSameSector (const Ring & ring, const Sector & lower, const Sector & upper);
 
     //  One stream of the image: its positions and arcs, and for each arc the
     //  arc of the group it is and whether all of it is here.

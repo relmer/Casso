@@ -524,8 +524,9 @@ public:
     //  A ring's turn: each sector after sync bytes and one 8-bit $FF, with
     //  sync bytes between. A sector of the other position, read off center,
     //  turns to bad bytes after kRingGoodBytes when `isOffCenterBad`. The
-    //  sector with first byte `missing` is sync bytes, as a read that lacks it.
-    static RawWriteStream MakeRingTrack (bool isUpper, bool isOffCenterBad, uint32_t seed, Byte missing = 0)
+    //  sector with first byte `missing` is sync bytes, as a read that lacks it,
+    //  or other data after the first byte `standIn` when that is set.
+    static RawWriteStream MakeRingTrack (bool isUpper, bool isOffCenterBad, uint32_t seed, Byte missing = 0, Byte standIn = 0)
     {
         Bits            bits;
         RawWriteStream  stream;
@@ -536,7 +537,9 @@ public:
         {
             std::vector<Byte>  data   = MakeData (seed + (uint32_t) i);
             bool               isBad  = isOffCenterBad && IsUpperKey (i) != isUpper;
-            bool               isGone = kRingKeys[i] == missing;
+            bool               isFake = kRingKeys[i] == missing && standIn != 0;
+            bool               isGone = kRingKeys[i] == missing && !isFake;
+            std::vector<Byte>  other  = MakeData (seed + 99);
 
             for (size_t s = 0; s < kRingLeadSyncs; s++)
             {
@@ -544,11 +547,11 @@ public:
             }
 
             AppendByte (0xFF,                              0, bits);
-            AppendByte (isGone ? (Byte) 0xFF : kRingKeys[i], isGone ? kSyncCells - 8 : 0, bits);
+            AppendByte (isGone ? (Byte) 0xFF : isFake ? standIn : kRingKeys[i], isGone ? kSyncCells - 8 : 0, bits);
 
             for (size_t at = 0; at < kRingBytes; at++)
             {
-                AppendByte (isGone ? (Byte) 0xFF : isBad && at >= kRingGoodBytes ? (Byte) 0x80 : data[at % data.size()], 0, bits);
+                AppendByte (isGone ? (Byte) 0xFF : isFake ? other[at % other.size()] : isBad && at >= kRingGoodBytes ? (Byte) 0x80 : data[at % data.size()], 0, bits);
             }
 
             for (size_t s = 0; s < kRingGapSyncs; s++)
@@ -649,6 +652,54 @@ public:
 
                     Assert::IsTrue (&other == &arc || after >= arc.cells + 320, L"An arc ends less than a handoff before another starts");
                 }
+            }
+        }
+    }
+
+
+    //  An upper read with a second 9F where 9D is, with other data, as Lode
+    //  Runner's track 18 has, is aligned by the sectors whose bytes match:
+    //  each upper arc goes at its sector's angle in the lower turn, and no
+    //  arc overlaps another.
+    TEST_METHOD (PlanRings_AlignsARing_BySectorsWithTheSameBytes)
+    {
+        RawWriteStream                     low   = MakeRingTrack (false, true, 100);
+        RawWriteStream                     high  = MakeRingTrack (true,  true, 100, 0x9D, 0x9F);
+        RawWriteStream                     lowB  = MakeRingTrack (false, true, 200);
+        RawWriteStream                     highB = MakeRingTrack (true,  true, 200);
+        std::vector<RawWriteArcs::Source>  sources;
+        std::vector<RawWriteArcPlan>       plans;
+
+
+
+        sources = { { 52, &low }, { 54, &high }, { 58, &lowB }, { 60, &highB } };
+
+        RawWriteArcs::PlanRings (sources, plans);
+
+        Assert::AreEqual ((size_t) 2, plans.size());
+
+        for (const RawWriteArcPlan::Arc & arc : plans[0].arcs)
+        {
+            for (const RawWriteArcPlan::Arc & other : plans[0].arcs)
+            {
+                size_t  after = (other.start + plans[0].turn - arc.start) % plans[0].turn;
+
+                Assert::IsTrue (&other == &arc || after >= arc.cells, L"An arc overlaps another");
+            }
+
+            //  Both reads have the same layout, so every arc starts where
+            //  its sector starts in the lower read.
+            if (arc.position == 54)
+            {
+                const RawWriteArcPlan::Arc *  twin = nullptr;
+
+                for (const RawWriteArcPlan::Arc & other : plans[1].arcs)
+                {
+                    twin = GetArcKey (other) == GetArcKey (arc) ? &other : twin;
+                }
+
+                Assert::IsNotNull (twin);
+                Assert::IsTrue (arc.start + 2 * 80 >= twin->start && arc.start <= twin->start + 2 * 80, L"An upper arc is at its sector's angle");
             }
         }
     }
