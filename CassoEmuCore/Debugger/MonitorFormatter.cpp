@@ -3,6 +3,7 @@
 #include "Debugger/MonitorFormatter.h"
 
 #include "Debugger/AppleWinFormatter.h"
+#include "Debugger/SoftRegisterText.h"
 
 
 
@@ -64,7 +65,7 @@ bool MonitorFormatter::TryFormatData (const ReplyData & data, Lines & lines)
     else if (auto * v = std::get_if<DisassemblyData> (&data)) { FormatDisassembly (*v, lines); }
     else if (auto * v = std::get_if<CompareData>     (&data)) { FormatCompare     (*v, lines); }
     else if (auto * v = std::get_if<SearchHitsData>  (&data)) { FormatSearchHits  (*v, lines); }
-    else if (auto * v = std::get_if<RegistersData>   (&data)) { lines.push_back (FormatRegisters (v->registers, v->machine)); }
+    else if (auto * v = std::get_if<RegistersData>   (&data)) { FormatRegisterData (*v, lines); }
     else if (auto * v = std::get_if<CalcData>        (&data)) { lines.push_back (std::format ("={:0{}X}", v->value, v->value > kByteMax ? kWordDigits : kByteDigits)); }
     else
     {
@@ -230,6 +231,35 @@ std::string MonitorFormatter::FormatRegisters (const Cpu6502Registers & register
     }
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MonitorFormatter::FormatRegisterData
+//
+//  The registers line, and the imaginary registers under it while llvm-mos
+//  debug info is loaded; a write to one of them replies with that register.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MonitorFormatter::FormatRegisterData (const RegistersData & data, Lines & lines)
+{
+    if (!SoftRegisterText::IsRegisterName (data.only))
+    {
+        lines.push_back (FormatRegisters (data.registers, data.machine));
+    }
+
+    if (data.softRegisters.has_value())
+    {
+        for (const std::string & line : SoftRegisterText::GetLines (*data.softRegisters, data.only, '=', false))
+        {
+            lines.push_back (line);
+        }
+    }
 }
 
 

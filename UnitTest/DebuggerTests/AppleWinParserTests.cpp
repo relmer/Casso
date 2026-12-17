@@ -70,6 +70,19 @@ namespace DebuggerTests
         }
 
 
+        //  PANEL SHOW prints a panel; its name may contain a space.
+        TEST_METHOD (Panel_Show_PrintsAPanel)
+        {
+            AppleWinParseResult  show = ParseOk ("panel show Disk II");
+
+
+
+            Assert::AreEqual ((int) DebugVerb::ShowPanel, (int) show.command.verb);
+            Assert::AreEqual (std::string ("Disk II"),    show.command.text);
+            ParseFails ("PANEL SHOW", ParseStatus::Invalid);
+        }
+
+
         //  A panel's title can hold a space, and FindProvider matches titles,
         //  so every word after the verb is the name.
         TEST_METHOD (Panel_NameWithSpace_IsOneName)
@@ -780,7 +793,7 @@ namespace DebuggerTests
         //  Arguments past the ones a command reads are an error, not dropped.
         TEST_METHOD (BreakpointCommands_ExtraArgumentsAreAnError)
         {
-            ParseFails ("BP 300 400",      ParseStatus::Invalid);
+            ParseFails ("BPA 300 400",     ParseStatus::Invalid);
             ParseFails ("BPA 300 IF A=1",  ParseStatus::Invalid);
             ParseFails ("BPA 300 BEFORE",  ParseStatus::Invalid);
             ParseFails ("BPC 1 2",         ParseStatus::Invalid);
@@ -790,6 +803,20 @@ namespace DebuggerTests
             ParseFails ("BP 300 IFA=41",   ParseStatus::Invalid);
             ParseOk    ("BP 300 IF A=1");
             ParseOk    ("BPA 300");
+        }
+
+
+        //  BP with several addresses is one breakpoint; the first is a1.
+        TEST_METHOD (Breakpoint_SeveralAddressesAreOneBreakpoint)
+        {
+            DebugCommand  command = ParseOk ("BP 300 400 500 IF A=1").command;
+
+
+
+            Assert::AreEqual ((Word) 0x300, command.a1);
+            Assert::AreEqual ((size_t) 2, command.moreAddresses.size());
+            Assert::AreEqual ((Word) 0x500, command.moreAddresses[1]);
+            ParseFails ("BP 300:310 400", ParseStatus::Invalid);
         }
 
 

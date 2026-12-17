@@ -319,6 +319,33 @@ void CodeViews::HoldCode (bool isHeld, int view)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CodeViews::CenterOnLoad
+//
+//  The first build after another C program loads moves the PC to the middle
+//  of the view that follows it, as Follow PC does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CodeViews::CenterOnLoad (const std::shared_ptr<const CDebugInfo> & info) const
+{
+    bool  isNewProgram = info != nullptr && info != m_loadedInfo;
+
+
+
+    m_loadedInfo = info;
+
+    if (isNewProgram)
+    {
+        ShowPcIn (m_follow);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CodeViews::ChooseCodeStart
 //
 //  A pinned pane stays where it was put. A following pane MOVES ONLY WHEN IT
@@ -331,7 +358,8 @@ void CodeViews::HoldCode (bool isHeld, int view)
 //  When the PC does leave, it comes back in the MIDDLE, so what led there is
 //  on screen with it. With source rows, only some of the lines fit in the
 //  view, and the window reports how many: the PC on a line past those has
-//  left, and the middle is theirs.
+//  left, and the middle is theirs. In a C program, a stopped machine's PC
+//  within kEdgeLines of the top or bottom of the view has left too.
 //
 //  While the machine runs, a view the user scrolled isn't moved until
 //  kScrollHoldMs pass with no more scrolling, so the code near the PC can
@@ -346,12 +374,20 @@ Word CodeViews::ChooseCodeStart (DebugSession & session, Word pc, int view, bool
     CodeView  & v       = m_code[(size_t) view];
     size_t      inView  = (v.visible > 0) ? (std::min) ((size_t) v.visible, v.shown.size()) : v.shown.size();
     int         half    = ((v.visible > 0) ? (std::min) (v.visible, v.lines) : v.lines) / 2;
-    bool        shown   = std::find (v.shown.begin(), v.shown.begin() + (std::ptrdiff_t) inView, pc) != v.shown.begin() + (std::ptrdiff_t) inView;
+    auto        pcAt    = std::find (v.shown.begin(), v.shown.begin() + (std::ptrdiff_t) inView, pc);
+    bool        shown   = pcAt != v.shown.begin() + (std::ptrdiff_t) inView;
+    size_t      index   = (size_t) (pcAt - v.shown.begin());
+    bool        isNear  = false;
+    bool        isC     = session.GetFiles().GetCDebugInfo() != nullptr;
     bool        isHeld  = isRunning && (v.isMenuHeld || (v.scrolledAtMs.has_value() && m_clock() - *v.scrolledAtMs < kScrollHoldMs));
     bool        hasHold = isRunning && v.scrolledAtMs.has_value();
     Word        top     = 0;
 
 
+
+    isNear = shown && !isRunning && view == m_follow && inView > (size_t) (2 * kEdgeLines + 1) &&
+             (index < (size_t) kEdgeLines || index >= inView - (size_t) kEdgeLines) && isC;
+    shown  = shown && !isNear;
 
     if (v.centerOnPc)
     {

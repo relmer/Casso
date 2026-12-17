@@ -264,7 +264,7 @@ bool DxuiTextView::GetCellLeftPx (int row, int cell, float & outX) const
         return false;
     }
 
-    outX = (float) GetTextLeft() + m_layout.GetCellX (m_layout.GetRows()[(size_t) row], cell);
+    outX = (float) (cell < m_fixedCells ? GetTextBaseLeft() : GetTextLeft()) + m_layout.GetCellX (m_layout.GetRows()[(size_t) row], cell);
     return true;
 }
 
@@ -518,6 +518,8 @@ DxuiTextViewport DxuiTextView::GetViewport() const
     viewport.padPx          = m_scaler.ToPx (s_kPadDip);
     viewport.textLeft       = GetTextLeft();
     viewport.textBaseLeft   = GetTextBaseLeft();
+    viewport.fixedCells     = m_fixedCells;
+    viewport.fixedRightPx   = GetTextBaseLeft() + ((m_fixedCells > 0 && !m_layout.GetRows().empty()) ? (int) std::lround (m_layout.GetCellX (m_layout.GetRows().front(), m_fixedCells)) : 0);
     viewport.textAreaRight  = GetTextAreaRightPx();
     viewport.textWidthPx    = GetTextWidthPx (IsScrollbarVisible());
     viewport.gutterPx       = GetGutterPx();
@@ -536,7 +538,291 @@ DxuiTextViewport DxuiTextView::GetViewport() const
     viewport.hoverSpan      = m_hoverSpan;
     viewport.pictures       = &m_pictures;
 
+    if (IsCaretOn())
+    {
+        Position  caret = ClampToCaretCell (m_selection.GetCaret());
+
+        viewport.caretRow    = caret.row;
+        viewport.caretCell   = m_caretCell;
+        viewport.caretOffset = caret.offset;
+    }
+
     return viewport;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextView::IsCaretOn
+//
+//  Whether the caret is drawn now. It turns on when it moves and blinks at
+//  the system's blink time, and the view is drawn again at the next turn.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTextView::IsCaretOn() const
+{
+    int64_t   nowMs   = (int64_t) GetTickCount64();
+    UINT      blinkMs = GetCaretBlinkTime();
+    int64_t   halfMs  = (int64_t) blinkMs;
+    Position  caret   = m_selection.GetCaret();
+
+
+
+    if (m_caretCell < 0 || !m_isFocused || m_layout.GetRows().empty())
+    {
+        m_blinkAnchorMs = 0;
+        return false;
+    }
+
+    if (m_blinkAnchorMs == 0 || !(caret == m_blinkAt))
+    {
+        m_blinkAnchorMs = nowMs;
+        m_blinkAt       = caret;
+    }
+
+    if (blinkMs == INFINITE || blinkMs == 0)
+    {
+        return true;
+    }
+
+    DxuiFrameRequest::NoteAt (nowMs + halfMs - ((nowMs - m_blinkAnchorMs) % halfMs));
+
+    return (((nowMs - m_blinkAnchorMs) / halfMs) % 2) == 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextView::GetCaretCellBase
+//
+//  Where the caret cell starts in a row's characters; 0 for a row without
+//  the cell.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiTextView::GetCaretCellBase (int row) const
+{
+    const Row  & data = m_layout.GetRows()[(size_t) row];
+
+
+
+    return (data.cells.size() > (size_t) m_caretCell) ? DxuiTextLayout::GetCellBase (data, m_caretCell) : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextView::GetCaretCellSize
+//
+//  The caret cell's length in a row's characters; 0 for a row without the
+//  cell.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiTextView::GetCaretCellSize (int row) const
+{
+    const Row  & data = m_layout.GetRows()[(size_t) row];
+
+
+
+    return (data.cells.size() > (size_t) m_caretCell) ? (int) data.cells[(size_t) m_caretCell].size() : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextView::ClampToCaretCell
+//
+//  The nearest position in the caret cell of the position's row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiTextView::Position DxuiTextView::ClampToCaretCell (Position pos) const
+{
+    int  rows = (int) m_layout.GetRows().size();
+    int  base = 0;
+
+
+
+    pos.row    = std::clamp (pos.row, 0, (std::max) (0, rows - 1));
+    base       = (rows > 0) ? GetCaretCellBase (pos.row) : 0;
+    pos.offset = std::clamp (pos.offset, base, base + ((rows > 0) ? GetCaretCellSize (pos.row) : 0));
+
+    return pos;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextView::GetCaretTarget
+//
+//  Where a key moves the caret from a position in the caret cell.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiTextView::Position DxuiTextView::GetCaretTarget (Position from, WPARAM vk, bool ctrl) const
+{
+    const std::wstring  * text   = nullptr;
+    int                   last   = (int) m_layout.GetRows().size() - 1;
+    int                   base   = GetCaretCellBase (from.row);
+    int                   column = from.offset - base;
+    int                   size   = GetCaretCellSize (from.row);
+    Position              to     = from;
+    auto                  isWord = [] (wchar_t ch) { return iswalnum (ch) || ch == L'_'; };
+    auto                  atRow  = [this] (int row, int col) { return Position { row, GetCaretCellBase (row) + std::clamp (col, 0, GetCaretCellSize (row)) }; };
+
+
+
+    if (m_layout.GetRows()[(size_t) from.row].cells.size() > (size_t) m_caretCell)
+    {
+        text = &m_layout.GetRows()[(size_t) from.row].cells[(size_t) m_caretCell];
+    }
+
+    switch (vk)
+    {
+    case VK_LEFT:
+        if (column == 0)
+        {
+            to = (from.row > 0) ? atRow (from.row - 1, INT_MAX) : from;
+        }
+        else if (!ctrl || text == nullptr)
+        {
+            to.offset--;
+        }
+        else
+        {
+            //  Back past spaces, then past the run of word or other
+            //  characters before them.
+            while (column > 0 && iswspace ((*text)[(size_t) column - 1]))
+            {
+                column--;
+            }
+
+            for (bool word = column > 0 && isWord ((*text)[(size_t) column - 1]); column > 0 && !iswspace ((*text)[(size_t) column - 1]) && isWord ((*text)[(size_t) column - 1]) == word; )
+            {
+                column--;
+            }
+
+            to.offset = base + column;
+        }
+
+        break;
+
+    case VK_RIGHT:
+        if (column >= size)
+        {
+            to = (from.row < last) ? atRow (from.row + 1, 0) : from;
+        }
+        else if (!ctrl || text == nullptr)
+        {
+            to.offset++;
+        }
+        else
+        {
+            //  Past the run of word or other characters, then past the
+            //  spaces after it, to the start of the next word.
+            for (bool word = isWord ((*text)[(size_t) column]); column < size && !iswspace ((*text)[(size_t) column]) && isWord ((*text)[(size_t) column]) == word; )
+            {
+                column++;
+            }
+
+            while (column < size && iswspace ((*text)[(size_t) column]))
+            {
+                column++;
+            }
+
+            to.offset = base + column;
+        }
+
+        break;
+
+    case VK_UP:    to = atRow ((std::max) (0, from.row - 1), column);                    break;
+    case VK_DOWN:  to = atRow ((std::min) (last, from.row + 1), column);                 break;
+    case VK_PRIOR: to = atRow ((std::max) (0, from.row - GetLineCap()), column);         break;
+    case VK_NEXT:  to = atRow ((std::min) (last, from.row + GetLineCap()), column);      break;
+    case VK_HOME:  to = ctrl ? atRow (0, 0) : atRow (from.row, 0);                       break;
+    case VK_END:   to = ctrl ? atRow (last, INT_MAX) : atRow (from.row, INT_MAX);        break;
+    default:       break;
+    }
+
+    return to;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextView::TryMoveCaret
+//
+//  Moves the caret for a key, and with Shift down the selection's end, then
+//  scrolls the caret into view; Ctrl+Up and Ctrl+Down scroll without moving
+//  it. Up and Down return to the caret's column
+//  from before them when a row is long enough.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTextView::TryMoveCaret (const DxuiKeyEvent & ev)
+{
+    bool      vertical = ev.vk == VK_UP || ev.vk == VK_DOWN || ev.vk == VK_PRIOR || ev.vk == VK_NEXT;
+    bool      handled  = vertical || ev.vk == VK_LEFT || ev.vk == VK_RIGHT || ev.vk == VK_HOME || ev.vk == VK_END;
+    Position  from     = {};
+    Position  to       = {};
+
+
+
+    if (m_caretCell < 0 || m_layout.GetRows().empty() || ev.kind != DxuiKeyEventKind::Down || ev.alt || !handled ||
+        (ev.ctrl && (ev.vk == VK_PRIOR || ev.vk == VK_NEXT)))
+    {
+        return false;
+    }
+
+    //  Ctrl+Up and Ctrl+Down scroll a line, the caret on its line.
+    if (ev.ctrl && vertical)
+    {
+        ScrollLines ((ev.vk == VK_UP) ? -1 : 1);
+        return true;
+    }
+
+    from = ClampToCaretCell (m_selection.GetCaret());
+
+    if (vertical && m_caretColumn >= 0 && from == m_caretMovedTo)
+    {
+        from.offset = GetCaretCellBase (from.row) + m_caretColumn;
+    }
+
+    to = ClampToCaretCell (GetCaretTarget (from, ev.vk, ev.ctrl));
+
+    m_caretColumn = vertical ? from.offset - GetCaretCellBase (from.row) : -1;
+
+    m_selection.Select (ev.shift ? ClampToCaretCell (m_selection.GetAnchor()) : to, to);
+    m_caretMovedTo = to;
+
+    if (m_rowFocus)
+    {
+        m_focusRow = to.row;
+    }
+
+    ScrollToPosition (to);
+
+    return true;
 }
 
 
@@ -748,10 +1034,10 @@ void DxuiTextView::EnsureCellSize (IDxuiTextRenderer & text, const IDxuiTheme & 
 
 void DxuiTextView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
-    HRESULT              hr          = S_OK;
     DxuiFontHandle       font        = m_layout.IsProportional() ? theme.BodyFont() : theme.MonospaceFont();
     int                  last        = 0;
     float                clipLeft    = 0.0f;
+    bool                 isSplit     = false;
     DxuiTextViewport     viewport;
     DxuiTextViewPainter  linePainter (m_layout, viewport, m_selection, m_find);
 
@@ -788,22 +1074,19 @@ void DxuiTextView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
         linePainter.PaintLineGutter (painter, text, theme, lineIndex);
     }
 
-    clipLeft = (m_leftColumn > 0) ? (float) GetTextBaseLeft() : (float) m_boundsDip.left;
+    //  With fixed cells and the text scrolled, the cells that scroll are
+    //  clipped to the right of the fixed ones, which are drawn after them.
+    isSplit  = m_fixedCells > 0 && m_leftColumn > 0;
+    clipLeft = isSplit ? (float) viewport.fixedRightPx : (m_leftColumn > 0) ? (float) GetTextBaseLeft() : (float) m_boundsDip.left;
 
-    hr = text.PushClipRect (clipLeft, (float) m_boundsDip.top, (float) m_boundsDip.right - clipLeft, (float) (m_boundsDip.bottom - m_boundsDip.top - GetHorzBarPx()));
-    IGNORE_RETURN_VALUE (hr, S_OK);
+    linePainter.SetCellRange (isSplit ? m_fixedCells : 0, INT_MAX);
+    PaintLines (painter, text, theme, linePainter, font, clipLeft, (float) m_boundsDip.right, last);
 
-    painter.PushClip (clipLeft, (float) m_boundsDip.top, (float) m_boundsDip.right - clipLeft, (float) (m_boundsDip.bottom - m_boundsDip.top - GetHorzBarPx()));
-
-    for (int lineIndex = m_topLine; lineIndex < last; lineIndex++)
+    if (isSplit)
     {
-        linePainter.PaintLine (painter, text, theme, lineIndex, font);
+        linePainter.SetCellRange (0, m_fixedCells);
+        PaintLines (painter, text, theme, linePainter, font, (float) GetTextBaseLeft(), (float) viewport.fixedRightPx, last);
     }
-
-    painter.PopClip();
-
-    hr = text.PopClipRect();
-    IGNORE_RETURN_VALUE (hr, S_OK);
 
     if (IsScrollbarVisible() && !m_vertBarHidden)
     {
@@ -847,6 +1130,50 @@ bool DxuiTextView::SetHoverPoint (POINT point)
     m_hoverSpan = span;
 
     return changed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextView::PaintLines
+//
+//  The text of the lines from the top line to `last`, clipped across from
+//  `clipLeft` to `clipRight` and above the sideways scroll bar.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTextView::PaintLines (
+    IDxuiPainter         & painter,
+    IDxuiTextRenderer    & text,
+    const IDxuiTheme     & theme,
+    DxuiTextViewPainter  & linePainter,
+    const DxuiFontHandle & font,
+    float                  clipLeft,
+    float                  clipRight,
+    int                    last) const
+{
+    HRESULT  hr     = S_OK;
+    float    height = (float) (m_boundsDip.bottom - m_boundsDip.top - GetHorzBarPx());
+
+
+
+    hr = text.PushClipRect (clipLeft, (float) m_boundsDip.top, clipRight - clipLeft, height);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    painter.PushClip (clipLeft, (float) m_boundsDip.top, clipRight - clipLeft, height);
+
+    for (int lineIndex = m_topLine; lineIndex < last; lineIndex++)
+    {
+        linePainter.PaintLine (painter, text, theme, lineIndex, font);
+    }
+
+    painter.PopClip();
+
+    hr = text.PopClipRect();
+    IGNORE_RETURN_VALUE (hr, S_OK);
 }
 
 
@@ -1085,6 +1412,11 @@ void DxuiTextView::SetFocusRow (int row)
 
     m_focusRow = row;
     m_selection.Select (Position { row, 0 }, Position { row, 0 });
+
+    if (m_caretCell >= 0)
+    {
+        m_selection.Select (ClampToCaretCell (Position { row, 0 }), ClampToCaretCell (Position { row, 0 }));
+    }
 
     ScrollToPosition (m_selection.GetAnchor());
 }

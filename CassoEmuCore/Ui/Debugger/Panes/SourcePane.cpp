@@ -56,10 +56,12 @@ void SourcePane::Configure (HWND hwnd)
     m_view->SetColumnCap          (SourceRows::kTextCell, SourceRows::kAnnotationColumn);
     m_view->SetColumnGap          (SourceRows::kNumberCell, SourceRows::kArrowGapCells);
     m_view->SetFirstClippedColumn (SourceRows::kAnnotationCell);
+    m_view->SetFixedCells         (SourceRows::kTextCell);
     m_view->SetGutter             (CodeMargins::kGlyphDip, CodeMargins::kIconDip);
     m_view->SetGlyphCenterDip     (CodeMargins::kGlyphCenterDip);
     m_view->SetGutterBand         (CodeMargins::kGlyphDip, CodeMargins::kHeatDip);
     m_view->SetRowFocus           (true);
+    m_view->SetCaretCell          (SourceRows::kTextCell);
     m_banner->SetSeverity         (DxuiInfoBar::Severity::Info);
     m_banner->SetOnAction         ([this] (size_t)
     {
@@ -123,6 +125,22 @@ void SourcePane::SetHeat (const std::optional<HeatMapView::Palette> & palette)
 
     m_heatPalette = palette;
     m_view->SetGutter (CodeMargins::kGlyphDip + (palette.has_value() ? CodeMargins::kHeatDip : 0), CodeMargins::kIconDip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourcePane::SetLineNumbersShown
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SourcePane::SetLineNumbersShown (bool shown)
+{
+    m_isStyleStale       = m_isStyleStale || shown != m_isLineNumbersShown;
+    m_isLineNumbersShown = shown;
 }
 
 
@@ -273,6 +291,7 @@ void SourcePane::SetFile (int fileId)
     m_isDropped       = false;
     m_isLoose         = false;
     m_pendingTopLine  = 0;
+    m_pendingCentered = false;
     m_assemblerChoice = SourceSyntax::Assembler::Any;
 
     if (fileId < 0)
@@ -337,21 +356,24 @@ int SourcePane::GetTopSourceLine() const
 //  SourcePane::SetTopSourceLine
 //
 //  Placed once the rows are laid out; until then it waits, as ScrollTo does.
-//  The line is the view's active row, as a click on it makes it.
+//  The line is the view's active row, as a click on it makes it. A centered
+//  line goes as near the middle of the view as the scroll allows.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SourcePane::SetTopSourceLine (int line)
+void SourcePane::SetTopSourceLine (int line, bool isCentered)
 {
     int  first = (line > 0) ? m_view->GetFirstLineOfRow (GetRowOfLine (line)) : -1;
+    int  cap   = std::max (1, m_view->GetLineCap());
 
 
 
-    m_pendingTopLine = (first < 0) ? line : 0;
+    m_pendingTopLine  = (first < 0) ? line : 0;
+    m_pendingCentered = (first < 0) && isCentered;
 
     if (first >= 0)
     {
-        m_view->SetTopLine  (first);
+        m_view->SetTopLine  (isCentered ? std::max (0, first - (cap - 1) / 2) : first);
         m_view->SetFocusRow (GetRowOfLine (line));
     }
 }
@@ -422,6 +444,7 @@ void SourcePane::Rebuild()
     std::wstring                          bannerText;
     std::wstring                          elsewhere;
     std::vector<DxuiTextView::Row>        rows;
+    std::vector<int>                      rowLines;
     auto                                  heat         = (m_heatPalette.has_value() && !m_isLoose && m_state->lineRanges != nullptr) ? m_heatLevels : nullptr;
     std::set<std::pair<int, int>>         unmatched    = (m_state->unmatchedLines != nullptr) ? *m_state->unmatchedLines : std::set<std::pair<int, int>>();
 
@@ -496,9 +519,19 @@ void SourcePane::Rebuild()
             }
         }
 
+        rowLines = SourceRows::GetRowLines (rows);
+
+        for (DxuiTextView::Row & row : rows)
+        {
+            if (!m_isLineNumbersShown && row.cells.size() > (size_t) SourceRows::kNumberCell)
+            {
+                row.cells[(size_t) SourceRows::kNumberCell].clear();
+            }
+        }
+
         if (heat != nullptr)
         {
-            SourceRows::AddHeatStrips (rows, m_fileId, *m_state->lineRanges, *heat, *m_heatPalette, m_state->unmatchedLines.get());
+            SourceRows::AddHeatStrips (rows, m_fileId, *m_state->lineRanges, *heat, *m_heatPalette, m_state->unmatchedLines.get(), m_state->lineMoreRanges.get());
         }
 
         //  For the same file the selection is left in place, so a drag across
@@ -514,7 +547,7 @@ void SourcePane::Rebuild()
 
         m_rowsHeatLevels   = heat;
         m_rowsUnmatched    = std::move (unmatched);
-        m_rowLines         = SourceRows::GetRowLines (m_view->GetRows());
+        m_rowLines         = std::move (rowLines);
         m_rowsDisabled     = disabled;
         m_rowsLineOperands = m_state->lineOperands;
         m_rowsHover        = m_hoverLine;
@@ -550,7 +583,8 @@ void SourcePane::Rebuild()
     }
 
     bannerText = SourceBannerText::GetBannerText (m_match, GetFileName (m_fileId), !m_lines.empty(), depth, level > 0,
-                                                  GetFileName (shown.first), shown.second, invokedName, invokedBy.second);
+                                                  GetFileName (shown.first), shown.second, invokedName, invokedBy.second,
+                                                  m_isC ? m_state->debugFilePath : std::wstring());
     elsewhere  = m_isDropped ? std::wstring() : SourceBannerText::GetFoundElsewhereText (GetFileName (m_fileId), m_state->debugFilePath, m_foundPath, m_match == SourceMatch::Exact);
 
     if (!elsewhere.empty())
@@ -599,25 +633,29 @@ void SourcePane::Rebuild()
 //  SourcePane::ScrollTo
 //
 //  Leaves the view alone when the line is already on screen; otherwise puts
-//  it a third of the way down. A view that has not been painted yet has not
-//  measured its text and cannot place the line, so the scroll waits for
-//  FollowMarkedLine.
+//  it a third of the way down. In a C file the line goes to the middle of
+//  the view when it is off screen or within kEdgeLines of the top or bottom
+//  edge, so the lines around it are in view as a program steps. A view that
+//  has not been painted yet has not measured its text and cannot place the
+//  line, so the scroll waits for FollowMarkedLine.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SourcePane::ScrollTo (int line)
 {
-    int  first = m_view->GetFirstLineOfRow (GetRowOfLine (line));
-    int  top   = m_view->GetTopLine();
-    int  cap   = std::max (1, m_view->GetLineCap());
+    int   first    = m_view->GetFirstLineOfRow (GetRowOfLine (line));
+    int   top      = m_view->GetTopLine();
+    int   cap      = std::max (1, m_view->GetLineCap());
+    bool  isOut    = first < top || first >= top + cap;
+    bool  isNear   = m_isC && cap > 2 * kEdgeLines + 1 && (first < top + kEdgeLines || first >= top + cap - kEdgeLines);
 
 
 
     m_followPending = first < 0;
 
-    if (first >= 0 && (first < top || first >= top + cap))
+    if (first >= 0 && (isOut || isNear))
     {
-        m_view->SetTopLine (std::max (0, first - cap / 3));
+        m_view->SetTopLine (std::max (0, m_isC ? first - (cap - 1) / 2 : first - cap / 3));
     }
 }
 
@@ -639,7 +677,7 @@ void SourcePane::FollowMarkedLine()
 {
     if (m_pendingTopLine > 0)
     {
-        SetTopSourceLine (m_pendingTopLine);
+        SetTopSourceLine (m_pendingTopLine, m_pendingCentered);
     }
     else if (m_followPending && m_rowsLine > 0)
     {
@@ -655,12 +693,18 @@ void SourcePane::FollowMarkedLine()
 //
 //  SourcePane::ShowLine
 //
+//  A line out of view is put in the middle of the view, once the rows are
+//  laid out if they aren't yet.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void SourcePane::ShowLine (int fileId, int line)
 {
     int  row   = -1;
     int  start = 0;
+    int  first = 0;
+    int  top   = m_view->GetTopLine();
+    int  cap   = std::max (1, m_view->GetLineCap());
 
 
 
@@ -669,7 +713,12 @@ void SourcePane::ShowLine (int fileId, int line)
         return;
     }
 
-    ScrollTo (line);
+    first = m_view->GetFirstLineOfRow (GetRowOfLine (line));
+
+    if (first < 0 || first < top || first >= top + cap)
+    {
+        SetTopSourceLine (line, true);
+    }
 
     //  The line's text is selected, after the marker and number cells.
     row = GetRowOfLine (line);
@@ -763,29 +812,47 @@ std::optional<int> SourcePane::GetLineAt (POINT atDip) const
 //
 //  SourcePane::TryGetHeatTip
 //
-//  Over the gutter's heat band, on a line whose bytes have heat.
+//  Over the gutter's heat band, on a line whose bytes have heat, or on a line
+//  with no code that has a blend of the heat around it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool SourcePane::TryGetHeatTip (POINT atDip, HeatStrip::Tip & tip, RECT & anchor) const
 {
     DxuiTextView::Position           at    = m_view->HitTest (atDip);
-    const std::pair<Word, Word>    * range = nullptr;
-    int                              side  = 0;
+    std::pair<Word, Word>            range;
+    std::pair<int, int>              place;
+    std::map<std::pair<int, int>, std::vector<std::pair<Word, Word>>>::const_iterator  more;
+    bool                             isMore = false;
+    int                              side   = 0;
 
 
 
-    if (m_rowsHeatLevels == nullptr || !m_state.has_value() || m_state->lineRanges == nullptr || !m_view->IsInGutterBand (atDip) ||
-        at.row < 0 || at.row >= (int) m_view->GetRows().size() || !m_view->GetRowSide (at.row, side) || side != 0 ||
-        !m_state->lineRanges->contains ({ m_fileId, at.row + 1 }) ||
+    if (m_rowsHeatLevels == nullptr || !m_heatPalette.has_value() || !m_state.has_value() || m_state->lineRanges == nullptr || !m_view->IsInGutterBand (atDip) ||
+        at.row < 0 || at.row >= (int) m_view->GetRows().size() || !m_view->GetRowSide (at.row, side) || side != 0)
+    {
+        return false;
+    }
+
+    anchor = RECT { atDip.x, atDip.y, atDip.x + 1, atDip.y + 1 };
+
+    if (SourceRows::IsBlendRow (m_view->GetRows(), (size_t) at.row, m_fileId, *m_state->lineRanges))
+    {
+        tip.text = SourceRows::kpszNoCodeTip;
+        return true;
+    }
+
+    if (!m_state->lineRanges->contains ({ m_fileId, at.row + 1 }) ||
         (m_state->unmatchedLines != nullptr && m_state->unmatchedLines->contains ({ m_fileId, at.row + 1 })))
     {
         return false;
     }
 
-    range  = &m_state->lineRanges->at ({ m_fileId, at.row + 1 });
-    tip    = HeatStrip::GetTip (*m_rowsHeatLevels, range->first, (size_t) (range->second - range->first) + 1, false);
-    anchor = RECT { atDip.x, atDip.y, atDip.x + 1, atDip.y + 1 };
+    place  = { m_fileId, at.row + 1 };
+    more   = (m_state->lineMoreRanges != nullptr) ? m_state->lineMoreRanges->find (place) : std::map<std::pair<int, int>, std::vector<std::pair<Word, Word>>>::const_iterator();
+    isMore = m_state->lineMoreRanges != nullptr && more != m_state->lineMoreRanges->end();
+    range  = SourceRows::GetHottestRange (m_state->lineRanges->at (place), isMore ? &more->second : nullptr, *m_rowsHeatLevels, *m_heatPalette);
+    tip    = HeatStrip::GetTip (*m_rowsHeatLevels, range.first, (size_t) (range.second - range.first) + 1, false);
 
     return !tip.text.empty();
 }
@@ -873,19 +940,49 @@ std::optional<Word> SourcePane::GetFocusAddress() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SourcePane::ToggleFocusBreakpoint
+//
+//  F9 on the line the keyboard is on, as a press on its margin, or on the
+//  next line with code.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SourcePane::ToggleFocusBreakpoint()
+{
+    int                 file = m_fileId;
+    std::optional<int>  line = FindBreakpointLine (std::max (m_view->GetFocusRow(), 0));
+
+
+
+    if (!line.has_value())
+    {
+        return false;
+    }
+
+    m_run ([this, file, at = *line] (CommandMode mode) { return *SourceLineLookup::GetToggleAction (*m_state, file, at, mode); });
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SourcePane::OnDoubleClick
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SourcePane::OnDoubleClick (POINT atDip)
 {
-    std::optional<int>  line  = GetLineAt (atDip);
+    std::optional<int>  under = GetLineAt (atDip);
+    std::optional<int>  line  = under.has_value() ? FindBreakpointLine (GetRowOfLine (*under)) : std::nullopt;
     int                 file  = m_fileId;
 
 
 
     //  The window builds the action at once, in the session's mode.
-    if (line.has_value() && HasCode (*line) && SourceLineLookup::GetToggleAction (*m_state, file, *line, CommandMode::AppleWin).has_value())
+    if (line.has_value())
     {
         m_run ([this, file, at = *line] (CommandMode mode) { return *SourceLineLookup::GetToggleAction (*m_state, file, at, mode); });
     }
@@ -917,14 +1014,16 @@ bool SourcePane::HasCode (int line) const
 //
 //  SourcePane::SetGutterHover
 //
-//  Rows are built again only when the line under the pointer changes.
+//  The gray breakpoint is on the line a press would set one on. Rows are
+//  built again only when that line changes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool SourcePane::SetGutterHover (POINT atDip)
 {
-    std::optional<int>  line  = m_view->IsInGutter (atDip) ? GetLineAt (atDip) : std::nullopt;
-    int                 hover = (line.has_value() && HasCode (*line)) ? *line : -1;
+    std::optional<int>  under = m_view->IsInGutter (atDip) ? GetLineAt (atDip) : std::nullopt;
+    std::optional<int>  line  = under.has_value() ? FindBreakpointLine (GetRowOfLine (*under)) : std::nullopt;
+    int                 hover = line.value_or (-1);
 
 
 
@@ -952,14 +1051,16 @@ bool SourcePane::SetGutterHover (POINT atDip)
 //  SourcePane::ClickGutter
 //
 //  A press anywhere on the margin is the margin's, so it doesn't start a
-//  selection in the text; on a line with no code it does nothing.
+//  selection in the text. On a line with no code the breakpoint goes on the
+//  next line that has some.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool SourcePane::ClickGutter (POINT atDip)
 {
-    std::optional<int>  line = GetLineAt (atDip);
-    int                 file = m_fileId;
+    std::optional<int>  under = GetLineAt (atDip);
+    std::optional<int>  line  = under.has_value() ? FindBreakpointLine (GetRowOfLine (*under)) : std::nullopt;
+    int                 file  = m_fileId;
 
 
 
@@ -968,7 +1069,7 @@ bool SourcePane::ClickGutter (POINT atDip)
         return false;
     }
 
-    if (line.has_value() && HasCode (*line) && SourceLineLookup::GetToggleAction (*m_state, file, *line, CommandMode::AppleWin).has_value())
+    if (line.has_value())
     {
         m_run ([this, file, at = *line] (CommandMode mode) { return *SourceLineLookup::GetToggleAction (*m_state, file, at, mode); });
     }
@@ -1379,7 +1480,87 @@ const SymbolInfo * SourcePane::FindSymbolAt (POINT atDip, const std::vector<Symb
 //
 ////////////////////////////////////////////////////////////////////////////////
 
+bool SourcePane::TryGetCursor (int & line, int & column) const
+{
+    int                        focus = m_view->GetFocusRow();
+    DxuiTextView::Position     caret = m_view->GetCaret();
+    const DxuiTextView::Row  * row   = nullptr;
+    int                        start = 0;
+
+
+
+    if (focus < 0 || focus >= (int) m_rowLines.size() || focus >= (int) m_view->GetRows().size() || m_rowLines[(size_t) focus] <= 0)
+    {
+        return false;
+    }
+
+    row    = &m_view->GetRows()[(size_t) focus];
+    line   = m_rowLines[(size_t) focus];
+    column = 1;
+
+    if (caret.row == focus && row->cells.size() > (size_t) SourceRows::kTextCell)
+    {
+        start  = (int) (row->cells[0].size() + 1 + row->cells[1].size() + 1);
+        column = (std::max) (1, caret.offset - start + 1);
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourcePane::GetWordAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
 std::wstring SourcePane::GetWordAt (POINT atDip) const
+{
+    std::wstring  text;
+    int           ch = 0;
+
+
+
+    return TryGetTextAt (atDip, text, ch) ? SourceLineText::GetWordAt (text, ch) : std::wstring();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourcePane::GetCExpressionAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring SourcePane::GetCExpressionAt (POINT atDip) const
+{
+    std::wstring  text;
+    int           ch = 0;
+
+
+
+    return TryGetTextAt (atDip, text, ch) ? SourceLineText::GetCExpressionAt (text, ch) : std::wstring();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourcePane::TryGetTextAt
+//
+//  The text cell of the row under a point, after the marker and number, and
+//  the character in it; false off the text cell.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SourcePane::TryGetTextAt (POINT atDip, std::wstring & text, int & ch) const
 {
     DxuiTextView::Position     at    = m_view->HitTest (atDip);
     const DxuiTextView::Row  * row   = nullptr;
@@ -1389,24 +1570,26 @@ std::wstring SourcePane::GetWordAt (POINT atDip) const
 
     if (at.row < 0 || at.row >= (int) m_view->GetRows().size())
     {
-        return {};
+        return false;
     }
 
     row = &m_view->GetRows()[(size_t) at.row];
 
     if (row->cells.size() <= (size_t) SourceRows::kTextCell)
     {
-        return {};
+        return false;
     }
 
     start = (int) (row->cells[0].size() + 1 + row->cells[1].size() + 1);
 
     if (at.offset < start || at.offset > start + (int) row->cells[(size_t) SourceRows::kTextCell].size())
     {
-        return {};
+        return false;
     }
 
-    return SourceLineText::GetWordAt (row->cells[(size_t) SourceRows::kTextCell], at.offset - start);
+    text = row->cells[(size_t) SourceRows::kTextCell];
+    ch   = at.offset - start;
+    return true;
 }
 
 
@@ -1417,13 +1600,14 @@ std::wstring SourcePane::GetWordAt (POINT atDip) const
 //
 //  SourcePane::FindMacroLine
 //
-//  A row's second cell is its line's number.
+//  The line of each row is in m_rowLines, since the number cell is blank
+//  while line numbers are off.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::optional<int> SourcePane::FindMacroLine (const std::wstring & name) const
 {
-    int  number = 0;
+    const std::vector<DxuiTextView::Row>  & rows = m_view->GetRows();
 
 
 
@@ -1432,18 +1616,12 @@ std::optional<int> SourcePane::FindMacroLine (const std::wstring & name) const
         return std::nullopt;
     }
 
-    for (const DxuiTextView::Row & row : m_view->GetRows())
+    for (size_t i = 0; i < rows.size() && i < m_rowLines.size(); i++)
     {
-        if (row.cells.size() <= (size_t) SourceRows::kTextCell || !SourceLineText::IsMacroDefinition (row.cells[(size_t) SourceRows::kTextCell], name))
+        if (rows[i].cells.size() > (size_t) SourceRows::kTextCell && m_rowLines[i] > 0 &&
+            SourceLineText::IsMacroDefinition (rows[i].cells[(size_t) SourceRows::kTextCell], name))
         {
-            continue;
-        }
-
-        number = _wtoi (row.cells[1].c_str());
-
-        if (number > 0)
-        {
-            return number;
+            return m_rowLines[i];
         }
     }
 
@@ -1558,4 +1736,39 @@ int SourcePane::GetRowOfLine (int line) const
     }
 
     return (int) (found - m_rowLines.begin());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourcePane::FindBreakpointLine
+//
+//  The line on a row that can take a breakpoint, or the first such line on
+//  the rows after it, as in Visual Studio: a declaration, comment or blank
+//  line moves the breakpoint to the code that follows. None for a row of -1.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<int> SourcePane::FindBreakpointLine (int row) const
+{
+    std::optional<int>  found;
+
+
+
+    for (int at = row; at >= 0 && at < (int) m_rowLines.size() && !found.has_value() && m_state.has_value(); at++)
+    {
+        int  line = m_rowLines[(size_t) at];
+
+
+
+        if (line > 0 && HasCode (line) && SourceLineLookup::GetToggleAction (*m_state, m_fileId, line, CommandMode::AppleWin).has_value())
+        {
+            found = line;
+        }
+    }
+
+    return found;
 }

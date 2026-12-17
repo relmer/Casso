@@ -5,6 +5,7 @@
 #include "Ui/Debugger/WatchActions.h"
 
 #include "Debugger/Basic/BasicProgramFactory.h"
+#include "Debugger/CWatchEvaluator.h"
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/WatchTable.h"
 
@@ -171,6 +172,42 @@ std::vector<DebuggerAction> WatchEdits::GetWatchEditActions (const DebuggerViewS
     }
 
     return {};
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchEdits::GetCEditActions
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DebuggerAction> WatchEdits::GetCEditActions (const CWatchRow & row, const std::string & typed, CommandMode mode, std::string & error)
+{
+    std::vector<std::pair<CByteTarget, Byte>>  writes;
+    std::vector<DebuggerAction>                actions;
+
+
+
+    if (!CWatchEvaluator::TryMakeEdit (row, typed, writes, error))
+    {
+        return actions;
+    }
+
+    for (const auto & [target, value] : writes)
+    {
+        std::string  name = target.reg == CRegisterKind::A ? "A"
+                          : target.reg == CRegisterKind::X ? "X"
+                          : target.reg == CRegisterKind::Y ? "Y"
+                          :                                  "P";
+
+        actions.push_back (target.isRegister ? MemoryActions::GetSetRegister (name, (Word) value, mode)
+                                             : MemoryActions::GetEnterByte (target.address, value, mode));
+    }
+
+    return actions;
 }
 
 

@@ -163,7 +163,7 @@ public:
 
     TEST_METHOD (AFreshStartGivesTheReason)
     {
-        Assert::AreEqual (std::wstring (L"The saved history for the Apple //e couldn't be loaded because the cards it was saved with can't be built. "
+        Assert::AreEqual (std::wstring (L"The history for the Apple //e couldn't be loaded because the cards it was saved with can't be built. "
                                         L"ROM file not found: Mockingboard.rom"),
                           AutoStatePolicy::FormatFreshStart (L"Apple //e", "ROM file not found: Mockingboard.rom"));
     }

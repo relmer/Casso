@@ -71,8 +71,9 @@ public:
     //  The opcodes, a 256-entry table read in place, whose fetches the CPU
     //  reports to the watcher; null for none. Applied to each CPU the machine
     //  is rebuilt with (ApplyOpcodeWatch).
-    void  SetOpcodeWatch   (const bool * opcodes, IOpcodeWatcher * watcher);
-    void  ApplyOpcodeWatch ();
+    void              SetOpcodeWatch   (const bool * opcodes, IOpcodeWatcher * watcher);
+    IOpcodeWatcher  * GetOpcodeWatcher () const { return m_watcher; }
+    void              ApplyOpcodeWatch ();
 
     //  The watch on the input behind live, or null. Set, RunCycles ends after
     //  an instruction that read a line that input would change.

@@ -24,13 +24,17 @@ class DriveLabel
 {
 public:
     //  `diskBlocks` is the mounted disk's or image's size, 0 for none;
-    //  `capacityBlocks` is a ProFile's fixed size.
+    //  `capacityBlocks` is a ProFile's or Sider's fixed size.
     static std::wstring  GetTitle   (const DeskDrive & drive, bool numbered);
 
     //  The slot the guest sees the drive in: slot 5 for a //c's own drives.
     static int           GetSlot    (const DeskDrive & drive);
     static std::wstring  GetDetail  (DeskDriveModel model, uint32_t diskBlocks, uint32_t capacityBlocks);
     static std::wstring  FormatSize (uint32_t blocks);
+
+    //  A hard drive's size: a Sider's as it was sold, 10 MB or 20 MB, and
+    //  any other's from FormatSize.
+    static std::wstring  FormatDriveSize (DeskDriveModel model, uint32_t blocks);
 
     //  A drive's line under its disk's name on the desk: its label, if it
     //  has one, then its model and size, as "SCSI-6: Hard disk 20SC (32MB)".

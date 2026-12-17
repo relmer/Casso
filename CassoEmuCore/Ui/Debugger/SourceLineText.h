@@ -42,6 +42,13 @@ public:
     //  takes it; empty for none.
     static std::wstring  GetWordAt (const std::wstring & line, int ch);
 
+    //  The C expression that ends with the identifier at a character: the
+    //  identifier, or with members of what comes before it, as `p->x`,
+    //  `w.whole` or `a[2].x`. A subscript is a number. Empty off an identifier,
+    //  in a comment, or where the chain starts with something else, such as a
+    //  call.
+    static std::wstring  GetCExpressionAt (const std::wstring & line, int ch);
+
     //  Whether a line defines a macro of a name: "name macro" as AS65 and
     //  Merlin's MAC write it, or ".macro name" as ca65 writes it.
     static bool  IsMacroDefinition (const std::wstring & line, const std::wstring & name);

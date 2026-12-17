@@ -7,6 +7,7 @@
 class DebugSession;
 class Microcode;
 struct DebugFile;
+struct DebugSourceFile;
 
 
 
@@ -63,6 +64,17 @@ public:
     static std::vector<int>  GetIds        (DebugSession & session);
     static int               GetFirstAdded (const std::vector<int> & before, const std::vector<int> & after);
 
+    //  The id of the source file with this name, or its name without folders,
+    //  in a debug file's list of files; absent when there is none.
+    static std::optional<int>  FindSourceFile (const std::vector<DebugSourceFile> & files, const std::string & name);
+
+    //  The error for a source file that is not in the debug file, and the
+    //  notice for a line breakpoint that moved to a line with code.
+    static std::string         GetUnknownSourceFileError (const std::string & file, const std::wstring & debugFilePath);
+    static std::string         GetNoCodeNotice           (int line, int target);
+    static std::string         GetInvalidLineError       (uint32_t line, const std::string & file);
+    static std::string         GetPastLastCodeError      (uint32_t line, const std::string & file);
+
     static bool            TrySave        (DebugSession & session, int id, SavedEntry & saved);
     static int             Add            (DebugSession & session, const SavedEntry & saved);
     static void            Replace        (DebugSession & session, int id, const SavedEntry & saved);
@@ -80,7 +92,6 @@ public:
 private:
     static void                SetAddress     (DebugSession & session, const DebugCommand & command, Reply & reply);
     static void                SetSourceLine  (DebugSession & session, const DebugCommand & command, Reply & reply);
-    static std::optional<int>  FindSourceFile (const DebugFile & file, const std::string & name);
     static void                SetCondition   (DebugSession & session, const DebugCommand & command, Reply & reply);
     static void                SetWatchpoint  (DebugSession & session, const DebugCommand & command, WatchAccess access, Reply & reply);
     static void                SetValue       (DebugSession & session, const DebugCommand & command, Reply & reply);
@@ -98,6 +109,10 @@ private:
     //  A source line definition's line with code and the address ranges it
     //  produced; false with the reason in the reply.
     static bool  TryResolveSourceLine (DebugSession & session, const DebugCommand & command, int & target, std::vector<std::pair<Word, Word>> & ranges, Reply & reply);
+
+    //  The id of an execution breakpoint with the condition that stops at the
+    //  address, or -1.
+    static int   GetCoveringId        (DebugSession & session, Word address, const Expression & condition);
 
     static bool       TryMakeEntry (const DebugCommand & definition, int id, const BreakpointInfo & old, Breakpoint & breakpoint, Watchpoint & watchpoint, bool & isWatchpoint);
     static WatchMode  GetMode      (const DebugCommand & command);

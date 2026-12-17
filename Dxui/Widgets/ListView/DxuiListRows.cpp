@@ -1214,7 +1214,9 @@ void DxuiListRows::PaintCell (
             DxuiListIcons::PaintActivityDot (text, iconX, iconY, iconPx, m_list.m_theme->Accent(), m_list.m_theme->ContentBackground(), 1.0f);
         }
 
-        iconShift = iconPx + (float) m_list.GetCellIconGapPx();
+        //  The text starts past the icon's right edge, which a wide icon
+        //  has past its height.
+        iconShift = (std::max) (iconPx, iconX + iconW - (place.left + padL)) + (float) m_list.GetCellIconGapPx();
     }
     else if ((int) c == m_list.m_iconColumn)
     {
@@ -1598,16 +1600,17 @@ uint32_t DxuiListRows::GetNeighborFill (int row, size_t c) const
 //  DxuiListRows::FillBlended
 //
 //  The cell's color at its middle, fading to the midpoint with the row above
-//  at its top and with the row below at its bottom. An edge with no fill
-//  beyond it is flat.
+//  at its top and with the row below at its bottom. At an edge with no fill
+//  beyond it, the color fades out to clear.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DxuiListRows::FillBlended (IDxuiPainter & painter, float x, float width, const CellSpot & place, uint32_t fill) const
 {
     float     half   = place.height / 2.0f;
-    uint32_t  top    = (place.above != 0) ? DxuiColor::Mix (place.above, fill, 0.5f) : fill;
-    uint32_t  bottom = (place.below != 0) ? DxuiColor::Mix (fill, place.below, 0.5f) : fill;
+    uint32_t  clear  = fill & 0x00FFFFFFu;
+    uint32_t  top    = (place.above != 0) ? DxuiColor::Mix (place.above, fill, 0.5f) : clear;
+    uint32_t  bottom = (place.below != 0) ? DxuiColor::Mix (fill, place.below, 0.5f) : clear;
 
 
 

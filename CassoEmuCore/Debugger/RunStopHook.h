@@ -41,6 +41,12 @@ class MachineHost;
 //  instruction step out. An instruction with no line never ends a source
 //  step, so code without source runs through.
 //
+//  A C line ends a source step only where the line table marks a statement,
+//  and C steps go by inline depth as well as by line: into stops in an
+//  inlined call it enters at any line; over runs inlined calls through as it
+//  runs calls; and out, from inside an inlined call, stops at the first
+//  statement outside it, with no JSR or RTS to go by.
+//
 //  An interrupt taken during a step over or a step out, by instruction or by
 //  source line, runs to the end of its handler without ending the step, as a
 //  call does, and the step then goes on from the instruction the interrupt
@@ -83,6 +89,10 @@ public:
     bool        ShouldStopBefore (Word pc) override;
     bool        HasPendingStop   () const override;
 
+    //  Whether a step out at the PC leaves an inlined call by inline depth
+    //  rather than a call by its return.
+    static bool  IsInlineStepOut (const RunRequest & request, Word pc);
+
 private:
     static constexpr Byte             kJsr             = 0x20;
     //  Recorded for an interrupt taken in place of an instruction: neither a
@@ -105,7 +115,9 @@ private:
     //  The line at an address that a source step compares: the innermost for
     //  a step into, the outermost otherwise. Absent where no line produced
     //  the address.
-    std::optional<std::pair<int, int>>  GetStepLine (Word pc) const;
+    std::optional<std::pair<int, int>>     GetStepLine     (Word pc) const;
+    const SourcePosition                 * GetStepPosition (Word pc) const;
+    static const SourcePosition          * GetStepPosition (const RunRequest & request, Word pc);
 
     //  The memory mapped at the stack page now.
     DebugAddress  GetStack () const;
@@ -145,6 +157,11 @@ private:
     std::optional<Word>                  m_resumePc;
     uint64_t                             m_resumeCycles = 0;     // the CPU's cycles when m_resumePc was set
     std::optional<std::pair<int, int>>   m_startLine;
+
+    //  The inlined calls containing the address the step began at, and
+    //  whether the step is a step out of the innermost of them.
+    int                                  m_startDepth   = 0;
+    bool                                 m_isInlineOut  = false;
 
     //  Where a watchpoint hit left the PC. The run ended before the
     //  instruction there was asked about, so the next run asks.

@@ -132,8 +132,11 @@ static const std::set<std::string>  s_kKnownTopLevel = {
     "debuggerEchoActions",
     "debuggerLinksInFileExplorer",
     "debuggerSkipNotice",
+    "debuggerCc65NoticeShownPaths",
+    "debuggerCc65NoticeHidden",
     "debuggerOpenViews",
     "debuggerTextZoomPercent",
+    "debuggerSoftRegisterView",
     "debuggerSourceFolders",
     "debuggerProgramSourceFolders",
     "debuggerWindowState",
@@ -1343,8 +1346,11 @@ JsonValue GlobalUserPrefs::ToJson() const
     root.emplace_back ("debuggerEchoActions",        JsonValue (debugger.echoActions));
     root.emplace_back ("debuggerLinksInFileExplorer", JsonValue (debugger.linksInFileExplorer));
     root.emplace_back ("debuggerSkipNotice",         JsonValue (debugger.skipNoticeShown));
+    root.emplace_back ("debuggerCc65NoticeShownPaths", RecentDisksToJson (debugger.cc65NoticeShownPaths));
+    root.emplace_back ("debuggerCc65NoticeHidden",     JsonValue (debugger.isCc65NoticeHidden));
     root.emplace_back ("debuggerOpenViews",  JsonValue (debugger.openViews));
     root.emplace_back ("debuggerTextZoomPercent", JsonValue ((double) debugger.textZoomPercent));
+    root.emplace_back ("debuggerSoftRegisterView", JsonValue ((double) debugger.softRegisterView));
     root.emplace_back ("debuggerSourceFolders",        RecentDisksToJson (debugger.sourceFolders));
     root.emplace_back ("debuggerProgramSourceFolders", FolderMapToJson (debugger.programSourceFolders));
 
@@ -1655,9 +1661,18 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
     debugger.echoActions     = TryGetBoolOpt (v, "debuggerEchoActions", debugger.echoActions);
     debugger.linksInFileExplorer = TryGetBoolOpt (v, "debuggerLinksInFileExplorer", debugger.linksInFileExplorer);
     debugger.skipNoticeShown = TryGetBoolOpt (v, "debuggerSkipNotice",  debugger.skipNoticeShown);
+    debugger.isCc65NoticeHidden = TryGetBoolOpt (v, "debuggerCc65NoticeHidden", debugger.isCc65NoticeHidden);
 
     debugger.textZoomPercent = std::clamp (GetIntOpt (v, "debuggerTextZoomPercent", debugger.textZoomPercent),
                                           DebuggerSettings::kMinTextZoomPercent, DebuggerSettings::kMaxTextZoomPercent);
+
+    debugger.softRegisterView = GetIntOpt (v, "debuggerSoftRegisterView", debugger.softRegisterView);
+
+    debugger.cc65NoticeShownPaths.clear();
+    if (v.HasArray ("debuggerCc65NoticeShownPaths", sourceFolderArr))
+    {
+        RecentDisksFromJson (*sourceFolderArr, debugger.cc65NoticeShownPaths);
+    }
 
     debugger.sourceFolders.clear();
     if (v.HasArray ("debuggerSourceFolders", sourceFolderArr))

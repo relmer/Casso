@@ -1734,5 +1734,5 @@ bool DxuiMenuBar::ShouldShowMnemonicCues (bool openedByKeyboard) const
         return true;
     }
 
-    return openedByKeyboard || m_cuesToggled || (DxuiInputState::GetAsyncKeyState (VK_MENU) & 0x8000) != 0;
+    return openedByKeyboard || m_cuesToggled || m_hasFocus || (DxuiInputState::GetAsyncKeyState (VK_MENU) & 0x8000) != 0;
 }

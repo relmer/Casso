@@ -114,6 +114,28 @@ public:
 
 
 
+    TEST_METHOD (Flow_NumberedItemHasItsNumberInTheGutter)
+    {
+        NotesLayoutMetrics           metrics;
+        std::vector<PlacedNotesRun>  runs;
+        FormattedLine                item;
+
+
+
+        item.kind   = FormattedLineKind::Bullet;
+        item.number = 3;
+        item.runs   = { { "item" } };
+
+        ReleaseNotesLayout::Flow ({ item }, 500.0f, metrics, Measure, runs);
+
+        Assert::AreEqual ((size_t) 2, runs.size());
+        Assert::AreEqual (std::wstring (L"3."), runs[0].text);
+        Assert::IsTrue   (runs[0].x >= 0.0f, L"the number is inside the body");
+        Assert::AreEqual (runs[0].x + runs[0].width, runs[1].x);
+    }
+
+
+
     TEST_METHOD (Flow_HeadingIsBoldAndTallerWithAGapAbove)
     {
         NotesLayoutMetrics           metrics;

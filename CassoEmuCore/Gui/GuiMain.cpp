@@ -38,6 +38,7 @@
 #include "Ui/Settings/SettingsPanelState.h"
 #include "Ui/Chrome/CassoTheme.h"
 #include "Ui/Dialogs/CommandLineHelpDialog.h"
+#include "Shell/Components/ShellDisks.h"
 #include "Shell/Components/ShellWindow.h"
 #include "resource.h"
 #include "Seams/Win32FirewallHelper.h"
@@ -334,17 +335,12 @@ static HRESULT ReconcileCards (
     JsonValue        defaultJson;
     JsonParseError   parseErr;
     HRESULT          hrPrefs   = prefs.Load (assetBase, fsIo);
-    HRESULT          hrType    = S_OK;
 
 
 
     IGNORE_RETURN_VALUE (hrPrefs, S_OK);
 
     theme = CassoTheme::MakeByName (prefs.activeTheme);
-
-    // The dialog opens before the main window applies the theme's face.
-    hrType = AssetBootstrap::ApplyThemeTypography (hInstance, theme);
-    IGNORE_RETURN_VALUE (hrType, S_OK);
 
     hr = MachineConfigSource::ReadConfigText (hInstance, machineName, configPath, text);
     CHR (hr);
@@ -381,7 +377,6 @@ static HRESULT RunStartupForm (
     const wstring     & machineName,
     const JsonValue   & defaultJson,
     wstring           & inoutDisk1Path,
-    bool              & outUserExited,
     MachineConfig     & config)
 {
     HRESULT                    hr          = S_OK;
@@ -397,13 +392,10 @@ static HRESULT RunStartupForm (
     string                     image;
     BootDrive                  boot;
     ReceivingDrive             receiving;
-    bool                       userClosed  = false;
     bool                       found       = false;
     const MachineDefinition  * definition  = MachineDefinitions::Find (config.machineId);
 
 
-
-    outUserExited = false;
 
     BAIL_OUT_IF (!inoutDisk1Path.empty(), S_OK);
 
@@ -427,13 +419,13 @@ static HRESULT RunStartupForm (
     label          = boot.IsDiskIi() ? wstring (L"Drive 1") : DriveLabel::GetTitle (boot.drive, true);
 
     hr = StartupDiskPicker::Run (hInstance, hwndParent, AssetBootstrap::GetEmbeddedDisplayName (hInstance, machineName), receiving, label,
-                                 prefs.activeTheme, definition != nullptr && definition->hasBankedMemory, picked, userClosed);
+                                 prefs.activeTheme, definition != nullptr && definition->hasBankedMemory, picked);
     CHRN (hr, L"The boot disk picker could not be opened.");
 
-    // Closing the picker is a clean shutdown request, as choosing Exit in
-    // the download dialog is.
-    outUserExited = userClosed;
-    BAIL_OUT_IF (userClosed || picked.empty(), S_OK);
+    BAIL_OUT_IF (picked.empty(), S_OK);
+
+    // A disk picked here adds its folder, as a disk picked in Casso does.
+    ShellDisks::RecordKnownFolder (TextEncoding::WideToUtf8 (picked));
 
     if (boot.IsDiskIi())
     {
@@ -549,16 +541,16 @@ Error:
 //  machine plus the user's stored audio consent, not from the on-disk config,
 //  so a user-edited config cannot change what gets downloaded.
 //
-//  A user dismissing a startup dialog -- declining the download, or closing
-//  the boot-disk picker -- is a clean shutdown REQUEST, not a failure, so it
-//  travels back through outUserExited rather than as a result code. Folding it
-//  into the HRESULT would make a deliberate choice look like an error and
-//  produce a dialog complaining about it.
+//  A user dismissing a startup dialog, such as declining the download, is a
+//  clean shutdown REQUEST, not a failure, so it travels back through
+//  outUserExited rather than as a result code. Folding it into the HRESULT
+//  would make a deliberate choice look like an error and produce a dialog
+//  complaining about it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 // `outUserExited` reports that the user dismissed one of the startup
-// dialogs (declined the ROM download, or closed the boot-disk picker).
+// dialogs, such as by declining the ROM download.
 // That is a clean shutdown request rather than a failure, so it travels
 // separately from the result code.
 static HRESULT LoadMachineConfig (
@@ -644,9 +636,8 @@ static HRESULT LoadMachineConfig (
     //  resumes its automatic state skips it.
     if (AutoStatePolicy::ShouldOfferBootDisk (!inoutDisk1Path.empty(), isResumingAutoState))
     {
-        hr = RunStartupForm (hInstance, hwndParent, machineName, defaultJson, inoutDisk1Path, outUserExited, outConfig);
+        hr = RunStartupForm (hInstance, hwndParent, machineName, defaultJson, inoutDisk1Path, outConfig);
         CHR (hr);
-        BAIL_OUT_IF (outUserExited, S_OK);
     }
 
     // Validate disk images

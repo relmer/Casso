@@ -42,6 +42,10 @@ struct Breakpoint
     std::string          log;                     // BPLOG's message; empty for none
     std::string          group;                   // BPGROUP's group; empty for none
 
+    // A source line breakpoint's addresses after first, ascending. Each is a
+    // single address that stops as first does.
+    std::vector<Word>    moreAddresses;
+
     // Kind Disk: what BPDISK was given, and the routine an RWTS or driver
     // breakpoint stops at now, absent while its vector has no target.
     std::optional<DiskBreakSpec>  disk;
@@ -56,6 +60,9 @@ struct Breakpoint
 
     // The space first and last are in; the current view matches every bank.
     DebugAddress                  space;
+
+    // True when an execution breakpoint stops before the instruction at pc.
+    bool  IsExecutionAt (Word pc) const { return (pc >= first && pc <= last) || std::ranges::contains (moreAddresses, pc); }
 
     bool  IsBasic() const { return kind == BreakpointKind::BasicLine || kind == BreakpointKind::BasicVariable || kind == BreakpointKind::BasicError; }
 
@@ -92,6 +99,10 @@ public:
 
     //  first's space applies to the whole range.
     int   AddAddress       (const DebugAddress & first, Word last, const Expression & condition = {});
+
+    //  One breakpoint at each of several addresses, a source line's, which
+    //  stops at any of them. The addresses are sorted and each is kept once.
+    int   AddAddresses     (std::vector<Word> addresses, const Expression & condition = {});
     int   AddMemoryValue   (const DebugAddress & first, Word last, Byte value, const Expression & condition = {});
     int   AddOpcode        (Byte opcode);
     int   AddCondition     (const Expression & condition);
@@ -215,6 +226,10 @@ public:
     //  reported, when the entry had one.
     const std::optional<int32_t> &  GetLastConditionValue () const { return m_lastConditionValue; }
 
+    //  Why the IF expression of the last stop couldn't be evaluated; empty
+    //  when it was.
+    const std::string &             GetLastConditionError () const { return m_lastConditionError; }
+
 private:
     static constexpr size_t  kAddressCount = 0x10000;
     static constexpr Byte    kBrkOpcode    = 0x00;
@@ -223,7 +238,7 @@ private:
     bool  IsInSpace          (const Breakpoint & entry, Word address) const;
     void  RebuildAddressBits ();
     bool  TryMatchEntry    (const Breakpoint & entry, std::optional<Word> routine, Word pc, std::optional<Byte> opcode,
-                            const IDebugExpressionContext & context, std::optional<int32_t> & conditionValue) const;
+                            const IDebugExpressionContext & context, std::optional<int32_t> & conditionValue, std::string & conditionError) const;
 
     int                     & m_nextId;
     const IDebugTarget      * m_target = nullptr;
@@ -233,4 +248,5 @@ private:
     void  NoteLog (const Breakpoint & entry, const IDebugExpressionContext & context);
     std::vector<bool>         m_addressBits = std::vector<bool> (kAddressCount, false);
     std::optional<int32_t>    m_lastConditionValue;
+    std::string               m_lastConditionError;
 };

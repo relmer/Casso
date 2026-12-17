@@ -27,12 +27,15 @@ ByteChanges::ByteChanges()
 //
 //  While the machine runs nothing is marked: the heat map colors the writes.
 //  A paused read that differs marks what changed, such as a step's writes.
+//  A paused read after the cycle count advanced is a new stop, so the marks
+//  the last one left are cleared even when nothing differs.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ByteChanges::Update (bool isPaused, const Seen & seen)
+void ByteChanges::Update (bool isPaused, uint64_t cycles, const Seen & seen)
 {
     std::vector<Word>  differing;
+    bool               hasRun = m_hasCycles && cycles != m_cycles;
 
 
 
@@ -44,7 +47,7 @@ void ByteChanges::Update (bool isPaused, const Seen & seen)
         }
     }
 
-    if (!isPaused || !differing.empty())
+    if (!isPaused || hasRun || !differing.empty())
     {
         m_changed.assign (kAddressSpace, false);
 
@@ -58,6 +61,9 @@ void ByteChanges::Update (bool isPaused, const Seen & seen)
     {
         m_known[address] = (int) value;
     }
+
+    m_cycles    = cycles;
+    m_hasCycles = true;
 }
 
 
@@ -74,6 +80,8 @@ void ByteChanges::Clear()
 {
     m_known.assign   (kAddressSpace, kUnknown);
     m_changed.assign (kAddressSpace, false);
+
+    m_hasCycles = false;
 }
 
 

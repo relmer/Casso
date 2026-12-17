@@ -119,6 +119,25 @@ public:
     std::atomic<bool>                 blockOffline   { false };   // a read fails as the drive with no disk does
     std::atomic<int>                  blocksRead     { 0 };
     std::atomic<int>                  blocksWritten  { 0 };
+    //  A Sider's whole drive in slot 7, listed after blockDisk as unit 0
+    //  with kind $FE when it has any bytes. Its blocks are the module's:
+    //  the cylinders times the heads times 16 from sector 1, or 0 when
+    //  sector 0 doesn't have the Sider's boot text.
+    std::vector<Byte>                 siderDisk;
+
+    //  The Sider module's probe, with the Sider module loaded: the card in
+    //  slot 7 when siderDisk has any bytes. siderRom is the card's 2,048-byte
+    //  ROM as a ROM file has it, $C800-$CEFF then the slot's page; the status
+    //  page is part 2's reply; part 3's byte 0 is 1 after a whole-drive read
+    //  that failed, and its bytes 1 to 4 are siderSense.
+    std::vector<Byte>                 siderRom       = std::vector<Byte> (2048, 0);
+    std::vector<Byte>                 siderStatus    = std::vector<Byte> (256, 0);
+    std::array<Byte, 4>               siderSense     = {};
+    //  Whole-drive blocks whose reads fail with error $27, with the block
+    //  module loaded; and each Write blocks request received.
+    std::set<uint32_t>                siderBadBlocks;
+    std::atomic<int>                  writeRequests  { 0 };
+    std::atomic<int>                  siderProbes    { 0 };
 
     //  Each Label's text, in the order received, and each history line's.
     std::vector<std::string>          labels;
@@ -571,7 +590,12 @@ private:
                     break;
 
                 case CassoLinkCodec::kWriteBlocks:
+                    writeRequests++;
                     WriteBlocks (stop, line, packet.payload);
+                    break;
+
+                case CassoLinkCodec::kSiderProbe:
+                    SiderProbe (line, packet.payload);
                     break;
 
                 default:
@@ -640,7 +664,7 @@ private:
     void  ListBlocks (Line & line)
     {
         std::lock_guard<std::mutex>  guard (lock);
-        std::vector<Byte>            reply  = { (Byte) (blockDisk.empty() ? 0 : 1) };
+        std::vector<Byte>            reply  = { (Byte) ((blockDisk.empty() ? 0 : 1) + (siderDisk.empty() ? 0 : 1)) };
         uint32_t                     blocks = (uint32_t) (blockDisk.size() / CassoLinkCodec::kBlockSize);
 
         if (!blockDisk.empty() && appleIII)
@@ -662,7 +686,106 @@ private:
             reply.insert (reply.end(), std::begin (kUnit), std::end (kUnit));
         }
 
+        if (!siderDisk.empty())
+        {
+            uint32_t  whole = GetSiderBlocks();
+
+            reply.insert (reply.end(), { 7, 0, 0, (Byte) whole, (Byte) (whole >> 8), (Byte) (whole >> 16), CassoLinkBlockDevice::kWholeDriveKind });
+            reply.insert (reply.end(), 16 + 17, (Byte) 0);
+        }
+
         SendPacket (line, CassoLinkCodec::kBlockDevices, reply);
+    }
+
+    //  The whole drive's blocks as the module counts them.
+    uint32_t  GetSiderBlocks() const
+    {
+        static constexpr char    kBootText[]  = "FIRST CLASS PERIPHERIALS";
+        static constexpr size_t  kBootTextAt  = 0xD0;
+        static constexpr size_t  kCylindersAt = 0x100 + 0x19;
+
+        if (siderDisk.size() < 0x200 || !std::equal (kBootText, kBootText + sizeof (kBootText) - 1, siderDisk.begin() + kBootTextAt))
+        {
+            return 0;
+        }
+
+        return (((uint32_t) siderDisk[kCylindersAt] << 8) | siderDisk[kCylindersAt + 1]) * siderDisk[kCylindersAt + 2] * 16;
+    }
+
+    //  The image a request's slot, unit and SmartPort flag select.
+    std::vector<Byte> &  GetRequestDisk (const std::vector<Byte> & request)
+    {
+        return IsSiderRequest (request) ? siderDisk : blockDisk;
+    }
+
+    bool  IsSiderRequest (const std::vector<Byte> & request) const
+    {
+        return request.at (1) == 0 && request.at (2) == 0 && !siderDisk.empty();
+    }
+
+    //  The Sider module's probe: one page, as the module's sendpage sends
+    //  it, the part as its sequence number. Without the Sider module loaded
+    //  the reply is a Status with an error, since the command isn't loaded.
+    void  SiderProbe (Line & line, const std::vector<Byte> & request)
+    {
+        static constexpr size_t  kPage     = 256;
+        static constexpr size_t  kSlotPage = 0x700;
+        static constexpr size_t  kFoundAt  = 35;
+        static constexpr Byte    kSlot     = 7;
+
+        std::vector<Byte>  payload;
+        std::vector<Byte>  page (kPage, 0);
+        Byte               part    = request.size() == 3 ? request[0] : (Byte) 0xFF;
+        Byte               slot    = request.size() == 3 ? request[1] : (Byte) 0;
+        Byte               index   = request.size() == 3 ? (Byte) (request[2] & 7) : (Byte) 0;
+        bool               present = false;
+        Word               crc     = 0;
+
+        siderProbes++;
+
+        {
+            std::lock_guard<std::mutex>  guard (lock);
+
+            present = !siderDisk.empty();
+
+            if (m_moduleId != LinkProgram::kSiderModuleId || part > 3)
+            {
+                SendPacket (line, CassoLinkCodec::kStatus, { 0, 0, 0, 0, CassoLinkHost::kBlockNoDevice });
+                return;
+            }
+
+            if (part == 0 && present)
+            {
+                static constexpr Byte  kSignature[] = { 0x20, 0x00, 0x03, 0x3C, 0x59 };
+
+                std::copy (std::begin (kSignature), std::end (kSignature), page.begin() + (kSlot - 1) * 5);
+                page[kFoundAt] = kSlot;
+            }
+            else if (part == 1 && slot != 0)
+            {
+                size_t  from = index == 0 ? kSlotPage : (size_t) (index - 1) * kPage;
+
+                std::copy_n (siderRom.begin() + (ptrdiff_t) from, kPage, page.begin());
+            }
+            else if (part == 2 && slot != 0)
+            {
+                std::copy (siderStatus.begin(), siderStatus.end(), page.begin());
+            }
+            else if (part == 3 && slot != 0)
+            {
+                page[0] = m_siderFailed ? 1 : 0;
+                std::copy (siderSense.begin(), siderSense.end(), page.begin() + 1);
+                m_siderFailed = false;
+            }
+        }
+
+        crc = CassoLinkCodec::ComputeCrc (page);
+
+        payload.push_back (part);
+        payload.insert (payload.end(), page.begin(), page.end());
+        payload.push_back ((Byte) (crc & 0xFF));
+        payload.push_back ((Byte) (crc >> 8));
+        SendPacket (line, CassoLinkCodec::kSiderProbe, payload);
     }
 
     //  Each block in Block data, then the Status.
@@ -677,14 +800,31 @@ private:
             return;
         }
 
+        //  The whole drive's reads are the block module's, so they fail
+        //  while the Sider module is loaded in its place.
+        if (IsSiderRequest (request) && m_moduleId != LinkProgram::kBlockModuleId)
+        {
+            SendPacket (line, CassoLinkCodec::kStatus, { 1, request.at (0), request.at (1), 0, CassoLinkHost::kBlockNoDevice });
+            return;
+        }
+
         for (uint32_t block = first; block < first + count; block++)
         {
-            std::vector<Byte>  payload = { (Byte) block, (Byte) (block >> 8), (Byte) (block >> 16) };
-            Word               crc     = 0;
+            std::vector<Byte>  payload   = { (Byte) block, (Byte) (block >> 8), (Byte) (block >> 16) };
+            Word               crc       = 0;
+            bool               isPastEnd = IsSiderRequest (request) && (size_t) (block + 1) * CassoLinkCodec::kBlockSize > siderDisk.size();
+
+            //  A block past the drive's end fails as the controller fails it.
+            if (IsSiderRequest (request) && (siderBadBlocks.contains (block) || isPastEnd))
+            {
+                m_siderFailed = true;
+                SendPacket (line, CassoLinkCodec::kStatus, { 1, request.at (0), request.at (1), (Byte) (block - first), CassoLinkHost::kBlockIoError });
+                return;
+            }
 
             {
                 std::lock_guard<std::mutex>  guard (lock);
-                auto                         at = blockDisk.begin() + (ptrdiff_t) (block * CassoLinkCodec::kBlockSize);
+                auto                         at = GetRequestDisk (request).begin() + (ptrdiff_t) (block * CassoLinkCodec::kBlockSize);
 
                 payload.insert (payload.end(), at, at + (ptrdiff_t) CassoLinkCodec::kBlockSize);
                 crc = CassoLinkCodec::ComputeCrc (std::span<const Byte> (payload).subspan (3));
@@ -719,7 +859,7 @@ private:
             std::lock_guard<std::mutex>  guard (lock);
 
             std::copy (packet.payload.begin() + 3, packet.payload.begin() + 3 + (ptrdiff_t) CassoLinkCodec::kBlockSize,
-                       blockDisk.begin() + (ptrdiff_t) ((first + index) * CassoLinkCodec::kBlockSize));
+                       GetRequestDisk (request).begin() + (ptrdiff_t) ((first + index) * CassoLinkCodec::kBlockSize));
             blocksWritten++;
         }
 
@@ -1018,6 +1158,7 @@ private:
     std::vector<Byte>                     m_module;
     Byte                                  m_moduleId      = 0;
     Byte                                  m_moduleVersion = 0;
+    bool                                  m_siderFailed   = false;
 };
 
 

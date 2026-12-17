@@ -74,8 +74,14 @@ public:
     bool  IsResetRequired     () const;
 
     // True when OK rebuilds the running machine, which discards its memory
-    // and its automatic state, so the turn-off warning comes first.
+    // and its automatic state, so the power cycle warning comes first.
     bool  ShouldWarnBeforeOk  () const;
+
+    // The OK button's text and the pending notice for a staged machine
+    // switch or a reset-requiring hardware edit; a switch takes precedence
+    // over a power cycle. newMachine is the display name of the machine switched to.
+    static std::wstring  GetOkLabel       (bool isSwitch, bool isCycle);
+    static std::wstring  GetPendingNotice (bool isSwitch, bool isCycle, const std::wstring & newMachine);
 
     void  CommitApply         ();
     void  Cancel              (SettingsPreviewController & preview);

@@ -120,6 +120,7 @@ it back with Casso's disk tools.
 - [x] T043 [P] [US2] Add Drive 3 and Drive 4 to the disk menus, drop targets, drive widgets and `--disk3`, `--disk4` (errors on an Apple II machine; both in `--help`) in `CassoEmuCore/Shell/` and `CassoEmuCore/Cli/`
 - [x] T044 [P] [US2] Give each of the four drives the Disk II drive sounds through `Disk2AudioSource` in `CassoEmuCore/Shell/Apple3MachineBuilder.cpp`
 - [x] T045 [US2] Make the boot disk picker work for the built-in drive (FR-017), with SOS disks offered from `CassoEmuCore/Machines/Apple2/Common/StockBootDisks.h` and the picker in `CassoEmuCore/Ui/Dialogs/`
+- [ ] T148 [US2] Start fast floppies on any access to an Apple /// drive that has a disk and a running motor, not only on reads and writes, for the built-in drive and each external drive while it is connected (`Disk2Controller::NoteAccess`, `ConsumeActivity`, `CassoEmuCore/Machines/Apple3/Apple3DiskController.cpp`). Unit tests in `UnitTest/Apple3Tests/Apple3DiskControllerTests.cpp`: a status read on each of the four drives starts fast floppies, and an external drive that isn't connected doesn't
 
 **Checkpoint**: four drives work under SOS.
 
@@ -162,6 +163,7 @@ it back with Casso's disk tools.
 - [ ] T058 [US6] Audit every feature that depends on the machine type (menus, command line, debug channel, MCP adapter, screenshot capture, disk tools, game controllers, drive audio, cassette, printer, update check) and make each work or be disabled with "Not available on the Apple ///" (FR-035); list the audit in `specs/050-apple3/validation/feature-audit.md`
 - [x] T059 [P] [US6] Add `--machine Apple3` and `--machine Apple3Plus` handling (both in `--help`) and drag-and-drop mounting to the built-in drive in `CassoEmuCore/Cli/` and `CassoEmuCore/Shell/`
 - [x] T060 [P] [US6] Extend the flat themes' drive and status widgets to four drives (FR-067) in `CassoEmuCore/Ui/Chrome/`
+- [ ] T149 [US6] Show the Apple ///'s real clock rates in the CPU speed list and the status bar: 2 MHz, and `2 MHz (1 MHz)` with the slowdown icon while software has it at 1 MHz for longer than a short drop, without flicker (`CassoEmuCore/Ui/Chrome/EmulatorCommands.cpp`, `AcceleratorSlowdownGovernor`, `TurboDisplayHold`, `HardwarePage::MakeSpeedChoices`). Get the owner's approval of the new strings in `specs/050-apple3/contracts/ui-strings.md` before pushing. Unit tests: the speed choices for the Apple ///'s clock, a lasting 1 MHz mode shown as `2 MHz (1 MHz)`, and a short drop to 1 MHz not shown
 
 ---
 

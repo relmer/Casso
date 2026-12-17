@@ -513,6 +513,47 @@ namespace ProjectShellTests
 
         ////////////////////////////////////////////////////////////////////////////////
         //
+        //  AnotherProgramStartsEmptyAndIsOfferedTheItems
+        //
+        //  A program's breakpoints mean nothing in another program, so a
+        //  program with no project yet, loaded after another, starts with
+        //  none, is offered the other's, and the console says the project
+        //  started.
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (AnotherProgramStartsEmptyAndIsOfferedTheItems)
+        {
+            ProjectRig                                    rig;
+            std::shared_ptr<const DebuggerViewSnapshot>   snapshot;
+            std::vector<std::string>                      lines;
+            std::vector<ConsoleLinks::Link>               links;
+
+
+
+            rig.channelFiles.WriteAllText (L"C:\\Work\\one.bin", std::string ("\xA9\x41\x60", 3));
+            rig.channelFiles.WriteAllText (L"C:\\Work\\two.bin", std::string ("\xA9\x42\x60", 3));
+
+            rig.Attach();
+            rig.Run ("BLOAD C:\\Work\\one.bin 300");
+            rig.Run ("BP 300");
+            (void) rig.shell->GetDebugger().TakeDebuggerUpdate (snapshot, lines);
+
+            rig.Run ("BLOAD C:\\Work\\two.bin 300");
+            (void) rig.shell->GetDebugger().TakeDebuggerUpdate (snapshot, lines);
+
+            Assert::IsTrue (rig.GetBreakpointAddresses().empty(), L"two.bin starts with no breakpoints");
+            Assert::IsTrue (rig.shell->GetDebugger().GetProject().GetMerge().HasOffer(), L"one.bin's breakpoint is offered");
+            Assert::IsTrue (std::ranges::any_of (lines, [&] (const std::string & line) { return ConsoleLinks::Parse (line, links) == L"Started a debug project for two.bin"; }),
+                            L"the console says the project started");
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
         //  ALoadTheProjectMakesOffersNothing
         //
         //  The machine project's startup BLOAD opens the binary's project as
@@ -637,6 +678,40 @@ namespace ProjectShellTests
 
             Assert::IsTrue  (rig.GetBreakpointAddresses() == std::vector<Word> { 0x0500 }, L"the binary's project is open");
             Assert::IsFalse (rig.shell->GetDebugger().GetProject().GetMerge().HasOffer(), L"the machine project has no items, so nothing is offered");
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
+        //  AProjectWithOnlyItemsTheOpenOneHasOffersNothing
+        //
+        //  The machine project's breakpoint is the binary's too, so a merge
+        //  would add nothing, and nothing is offered.
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (AProjectWithOnlyItemsTheOpenOneHasOffersNothing)
+        {
+            ProjectRig  rig;
+
+
+
+            rig.channelFiles.WriteAllText (L"C:\\Work\\prog.bin", std::string ("\xA9\x41\x60", 3));
+
+            rig.Attach();
+            rig.Run ("BLOAD C:\\Work\\prog.bin 300");
+            rig.Run ("BP 500");
+            rig.Detach();
+
+            rig.Attach();
+            rig.Run ("BP 500");
+            rig.Run ("BLOAD C:\\Work\\prog.bin 300");
+
+            Assert::IsTrue  (rig.GetBreakpointAddresses() == std::vector<Word> { 0x0500 }, L"the binary's project is open");
+            Assert::IsFalse (rig.shell->GetDebugger().GetProject().GetMerge().HasOffer(), L"the binary's project has the machine project's breakpoint");
         }
 
 

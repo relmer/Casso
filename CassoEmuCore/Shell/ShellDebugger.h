@@ -169,6 +169,7 @@ public:
     void  SetDebugTraceShown       (bool shown) override                             { m_viewModel.SetTraceShown (shown); }
     void  SetDebugSoundMuted       (int channel, bool isMuted) override;
     void  SetDebugBasicShown       (bool isVisible) override                         { m_viewModel.SetBasicShown (isVisible); }
+    void  SetDebugCFrame           (size_t frame) override                           { m_viewModel.SetCFrame (frame); }
     void  SetDebugHeatMapOptions   (const HeatMapOptions & options) override         { m_viewModel.SetHeatMapOptions (options); }
     void  ResetDebugHeatMap        () override;
     void  SetDebugHeatMapHover     (std::optional<Word> address) override            { m_viewModel.SetHeatMapHover (address); }
@@ -204,6 +205,7 @@ public:
     void                SetDebuggerTraceShown       (bool shown) override;
     void                SetDebuggerSoundMuted       (int channel, bool isMuted) override;
     void                SetDebuggerBasicShown       (bool isVisible) override;
+    void                SetDebuggerCFrame           (size_t frame) override;
     void                GoToDebuggerMemory          (int window, const std::string & text) override;
     void                SelectDebuggerCode          (int view, Word address) override;
     void                ScrollDebuggerCode          (int lines, int view) override;
@@ -244,7 +246,10 @@ public:
     bool                                  IsDebuggerSkipNoticeShown        () override { return m_prefs.IsDebuggerSkipNoticeShown(); }
     void                                  SetDebuggerSkipNoticeShown       (bool isShown) override { m_prefs.SetDebuggerSkipNoticeShown (isShown); }
     int                                   GetDebuggerTextZoomPercent       () override { return m_prefs.GetDebuggerTextZoomPercent(); }
+    ICc65NoticePrefs                    * GetCc65NoticePrefs               () override { return &m_prefs; }
     void                                  SetDebuggerTextZoomPercent       (int percent) override { m_prefs.SetDebuggerTextZoomPercent (percent); }
+    int                                   GetDebuggerSoftRegisterView      () override { return m_prefs.GetDebuggerSoftRegisterView(); }
+    void                                  SetDebuggerSoftRegisterView      (int view) override { m_prefs.SetDebuggerSoftRegisterView (view); }
     std::string                           GetDebuggerDisassemblyOptions    () override { return m_prefs.GetDebuggerDisassemblyOptions(); }
     void                                  SetDebuggerDisassemblyOptions    (const std::string & text) override { m_prefs.SetDebuggerDisassemblyOptions (text); }
     std::string                           GetDebuggerHeatMapOptions        () override { return m_prefs.GetDebuggerHeatMapOptions(); }

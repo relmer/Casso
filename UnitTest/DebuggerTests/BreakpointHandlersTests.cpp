@@ -2,6 +2,7 @@
 
 #include "Debugger/Handlers/BreakpointHandlers.h"
 #include "Debugger/Handlers/BreakpointGroupHandlers.h"
+#include "Debugger/Handlers/ConfigHandlers.h"
 #include "Debugger/Handlers/SymbolHandlers.h"
 #include "HandlerTestRig.h"
 #include "TestHelpers.h"
@@ -184,6 +185,31 @@ namespace DebuggerTests
             script = BreakpointHandlers::MakeScript (rig.session);
 
             Assert::IsTrue (script.find ("BPGROUP") == std::string::npos, TextEncoding::NarrowToWide (script).c_str());
+        }
+
+
+        //  BPLOAD runs a script BPSAVE wrote, which replaces the breakpoints.
+        TEST_METHOD (BploadReplacesTheBreakpointsWithASavedScript)
+        {
+            Rig             rig;
+            ConfigHandlers  config;
+
+
+
+            rig.session.AddHandler (&config);
+
+            rig.RunOk ("BP 0300");
+            rig.RunOk ("BP 0310");
+            rig.RunOk ("BPSAVE bps.txt");
+            rig.RunOk ("BPC *");
+            rig.RunOk ("BP 0400");
+            rig.RunOk ("BPLOAD bps.txt");
+
+            Assert::AreEqual ((size_t) 2, rig.session.GetBreakpoints().GetAll().size(), L"the saved breakpoints, and only those");
+            Assert::AreEqual ((Word) 0x0300, rig.session.GetBreakpoints().GetAll().at (0).first);
+            Assert::AreEqual ((Word) 0x0310, rig.session.GetBreakpoints().GetAll().at (1).first);
+
+            rig.RunFails ("BPLOAD missing.txt", "file not found");
         }
 
 

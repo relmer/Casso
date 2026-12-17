@@ -151,6 +151,7 @@ public:
             { DeskDriveModel::Apple35Plus,  ReceivingDriveKind::Apple35   },
             { DeskDriveModel::HardDisk20SC, ReceivingDriveKind::HardDisk  },
             { DeskDriveModel::ProFile,      ReceivingDriveKind::HardDisk  },
+            { DeskDriveModel::Sider,        ReceivingDriveKind::HardDisk  },
             { DeskDriveModel::Disk3,        ReceivingDriveKind::Floppy525 },
             { DeskDriveModel::Apple3Body,   ReceivingDriveKind::Floppy525 },
         };

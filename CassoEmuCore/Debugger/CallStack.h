@@ -119,6 +119,12 @@ public:
     //  Without one the stack is page $01.
     void    SetStackLocator (std::function<DebugAddress ()> locate) { m_locateStack = std::move (locate); }
 
+    //  RC0's address while llvm-mos debug info is loaded, and the registers
+    //  now: each call made then stores RS0 and the registers
+    //  (CallStackFrame::softStackPointer).
+    void    SetSoftStackLocator (std::function<std::optional<Word> ()> locate)  { m_locateRc0 = std::move (locate); }
+    void    SetRegisterReader   (std::function<Cpu6502Registers ()> read)       { m_readRegisters = std::move (read); }
+
     //  Recording starts at the instruction at pc, with nothing known about
     //  the calls already on the stack -- unless the machine has not run an
     //  instruction since power-on, when there are none. The second form
@@ -210,6 +216,7 @@ private:
     void  MarkRisenFrames   (Byte sp, const DebugAddress & stack);
     void  AddBreak          (CallBreakKind kind, const Pending & held);
     Word  PeekWord          (Word address) const;
+    void  AddSoftStack      (CallStackFrame & frame) const;
 
     DebugAddress  GetStack       () const;
     size_t        FindInnermost  (const DebugAddress & stack) const;
@@ -223,6 +230,8 @@ private:
     std::function<uint16_t (Word)> m_locateSource;
     std::function<uint64_t ()>     m_clock;
     std::function<DebugAddress ()> m_locateStack;
+    std::function<std::optional<Word> ()>  m_locateRc0;
+    std::function<Cpu6502Registers ()>     m_readRegisters;
     bool                           m_active     = false;
     uint64_t                       m_startCycle = 0;
     std::optional<Pending>         m_pending;

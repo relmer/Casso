@@ -90,6 +90,8 @@ void RunStopHook::Begin (const RunRequest & request)
     m_interruptSp.reset();
     m_resumePc.reset();
     m_startLine    = GetStepLine (pc);
+    m_startDepth   = (GetStepPosition (pc) != nullptr) ? GetStepPosition (pc)->inlineDepth : 0;
+    m_isInlineOut  = IsInlineStepOut (request, pc);
 
     m_isInterruptTaken = false;
     SetFilter (&s_kEveryInstruction);
@@ -381,7 +383,7 @@ bool RunStopHook::IsRunComplete (Word pc, Byte sp) const
 {
     bool  isComplete  = false;
     bool  hasLeftSkip = m_request.hasSkip && (pc < m_request.skipFirst || pc > m_request.skipLast);
-    bool  isSource    = m_request.lineTable != nullptr && m_request.kind != RunKind::StepOut;
+    bool  isSource    = m_request.lineTable != nullptr && (m_request.kind != RunKind::StepOut || m_isInlineOut);
 
 
 
@@ -429,18 +431,28 @@ bool RunStopHook::IsRunComplete (Word pc, Byte sp) const
 //
 //  RunStopHook::IsSourceStepComplete
 //
-//  Into: the first instruction of a line other than the one the step began
-//  on. Over: the same, outside any call the step made, or any instruction
-//  once the routine the step began in has returned or jumped out. A pull
-//  within the line raises the stack as well, and does not end the step.
+//  Into: the first statement of a line other than the one the step began on,
+//  or of an inlined call the step entered. Over: the first statement of
+//  another line outside any call or inlined call the step made, or the first
+//  outside the inlined call it began in, or any instruction once the routine
+//  the step began in has returned or jumped out. Out of an inlined call: the
+//  first statement outside it, or a return from the routine. A pull within
+//  the line raises the stack as well, and does not end the step.
+//
+//  Every assembler line is a statement at inline depth 0, so only C lines
+//  differ from stepping by line alone.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool RunStopHook::IsSourceStepComplete (Word pc, Byte sp) const
 {
-    std::optional<std::pair<int, int>>  line       = GetStepLine (pc);
-    bool                                isNewLine  = line.has_value() && line != m_startLine;
-    bool                                isComplete = false;
+    const SourcePosition                * position    = GetStepPosition (pc);
+    std::optional<std::pair<int, int>>    line        = GetStepLine (pc);
+    bool                                  isNewLine   = line.has_value() && line != m_startLine;
+    bool                                  isStatement = position != nullptr && position->isStatement;
+    int                                   depth       = (position != nullptr) ? position->inlineDepth : 0;
+    bool                                  hasReturned = GetStack() == m_startStack && sp > m_startSp && IsTransfer (m_lastOpcode);
+    bool                                  isComplete  = false;
 
 
 
@@ -448,11 +460,16 @@ bool RunStopHook::IsSourceStepComplete (Word pc, Byte sp) const
     {
     case RunKind::StepInto:
     case RunKind::Trace:
-        isComplete = isNewLine && !m_callSp.has_value();
+        isComplete = isStatement && !m_callSp.has_value() && (isNewLine || depth > m_startDepth);
         break;
 
     case RunKind::StepOver:
-        isComplete = !m_callSp.has_value() && (isNewLine || (GetStack() == m_startStack && sp > m_startSp && IsTransfer (m_lastOpcode)));
+        isComplete = !m_callSp.has_value() &&
+                     ((isStatement && depth <= m_startDepth && (isNewLine || depth < m_startDepth)) || hasReturned);
+        break;
+
+    case RunKind::StepOut:
+        isComplete = !m_callSp.has_value() && ((isStatement && depth < m_startDepth) || hasReturned);
         break;
 
     default:
@@ -496,7 +513,7 @@ void RunStopHook::TrackCall (Word pc, Byte sp)
         m_callSp.reset();
     }
 
-    if (!m_callSp.has_value() && m_lastOpcode == kJsr && (m_request.kind == RunKind::StepOver || isFiltered))
+    if (!m_callSp.has_value() && m_lastOpcode == kJsr && (m_request.kind == RunKind::StepOver || isFiltered || m_isInlineOut))
     {
         m_callSp    = (Byte) (sp + kReturnAddressBytes);
         m_callStack = GetStack();
@@ -602,26 +619,84 @@ bool RunStopHook::IsTransfer (Byte opcode)
 
 std::optional<std::pair<int, int>> RunStopHook::GetStepLine (Word pc) const
 {
-    const std::vector<SourcePosition>  * positions = nullptr;
-    const SourcePosition               * chosen    = nullptr;
+    const SourcePosition  * chosen = GetStepPosition (pc);
 
 
 
-    if (m_request.lineTable == nullptr)
+    if (chosen == nullptr)
     {
         return std::nullopt;
     }
 
-    positions = &m_request.lineTable->GetPositionsAt (pc);
+    return std::pair<int, int> (chosen->file, chosen->line);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunStopHook::GetStepPosition
+//
+//  The position at an address that a source step compares: the innermost for
+//  a step into or out, the outermost for a step over. Null where no line
+//  produced the address.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const SourcePosition * RunStopHook::GetStepPosition (Word pc) const
+{
+    return GetStepPosition (m_request, pc);
+}
+
+
+
+const SourcePosition * RunStopHook::GetStepPosition (const RunRequest & request, Word pc)
+{
+    const std::vector<SourcePosition>  * positions = nullptr;
+
+
+
+    if (request.lineTable == nullptr)
+    {
+        return nullptr;
+    }
+
+    positions = &request.lineTable->GetPositionsAt (pc);
 
     if (positions->empty())
     {
-        return std::nullopt;
+        return nullptr;
     }
 
-    chosen = (m_request.kind == RunKind::StepOver) ? &positions->front() : &positions->back();
+    return (request.kind == RunKind::StepOver) ? &positions->front() : &positions->back();
+}
 
-    return std::pair<int, int> (chosen->file, chosen->line);
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunStopHook::IsInlineStepOut
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RunStopHook::IsInlineStepOut (const RunRequest & request, Word pc)
+{
+    const SourcePosition  * position = nullptr;
+
+
+
+    if (request.kind != RunKind::StepOut)
+    {
+        return false;
+    }
+
+    position = GetStepPosition (request, pc);
+
+    return position != nullptr && position->inlineDepth > 0;
 }
 
 

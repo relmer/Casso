@@ -748,6 +748,48 @@ JsonValue MachineCards::WritePorts (const std::vector<PortConfig> & ports)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineCards::RemoveImages
+//
+//  Write's text is compact, so each image is ',"image":"..."' with any quote
+//  in the path escaped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string MachineCards::RemoveImages (const std::string & cards)
+{
+    static constexpr std::string_view  kKey = ",\"image\":\"";
+    std::string                        text;
+    size_t                             at   = 0;
+    size_t                             next = cards.find (kKey);
+
+
+
+    while (next != std::string::npos)
+    {
+        text.append (cards, at, next - at);
+
+        at = next + kKey.size();
+
+        while (at < cards.size() && cards[at] != '"')
+        {
+            at += (cards[at] == '\\') ? 2 : 1;
+        }
+
+        at   = std::min (at + 1, cards.size());
+        next = cards.find (kKey, at);
+    }
+
+    text.append (cards, at, std::string::npos);
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineCards::WritePort
 //
 //  The object form MachineConfigLoader::ParsePort reads, which also covers a

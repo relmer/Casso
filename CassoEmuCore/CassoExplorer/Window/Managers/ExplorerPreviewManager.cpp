@@ -610,6 +610,9 @@ void ExplorerPreviewManager::FillContent()
     m_text.SetVisible    (visible && !picture && !shell && !error && !hex && !columns);
     m_hex.SetVisible     (visible && hex);
 
+    //  The status bar's zoom is visible only for the views it applies to.
+    m_context.statusBar.Fill();
+
     //  Opened or closed for the file, so the list is resized around the pane.
     if (toggled)
     {
@@ -1481,6 +1484,24 @@ void ExplorerPreviewManager::RestoreTabState()
 int ExplorerPreviewManager::GetShownZoom() const
 {
     return m_picture.IsVisible() ? m_pictureZoom : m_context.prefs.previewZoom;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerPreviewManager::CanZoom
+//
+//  Whether the preview on screen is one SetPreviewZoom applies to: text,
+//  bytes or a picture.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ExplorerPreviewManager::CanZoom() const
+{
+    return IsShown() && (m_text.IsShowing() || m_hex.IsShowing() || m_picture.IsVisible());
 }
 
 

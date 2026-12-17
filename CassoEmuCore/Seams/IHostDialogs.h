@@ -85,6 +85,13 @@ struct FileDialogSpec
     //  picked.
     bool                         * verify       = nullptr;
     std::wstring                   verifyLabel;                 // the Verify box's text; "Verify" when empty
+
+    //  Images: when set, the picker's bar has a choice labeled optionLabel
+    //  between optionChoices, starting at *option, and *option is set to the
+    //  segment chosen when a file is picked.
+    int                          * option       = nullptr;
+    std::wstring                   optionLabel;
+    std::vector<std::wstring>      optionChoices;
 };
 
 

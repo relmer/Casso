@@ -126,6 +126,62 @@ ActionsTypes::Outcome ActionsLinkDisk::SaveLinkDiskImage (const std::wstring & i
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ActionsLinkDisk::MakeLinkDiskImage
+//
+//  The disk SaveLinkDiskImage or SaveLinkSosDisk saves, as the bytes of the
+//  file, for a disk offered from memory.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ActionsTypes::Outcome ActionsLinkDisk::MakeLinkDiskImage (
+    LinkDiskChoices::Kind        kind,
+    LinkDiskChoices::Size        size,
+    const CassoLinkSettings    & settings,
+    const std::wstring         & usersDisk,
+    const std::wstring         & fileName,
+    std::vector<Byte>          & outFile)
+{
+    HRESULT                hr      = S_OK;
+    ActionsTypes::Outcome  outcome;
+    std::vector<Byte>      disk;
+    LinkShimOptions        options = CassoLinkShimBuilder::MakeShimOptions (CassoLinkShimBuilder::GetPcName(), settings);
+
+
+
+    if (kind == LinkDiskChoices::Kind::Apple3Boot)
+    {
+        outcome = MakeLinkSosDisk (usersDisk, settings, disk);
+
+        if (!outcome.Succeeded())
+        {
+            return outcome;
+        }
+    }
+    else
+    {
+        hr = (size == LinkDiskChoices::Size::Disk35) ? LinkProgram::BuildUniversalBlockBootDisk (options, BlockBootBuilder::k800KBlocks, disk)
+                                                     : LinkProgram::BuildUniversalBootDisk (options, disk);
+    }
+
+    if (SUCCEEDED (hr))
+    {
+        hr = WrapLinkDisk (disk, fileName, outFile);
+    }
+
+    if (FAILED (hr))
+    {
+        ActionsCopy::AppendMessage (outcome, hr, L"The CassoLink disk could not be made.");
+    }
+
+    return outcome;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ActionsLinkDisk::WriteLinkDiskFile
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -560,7 +616,7 @@ ActionsTypes::Outcome ActionsLinkDisk::MakeLinkSosDisk (const std::wstring & use
 
     if (hr == HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED))
     {
-        ActionsCopy::AppendMessage (outcome, hr, L"The CassoLink SOS disk could not be made. The Apple ///'s serial port runs at 19,200 baud or slower; choose a slower speed for this connection.");
+        ActionsCopy::AppendMessage (outcome, hr, L"The CassoLink SOS disk could not be made. The Apple ///'s serial port runs at 115,200 baud or slower; choose a slower speed for this connection.");
     }
     else if (FAILED (hr) && !reason.empty())
     {

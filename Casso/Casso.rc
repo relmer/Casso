@@ -69,6 +69,7 @@ IDR_MODEL_HARDDISK20SC_MESH        RCDATA "HardDisk20SC.dmesh"
 IDR_MODEL_PROFILE_MESH             RCDATA "ProFile.dmesh"
 IDR_MODEL_UNIDISK35_MESH           RCDATA "UniDisk35.dmesh"
 IDR_MODEL_APPLE35_MESH             RCDATA "Apple35Drive.dmesh"
+IDR_MODEL_SIDER_MESH               RCDATA "Sider.dmesh"
 IDR_MODEL_DISK3_MESH               RCDATA "Disk3.dmesh"
 IDR_MODEL_APPLE3_MESH              RCDATA "Apple3.dmesh"
 
@@ -110,6 +111,7 @@ BEGIN
     "R",            IDM_MACHINE_RESET,      VIRTKEY, CONTROL, SHIFT
     "R",            IDM_MACHINE_RESET,      VIRTKEY, CONTROL, SHIFT, ALT
     "P",            IDM_MACHINE_POWERCYCLE, VIRTKEY, CONTROL, SHIFT
+    "B",            IDM_MACHINE_REBOOT,     VIRTKEY, CONTROL, SHIFT
     VK_PAUSE,       IDM_MACHINE_PAUSE,      VIRTKEY
     VK_F11,         IDM_MACHINE_STEP,       VIRTKEY
     VK_F12,         IDM_VIEW_DEBUGGER,      VIRTKEY

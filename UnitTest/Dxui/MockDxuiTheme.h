@@ -75,6 +75,11 @@ public:
     float  CornerRadiusDip   () const override { return s_kCornerRadiusDip;   }
     float  FocusRingWidthDip () const override { return s_kFocusRingWidthDip; }
 
+    DxuiTypographySpec  GetTypography () const override { return typography; }
+
+    //  The spec GetTypography returns, set by a test.
+    DxuiTypographySpec  typography;
+
 
     // Canned values exposed publicly so tests can assert them.
     static constexpr uint32_t  s_kBackground           = 0xFF101010;

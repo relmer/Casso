@@ -165,6 +165,11 @@ std::string ReplyJson::WriteStopped (const StopEvent & stop, std::optional<int64
         members.emplace_back ("conditionValue", MakeNumber (*stop.conditionValue));
     }
 
+    if (!stop.conditionError.empty())
+    {
+        members.emplace_back ("conditionError", MakeString (stop.conditionError));
+    }
+
     if (stop.sourceLine > 0)
     {
         Members  source;
@@ -174,6 +179,25 @@ std::string ReplyJson::WriteStopped (const StopEvent & stop, std::optional<int64
         source.emplace_back ("file", MakeString (stop.sourceFile));
         source.emplace_back ("line", MakeNumber (stop.sourceLine));
         members.emplace_back ("source", JsonValue (std::move (source)));
+    }
+
+    if (!stop.notes.empty())
+    {
+        std::vector<JsonValue>  notes;
+
+
+
+        for (const std::string & note : stop.notes)
+        {
+            notes.push_back (MakeString (note));
+        }
+
+        members.emplace_back ("notes", JsonValue (std::move (notes)));
+    }
+
+    if (!stop.frames.empty())
+    {
+        members.emplace_back ("frames", MakeStopFrames (stop.frames));
     }
 
     members.emplace_back ("cycles",    MakeNumber ((int64_t) stop.cycles));
@@ -524,6 +548,69 @@ JsonValue ReplyJson::MakeRegisters (const Cpu6502Registers & r)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReplyJson::AddSoftRegisters
+//
+//  rc has each RC register by its name, and rs each RS register, the word
+//  over a pair of RC bytes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ReplyJson::AddSoftRegisters (const CSoftRegisters::Bytes & bytes, Members & members)
+{
+    Members  rc;
+    Members  rs;
+
+
+
+    for (size_t i = 0; i < CSoftRegisters::kRcCount; i++)
+    {
+        rc.emplace_back (std::format ("RC{}", i), MakeNumber (bytes[i]));
+    }
+
+    for (size_t i = 0; i < CSoftRegisters::kRsCount; i++)
+    {
+        rs.emplace_back (std::format ("RS{}", i), MakeNumber (CSoftRegisters::GetPair (bytes, i)));
+    }
+
+    members.emplace_back ("rc", JsonValue (std::move (rc)));
+    members.emplace_back ("rs", JsonValue (std::move (rs)));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReplyJson::MakeStopFrames
+//
+//  The C frames of a stop, innermost first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue ReplyJson::MakeStopFrames (const std::vector<StopFrame> & frames)
+{
+    std::vector<JsonValue>  array;
+
+
+
+    for (const StopFrame & frame : frames)
+    {
+        array.push_back (JsonValue (Members { { "function", MakeString (frame.function) },
+                                              { "file",     MakeString (frame.file) },
+                                              { "line",     MakeNumber (frame.line) },
+                                              { "inlined",  JsonValue (frame.isInlined) } }));
+    }
+
+    return JsonValue (std::move (array));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReplyJson::MakeData
 //
 //  One object per data kind, identified by "kind".
@@ -567,6 +654,11 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
             }
 
             members.emplace_back ("machine", JsonValue (std::move (machine)));
+        }
+
+        if (v->softRegisters.has_value())
+        {
+            AddSoftRegisters (*v->softRegisters, members);
         }
 
         return JsonValue (std::move (members));
@@ -660,6 +752,11 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
             members.emplace_back ("companion", MakeString (v->companion));
         }
 
+        if (v->entry.has_value())
+        {
+            members.emplace_back ("entry", MakeNumber (*v->entry));
+        }
+
         if (!v->regions.empty())
         {
             members.emplace_back ("regions", MakeRegionSpans (v->regions));
@@ -707,6 +804,11 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
         return JsonValue (Members { { "kind",    MakeString ("textScreen") },
                                     { "columns", MakeNumber (v->columns) },
                                     { "rows",    JsonValue (std::move (rows)) } });
+    }
+
+    if (auto * v = std::get_if<PanelData> (&data))
+    {
+        return MakePanel (*v);
     }
 
     if (auto * v = std::get_if<ScreenshotData> (&data))
@@ -837,6 +939,46 @@ JsonValue ReplyJson::MakeStepFilter (const StepFilterData & data)
     }
 
     return JsonValue (Members { { "kind", MakeString ("stepFilter") }, { "entries", JsonValue (std::move (entries)) } });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReplyJson::MakePanel
+//
+//  A tip that is absent is an empty string.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue ReplyJson::MakePanel (const PanelData & data)
+{
+    std::vector<JsonValue>  groups;
+
+
+
+    for (const PanelGroup & group : data.groups)
+    {
+        std::vector<JsonValue>  rows;
+
+
+
+        for (const PanelRow & row : group.rows)
+        {
+            rows.push_back (JsonValue (Members { { "label", MakeString (row.label) },
+                                                 { "value", MakeString (row.value) },
+                                                 { "tip",   MakeString (row.tip) } }));
+        }
+
+        groups.push_back (JsonValue (Members { { "title", MakeString (group.title) }, { "rows", JsonValue (std::move (rows)) } }));
+    }
+
+    return JsonValue (Members { { "kind",   MakeString ("panel") },
+                                { "id",     MakeString (data.id) },
+                                { "title",  MakeString (data.title) },
+                                { "groups", JsonValue (std::move (groups)) } });
 }
 
 
@@ -1236,6 +1378,18 @@ JsonValue ReplyJson::MakeBreakpoint (const BreakpointInfo & breakpoint)
         members.emplace_back ("last",    MakeNumber (breakpoint.last));
 
         AddSpace (breakpoint.space, breakpoint.address, members);
+    }
+
+    if (!breakpoint.moreAddresses.empty())
+    {
+        std::vector<JsonValue>  more;
+
+        for (Word address : breakpoint.moreAddresses)
+        {
+            more.push_back (MakeNumber (address));
+        }
+
+        members.emplace_back ("moreAddresses", JsonValue (std::move (more)));
     }
 
     if (breakpoint.kind == BreakpointKind::Opcode)

@@ -251,8 +251,9 @@ public:
     int    GetRows      () const       { return m_bands.GetRows (m_grid.GetColumns()); }
     long   GetScrollTop () const       { return m_grid.GetScrollTop(); }
     void   ZoomAt       (POINT point, float notches) { m_grid.ZoomAt (point, notches); }
-    void   ZoomIn       ()             { m_grid.ZoomIn(); }
-    void   ZoomOut      ()             { m_grid.ZoomOut(); }
+    void   ZoomStep     (float notches) { m_grid.ZoomAt (GetZoomPoint(), notches); }
+    void   ZoomIn       ()             { m_grid.ZoomAt (GetZoomPoint(),  1.0f); }
+    void   ZoomOut      ()             { m_grid.ZoomAt (GetZoomPoint(), -1.0f); }
     void   ZoomTo       (int cellPx)   { m_grid.ZoomTo (cellPx); }
     void   ScrollBy     (int dy)       { m_grid.ScrollBy (dy); }
     void   ResetZoom    ()             { m_grid.ResetZoom(); }
@@ -334,8 +335,11 @@ public:
     void                Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     bool                OnMouse           (const DxuiMouseEvent & ev) override;
     bool                OnKey             (const DxuiKeyEvent & ev) override;
-    void                OnFocusChanged    (bool focused) override;
-    DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::Custom; }
+
+    //  The framed cell, whose tip opens while the keyboard is on the map.
+    RECT                GetKeyboardPartRect () const override { return m_grid.GetHoverPlace().has_value() ? m_grid.GetPlaceRect (*m_grid.GetHoverPlace()) : RECT {}; }
+    void                OnFocusChanged      (bool focused) override;
+    DxuiAccessibleRole  GetAccessibleRole   () const override { return DxuiAccessibleRole::Custom; }
     std::wstring        GetAccessibleName () const override { return L"Heat map"; }
 
 private:
@@ -345,7 +349,12 @@ private:
     bool                                OnWheel       (const DxuiMouseEvent & ev);
     bool                                OnZoomWidget  (const DxuiMouseEvent & ev);
     void                                SetHover      (const std::optional<HeatMapBands::Place> & hover);
+    HeatMapBands::Place                 GetCellInBand (size_t band, long column, bool firstRow) const;
     std::optional<HeatMapBands::Place>  GetKeyTarget  (const DxuiKeyEvent & ev) const;
+    POINT                               GetZoomPoint  () const;
+
+    //  The cells Ctrl+Left and Ctrl+Right move by.
+    static constexpr long       kKeyChunk      = 8;
 
     HeatMapCells               m_cells;
     HeatMapTips                m_tips         { m_cells };
@@ -358,6 +367,9 @@ private:
     std::optional<POINT>       m_press;
     long                       m_pressTop     = 0;
     bool                       m_isDragging   = false;
+    bool                       m_isKeyFrame   = false;   // the framed cell was framed by the keys
+    std::optional<POINT>       m_lastMove;               // where the last mouse move over the map was
+    bool                       m_isFocused    = false;
     std::function<void()>      m_onOptionsChanged;
     std::function<void(Word)>  m_onPickAddress;
 

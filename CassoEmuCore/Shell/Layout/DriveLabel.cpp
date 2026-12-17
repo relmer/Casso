@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Shell/Layout/DriveLabel.h"
+#include "Devices/Disk/Partitions/SiderLayout.h"
 
 
 
@@ -32,6 +33,7 @@ std::wstring DriveLabel::GetTitle (const DeskDrive & drive, bool numbered)
         case DeskDriveModel::Apple35Plus:   title = L"Built-in 3.5";                                                                 break;
         case DeskDriveModel::HardDisk20SC:  title = std::format (L"HD20SC - ID {}", drive.drive);                                    break;
         case DeskDriveModel::ProFile:       title = L"ProFile";                                                                      break;
+        case DeskDriveModel::Sider:         title = L"Sider";                                                                        break;
         case DeskDriveModel::Apple3Body:    title = L"Drive 1 - Built-in"; break;
         case DeskDriveModel::Disk3:         title = drive.builtIn ? L"Drive 1 - Built-in" : std::format (L"Drive {} - Disk ///", drive.drive + 1); break;
     }
@@ -107,7 +109,7 @@ std::wstring DriveLabel::GetDisk2cTitle (const DeskDrive & drive)
 //
 //  A floppy drive's capacity, and the disk's size when a smaller disk is in
 //  it. A hard disk's size is its image's, since the emulated disk is the
-//  image's size, and a ProFile's is its fixed capacity.
+//  image's size, and a ProFile's or Sider's is its fixed capacity.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -144,7 +146,8 @@ std::wstring DriveLabel::GetDetail (DeskDriveModel model, uint32_t diskBlocks, u
             break;
 
         case DeskDriveModel::ProFile:
-            detail = std::format (L"Hard disk ({})", FormatSize (capacityBlocks));
+        case DeskDriveModel::Sider:
+            detail = std::format (L"Hard disk ({})", FormatDriveSize (model, capacityBlocks));
             break;
     }
 
@@ -209,6 +212,11 @@ std::wstring DriveLabel::GetCaption (const DeskDrive & drive, bool numbered, uin
             model  = L"ProFile hard disk";
             blocks = capacityBlocks;
             break;
+
+        case DeskDriveModel::Sider:
+            model  = L"Sider hard disk";
+            blocks = capacityBlocks;
+            break;
     }
 
     if (label.empty() && numbered)
@@ -253,6 +261,26 @@ std::wstring DriveLabel::FormatSize (uint32_t blocks)
 
 
     return (bytes < kMegabyte) ? std::format (L"{}K", bytes / 1024) : std::format (L"{} MB", (bytes + kMegabyte / 2) / kMegabyte);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveLabel::FormatDriveSize
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveLabel::FormatDriveSize (DeskDriveModel model, uint32_t blocks)
+{
+    constexpr uint64_t  kBlockBytes = 512;
+    int                 megabytes   = (model == DeskDriveModel::Sider) ? SiderLayout::GetDriveMegabytes ((uint64_t) blocks * kBlockBytes) : 0;
+
+
+
+    return (megabytes != 0) ? std::format (L"{} MB", megabytes) : FormatSize (blocks);
 }
 
 

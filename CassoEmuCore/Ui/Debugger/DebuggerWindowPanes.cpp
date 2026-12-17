@@ -21,7 +21,11 @@
 #include "Ui/Debugger/Panes/FindWidgets.h"
 #include "Ui/Debugger/Panes/DevicePanelController.h"
 #include "Ui/Debugger/Panes/CallStackController.h"
+#include "Ui/Debugger/Panes/AutosPane.h"
+#include "Ui/Debugger/Panes/LocalsPane.h"
 #include "Ui/Debugger/Panes/MemoryWindows.h"
+#include "Ui/Debugger/Panes/SoftRegistersPane.h"
+#include "Ui/Debugger/Panes/SoftStackPane.h"
 #include "Ui/Debugger/Panes/SourceDocumentPanes.h"
 #include "Ui/Debugger/Panes/TracePaneController.h"
 #include "Ui/Debugger/Panes/UndoListPanes.h"
@@ -98,6 +102,10 @@ void DebuggerWindow::CreatePanes()
     m_panes.push_back (std::move (regs));
     m_panes.push_back (std::move (watches));
     m_panes.push_back (std::move (stack));
+    m_panes.push_back (std::make_unique<AutosPane>         (parts, *m_memoryGroup));
+    m_panes.push_back (std::make_unique<LocalsPane>        (parts, *m_memoryGroup));
+    m_panes.push_back (std::make_unique<SoftRegistersPane> (parts));
+    m_panes.push_back (std::make_unique<SoftStackPane>     (parts, *m_memoryGroup));
     m_panes.push_back (std::move (bps));
     m_panes.push_back (std::make_unique<CallStackController> (parts, *m_memoryGroup));
     m_panes.push_back (std::move (trace));
@@ -646,12 +654,72 @@ bool DebuggerWindow::IsCodeHeatOn() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerWindow::IsSourceHeatOn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerWindow::IsSourceHeatOn() const
+{
+    return m_code->GetOptions().IsOn (DisassemblyOptions::Option::SourceHeat);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::IsSourceLineNumbersOn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerWindow::IsSourceLineNumbersOn() const
+{
+    return m_code->GetOptions().IsOn (DisassemblyOptions::Option::SourceLineNumbers);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::ToggleSourceHeat
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::ToggleSourceHeat()
+{
+    m_code->ToggleOption (DisassemblyOptions::Option::SourceHeat);
+    m_sources->Apply();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::ToggleSourceLineNumbers
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::ToggleSourceLineNumbers()
+{
+    m_code->ToggleOption (DisassemblyOptions::Option::SourceLineNumbers);
+    m_sources->Apply();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerWindow::ShowNextStatement
 //
-//  Bring the view of the step mode forward, at the PC. The step mode follows
-//  the view last used: the PC's line in its source file while steps go by
-//  source line, and the PC in the disassembly while they go by instruction
-//  or when the PC has no source line.
+//  Bring the code panes to the PC: the disassembly, and the PC's line in its
+//  source file when it has one. The view of the step mode comes forward.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -661,10 +729,15 @@ void DebuggerWindow::ShowNextStatement()
 
 
 
-    if (!isBySource || !m_sources->ShowPc())
+    if (isBySource)
     {
         ShowCode (std::nullopt);
+        (void) m_sources->ShowPc();
+        return;
     }
+
+    (void) m_sources->ShowPc();
+    ShowCode (std::nullopt);
 }
 
 

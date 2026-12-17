@@ -88,6 +88,24 @@ bool ShellHistory::IsRecording() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellHistory::HasHistory
+//
+//  UI thread: whether history is being recorded and has a beginning, which
+//  the CPU thread sets once the first keyframe is taken.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellHistory::HasHistory()
+{
+    return IsRecording() && m_historyThumbnails.GetPlayhead().HasBegun();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellHistory::IsBehindLive
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -271,6 +289,17 @@ void ShellHistory::StartRecording()
         DEBUGMSG (L"Reverse execution could not start recording: 0x%08X\n", hr);
     }
 
+    //  Without a debugger, the calls go to a record here from the start of
+    //  history, so a debugger opened later starts with them.
+    if (m_reverseHost->IsRecording() && m_context.GetDebugController() == nullptr)
+    {
+        m_liveCalls.Start (m_reverseHost->GetController());
+    }
+    else
+    {
+        m_liveCalls.Drop();
+    }
+
     //  A history begun again: the timeline's pictures were of the old one,
     //  and the next are drawn on a machine built as this one is, as are the
     //  heat map's rebuilds and its look-ups of last accesses, and the call
@@ -324,8 +353,10 @@ void ShellHistory::StartRecording()
 
 void ShellHistory::StopRecording()
 {
+    m_liveCalls.Drop();
     m_eventLogs.Stop();
     m_historyThumbnails.Attach (nullptr);
+    m_historyThumbnails.GetPlayhead().SetRecording (false);
 
     if (m_reverseHost != nullptr)
     {
@@ -658,12 +689,12 @@ std::wstring ShellHistory::GetCaption()
 //
 //  ShellHistory::RecordFrame
 //
-//  CPU thread, ahead of each frame. Recording pauses at a Maximum speed
-//  the user chose, and running the machine from the past makes it live again.
+//  CPU thread, ahead of each frame. Running the machine from the past makes
+//  it live again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellHistory::RecordFrame (bool isUserMaximumSpeed)
+void ShellHistory::RecordFrame()
 {
     HRESULT  hr = S_OK;
 
@@ -671,7 +702,7 @@ void ShellHistory::RecordFrame (bool isUserMaximumSpeed)
 
     if (m_reverseHost != nullptr)
     {
-        hr = m_reverseHost->OnFrame (isUserMaximumSpeed);
+        hr = m_reverseHost->OnFrame();
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 }
@@ -806,6 +837,8 @@ bool ShellHistory::TryPublishPlayhead()
     const KeyframeStore   * keyframes = nullptr;
 
 
+
+    m_historyThumbnails.GetPlayhead().SetRecording (IsRecording());
 
     if (m_reverseHost == nullptr || !m_reverseHost->IsRecording() || cpu == nullptr)
     {
@@ -943,8 +976,9 @@ void ShellHistory::SyncHeat (bool isAttached)
 
 void ShellHistory::ServiceCalls()
 {
-    ReverseController  * controller = (m_reverseHost != nullptr) ? &m_reverseHost->GetController() : nullptr;
-    bool                 isLinked   = controller != nullptr;
+    ReverseController  * controller  = (m_reverseHost != nullptr) ? &m_reverseHost->GetController() : nullptr;
+    bool                 isLinked    = controller != nullptr;
+    bool                 isRecording = false;
 
 
 
@@ -952,6 +986,11 @@ void ShellHistory::ServiceCalls()
     {
         return;
     }
+
+    //  The debugger's call record goes on while its window is closed as long
+    //  as history is on, so its copies at keyframes go on too.
+    isRecording = m_context.GetDebugController()->IsOpen() || (m_reverseHost != nullptr && m_reverseHost->IsRecording());
+    m_context.GetDebugController()->GetSession().GetCallRecords().SetRecording (isRecording);
 
     m_context.GetDebugController()->GetCallHistory().Attach (controller, isLinked ? &m_callReplayer : nullptr);
     m_context.GetDebugController()->GetCallHistory().Service();

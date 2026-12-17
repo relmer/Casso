@@ -152,6 +152,7 @@ private:
     void  InsertDisk         (const JsonValue & arguments, McpToolResult & result);
     void  EjectDisk          (const JsonValue & arguments, McpToolResult & result);
     void  ReadScreen         (const JsonValue & arguments, McpToolResult & result);
+    void  ReadPanel          (const JsonValue & arguments, McpToolResult & result);
     void  Screenshot         (const JsonValue & arguments, McpToolResult & result);
     void  Wait               (const JsonValue & arguments, McpToolResult & result);
 

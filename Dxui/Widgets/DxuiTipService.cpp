@@ -100,6 +100,13 @@ void DxuiTipService::Show (const DxuiTip & tip, POINT pointPx, int64_t nowMs)
 
     if (tip.placement == DxuiTip::Placement::FollowPointer && tip.isDelayed)
     {
+        if (tip.isRedelayed && m_tooltip.IsVisible() && EqualRect (&tip.anchor, &m_followAnchor) == FALSE)
+        {
+            m_tooltip.HideImmediate();
+        }
+
+        m_followAnchor = tip.anchor;
+
         m_tooltip.RequestShowFollowing (pointer, tip.text, nowMs);
         return;
     }

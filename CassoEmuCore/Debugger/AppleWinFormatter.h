@@ -61,6 +61,8 @@ public:
 private:
     using Lines = std::vector<std::string>;
 
+    static std::string  DescribeStop (const StopEvent & stop);
+
     static void  FormatError          (Reply & reply);
     static void  FormatData           (const ReplyData & data, char separator, Lines & lines);
     static void  FormatRegisters      (const RegistersData      & data, Lines & lines);
@@ -82,6 +84,7 @@ private:
     static void  FormatCallStack      (const CallStackData      & data, Lines & lines);
     static void  FormatBasicVariables (const BasicVariablesData & data, Lines & lines);
     static void  FormatBasicStack     (const BasicStackData     & data, Lines & lines);
+    static void  FormatPanel          (const PanelData          & data, Lines & lines);
 
     static std::string  FormatCallFrame (const CallStackFrame & frame);
     static void         FormatTrace     (const TraceData          & data, Lines & lines);

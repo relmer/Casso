@@ -1126,75 +1126,35 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ApplyThemeTypography
+//  GetBodyFaceBytes
 //
-//  The emulator's theme sets the process default typography, which every
-//  window without a separate theme draws in.
+//  The face is read from the module image rather than from the extracted
+//  theme folder, for the same reason as RegisterSymbolFont: chrome text has
+//  to draw whatever became of the asset directory. The resource is looked
+//  for first, without the assertion ExtractResource has for a missing one,
+//  since a test host links this code without Casso's resources.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT AssetBootstrap::ApplyThemeTypography (HINSTANCE hInstance, const CassoTheme & theme)
+span<const Byte> AssetBootstrap::GetBodyFaceBytes (CassoTheme::BodyFace face)
 {
-    return ApplyThemeTypography (hInstance, theme, DxuiTextRenderer::GetDefaultTypography());
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ApplyThemeTypography
-//
-//  Sets a typography's body face and text glow from a theme. The face is
-//  read from the module image rather than from the extracted theme folder,
-//  for the same reason as RegisterSymbolFont: chrome text has to draw
-//  whatever became of the asset directory.
-//
-//  Non-asserting when the resource is missing: a test host links this code
-//  without Casso's resources. The body face is cleared, and the chrome is
-//  drawn in the system face.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT AssetBootstrap::ApplyThemeTypography (HINSTANCE hInstance, const CassoTheme & theme, DxuiTextRenderer::Typography & typography)
-{
-    HRESULT           hr           = S_OK;
+    HRESULT           hr        = S_OK;
+    HINSTANCE         hInstance = GetModuleHandleW (nullptr);
+    bool              isVt323   = (face == CassoTheme::BodyFace::Vt323);
+    bool              embedded  = false;
     span<const Byte>  bytes;
-    bool              isSystemFace = (theme.bodyFace == CassoTheme::BodyFace::System);
-    bool              embedded     = false;
 
 
 
-    DxuiTextRenderer::SetTextGlow               (typography, theme.textGlowAlpha, theme.textGlowRadiusEm);
-    DxuiTextRenderer::SetMonochromeGlyphsForced (typography, theme.monochromeGlyphs);
+    CBR (isVt323);
 
-    if (isSystemFace)
-    {
-        DxuiTextRenderer::ClearBodyFace (typography);
-    }
-
-    BAIL_OUT_IF (isSystemFace, S_OK);
-
-    //  Looked for first, without the assertion ExtractResource has for a
-    //  missing resource, since a test host has no resources.
     embedded = FindResourceW (hInstance, MAKEINTRESOURCEW (IDR_THEME_PHOSPHOR_FONT_TTF), RT_RCDATA) != nullptr;
     CBR (embedded);
 
-    bytes    = ExtractResource (hInstance, IDR_THEME_PHOSPHOR_FONT_TTF);
-    embedded = !bytes.empty();
-    CBR (embedded);
-
-    hr = DxuiTextRenderer::SetBodyFace (typography, bytes.data(), bytes.size(), theme.bodyFaceScale);
-    CHR (hr);
+    bytes = ExtractResource (hInstance, IDR_THEME_PHOSPHOR_FONT_TTF);
 
 Error:
-    if (FAILED (hr))
-    {
-        DxuiTextRenderer::ClearBodyFace (typography);
-    }
-
-    return hr;
+    return bytes;
 }
 
 
@@ -2248,13 +2208,18 @@ const AssetSpec * AssetBootstrap::FindStockBootDiskAsset (StockBootDisk disk)
 
     switch (disk)
     {
-        case AssetBootstrap::StockBootDisk::ProDosUsersDisk:  id = "ProDosUsersDisk";  break;
-        case AssetBootstrap::StockBootDisk::ProDos243Disk:    id = "ProDos243Disk";    break;
-        case AssetBootstrap::StockBootDisk::PascalBootDisk:   id = "PascalBootDisk";   break;
-        case AssetBootstrap::StockBootDisk::CpamBootDisk:     id = "CpamBootDisk";     break;
-        case AssetBootstrap::StockBootDisk::SoftCardBootDisk: id = "SoftCardBootDisk"; break;
-        case AssetBootstrap::StockBootDisk::SosSystemDisk:    id = "SosSystemDisk";    break;
-        default:                                                                       break;
+        case AssetBootstrap::StockBootDisk::ProDosUsersDisk:    id = "ProDosUsersDisk";    break;
+        case AssetBootstrap::StockBootDisk::ProDos243Disk:      id = "ProDos243Disk";      break;
+        case AssetBootstrap::StockBootDisk::PascalBootDisk:     id = "PascalBootDisk";     break;
+        case AssetBootstrap::StockBootDisk::CpamBootDisk:       id = "CpamBootDisk";       break;
+        case AssetBootstrap::StockBootDisk::SoftCardBootDisk:   id = "SoftCardBootDisk";   break;
+        case AssetBootstrap::StockBootDisk::SosSystemDisk:      id = "SosSystemDisk";      break;
+        case AssetBootstrap::StockBootDisk::SiderWareInstaller: id = "SiderWareInstaller"; break;
+        case AssetBootstrap::StockBootDisk::SiderWareDos33:     id = "SiderWareDos33";     break;
+        case AssetBootstrap::StockBootDisk::SiderWareProDos:    id = "SiderWareProDos";    break;
+        case AssetBootstrap::StockBootDisk::SiderWareCpm:       id = "SiderWareCpm";       break;
+        case AssetBootstrap::StockBootDisk::SiderWarePascal:    id = "SiderWarePascal";    break;
+        default:                                                                           break;
     }
 
     return AssetCatalog::FindById (id);

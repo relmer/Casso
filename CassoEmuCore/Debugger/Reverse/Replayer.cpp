@@ -417,6 +417,13 @@ HRESULT Replayer::LoadState (
 
 
     hr = m_isOverMounted ? m_machine.GetStateStream().LoadStateOverMountedMedia (reader) : m_machine.GetStateStream().LoadState (reader);
+
+    // A state from before a hard disk image change has the image from then.
+    if (SUCCEEDED (hr))
+    {
+        m_machine.GetStorage().MatchHardDiskImages();
+    }
+
     CHR (hr);
 
     m_machine.GetRunner().SetPosition (position);
@@ -506,7 +513,7 @@ HRESULT Replayer::ApplyInput (const InputRecord & record)
     bool         isPowerCycle = record.kind == InputKind::PowerCycle;
     bool         isHostState  = record.kind == InputKind::HostState;
     bool         isDriveWp    = record.kind == InputKind::DriveWriteProtect;
-    bool         isMedia      = record.kind == InputKind::DiskMount || record.kind == InputKind::DiskEject || record.kind == InputKind::ImageWriteProtect;
+    bool         isMedia      = record.kind == InputKind::DiskMount || record.kind == InputKind::DiskEject || record.kind == InputKind::ImageWriteProtect || record.kind == InputKind::HardDiskAttach;
     DiskImage  * image        = nullptr;
 
 

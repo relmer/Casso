@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Debugger/Basic/ApplesoftProgram.h"
+#include "Debugger/CFrameUnwinder.h"
 #include "Debugger/Reply.h"
 #include "Ui/Debugger/DebuggerActions.h"
 #include "Ui/Debugger/DebuggerTextColors.h"
@@ -21,11 +22,14 @@
 //
 //  While the machine is stopped in a running Applesoft program, the active
 //  GOSUB returns and FOR loops come first, newest first, each with its line
-//  (FR-177).
+//  (FR-177). With llvm-mos debug info, the C frames come first, innermost
+//  first, each inlined call its own frame and marked as one.
 //
 //  Activating a row -- a double-click or Enter -- moves the disassembly to
 //  the frame's call site, or to the instruction that broke the chain, and a
-//  BASIC frame's line into view in the BASIC program pane.
+//  BASIC frame's line into view in the BASIC program pane. A C frame's
+//  becomes the frame Watches shows the locals of, and its line is shown in
+//  the source view.
 //
 //  The window owns the list and the button as child controls; the pane holds
 //  pointers to them. The rows come from the snapshot's CALLS reply, and the
@@ -36,8 +40,10 @@
 class CallStackPane
 {
 public:
-    using RunFn  = std::function<void (const DebuggerActionBuilder & build)>;
-    using ShowFn = std::function<void (Word address)>;
+    using RunFn         = std::function<void (const DebuggerActionBuilder & build)>;
+    using ShowFn        = std::function<void (Word address)>;
+    using SelectFrameFn = std::function<void (size_t frame)>;
+    using ShowSourceFn  = std::function<void (int file, int line)>;
 
     //  One row as the list shows it. address is where activating it moves
     //  the disassembly, and basicLine the BASIC frame's line instead. A note
@@ -60,6 +66,11 @@ public:
 
         //  An unverified frame's: why the call may already be over.
         std::wstring         tip;
+
+        //  A C frame's index among the C frames, and its source line.
+        std::optional<size_t>  cFrame;
+        int                    sourceFile = -1;
+        int                    sourceLine = 0;
     };
 
     CallStackPane (DxuiListView * list, DxuiButton * modeButton, RunFn run, ShowFn showCode, ShowFn showBasicLine);
@@ -71,8 +82,17 @@ public:
     DxuiButton              * GetModeButton () const { return m_modeButton; }
 
     void  Configure ();
-    void  Apply     (const CallStackData & data, const std::vector<BasicFrame> & basicFrames);
+    void  Apply     (const CallStackData & data, const std::vector<BasicFrame> & basicFrames, const std::vector<CFrame> & cFrames = {},
+                    bool isPaused = true);
+
     void  SetColors (const DebuggerTextColors::Set & colors) { m_colors = colors; }
+
+    //  What activating a C frame's row does: select the frame, and show its
+    //  line.
+    void  SetCFrameActions (SelectFrameFn selectFrame, ShowSourceFn showSource);
+
+    //  A row activated, by a double-click or Enter.
+    void  ActivateRow      (int row);
 
     //  A row's cells, colored as the disassembly is unless dimmed or a break,
     //  a dimmed row's tip saying why it is dimmed.
@@ -80,6 +100,7 @@ public:
 
     static std::vector<Row>  GetRows             (const CallStackData & data);
     static std::vector<Row>  GetBasicRows        (const std::vector<BasicFrame> & frames);
+    static std::vector<Row>  GetCRows            (const std::vector<CFrame> & frames);
     static std::wstring      GetUnrecordedNote   (Word pc);
     static std::wstring      GetRebuildingNote   (float progress);
     static std::wstring      GetHistoryStartNote (Word pc);
@@ -97,7 +118,10 @@ private:
     RunFn                      m_run;
     ShowFn                     m_showCode;
     ShowFn                     m_showBasicLine;
+    SelectFrameFn              m_selectCFrame;
+    ShowSourceFn               m_showSource;
     std::vector<Row>           m_rows;
     CallStackMechanism         m_mechanism  = CallStackMechanism::Hybrid;
     DebuggerTextColors::Set    m_colors;
+    std::wstring               m_fittedText;
 };

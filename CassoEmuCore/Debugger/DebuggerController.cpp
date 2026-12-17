@@ -93,14 +93,13 @@ Error:
 //
 //  Closes the channel only. See the class comment for why the session, its
 //  breakpoints and the machine's pause state are left alone. The call-stack
-//  record is not: it is kept only while the debugger is attached (FR-064).
+//  record goes on while history is on (ShellHistory::ServiceCalls).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DebuggerController::Close()
 {
     m_server.Close();
-    m_session.GetCallRecords().SetRecording (false);
 }
 
 

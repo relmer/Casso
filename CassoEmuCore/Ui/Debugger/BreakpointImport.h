@@ -21,7 +21,9 @@ struct Reply;
 //  dialect; a line that disables, enables or changes one is applied to the
 //  breakpoint its number stands for -- the script counts its breakpoints from
 //  0, as it would after its own clear-all -- and every other line, a clear
-//  among them, is skipped rather than run.
+//  among them, is skipped rather than run. A breakpoint whose definition is
+//  the same as one already set is removed again, so a load doesn't add copies,
+//  and the script's lines that change it are passed over.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -35,6 +37,11 @@ public:
     static int  Run (DebugSession & session, const std::string & script, const LineRunner & run);
 
 private:
+    //  A script's breakpoint that was a copy of one already set.
+    static constexpr int  kDuplicate = -2;
+
+    static bool  IsClearAll    (const std::string & line);
+    static int   RemoveCopy    (DebugSession & session, int added);
     static bool  TryReadMode   (const std::string & line, CommandMode & mode);
     static bool  TryParse      (DebugSession & session, const std::string & line, CommandMode mode, DebugCommand & command);
     static bool  TryApply      (const std::string & line, const DebugCommand & command, const std::vector<int> & created, const LineRunner & run);

@@ -229,7 +229,8 @@ void MemoryBusCpu::InitForEmulation (Prng & prng)
 //
 //  Phase 4 / FR-034. Mirrors the 6502 /RESET sequence: forces I=1, sets
 //  SP to the post-reset 0xFD value, and reloads PC from $FFFC. RAM, A/X/
-//  Y and the cycle counter are preserved (audit §10).
+//  Y and the cycle counter are preserved (audit §10). A reset is the one
+//  way out of a JAM.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -243,6 +244,7 @@ void MemoryBusCpu::SoftReset()
     m_irqLine    = false;
     m_nmiLine    = false;
     m_nmiPending = false;
+    m_isJammed   = false;
 
     m_hasLastBranch   = false;
     m_hasLastBranchTo = false;

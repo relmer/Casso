@@ -50,7 +50,7 @@ enum class FlushMoment
 //  DiskFlusher
 //
 //  Writes dirty mounted images back to their files, and writes a WOZ's
-//  write-protect flag into its file.
+//  write-protect flag and real speed key into its file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -85,6 +85,10 @@ public:
     //  Patches the flag byte and header CRC rather than re-serializing the
     //  image. Flushes pending guest writes first.
     HRESULT  SetImageWriteProtect (int slot, int drive, bool writeProtected);
+
+    //  Sets the real speed key in a mounted WOZ's file and in its loaded
+    //  image.
+    HRESULT  SetImageRealSpeed    (int slot, int drive, bool isRealSpeed);
 
 private:
     HRESULT  FlushEveryBay         (FlushMoment moment);

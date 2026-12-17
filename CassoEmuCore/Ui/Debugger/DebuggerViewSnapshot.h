@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Debugger/CFrameUnwinder.h"
+#include "Debugger/CSoftStackRows.h"
 #include "Debugger/DataBlockTable.h"
 #include "Debugger/DebugFile.h"
 #include "Debugger/DebugMemoryImage.h"
@@ -11,6 +13,7 @@
 #include "Debugger/TraceFinder.h"
 #include "Ui/Debugger/MemoryRegionKeys.h"
 
+class CDebugInfo;
 class HeatMapSymbols;
 class Microcode;
 class TraceFindProgress;
@@ -166,6 +169,9 @@ struct DebuggerViewSnapshot
         bool         isValueEditable = true;
         std::string  error;
         bool         isRegister      = false;
+
+        //  A C watch's value, then its members, elements, or target.
+        std::vector<CWatchRow>  cRows;
     };
 
     //  One thing the instruction at the PC, or the one just executed, reads or
@@ -183,6 +189,19 @@ struct DebuggerViewSnapshot
         bool         isPrevious = false;
     };
 
+    //  A C stop's Auto row: an expression the source line reads or writes, or
+    //  the previous statement wrote, with the rows under it for a struct,
+    //  array or pointer. `key` is the expression. `assignedPaths` has the path
+    //  of each row from the variable down to what the previous statement
+    //  assigned in it, as `gGrid`, `gGrid[0]` and `gGrid[0][1]`.
+    struct CAutoWatch
+    {
+        std::string             key;
+        std::vector<CWatchRow>  rows;
+        bool                    isPrevious = false;
+        std::set<std::string>   assignedPaths;
+    };
+
     //  Each source line's operand, then its result: file and line to both.
     using LineOperands = std::map<std::pair<int, int>, std::pair<std::string, std::string>>;
 
@@ -192,6 +211,9 @@ struct DebuggerViewSnapshot
         std::wstring                  debugFilePath;
         std::string                   programKey;
         std::vector<DebugSourceFile>  files;
+
+        //  A cc65 debug file with C symbols, which the notice infobar is for.
+        bool                          hasCSymbols  = false;
 
         //  The line at PC: the outermost, which the pane shows, and the
         //  innermost, which is the macro body line when depth is above 0.
@@ -222,6 +244,11 @@ struct DebuggerViewSnapshot
         //  produced, first and last; the same map is shared as the first
         //  addresses' map is.
         std::shared_ptr<const std::map<std::pair<int, int>, std::pair<Word, Word>>>  lineRanges;
+
+        //  The other ranges of a line that produced code in more than one
+        //  place, as a C line often does: every range after the first, in
+        //  address order. A line with one range has no entry.
+        std::shared_ptr<const std::map<std::pair<int, int>, std::vector<std::pair<Word, Word>>>>  lineMoreRanges;
 
         //  While heat is shown: the lines whose bytes in memory are not the
         //  line's now, as other code at the same addresses, which take no heat.
@@ -339,6 +366,11 @@ struct DebuggerViewSnapshot
     std::array<std::optional<Word>, 4>    codeSelect       = {};
     std::array<uint32_t, 4>               codeSelectSerial = {};
     std::vector<RegisterRow>              registers;
+
+    //  RC0-RC31 and then RS0-RS15 while llvm-mos debug info is loaded and the
+    //  zero page can be read; empty otherwise.
+    std::vector<RegisterRow>              softRegisters;
+
     std::string                           flags;
     std::optional<BeamState>              beam;
     std::vector<MemoryLine>               memory;
@@ -418,6 +450,32 @@ struct DebuggerViewSnapshot
     std::vector<DataBlockEntry>           dataBlocks;
     std::vector<StepFilterEntry>          stepFilters;
     std::vector<AutoWatchLine>            autoWatches;
+
+    //  In a C function with line info, the rows of autoWatches with their
+    //  members.
+    std::vector<CAutoWatch>               cAutoWatches;
+
+    //  While the PC is in C code with llvm-mos debug info: the frame's
+    //  parameters and locals with their members, elements, and targets, and
+    //  the source view's tip for each variable name in scope.
+    //  The C frames of the call stack, innermost first, and the one whose
+    //  locals cLocals has.
+    std::vector<CWatchRow>                cLocals;
+    std::vector<CFrame>                   cFrames;
+    size_t                                cFrame = 0;
+    std::map<std::string, std::string>    cTips;
+
+    //  The same tips for the locals of each frame of cFrames, by the name the
+    //  source has.
+    std::vector<std::map<std::string, std::string>>  cFrameTips;
+
+    //  The Stack pane's Soft stack section, in the same cases: a heading for
+    //  each C frame and the bytes of its soft stack frame.
+    std::vector<CSoftStackLine>           softStack;
+
+    //  The loaded llvm-mos debug info, which the breakpoint dialog checks a
+    //  C condition against; null without it.
+    std::shared_ptr<const CDebugInfo>     cInfo;
     std::optional<SourceState>            source;
     TraceState                            trace;
     TraceFindState                        traceFind;      // the trace pane's find over history

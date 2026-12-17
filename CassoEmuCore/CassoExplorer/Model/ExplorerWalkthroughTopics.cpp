@@ -125,10 +125,9 @@ static const Step  s_kSearchSteps[] =
       L"matches file names only. Put a phrase in quotes to match it exactly." },
 
     { ExplorerArea::Search, L"Windows search syntax",
-      L"You can also use Windows' Advanced Query Syntax, the syntax of File Explorer's search box. Combine words with AND, OR, "
-      L"and NOT. Use name: or content: to match only names or only text. Match properties such as size:>100KB and "
-      L"datemodified:this week.\n\n"
-      L"Hover over the search box for a summary." },
+      L"You can also use Windows' Advanced Query Syntax, the syntax of File Explorer's search box, such as ultima OR wizardry "
+      L"or size:>100KB.\n\n"
+      L"Hover over the search box and choose Learn more about search for the full syntax." },
 };
 
 
@@ -141,11 +140,11 @@ static const Step  s_kCassoLinkSteps[] =
 
     { ExplorerArea::None, L"Connecting the Apple",
       L"Connect an Apple with a null-modem serial cable, a serial Wi-Fi modem, or an Uthernet II on your network. You can also use "
-      L"audio cables to the cassette port. Choose Add a CassoLink connection under CassoLink and pick how the Apple is connected." },
+      L"audio cables to the cassette port. Choose Get started under CassoLink, check off what you have, and follow the steps." },
 
     { ExplorerArea::None, L"Starting CassoLink on the Apple",
-      L"Boot the CassoLink disk on the Apple. If you don't have a disk yet, choose Bootstrap the Apple on the connection's menu. "
-      L"A small loader is automatically entered into the Apple, and then CassoLink starts." },
+      L"Boot the CassoLink disk on the Apple. If you don't have a CassoLink disk yet, choose Get started under CassoLink to make "
+      L"one." },
 
     { ExplorerArea::LinkDrives, L"The Apple's drives",
       L"Open a drive to see its disk's catalog, and drag files to and from it. To copy the whole disk to this PC, right-click "

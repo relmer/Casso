@@ -412,6 +412,28 @@ namespace DebuggerTests
 
 
 
+        //  An ELF's debug info reply has a row for each of its lines.
+        TEST_METHOD (AnElfCompanionIsOneRowPerLine)
+        {
+            FileIoData                file;
+            std::vector<std::string>  lines;
+
+
+
+            file.isLoad      = true;
+            file.address     = 0x2000;
+            file.transferred = 1009;
+            file.companion   = "Loaded 105 user symbols from bounce.sys.elf.\nLoaded debug info for 6 C functions in 2 source files.";
+
+            lines = Render (file);
+
+            Assert::AreEqual ((size_t) 3, lines.size());
+            Assert::AreEqual (std::string ("Loaded 105 user symbols from bounce.sys.elf."),            lines[1]);
+            Assert::AreEqual (std::string ("Loaded debug info for 6 C functions in 2 source files."), lines[2]);
+        }
+
+
+
         TEST_METHOD (HandlerKinds)
         {
             MessageData        message;

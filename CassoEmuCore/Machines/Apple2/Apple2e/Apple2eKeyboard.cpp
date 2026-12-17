@@ -811,6 +811,7 @@ void Apple2eKeyboard::Reset()
     m_holdOpenApple.store   (false, memory_order_release);
     m_holdClosedApple.store (false, memory_order_release);
     m_resetHoldCycles.store (0,     memory_order_release);
+    m_holdEscape.store      (false, memory_order_release);
 
     m_lastEmittedButton[0] = -1;
     m_lastEmittedButton[1] = -1;
@@ -873,7 +874,32 @@ void Apple2eKeyboard::TickResetHold (uint32_t cycles)
     {
         m_holdOpenApple.store   (false, memory_order_release);
         m_holdClosedApple.store (false, memory_order_release);
+
+        if (m_holdEscape.exchange (false, memory_order_acq_rel))
+        {
+            SetKeyDown (false);
+        }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eKeyboard::HoldEscapeThroughReset
+//
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2eKeyboard::HoldEscapeThroughReset()
+{
+    PressKey   (kAppleKeyEscape);
+    SetKeyDown (true);
+
+    m_holdEscape.store      (true,             memory_order_release);
+    m_resetHoldCycles.store (kResetHoldCycles, memory_order_release);
 }
 
 

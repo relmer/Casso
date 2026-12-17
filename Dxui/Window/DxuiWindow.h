@@ -428,6 +428,12 @@ protected:
     //
     void  OnDialogKeyHandled (IDxuiControl * focused) override { UNREFERENCED_PARAMETER (focused); }
 
+    //  The window's caption text.
+    std::wstring  GetDialogTitle () const override;
+
+    //  The clipboard takes the text, and the caption flashes once.
+    void  CopyDialogText (const std::wstring & text) override;
+
     //
     //  The largest client size the user can drag a resizable window to, in
     //  pixels at the current DPI; false for no limit beyond the OS's. A

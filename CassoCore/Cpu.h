@@ -58,6 +58,7 @@ public:
     const Microcode *   GetInstructionSet () const            { return instructionSet.data (); }
 
     void StepOne                  ();
+    bool IsJammed                 () const                   { return m_isJammed; }
     Byte GetLastInstructionCycles () const                   { return m_lastCycles; }
     Byte GetLastPenalties         () const                   { return m_lastPenalties; }
     bool TryGetLastBranch         (Word & from) const        { from = m_lastBranchFrom; return m_hasLastBranch; }
@@ -214,6 +215,13 @@ protected:
     // the next instruction: a taken branch, a jump, a call, a return or BRK.
     Word                  m_lastBranchFrom = 0;
     bool                  m_hasLastBranch  = false;
+
+    // Set by an NMOS JAM opcode, which stops the CPU until a reset.
+    bool                  m_isJammed   = false;
+
+    static constexpr Byte  kJammedStepCycles = 1;
+
+    static bool IsJamOpcode (Byte opcode);
 
     //  Where it sent PC; unknown after loading a state from a build without it.
     Word                  m_lastBranchTo    = 0;

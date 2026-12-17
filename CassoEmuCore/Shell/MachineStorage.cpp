@@ -6,8 +6,10 @@
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
 #include "Devices/BlockDevice/ProFileCard.h"
+#include "Devices/BlockDevice/SiderCard.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/Inspector/TrackCopy.h"
 #include "Devices/Disk/MountDiagnosis.h"
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
 #include "Devices/Floppy35/Apple2cSmartPort.h"
@@ -318,6 +320,12 @@ HRESULT MachineStorage::AttachHardDisk (int slot, int drive, const std::string &
     PortConfig             * port       = nullptr;
     const BlockDriveSpec   * spec       = nullptr;
     uint32_t                 maxBlocks  = 0;
+    bool                     isRetained = false;
+    SiderCard              * sider      = nullptr;
+    uint64_t                 imageBytes = 0;
+    std::string              device;
+    std::string              label      = "hard disk";
+    std::wstring             notice;
     std::string              previous;
     std::wstring             ignored;
 
@@ -328,6 +336,15 @@ HRESULT MachineStorage::AttachHardDisk (int slot, int drive, const std::string &
         if (card->GetSlot() == slot && drive >= 0 && drive < AppleScsiCard::kTargets)
         {
             media = &card->GetTarget (drive).GetMedia();
+        }
+    }
+
+    for (SiderCard * card : m_parts.refs.siderCards)
+    {
+        if (card->GetDrive().GetSlot() == slot && drive >= 0 && card->HasDrive ((size_t) drive))
+        {
+            media = &card->GetDrive ((size_t) drive).GetMedia();
+            sider = card;
         }
     }
 
@@ -350,6 +367,29 @@ HRESULT MachineStorage::AttachHardDisk (int slot, int drive, const std::string &
 
     CBREx (media != nullptr && port != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
 
+    spec = BlockDeviceCatalog::FindDrive (port->device);
+
+    if (spec != nullptr)
+    {
+        label = spec->label;
+    }
+
+    hr = StorageCardWiring::CheckChdImage (GetBlockMediaFileIo(), path, sider != nullptr, label, outError);
+    CHR (hr);
+
+    if (sider != nullptr)
+    {
+        hr = StorageCardWiring::GetSiderImageBytes (GetBlockMediaFileIo(), path, imageBytes);
+        CHRF (hr, outError = L"The image can't be read.");
+
+        device = port->device;
+        hr     = StorageCardWiring::ChooseSiderModel (imageBytes, device, notice, outError);
+        CHR (hr);
+
+        spec      = BlockDeviceCatalog::FindDrive (device);
+        maxBlocks = spec->maxBlocks;
+    }
+
     if (maxBlocks == 0)
     {
         spec = BlockDeviceCatalog::FindDrive (port->device);
@@ -358,7 +398,19 @@ HRESULT MachineStorage::AttachHardDisk (int slot, int drive, const std::string &
         maxBlocks = spec->maxBlocks;
     }
 
-    previous = media->GetPath();
+    previous    = media->GetPath();
+    isRetained  = m_diskStore.IsRetainingMedia() && media->IsAttached();
+
+    if (!m_diskStore.IsRetainingMedia())
+    {
+        media->ReleaseRetained();
+    }
+
+    if (isRetained)
+    {
+        hr = media->Retain (m_diskStore.GetPosition());
+        CHR (hr);
+    }
 
     hr = media->Attach (GetBlockMediaFileIo(), path, maxBlocks, ProbeBlockMedia (path), outError);
 
@@ -367,7 +419,12 @@ HRESULT MachineStorage::AttachHardDisk (int slot, int drive, const std::string &
         hr = HRESULT_FROM_WIN32 (ERROR_INVALID_DATA);
     }
 
-    if (FAILED (hr) && !previous.empty())
+    if (FAILED (hr) && isRetained)
+    {
+        hrPrevious = media->UndoRetain();
+        IGNORE_RETURN_VALUE (hrPrevious, S_OK);
+    }
+    else if (FAILED (hr) && !previous.empty())
     {
         hrPrevious = media->Attach (GetBlockMediaFileIo(), previous, maxBlocks, ProbeBlockMedia (previous), ignored);
         IGNORE_RETURN_VALUE (hrPrevious, S_OK);
@@ -376,6 +433,17 @@ HRESULT MachineStorage::AttachHardDisk (int slot, int drive, const std::string &
     CHR (hr);
 
     port->image = path;
+
+    if (sider != nullptr && !notice.empty())
+    {
+        port->device = device;
+        sider->SetDriveModel (device, (size_t) drive);
+        outError     = notice;
+    }
+
+    //  History takes a boundary keyframe after the change, as it does after
+    //  a floppy insert.
+    m_diskStore.NotifyMediaChanged();
 
 Error:
     return hr;
@@ -455,6 +523,195 @@ void MachineStorage::BindDiskDrives()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineStorage::MatchHardDiskImages
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::MatchHardDiskImages()
+{
+    for (SlotConfig & entry : m_config.slots)
+    {
+        for (AppleScsiCard * card : m_parts.refs.scsiCards)
+        {
+            for (size_t i = 0; card->GetSlot() == entry.slot && i < entry.ports.size() && i < (size_t) AppleScsiCard::kTargets; i++)
+            {
+                const BlockDeviceMedia &  media = card->GetTarget ((int) i).GetMedia();
+
+                if (media.IsAttached())
+                {
+                    entry.ports[i].image = media.GetPath();
+                }
+            }
+        }
+
+        for (ProFileCard * card : m_parts.refs.proFileCards)
+        {
+            if (card->GetDrive().GetSlot() == entry.slot && !entry.ports.empty() && card->GetDrive().GetMedia().IsAttached())
+            {
+                entry.ports[0].image = card->GetDrive().GetMedia().GetPath();
+            }
+        }
+
+        for (SiderCard * card : m_parts.refs.siderCards)
+        {
+            for (size_t i = 0; card->GetSlot() == entry.slot && i < entry.ports.size() && card->HasDrive (i); i++)
+            {
+                const BlockDeviceMedia &  media = card->GetDrive (i).GetMedia();
+
+                if (media.IsAttached())
+                {
+                    entry.ports[i].image = media.GetPath();
+                }
+            }
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::ReturnHardDisksToFiles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::ReturnHardDisksToFiles()
+{
+    auto  returnMedia = [this] (BlockDeviceMedia & media, int slot, int drive)
+    {
+        HRESULT  hr = S_OK;
+
+
+
+        if (media.IsInMemoryCopy())
+        {
+            hr = media.ReturnToFile (GetBlockMediaFileIo());
+
+            if (m_hardDiskReturnListener)
+            {
+                m_hardDiskReturnListener (slot, drive, media.GetPath(), hr);
+            }
+        }
+    };
+
+
+
+    for (AppleScsiCard * card : m_parts.refs.scsiCards)
+    {
+        for (int id = 0; id < AppleScsiCard::kTargets; id++)
+        {
+            returnMedia (card->GetTarget (id).GetMedia(), card->GetSlot(), id);
+        }
+    }
+
+    for (ProFileCard * card : m_parts.refs.proFileCards)
+    {
+        returnMedia (card->GetDrive().GetMedia(), card->GetDrive().GetSlot(), 0);
+    }
+
+    for (SiderCard * card : m_parts.refs.siderCards)
+    {
+        for (size_t port = 0; port < SiderCard::kPortCount && card->HasDrive (port); port++)
+        {
+            returnMedia (card->GetDrive (port).GetMedia(), card->GetSlot(), (int) port);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::SaveHardDiskAs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStorage::SaveHardDiskAs (int slot, int drive, const std::string & path, std::wstring & outError)
+{
+    HRESULT             hr    = S_OK;
+    BlockDeviceMedia  * media = nullptr;
+
+
+
+    for (AppleScsiCard * card : m_parts.refs.scsiCards)
+    {
+        if (card->GetSlot() == slot && drive >= 0 && drive < AppleScsiCard::kTargets)
+        {
+            media = &card->GetTarget (drive).GetMedia();
+        }
+    }
+
+    for (ProFileCard * card : m_parts.refs.proFileCards)
+    {
+        if (card->GetDrive().GetSlot() == slot && drive == 0)
+        {
+            media = &card->GetDrive().GetMedia();
+        }
+    }
+
+    for (SiderCard * card : m_parts.refs.siderCards)
+    {
+        if (card->GetSlot() == slot && drive >= 0 && card->HasDrive ((size_t) drive))
+        {
+            media = &card->GetDrive ((size_t) drive).GetMedia();
+        }
+    }
+
+    CBREx (media != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+
+    hr = media->SaveToFile (GetBlockMediaFileIo(), path, outError);
+    CHR (hr);
+
+    MatchHardDiskImages();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::PruneRetainedHardDisks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::PruneRetainedHardDisks (uint64_t oldest, uint64_t newest)
+{
+    for (AppleScsiCard * card : m_parts.refs.scsiCards)
+    {
+        for (int id = 0; id < AppleScsiCard::kTargets; id++)
+        {
+            card->GetTarget (id).GetMedia().PruneRetained (oldest, newest);
+        }
+    }
+
+    for (ProFileCard * card : m_parts.refs.proFileCards)
+    {
+        card->GetDrive().GetMedia().PruneRetained (oldest, newest);
+    }
+
+    for (SiderCard * card : m_parts.refs.siderCards)
+    {
+        for (size_t port = 0; port < SiderCard::kPortCount && card->HasDrive (port); port++)
+        {
+            card->GetDrive (port).GetMedia().PruneRetained (oldest, newest);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineStorage::GetReplayMedia
 //
 //  Each card's or port's drives, in the order the builder built them.
@@ -509,6 +766,32 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineStorage::IsSameReplayMedia
+//
+//  The same content and path, and the same retained images.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineStorage::IsSameReplayMedia (const ReplayBlockMedia & a, const ReplayBlockMedia & b)
+{
+    bool  isSame = a.content == b.content && a.path == b.path && a.formerPaths == b.formerPaths && a.retained.size() == b.retained.size();
+
+
+
+    for (size_t i = 0; isSame && i < a.retained.size(); i++)
+    {
+        isSame = a.retained[i].content == b.retained[i].content && a.retained[i].path == b.retained[i].path && a.retained[i].formerPaths == b.retained[i].formerPaths;
+    }
+
+    return isSame;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineStorage::MountReplayMedia
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -535,7 +818,7 @@ HRESULT MachineStorage::MountReplayMedia (const std::vector<ReplayBlockMedia> & 
 
     for (i = 0; i < drives.size(); i++)
     {
-        isSame = copies[i].content == mounted[i].content && copies[i].path == mounted[i].path;
+        isSame = IsSameReplayMedia (copies[i], mounted[i]);
 
         if (!isSame)
         {
@@ -588,11 +871,18 @@ void MachineStorage::SetDisk2Roms (std::vector<Byte> rom16, std::vector<Byte> ro
 void MachineStorage::MatchDisk2Rom()
 {
     DiskImage  *  image  = m_diskStore.GetImage (kDiskControllerSlot, 0);
-    bool          want13 = image != nullptr && ThirteenSectorCodec::IsThirteenSectorBoot (*image);
+    bool          want13 = false;
 
 
 
-    if (m_disk2Rom16.empty() || m_disk2Rom13.size() != m_disk2Rom16.size() || want13 == m_isDisk2Rom13)
+    if (m_disk2Rom16.empty() || m_disk2Rom13.size() != m_disk2Rom16.size())
+    {
+        return;
+    }
+
+    want13 = image != nullptr && IsThirteenSectorBoot (*image);
+
+    if (want13 == m_isDisk2Rom13)
     {
         return;
     }
@@ -611,4 +901,56 @@ void MachineStorage::MatchDisk2Rom()
     }
 
     m_isDisk2Rom13 = want13;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::IsThirteenSectorBoot
+//
+//  Each reverse step loads a keyframe, and each load connects drive 1 again,
+//  so track 0 would be decoded on every load. A copy of the track is compared
+//  instead, and only a track with other contents is decoded. A track with no
+//  address field is never cached, since the answer then depends on the other
+//  tracks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineStorage::IsThirteenSectorBoot (const DiskImage & image)
+{
+    int                               slot       = image.ResolveWholeTrack (0);
+    std::shared_ptr<const TrackCopy>  track;
+    bool                              isSame     = false;
+    bool                              isSettled  = false;
+    bool                              isThirteen = false;
+
+
+
+    if (slot >= 0)
+    {
+        track  = TrackCopy::MakeFromImage (image, slot);
+        isSame = m_bootTrack != nullptr
+              && track->kind      == m_bootTrack->kind
+              && track->bitCount  == m_bootTrack->bitCount
+              && track->bits      == m_bootTrack->bits
+              && track->fluxBytes == m_bootTrack->fluxBytes;
+    }
+
+    if (isSame)
+    {
+        isSettled  = true;
+        isThirteen = m_isBootTrack13;
+    }
+    else if (track != nullptr)
+    {
+        isSettled = ThirteenSectorCodec::TryReadBootTrack (*track, isThirteen);
+    }
+
+    m_bootTrack     = isSettled ? track : nullptr;
+    m_isBootTrack13 = isThirteen;
+
+    return isSettled ? isThirteen : ThirteenSectorCodec::IsThirteenSector (image);
 }

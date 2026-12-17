@@ -132,7 +132,7 @@ public:
     }
 
     //  A change that rebuilds the running machine discards its memory, so the
-    //  turn-off warning appears before OK applies it.
+    //  power cycle warning appears before OK applies it.
     TEST_METHOD (AChainChangeWarnsBeforeOk)
     {
         SettingsPanelState       st;

@@ -69,6 +69,9 @@ PickerRequest CassoHostDialogs::MakeRequest (const FileDialogSpec & spec, bool i
     request.offerVerify      = spec.verify != nullptr;
     request.verify           = spec.verify != nullptr && *spec.verify;
     request.verifyLabel      = spec.verifyLabel;
+    request.optionLabel      = spec.option != nullptr ? spec.optionLabel : std::wstring();
+    request.optionChoices    = spec.option != nullptr ? spec.optionChoices : std::vector<std::wstring>();
+    request.option           = spec.option != nullptr ? *spec.option : 0;
     request.isImageContent   = spec.content == FileDialogContent::Images;
     request.viewKey          = isSave ? L"Save" : L"Open";
 
@@ -118,6 +121,11 @@ HRESULT CassoHostDialogs::RunPicker (HWND owner, const FileDialogSpec & spec, bo
         if (spec.verify != nullptr)
         {
             *spec.verify = outcome.verified;
+        }
+
+        if (spec.option != nullptr)
+        {
+            *spec.option = outcome.option;
         }
     }
 

@@ -2,6 +2,9 @@
 
 #include "I6502DebugInfo.h"
 #include "Debugger/Basic/ApplesoftProgram.h"
+#include "Debugger/CallRegisters.h"
+#include "Debugger/CSoftRegisters.h"
+#include "Debugger/CWatchRow.h"
 #include "Debugger/DebugAddress.h"
 #include "Debugger/DebugCommand.h"
 #include "Debugger/RegisterChangeSpec.h"
@@ -134,6 +137,10 @@ struct RegistersData
     //  The machine's registers outside the CPU, after the 6502's; none on an
     //  Apple II.
     std::vector<DebugMachineRegister>  machine;
+
+    //  RC0-RC31 as the zero page has them, while llvm-mos debug info is
+    //  loaded.
+    std::optional<CSoftRegisters::Bytes>  softRegisters;
 };
 
 struct MemoryRow
@@ -203,6 +210,9 @@ struct BreakpointInfo
     std::string          log;                       // BPLOG's message; empty for none
     std::string          group;                     // BPGROUP's group; empty for none
 
+    // A source line breakpoint's addresses after address, ascending.
+    std::vector<Word>    moreAddresses;
+
     // Kind Disk: what BPDISK was given, and the routine an RWTS or driver
     // breakpoint stops at now, absent while its vector has no target.
     std::optional<DiskBreakSpec>  disk;
@@ -256,6 +266,7 @@ struct WatchEntry
     bool                        isRegister      = false;   // a register watch, whose value is the register's
     std::string                 error;      // why a typed watch has no value
     DebugAddress                space;      // the space address is in; the current view for most
+    std::vector<CWatchRow>      cRows;      // a C watch's value, then its members, elements, or target
 };
 
 struct WatchListData
@@ -335,6 +346,7 @@ struct FileIoData
     std::string              path;
     std::string              echo;
     std::string              companion;
+    std::optional<Word>      entry;                  // where a program's load set the PC
     uint32_t                 requested   = 0;
     uint32_t                 transferred = 0;
     Word                     address     = 0;
@@ -587,25 +599,29 @@ enum class CallSiteState
 // the call is in memory now, and siteSymbol the call site as the nearest
 // symbol and an offset, as main_loop+6. stack is the memory mapped at the
 // stack page when the call was made; the Apple /// can move the stack.
+// softStackPointer is llvm-mos's RS0 as the call was made, and registers the
+// registers then, on a recorded frame while llvm-mos debug info is loaded.
 struct CallStackFrame
 {
     static constexpr Word  kStackPage = 0x0100;
 
-    Word            callSite    = 0;
-    Word            target      = 0;
-    CallFrameKind   kind        = CallFrameKind::Call;
-    CallProvenance  provenance  = CallProvenance::Recorded;
-    Byte            stackLevel  = 0;
-    DebugAddress    stack       = DebugAddress (kStackPage);
-    uint64_t        cycle       = 0;        // the cycle count the call began at; recorded frames only
-    bool            isVerified  = true;
-    bool            isRewritten = false;
-    bool            hasRisen    = false;    // the stack pointer has since been above where the call left it; recorded frames only
-    uint16_t        source      = 0;
-    CallSiteState   site        = CallSiteState::Present;
-    std::string     symbol;
-    std::string     siteSymbol;
-    std::string     note;
+    Word                          callSite    = 0;
+    Word                          target      = 0;
+    CallFrameKind                 kind        = CallFrameKind::Call;
+    CallProvenance                provenance  = CallProvenance::Recorded;
+    Byte                          stackLevel  = 0;
+    DebugAddress                  stack       = DebugAddress (kStackPage);
+    uint64_t                      cycle       = 0;        // the cycle count the call began at; recorded frames only
+    bool                          isVerified  = true;
+    bool                          isRewritten = false;
+    bool                          hasRisen    = false;    // the stack pointer has since been above where the call left it; recorded frames only
+    uint16_t                      source      = 0;
+    CallSiteState                 site        = CallSiteState::Present;
+    std::string                   symbol;
+    std::string                   siteSymbol;
+    std::string                   note;
+    std::optional<Word>           softStackPointer;
+    std::optional<CallRegisters>  registers;
 };
 
 // The instruction that broke the chain, and its opcode.
@@ -701,6 +717,28 @@ struct TextScreenData
     std::vector<std::string>  rows;
 };
 
+// PANEL SHOW: a device panel's rows, by group. A row's value ends with its
+// set bits, in parentheses.
+struct PanelRow
+{
+    std::string  label;
+    std::string  value;
+    std::string  tip;
+};
+
+struct PanelGroup
+{
+    std::string            title;
+    std::vector<PanelRow>  rows;
+};
+
+struct PanelData
+{
+    std::string              id;
+    std::string              title;
+    std::vector<PanelGroup>  groups;
+};
+
 // SCREENSHOT: the PNG file the machine's picture was saved to, and its size.
 struct ScreenshotData
 {
@@ -750,6 +788,7 @@ using ReplyData = std::variant<MessageData,
                                BasicStackData,
                                ProjectData,
                                TextScreenData,
+                               PanelData,
                                ScreenshotData,
                                BreakpointMessagesData>;
 
@@ -986,6 +1025,14 @@ struct BasicStopReport
     bool                 isBasicStop = false;     // the Applesoft entry or step made the stop, not another beside it
 };
 
+struct StopFrame
+{
+    std::string  function;
+    std::string  file;
+    uint32_t     line      = 0;
+    bool         isInlined = false;
+};
+
 struct StopEvent
 {
     StopReason               reason    = StopReason::Pause;
@@ -1000,10 +1047,17 @@ struct StopEvent
     std::string              sourceFile;
     int                      sourceLine = 0;
 
+    //  The C frames at pc, innermost first, while llvm-mos debug info is
+    //  loaded and pc is in C code.
+    std::vector<StopFrame>   frames;
+
     //  The IF expression of the breakpoint or watchpoint that stopped the
-    //  machine, and its value at the hit. An empty condition means none.
+    //  machine, and its value at the hit. An empty condition means none. A
+    //  C condition that couldn't be evaluated stops the machine, with the
+    //  reason in conditionError and no value.
     std::string              condition;
     std::optional<int32_t>   conditionValue;
+    std::string              conditionError;
 
     //  Present when a reverse execution command moved the machine through its
     //  history: how the command ended. The reason is Step.
@@ -1015,6 +1069,10 @@ struct StopEvent
 
     //  Present for an Applesoft breakpoint, step or error stop.
     std::optional<BasicStopReport> basic;
+
+    //  Console lines from the checks made at the stop, such as a debug file
+    //  that doesn't match the program in memory.
+    std::vector<std::string>       notes;
 };
 
 

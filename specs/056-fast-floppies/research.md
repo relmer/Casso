@@ -13,15 +13,19 @@
 
 ## R2. What counts as "in use"
 
-- **Decision**: Any access that moves data through the Disk II latch, read
-  or write, or through the IWM data register, within the last
-  `clockSpeed / 10` cycles. On an IWM the access counts only while the
-  selected device is a floppy: a 5.25-inch drive (the //c internal and
-  external drives) or a 3.5-inch drive. SmartPort hard drive traffic on the
-  same IWM doesn't count (FR-010). Motor-on alone and the 1-second spindown don't
-  count.
+- **Decision**: Any access to a floppy drive with a disk in it and its motor
+  on, within the last `clockSpeed / 10` cycles: a Disk II or IWM switch, or
+  on a 3.5-inch drive a cell read or written, a command, a phase change or a
+  status read. On an IWM the access counts only while the selected device is
+  a floppy: a 5.25-inch drive (the //c internal and external drives) or a
+  3.5-inch drive. SmartPort hard drive traffic on the same IWM doesn't count
+  (FR-010). An empty drive, a drive set to load at real speed, a motor left
+  on with no access and the 1-second spindown don't count.
 - **Rationale**: Matches `TapeTurboGovernor::kAccessWindowSeconds`. A program
-  idling with the motor on doesn't touch the latch.
+  idling with the motor on doesn't access the drive. Data accesses alone
+  were the trigger until 2026-12-16. They missed head steps and status
+  reads, and the //c Plus's accelerator slows to 1 MHz for those, so Max
+  ended while the accelerator ran at 1 MHz.
 - **Alternatives**: Motor-on as the signal. Rejected: speeds up title music
   in programs that leave the motor on (Story 3).
 

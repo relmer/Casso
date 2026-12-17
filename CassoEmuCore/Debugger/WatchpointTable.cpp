@@ -862,7 +862,7 @@ bool WatchpointTable::IsConditionMet (
 {
     conditionValue.reset();
 
-    if (condition.postfix.empty())
+    if (condition.IsEmpty())
     {
         return true;
     }

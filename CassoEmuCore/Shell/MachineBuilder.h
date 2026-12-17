@@ -15,6 +15,7 @@ class SmartPortHost;
 struct PortConfig;
 class AppleScsiCard;
 class ProFileCard;
+class SiderCard;
 class IExpansionRomCard;
 class MemoryDevice;
 class SlotRomPage;
@@ -164,7 +165,9 @@ public:
     void         WirePageTable       ();
     void         WireFloatingBus     ();
     void         MarkVideoWatchPages ();
-    void         RebuildBankingPages ();
+    //  Static so the banking callback, which outlives the builder, captures
+    //  only the host.
+    static void  RebuildBankingPages (MachineHost & host);
     void         CreateVideoModes    ();
     HRESULT      CreateCpu           (const MachineConfig & config);
     void         WireJoyport         ();

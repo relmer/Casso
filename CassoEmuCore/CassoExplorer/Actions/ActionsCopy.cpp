@@ -13,6 +13,7 @@
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
+#include "Machines/Apple2/Common/VolumeImage.h"
 #include "Core/AppleSingleCodec.h"
 #include "Devices/Disk/Archives/ZipAppleDouble.h"
 #include "Update/ZipArchive.h"
@@ -796,6 +797,74 @@ void ActionsCopy::AppendWarning (ActionsTypes::Outcome & inOutOutcome, const std
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ActionsTypes::Outcome::GetWarningText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ActionsTypes::Outcome::GetWarningText() const
+{
+    std::wstring  text  = warning;
+    size_t        count = addressless.size();
+
+
+
+    if (count == 0)
+    {
+        return text;
+    }
+
+    if (!text.empty())
+    {
+        text += L"\n\n";
+    }
+
+    text += std::format (L"{} files don't have a load address, so {} copied without {}:",
+                         addresslessSystem,
+                         count == 1 ? L"this file was" : L"these files were",
+                         count == 1 ? L"its" : L"theirs");
+
+    for (const std::wstring & line : addressless)
+    {
+        text += L"\n" + line;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ActionsCopy::AppendConversion
+//
+//  Adds a cross-volume copy's note as a warning, and a load address the
+//  target has no place for to the list of such files.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ActionsCopy::AppendConversion (ActionsTypes::Outcome & inOutOutcome, const std::string & name, VolumeKind target, const std::wstring & note, const std::optional<Word> & lostAddress)
+{
+    if (!note.empty())
+    {
+        AppendWarning (inOutOutcome, note);
+    }
+
+    if (lostAddress.has_value())
+    {
+        inOutOutcome.damaged           = true;
+        inOutOutcome.addresslessSystem = TextEncoding::NarrowToWide (VolumeImage::GetSystemName (target));
+        inOutOutcome.addressless.push_back (CrossVolumeCopy::FormatName (name));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ActionsCopy::PutItems
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1078,6 +1147,7 @@ void ActionsCopy::CopyEntry (
     FilePayload             payload;
     DiskOperations::Result  listedResult;
     std::wstring            note;
+    std::optional<Word>     lostAddress;
 
 
 
@@ -1125,7 +1195,7 @@ void ActionsCopy::CopyEntry (
     //  Salvaged: the copy is made, with zeros where the disk could not be read.
     if (result.unreadSectors > 0)
     {
-        AppendWarning (inOutOutcome, std::format (L"{}: {} {} could not be read from the disk, and {} zeros in the copy.", TextEncoding::NarrowToWide (leaf),
+        AppendWarning (inOutOutcome, std::format (L"{}: {} {} could not be read from the disk, and {} zeros in the copy.", CrossVolumeCopy::FormatName (leaf),
                                                   result.unreadSectors, result.unreadSectors == 1 ? L"sector" : L"sectors", result.unreadSectors == 1 ? L"is" : L"are"));
     }
 
@@ -1138,12 +1208,8 @@ void ActionsCopy::CopyEntry (
         target = directory.empty() ? name : directory + "/" + name;
     }
 
-    CrossVolumeCopy::Convert (sourceKind, targetKind, leaf, payload, note);
-
-    if (!note.empty())
-    {
-        AppendWarning (inOutOutcome, note);
-    }
+    CrossVolumeCopy::Convert (sourceKind, targetKind, leaf, payload, note, lostAddress);
+    AppendConversion (inOutOutcome, leaf, targetKind, note, lostAddress);
 
     Record (inOutOutcome, m_actions.m_browser.GetOperations().WritePayload (targetImage, target, payload), target);
 }

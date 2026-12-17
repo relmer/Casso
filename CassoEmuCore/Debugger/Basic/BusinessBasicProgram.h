@@ -86,6 +86,7 @@ public:
     bool                 TryGetListing    (std::vector<BasicLine> & lines) const override;
     std::optional<Word>  GetCurrentLine   () const override;
     bool                 IsAtPrompt       (Byte stackPointer) const override;
+    bool                 HasTables        () const override { return true; }   // not checked for Business BASIC
     void                 GetVariables     (std::vector<BasicVariable> & variables) const override;
     void                 GetArrays        (std::vector<BasicArray> & arrays) const override;
     void                 GetFrames        (std::vector<BasicFrame> & frames) const override;

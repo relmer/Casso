@@ -51,6 +51,12 @@ public:
                                                              std::optional<int> watchId, std::optional<int> autoIndex,
                                                              int column, const std::string & typed, CommandMode mode);
 
+    //  The actions an edit of a C watch row's value takes: a register or
+    //  memory write for each byte of the value. Empty, with the reason in
+    //  `error`, for text that isn't a value of the row's type or a value
+    //  with no location.
+    static std::vector<DebuggerAction>  GetCEditActions (const CWatchRow & row, const std::string & typed, CommandMode mode, std::string & error);
+
     //  Why text typed as a watch cannot be one, or empty when it can. The
     //  session checks it again when the watch is added; with this check, a
     //  typing mistake stays in the edit box.

@@ -83,7 +83,7 @@ bool AppleWinBreakpointParser::TryMakeBreakpoint (const BreakpointDefinition & d
 
     if (takesIf && !definition.condition.empty())
     {
-        hr = DebugExpressionEvaluator::Parse (definition.condition, command.expression, error, syntax);
+        hr = DebugExpressionEvaluator::ParseCondition (definition.condition, command.expression, error, syntax);
 
         if (FAILED (hr))
         {

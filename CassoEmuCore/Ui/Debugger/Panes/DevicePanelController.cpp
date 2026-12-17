@@ -653,6 +653,7 @@ bool DevicePanelController::TryGetTipAt (POINT clientPx, DxuiTip & tip)
     if (map != nullptr && m_paneRouting.IsRoutable (map) && map->IsVisible() && map->TryGetTipAt (clientPx, tip.text))
     {
         tip.placement = DxuiTip::Placement::FollowPointer;
+        tip.isDelayed = true;
         return true;
     }
 

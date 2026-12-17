@@ -38,6 +38,11 @@ public:
     //  not an IPv4 address.
     static HRESULT          MakeNetworkConfig (const CassoLinkSettings & settings, const std::vector<NetworkAdapter> & adapters, LinkNetworkConfig & outConfig);
 
+    //  The adapters' addresses as dotted text, those with a default gateway
+    //  first, since the Apple's network is most likely the one with the
+    //  router; otherwise in the adapters' order.
+    static std::vector<std::wstring>  GetPcAddresses (const std::vector<NetworkAdapter> & adapters);
+
     //  This PC's DNS host name.
     static std::wstring     GetPcName         ();
 

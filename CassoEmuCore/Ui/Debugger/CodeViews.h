@@ -4,6 +4,7 @@
 #include "Debugger/DisassemblyLineList.h"
 #include "Ui/Debugger/DebuggerViewSnapshot.h"
 
+class CDebugInfo;
 class DebugSession;
 class Disassembler;
 
@@ -25,6 +26,11 @@ class CodeViews
 {
 public:
     static constexpr int  kCodeLines = 20;
+
+    //  While a C program is loaded, a stopped view following the PC puts the
+    //  PC in the middle once it is this near the top or bottom line, or
+    //  nearer.
+    static constexpr int  kEdgeLines = 2;
 
     //  Up to four disassembly views; the first is always open. Each call
     //  takes a view, the first when it is left out.
@@ -74,7 +80,11 @@ public:
     //  Show next statement: the view follows the PC again AND brings it to
     //  the middle, where following alone would leave a PC already on screen
     //  wherever it sat.
-    void  ShowPcIn         (int view)                   { CodeView & v = m_code[(size_t) view]; v.address.reset(); v.pinnedAtPc.reset(); v.navigatedTo.reset(); v.scrollLines = 0; v.scrolledAtMs.reset(); v.centerOnPc = true; }
+    void  ShowPcIn         (int view) const             { CodeView & v = m_code[(size_t) view]; v.address.reset(); v.pinnedAtPc.reset(); v.navigatedTo.reset(); v.scrollLines = 0; v.scrolledAtMs.reset(); v.centerOnPc = true; }
+
+    //  A C program loaded since the last build puts the PC in the middle of
+    //  the view that follows it.
+    void  CenterOnLoad     (const std::shared_ptr<const CDebugInfo> & info) const;
 
     //  How many lines a code view has room for. The window measures it and
     //  sets it; the default is what fits the smallest pane worth having.
@@ -166,6 +176,7 @@ private:
     void                                                                       MakeFindTextIfIdle (DebugSession & session) const;
 
     mutable std::array<CodeView, kMaxCodeViews>                                 m_code;
+    mutable std::shared_ptr<const CDebugInfo>                                   m_loadedInfo;
     int                                                                         m_follow           = 0;
     mutable std::mutex                                                          m_lineListMutex;
     mutable DisassemblyLineList                                                 m_lineList;

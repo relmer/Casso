@@ -81,6 +81,7 @@ private:
     static constexpr Byte    kIsVerified    = 0x01;
     static constexpr Byte    kIsRewritten   = 0x02;
     static constexpr Byte    kHasRisen      = 0x04;
+    static constexpr Byte    kHasSoftStack  = 0x08;
 
     struct Entry
     {
@@ -109,6 +110,7 @@ private:
     static void      WriteNumber       (std::vector<Byte> & out, uint64_t value);
     static void      WriteText         (std::vector<Byte> & out, const std::string & text);
     static void      WriteFrame        (std::vector<Byte> & out, const CallStackFrame & frame);
+    static void      WriteSoftStack    (std::vector<Byte> & out, const CallStackFrame & frame);
 
     static HRESULT   ReadByte          (Reader & reader, Byte & outValue);
     static HRESULT   ReadWord          (Reader & reader, Word & outValue);
@@ -117,6 +119,7 @@ private:
     static HRESULT   ReadText          (Reader & reader, std::string & outText);
     static HRESULT   ReadFrame         (Reader & reader, CallStackFrame & outFrame);
     static HRESULT   ReadStack         (Reader & reader, DebugAddress & outStack);
+    static HRESULT   ReadSoftStack     (Reader & reader, CallStackFrame & outFrame);
     static HRESULT   ReadBreak         (Reader & reader, CallStackRecorder::Break & outBreak);
 
     std::vector<Entry>  m_entries;               // sorted by position; those before m_first are gone

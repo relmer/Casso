@@ -97,6 +97,9 @@ const McpTools::Tool McpTools::s_kTools[] =
     { "read_screen", "Read the text screen as displayed.",
       R"({"type":"object","properties":{}})", &McpTools::ReadScreen },
 
+    { "read_panel", "Read a device panel's rows, such as the Mockingboard's or the Disk II's, as they are now. With no panel, list the machine's panels.",
+      R"({"type":"object","properties":{"panel":{"type":"string","description":"A panel's id or title, from the list"}}})", &McpTools::ReadPanel },
+
     { "screenshot", "Take a screenshot of the machine's picture, as a PNG image.",
       R"({"type":"object","properties":{}})", &McpTools::Screenshot },
 
@@ -977,7 +980,9 @@ void McpTools::SetRegisters (const JsonValue & arguments, McpToolResult & result
         }
         else if (arguments.HasInt (name, number))
         {
-            lines.push_back (std::format ("R {} {:X}", upper, number));
+            //  A bare 803 could be decimal or hex, so only hex text is taken.
+            result.Fail (std::format ("Give {} as hex text, such as \"0803\", not as a number.", name));
+            return;
         }
     }
 
@@ -1118,14 +1123,17 @@ void McpTools::Disassemble (const JsonValue & arguments, McpToolResult & result)
 {
     std::string  address = GetString (arguments, "address");
     int          length  = GetInt (arguments, "length", 0);
-    std::string  line    = "U";
+    std::string  line;
 
 
 
-    if (!address.empty())
+    //  A bare U continues from the last listing, so no address is the PC.
+    if (address.empty())
     {
-        line += " " + address + ((length > 0) ? std::format (",{:X}", std::min (length, kMaxReadLength)) : std::string());
+        address = "PC";
     }
+
+    line = "U " + address + ((length > 0) ? std::format (",{:X}", std::min (length, kMaxReadLength)) : std::string());
 
     RunLine (line, result);
 }
@@ -1562,6 +1570,25 @@ void McpTools::EjectDisk (const JsonValue & arguments, McpToolResult & result)
 void McpTools::ReadScreen (const JsonValue &, McpToolResult & result)
 {
     RunLine ("SCREEN", result);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  McpTools::ReadPanel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void McpTools::ReadPanel (const JsonValue & arguments, McpToolResult & result)
+{
+    std::string  panel = GetString (arguments, "panel");
+
+
+
+    RunLine (panel.empty() ? std::string ("PANEL LIST") : "PANEL SHOW " + panel, result);
 }
 
 

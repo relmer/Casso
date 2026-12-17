@@ -35,8 +35,6 @@ public:
         Changed,
         Annotation,
         Result,
-        PreviousAutoWatch,
-        PreviousStatement,
         DisabledWatch,
         UnverifiedFrame,
         LastReturn,

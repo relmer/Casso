@@ -48,6 +48,10 @@ public:
     //  Whether the image is waiting or being booted for its picture.
     virtual bool    IsBooting (const std::wstring & path) = 0;
 
+    //  Moves a waiting image ahead of every other waiting image but one a
+    //  connection wrote, as the preview does for the image it shows.
+    virtual void    BootFirst (const std::wstring & path) = 0;
+
     //  Whether the image has a thumbnail, and its removal: the one the user
     //  set, after which the thumbnail made by booting is drawn, or with none
     //  set, the one made by booting.

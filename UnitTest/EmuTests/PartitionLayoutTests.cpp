@@ -7,6 +7,7 @@
 #include "Machines/Apple2/Common/Dos33Skeleton.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
+#include "SiderImageBuilder.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -157,6 +158,20 @@ public:
 
     //  The Apple_partition_map entry and free space aren't partitions. The
     //  ProDOS partition is, and it has the entry's name.
+    TEST_METHOD (Detect_SiderDrive_IsSider)
+    {
+        std::unique_ptr<MemoryBlockStore>  store;
+        vector<Partition>                  partitions;
+        PartitionLayoutKind                kind = PartitionLayoutKind::None;
+
+        AssertSucceeded (SiderImageBuilder::BuildStore (SiderImageBuilder::DefaultDrive(), store));
+        AssertSucceeded (PartitionLayout::Detect (*store, kind, partitions));
+
+        Assert::IsTrue (kind == PartitionLayoutKind::Sider);
+        Assert::IsFalse (partitions.empty());
+    }
+
+
     TEST_METHOD (Apm_ListsEachDataPartition_WithItsName)
     {
         MemoryBlockStore     store (MakeApmDisk());
@@ -739,5 +754,6 @@ public:
         Assert::AreEqual ("CFFA", PartitionLayout::GetLayoutName (PartitionLayoutKind::Cffa));
         Assert::AreEqual ("DOS MASTER", PartitionLayout::GetLayoutName (PartitionLayoutKind::DosMaster));
         Assert::AreEqual ("Pascal ProFile Manager", PartitionLayout::GetLayoutName (PartitionLayoutKind::Ppm));
+        Assert::AreEqual ("Sider", PartitionLayout::GetLayoutName (PartitionLayoutKind::Sider));
     }
 };

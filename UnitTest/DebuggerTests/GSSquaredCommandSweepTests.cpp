@@ -198,9 +198,10 @@ namespace DebuggerTests
                 Reply     viaGs     = gssquared->session.ExecuteLine (row.gssquared);
                 Reply     viaAw     = appleWin->session.ExecuteLine  (row.appleWin);
 
-                //  PANEL is the window's own, so outside the window both modes
-                //  report it not available alike.
-                CommandStatus  expected = std::string_view (row.appleWin).starts_with ("PANEL") ? CommandStatus::NotAvailable : CommandStatus::Ok;
+                //  Opening and closing a panel are the window's, so outside the
+                //  window both modes report them not available alike; listing
+                //  the panels works anywhere.
+                CommandStatus  expected = (std::string_view (row.appleWin).starts_with ("PANEL ")) ? CommandStatus::NotAvailable : CommandStatus::Ok;
 
 
 

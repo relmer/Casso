@@ -36,6 +36,10 @@ public:
     virtual bool                 TryGetListing     (std::vector<BasicLine> & lines) const = 0;
     virtual std::optional<Word>  GetCurrentLine    () const = 0;
     virtual bool                 IsAtPrompt        (Byte stackPointer) const = 0;
+
+    //  Whether the variables and arrays can be read: false when another
+    //  program in memory has moved the table pointers.
+    virtual bool                 HasTables         () const = 0;
     virtual void                 GetVariables      (std::vector<BasicVariable> & variables) const = 0;
     virtual void                 GetArrays         (std::vector<BasicArray> & arrays) const = 0;
     virtual void                 GetFrames         (std::vector<BasicFrame> & frames) const = 0;

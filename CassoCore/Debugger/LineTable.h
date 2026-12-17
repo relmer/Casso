@@ -2,6 +2,8 @@
 
 #include "Debugger/DebugFile.h"
 
+class CDebugInfo;
+
 
 
 
@@ -11,16 +13,20 @@
 //  SourcePosition
 //
 //  One source line an address belongs to, and how deep inside macros it is:
-//  an assembler line is depth 0, a macro body line one level in is 1.
+//  an assembler line is depth 0, a macro body line one level in is 1. A C
+//  line from DWARF has whether the address starts a statement and how many
+//  inlined calls contain the address.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 struct SourcePosition
 {
-    int            file  = 0;
-    int            line  = 0;
-    DebugLineType  type  = DebugLineType::Asm;
-    int            depth = 0;
+    int            file        = 0;
+    int            line        = 0;
+    DebugLineType  type        = DebugLineType::Asm;
+    int            depth       = 0;
+    bool           isStatement = true;
+    int            inlineDepth = 0;
 };
 
 
@@ -55,6 +61,12 @@ public:
     //  The address ranges, inclusive, that a file's line produced.
     std::vector<std::pair<Word, Word>>  GetRanges (int file, int line) const;
 
+    //  The ranges where a file's line starts a statement, in address order,
+    //  with ranges that touch made one; every range of the line when none
+    //  starts a statement. A breakpoint on the line stops at each one's first
+    //  address.
+    std::vector<std::pair<Word, Word>>  GetStatementRanges (int file, int line) const;
+
     //  The first line at or after `line` in the file that produced code, for a
     //  breakpoint set on a comment or a directive.
     std::optional<int>  GetNextLineWithCode (int file, int line) const;
@@ -62,6 +74,9 @@ public:
 private:
     static constexpr size_t  kAddressSpace = 0x10000;
 
+    void  FillInlineDepths (const CDebugInfo & info);
+
     std::vector<std::vector<SourcePosition>>                  m_byAddress;
     std::map<std::pair<int, int>, std::vector<std::pair<Word, Word>>>  m_byLine;
+    std::map<std::pair<int, int>, std::vector<std::pair<Word, Word>>>  m_statementsByLine;
 };

@@ -54,6 +54,7 @@
 #include "Machines/Apple2/Common/SuperSerialCard.h"
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/ProFileCard.h"
+#include "Devices/BlockDevice/SiderCard.h"
 #include "Devices/Floppy35/Apple35ControllerCard.h"
 #include "Audio/Floppy35AudioSource.h"
 #include "Audio/HardDiskAudioSource.h"
@@ -516,6 +517,10 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
                 else if (slot.device == kpszApple35CardDevice)
                 {
                     StorageCardWiring (*this, m_host, m_services).WireApple35Card (slot, *static_cast<Apple35ControllerCard *> (raw));
+                }
+                else if (slot.device == kpszSiderCardDevice)
+                {
+                    StorageCardWiring (*this, m_host, m_services).WireSiderCard (slot, *static_cast<SiderCard *> (raw));
                 }
                 else if (slot.device == kpszLironCardDevice)
                 {
@@ -1391,13 +1396,13 @@ void MachineBuilder::WirePageTable()
 
     // Register banking-change callback so soft switches can trigger
     // remapping.
-    m_host.GetMemoryBus().SetBankingChangedCallback ([this]()
+    m_host.GetMemoryBus().SetBankingChangedCallback ([&host = m_host]()
     {
-        RebuildBankingPages();
+        RebuildBankingPages (host);
     });
 
     // Initial state
-    RebuildBankingPages();
+    RebuildBankingPages (m_host);
 
     if (m_host.GetMmu() != nullptr)
     {
@@ -1572,7 +1577,7 @@ Byte * MachineBuilder::GetMainRamBuffer()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineBuilder::RebuildBankingPages()
+void MachineBuilder::RebuildBankingPages (MachineHost & host)
 {
     Byte *  mainRam = nullptr;
     int     page    = 0;
@@ -1581,22 +1586,22 @@ void MachineBuilder::RebuildBankingPages()
 
     // Only the legacy no-MMU path does anything here: with an MMU present it
     // owns every $0000-$BFFF page and this would fight it.
-    if (m_host.GetCpu() && m_host.GetMmu() == nullptr)
+    if (host.GetCpu() && host.GetMmu() == nullptr)
     {
-        mainRam = const_cast<Byte *> (m_host.GetCpu()->GetMemory());
+        mainRam = const_cast<Byte *> (host.GetCpu()->GetMemory());
 
         // Text page 1 ($0400-$07FF) and hi-res page 1 ($2000-$3FFF) -- the
         // two windows 80STORE/PAGE2 would otherwise re-point.
         for (page = 0x04; page <= 0x07; page++)
         {
-            m_host.GetMemoryBus().SetReadPage  (page, mainRam + (page * 0x100));
-            m_host.GetMemoryBus().SetWritePage (page, mainRam + (page * 0x100));
+            host.GetMemoryBus().SetReadPage  (page, mainRam + (page * 0x100));
+            host.GetMemoryBus().SetWritePage (page, mainRam + (page * 0x100));
         }
 
         for (page = 0x20; page <= 0x3F; page++)
         {
-            m_host.GetMemoryBus().SetReadPage  (page, mainRam + (page * 0x100));
-            m_host.GetMemoryBus().SetWritePage (page, mainRam + (page * 0x100));
+            host.GetMemoryBus().SetReadPage  (page, mainRam + (page * 0x100));
+            host.GetMemoryBus().SetWritePage (page, mainRam + (page * 0x100));
         }
     }
 }
@@ -1874,6 +1879,17 @@ HRESULT MachineBuilder::CreateCpu (const MachineConfig & config)
     {
         proFileCard->GetDrive().SetClock (m_host.GetCpu()->GetBusCyclePtr());
         proFileCard->GetCassoFirmware().SetClock (m_host.GetCpu()->GetBusCyclePtr());
+    }
+
+    for (SiderCard * siderCard : m_host.GetRefs().siderCards)
+    {
+        for (size_t port = 0; port < SiderCard::kPortCount; port++)
+        {
+            if (siderCard->HasDrive (port))
+            {
+                siderCard->GetDrive (port).SetClock (m_host.GetCpu()->GetBusCyclePtr());
+            }
+        }
     }
 
     for (Apple35ControllerCard * apple35Card : m_host.GetRefs().apple35Cards)

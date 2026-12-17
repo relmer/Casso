@@ -498,7 +498,8 @@ public:
                                            const SIZE                 & labelPx,
                                            int                          gapPx,
                                            float                        outCorners[4][3],
-                                           int                          offsetXPx = 0);
+                                           int                          offsetXPx = 0,
+                                           const float                * world     = nullptr);
 
     // Whether a drive's name and caption rows, `gapPx` under an anchor at
     // `anchorYPx`, each `rowPx` tall, run past the bottom of the viewport.
@@ -556,6 +557,7 @@ private:
     static void     SolveStandoffTilted (const float             sceneMin[3],
                                          const float             sceneMax[3],
                                          float                   aimY,
+                                         float                   aimZ,
                                          float                   gazeDownRad,
                                          float                   tanHalfY,
                                          float                   tanHalfX,

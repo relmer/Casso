@@ -3,6 +3,7 @@
 #include "Debugger/BinaryImageReader.h"
 
 #include "Core/AppleSingleCodec.h"
+#include "Debugger/CDebug/ElfImage.h"
 
 
 
@@ -34,6 +35,7 @@ HRESULT BinaryImageReader::Read (
     case BinaryFormat::AppleSingle: hr = ReadAppleSingle (content, address, image, error); break;
     case BinaryFormat::IntelHex:    hr = ReadIntelHex    (content, address, image, error); break;
     case BinaryFormat::SRecord:     hr = ReadSRecord     (content, address, image, error); break;
+    case BinaryFormat::Elf:         hr = ReadElf         (content, address, image, error); break;
     default:                        hr = ReadRaw         (content, address, image, error); break;
     }
 
@@ -85,7 +87,7 @@ bool BinaryImageReader::TryGetFormatName (const std::string & word, BinaryFormat
 
 const char * BinaryImageReader::GetFormatName (BinaryFormat format)
 {
-    static constexpr const char * kNames[] = { "raw", "DOS 3.3 binary", "Intel HEX", "S-record", "AppleSingle" };
+    static constexpr const char * kNames[] = { "raw", "DOS 3.3 binary", "Intel HEX", "S-record", "AppleSingle", "ELF" };
 
 
 
@@ -100,7 +102,7 @@ const char * BinaryImageReader::GetFormatName (BinaryFormat format)
 //
 //  BinaryImageReader::Detect
 //
-//  An explicit choice wins. Otherwise the content decides between the three
+//  An explicit choice wins. Otherwise the content decides between the four
 //  self-describing formats, and raw is what remains.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -112,11 +114,64 @@ BinaryFormat BinaryImageReader::Detect (std::span<const Byte> content, std::opti
         return *explicitFormat;
     }
 
+    if (ElfImage::IsElf (content))                 { return BinaryFormat::Elf; }
     if (AppleSingleCodec::IsAppleSingle (content)) { return BinaryFormat::AppleSingle; }
     if (LooksLikeIntelHex (content))               { return BinaryFormat::IntelHex; }
     if (LooksLikeSRecord (content))                { return BinaryFormat::SRecord; }
 
     return BinaryFormat::Raw;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BinaryImageReader::ReadElf
+//
+//  Each PT_LOAD segment with file bytes loads at its physical address, and
+//  the entry point is e_entry. A segment with no file bytes, such as .bss, is
+//  left for the program's startup code to clear.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BinaryImageReader::ReadElf (std::span<const Byte> content, std::optional<Word> address, BinaryImage & image, std::string & error)
+{
+    constexpr uint32_t  kAddressSpace = 0x10000;
+    HRESULT             hr            = S_OK;
+    ElfImage            elf;
+    bool                noAddress     = !address.has_value();
+    bool                hasBytes      = false;
+    bool                fits          = false;
+
+
+
+    CBRFEx (noAddress, E_INVALIDARG, error = "An ELF file has its load addresses in it. Load it without an address.");
+
+    hr = ElfImage::Parse (content, elf, error);
+    CHR (hr);
+
+    for (const ElfSegment & segment : elf.GetSegments())
+    {
+        if (segment.fileBytes.empty())
+        {
+            continue;
+        }
+
+        fits = segment.physicalAddress + segment.fileBytes.size() <= kAddressSpace;
+        CBRFEx (fits, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), error = "A segment of the ELF file runs past $FFFF.");
+
+        AddBytes (image, segment.physicalAddress, segment.fileBytes);
+        hasBytes = true;
+    }
+
+    CBRFEx (hasBytes, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), error = "The ELF file has no loadable segments.");
+
+    image.entry = (Word) elf.GetEntry();
+
+Error:
+    return hr;
 }
 
 

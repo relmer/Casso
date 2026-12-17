@@ -17,7 +17,9 @@
 //  byte with a different value: a step, an edit in any pane, a poke typed at
 //  the console. A snapshot that only repeats what was shown leaves them, so a
 //  paused machine's repeated snapshots do not wipe them out. While it runs,
-//  each snapshot marks what changed since the one before.
+//  each snapshot marks what changed since the one before. A stop reached
+//  after a run too short for any snapshot of it begins with no marks: the
+//  cycle count has advanced, so the marks of the stop before are not its.
 //
 //  A byte never seen before is new, not changed.
 //
@@ -31,7 +33,7 @@ public:
 
     ByteChanges();
 
-    void  Update    (bool isPaused, const Seen & seen);
+    void  Update    (bool isPaused, uint64_t cycles, const Seen & seen);
     bool  IsChanged (Word address) const { return m_changed[address]; }
     void  Clear     ();
 
@@ -52,4 +54,6 @@ private:
 
     std::vector<int>   m_known;
     std::vector<bool>  m_changed;
+    uint64_t           m_cycles    = 0;
+    bool               m_hasCycles = false;
 };

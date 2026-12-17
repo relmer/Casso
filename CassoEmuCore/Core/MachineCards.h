@@ -82,6 +82,10 @@ public:
     //  same text.
     static std::string  Write (const MachineConfig & config);
 
+    //  Write's text without any port's "image", so that cards with a
+    //  different image in a drive compare the same.
+    static std::string  RemoveImages (const std::string & cards);
+
     //  A machine config's JSON with its cards replaced by the ones in cards,
     //  which Write produced. Each slot in the result has the capabilityFlag and
     //  lockReason of the same slot in ioRoot.

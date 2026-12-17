@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "Debugger/DebugExpressionEvaluator.h"
+#include "Debugger/CDebug/CExpressionParser.h"
+#include "Debugger/CDebug/CRegisterMap.h"
 
 #include "Debugger/IDebugExpressionContext.h"
 
@@ -119,6 +121,50 @@ Error:
         expression.postfix.clear();
     }
 
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugExpressionEvaluator::ParseCondition
+//
+//  A breakpoint's IF expression: this grammar's, or C's when only C's reads
+//  it, such as `b->y == 23`. Which one evaluates it is decided at the stop,
+//  by whether a name in it is a C variable of the loaded program. A text
+//  neither reads has this grammar's error.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DebugExpressionEvaluator::ParseCondition (
+    const std::string  & text,
+    Expression         & expression,
+    std::string        & error,
+    NumberSyntax         syntax)
+{
+    HRESULT      hr       = S_OK;
+    CExpression  cExpression;
+    std::string  cError;
+
+
+
+    hr = Parse (text, expression, error, syntax);
+
+    if (FAILED (hr))
+    {
+        hr = CExpressionParser::Parse (text, nullptr, cExpression, cError);
+        CHR (hr);
+
+        error.clear();
+        expression      = Expression();
+        expression.text = text;
+        expression.isC  = true;
+    }
+
+Error:
     return hr;
 }
 
@@ -629,7 +675,27 @@ bool DebugExpressionEvaluator::TryParseNumber (
 bool DebugExpressionEvaluator::IsRegisterName (const std::string & upperName)
 {
     return upperName == "A" || upperName == "X" || upperName == "Y" ||
-           upperName == "P" || upperName == "S" || upperName == "PC";
+           upperName == "P" || upperName == "S" || upperName == "PC" ||
+           IsSoftRegisterName (upperName);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugExpressionEvaluator::IsSoftRegisterName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugExpressionEvaluator::IsSoftRegisterName (const std::string & upperName)
+{
+    CRegister  soft;
+
+
+
+    return CRegisterMap::TryParseName (upperName, soft);
 }
 
 
@@ -641,7 +707,8 @@ bool DebugExpressionEvaluator::IsRegisterName (const std::string & upperName)
 //  DebugExpressionEvaluator::TryReadAtRegister
 //
 //  @A, @X, @Y, @P, @S or @PC at pos, as the register, in any syntax; WinDbg's
-//  @sp and @fl too.
+//  @sp and @fl too, and the imaginary registers @RC0-@RC31 and @RS0-@RS15 in
+//  any case.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -677,6 +744,13 @@ bool DebugExpressionEvaluator::TryReadAtRegister (
             token.name = register6502;
             return true;
         }
+    }
+
+    if (IsSoftRegisterName (upper))
+    {
+        token.kind = ExpressionToken::Kind::Register;
+        token.name = upper;
+        return true;
     }
 
     error = std::format ("{} is not a register. The registers are {}.", text.substr (start, pos - start),

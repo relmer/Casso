@@ -5,6 +5,10 @@
 #include "Machines/IMachine.h"
 #include "Core/TextEncoding.h"
 #include "FixtureProvider.h"
+#include "Core/JsonParser.h"
+#include "Core/JsonWriter.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Ui/Settings/SettingsPanelState.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -227,6 +231,30 @@ public:
             L"Invalid CPU 'z80' should cause failure");
         Assert::IsTrue (error.find ("z80") != std::string::npos,
             L"Error should mention the invalid CPU type");
+    }
+
+    //  The CPU's clock is the machine's unless the timing section has a
+    //  separate one.
+    TEST_METHOD (Load_CpuClockSpeed)
+    {
+        const std::string      kClockKey = "\"clockSpeed\"";
+        std::string            json      = MinimalJson();
+        MachineConfig          config;
+        std::string            error;
+        std::vector<fs::path>  paths     = { "/mock" };
+
+
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::AreEqual (1023000u, config.GetCpuClockHz());
+
+        json.insert (json.find (kClockKey), "\"cpuClockSpeed\": 4000000, ");
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::AreEqual (4000000u, config.GetCpuClockHz());
+        Assert::AreEqual (1023000u, config.clockSpeed);
     }
 
     TEST_METHOD (Load_Cpu65C02_Accepted)
@@ -965,6 +993,65 @@ public:
         Assert::IsTrue   (config.slots[0].rom.empty(), L"the card's ROM is not a 256-byte slot page");
         Assert::AreEqual ((int) SlotFirmwareStatus::Present, (int) config.slots[0].firmwareStatus);
         Assert::IsTrue   (config.slots[0].firmwarePath.find ("341-0437-A.rom") != std::string::npos);
+    }
+
+
+    //  A SIDER CARD HAS ONE OR TWO PORTS, each a drive model and an image,
+    //  and its ROM resolves under Devices/SiderCard.
+    TEST_METHOD (Load_SiderCard_OneAndTwoPorts)
+    {
+        MachineConfig          one;
+        MachineConfig          two;
+        std::string            error;
+        std::vector<fs::path>  paths = { "/mock" };
+
+
+
+        AssertSucceeded (MachineConfigLoader::Load (JsonWithSlot (R"({ "slot": 7, "device": "sider-card", "rom": "xebec-103684c.rom",
+            "ports": [ { "device": "sider-20mb", "image": "C:/Disks/Sider.sider" } ] })"), "TestMachine", paths, MockResolveAll, one, error));
+        AssertSucceeded (MachineConfigLoader::Load (JsonWithSlot (R"({ "slot": 7, "device": "sider-card", "rom": "xebec-103684c.rom",
+            "ports": [ { "device": "sider-20mb", "image": "C:/Disks/Sider.sider" },
+                       { "device": "sider-10mb", "image": "" } ] })"), "TestMachine", paths, MockResolveAll, two, error));
+
+        Assert::AreEqual (size_t (1), one.slots[0].ports.size(), L"one port");
+        Assert::AreEqual (std::string (kpszSider20Device),      one.slots[0].ports[0].device);
+        Assert::AreEqual (std::string ("C:/Disks/Sider.sider"), one.slots[0].ports[0].image);
+        Assert::IsTrue   (one.slots[0].firmwarePath.find ("xebec-103684c.rom") != std::string::npos, TextEncoding::NarrowToWide (one.slots[0].firmwarePath).c_str());
+
+        Assert::AreEqual (size_t (2), two.slots[0].ports.size(), L"two ports");
+        Assert::AreEqual (std::string (kpszSider10Device), two.slots[0].ports[1].device);
+        Assert::IsTrue   (two.slots[0].ports[1].image.empty(), L"the second drive is attached and empty");
+    }
+
+
+    //  A SIDER'S PORTS ARE SAVED AS THEY WERE LOADED.
+    TEST_METHOD (SiderCard_LoadAndSave_RoundTrip)
+    {
+        SettingsPanelState   st;
+        JsonValue            machine;
+        JsonParseError       parseError;
+        std::string          text;
+        JsonWriter::Options  opts;
+        const char         * json = R"JSON({
+            "$cassoMachineVersion": 1,
+            "name": "TestMachine",
+            "internalDevices": [ { "type": "keyboard" } ],
+            "slots": [ { "slot": 7, "device": "sider-card", "rom": "xebec-103684c.rom",
+                         "ports": [ { "device": "sider-20mb", "image": "C:/Disks/Sider.sider" },
+                                    { "device": "sider-10mb", "image": "C:/Disks/Sider2.sider" } ] } ]
+        })JSON";
+
+
+
+        AssertSucceeded (JsonParser::Parse (json, machine, parseError));
+        AssertSucceeded (st.LoadFromMachine ("Apple2eEnhanced", machine, machine));
+
+        opts.fPretty = false;
+        AssertSucceeded (JsonWriter::Write (st.BuildCurrentJson(), opts, text));
+
+        Assert::IsTrue (text.find (R"("device":"sider-card")") != std::string::npos, TextEncoding::NarrowToWide (text).c_str());
+        Assert::IsTrue (text.find (R"({"device":"sider-20mb","image":"C:/Disks/Sider.sider"})") != std::string::npos, TextEncoding::NarrowToWide (text).c_str());
+        Assert::IsTrue (text.find (R"({"device":"sider-10mb","image":"C:/Disks/Sider2.sider"})") != std::string::npos, TextEncoding::NarrowToWide (text).c_str());
     }
 
 

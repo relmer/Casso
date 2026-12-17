@@ -89,6 +89,10 @@ struct DxuiTip
     //  tips do, and then follows it.
     bool                                isDelayed    = false;
 
+    //  With isDelayed, a move onto another anchor takes the tip down and
+    //  opens the new one after the open delay again.
+    bool                                isRedelayed  = false;
+
     //  What the tip lists is being read: a tip that is up stays as it is,
     //  and no other opens.
     bool                                isPending    = false;

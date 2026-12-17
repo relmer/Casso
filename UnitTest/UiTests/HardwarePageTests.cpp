@@ -47,6 +47,21 @@ public:
     //  A SCSI CARD'S DRIVES ARE ROWS UNDER ITS SLOT, each with its image,
     //  after the card's Casso firmware switch. No hard disk has a real timing
     //  row.
+    TEST_METHOD (MakeSpeedChoices_MultiplesOfTheCpuClock)
+    {
+        std::vector<std::wstring>  fast  = HardwarePage::MakeSpeedChoices (4'000'000);
+        std::vector<std::wstring>  plain = HardwarePage::MakeSpeedChoices (1'020'484);
+
+
+
+        Assert::AreEqual ((size_t) 3, fast.size());
+        Assert::AreEqual (std::wstring (L"4 MHz"), fast[0]);
+        Assert::AreEqual (std::wstring (L"8 MHz"), fast[1]);
+        Assert::AreEqual (std::wstring (L"1 MHz"), plain[0]);
+        Assert::AreEqual (std::wstring (L"2 MHz"), plain[1]);
+    }
+
+
     TEST_METHOD (BuildNodes_BlockCardDrivesAndRealTiming)
     {
         std::vector<HardwareEntry>  entries;
@@ -72,6 +87,30 @@ public:
         Assert::AreEqual (std::wstring (L"SCSI ID 6: Apple Hard Disk 20SC (Stock hard disk.hdv)"), nodes[0].children[0].children[2].label);
         Assert::IsTrue   (nodes[0].children[0].children[1].children.empty(), L"no real timing row for ID 1");
         Assert::IsTrue   (nodes[0].children[0].children[2].children.empty(), L"no real timing row for ID 6");
+    }
+
+
+    //  A SIDER'S TWO DRIVES ARE ROWS UNDER ITS SLOT, each with its model and
+    //  image.
+    TEST_METHOD (BuildNodes_SiderListsBothDrives)
+    {
+        std::vector<HardwareEntry>  entries;
+        std::vector<DxuiTreeNode>   nodes;
+        HardwareEntry               sider = MakeEntry (HardwareEntryKind::Slot, "Slot 7: Sider host adapter", CapabilityFlag::Optional, true);
+
+
+
+        sider.slot       = 7;
+        sider.type       = "sider-card";
+        sider.ports      = { "sider-20mb", "sider-10mb" };
+        sider.portImages = { "C:\\disks\\Main.sider", "" };
+        entries.push_back (sider);
+
+        nodes = HardwarePage::BuildNodes (entries);
+
+        Assert::AreEqual<size_t> (2u, nodes[0].children[0].children.size(), L"one row per drive and no firmware switch");
+        Assert::AreEqual (std::wstring (L"Drive 1: Sider 20 MB (Main.sider)"), nodes[0].children[0].children[0].label);
+        Assert::AreEqual (std::wstring (L"Drive 2: Sider 10 MB (no image)"),   nodes[0].children[0].children[1].label);
     }
 
 
@@ -356,7 +395,7 @@ public:
 
 
         Assert::AreEqual (std::wstring (L"Slot 4: Empty"), HardwarePage::MakeRunningCardLabel (change));
-        Assert::AreEqual (std::wstring (L"The Apple //e is running with the slot configuration from its saved history. Changes take effect when it's power-cycled."),
+        Assert::AreEqual (std::wstring (L"The Apple //e is running with the slot configuration from its history. Changes take effect when it's power-cycled."),
                           HardwarePage::MakeRunningCardsNotice (L"Apple //e"));
     }
 
@@ -368,13 +407,13 @@ public:
 
 
 
-        Assert::AreEqual (std::wstring (L"This slot is empty in the saved history that loaded with this machine. "
+        Assert::AreEqual (std::wstring (L"This slot is empty in the history that loaded with this machine. "
                                         L"When the Apple //e is power-cycled, this slot will contain Mockingboard A (sound)."),
                           HardwarePage::MakeRunningCardTip (emptySaved, L"Apple //e"));
-        Assert::AreEqual (std::wstring (L"This slot contains Mockingboard A (sound) in the saved history that loaded with this machine. "
+        Assert::AreEqual (std::wstring (L"This slot contains Mockingboard A (sound) in the history that loaded with this machine. "
                                         L"When the Apple //e is power-cycled, this slot will contain Mockingboard C (sound)."),
                           HardwarePage::MakeRunningCardTip (otherCard, L"Apple //e"));
-        Assert::AreEqual (std::wstring (L"This slot contains Mockingboard A (sound) in the saved history that loaded with this machine. "
+        Assert::AreEqual (std::wstring (L"This slot contains Mockingboard A (sound) in the history that loaded with this machine. "
                                         L"When the Apple //e is power-cycled, this slot will be empty."),
                           HardwarePage::MakeRunningCardTip (emptySettings, L"Apple //e"));
     }
@@ -386,10 +425,10 @@ public:
 
 
 
-        Assert::AreEqual (std::wstring (L"Nothing is attached to this port in the saved history that loaded with this machine. "
+        Assert::AreEqual (std::wstring (L"Nothing is attached to this port in the history that loaded with this machine. "
                                         L"When the Apple //c is power-cycled, ImageWriter II will be attached to this port."),
                           HardwarePage::MakeRunningCardTip (emptySaved, L"Apple //c"));
-        Assert::AreEqual (std::wstring (L"ImageWriter II is attached to this port in the saved history that loaded with this machine. "
+        Assert::AreEqual (std::wstring (L"ImageWriter II is attached to this port in the history that loaded with this machine. "
                                         L"When the Apple //c is power-cycled, nothing will be attached to this port."),
                           HardwarePage::MakeRunningCardTip (emptySettings, L"Apple //c"));
     }

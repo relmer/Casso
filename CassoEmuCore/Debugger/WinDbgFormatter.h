@@ -36,6 +36,7 @@ private:
     static bool         TryFormatData         (const std::string & name, const ReplyData & data, Lines & lines);
     static std::string  FormatRegister        (const RegistersData      & data);
     static std::string  FormatMachineRegister (const DebugMachineRegister & reg);
+    static void         FormatRegisterData    (const RegistersData      & data, Lines & lines);
     static void         FormatBytes           (const MemoryData         & data, Lines & lines);
     static void         FormatUnits           (const MemoryData         & data, size_t unit, Lines & lines);
     static void         FormatString          (const MemoryData         & data, Lines & lines);

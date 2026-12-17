@@ -25,6 +25,7 @@ CallRecordKeeper::CallRecordKeeper (IDebugTarget & target, WatchpointTable & wat
     m_recorder.SetSourceLocator    ([this] (Word address) { return GetSourceKey (m_target, address); });
     m_recorder.SetClock            ([this] { return m_target.GetHistoryCycleCount(); });
     m_recorder.SetStackLocator     ([this] { return m_target.ResolveCurrentView (CallStackFrame::kStackPage); });
+    m_recorder.SetRegisterReader   ([this] { return m_target.GetRegisters(); });
     CallStackRecorder::MarkOpcodes (m_opcodes.data());
 }
 

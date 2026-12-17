@@ -71,6 +71,11 @@ public:
     void HoldAppleKeysThroughReset (bool openApple, bool closedApple);
     void TickResetHold             (uint32_t cycles);
 
+    // Presses Esc and keeps it down for the same window. Called after the
+    // reset, which clears the latch. The //c Plus firmware turns its
+    // accelerator off when it finds Esc down.
+    void HoldEscapeThroughReset    ();
+
     // Soft-switch sibling — owns $C00C-$C00F, $C011-$C01F status reads,
     // and $C050-$C05F display switches (T061 ownership split).
     void SetSoftSwitchSibling (class Apple2eSoftSwitchBank * sibling) { m_softSwitchSibling = sibling; }
@@ -227,6 +232,7 @@ protected:
     atomic<bool>      m_holdOpenApple   {false};
     atomic<bool>      m_holdClosedApple {false};
     atomic<uint32_t>  m_resetHoldCycles {0};
+    atomic<bool>      m_holdEscape      {false};
     atomic<bool>      m_shift           {false};
 
     // Apple //c case-switch state. m_apple2cMode gates the //c-only behaviors

@@ -93,6 +93,7 @@ static constexpr AppleWinCommand s_kAppleWinCommands[] =
     { "BPE",         V::EnableBreakpoint,         F::Breakpoints, A::Headless,     nullptr,     nullptr },
     { "BPL",         V::ListBreakpoints,          F::Breakpoints, A::Headless,     nullptr,     nullptr },
     { "BPSAVE",      V::SaveBreakpoints,          F::Breakpoints, A::Headless,     nullptr,     nullptr },
+    { "BPLOAD",      V::LoadBreakpoints,          F::Breakpoints, A::Headless,     nullptr,     nullptr },
     { "BPCHANGE",    V::ChangeBreakpoint,         F::Breakpoints, A::Headless,     nullptr,     nullptr },
 
     // Video timing

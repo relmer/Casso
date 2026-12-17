@@ -133,7 +133,7 @@ public:
 
         AssertSucceeded (FileAssociations::Register (classes, L"C:\\Casso\\Casso.exe", L"C:\\Casso\\CassoExplorer.exe"));
 
-        for (const wchar_t * extension : { L".d13", L".2mg", L".hdv", L".image", L".dsk" })
+        for (const wchar_t * extension : { L".d13", L".2mg", L".hdv", L".sider", L".image", L".dsk" })
         {
             std::wstring  verb = FileAssociations::GetProgId (extension) + L"\\shell\\ChooseMachine";
 

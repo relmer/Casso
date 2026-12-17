@@ -411,6 +411,8 @@ public:
     bool      TryPeekIo          (Word address, Byte & value) const override;
     bool      TryResolveSymbol   (const std::string & name, Word & address) const override;
     uint64_t  GetSymbolRevision  (const std::string & name) const override;
+    bool      IsCExpression      (const std::string & text) const override;
+    HRESULT   EvaluateC          (const std::string & text, int32_t & value, std::string & error) const override;
 
 private:
     bool     TryExecuteEngineCommand (const DebugCommand & command, Reply & reply);

@@ -125,6 +125,9 @@ struct SettingsUiPrefs
     // //e family only: whether the no-slot clock is under the internal ROM.
     // Saved as the machine document's top-level "noSlotClock".
     bool                      noSlotClock      = true;
+
+    // Saved as the machine document's top-level "accelerator".
+    bool                      accelerator      = true;
     // Drive-audio component gains (0..1). Defaults mirror the
     // DriveAudioMixer / Disk2AudioSource sound-mix defaults.
     static constexpr float kDefaultDriveMotorVolume = 0.90f;
@@ -266,6 +269,9 @@ struct SettingsMachineInfo
     // The slots the Slots tab lists: 0 to 7, or 1 to 4 on the Apple ///.
     int                                  firstSlot               = 0;
     int                                  lastSlot                = 7;
+
+
+    uint32_t  GetCpuClockHz () const { return (cpuClockSpeed != 0) ? cpuClockSpeed : clockSpeed; }
 };
 
 
@@ -328,7 +334,7 @@ public:
 //  IsDirty and RequiresReset are separate questions. Dirty indicates whether
 //  anything needs saving; RequiresReset is narrower -- only a hardware ENABLE
 //  change requires a machine rebuild -- and it relabels OK to warn about the
-//  reboot.
+//  power cycle.
 //
 //  HasDiskIIController drives the sheet's dynamic Disk tab (#84), and its
 //  banked-ROM special case is easy to mistake for a hack. The //c's drive is a
@@ -339,7 +345,7 @@ public:
 //
 //  It answers from the STAGED hardware, not the running machine, so the tab
 //  appears and disappears as the user toggles a controller rather than after a
-//  reboot.
+//  power cycle.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -379,6 +385,8 @@ public:
     // takes effect after a restart.
     void       SetNoSlotClock           (bool present) { m_current.prefs.noSlotClock = present; }
     bool       IsNoSlotClockAvailable   () const;
+    void       SetAccelerator           (bool isOn) { m_current.prefs.accelerator = isOn; }
+    bool       IsAcceleratorAvailable   () const { return m_machineName == "Apple2cPlus"; }
     JsonValue  BuildCurrentJson         () const;
 
     // A machine with banked memory, the Apple ///: its memory size, its

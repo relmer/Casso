@@ -4,9 +4,12 @@
 #include "Debugger/AppleWinBreakpointParser.h"
 #include "Debugger/Basic/ApplesoftProgram.h"
 #include "Debugger/Basic/BasicProgramFactory.h"
+#include "Debugger/CDebug/CDebugInfo.h"
+#include "Debugger/CDebug/CExpressionParser.h"
 #include "Debugger/ConditionContext.h"
 #include "Debugger/DiskValueSymbols.h"
 #include "Debugger/Handlers/BasicHandlers.h"
+#include "Debugger/Handlers/BreakpointHandlers.h"
 #include "Machines/Apple2/Common/VideoTiming.h"
 
 
@@ -18,7 +21,9 @@
 //  BreakpointDefinitionCheck::GetError
 //
 //  The fields first, then the limits the command's handler checks, then the
-//  condition, as the handler would evaluate it once, and last a duplicate.
+//  condition, as the handler would evaluate it once, and last a duplicate. A
+//  condition that reads as C, because a name in it is a C variable of the
+//  loaded program, is checked by the C parser against the program's types.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -47,7 +52,7 @@ std::string BreakpointDefinitionCheck::GetError (const BreakpointDefinition & de
         return error;
     }
 
-    if (!command.expression.postfix.empty())
+    if (!command.expression.IsEmpty())
     {
         hr = ConditionContext::Validate (command.expression, context, isWatch || isValue, isValue || (isWatch && command.text != "BEFORE"), error);
 
@@ -55,9 +60,47 @@ std::string BreakpointDefinitionCheck::GetError (const BreakpointDefinition & de
         {
             return error;
         }
+
+        error = GetCError (command.expression, context, snapshot);
+
+        if (!error.empty())
+        {
+            return error;
+        }
     }
 
     return GetDuplicateError (command, snapshot, editedId);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointDefinitionCheck::GetCError
+//
+//  Why the C parser can't read a condition that reads as C while debug info is
+//  loaded: a syntax error, a call, or an assignment. Empty for any other
+//  condition.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string BreakpointDefinitionCheck::GetCError (const Expression & condition, const IDebugExpressionContext & context, const DebuggerViewSnapshot & snapshot)
+{
+    CExpression  parsed;
+    std::string  error;
+    bool         isC = snapshot.cInfo != nullptr && (condition.isC || context.IsCExpression (condition.text));
+    HRESULT      hr  = S_OK;
+
+
+
+    if (isC)
+    {
+        hr = CExpressionParser::Parse (condition.text, snapshot.cInfo.get(), parsed, error);
+    }
+
+    return FAILED (hr) ? error : std::string();
 }
 
 
@@ -133,9 +176,36 @@ std::string BreakpointDefinitionCheck::GetRangeError (const DebugCommand & comma
 
         return (drive <= snapshot.diskDriveCount) ? std::string() : std::format ("This machine has no drive {}.", drive);
 
+    case DebugVerb::SetSourceBreakpoint:
+        return GetSourceFileError (command, snapshot);
+
     default:
         return std::string();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointDefinitionCheck::GetSourceFileError
+//
+//  A source line breakpoint's file is one of the loaded debug file's, found
+//  as the command finds it, so the file the dialog shows is the one checked.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string BreakpointDefinitionCheck::GetSourceFileError (const DebugCommand & command, const DebuggerViewSnapshot & snapshot)
+{
+    bool          hasSource = snapshot.source.has_value();
+    bool          isKnown   = hasSource && BreakpointHandlers::FindSourceFile (snapshot.source->files, command.text).has_value();
+    std::wstring  debugFile = hasSource ? snapshot.source->debugFilePath : std::wstring();
+
+
+
+    return isKnown ? std::string() : BreakpointHandlers::GetUnknownSourceFileError (command.text, debugFile);
 }
 
 
@@ -210,6 +280,23 @@ bool BreakpointDefinitionCheck::SnapshotContext::TryPeek (Word address, Byte & v
 
     value = 0;
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointDefinitionCheck::SnapshotContext::IsCExpression
+//
+//  A name in the text is a C variable of the loaded program, local or global.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BreakpointDefinitionCheck::SnapshotContext::IsCExpression (const std::string & text) const
+{
+    return m_snapshot.cInfo != nullptr && CExpressionParser::HasCVariable (*m_snapshot.cInfo, text);
 }
 
 

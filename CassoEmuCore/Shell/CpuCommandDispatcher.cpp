@@ -38,6 +38,7 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
     switch (cmd.id)
     {
         case IDM_FILE_OPEN:
+            targets.machine.CancelInstall();
             hr = targets.machine.SwitchMachine (TextEncoding::NarrowToWide (cmd.payload));
             if (FAILED (hr))
             {
@@ -53,6 +54,12 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             // state moves around the click.
             targets.machine.HoldAppleKeysThroughReset (cmd.payload.find ("open")   != std::string::npos,
                                                        cmd.payload.find ("closed") != std::string::npos);
+            if (cmd.payload.find ("escape") != std::string::npos)
+            {
+                targets.machine.HoldEscapeThroughReset();
+            }
+
+            targets.machine.CancelInstall();
             targets.disks.RemountDisks();
             targets.machine.SoftReset();
             break;
@@ -63,6 +70,12 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             break;
 
         case IDM_MACHINE_POWERCYCLE:
+            if (cmd.payload.find ("escape") != std::string::npos)
+            {
+                targets.machine.HoldEscapeThroughReset();
+            }
+
+            targets.machine.CancelInstall();
             targets.machine.PowerCycle();
             targets.disks.RemountDisks();
             break;
@@ -89,6 +102,13 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             DispatchHardDiskAttach (cmd, targets);
             break;
 
+        case IDM_HARDDISK_SAVE_AS:
+            DispatchHardDiskSaveAs (cmd.payload, targets.disks);
+            break;
+
+        case IDM_START_FROM_SLOT_ONCE:
+            DispatchStartFromSlotOnce (cmd.payload, targets.machine);
+            break;
 
         case IDM_SSC_SWITCHES:
             DispatchSerialCardSwitches (cmd.payload, targets.machine);
@@ -290,10 +310,11 @@ void CpuCommandDispatcher::DispatchDiskDrive (const EmulatorCommand & cmd, ICpuD
 //  TryGetJournalInput
 //
 //  The commands that change what the machine computes: reset, reboot, power
-//  cycle, and a disk mount, eject or write-protect change. Each is recorded
-//  with the drive in value, and a reset with the Apple keys it holds in
-//  detail, so a replay can make the same call. A reboot is a reset with
-//  kResetReboots in detail, since memory survives it. Everything else --
+//  cycle, a disk mount, eject or write-protect change, and a hard disk image
+//  change. Each is journaled with the drive in value, and a reset with the
+//  Apple keys that are down in detail, so a replay can make the same call.
+//  A reboot is a reset with kResetReboots in detail, since memory survives
+//  it. Everything else --
 //  audio, the debugger, a machine switch, which replaces the whole machine --
 //  is not an input.
 //
@@ -331,6 +352,11 @@ bool CpuCommandDispatcher::TryGetJournalInput (const EmulatorCommand & cmd, Inpu
 
         case IDM_MACHINE_POWERCYCLE:
             input.kind = InputKind::PowerCycle;
+            break;
+
+        case IDM_HARDDISK_ATTACH:
+            input.kind    = InputKind::HardDiskAttach;
+            input.payload = cmd.payload;
             break;
 
         default:
@@ -763,11 +789,36 @@ void CpuCommandDispatcher::DispatchFloppy35 (const EmulatorCommand & cmd, ICpuDi
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DispatchStartFromSlotOnce
+//
+//  The payload is the slot, 1 to 7.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuCommandDispatcher::DispatchStartFromSlotOnce (const std::string & payload, ICpuMachineCommands & machine)
+{
+    int  slot = 0;
+
+
+
+    if (sscanf_s (payload.c_str(), "%d", &slot) == 1 && slot >= 1 && slot <= 7)
+    {
+        machine.StartFromSlotOnce (slot);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DispatchHardDiskAttach
 //
 //  The payload is "slot drive path". The guest registered the drive and read
-//  its volume when it booted, so an attached image restarts the machine, as
-//  a power cycle does. When the image doesn't attach, the machine runs on.
+//  its volume when it booted, so an attached image reboots the machine, as
+//  IDM_MACHINE_REBOOT does: a media change is not a power cycle. When the
+//  image doesn't attach, the machine runs on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -786,8 +837,40 @@ void CpuCommandDispatcher::DispatchHardDiskAttach (const EmulatorCommand & cmd, 
     hr = targets.disks.AttachHardDisk (slot, drive, cmd.payload.substr ((size_t) consumed));
     BAIL_OUT_IF (FAILED (hr), S_OK);
 
-    targets.machine.PowerCycle();
     targets.disks.RemountDisks();
+    targets.machine.Reboot();
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DispatchHardDiskSaveAs
+//
+//  The payload is "slot drive path". The machine runs on: the guest reads
+//  the same blocks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuCommandDispatcher::DispatchHardDiskSaveAs (const std::string & payload, ICpuDiskCommands & disks)
+{
+    HRESULT  hr       = S_OK;
+    int      slot     = 0;
+    int      drive    = 0;
+    int      consumed = 0;
+    int      fields   = sscanf_s (payload.c_str(), "%d %d %n", &slot, &drive, &consumed);
+
+
+
+    BAIL_OUT_IF (fields != 2, S_OK);
+
+    hr = disks.SaveHardDiskAs (slot, drive, payload.substr ((size_t) consumed));
+    IGNORE_RETURN_VALUE (hr, S_OK);
 
 Error:
     return;

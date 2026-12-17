@@ -6,6 +6,7 @@
 #include "Debugger/CallStack.h"
 #include "Debugger/RegisterChangeSpecText.h"
 #include "Debugger/ReplyJson.h"
+#include "Debugger/SoftRegisterText.h"
 
 
 
@@ -77,6 +78,35 @@ std::string WinDbgFormatter::FormatRegisters (const Cpu6502Registers & registers
     }
 
     return text + " " + FormatFlags (registers.p);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WinDbgFormatter::FormatRegisterData
+//
+//  The registers, or the one that was asked for, then the imaginary registers
+//  as `rc0-rc7= 00 ...` while llvm-mos debug info is loaded.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WinDbgFormatter::FormatRegisterData (const RegistersData & data, Lines & lines)
+{
+    if (!SoftRegisterText::IsRegisterName (data.only))
+    {
+        lines.push_back (data.only.empty() ? FormatRegisters (data.registers, data.machine) : FormatRegister (data));
+    }
+
+    if (data.softRegisters.has_value())
+    {
+        for (const std::string & line : SoftRegisterText::GetLines (*data.softRegisters, data.only, '=', true))
+        {
+            lines.push_back (line);
+        }
+    }
 }
 
 
@@ -196,7 +226,7 @@ bool WinDbgFormatter::TryFormatData (const std::string & name, const ReplyData &
 
     if (auto * v = std::get_if<RegistersData> (&data))
     {
-        lines.push_back (v->only.empty() ? FormatRegisters (v->registers, v->machine) : FormatRegister (*v));
+        FormatRegisterData (*v, lines);
     }
     else if (auto * v = std::get_if<MemoryData> (&data))
     {
@@ -453,7 +483,8 @@ void WinDbgFormatter::FormatDisassembly (const DisassemblyData & data, Lines & l
 //  hits and any flag that is off its default. A breakpoint on an opcode, a
 //  register, BRK or an interrupt has no address, so what it stops on takes
 //  that place. A disk breakpoint has `disk` there, and its event after the
-//  counts.
+//  counts. A breakpoint at several addresses has the others after the
+//  first, separated by commas.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -469,6 +500,11 @@ void WinDbgFormatter::FormatBreakpoints (const BreakpointListData & data, Lines 
         std::string  text;
 
 
+
+        for (Word more : breakpoint.moreAddresses)
+        {
+            address += std::format (", {:04x}", more);
+        }
 
         if (breakpoint.kind == BreakpointKind::Memory)
         {

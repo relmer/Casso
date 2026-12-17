@@ -420,11 +420,12 @@ namespace FloatingPanesRoutingTests
         //  A caption drag that ends over the dock site saves the layout, as
         //  one that ends outside it does, and a resize saves it with the
         //  window's final size, not its size after the first step.
-        //  A floating window dragged over another floating window: the
-        //  docked pane the other window covers offers no target, so a drop
-        //  there docks nothing and the dragged window stays floating. With
-        //  the other window moved off, a drop at the same point docks it.
-        TEST_METHOD (ADockedPaneUnderAnotherFloatingWindowOffersNoTarget)
+        //  A floating window dragged over another floating window: the drag
+        //  targets the other window's tabs, not the docked pane it covers, so
+        //  a drop on the middle of that window makes the dragged pane a tab
+        //  there. With the other window moved off, a drop at the same point
+        //  docks it.
+        TEST_METHOD (ADropOnAnotherFloatingWindowJoinsItsTabs)
         {
             TwoWindowHost       host;
             FloatingPanes       floats (host);
@@ -450,8 +451,15 @@ namespace FloatingPanesRoutingTests
             cover->SetScreenRect (RECT { 300, 150, 700, 450 });
 
             Drop (*dragged, middle);
-            Assert::IsTrue (host.site.GetPaneLayout().IsFloating (L"regs"), L"a drop over the other window docks nothing");
+            Assert::IsTrue   (host.site.GetPaneLayout().IsFloating (L"regs"), L"a drop over the other window docks nothing");
+            Assert::AreEqual (host.site.GetPaneLayout().GetFloatingWindow (L"stack"), host.site.GetPaneLayout().GetFloatingWindow (L"regs"), L"it joins that window's tabs");
 
+            Assert::IsTrue (host.site.EditPaneLayout().Float (L"regs", L"", RECT { 0, 0, 200, 200 }), L"back to a window of its own");
+            floats.MarkSyncNeeded();
+            floats.Sync();
+            dragged = floats.Find (L"regs");
+            cover   = floats.Find (L"stack");
+            Assert::IsNotNull (dragged);
             cover->SetScreenRect (RECT { 2000, 2000, 2400, 2300 });
 
             Drop (*dragged, middle);

@@ -50,10 +50,11 @@ private:
     //  sends the reply to the AppleWin formatter instead.
     static bool  TryFormatData     (const ReplyData & data, Lines & lines);
 
-    static void  FormatMemory      (const MemoryData      & data, Lines & lines);
-    static void  FormatDisassembly (const DisassemblyData & data, Lines & lines);
-    static void  FormatCompare     (const CompareData     & data, Lines & lines);
-    static void  FormatSearchHits  (const SearchHitsData  & data, Lines & lines);
+    static void  FormatRegisterData (const RegistersData   & data, Lines & lines);
+    static void  FormatMemory       (const MemoryData      & data, Lines & lines);
+    static void  FormatDisassembly  (const DisassemblyData & data, Lines & lines);
+    static void  FormatCompare      (const CompareData     & data, Lines & lines);
+    static void  FormatSearchHits   (const SearchHitsData  & data, Lines & lines);
 
     //  Examine rows arrive already broken on eight-byte boundaries, so
     //  `303.30F` is five bytes against $0303 and eight against $0308. The

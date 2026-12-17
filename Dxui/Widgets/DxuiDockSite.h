@@ -138,6 +138,16 @@ public:
     //  tool window's title bar. A pane closes only while `canClose` says so;
     //  without it, every pane can.
     void  SetOnPaneMenu   (PanePointFn fn) { m_onPaneMenu = std::move (fn); }
+
+    //  Enter or Space on a pane's title extra room, and the keyboard moving
+    //  onto it or off it (see DxuiTabGroup::SetOnTitleExtraFocus). Set
+    //  before the groups are made.
+    void  SetOnTitleExtra (PaneFn press, std::function<void (const std::wstring & pane, bool focused)> focus)
+    {
+        m_onTitleExtra      = std::move (press);
+        m_onTitleExtraFocus = std::move (focus);
+    }
+
     void  SetOnClosePane  (PaneFn fn, PaneTestFn canClose);
 
     //  The site of a floating window, as Visual Studio draws one: each group
@@ -201,6 +211,14 @@ public:
 
     //  A pane's control, or null for a pane the site does not have.
     IDxuiControl * GetPaneContent (const std::wstring & pane) const { return m_panes.GetContent (pane); }
+
+    //  The active pane of a group of the site, when `control` is one of its
+    //  groups, or empty.
+    std::wstring  GetPaneOfGroup (const IDxuiControl * control) const;
+
+    //  Each group's tabs and title bar buttons as stops in the window's tab
+    //  order (DxuiTabGroup::SetKeyboardStops). Off by default.
+    void  SetChromeStops (bool on);
 
     //  The pane on screen at a point, or the pane of the tab at the point;
     //  empty off every pane.
@@ -304,6 +322,9 @@ public:
     //  A drag of a whole group, from its title bar: the panes move together,
     //  in order, with `active` still the one shown.
     void                               BeginGroupDrag  (const std::vector<std::wstring> & panes, const std::wstring & active);
+
+    //  While on, a drag here offers only tab drops; see DxuiDockDrag::SetTabsOnly.
+    void                               SetDragTabsOnly (bool on) { m_drag.SetTabsOnly (on); }
     const std::vector<std::wstring> &  GetDraggedPanes () const { return m_drag.GetPanes(); }
 
     //  While a drag hovers a group's tabs or title bar, that group and where
@@ -400,6 +421,8 @@ private:
     DxuiDockGroups                                m_groups     { m_panes };
     PaneTestFn                                    m_isDocument;
     PanePointFn                                   m_onPaneMenu;
+    PaneFn                                        m_onTitleExtra;
+    std::function<void (const std::wstring & pane, bool focused)>  m_onTitleExtraFocus;
     PaneFn                                        m_onClosePane;
     PaneTestFn                                    m_canClosePane;
     PaneFn                                        m_onDock;
@@ -423,6 +446,7 @@ private:
     bool                           m_marksElsewhere = false;
     int                            m_sashDrag       = -1;
     bool                           m_arranging      = false;
+    bool                           m_chromeStops    = false;
     std::wstring                   m_carriedPane;
     POINT                          m_tearGrab       = {};
     bool                           m_tearFromTab    = false;

@@ -3,6 +3,7 @@
 #include "Debugger/IDebugCommandHandler.h"
 
 class IDebugTarget;
+struct CRegister;
 
 
 
@@ -30,8 +31,10 @@ private:
     static constexpr Byte  kStackTop  = 0xFF;
     static constexpr Word  kMaxByte   = 0xFF;
 
-    static void         ShowRegisters       (IDebugTarget & target, const std::string & only, Reply & reply);
-    static void         SetRegister         (IDebugTarget & target, const DebugCommand & command, Reply & reply);
+    static void         ShowRegisters       (DebugSession & session, const std::string & only, Reply & reply);
+    static void         SetRegister         (DebugSession & session, const DebugCommand & command, Reply & reply);
+    static void         SetSoftRegister     (DebugSession & session, const CRegister & reg, const DebugCommand & command, Reply & reply);
+    static void         AddSoftRegisters    (DebugSession & session, RegistersData & data);
     static void         SetMachineRegister  (IDebugTarget & target, const DebugCommand & command, Reply & reply);
     static bool         IsCpuRegister       (const std::string & name);
     static bool         IsMachineRegister   (const IDebugTarget & target, const std::string & name);

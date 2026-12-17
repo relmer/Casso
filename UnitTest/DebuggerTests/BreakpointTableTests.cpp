@@ -62,6 +62,30 @@ namespace DebuggerTests
 
 
 
+        TEST_METHOD (SeveralAddresses_OneEntryStopsAtEach)
+        {
+            int                    nextId = 0;
+            BreakpointTable        table (nextId);
+            MockExpressionContext  context;
+            Breakpoint             entry;
+            int                    id     = table.AddAddresses ({ 0x2101, 0x20FA, 0x2101 });
+            int                    hitId  = -1;
+
+
+
+            Assert::AreEqual ((size_t) 1, table.GetAll().size());
+            Assert::IsTrue   (table.TryFind (id, entry));
+            Assert::AreEqual ((Word) 0x20FA, entry.first, L"the lowest address is first");
+            Assert::AreEqual ((size_t) 1, entry.moreAddresses.size(), L"a repeated address is kept once");
+            Assert::AreEqual ((Word) 0x2101, entry.moreAddresses[0]);
+            Assert::IsTrue   (table.IsAddressHit (0x2101));
+            Assert::IsFalse (table.IsAddressHit (0x20FD));
+            Assert::IsTrue   (table.TryMatchBeforeInstruction (0x2101, kNop, context, hitId));
+            Assert::IsTrue   (table.TryMatchBeforeInstruction (0x20FA, kNop, context, hitId));
+            Assert::AreEqual ((uint32_t) 2, table.GetAll()[0].hits, L"one hit count for both addresses");
+        }
+
+
         TEST_METHOD (Ids_SharedCounter_NotReused)
         {
             int              nextId = 5;
@@ -125,6 +149,65 @@ namespace DebuggerTests
             table.TryMatchBeforeInstruction (0x0300, kNop, context, hitId);
 
             Assert::AreEqual ((uint32_t) 2, table.GetAll()[0].hits);
+        }
+
+
+
+        //  A condition with a C variable in it is evaluated as C, even when
+        //  035's grammar reads it too, and one only C's grammar reads is kept
+        //  for C.
+        TEST_METHOD (CCondition_EvaluatesAsC)
+        {
+            int                    nextId  = 0;
+            BreakpointTable        table (nextId);
+            MockExpressionContext  context;
+            Expression             cOnly;
+            std::string            error;
+            int                    hitId   = -1;
+
+
+
+            Assert::AreEqual (S_OK, DebugExpressionEvaluator::ParseCondition ("grid[1][2] == 60", cOnly, error));
+            Assert::IsTrue   (cOnly.isC);
+            Assert::IsTrue   (cOnly.postfix.empty());
+            Assert::IsFalse  (Parse ("10 + 5").isC);
+
+            table.AddAddress (0x1000, 0x1000, Parse ("bounces > 10"));
+            table.AddAddress (0x2000, 0x2000, cOnly);
+
+            context.cValues["bounces > 10"]     = 0;
+            context.cValues["grid[1][2] == 60"] = 1;
+            Assert::IsFalse  (table.TryMatchBeforeInstruction (0x1000, kNop, context, hitId), L"read as C, not as 035's symbol and hex");
+            Assert::IsTrue   (table.TryMatchBeforeInstruction (0x2000, kNop, context, hitId));
+            Assert::AreEqual (1, table.GetLastConditionValue().value_or (0));
+
+            context.cValues["bounces > 10"] = 1;
+            Assert::IsTrue   (table.TryMatchBeforeInstruction (0x1000, kNop, context, hitId));
+        }
+
+
+
+        //  A C condition that can't be evaluated stops, with the reason.
+        TEST_METHOD (CConditionThatFails_StopsWithTheReason)
+        {
+            int                    nextId  = 0;
+            BreakpointTable        table (nextId);
+            MockExpressionContext  context;
+            int                    id      = table.AddAddress (0x1000, 0x1000, Parse ("b > 1"));
+            int                    hitId   = -1;
+
+
+
+            context.cErrors["b > 1"] = "'b' isn't in scope here";
+            Assert::IsTrue   (table.TryMatchBeforeInstruction (0x1000, kNop, context, hitId));
+            Assert::AreEqual (id, hitId);
+            Assert::AreEqual (std::string ("'b' isn't in scope here"), table.GetLastConditionError());
+            Assert::IsFalse  (table.GetLastConditionValue().has_value());
+
+            context.cErrors.clear();
+            context.cValues["b > 1"] = 1;
+            Assert::IsTrue   (table.TryMatchBeforeInstruction (0x1000, kNop, context, hitId));
+            Assert::IsTrue   (table.GetLastConditionError().empty());
         }
 
 

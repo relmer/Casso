@@ -15,6 +15,8 @@
 #include "Shell/Input/ShellKeyRouting.h"
 #include "Shell/CpuCommandDispatcher.h"
 #include "Shell/CpuManager.h"
+#include "Shell/AcceleratorSlowdownGovernor.h"
+#include "Shell/TurboDisplayHold.h"
 #include "Shell/ShellInspectorHost.h"
 #include "Shell/MachineHost.h"
 #include "Shell/PendingExitChoice.h"
@@ -35,6 +37,7 @@ class MachineBuilder;
 class MachineManager;
 class WindowCommandManager;
 struct DialogDefinition;
+class IDialogBodyExtra;
 struct DxuiPopupMenuItem;
 struct MachineConfig;
 class SettingsSheet;
@@ -192,7 +195,8 @@ public:
     // --saved-state, and EXIT KEEP or EXIT REPLACE from the debug channel:
     // whether closing replaces an earlier automatic state that a launch with
     // media from the command line didn't resume. Any thread.
-    void SetSavedStateChoice (SavedStateChoice choice) { m_savedStateChoice = choice; }
+    void              SetSavedStateChoice (SavedStateChoice choice) { m_savedStateChoice = choice; }
+    SavedStateChoice  GetSavedStateChoice () const       { return m_savedStateChoice.load(); }
 
     // --serial-log: every byte on a bridged serial port is written to the file,
     // for protocol captures. Called before Initialize builds the machine.
@@ -281,27 +285,64 @@ public:
     // as set by the user.
     void SetDiskThumbnail (int drive);
 
-    // The confirmation that changing a hard disk's image restarts the
-    // machine: its text and buttons. Restart returns kHardDiskChangeRestart
+    // The confirmation that changing a hard disk's image reboots the
+    // machine: its text and buttons. Reboot returns kHardDiskChangeReboot
     // and Cancel 0.
-    static constexpr int  kHardDiskChangeRestart = 1;
+    static constexpr int  kHardDiskChangeReboot = 1;
 
     static DialogDefinition  MakeHardDiskChangeDialog (const std::wstring & driveTitle, const std::wstring & fileName);
-    static DialogDefinition  MakePortDriveDialog      (PortDriveChange change, const std::string & device);
     static const wchar_t   * GetPortDriveText         (const std::string & device);
 
-    // The warning before the machine is turned off: Turn off returns
-    // kTurnOff and Cancel 0.
-    static constexpr int  kTurnOff = 1;
+    // Why the saved history is about to be discarded, which sets the
+    // warning's title and button: a power cycle, or a switch to another
+    // machine type.
+    enum class HistoryWarning
+    {
+        PowerCycle,
+        SwitchMachine,
+        LoadState,
+    };
 
-    static DialogDefinition  MakeTurnOffDialog (const std::wstring & machineDisplayName);
+    // The Casso Wayback Machine warning before history is discarded: line
+    // has the action, and the button for the reason goes ahead and returns
+    // kProceed; Cancel returns 0. The history timeline goes below the text
+    // when there is history, and is null without history.
+    static constexpr int  kProceed = 1;
 
-    // UI thread. ConfirmTurnOff opens the turn-off warning, and on Turn off
-    // the automatic state is deleted. TryTurnOff then starts the machine
-    // fresh with the cards in settings. Both return whether the user turned
-    // the machine off.
-    bool  ConfirmTurnOff ();
-    bool  TryTurnOff     ();
+    // The power cycle's payload after the power cycle warning, which
+    // discards the saved history: the machine's history begins again at the
+    // new power-on.
+    static constexpr const char  * kDiscardHistoryPayload = "discardhistory";
+
+    static DialogDefinition  MakeHistoryWarningDialog (HistoryWarning reason, const std::wstring & line, std::shared_ptr<IDialogBodyExtra> timeline = nullptr);
+
+    // The warning's line for each action, with each machine's display name, such
+    // as "Power cycling the Apple //e discards its history."
+    static std::wstring  GetPowerCycleLine      (const std::wstring & machine);
+    static std::wstring  GetSwitchMachineLine   (const std::wstring & newMachine, const std::wstring & machine);
+    static std::wstring  GetLoadStateLine       (const std::wstring & machine);
+    static std::wstring  GetFirmwareRestartLine (const std::wstring & machine);
+    static std::wstring  GetPortDriveLine       (PortDriveChange change, const std::string & device, const std::wstring & machine);
+
+    // UI thread. ConfirmPowerCycle opens the power cycle warning, and on
+    // Power cycle the automatic state is deleted. TryPowerCycle then starts
+    // the machine fresh with the cards in settings. ConfirmSwitchMachine
+    // opens the switch machine warning when there is saved history, and
+    // otherwise returns true. Each returns whether the user went ahead.
+    bool  ConfirmPowerCycle    ();
+    bool  ConfirmSwitchMachine (const std::wstring & newMachine);
+    bool  TryPowerCycle        ();
+
+    // UI thread. The history warning for the reason and line, with the
+    // timeline when there is history. True when the user went ahead.
+    bool  ShowHistoryWarning   (HistoryWarning reason, const std::wstring & line);
+
+    // The running machine's display name, for the warning's line.
+    std::wstring  GetMachineDisplayName () const;
+
+    // UI thread. Before a state file loads: the load warning, when there is
+    // saved history. True to load it.
+    bool  ConfirmLoadState     ();
 private:
 
     //  The shell the EHM notification sink forwards to. One per process; set
@@ -407,9 +448,12 @@ private:
     // commands go to ShellDisks, ShellAudio and ShellTapeDeck.
     void     StepInstruction           () override;
     void     ServiceInspectorRequests  () override;
+    void     StartFromSlotOnce         (int slot) override;
+    void     CancelInstall             () override;
     void     SaveTrace                 () override;
     void     ConfigureNetworkCard      (const NetworkCardSettings & settings) override;
     void     HoldAppleKeysThroughReset (bool openApple, bool closedApple) override;
+    void     HoldEscapeThroughReset    () override;
     HRESULT  ConnectSerialPort         (int port, const std::string & device, const std::string & path) override;
     HRESULT  ConnectParallelPrinter    (int slot, bool attached) override;
     void     SetSerialCardSwitches     (const std::string & sw1, const std::string & sw2) override;
@@ -475,11 +519,20 @@ private:
 
     // Engages or releases the fast-load override from the floppy and tape
     // governors.
-    void ApplyLoadTurbo ();
+    void  ApplyLoadTurbo            ();
+    void  UpdateAcceleratorSlowdown ();
 
-    void  OnCpuThreadStart      ();
-    void  OnCpuThreadStop       ();
-    void  WaitForFrameOrMessage ();
+    // Set while the SiderWare installer runs, from its restart until its
+    // partitions are formatted, to run it at Maximum speed.
+    std::atomic<bool>              m_isInstallTurbo      { false };
+    AcceleratorSlowdownGovernor    m_slowdownGovernor;   // CPU thread only
+    TurboDisplayHold               m_turboDisplay;       // CPU thread only
+    Apple2cPlusAccelerator       * m_governedAccelerator = nullptr;   // the one m_slowdownGovernor was reset for
+
+    void  OnCpuThreadStart       ();
+    void  OnCpuThreadStop        ();
+    void  WaitForFrameOrMessage  ();
+    void  DestroyFrameReadyEvent ();
 
     // Initialization helpers
     HRESULT CreateEmulatorWindow (HINSTANCE hInstance);
@@ -940,6 +993,14 @@ protected:
     RECT  GetDriveRectForTest        (size_t drive) const;
     RECT  GetTapeAnchorForTest       () const;
     void  SetRecorderAttachedForTest (bool attached);
+
+    // For the exit choice tests: a debugger EXIT request, and a function that
+    // replaces the disk inspector's unsaved-changes confirmation. The function
+    // returns whether the close goes ahead, and may call afterSave first, as
+    // a Save in the confirmation does.
+    void  RequestExitForTest (std::optional<SavedStateChoice> choice);
+
+    std::function<bool (std::function<void()> afterSave)>  m_inspectorDiscardFn;
 
 private:
 

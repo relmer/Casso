@@ -730,6 +730,7 @@ void CallStackRecorder::Push (CallFrameKind kind, const Pending & held, Word tar
     frame.cycle      = held.cycle;
     frame.source     = m_locateSource ? m_locateSource (held.pc) : (uint16_t) 0;
 
+    AddSoftStack (frame);
     m_frames.push_back (frame);
     m_lastReturn.reset();
 }
@@ -1109,6 +1110,57 @@ bool CallStackRecorder::IsMidRunBottom (CallBreakKind kind)
 Word CallStackRecorder::PeekWord (Word address) const
 {
     return (Word) (m_peek (address) | (m_peek ((Word) (address + 1)) << 8));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallStackRecorder::AddSoftStack
+//
+//  While llvm-mos debug info is loaded: RS0, the RC pair at RC0, and the
+//  registers as the call was made. A JSR changes none of them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CallStackRecorder::AddSoftStack (CallStackFrame & frame) const
+{
+    std::optional<Word>  rc0;
+    CallRegisters        registers;
+    Cpu6502Registers     cpu = {};
+
+
+
+    if (!m_locateRc0)
+    {
+        return;
+    }
+
+    rc0 = m_locateRc0();
+
+    if (!rc0.has_value())
+    {
+        return;
+    }
+
+    if (m_readRegisters)
+    {
+        cpu         = m_readRegisters();
+        registers.a = cpu.a;
+        registers.x = cpu.x;
+        registers.y = cpu.y;
+        registers.p = cpu.p;
+    }
+
+    for (size_t i = 0; i < CallRegisters::kRcCount; i++)
+    {
+        registers.rc[i] = m_peek ((Word) (*rc0 + i));
+    }
+
+    frame.softStackPointer = PeekWord (*rc0);
+    frame.registers        = registers;
 }
 
 

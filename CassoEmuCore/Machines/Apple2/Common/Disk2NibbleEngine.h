@@ -125,6 +125,11 @@ public:
     Disk2NibbleEngine  MakePeekCopy    () const;
     void               AdvancePeekCopy (uint32_t cpuCycles);
 
+    // Moves a peek copy's head on by up to cpuCycles without running the
+    // sequencer, and returns the cycles it moved. The sequencer's state is
+    // then stale, so the copy must be run on before its latch is read.
+    uint64_t           SkipPeekCopy    (uint64_t cpuCycles);
+
     // Whether the drive is where `other` is, in everything a run on from
     // there reads: its disk, track, motor and modes, the bit under the head,
     // the sequencer and its latch, and the weak-bit generator.

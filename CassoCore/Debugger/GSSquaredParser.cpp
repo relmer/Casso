@@ -1160,7 +1160,7 @@ bool GSSquaredParser::TryParseIfExpression (Line & line, bool hasIf, const std::
         return false;
     }
 
-    hr = DebugExpressionEvaluator::Parse (expression, command.expression, error);
+    hr = DebugExpressionEvaluator::ParseCondition (expression, command.expression, error);
 
     if (FAILED (hr))
     {

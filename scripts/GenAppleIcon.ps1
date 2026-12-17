@@ -118,11 +118,12 @@ function New-AppleIcon
 
         $outlineWidth = [single] [Math]::Max(1.0, $size / 44.0)
 
-        # The leaf, behind the stem: an ellipse turned up to the right.
+        # The leaf, behind the stem: an ellipse turned steeply up to the right,
+        # its base just above the dip at the top of the body.
         $leaf  = New-Object System.Drawing.Drawing2D.GraphicsPath
-        $leaf.AddEllipse([single] (0.52 * $s), [single] (0.12 * $s), [single] (0.28 * $s), [single] (0.12 * $s))
+        $leaf.AddEllipse([single] (0.52 * $s), [single] (0.22 * $s), [single] (0.28 * $s), [single] (0.12 * $s))
         $turn  = New-Object System.Drawing.Drawing2D.Matrix
-        $turn.RotateAt(-24, (New-Object System.Drawing.PointF([single] (0.54 * $s), [single] (0.18 * $s))))
+        $turn.RotateAt(-55, (New-Object System.Drawing.PointF([single] (0.54 * $s), [single] (0.28 * $s))))
         $leaf.Transform($turn)
 
         $leafBrush = New-Object System.Drawing.SolidBrush($colors.Leaf)

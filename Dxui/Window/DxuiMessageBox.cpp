@@ -83,6 +83,25 @@ public:
         m_check->SetOnChange (std::move (onChange));
     }
 
+    //  The message without its ** marks, for Ctrl+C and screen readers.
+    std::wstring  GetAccessibleName() const override
+    {
+        std::wstring  name = m_text;
+        size_t        mark = name.find (L"**");
+
+
+
+        while (mark != std::wstring::npos)
+        {
+            name.erase (mark, 2);
+            mark = name.find (L"**", mark);
+        }
+
+        return name;
+    }
+
+    DxuiAccessibleRole  GetAccessibleRole() const override { return DxuiAccessibleRole::Label; }
+
     void  Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler) override
     {
         RECT  check = boundsPx;

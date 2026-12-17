@@ -423,6 +423,8 @@ void MachineHost::SoftReset()
         m_parts.joyport->OnMachineReset();
     }
 
+    PressEscapeForReset();
+
 Error:
     return;
 }
@@ -517,6 +519,35 @@ void MachineHost::PowerCycle()
     {
         m_parts.joyport->OnMachineReset();
     }
+
+    PressEscapeForReset();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::PressEscapeForReset
+//
+//  Esc is down when the user holds it through the reset, and whenever the
+//  machine's accelerator is turned off in its settings.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::PressEscapeForReset()
+{
+    bool  isAcceleratorOff = m_parts.accelerator != nullptr && m_config != nullptr && !m_config->accelerator;
+
+
+
+    if ((m_isEscapeHeld || isAcceleratorOff) && m_parts.refs.iieKeyboard != nullptr)
+    {
+        m_parts.refs.iieKeyboard->HoldEscapeThroughReset();
+    }
+
+    m_isEscapeHeld = false;
 }
 
 

@@ -90,7 +90,7 @@ Byte Disk2Controller::Read (Word address)
     value = m_iwmMode ? m_iwmPort.Access (offset, false, 0, m_portHook)
                       : m_card.Read (offset, m_portHook);
 
-    NoteDataAccess (offset);
+    NoteAccess();
 
     if (m_portHook != nullptr && m_portHook->OnIwmAccess (offset, false, 0, port))
     {
@@ -126,7 +126,7 @@ void Disk2Controller::Write (Word address, Byte value)
         m_card.Write (offset, value, m_portHook);
     }
 
-    NoteDataAccess (offset);
+    NoteAccess();
 
     if (m_portHook != nullptr)
     {
@@ -140,33 +140,31 @@ void Disk2Controller::Write (Word address, Byte value)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Disk2Controller::NoteDataAccess
+//  Disk2Controller::NoteAccess
 //
-//  Sets the data activity flag for an access that moves data: the Q6 and Q7
-//  switches, read or written, with a floppy enabled and its motor on. A
-//  motor left on with no such access, and the spindown after the last one,
-//  don't set it. Neither does an empty drive, which the boot ROM reads
-//  forever while it waits for a disk, nor a drive set to load at real speed.
-//  On the IWM the motor switch counts, not the drive, which spins on for a
-//  second after the switch goes off.
+//  Sets the activity flag for any access to the controller's switches with a
+//  floppy enabled and its motor on: a data read or write, a head step, a
+//  drive select or the motor switch. A motor left on with no access, and the
+//  spindown after the last one, don't set it. Neither does an empty drive,
+//  which the boot ROM reads forever while it waits for a disk, nor a drive
+//  set to load at real speed. On the IWM the motor switch counts, not the
+//  drive, which spins on for a second after the switch goes off.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Disk2Controller::NoteDataAccess (int offset)
+void Disk2Controller::NoteAccess()
 {
-    constexpr int        kFirstDataSwitch = 0xC;
-    bool                 isData           = offset >= kFirstDataSwitch;
-    bool                 isEnabled        = m_portHook == nullptr || m_portHook->AreFloppiesEnabled();
-    int                  drive            = m_lines.GetActiveDrive();
-    const DiskImage    * disk             = m_drives[(size_t) drive].GetDisk();
-    bool                 hasDisk          = disk != nullptr && disk->IsLoaded();
-    bool                 isMotorOn        = m_lines.IsMotorOn() && (!m_iwmMode || m_iwmPort.GetIwm().IsMotorSwitchOn());
+    bool                 isEnabled = m_portHook == nullptr || m_portHook->AreFloppiesEnabled();
+    int                  drive     = m_lines.GetActiveDrive();
+    const DiskImage    * disk      = m_drives[(size_t) drive].GetDisk();
+    bool                 hasDisk   = disk != nullptr && disk->IsLoaded();
+    bool                 isMotorOn = m_lines.IsMotorOn() && (!m_iwmMode || m_iwmPort.GetIwm().IsMotorSwitchOn());
 
 
 
-    if (isEnabled && isData && hasDisk && isMotorOn && !m_isRealSpeed[(size_t) drive])
+    if (isEnabled && hasDisk && isMotorOn && !m_isRealSpeed[(size_t) drive])
     {
-        m_hasDataActivity = true;
+        m_hasActivity = true;
     }
 }
 

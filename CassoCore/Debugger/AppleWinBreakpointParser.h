@@ -38,6 +38,7 @@ public:
     static bool         TryMakeBreakpoint           (const BreakpointDefinition & definition, const IDebugExpressionContext & context, DebugCommand & command, std::string & error);
 
 private:
+    static bool         TryParseMoreAddresses       (const AppleWinArguments & args, DebugCommand & command, std::string & error);
     static bool         TryParseValueBreakpoint     (const AppleWinArguments & args, DebugCommand & command, std::string & error);
     static bool         TryParseRegisterCondition   (const Tokens & tokens, DebugCommand & command, std::string & error, NumberSyntax syntax);
     static bool         TryParseWatchpointArguments (const AppleWinArguments & args, DebugCommand & command, std::string & error);

@@ -796,15 +796,18 @@ namespace DebuggerTests
 
 
 
-        //  Device panels live in the window, which runs PANEL itself; batch and
-        //  the pipe report that it needs one.
+        //  Device panels open in the window, so batch and the pipe report that
+        //  opening or closing one needs it; listing the panels works anywhere.
         TEST_METHOD (PANEL_NeedsTheWindow)
         {
             Rig  rig;
 
 
 
-            for (const char * line : { "PANEL", "PANEL LIST", "PANEL disk", "PANEL CLOSE disk" })
+            Assert::AreEqual ((int) CommandStatus::Ok, (int) rig.Run ("PANEL").status);
+            Assert::AreEqual ((int) CommandStatus::Ok, (int) rig.Run ("PANEL LIST").status);
+
+            for (const char * line : { "PANEL disk", "PANEL CLOSE disk" })
             {
                 Reply  reply = rig.Run (line);
 

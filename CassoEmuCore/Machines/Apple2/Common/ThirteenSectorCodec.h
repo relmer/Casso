@@ -7,6 +7,7 @@
 #include "Devices/Disk/SectorFieldWriter.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 
+struct TrackCopy;
 struct TrackMarks;
 
 
@@ -51,6 +52,11 @@ public:
     //  ones, so only the 13-sector boot ROM can start the disk. For a disk
     //  with no address field on track 0, IsThirteenSector returns the answer.
     static bool     IsThirteenSectorBoot (const DiskImage & image);
+
+    //  The IsThirteenSectorBoot answer from a copy of track 0 alone. Returns
+    //  false when the track has no address field, so the answer comes from
+    //  the other tracks.
+    static bool     TryReadBootTrack     (const TrackCopy & track, bool & outIsThirteen);
 
     //  Succeeds over damage: a sector that failed to decode is zeros in the
     //  buffer and its track is Partial in the report.

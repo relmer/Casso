@@ -52,6 +52,7 @@ AppleWin commands:
     BPGROUP [name #[,#...]|! #[,#...]|cmd name]
                               List breakpoint groups, put breakpoints in one or take them out, or act on one
     BPL                       List the breakpoints
+    BPLOAD file               Replace the breakpoints with the ones a BPSAVE script sets
     BPLOG # [GO] "text {expr}" | CLEAR
                               Write a message at each hit, {expr} evaluated; GO runs on instead of stopping
     BPLOGS [n]                List the last n messages logging breakpoints wrote, 20 by default, up to 1000
@@ -107,7 +108,7 @@ AppleWin commands:
   Memory
     @                         Show the last search's results
     BLOAD file [addr[,len|:last]]
-                              Load a file into memory
+                              Load a file into memory; an ELF file loads as a program, with C debug info, at the addresses in the file
     BSAVE file addr[,len|:last]
                               Save memory to a file
     D, MDB [addr[,len|:last]]
@@ -183,7 +184,7 @@ AppleWin commands:
     X addr[,len|:last]        Make a data block code again
   Symbols and source
     SYM [name|addr|name=addr|! name|cmd]
-                              Find or add a symbol in any table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
+                              Find or add a symbol in any table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol; SYM LOAD also reads an ELF file as a debug file
     SYMASM [name|addr|name=addr|! name|cmd]
                               Find or add a symbol in the assembler table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
     SYMBASIC [name|addr|name=addr|! name|cmd]
@@ -291,8 +292,8 @@ Casso commands:
     BASICVARS                 List the Applesoft program's variables and arrays with their values
     SRC [ON|OFF|CLEAR]        Show the source line at PC, step by source lines, or unload the debug file
   Display and panels
-    PANEL [LIST|[OPEN|CLOSE] name [OPEN|CLOSE]]
-                              List the device panels, or open or close one
+    PANEL [LIST|SHOW name|[OPEN|CLOSE] name [OPEN|CLOSE]]
+                              List the device panels, print one, or open or close one
     SCREEN                    Show the text screen as displayed
     SCREENSHOT [file]         Save the machine's picture as a PNG file
     VIDEOLOG [CLEAR|LIST [n]|SAVE [file]]
@@ -401,6 +402,7 @@ Casso commands:
     /BPGROUP [name #[,#...]|! #[,#...]|cmd name]
                               List breakpoint groups, put breakpoints in one or take them out, or act on one
     /BPL                      List the breakpoints
+    /BPLOAD file              Replace the breakpoints with the ones a BPSAVE script sets
     /BPLOG # [GO] "text {expr}" | CLEAR
                               Write a message at each hit, {expr} evaluated; GO runs on instead of stopping
     /BPLOGS [n]               List the last n messages logging breakpoints wrote, 20 by default, up to 1000
@@ -528,7 +530,7 @@ Casso commands:
     /BASICVARS                List the Applesoft program's variables and arrays with their values
     /SRC [ON|OFF|CLEAR]       Show the source line at PC, step by source lines, or unload the debug file
     /SYM [name|addr|name=addr|! name|cmd]
-                              Find or add a symbol in any table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
+                              Find or add a symbol in any table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol; SYM LOAD also reads an ELF file as a debug file
     /SYMASM [name|addr|name=addr|! name|cmd]
                               Find or add a symbol in the assembler table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
     /SYMBASIC [name|addr|name=addr|! name|cmd]
@@ -579,8 +581,8 @@ Casso commands:
     /PAGEUP                   Move the code pane up a page
     /PAGEUP256                Move the code pane back $100 bytes
     /PAGEUP4K                 Move the code pane back $1000 bytes
-    /PANEL [LIST|[OPEN|CLOSE] name [OPEN|CLOSE]]
-                              List the device panels, or open or close one
+    /PANEL [LIST|SHOW name|[OPEN|CLOSE] name [OPEN|CLOSE]]
+                              List the device panels, print one, or open or close one
     /RET                      Move the code pane to the return address
     /SCREEN                   Show the text screen as displayed
     /SCREENSHOT [file]        Save the machine's picture as a PNG file
@@ -702,6 +704,7 @@ Casso commands:
     BPGROUP [name #[,#...]|! #[,#...]|cmd name]
                               List breakpoint groups, put breakpoints in one or take them out, or act on one
     BPL                       List the breakpoints
+    BPLOAD file               Replace the breakpoints with the ones a BPSAVE script sets
     BPLOG # [GO] "text {expr}" | CLEAR
                               Write a message at each hit, {expr} evaluated; GO runs on instead of stopping
     BPLOGS [n]                List the last n messages logging breakpoints wrote, 20 by default, up to 1000
@@ -832,8 +835,8 @@ Casso commands:
     TAPE [INFO|INSERT file|PLAY|STOP|REWIND|EJECT]
                               Report the cassette deck, or insert, start, stop, rewind or eject a tape
   Display and panels
-    PANEL [LIST|[OPEN|CLOSE] name [OPEN|CLOSE]]
-                              List the device panels, or open or close one
+    PANEL [LIST|SHOW name|[OPEN|CLOSE] name [OPEN|CLOSE]]
+                              List the device panels, print one, or open or close one
     SCREEN                    Show the text screen as displayed
     SCREENSHOT [file]         Save the machine's picture as a PNG file
     VIDEOINFO                 Show the video scanner's position
@@ -955,6 +958,7 @@ Casso commands:
     !BPEDIT # definition      Replace a breakpoint with a new definition
     !BPGROUP [name #[,#...]|! #[,#...]|cmd name]
                               List breakpoint groups, put breakpoints in one or take them out, or act on one
+    !BPLOAD file              Replace the breakpoints with the ones a BPSAVE script sets
     !BPLOG # [GO] "text {expr}" | CLEAR
                               Write a message at each hit, {expr} evaluated; GO runs on instead of stopping
     !BPLOGS [n]               List the last n messages logging breakpoints wrote, 20 by default, up to 1000
@@ -1002,7 +1006,7 @@ Casso commands:
   Memory
     !@                        Show the last search's results
     !BLOAD file [addr[,len|:last]]
-                              Load a file into memory
+                              Load a file into memory; an ELF file loads as a program, with C debug info, at the addresses in the file
     !BSAVE file addr[,len|:last]
                               Save memory to a file
     !IN, !INPUT addr          Read an I/O address
@@ -1098,8 +1102,8 @@ Casso commands:
     !TAPE [INFO|INSERT file|PLAY|STOP|REWIND|EJECT]
                               Report the cassette deck, or insert, start, stop, rewind or eject a tape
   Display and panels
-    !PANEL [LIST|[OPEN|CLOSE] name [OPEN|CLOSE]]
-                              List the device panels, or open or close one
+    !PANEL [LIST|SHOW name|[OPEN|CLOSE] name [OPEN|CLOSE]]
+                              List the device panels, print one, or open or close one
     !SCREEN                   Show the text screen as displayed
     !SCREENSHOT [file]        Save the machine's picture as a PNG file
     !VIDEOINFO                Show the video scanner's position
@@ -1193,6 +1197,7 @@ Casso commands:
     BPGROUP [name #[,#...]|! #[,#...]|cmd name]
                               List breakpoint groups, put breakpoints in one or take them out, or act on one
     BPL                       List the breakpoints
+    BPLOAD file               Replace the breakpoints with the ones a BPSAVE script sets
     BPLOG # [GO] "text {expr}" | CLEAR
                               Write a message at each hit, {expr} evaluated; GO runs on instead of stopping
     BPLOGS [n]                List the last n messages logging breakpoints wrote, 20 by default, up to 1000
@@ -1251,7 +1256,7 @@ Casso commands:
   Memory
     @                         Show the last search's results
     BLOAD file [addr[,len|:last]]
-                              Load a file into memory
+                              Load a file into memory; an ELF file loads as a program, with C debug info, at the addresses in the file
     BSAVE file addr[,len|:last]
                               Save memory to a file
     D, MDB [addr[,len|:last]]
@@ -1336,7 +1341,7 @@ Casso commands:
     BASICVARS                 List the Applesoft program's variables and arrays with their values
     SRC [ON|OFF|CLEAR]        Show the source line at PC, step by source lines, or unload the debug file
     SYM [name|addr|name=addr|! name|cmd]
-                              Find or add a symbol in any table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
+                              Find or add a symbol in any table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol; SYM LOAD also reads an ELF file as a debug file
     SYMASM [name|addr|name=addr|! name|cmd]
                               Find or add a symbol in the assembler table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
     SYMBASIC [name|addr|name=addr|! name|cmd]
@@ -1387,8 +1392,8 @@ Casso commands:
     PAGEUP                    Move the code pane up a page
     PAGEUP256                 Move the code pane back $100 bytes
     PAGEUP4K                  Move the code pane back $1000 bytes
-    PANEL [LIST|[OPEN|CLOSE] name [OPEN|CLOSE]]
-                              List the device panels, or open or close one
+    PANEL [LIST|SHOW name|[OPEN|CLOSE] name [OPEN|CLOSE]]
+                              List the device panels, print one, or open or close one
     RET                       Move the code pane to the return address
     SCREEN                    Show the text screen as displayed
     SCREENSHOT [file]         Save the machine's picture as a PNG file

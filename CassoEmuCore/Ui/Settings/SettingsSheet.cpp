@@ -48,6 +48,7 @@
 // WIDENED FOR THE SUPER SERIAL CARD ON THE SLOTS PAGE, whose options sit to
 // the right of the slot list and show each choice in full.
 static constexpr int    s_kSheetWidthDip     = 780;
+static constexpr int    s_kWideOkDip         = 160;   // "OK (switch machine)", the widest OK
 // RAISED FOR THE MULTIPLAYER SECTION. The Controllers page grows by a heading
 // and the two player rows while the machine is in that mode, and the sheet is
 // one size for every page and every mode, so it is sized to the taller case.
@@ -124,7 +125,7 @@ void SettingsSheet::OnBuildPages()
     m_shotsPage    = CreatePage<ScreenshotsPage> (L"Screenshots");
     m_controllersPage = CreatePage<ControllersPage> (L"Controllers");
 
-    // Amber "press OK to reboot" notice that fills the bottom-bar space left of
+    // Amber "Press OK to power cycle" notice that fills the bottom-bar space left of
     // the OK / Cancel buttons whenever committing would power-cycle the machine
     // (FR-131). Hidden until UpdateRestartNotice (each dialog tick) turns it on.
     m_restartNotice = CreateChild<DxuiLabel> ();
@@ -159,7 +160,7 @@ void SettingsSheet::OnBuildPages()
 //  revert.
 //
 //  OK keeps the standard command-button width matching Cancel until a pending
-//  reboot relabels it, at which point RefreshOkLabel widens it and narrows it
+//  power cycle or switch relabels it, at which point RefreshOkLabel widens it and narrows it
 //  back on revert (FR-131) -- so it is never wider than Cancel while it just
 //  reads "OK".
 //
@@ -209,7 +210,7 @@ HRESULT SettingsSheet::OpenModeless (
     SetDesignWidthDip (s_kSheetWidthDip);
 
     // OK stays the standard command-button width (matching Cancel) until a
-    // pending reboot relabels it "OK (reboot)"; RefreshOkLabel widens it then
+    // pending power cycle or switch relabels it; RefreshOkLabel widens it then
     // and narrows it back on revert (FR-131), so it is never wider than Cancel
     // while it just reads "OK".
 
@@ -1001,21 +1002,34 @@ void SettingsSheet::ActivateControllersPage()
 //  OnOk
 //
 //  Commit hook from DxuiPropertySheet's button row. OnOk runs the apply
-//  controller's full commit pipeline then closes (return S_OK).
+//  controller's full commit pipeline then closes (return S_OK). A switch to
+//  another machine type has the switch machine warning first, and a card or
+//  slot change the power cycle warning; with both, the switch
+//  warning appears.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT SettingsSheet::OnOk()
 {
     HRESULT  hr        = S_OK;
-    bool     isWarning = m_apply.ShouldWarnBeforeOk() && m_emuShell != nullptr;
-    bool     isTurnOff = !isWarning || m_emuShell->ConfirmTurnOff();
+    bool     isSwitch  = m_apply.WillMachineChange() && m_emuShell != nullptr;
+    bool     isCycle   = !isSwitch && m_apply.ShouldWarnBeforeOk() && m_emuShell != nullptr;
+    bool     isProceed = true;
 
 
+
+    if (isSwitch)
+    {
+        isProceed = m_emuShell->ConfirmSwitchMachine ((m_hardwarePage != nullptr) ? m_hardwarePage->GetSelectedMachineDisplayName() : std::wstring());
+    }
+    else if (isCycle)
+    {
+        isProceed = m_emuShell->ConfirmPowerCycle();
+    }
 
     // After Cancel in the warning, the sheet stays open and the edit isn't
     // applied.
-    BAIL_OUT_IF (!isTurnOff, HRESULT_FROM_WIN32 (ERROR_CANCELLED));
+    BAIL_OUT_IF (!isProceed, HRESULT_FROM_WIN32 (ERROR_CANCELLED));
 
     m_apply.CommitApply();
 
@@ -1159,7 +1173,7 @@ Error:
 //
 //  OnDialogTick / RefreshOkLabel
 //
-//  The reboot state can change from either the Machine dropdown or a Hardware
+//  The pending power cycle or switch can change from either the Machine dropdown or a Hardware
 //  edit; re-evaluating each dialog tick keeps the OK label current without
 //  wiring every hardware control. SetOkText is a cheap no-op repaint when the
 //  label is unchanged.
@@ -1386,15 +1400,16 @@ void SettingsSheet::RaiseOwnerBehindSheet()
 
 void SettingsSheet::RefreshOkLabel()
 {
-    bool          reboot = m_apply.WillMachineChange() || m_apply.IsResetRequired();
-    std::wstring  want   = reboot ? L"OK (reboot)" : L"OK";
+    bool          isSwitch = m_apply.WillMachineChange();
+    bool          isCycle  = !isSwitch && m_apply.IsResetRequired();
+    std::wstring  want     = SettingsApplyController::GetOkLabel (isSwitch, isCycle);
 
 
 
     if (GetOkText() != want)   // only reflow on an actual change, not every tick
     {
         SetOkText (std::move (want));
-        SetOkWidthDip (reboot ? 132 : 0);   // 0 => standard width, == Cancel
+        SetOkWidthDip ((isSwitch || isCycle) ? s_kWideOkDip : 0);   // 0 => standard width, == Cancel
     }
 }
 
@@ -1441,14 +1456,14 @@ void SettingsSheet::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
     }
 
     // Restart notice fills the bottom bar from the left edge to just short of
-    // the OK / Cancel group (reserve the widest OK, "OK (reboot)").
+    // the OK / Cancel group (reserve the widest OK, "OK (switch machine)").
     if (m_restartNotice != nullptr)
     {
         int   rowH    = scaler.ToPx (DxuiButtonRow::kRowHeightDip);
         int   edge    = scaler.ToPx (DxuiButtonRow::kEdgePadDip);
         RECT  r;
         int   reserve = scaler.ToPx (DxuiButtonRow::kEdgePadDip + DxuiButtonRow::kButtonWidthDip
-                                     + DxuiButtonRow::kGapDip + 132);   // cancel + gap + OK(reboot)
+                                     + DxuiButtonRow::kGapDip + s_kWideOkDip);   // cancel + gap + widest OK
 
         r.left   = boundsPx.left   + edge;
         r.top    = boundsPx.bottom - rowH;
@@ -1469,31 +1484,19 @@ void SettingsSheet::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
 //
 //  UpdateRestartNotice
 //
-//  Shows an amber "Press OK to reboot" caption whenever committing would
-//  power-cycle the machine -- a staged machine switch names the target, a
-//  reset-requiring hardware edit warns generically (FR-131). Hidden otherwise.
+//  An amber caption appears whenever committing would power-cycle the
+//  machine or switch machines: a staged switch includes the target, and a
+//  reset-requiring hardware edit gets a power cycle notice (FR-131). Hidden otherwise.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SettingsSheet::UpdateRestartNotice()
 {
-    std::wstring  notice;
+    bool          isSwitch = m_apply.WillMachineChange();
+    std::wstring  name     = (isSwitch && m_hardwarePage != nullptr) ? m_hardwarePage->GetSelectedMachineDisplayName() : std::wstring();
+    std::wstring  notice   = SettingsApplyController::GetPendingNotice (isSwitch, m_apply.IsResetRequired(), name);
 
 
-
-    if (m_apply.WillMachineChange())
-    {
-        std::wstring  name = (m_hardwarePage != nullptr) ? m_hardwarePage->GetSelectedMachineDisplayName()
-                                                         : std::wstring();
-
-        notice  = L"Pending. Press OK to boot ";
-        notice += name.empty() ? L"the selected machine" : name;
-        notice += L".";
-    }
-    else if (m_apply.IsResetRequired())
-    {
-        notice = L"Pending. Press OK to reboot the machine.";
-    }
 
     if (m_restartNotice != nullptr)
     {

@@ -204,7 +204,8 @@ void GSSquaredFormatter::FormatDisassembly (const DisassemblyData & data, Lines 
 //
 //  `[id] exec 00/0300`, `[id] exec 00/0300.030F`, `[id] data 00/C019 r`,
 //  `[id] disk sector read, ...`. A kind GSSquared has no word for has
-//  AppleWin's text for it.
+//  AppleWin's text for it. A breakpoint at several addresses has the others
+//  after the first, separated by commas.
 //  A condition, BEFORE and the entry's state follow.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -228,6 +229,11 @@ void GSSquaredFormatter::FormatBreakpointList (const BreakpointListData & data, 
         if (breakpoint.last > breakpoint.address)
         {
             place += std::format (".{:04X}", breakpoint.last);
+        }
+
+        for (Word more : breakpoint.moreAddresses)
+        {
+            place += ", " + FormatAddress (more);
         }
 
         switch (breakpoint.kind)

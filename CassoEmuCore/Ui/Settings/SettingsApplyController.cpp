@@ -340,6 +340,47 @@ bool SettingsApplyController::ShouldWarnBeforeOk() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetOkLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring SettingsApplyController::GetOkLabel (bool isSwitch, bool isCycle)
+{
+    if (isSwitch)
+    {
+        return L"OK (switch machine)";
+    }
+
+    return isCycle ? L"OK (power cycle)" : L"OK";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetPendingNotice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring SettingsApplyController::GetPendingNotice (bool isSwitch, bool isCycle, const std::wstring & newMachine)
+{
+    if (isSwitch)
+    {
+        return newMachine.empty() ? std::wstring (L"Pending. Press OK to switch machines.")
+                                  : std::format (L"Pending. Press OK to switch to the {}.", newMachine);
+    }
+
+    return isCycle ? L"Pending. Press OK to power cycle the machine." : std::wstring();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommitApply
 //
 //  Runs the full apply pipeline:

@@ -182,6 +182,7 @@ the only one running.
 | `reset`, `type_text`, `press_keys` | Ctrl+Reset or a power cycle, text typed as a paste, and keys by name, `Ctrl+Reset` among them |
 | `insert_disk`, `eject_disk` | the disk drives |
 | `read_screen`, `screenshot` | the text screen, and the picture as a PNG image |
+| `read_panel` | a device panel's rows as they are now, such as the Mockingboard's or the Disk II's, by id or title, whether or not the panel is open in the debugger window; with no panel, the list of the machine's panels. The structured result has the rows by group as `data.groups` |
 | `wait` | a number of seconds while the machine runs |
 
 Each result has the reply's text, and its typed data as structured content;

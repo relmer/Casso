@@ -4,6 +4,10 @@
 
 #include "ApplesoftTokenizer.h"
 #include "Config/IFileSystem.h"
+#include "Debugger/CDebug/Cc65Notice.h"
+#include "Debugger/CDebug/CDebugInfo.h"
+#include "Debugger/CDebug/ElfDebugFileBuilder.h"
+#include "Debugger/CDebug/ElfImage.h"
 #include "Debugger/DebugFileReader.h"
 #include "Debugger/SymbolFileReader.h"
 #include "Debugger/DebugSession.h"
@@ -14,6 +18,7 @@
 #include "Debugger/Handlers/BreakpointHandlers.h"
 #include "Debugger/ReplyJson.h"
 #include "Sha1.h"
+#include "Utils.h"
 
 
 
@@ -292,6 +297,7 @@ void SymbolHandlers::Load (DebugSession & session, const DebugCommand & command,
     DebugAddress                bank;
     size_t                      loaded = 0;
     HRESULT                     hr     = S_OK;
+    bool                        isElf  = false;
     std::vector<std::string>    lines;
 
 
@@ -332,6 +338,14 @@ void SymbolHandlers::Load (DebugSession & session, const DebugCommand & command,
     if (FAILED (hr))
     {
         reply.SetError (CommandStatus::Error, "file not found", std::format ("{} could not be read.", session.GetHostFiles().GetFullPath (name)));
+        return;
+    }
+
+    isElf = ElfImage::IsElf (std::span<const Byte> ((const Byte *) content.data(), content.size()));
+
+    if (isElf)
+    {
+        LoadElf (session, table, name, content, reply);
         return;
     }
 
@@ -376,15 +390,118 @@ void SymbolHandlers::Load (DebugSession & session, const DebugCommand & command,
         session.GetFiles().ClearDebugFile();
     }
 
+    //  A table that is off by default, such as src, is turned on by a load, so
+    //  its symbols resolve in commands.
+    session.GetSymbols().SetEnabled (table, true);
     session.GetSymbols().AddOrigin (table, name.substr (name.find_last_of ("/\\") + 1));
     session.GetFiles().NoteSymbolLoad (table, session.GetHostFiles().ResolvePath (name), offset);
     session.SetLabelCheck (table);
 
-    lines.push_back (std::format ("Loaded {} symbols into {}{}.", loaded, ReplyJson::GetSymbolTableName (table), session.GetHostFiles().GetPathEcho (name, "from", reply)));
+    lines.push_back (std::format ("Loaded {} {} into {}{}.", loaded, Utils::GetSingularOrPluralForm ((long long) loaded, "symbol", "symbols"), ReplyJson::GetSymbolTableName (table), session.GetHostFiles().GetPathEcho (name, "from", reply)));
     AddRegisterNameNote (session, table, lines);
     BreakpointHandlers::FollowSymbols (session, lines);
 
     reply.data = MessageData { lines };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolHandlers::LoadElf
+//
+//  An llvm-mos ELF gives the session its C source lines, its C debug info,
+//  and its symbols. Its executable segments are compared with memory at the
+//  first stop in them. An offset does not apply: the ELF's addresses are
+//  where the linker put the code.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SymbolHandlers::LoadElf (DebugSession & session, SymbolTableId table, const std::string & name, const std::string & content, Reply & reply)
+{
+    constexpr uint32_t                           kAddressSpace = 0x10000;
+    ElfImage                                     elf;
+    DebugFile                                    file;
+    std::string                                  error;
+    std::vector<std::string>                     message;
+    std::vector<std::string>                     notes;
+    std::vector<DebugProgramFiles::CodeSegment>  code;
+    size_t                                       functions     = 0;
+    size_t                                       sources       = 0;
+    bool                                         hasCInfo      = false;
+    size_t                                       slash         = name.find_last_of ("/\\");
+    std::string                                  base          = (slash == std::string::npos) ? name : name.substr (slash + 1);
+    HRESULT                                      hr            = ElfImage::Parse (std::span<const Byte> ((const Byte *) content.data(), content.size()), elf, error);
+
+
+
+    if (FAILED (hr))
+    {
+        reply.SetError (CommandStatus::Error, "not a debug file", error);
+        return;
+    }
+
+    ElfDebugFileBuilder::Build (elf, base, file, notes);
+
+    for (const ElfSegment & segment : elf.GetSegments())
+    {
+        size_t  count = 0;
+
+
+
+        if ((segment.flags & ElfImage::kSegmentExecute) == 0 || segment.fileBytes.empty() || segment.physicalAddress >= kAddressSpace)
+        {
+            continue;
+        }
+
+        count = std::min<size_t> (segment.fileBytes.size(), kAddressSpace - segment.physicalAddress);
+        code.push_back ({ (Word) segment.physicalAddress, std::vector<Byte> (segment.fileBytes.begin(), segment.fileBytes.begin() + count) });
+    }
+
+    functions = (file.cDebugInfo != nullptr) ? file.cDebugInfo->functions.size() : 0;
+    sources   = file.files.size();
+    hasCInfo  = file.cDebugInfo != nullptr;
+
+    session.GetSymbols().Clear (table);
+
+    for (const DebugSymbol & symbol : file.symbols)
+    {
+        session.GetSymbols().Add (table, symbol.name, (Word) symbol.value, symbol.type == "equ", (Word) symbol.size);
+    }
+
+    message.push_back (std::format ("Loaded {} {} {}{}.",
+                                    file.symbols.size(), ReplyJson::GetSymbolTableName (table), Utils::GetSingularOrPluralForm ((long long) file.symbols.size(), "symbol", "symbols"),
+                                    session.GetHostFiles().GetPathEcho (name, "from", reply)));
+    message.push_back (std::format ("Loaded debug info for {} C {} in {} source {}.", functions, Utils::GetSingularOrPluralForm ((long long) functions, "function", "functions"), sources, Utils::GetSingularOrPluralForm ((long long) sources, "file", "files")));
+
+    session.GetFiles().SetDebugFile (std::move (file), session.GetHostFiles().ResolvePath (name), Sha1::ComputeTextHex (content));
+    session.GetFiles().SetDebugFileTable (table);
+    session.GetFiles().SetCodeCheck (std::move (code));
+
+    //  A C program's steps are its source statements: its entry point is
+    //  startup code with no line of its own.
+    if (hasCInfo)
+    {
+        session.GetFiles().SetStepBySource (true);
+    }
+
+    session.GetSymbols().SetEnabled (table, true);
+    session.GetSymbols().AddOrigin  (table, base);
+    session.GetFiles().NoteSymbolLoad (table, session.GetHostFiles().ResolvePath (name), 0);
+    session.GetFiles().SetDebugFileLines ({});
+    session.GetFiles().SetDebugFileData ({});
+    session.GetFiles().SetSourceTexts (ReadSources (session, session.GetFiles().GetDebugFile(), session.GetHostFiles().ResolvePath (name)));
+    session.SetDebugFileCheck ({});
+
+    message.insert (message.end(), notes.begin(), notes.end());
+    notes = session.GetFiles().TakeNotices();
+    message.insert (message.end(), notes.begin(), notes.end());
+    AddRegisterNameNote (session, table, message);
+    BreakpointHandlers::FollowSymbols (session, message);
+
+    reply.data = MessageData { message };
 }
 
 
@@ -407,8 +524,9 @@ void SymbolHandlers::LoadDebugFile (DebugSession & session, SymbolTableId table,
 {
     DebugFile                                file;
     std::string                              error;
-    size_t                                   loaded = 0;
-    size_t                                   lines  = 0;
+    size_t                                   loaded      = 0;
+    size_t                                   lines       = 0;
+    bool                                     hasCSymbols = false;
     std::vector<std::string>                 message;
     std::map<int, std::vector<std::string>>  sources;
     size_t       slash  = name.find_last_of ("/\\");
@@ -443,7 +561,8 @@ void SymbolHandlers::LoadDebugFile (DebugSession & session, SymbolTableId table,
         }
     }
 
-    lines = file.lines.size();
+    lines       = file.lines.size();
+    hasCSymbols = file.hasCSymbols;
     session.GetFiles().SetDebugFile (std::move (file), session.GetHostFiles().ResolvePath (name), Sha1::ComputeTextHex (content));
     session.GetFiles().SetDebugFileTable (table);
     session.GetFiles().SetDebugFileBank  (bank);
@@ -457,7 +576,8 @@ void SymbolHandlers::LoadDebugFile (DebugSession & session, SymbolTableId table,
     }
     else
     {
-        session.GetSymbols().AddOrigin (table, base);
+        session.GetSymbols().SetEnabled (table, true);
+        session.GetSymbols().AddOrigin  (table, base);
     }
 
     session.GetFiles().NoteSymbolLoad (table, session.GetHostFiles().ResolvePath (name), offset, bank);
@@ -468,11 +588,17 @@ void SymbolHandlers::LoadDebugFile (DebugSession & session, SymbolTableId table,
     session.SetDebugFileCheck (ProgramCheck::GetDebugFileEntries (session.GetFiles().GetDebugFile(), sources));
     session.GetFiles().SetDebugFileLines (ProgramCheck::GetDebugFileLineEntries (session.GetFiles().GetDebugFile(), sources));
     session.GetFiles().SetDebugFileData (DebugFileData::GetBlocks (session.GetFiles().GetDebugFile(), sources));
+    session.GetFiles().SetSourceTexts (sources);
 
-    message.push_back (std::format ("Loaded {} symbols into {} and {} source lines{}.",
-                                    loaded, ReplyJson::GetSymbolTableName (table), lines, session.GetHostFiles().GetPathEcho (name, "from", reply)));
+    message.push_back (std::format ("Loaded {} {} into {} and {} source {}{}.",
+                                    loaded, Utils::GetSingularOrPluralForm ((long long) loaded, "symbol", "symbols"), ReplyJson::GetSymbolTableName (table), lines, Utils::GetSingularOrPluralForm ((long long) lines, "line", "lines"), session.GetHostFiles().GetPathEcho (name, "from", reply)));
     AddRegisterNameNote (session, table, message);
     BreakpointHandlers::FollowSymbols (session, message);
+
+    if (hasCSymbols)
+    {
+        message.push_back (Cc65Notice::GetText (base));
+    }
 
     reply.data = MessageData { message };
 }
@@ -509,7 +635,18 @@ std::map<int, std::vector<std::string>> SymbolHandlers::ReadSources (DebugSessio
         std::vector<std::string>  lines;
         std::istringstream        stream;
         std::string               line;
-        HRESULT                   hr     = files->ReadAllText ((folder / TextEncoding::Utf8ToWide (record.name)).wstring(), text);
+        std::wstring              path   = (folder / TextEncoding::Utf8ToWide (record.name)).wstring();
+        HRESULT                   hr     = S_OK;
+
+        //  A library's sources are listed by the paths of the machine that
+        //  built it. A path outside the allowed folders is skipped before the
+        //  read, so the denied read doesn't fail the load.
+        if (!files->Exists (path))
+        {
+            continue;
+        }
+
+        hr = files->ReadAllText (path, text);
 
         if (FAILED (hr))
         {
@@ -727,7 +864,7 @@ void SymbolHandlers::Save (DebugSession & session, const DebugCommand & command,
         return;
     }
 
-    reply.data = MessageData { { std::format ("Saved {} symbols from {}{}.", session.GetSymbols().GetCount (table), ReplyJson::GetSymbolTableName (table), session.GetHostFiles().GetPathEcho (name, "to", reply)) } };
+    reply.data = MessageData { { std::format ("Saved {} {} from {}{}.", session.GetSymbols().GetCount (table), Utils::GetSingularOrPluralForm ((long long) session.GetSymbols().GetCount (table), "symbol", "symbols"), ReplyJson::GetSymbolTableName (table), session.GetHostFiles().GetPathEcho (name, "to", reply)) } };
 }
 
 

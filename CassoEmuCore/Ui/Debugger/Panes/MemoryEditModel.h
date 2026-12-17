@@ -92,6 +92,10 @@ public:
     //  Whether the machine is stopped, which holds the changed marks.
     void  SetPaused   (bool isPaused) { m_isPaused = isPaused; }
 
+    //  The machine's cycle count at the snapshot, which is how a stop after a
+    //  run is told from another look at the same stop.
+    void  SetCycles   (uint64_t cycles) { m_cycles = cycles; }
+
     uint64_t  GetByteCount      () const override { return kAddressSpace; }
     void      ReadBytes         (uint64_t offset, std::span<uint8_t> out) const override;
     void      ReadMarks         (uint64_t offset, std::span<uint8_t> out) const override;
@@ -182,6 +186,7 @@ private:
     ByteChanges                               m_changes;
     Word                                      m_phase    = 0;
     bool                                      m_isPaused = true;
+    uint64_t                                  m_cycles   = 0;
     mutable std::vector<std::optional<Byte>>  m_bytes;
     std::vector<MemoryRegion>                 m_regions;
 

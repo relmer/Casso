@@ -21,6 +21,7 @@
 
 CallStackController::CallStackController (const DebuggerPaneParts & parts, MemoryWindowGroup & memory) :
     m_paneWindow (parts.window),
+    m_windowHost (parts.windowHost),
     m_paneReplies (parts.replies),
     m_paneRouting (parts.routing),
     m_paneNavigator (parts.navigator),
@@ -86,6 +87,16 @@ void CallStackController::CreateControls()
         [this] (const DebuggerActionBuilder & build) { m_paneCommands.RunAction (build (m_latest.GetMode())); },
         [this] (Word address)                        { m_paneNavigator.GoToCode (address); },
         [this] (Word line)                           { m_paneNavigator.ShowBasicLine (line); });
+
+    m_model->SetCFrameActions (
+        [this] (size_t frame)
+        {
+            if (m_windowHost != nullptr)
+            {
+                m_windowHost->SetDebuggerCFrame (frame);
+            }
+        },
+        [this] (int file, int line) { m_paneNavigator.OpenSource (file, line); });
 }
 
 
@@ -153,7 +164,7 @@ IDxuiControl * CallStackController::GetContent() const
 void CallStackController::Apply (const DebuggerViewSnapshot & snapshot)
 {
     m_model->SetColors (m_look.GetTextColors());
-    m_model->Apply     (snapshot.callStack, BasicWatches::IsStoppedInProgram (snapshot.basic) ? snapshot.basic->frames : std::vector<BasicFrame>());
+    m_model->Apply     (snapshot.callStack, BasicWatches::IsStoppedInProgram (snapshot.basic) ? snapshot.basic->frames : std::vector<BasicFrame>(), snapshot.cFrames, snapshot.isPaused);
 }
 
 

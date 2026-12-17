@@ -47,6 +47,25 @@ private:
 
 
 
+class MarkedHexSource : public CountingHexSource
+{
+public:
+    explicit MarkedHexSource (uint64_t count) : CountingHexSource (count) {}
+
+    //  Bytes 3 and 7 have mark 1.
+    void  ReadMarks (uint64_t offset, std::span<uint8_t> out) const override
+    {
+        for (size_t idx = 0; idx < out.size(); idx++)
+        {
+            out[idx] = (offset + idx == 3 || offset + idx == 7) ? uint8_t (1) : uint8_t (0);
+        }
+    }
+};
+
+
+
+
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  VectorHexSource
@@ -931,6 +950,83 @@ public:
     }
 
 
+    //  With the focus, the caret is drawn in the accent only in the column
+    //  the keys act in. Its twin in the other column is drawn as a selection.
+    TEST_METHOD (Paint_DrawsTheCaretInTheAccentInTheKeysColumnOnly)
+    {
+        CountingHexSource     source (256);
+        DxuiHexView           view;
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        MockDxuiTheme         theme;
+
+
+
+        view.SetSource (&source);
+        LayOut (view);
+        view.SelectByte (3, DxuiHexView::Column::Hex);
+        view.OnFocusChanged (true);
+
+        for (DxuiHexView::Column column : { DxuiHexView::Column::Hex, DxuiHexView::Column::Text })
+        {
+            int  accents = 0;
+            int  twins   = 0;
+
+
+
+            view.SetActiveColumn (column);
+            text.Reset();
+            view.Paint (painter, text, theme);
+
+            for (const RecordedTextCall & call : text.Calls())
+            {
+                accents += (call.kind == RecordedTextKind::FillRect && call.argb == theme.Accent()) ? 1 : 0;
+                twins   += (call.kind == RecordedTextKind::FillRect && call.argb == DxuiHexView::GetSelectionFill (theme)) ? 1 : 0;
+            }
+
+            Assert::AreEqual (1, accents, L"one accent cell, in the keys' column");
+            Assert::AreEqual (1, twins,   L"and its twin drawn as a selection");
+        }
+    }
+
+
+    //  A marked byte on a fill gets a box in its mark's color in both
+    //  columns. A marked byte with no fill and a filled byte with no mark
+    //  don't.
+    TEST_METHOD (Paint_BoxesTheOutlinedMarkOnAFill)
+    {
+        static constexpr uint32_t  kRed  = 0xFFFF9F9D;
+        static constexpr uint32_t  kBlue = 0xFF344A59;
+        MarkedHexSource       source (256);
+        DxuiHexView           view;
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        MockDxuiTheme         theme;
+        int                   edges = 0;
+
+
+
+        view.SetSource (&source);
+        LayOut (view);
+        view.SetMarkColor    ([] (uint8_t mark, uint32_t & outArgb) { outArgb = kRed; return mark == 1; });
+        view.SetByteFill     ([] (uint64_t offset) -> uint32_t { return (offset == 3 || offset == 5) ? kBlue : 0; });
+        view.SetOutlinedMark (1);
+        view.Paint (painter, text, theme);
+
+        for (const RecordedTextCall & call : text.Calls())
+        {
+            edges += (call.kind == RecordedTextKind::FillRect && call.argb == kRed) ? 1 : 0;
+        }
+
+        Assert::AreEqual (8, edges, L"four edges around byte 3, in each column");
+
+        for (const RecordedTextCall & call : text.Calls())
+        {
+            Assert::IsFalse (call.kind != RecordedTextKind::FillRect && call.argb == kRed && call.text.find (L"03") != std::wstring::npos, L"byte 3's digits are in the ordinary ink");
+        }
+    }
+
+
     TEST_METHOD (Paint_LightsTheSelectionInBothColumns)
     {
         CountingHexSource     source (256);
@@ -1422,4 +1518,4 @@ public:
             Assert::IsTrue (overBar > 0, (L"and the sweep crossed it " + at).c_str());
         }
     }
-};
+};

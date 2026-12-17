@@ -754,6 +754,11 @@ void CallRecordCopies::WriteFrame (
         flags |= kHasRisen;
     }
 
+    if (frame.softStackPointer.has_value() && frame.registers.has_value())
+    {
+        flags |= kHasSoftStack;
+    }
+
     WriteWord (out, frame.callSite);
     WriteWord (out, frame.target);
 
@@ -770,6 +775,40 @@ void CallRecordCopies::WriteFrame (
 
     WriteText (out, frame.symbol);
     WriteText (out, frame.note);
+
+    if ((flags & kHasSoftStack) != 0)
+    {
+        WriteSoftStack (out, frame);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallRecordCopies::WriteSoftStack
+//
+//  RS0, then A, X, Y, P, and the RC registers.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CallRecordCopies::WriteSoftStack (
+    std::vector<Byte>      & out,
+    const CallStackFrame   & frame)
+{
+    const CallRegisters  & registers = *frame.registers;
+
+
+
+    WriteWord (out, *frame.softStackPointer);
+
+    out.push_back (registers.a);
+    out.push_back (registers.x);
+    out.push_back (registers.y);
+    out.push_back (registers.p);
+    out.insert    (out.end(), registers.rc.begin(), registers.rc.end());
 }
 
 
@@ -998,6 +1037,60 @@ HRESULT CallRecordCopies::ReadFrame (
 
     hr = ReadText (reader, outFrame.note);
     CHR (hr);
+
+    if ((flags & kHasSoftStack) != 0)
+    {
+        hr = ReadSoftStack (reader, outFrame);
+        CHR (hr);
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallRecordCopies::ReadSoftStack
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CallRecordCopies::ReadSoftStack (
+    Reader           & reader,
+    CallStackFrame   & outFrame)
+{
+    HRESULT        hr        = S_OK;
+    Word           rs0       = 0;
+    CallRegisters  registers;
+
+
+
+    hr = ReadWord (reader, rs0);
+    CHR (hr);
+
+    hr = ReadByte (reader, registers.a);
+    CHR (hr);
+
+    hr = ReadByte (reader, registers.x);
+    CHR (hr);
+
+    hr = ReadByte (reader, registers.y);
+    CHR (hr);
+
+    hr = ReadByte (reader, registers.p);
+    CHR (hr);
+
+    for (Byte & each : registers.rc)
+    {
+        hr = ReadByte (reader, each);
+        CHR (hr);
+    }
+
+    outFrame.softStackPointer = rs0;
+    outFrame.registers        = registers;
 
 Error:
     return hr;

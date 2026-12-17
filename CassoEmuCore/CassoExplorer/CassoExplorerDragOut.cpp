@@ -161,20 +161,28 @@ HRESULT CassoExplorerDragOut::CopyToClipboard (CassoExplorerBrowser & browser, H
 {
     HRESULT                                         hr       = S_OK;
     std::shared_ptr<RenderLog>                      log      = std::make_shared<RenderLog>();
-    std::vector<DxuiDragDropSource::Format>         formats  = BuildFormats (browser, style, log, raw);
+    std::vector<DxuiDragDropSource::Format>         formats;
     std::vector<DxuiDragDropSource::Format>         held;
     DxuiDragDropSource                            * source   = nullptr;
-    bool                                            empty    = formats.empty();
+    bool                                            empty    = false;
     CLIPFORMAT                                      contents = (CLIPFORMAT) RegisterClipboardFormatW (CFSTR_FILECONTENTS);
     std::vector<std::vector<std::vector<uint8_t>>>  rendered;
     std::vector<bool>                               skipped;
     std::vector<std::wstring>                       failures;
     HRESULT                                         failure  = S_OK;
     bool                                            anyKept  = false;
+    HRESULT                                         batchHr  = S_OK;
 
 
 
     outFailure.clear();
+
+    //  Every file is read from the image as one batch, so an image inside
+    //  another file, such as a Sider partition, is read from disk once.
+    browser.GetFileIo().BeginBatch();
+
+    formats = BuildFormats (browser, style, log, raw);
+    empty   = formats.empty();
 
     CBR (!empty);
 
@@ -275,6 +283,9 @@ HRESULT CassoExplorerDragOut::CopyToClipboard (CassoExplorerBrowser & browser, H
     CHR (hr);
 
 Error:
+    batchHr = browser.GetFileIo().EndBatch();
+    IGNORE_RETURN_VALUE (batchHr, S_OK);
+
     if (source != nullptr)
     {
         source->Release();

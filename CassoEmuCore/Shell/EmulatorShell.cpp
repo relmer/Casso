@@ -1007,6 +1007,11 @@ void EmulatorShell::InitAssetPathsAndStores()
 
     m_disks->Initialize (*m_settings->GetConfigStore(), m_settings->GetFileSystem(), m_imageWatchDisabled);
 
+    m_machine.GetStorage().SetHardDiskReturnListener ([this] (int slot, int drive, const std::string & path, HRESULT hr)
+    {
+        m_disks->OnHardDiskReturned (slot, drive, path, hr);
+    });
+
     m_audio->AttachTape (&m_machine.GetTape().GetDeck(),
                          [this] () { return m_machine.GetCpu() != nullptr ? *m_machine.GetCpu()->GetBusCyclePtr() : 0; });
 
@@ -1291,6 +1296,9 @@ HRESULT EmulatorShell::InitializeUiShell()
 
     hr = m_uiShell.Initialize (&m_renderer->GetD3D());
     CHR (hr);
+
+    //  Chrome text is measured in the face the window draws it in.
+    m_uiShell.GetTextRenderer().SetTypographyWindow (m_hwnd);
 
     hr = WireUiShellChromeAndThemes();
     CHR (hr);

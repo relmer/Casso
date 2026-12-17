@@ -128,6 +128,7 @@ enum class DebugVerb
     EditBreakpoint,
     ChangeBreakpoint,
     SaveBreakpoints,
+    LoadBreakpoints,
     SetBreakpointName,
     SetBreakpointLog,
     ListBreakpointLogs,
@@ -268,6 +269,7 @@ enum class DebugVerb
     ListPanels,
     OpenPanel,
     ClosePanel,
+    ShowPanel,
     ShowOutputFormat,
     SetOutputFormat,
 
@@ -305,6 +307,7 @@ struct DebugCommand
 
     std::vector<Byte>        values;
     std::vector<Byte>        mask;   // per byte of values: bits a search must match
+    std::vector<Word>        moreAddresses;   // BP: the addresses after a1, for one breakpoint at each
     Expression               expression;
     std::string              text;
     std::string              symbolTable;

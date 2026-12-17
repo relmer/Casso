@@ -7,7 +7,9 @@
 
 #include "Core/TextEncoding.h"
 #include "Core/UnicodeSymbols.h"
+#include "Debugger/CDebug/CDebugInfo.h"
 #include "Ui/Debugger/DebuggerFilePicker.h"
+#include "Ui/Debugger/DebuggerIcons.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DisassemblyCells.h"
 #include "Ui/Debugger/DroppedFiles.h"
@@ -125,16 +127,64 @@ void SourceDocumentPane::CreateControls()
 //
 //  SourceDocumentPane::Configure
 //
-//  The toolbar has the search button.
+//  The toolbar has toggles for heat and line numbers, in the order of their
+//  columns, Go to disassembly for
+//  the focused line, the macro body switch, and the search button.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SourceDocumentPane::Configure()
 {
+    std::vector<DxuiToolbar::Entry>  entries;
+    auto                             AddEntry = [&entries] (std::shared_ptr<DxuiCommand> command, DxuiToolbar::Kind kind, const wchar_t * face, const DxuiVectorIcon * icon)
+    {
+        DxuiToolbar::Entry  entry;
+
+        command->tip     = command->label;
+        entry.command    = std::move (command);
+        entry.kind       = kind;
+        entry.iconOnly   = true;
+        entry.faceText   = face;
+        entry.vectorIcon = icon;
+        entries.push_back (std::move (entry));
+    };
+    auto                             lines    = std::make_shared<DxuiCommand>();
+    auto                             heat     = std::make_shared<DxuiCommand>();
+    auto                             toCode   = std::make_shared<DxuiCommand>();
+    auto                             body     = std::make_shared<DxuiCommand>();
+
+
+
     m_model->Configure (m_paneRouting.GetOwnerHwnd());
 
+    lines->id         = kLineNumbersEntry;
+    lines->label      = L"Show line numbers";
+    lines->dispatch   = [this] { m_paneViews.ToggleSourceLineNumbers(); };
+    lines->isChecked  = [this] { return m_paneViews.IsSourceLineNumbersOn(); };
+
+    heat->id          = kHeatEntry;
+    heat->label       = L"Show heat";
+    heat->dispatch    = [this] { m_paneViews.ToggleSourceHeat(); };
+    heat->isChecked   = [this] { return m_paneViews.IsSourceHeatOn(); };
+
+    toCode->id        = kGoToCodeEntry;
+    toCode->label     = L"Go to disassembly";
+    toCode->dispatch  = [this] { m_paneNavigator.GoToCode (m_model->GetFocusAddress()); };
+    toCode->isEnabled = [this] { return m_model->GetFocusAddress().has_value(); };
+
+    body->id          = kMacroBodyEntry;
+    body->label       = L"Show macro body";
+    body->dispatch    = [this] { m_model->ToggleBody(); };
+    body->isEnabled   = [this] { return m_model->CanToggleBody(); };
+
+    AddEntry (heat,   DxuiToolbar::Kind::Toggle,  nullptr, &DebuggerIcons::s_kHeat);
+    AddEntry (lines,  DxuiToolbar::Kind::Toggle,  L"#",   nullptr);
+    AddEntry (toCode, DxuiToolbar::Kind::Command, nullptr, &DebuggerIcons::s_kGoToCode);
+    AddEntry (body,   DxuiToolbar::Kind::Command, L"{ }", nullptr);
+    entries.push_back (m_paneBars.GetFindEntry (GetId()));
+
     m_bar.Configure();
-    m_bar.GetBar()->SetEntries ({ m_paneBars.GetFindEntry (GetId()) });
+    m_bar.GetBar()->SetEntries (std::move (entries));
 }
 
 
@@ -402,7 +452,8 @@ bool SourceDocumentPane::ApplyDocument (const DebuggerViewSnapshot & snapshot, i
                               m_look.GetHoverBreakpointIcon() });
     m_model->SetFile       (fileId);
     m_model->SetMacroLevel (macroLevel);
-    m_model->SetHeat       (m_paneViews.IsCodeHeatOn() ? std::optional<HeatMapView::Palette> (m_look.GetHeatPalette()) : std::nullopt);
+    m_model->SetHeat       (m_paneViews.IsSourceHeatOn() ? std::optional<HeatMapView::Palette> (m_look.GetHeatPalette()) : std::nullopt);
+    m_model->SetLineNumbersShown (m_paneViews.IsSourceLineNumbersOn());
 
     m_model->SetBookmarkMark (m_look.GetBookmarkMark (nullptr));
 
@@ -561,6 +612,16 @@ void SourceDocumentGroup::Apply()
         }
     }
 
+    //  A C program that loads while the window is open, from the console as
+    //  much as from a menu, opens its source.
+    if (m_hasApplied && snapshot.cInfo != nullptr && snapshot.cInfo != m_cInfo)
+    {
+        m_isShowingLoad = true;
+    }
+
+    m_cInfo      = snapshot.cInfo;
+    m_hasApplied = true;
+
     if (source.has_value())
     {
         m_macroLevel = SourceMacroPlaces::GetMacroLevel (*source, m_macroLevel);
@@ -614,9 +675,11 @@ void SourceDocumentGroup::Apply()
 //
 //  SourceDocumentGroup::ShowLoad
 //
-//  A debug file the user loads opens the PC's file, or its first file while
-//  the PC is in none of them, and brings it to the front. Later stops bring
-//  the PC's file forward.
+//  A debug file the user loads opens the PC's file, or the file and line of
+//  `main` while the PC is in none of them and the program is C, or else its
+//  first file, and brings it to the front. In a C program the PC's line, or
+//  `main`'s, is put in the middle of the document. Later stops bring the PC's
+//  file forward.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -624,6 +687,7 @@ void SourceDocumentGroup::ShowLoad (const DebuggerViewSnapshot & snapshot)
 {
     const DebuggerViewSnapshot::SourceState & source = *snapshot.source;
     int                                       fileId = source.fileId;
+    int                                       line   = 0;
     int                                       slot   = -1;
 
 
@@ -635,6 +699,20 @@ void SourceDocumentGroup::ShowLoad (const DebuggerViewSnapshot & snapshot)
 
     m_isShowingLoad = false;
     m_hasFollowedPc = true;
+    line            = (fileId >= 0 && snapshot.cInfo != nullptr) ? source.line : 0;
+
+    if (fileId < 0 && snapshot.cInfo != nullptr)
+    {
+        for (const CFunction & function : snapshot.cInfo->functions)
+        {
+            if (function.name == "main" && function.file >= 0)
+            {
+                fileId = function.file;
+                line   = (int) function.line;
+                break;
+            }
+        }
+    }
 
     if (fileId < 0)
     {
@@ -647,6 +725,11 @@ void SourceDocumentGroup::ShowLoad (const DebuggerViewSnapshot & snapshot)
 
     if (slot >= 0)
     {
+        if (line > 0)
+        {
+            m_documents[(size_t) slot]->GetModel().SetTopSourceLine (line, true);
+        }
+
         Activate (slot);
     }
 }
@@ -742,7 +825,7 @@ void SourceDocumentGroup::Open (int fileId, int line, bool activate)
 
     if (line > 0)
     {
-        m_documents[(size_t) slot]->GetModel().SetTopSourceLine (line);
+        m_documents[(size_t) slot]->GetModel().SetTopSourceLine (line, activate);
     }
 
     //  A document opened by the user's choice, such as Go to definition, has
@@ -1401,7 +1484,7 @@ void SourceDocumentGroup::OpenSymbolFile (const std::wstring & thenShow)
 
     BAIL_OUT_IF (m_windowHost == nullptr, S_OK);
 
-    spec.filters = { { L"Debug and symbol files", L"*.dbg;*.sym" }, { L"All files", L"*.*" } };
+    spec.filters = { { L"Debug and symbol files", L"*.dbg;*.sym;*.elf" }, { L"All files", L"*.*" } };
 
     hr = DebuggerFilePicker::PickToOpen (m_windowHost, m_paneRouting.GetOwnerHwnd(), "symbols", spec, chosen, picked);
     CHR (hr);

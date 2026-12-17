@@ -39,6 +39,8 @@
 #include "Ui/Debugger/Panes/MeterBar.h"
 #include "Ui/Debugger/Panes/SoundBoardView.h"
 #include "Core/TextEncoding.h"
+#include "Debugger/CDebug/CDebugInfo.h"
+#include "Debugger/CWatchEvaluator.h"
 
 
 
@@ -226,5 +228,113 @@ namespace DebuggerViewStateTests
             Assert::IsTrue (lines.has_value());
             Assert::IsTrue (lines->empty(), L"an unrelated watch is left alone");
         }
-    };
+
+        static constexpr Word  kByteAddress = 0x2010;
+        static constexpr Word  kWordAddress = 0x2020;
+        static constexpr int   kTypedByte   = 42;
+        static constexpr int   kTypedWord   = 258;
+
+
+        //  A uint8_t and an int, as a row of each type has them.
+        static std::shared_ptr<CDebugInfo> MakeInfo()
+        {
+            std::shared_ptr<CDebugInfo>  info = std::make_shared<CDebugInfo>();
+
+
+
+            info->types.push_back ({ .kind = CType::Kind::Base, .name = "unsigned char", .byteSize = 1, .encoding = CBaseEncoding::UnsignedChar });
+            info->types.push_back ({ .kind = CType::Kind::Base, .name = "int",           .byteSize = 2, .encoding = CBaseEncoding::Signed });
+            return info;
+        }
+
+
+        static CWatchRow MakeRow (const std::shared_ptr<CDebugInfo> & info, int type, std::vector<CByteTarget> targets)
+        {
+            CWatchRow  row;
+
+
+
+            row.path    = "value";
+            row.info    = info;
+            row.type    = type;
+            row.targets = std::move (targets);
+            return row;
+        }
+
+
+        static std::string JoinEchoes (const std::vector<DebuggerAction> & actions)
+        {
+            std::string  all;
+
+
+
+            for (const DebuggerAction & action : actions)
+            {
+                all += (all.empty() ? "" : " | ") + action.echo;
+            }
+
+            return all;
+        }
+
+
+        //  A C value typed into a row is written to where its bytes are: a
+        //  register for a byte in one, memory for the rest, low byte first.
+        TEST_METHOD (ACEditWritesEachByteToItsMemoryOrRegister)
+        {
+            std::shared_ptr<CDebugInfo>   info     = MakeInfo();
+            CWatchRow                     inMemory = MakeRow (info, 0, { { .address = kByteAddress } });
+            CWatchRow                     wide     = MakeRow (info, 1, { { .address = kWordAddress }, { .address = kWordAddress + 1 } });
+            CWatchRow                     inA      = MakeRow (info, 0, { { .isRegister = true, .reg = CRegisterKind::A } });
+            CWatchRow                     inX      = MakeRow (info, 0, { { .isRegister = true, .reg = CRegisterKind::X } });
+            CWatchRow                     inY      = MakeRow (info, 0, { { .isRegister = true, .reg = CRegisterKind::Y } });
+            std::string                   error;
+            std::vector<DebuggerAction>   actions;
+
+
+
+            actions = WatchEdits::GetCEditActions (inMemory, std::to_string (kTypedByte), CommandMode::AppleWin, error);
+            Assert::AreEqual (std::string ("MEB 2010 2A"), JoinEchoes (actions), L"a byte in memory, typed in decimal");
+            Assert::IsTrue   (error.empty());
+
+            actions = WatchEdits::GetCEditActions (wide, std::to_string (kTypedWord), CommandMode::AppleWin, error);
+            Assert::AreEqual (std::string ("MEB 2020 02 | MEB 2021 01"), JoinEchoes (actions), L"an int is written a byte at a time, low byte first");
+
+            actions = WatchEdits::GetCEditActions (inA, std::to_string (kTypedByte), CommandMode::AppleWin, error);
+            Assert::AreEqual (std::string ("R A 2A"), JoinEchoes (actions), L"a byte in A");
+
+            actions = WatchEdits::GetCEditActions (inX, std::to_string (kTypedByte), CommandMode::AppleWin, error);
+            Assert::AreEqual (std::string ("R X 2A"), JoinEchoes (actions), L"a byte in X");
+
+            actions = WatchEdits::GetCEditActions (inY, std::to_string (kTypedByte), CommandMode::AppleWin, error);
+            Assert::AreEqual (std::string ("R Y 2A"), JoinEchoes (actions), L"a byte in Y");
+        }
+
+
+        //  Text that is not a value of the row's type, and a row with nowhere
+        //  to write, have no actions, and the reason in `error`.
+        TEST_METHOD (ACEditThatCannotBeWrittenHasNoActionsAndItsReason)
+        {
+            std::shared_ptr<CDebugInfo>  info      = MakeInfo();
+            CWatchRow                    inMemory  = MakeRow (info, 0, { { .address = kByteAddress } });
+            CWatchRow                    constant  = MakeRow (info, 0, {});
+            CWatchRow                    noInfo    = MakeRow (nullptr, 0, { { .address = kByteAddress } });
+            std::string                  error;
+
+
+
+            Assert::IsTrue   (WatchEdits::GetCEditActions (inMemory, "abc", CommandMode::AppleWin, error).empty(), L"text that is not a number");
+            Assert::IsFalse  (error.empty(), L"the reason for it");
+
+            error.clear();
+            Assert::IsTrue   (WatchEdits::GetCEditActions (constant, "1", CommandMode::AppleWin, error).empty(), L"a value with no location");
+            Assert::AreEqual (std::string (CWatchEvaluator::kpszConstantEdit), error);
+
+            error.clear();
+            Assert::IsTrue   (WatchEdits::GetCEditActions (noInfo, "1", CommandMode::AppleWin, error).empty(), L"a row with no type information");
+            Assert::AreEqual (std::string (CWatchEvaluator::kpszConstantEdit), error);
+
+            error.clear();
+            Assert::IsTrue   (WatchEdits::GetCEditActions (inMemory, "300", CommandMode::AppleWin, error).empty(), L"300 is too big for a byte");
+            Assert::IsFalse  (error.empty());
+        }    };
 }

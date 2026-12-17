@@ -170,6 +170,46 @@ namespace DxuiDockDragLayerTests
     {
     public:
 
+        //  A pane from another window dragged over a window's site with tab
+        //  drops alone: its guide's center targets the window's tabs, and
+        //  nothing targets a side.
+        TEST_METHOD (ATabsOnlyDragOffersTheCenterAlone)
+        {
+            PictureControl   map;
+            LayerTestWindow  window;
+            DxuiDpiScaler    scaler;
+            DxuiMouseEvent   ev;
+            RECT             area = {};
+
+
+
+            window.OnCreate();
+            window.Adopt (map);
+            window.GetSite().AddPane       (L"map", L"Heat map", &map);
+            window.GetSite().SetPaneLayout (DxuiPaneLayout::MakeSingle (L"map"));
+            window.GetSite().Layout        (RECT { 0, 0, 1000, 600 }, scaler);
+
+            area           = map.GetBounds();
+            ev.kind        = DxuiMouseEventKind::Move;
+            ev.button      = DxuiMouseButton::Left;
+            ev.positionDip = POINT { (area.left + area.right) / 2, (area.top + area.bottom) / 2 };
+
+            window.GetSite().SetDragTabsOnly (true);
+            window.GetSite().BeginGroupDrag  ({ L"memory" }, L"memory");
+            (void) window.GetSite().OnMouse (ev);
+
+            Assert::IsNotNull (window.GetSite().GetHoveredZone(), L"the center is a target");
+            Assert::IsTrue    (window.GetSite().GetHoveredZone()->kind == DxuiDockDropZone::Kind::Tab);
+
+            ev.positionDip.x -= scaler.ToPx (DxuiDockGuide::kPitchDip);
+            (void) window.GetSite().OnMouse (ev);
+
+            Assert::IsNull (window.GetSite().GetHoveredZone(), L"where the left button would be, nothing");
+
+            window.GetSite().CancelDrag();
+        }
+
+
         //  The page's flush draws the map's picture and no shade; the drag
         //  layer, flushed after it, fills the shade over the whole picture,
         //  and draws the guides over that.

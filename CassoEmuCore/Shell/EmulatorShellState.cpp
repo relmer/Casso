@@ -4,6 +4,7 @@
 
 #include "Shell/EmulatorShell.h"
 #include "Shell/ShellDebugger.h"
+#include "Shell/ShellHistory.h"
 #include "Shell/EmulatorShellInternal.h"
 #include "Shell/CpuCommandDispatcher.h"
 #include "Shell/MachineStateFile.h"
@@ -18,6 +19,7 @@
 #include "Shell/AutoStatePolicy.h"
 #include "Shell/Components/ShellSettings.h"
 #include "Ui/Dialogs/DialogDefinition.h"
+#include "Ui/Dialogs/HistoryTimelineView.h"
 #include "Machines/Apple2/Common/AppleSpeaker.h"
 #include "resource.h"
 #include "Devices/Disk/Store/DiskFileCommit.h"
@@ -97,6 +99,7 @@ void EmulatorShell::ShowLoadStateDialog()
     CHR (hr);
 
     BAIL_OUT_IF (!picked, S_OK);
+    BAIL_OUT_IF (!ConfirmLoadState(), S_OK);
 
     PostCommand (IDM_FILE_LOAD_STATE, CpuCommandDispatcher::PathToPayload (chosen));
 
@@ -616,21 +619,35 @@ std::vector<MachineCardChange> EmulatorShell::GetRunningCardChanges()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MakeTurnOffDialog
+//  MakeHistoryWarningDialog
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DialogDefinition EmulatorShell::MakeTurnOffDialog (const std::wstring & machineDisplayName)
+DialogDefinition EmulatorShell::MakeHistoryWarningDialog (
+    HistoryWarning                       reason,
+    const std::wstring                 & line,
+    std::shared_ptr<IDialogBodyExtra>    timeline)
 {
     DialogDefinition  def;
+    const wchar_t   * proceed = L"Power cycle";
 
 
 
-    def.title = std::format (L"Turn off the {}?", machineDisplayName);
-    def.icon  = DialogIcon::Warning;
-    def.body.push_back (DialogTextRun { std::format (L"The {}'s saved history will be discarded.", machineDisplayName), false, std::wstring() });
-    def.buttons.push_back (DialogButton { L"Turn off", kTurnOff, true,  false, false });
-    def.buttons.push_back (DialogButton { L"Cancel",   0,        false, true,  false });
+    if (reason == HistoryWarning::SwitchMachine)
+    {
+        proceed = L"Switch machine";
+    }
+    else if (reason == HistoryWarning::LoadState)
+    {
+        proceed = L"Load state";
+    }
+
+    def.title     = L"Casso Wayback Machine";
+    def.icon      = DialogIcon::Warning;
+    def.bodyExtra = std::move (timeline);
+    def.body.push_back (DialogTextRun { line, false, std::wstring() });
+    def.buttons.push_back (DialogButton { proceed,   kProceed, true,  false, false });
+    def.buttons.push_back (DialogButton { L"Cancel", 0,        false, true,  false });
 
     return def;
 }
@@ -641,28 +658,13 @@ DialogDefinition EmulatorShell::MakeTurnOffDialog (const std::wstring & machineD
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ConfirmTurnOff
-//
-//  The automatic state is deleted here, so the next power-on and the next
-//  launch start fresh. Quitting Casso doesn't come through here and saves
-//  the state.
+//  GetPowerCycleLine
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool EmulatorShell::ConfirmTurnOff()
+std::wstring EmulatorShell::GetPowerCycleLine (const std::wstring & machine)
 {
-    std::error_code  ec;
-    int              choice    = ShowModalDialog (MakeTurnOffDialog (TextEncoding::NarrowToWide (m_machine.GetConfig().name)));
-    bool             isTurnOff = choice == kTurnOff;
-
-
-
-    if (isTurnOff)
-    {
-        std::filesystem::remove (GetAutoStatePath(), ec);
-    }
-
-    return isTurnOff;
+    return std::format (L"Power cycling the {} discards its history.", machine);
 }
 
 
@@ -671,30 +673,217 @@ bool EmulatorShell::ConfirmTurnOff()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  TurnOff
-//
-//  A machine running on saved cards that differ from settings is rebuilt
-//  with the cards in settings, which power-cycles it; any other is
-//  power-cycled.
+//  GetSwitchMachineLine
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool EmulatorShell::TryTurnOff()
+std::wstring EmulatorShell::GetSwitchMachineLine (const std::wstring & newMachine, const std::wstring & machine)
 {
-    bool  isTurnOff = ConfirmTurnOff();
+    return std::format (L"Switching to the {} discards the {}'s history.", newMachine, machine);
+}
 
 
 
-    if (isTurnOff && GetRunningCardChanges().empty())
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetLoadStateLine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EmulatorShell::GetLoadStateLine (const std::wstring & machine)
+{
+    return std::format (L"Loading a state discards the {}'s history.", machine);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetFirmwareRestartLine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EmulatorShell::GetFirmwareRestartLine (const std::wstring & machine)
+{
+    return std::format (L"Restarting the {} to load the card's firmware discards its history.", machine);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetMachineDisplayName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EmulatorShell::GetMachineDisplayName() const
+{
+    return TextEncoding::NarrowToWide (m_machine.GetConfig().name);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShowHistoryWarning
+//
+//
+//  With history, the history timeline is below the warning's text, view
+//  only.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::ShowHistoryWarning (
+    HistoryWarning         reason,
+    const std::wstring   & line)
+{
+    std::shared_ptr<HistoryTimelineView>  timeline;
+    ShellHistory                        * history = (m_debugger != nullptr) ? &m_debugger->GetHistory() : nullptr;
+
+
+
+    if (history != nullptr && history->HasHistory())
     {
-        PostCommand (IDM_MACHINE_POWERCYCLE);
+        timeline = std::make_shared<HistoryTimelineView> (history->GetThumbnails());
     }
-    else if (isTurnOff)
+
+    return ShowModalDialog (MakeHistoryWarningDialog (reason, line, timeline)) == kProceed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConfirmPowerCycle
+//
+//  The automatic state is deleted here, so the next power-on and the next
+//  launch start fresh. Quitting Casso doesn't come through here and saves
+//  the state.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::ConfirmPowerCycle()
+{
+    std::error_code  ec;
+    bool             isProceed = ShowHistoryWarning (HistoryWarning::PowerCycle, GetPowerCycleLine (GetMachineDisplayName()));
+
+
+
+    if (isProceed)
+    {
+        std::filesystem::remove (GetAutoStatePath(), ec);
+    }
+
+    return isProceed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConfirmSwitchMachine
+//
+//  A switch saves the running machine's automatic state, so only the saved
+//  history is lost, and without history there is no warning.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::ConfirmSwitchMachine (const std::wstring & newMachine)
+{
+    ShellHistory  * history = (m_debugger != nullptr) ? &m_debugger->GetHistory() : nullptr;
+
+
+
+    if (history == nullptr || !history->HasHistory())
+    {
+        return true;
+    }
+
+    return ShowHistoryWarning (HistoryWarning::SwitchMachine, GetSwitchMachineLine (newMachine, GetMachineDisplayName()));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConfirmLoadState
+//
+//  Every load starts history again at the loaded point, whatever machine
+//  type saved the state.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::ConfirmLoadState()
+{
+    ShellHistory  * history = (m_debugger != nullptr) ? &m_debugger->GetHistory() : nullptr;
+
+
+
+    if (history == nullptr || !history->HasHistory())
+    {
+        return true;
+    }
+
+    return ShowHistoryWarning (HistoryWarning::LoadState, GetLoadStateLine (GetMachineDisplayName()));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryPowerCycle
+//
+//  A machine running on saved cards that differ from settings is rebuilt
+//  with the cards in settings, which power-cycles it and begins a new
+//  history. Any other is power-cycled with kDiscardHistoryPayload, which
+//  discards its history, with Esc down when it is down on the keyboard.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::TryPowerCycle()
+{
+    DWORD        processId = 0;
+    bool         isEscape  = false;
+    bool         isProceed = false;
+    std::string  payload   = kDiscardHistoryPayload;
+
+
+
+    GetWindowThreadProcessId (GetForegroundWindow(), &processId);
+    isEscape  = processId == GetCurrentProcessId() && DxuiInputState::IsKeyDown (VK_ESCAPE);
+    isProceed = ConfirmPowerCycle();
+
+    if (isEscape)
+    {
+        payload += " escape";
+    }
+
+    if (isProceed && GetRunningCardChanges().empty())
+    {
+        PostCommand (IDM_MACHINE_POWERCYCLE, payload);
+    }
+    else if (isProceed)
     {
         PostCommand (IDM_FILE_OPEN, TextEncoding::WideToNarrow (m_machine.GetCurrentMachineName()));
     }
 
-    return isTurnOff;
+    return isProceed;
 }
 
 

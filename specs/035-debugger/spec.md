@@ -400,6 +400,12 @@ Settled from the request sent by the disk inspector work (spec 040) on the owner
 - Q: A card edit already rebuilds and power-cycles the machine. Does it apply at once or at the next power-on? -> A: At once, after the same warning as turning the machine off, since it discards the state. FR-426.
 - Q: How do settings appear while the machine runs on saved cards that differ from them? -> A: The Machine page shows the cards in settings, with a notice that the machine runs on the cards it was saved with until it next starts fresh, and each slot or port that differs shows the running card. FR-427.
 
+### Session 2026-12-10 (owner decisions: power cycle and switch machine)
+
+- Q: What is the warning that discards history called? -> A: Power cycle; switching machine type is "switch machine", not a power cycle. FR-424, FR-426.
+- Q: Which other paths that discard history warn first? -> A: Load State, the Super Serial Card notice's Restart, and plugging in, unplugging or swapping a disk-port drive. The drive change's restart dialog is replaced by the power cycle warning. Resuming at launch and turning history off in Settings don't warn. FR-428.
+- Q: What is the feature called, and what do user-visible strings call what it records? -> A: The feature is the Casso Wayback Machine, the title of every warning that discards history; strings call what it records "history", not "saved history", and each warning's one line has the action, as in "Power cycling the Apple //e discards its history." "Saved state" means a Save State file or the automatic state. FR-424, FR-428.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Break into a running program from a script (Priority: P1, delivered)
@@ -1591,8 +1597,7 @@ screenshot: the screenshot has the bars, and every step is one tool call.
 - **An event older than history**: Scrolling a log back past the oldest
   history kept ends the log there, with a row saying history begins at that
   point; nothing older is shown.
-- **A gap in history**: Where recording paused (Maximum speed chosen by the
-  user), a log shows a row marking the gap, as the timeline does, and no
+- **A gap in history**: Where recording paused, a log shows a row marking the gap, as the timeline does, and no
   events inside it.
 - **A rewound log**: Events after the machine's position are not shown once
   the user rewinds, and they go when the machine runs forward on a different
@@ -3032,8 +3037,11 @@ screenshot: the screenshot has the bars, and every step is one tool call.
 - **FR-064**: With no debugger window open and no trace, watch or hook
   active, emulation MUST run the same code path and at the same speed as
   before this feature, within measurement noise. The call-stack record is a
-  hook in this sense: it runs only while the debugger is attached. One
-  exception, added 2026-10-08 with User Story 20: the Disk II controller's
+  hook in this sense: it runs while the debugger is attached or history is
+  on (amended 2026-12-16), so a debugger opened mid-run gets every frame at
+  once. With history on, it costs about 0.5% of CPU time in ordinary code,
+  and a saved copy of the call list adds about 16 to 24 bytes to each
+  keyframe. One exception, added 2026-10-08 with User Story 20: the Disk II controller's
   record of recent nibbles (FR-158) is machine state, not a hook, so it is
   kept whether or not the debugger is open; it costs a few stores per nibble
   the CPU receives or writes and nothing while the drive is idle, and is held
@@ -4178,15 +4186,18 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   card beside the new stock card, and the user picks one for each. Closing the
   dialog MUST be the same as picking the user's card for each. The merged cards MUST be saved to settings,
   and a merge with no conflicts MUST NOT show a dialog.
-- **FR-424**: Turning the machine off MUST first show a warning titled "Turn
-  off the Apple //e?" (with the machine's name) and the one line "The Apple
-  //e's saved history will be discarded.", with Turn off (the default) and
-  Cancel. Turning it off MUST
-  delete its automatic state, and turning it on again MUST start fresh with
-  the cards in settings. The warning MUST NOT have a choice to stop showing
-  it. Quitting Casso MUST NOT turn the machine off, and saves its state.
-  The warning SHOULD show the history timeline of what is discarded, with hover
-  previews (T1564).
+- **FR-424**: Every warning before history is discarded MUST be titled
+  "Casso Wayback Machine", with one line that has the action and the
+  machine display names, a button for the action (the default) and Cancel,
+  and the history timeline when there is history, with hover previews
+  (T1564). The warnings MUST NOT have a choice to stop showing them.
+  Before a power cycle (the Power button or Ctrl+Shift+P), the line MUST be
+  "Power cycling the Apple //e discards its history." with Power cycle. A
+  power cycle MUST delete the automatic state, discard the history, and
+  start fresh with the cards in settings. Before a switch to another machine
+  type with history, the line MUST be "Switching to the Apple //c discards
+  the Apple //e's history." with Switch machine. Quitting Casso MUST NOT
+  power-cycle the machine, and saves its state.
 - **FR-425**: The toolbar MUST have a Reboot button that cold-starts the
   software on every model without a power cycle: memory, the running cards
   and the inserted disks are kept. A //e or //c MUST do what Ctrl+Open
@@ -4195,12 +4206,34 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   MUST reset and then start the startup disk controller's ROM at $Cn00. It
   MUST NOT apply the cards in settings, MUST NOT show a warning, and MUST be
   journaled as a reset, so a replay of history reboots the same way.
-- **FR-426**: A card edit in settings while the machine is on MUST show the
-  FR-424 warning first; Turn off applies the edit at once, rebuilding and
-  power-cycling the machine, and Cancel doesn't apply the edit.
+- **FR-426**: Before a card or slot edit in settings applies while the
+  machine is on, the FR-424 power cycle warning MUST appear, and OK MUST read
+  "OK (power cycle)". Power cycle applies the edit at once, rebuilding and
+  power-cycling the machine, and Cancel doesn't apply the edit. Before a
+  machine type change, the switch machine warning MUST appear, and OK MUST
+  read "OK (switch machine)". With both, the switch machine wording applies.
+- **FR-428**: An FR-424 warning MUST appear before each of these paths,
+  and Cancel MUST change nothing:
+  - Load State with history, whatever machine type saved the state:
+    "Loading a state discards the Apple //e's history." with Load state.
+  - The Super Serial Card notice's Restart: "Restarting the Apple //e to
+    load the card's firmware discards its history." with Power cycle; after
+    Cancel the notice stays up.
+  - Plugging in, unplugging or swapping a disk-port drive, with or without
+    history: a line such as "Plugging in a 3.5-inch drive power cycles the
+    Apple //c and discards its history." with Power cycle.
+  A hard disk image change is a media change, not a power cycle: it MUST
+  reboot the machine as Reboot does (FR-425), after the confirmation "Change
+  hard disk image" with the line "Changing the image in <drive> to <file>
+  reboots the Apple //e.", Reboot (the default) and Cancel, and no history
+  warning.
+  The change MUST be part of history, as a floppy insert is: seeking back
+  before it MUST put the earlier image back in the drive, from memory even
+  if its file is gone, and seeking forward across it MUST put the new image
+  in and reboot at the same point.
 - **FR-427**: While the machine runs on saved cards that differ from those in
   settings, the Machine page MUST show the cards in settings and the notice
-  "The Apple //e is running with the slot configuration from its saved
+  "The Apple //e is running with the slot configuration from its
   history. Changes take effect when it's power-cycled." Each slot or port that
   differs MUST have a row with its running card ("Slot 4: Empty") followed by
   an info icon. The icon's tip MUST give the card in the saved history and

@@ -29,6 +29,16 @@ enum class WindowCommandRoute
     MouseConnect,
 };
 
+// What a machine restart command does: a reset or a reboot is posted to the
+// machine as it is, and the power cycle warning appears before a power cycle.
+enum class MachineRestart
+{
+    None,
+    Reset,
+    Reboot,
+    PowerCycle,
+};
+
 
 
 
@@ -60,7 +70,8 @@ public:
     // dialog wants the same trailer, and error dialogs should read alike.
     static std::wstring  FormatSystemError (HRESULT hr);
 
-    static WindowCommandRoute  GetCommandRoute (int id);
+    static WindowCommandRoute  GetCommandRoute   (int id);
+    static MachineRestart      GetMachineRestart (int id);
 
     explicit WindowCommandManager (EmulatorShell & shell);
 

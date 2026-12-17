@@ -89,10 +89,13 @@ private:
     void          UnloadProgramFiles ();
     void          Sync               ();
     bool          TryAllowSwitch     (const ProjectScope & scope);
+    void          ClearItems         ();
     void          Apply              (const DebugProject & project);
     void          RunStartupCommands ();
     void          Capture            (DebugProject & project);
     void          Publish            ();
+
+    static bool   IsProgram          (const ProjectScope & scope);
 
     IDebuggerHost                                           & m_host;
     MachineHost                                             & m_machine;
