@@ -6,8 +6,8 @@ No saved field is added. Two are removed.
 
 | Connector | Stored in | Values |
 |---|---|---|
-| //c Port 1, Port 2 | `ports[]` entry `serial1` or `serial2`, key `device` | empty, `tcp:<port>`, `com:<name>`, `imagewriter` |
-| Super Serial Card | the slot's `ports[0]`, with `path` for a file | the values above, plus `serial-loopback`, `serial-file-out`, `serial-file-in` |
+| //c Port 1, Port 2 | `ports[]` entry `serial1` or `serial2`, keys `device` and `path` | any `SerialPortDevice` string, the loopback and file devices, `imagewriter`, or empty |
+| Super Serial Card | the slot's `ports[0]`, with `path` for a file | the same values |
 | Parallel card | the slot's `ports[0]` | `imagewriter`, empty |
 | //c disk port | `ports[]` entry `disk` | the drive chain, as today |
 
@@ -40,7 +40,7 @@ A parallel card with no `ports` list has the printer. A card with `ports` set to
 
 ## Running machine
 
-| State in `MachineHost` | Replaces |
+| State in `MachineConnectors` | Replaces |
 |---|---|
 | a printer endpoint for each serial port, or none | `m_printerPort`, `m_printerEndpoint` |
 | an attached flag for each parallel card | `m_printerSlot` |

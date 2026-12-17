@@ -11,14 +11,14 @@
 
 | # | Machine | Steps | Result |
 |---|---|---|---|
-| 1 | new //c | Open Settings | Ports tab; no Disk port tab; no serial rows on the Machine tab; Port 1 is ImageWriter II; Port 2 is Not connected |
-| 2 | //c | Set Port 2 to TCP port 7000, OK, reopen | Port 2 is TCP with 7000; no restart |
+| 1 | new //c | Open Settings | Ports tab; no Serial ports tab; no Disk port tab; Port 1 is ImageWriter II; Port 2 is set to "None" |
+| 2 | //c | Set Port 2 to TCP connection, listening on 7000, OK, reopen | Port 2 has those settings; no restart |
 | 3 | //c | Set both ports to ImageWriter II, OK; print from BASIC with `PR#1`, then `PR#2` | Both lines are on the same page in the print preview |
-| 4 | //c | Set both ports to TCP port 6501 | Both panes have the conflict note |
+| 4 | //c | Set Port 2 to each device in turn, OK, reopen each time | The device and its options are the ones chosen |
 | 5 | //c Plus | Add a UniDisk 3.5, an Apple 3.5 Drive, and two 5.25-inch drives | The row lists them in chain order; the internal drive isn't listed |
 | 6 | //e with a Super Serial Card | Choose ImageWriter II in communications mode | Mode changes to printer mode with no message box |
 | 7 | same | Choose a COM port | The earlier mode is restored |
-| 8 | same | Choose ImageWriter II, then change the mode | The attachment is Not connected, with a note |
+| 8 | same | Choose ImageWriter II, then change the mode | The attachment changes to "None", with a note |
 | 9 | //e | Put a parallel card in a slot | Attached is ImageWriter II and can be set to Nothing |
 | 10 | //e with cards in slots 1 and 2 | Edit the card in slot 2 | Slot 1's switches and attachment don't change |
 | 11 | any with a printer | Activate each Printing tab line by mouse and by keyboard | The connector's row opens, selected and focused |

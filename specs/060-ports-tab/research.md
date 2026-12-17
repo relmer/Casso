@@ -2,7 +2,7 @@
 
 ## R1. How is the one-printer limit enforced today?
 
-**Finding**: In three places. `SettingsConnectors::SetPrinterConnection` empties every other connector. `MachineBuilder::WireParallelPrinter` skips a parallel card when an earlier connector has the printer. `MachineHost::ConnectParallelPrinter` and `AttachSerialPrinter` return `ERROR_BUSY`.
+**Finding**: In three places. `SettingsConnectors::SetPrinterConnection` empties every other connector. `MachineBuilder::WireParallelPrinter` skips a parallel card when an earlier connector has the printer. `MachineConnectors::ConnectParallelPrinter` and `AttachSerialPrinter` return `ERROR_BUSY`.
 
 **Decision**: Remove all three limits. Every connector writes to the host's one `PrinterByteRing`.
 
@@ -32,13 +32,9 @@
 
 ## R5. What does the new //c default affect?
 
-**Finding**: The stock files list `serial1` with an empty device. `UserConfigStore` saves the `ports` array as a whole when any port differs from the stock file.
+**Finding**: 047 already sets `serial1` to `imagewriter` in both stock files and corrects the tests. `UserConfigStore` saves the `ports` array as a whole when any port differs from the stock file, so a configuration with any saved port change loads as saved.
 
-**Decision**: Set `serial1` to `imagewriter` in both stock files. A configuration with any saved port change loads as saved. One with none gets the printer, which the owner confirmed on 2026-12-16.
-
-**Tests affected**: Those that read the stock //c files and use a loopback on port 1, such as `Apple2cBootTests::SerialPortsLoopBackViaBuiltInAcia`. They set the port's device explicitly.
-
-**Existing data folders**: `MachineConfigUpgrade::Plan` replaces an unmodified copy of the old stock file silently only when the old file's hash is in the prior-hash list. Both old files' hashes are added to it, or each //c user would get a backup file.
+**Gap**: `MachineConfigUpgrade::Plan` replaces an unmodified copy of an old stock file silently only when the old file's hash is in `s_kPriorDefaultHashes`. 047's commit did not add one, so each //c user could get a backup file. This feature adds the hashes of the two files that master shipped, if they are missing.
 
 ## R6. Can a machine have two Super Serial Cards?
 
@@ -46,13 +42,13 @@
 
 **Decision**: Address the card by slot in the staged edits and in the switch command (FR-022). The infobar has room for one report, so it reports the first enabled card that has a problem. Today it checks only the first card.
 
-## R7. How does this fit spec 047?
+## R7. What does 047 already have?
 
-**Finding**: 047 is built on 035 and has a `SerialAttachmentView` used by both the Super Serial Card and a "Serial ports" tab. It makes the same stock //c default change.
+**Finding**: 060 is built on 047, which has `SerialAttachmentView` (the controls for one serial connector, used by the Super Serial Card and the Serial ports tab), `SerialPortsPage`, live changes for every device, and an infobar for a connection that fails.
 
-**Decision**: Use the same class name and path, and a subset of its public methods: `AdoptInto`, `SetPopupHost`, `SetTextRenderer`, `SetOnChange`, `SetChoice`, `GetChoice`, `Layout`, `GetNote`, `GetLargestHeightPx`, `GetAttachDropdown`, and `GetPortInput`.
+**Decision**: Rework `SerialPortsPage` into `PortsPage`. Use `SerialAttachmentView` as it is, with the ImageWriter II added to its list. Today the list has the printer only when it was attached on the Printing tab.
 
-**Alternatives considered**: Copying 047's file here. It depends on devices that exist only on that branch.
+**Effect on the first plan**: The new serial controls, the port number field, the conflict note, and the stock default are no longer needed here.
 
 ## R8. Row controls on the Ports tab
 
@@ -65,9 +61,3 @@
 **Finding**: The chain editor labels the Disk IIc "5.25-inch drive". The first version of the spec used "Disk IIc".
 
 **Decision**: The row uses the editor's labels, through the same function, so the two always match.
-
-## R10. Two connectors on one TCP port number
-
-**Finding**: Each connector opens a listener on its number. The second fails to open, and on a //c nothing reports the failure.
-
-**Decision**: Compare the staged numbers and display a note beside the number (FR-023). OK isn't blocked.

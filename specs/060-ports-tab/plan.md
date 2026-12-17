@@ -11,8 +11,8 @@ Add a Ports tab to the //c and //c Plus settings with a row each for Port 1, Por
 The work has four parts:
 
 1. Factor the row list, the Tab group, and the detail panel out of `SlotsPage` into a component both tabs use.
-2. Make each connector independent in the staged settings and in `MachineHost`, with every attached printer writing to the one printer ring.
-3. Build the Ports tab from the shared component, a shared serial attachment view, and the existing disk chain editor.
+2. Make each connector independent in the staged settings and in `MachineConnectors`, with every attached printer writing to the one printer ring.
+3. Rework 047's Serial ports tab into the Ports tab, from the shared component, 047's serial controls, and the existing disk chain editor.
 4. Replace the Printing tab's dropdown with a line per attached connector that opens the connector's row.
 
 ## Technical Context
@@ -74,13 +74,13 @@ specs/060-ports-tab/
 CassoEmuCore/Ui/Settings/
 ├── SettingsRowPanel.{h,cpp}        NEW  row list, Tab group, outline, and panel
 ├── SettingsTextRow.{h,cpp}         NEW  focusable text row for the Ports tab
-├── SerialAttachmentView.{h,cpp}    NEW  device dropdown, note, and TCP port number
-├── PortsPage.{h,cpp}               NEW  the Ports tab
+├── PortsPage.{h,cpp}               renamed from SerialPortsPage; the Ports tab
+├── SerialAttachmentView.{h,cpp}    ImageWriter II in the list
 ├── ParallelCardPane.{h,cpp}        NEW  "Attached" choice for the parallel card
 ├── SlotsPage.{h,cpp}               uses SettingsRowPanel; has ParallelCardPane
-├── SerialCardPage.{h,cpp}          uses SerialAttachmentView; edits the selected slot's card
+├── SerialCardPage.{h,cpp}          edits the selected slot's card; notes in place of message boxes
 ├── DiskPortPage.{h,cpp}            detail pane of the Disk port row; heading removed
-├── HardwarePage.{h,cpp}            serial port rows removed
+├── HardwarePage.{h,cpp}            printer notice removed
 ├── PrintingPage.{h,cpp}            a line per connector in place of the dropdown
 ├── SettingsConnectors.{h,cpp}      independent connectors, addressed by slot
 ├── SettingsPanelState.{h,cpp}      same, and no printer handling when a card is turned off
@@ -89,15 +89,14 @@ CassoEmuCore/Ui/Settings/
 └── SettingsSheet.{h,cpp}           Ports tab, navigation from the Printing tab
 
 CassoEmuCore/Shell/
-├── MachineHost.{h,cpp}             printer on any number of connectors
+├── MachineConnectors.{h,cpp}       printer on any number of connectors
 ├── MachineBuilder.cpp              same, when the machine is built
 ├── CpuCommandDispatcher.cpp        switch command with a slot
 ├── CpuCommandTargets.h             same
 └── EmulatorShellCpuThread.cpp      same
 
 CassoEmuCore/Core/MachineConfig.{h,cpp}                  list of printer connectors
-Resources/Machines/Apple2c/Apple2c.json                  serial1 is the ImageWriter II
-Resources/Machines/Apple2cPlus/Apple2cPlus.json          same; both old files' hashes go in the prior-hash list
+CassoEmuCore/AssetBootstrap.cpp                          hashes of the old //c stock files
 UnitTest/UiTests/, UnitTest/EmuTests/                    tests for each component
 ```
 
@@ -107,42 +106,37 @@ UnitTest/UiTests/, UnitTest/EmuTests/                    tests for each componen
 
 ### Shared row panel
 
-`SettingsRowPanel` has the geometry, selection, painted outline, and Tab group that are in `SlotsPage` today. Each row is added with a label and a value control: the Slots tab's value controls are its card dropdowns, and the Ports tab's are `SettingsTextRow` controls. The page adopts its detail controls into the component's Tab group and sets the group's contents when the selection callback runs. The component has no knowledge of slots, ports, or `SettingsPanelState`.
+`SettingsRowPanel` has the geometry, selection, painted outline, and Tab group that are in `SlotsPage` today. Each row is added with a label and a value control: the Slots tab's value controls are its card dropdowns, and the Ports tab's are `SettingsTextRow` controls. The page adopts its detail controls into the component's Tab group and sets the group's contents when the selection callback runs. The component has no knowledge of slots, ports, or `SettingsPanelState`. The infobar and tips for the running machine's cards, which 035 added, stay in `SlotsPage`, and the component accepts a top offset for the infobar.
 
 The extraction is a commit with no behavior change, and the existing Slots tests must pass on it before any other change.
 
-### Serial attachment view
+### Serial ports
 
-`SerialAttachmentView` contains the device dropdown, the note, and the TCP port number for one serial connector. `SerialCardPage` and `PortsPage` both use it. The device list is built in one function, so a device added there appears on every serial connector. The card's list also has the loopback plug and the two file attachments, as it does today.
-
-Spec 047 has a class with this name at this path, with more devices. The public methods used here are a subset of its methods, so the merge takes 047's file and the callers compile with small edits. See [research.md](research.md), R7.
+`PortsPage` replaces 047's `SerialPortsPage`. It has one `SerialAttachmentView` for each port in the detail panel, and the selected port's is visible, so each port's options stay set while the other is selected. The view's list gets the ImageWriter II in second place, for the //c ports and the Super Serial Card alike. The row's text is the label of the port's item in that list.
 
 ### Independent connectors
 
 `SetPrinterConnection`, `GetPrinterChoices`, and the displaced-device fields are removed from `SettingsConnectors`. `GetPrinterConnections` returns every enabled connector with the printer. Choosing a device sets that connector and nothing else.
 
-A Super Serial Card has one rule left: choosing the ImageWriter II sets printer mode and saves the earlier mode, and choosing another device restores the saved mode unless the user changed it. Changing the mode away from printer mode sets the card to "Not connected". Both results are visible in the same pane, with a note, so neither opens a message box.
+A Super Serial Card has one rule left: choosing the ImageWriter II sets printer mode and saves the earlier mode, and choosing another device restores the saved mode unless the user changed it. Changing the mode away from printer mode sets the card to "None". Both results are visible in the same pane, with a note, so neither opens a message box.
 
 `ApplyConnectors` applies each changed connector once. The release-then-attach order is no longer required.
 
 ### Printers in the running machine
 
-`MachineHost` replaces its single printer port and slot with a printer endpoint for each port and an attached flag for each parallel card. `refs.printerRing` is set while any connector has the printer. Each endpoint has its busy line, and all of them watch the same ring. `StartPrinterDrain` starts the drain only when it isn't running, so attaching a second printer doesn't disturb a page in progress.
+`MachineConnectors` replaces its single printer port and slot with a printer endpoint for each port and an attached flag for each parallel card. `refs.printerRing` is set while any connector has the printer. Each endpoint has its busy line, and all of them watch the same ring. `StartPrinterDrain` starts the drain only when it isn't running, so attaching a second printer doesn't disturb a page in progress.
 
 ### Slot-addressed Super Serial Cards
 
-The staged edits, the apply sink, the CPU command, and the shell's switch function take a slot. `MachineHost` has a list of Super Serial Cards by slot, as it has for parallel cards.
+The staged edits, the apply sink, the CPU command, and the shell's switch function take a slot. `MachineConnectors` has a list of Super Serial Cards by slot, as it has for parallel cards.
 
 ### Navigation
 
 `SettingsSheet` has one function that selects a connector: it sets the active tab to Ports or Slots, selects the row, and moves the focus to the row's control. The Printing tab calls it through a callback with a `PrinterConnection`.
 
-## Merge with Other Branches
+## Branches
 
-| Branch | Overlap | Approach |
-|---|---|---|
-| `035-debugger` | `MachineHost` split into components, large edits to `SlotsPage`, `SettingsSheet`, and `HardwarePage` | The second branch to merge repeats its edits. The printer change in `MachineHost` is small and in one commit, so it can be applied to 035's `MachineConnectors` |
-| `047-serial-connectivity` | `SerialAttachmentView`, its "Serial ports" tab, `SerialCardPage`, and the //c port 1 default | 047's view replaces this one. Its `SerialPortsPage` is deleted in favor of the Ports tab. The default is the same edit on both branches |
+060 is built on `047-serial-connectivity`, which is built on `035-debugger`. 060 merges into 047, and 047 ships after 035. Changes to 035 arrive through 047. `SlotsPage`, `SettingsSheet`, and `MachineConnectors` are the files most likely to conflict, so each phase that changes one of them is a separate commit.
 
 ## Phases
 

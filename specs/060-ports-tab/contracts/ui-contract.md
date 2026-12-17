@@ -2,22 +2,24 @@
 
 ## Ports tab (//c and //c Plus)
 
+It replaces the Serial ports and Disk port tabs.
+
 ```text
 +--------------------------------------+------------------------------------+
 | Port 1 (Printer):  ImageWriter II       Device: [ImageWriter II        v] |
 +--------------------------------------+                                    |
-  Port 2 (Modem):    Not connected     |  <note on the device>              |
+  Port 2 (Modem):    None              |  <note on the device>              |
   Disk port:         UniDisk 3.5       |                                    |
                                        +------------------------------------+
 ```
 
 | Row | Text | Detail pane |
 |---|---|---|
-| Port 1 (Printer) | the device's label | device dropdown, note, TCP port number |
+| Port 1 (Printer) | the device's label | `SerialAttachmentView`: device dropdown, note, and the device's options |
 | Port 2 (Modem) | same | same |
 | Disk port | drive labels in chain order, separated by commas, or "Empty" | chain editor |
 
-Device list, in order: Not connected, TCP port on this PC, each COM port, ImageWriter II, and a current device that isn't in the list.
+Device list, in order: None, ImageWriter II, then the rest of 047's list (loopback plug, files, COM port, the CassoLink TCP port, TCP connection, modem), then a current device that isn't in the list.
 
 A long Disk port summary ends in an ellipsis, so the list's width does not depend on the chain.
 
@@ -47,7 +49,6 @@ With no printer attached, the link opens the Ports tab with Port 1 selected, or 
 | Situation | Text |
 |---|---|
 | Mode changed away from printer mode | The ImageWriter II was disconnected because it requires printer mode. |
-| TCP port number used twice | Port 2 uses this TCP port number too. (or the slot's card) |
 
 All wording is subject to the owner's review on screen.
 

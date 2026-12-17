@@ -10,7 +10,7 @@
 
 ## Overview
 
-The settings sheet for a slotted machine lists its slots on a Slots tab: one row per slot on the left, and the selected slot's options on the right. The //c and //c Plus have no slots. Their connectors are spread across the sheet instead: the two serial ports are rows on the Machine tab, the disk port has a separate tab, and the printer is attached from the Printing tab.
+The settings sheet for a slotted machine lists its slots on a Slots tab: one row per slot on the left, and the selected slot's options on the right. The //c and //c Plus have no slots. Their connectors are spread across the sheet instead: the two serial ports are on a Serial ports tab, the disk port has a separate tab, and the printer is attached from the Printing tab.
 
 This feature adds a Ports tab to the //c and //c Plus that works like the Slots tab, with one row per connector on the back of the machine. It also moves the choice of where the ImageWriter II is plugged in to the connector itself, on every machine, so the Printing tab covers only how printed pages look and sound.
 
@@ -21,7 +21,8 @@ Each connector is independent. The ImageWriter II can be attached to more than o
 ### Session 2026-12-16
 
 - Q: On the Ports tab, is a serial port's device dropdown in the left row or in the right pane? → A: In the right pane. The left rows are text summaries.
-- Q: Do the //c serial ports get the editable TCP port number the Super Serial Card has? → A: Yes. The entry is "TCP port on this PC", and the number starts at 6501 for Port 1 and 6502 for Port 2.
+- Q: Do the //c serial ports get the editable TCP port number the Super Serial Card has? → A: Yes. Spec 047's "TCP connection" device has one. The separate CassoLink entry has a fixed number, 6501 for Port 1 and 6502 for Port 2.
+- Q: Which branch is this feature built on? → A: Spec 047's branch, which is built on 035. This feature merges into 047, and 047 ships after 035.
 - Q: Does an update attach the ImageWriter II to Port 1 of an existing //c whose connectors were never changed? → A: Yes. A saved configuration that lists its connectors loads as saved.
 - Q: Can the ImageWriter II be attached to more than one connector? → A: Yes. Choosing it on one connector doesn't change any other, and all of them print to the same paper and print preview.
 - Q: How is the switch to printer mode reported when the ImageWriter II is chosen on a Super Serial Card? → A: No message box. The mode and the attachment are on the same page.
@@ -30,19 +31,19 @@ Each connector is independent. The ImageWriter II can be attached to more than o
 
 ### User Story 1 - Set up a //c's serial ports on the Ports tab (Priority: P1)
 
-A //c user opens Settings and finds a Ports tab in place of the Disk port tab. The left side lists "Port 1 (Printer)", "Port 2 (Modem)", and "Disk port", each with its current device as text. When the user selects Port 2, its device dropdown appears on the right. The user picks a host COM port, closes the sheet with OK, and the machine uses that COM port on port 2. The Machine tab no longer has serial port rows.
+A //c user opens Settings and finds a Ports tab in place of the Serial ports and Disk port tabs. The left side lists "Port 1 (Printer)", "Port 2 (Modem)", and "Disk port", each with its current device as text. When the user selects Port 2, its device dropdown appears on the right. The user picks a host COM port, closes the sheet with OK, and the machine uses that COM port on port 2.
 
-**Why this priority**: The serial ports are the connectors most users change, and they currently sit on a tab about something else.
+**Why this priority**: The serial ports are the connectors most users change, and they are currently on a different tab from the other connectors.
 
 **Independent Test**: On a //c, open Settings, pick a device for each serial port on the Ports tab, press OK, reopen Settings, and confirm both choices appear and the machine uses them.
 
 **Acceptance Scenarios**:
 
-1. **Given** a //c, **When** the user opens Settings, **Then** the sheet has a Ports tab, no Disk port tab, and no serial port rows on the Machine tab.
-2. **Given** the Ports tab with Port 2 selected, **When** the user picks "TCP port on this PC" and presses OK, **Then** port 2 is connected to that TCP port on the running machine, with no restart.
-3. **Given** the Ports tab, **When** the user opens the Port 1 dropdown and the Port 2 dropdown, **Then** both lists contain the same devices in the same order with the same labels.
+1. **Given** a //c, **When** the user opens Settings, **Then** the sheet has a Ports tab, no Serial ports tab, and no Disk port tab.
+2. **Given** the Ports tab with Port 2 selected, **When** the user picks "TCP port 6502 on this PC" and presses OK, **Then** port 2 is connected to that TCP port on the running machine, with no restart.
+3. **Given** the Ports tab, **When** the user opens the Port 1 dropdown and the Port 2 dropdown, **Then** both lists contain the same devices in the same order, and only the number in the CassoLink entry differs.
 4. **Given** a //c Plus, **When** the user opens Settings, **Then** the Ports tab has the same three rows and does not list the internal 3.5-inch drive.
-5. **Given** Port 2 set to "TCP port on this PC", **When** the user changes the port number to 7000 and presses OK, **Then** port 2 uses TCP port 7000.
+5. **Given** Port 2 set to "TCP connection" and listening, **When** the user changes the port number to 7000 and presses OK, **Then** port 2 uses TCP port 7000.
 
 ---
 
@@ -60,7 +61,7 @@ A user attaches the ImageWriter II where it plugs in: on a //c, by choosing it i
 2. **Given** a slotted machine with a Super Serial Card, **When** the user selects its slot, **Then** its attachment list includes ImageWriter II.
 3. **Given** a slotted machine, **When** the user puts a parallel printer card in a slot, **Then** its details read "Attached: ImageWriter II", and the user can change it to "Nothing".
 4. **Given** a slotted machine with the printer on a parallel card, **When** the user chooses ImageWriter II on a Super Serial Card, **Then** the parallel card has the printer too.
-5. **Given** a new //c configuration, **When** the user first opens the Ports tab, **Then** Port 1 is set to ImageWriter II and Port 2 to "Not connected".
+5. **Given** a new //c configuration, **When** the user first opens the Ports tab, **Then** Port 1 is set to ImageWriter II and Port 2 to "None".
 6. **Given** a Super Serial Card in communications mode, **When** the user chooses ImageWriter II, **Then** the mode on the same page changes to printer mode and no message box opens.
 7. **Given** Super Serial Cards in slots 1 and 2, **When** the user selects slot 2 and chooses ImageWriter II, **Then** slot 2's card has the printer and slot 1's card has the device it had.
 
@@ -117,17 +118,17 @@ A keyboard user tabs through the Ports tab the same way as the Slots tab: Tab mo
 
 - A saved //c configuration has the printer on Port 2 and nothing on Port 1. It loads as saved.
 - A //c configuration with no saved connector change gets the ImageWriter II on Port 1 after the update. One with any saved connector change, the disk port included, loads as saved.
-- A saved configuration has a serial device that is no longer offered, such as a COM port the host no longer has. The dropdown lists it as the current choice, as the Machine tab does today.
+- A saved configuration has a serial device that is no longer offered, such as a COM port the host no longer has. The list has it as the current choice, marked as not present.
 - The user removes or replaces a slot card the printer is attached to. The Printing tab no longer has a line for it.
 - The user turns off a slot card the printer is attached to. The card's attachment stays set, and the Printing tab has no line for the card while it is off.
-- The user changes a Super Serial Card out of printer mode while the ImageWriter II is attached to it. The attachment on the same page changes to "Not connected", with a note about the reason.
+- The user changes a Super Serial Card out of printer mode while the ImageWriter II is attached to it. The attachment on the same page changes to "None", with a note about the reason.
 - The user replaces the ImageWriter II on a Super Serial Card with another device. If choosing the printer changed the card's mode, the earlier mode is restored, unless the user changed the mode since.
-- Two connectors are set to the same TCP port number. A note beside the port number reports the conflict.
+- Two connectors are set to the same TCP port number. The second one can't open it, and the machine reports that in an infobar, as spec 047 does for any connection that fails.
 - The user switches the sheet from a //c to a slotted machine while editing. The Ports tab is replaced by the Slots tab, and the Printing tab's lines follow the staged machine.
 - A machine has no connector that can drive the printer, such as an Apple II with no serial or parallel card. The Printing tab line reports that no printer is attached and opens the Slots tab.
 - The user cancels the sheet after changing connectors. Every connector returns to its previous device.
 - A configuration saved with the printer on more than one connector is opened in an earlier version. That version attaches the printer to the first of them.
-- Spec 047 adds serial devices later. Each device it adds appears in both //c ports' lists and the Super Serial Card's list with no change to this feature's rules.
+- A later feature adds a serial device. It appears in both //c ports' lists and the Super Serial Card's list with no change to this feature's rules.
 
 ## Requirements *(mandatory)*
 
@@ -135,17 +136,17 @@ A keyboard user tabs through the Ports tab the same way as the Slots tab: Tab mo
 
 **Ports tab**
 
-- **FR-001**: On the //c and //c Plus, the settings sheet MUST include a Ports tab and MUST NOT include the Disk port tab or the serial port rows on the Machine tab.
+- **FR-001**: On the //c and //c Plus, the settings sheet MUST include a Ports tab and MUST NOT include the Serial ports tab or the Disk port tab.
 - **FR-002**: The Ports tab MUST list "Port 1 (Printer)", "Port 2 (Modem)", and "Disk port" in that order on the left, each with its current choice as text, and MUST display the selected row's options on the right, with the same layout and selection as the Slots tab.
 - **FR-003**: The Ports tab MUST NOT list the game port or the //c Plus internal 3.5-inch drive.
 - **FR-004**: The settings sheet for a machine with slots MUST NOT include a Ports tab.
 
 **Serial ports**
 
-- **FR-005**: Port 1 and Port 2 MUST offer the identical device list: Not connected, TCP port on this PC, each host COM port, ImageWriter II, and every serial device a later feature adds.
-- **FR-006**: No behavior may differ between Port 1 and Port 2 except the row label, the default for a new configuration, and the starting TCP port number (6501 and 6502).
-- **FR-007**: A new //c or //c Plus configuration MUST attach the ImageWriter II to Port 1 and set Port 2 to "Not connected". An existing configuration with no saved connector change MUST get the same default.
-- **FR-008**: A serial port's detail pane MUST contain the device dropdown, a note on the chosen device, and, for a TCP port, an editable port number.
+- **FR-005**: Port 1 and Port 2 MUST offer the same devices in the same order: those of spec 047, the ImageWriter II, and every serial device a later feature adds.
+- **FR-006**: No behavior may differ between Port 1 and Port 2 except the row label, the default for a new configuration, and the number of the CassoLink TCP port (6501 and 6502).
+- **FR-007**: A new //c or //c Plus configuration MUST attach the ImageWriter II to Port 1 and set Port 2 to "None". An existing configuration with no saved connector change MUST get the same default.
+- **FR-008**: A serial port's detail pane MUST contain the device dropdown, a note on the chosen device, and every option spec 047 has for that device, including an editable TCP port number.
 - **FR-009**: Changing a serial port's device or the printer's attachment MUST take effect on the running machine when the sheet closes with OK, with no restart.
 
 **Disk port**
@@ -169,12 +170,11 @@ A keyboard user tabs through the Ports tab the same way as the Slots tab: Tab mo
 - **FR-019**: The Slots tab and the Ports tab MUST share one implementation of the row list, the Tab order through the selected row's options, and the detail panel, so a fix to one applies to both.
 - **FR-020**: Saved configurations from earlier versions that list a connector MUST load with the same device on it, and configurations saved by this version MUST load in earlier versions that read the same fields.
 - **FR-021**: Every control this feature adds or moves MUST be reachable and operable by keyboard alone, and Cancel MUST undo every change this feature makes.
-- **FR-023**: When two connectors of the staged machine have the same TCP port number, the detail pane of either MUST have a note that reports the conflict.
 
 ### Key Entities
 
 - **Connector**: A place a device plugs into: a //c serial port, the //c disk port, or a slot card's serial or parallel connector. Each has a label, a list of devices it accepts, and the device attached to it.
-- **Serial device**: What a serial connector is attached to: nothing, TCP, a host COM port, the ImageWriter II, or a device a later feature adds.
+- **Serial device**: What a serial connector is attached to: nothing, the ImageWriter II, one of spec 047's devices, or a device a later feature adds.
 - **Disk port chain**: The ordered drives on a //c disk port, with limits per drive kind that depend on the model.
 - **Printer attachments**: The connectors, if any, that have the ImageWriter II. They all print to the machine's one paper.
 
@@ -195,6 +195,6 @@ A keyboard user tabs through the Ports tab the same way as the Slots tab: Tab mo
 - Bytes from several connectors are printed in the order they arrive. Software that prints to two connectors at the same moment mixes its output, as it would through a shared printer.
 - The printer receives bytes from the serial port without timing the serial line, so a baud rate mismatch between the port and the printer's real switch settings does not garble output in Casso. This feature does not emulate that mismatch.
 - The //c ROM's port 1 and port 2 differ only in their power-up mode and line settings. Both are the same serial hardware, so a printer on Port 2 works once the software sets that port up.
-- Spec 047's serial devices arrive after spec 035 ships. This feature is designed to accept them and does not depend on them.
+- This feature is built on spec 047's branch and ships with it, after spec 035.
 - The Port 1 and Port 2 labels follow the printer and modem icons on the //c back panel.
 - Separate paper and a separate print preview for each connector are out of scope.
