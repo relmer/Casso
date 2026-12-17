@@ -1647,10 +1647,11 @@ void DxuiImageStrip::PaintSideLabel (
 //
 //  DxuiImageStrip::PaintCornerLabel
 //
-//  The leading label in a rounded box of the background color, over the
-//  left end of the first picture and centered top to bottom. With the
-//  pointer over the strip it is fainter the nearer the pointer is, and gone
-//  with the pointer on it.
+//  The leading label in the accent color, as the trailing label is while
+//  accented, over the left end of the first picture and centered top to
+//  bottom. A dark shadow around each letter sets it apart from the picture
+//  under it. With the pointer over the strip it is fainter the nearer the
+//  pointer is, and gone with the pointer on it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1670,6 +1671,7 @@ void DxuiImageStrip::PaintCornerLabel (
     float    fade   = m_scaler.ToPxf (kCornerFadeDip);
     float    away   = fade;
     float    alpha  = 1.0f;
+    float    shadow = (std::max) (1.0f, m_scaler.ToPxf (1.0f));
     auto     faded  = [&alpha] (uint32_t argb) { return (argb & 0x00FFFFFFu) | ((uint32_t) std::lround (((argb >> 24) & 0xFFu) * alpha) << 24); };
 
 
@@ -1696,9 +1698,15 @@ void DxuiImageStrip::PaintCornerLabel (
         return;
     }
 
-    painter.FillRoundedRect (left, top, width, height, pad, faded (theme.Background()));
+    for (const POINT & offset : s_kShadowOffsets)
+    {
+        hr = text.DrawString (label.c_str(), left + shadow * (float) offset.x, top + shadow * (float) offset.y, width, height,
+                              faded (kShadowArgb), size, DxuiTheme::kBodyFace,
+                              DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
 
-    hr = text.DrawString (label.c_str(), left, top, width, height, faded (theme.Foreground()),
+    hr = text.DrawString (label.c_str(), left, top, width, height, faded (theme.Accent() | 0xFF000000u),
                           size, DxuiTheme::kBodyFace,
                           DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
     IGNORE_RETURN_VALUE (hr, S_OK);

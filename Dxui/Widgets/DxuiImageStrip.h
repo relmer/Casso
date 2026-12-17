@@ -174,6 +174,11 @@ private:
     static constexpr float  kLiveDotDip       = 6.0f;
     static constexpr float  kHoverLineDip     = 1.0f;   // the line at the pointer, thinner than the playhead's
 
+    //  The corner label's shadow: the label in near-black, one pixel out in
+    //  each of the eight directions, under the label itself.
+    static constexpr uint32_t  kShadowArgb        = 0xE0000000u;
+    static constexpr POINT     s_kShadowOffsets[] = { { -1, -1 }, { 0, -1 }, { 1, -1 }, { -1, 0 }, { 1, 0 }, { -1, 1 }, { 0, 1 }, { 1, 1 } };
+
     //  The end labels, each a button.
     enum class Part { None, Leading, Trailing };
 
