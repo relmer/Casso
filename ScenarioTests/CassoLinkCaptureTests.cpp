@@ -27,7 +27,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  The PC's end of the link, which runs the machine a pseudorandom count of
 //  cycles, up to a revolution, before each request is written, so each read
-//  starts at another angle. The counts depend only on the seed.
+//  starts at another angle. The counts depend only on the seed. Time on the
+//  link is the inner stream's, so a timeout is the machine's time too.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -48,6 +49,9 @@ public:
     size_t   GetReadableCount() override                                                    { return m_inner->GetReadableCount(); }
     bool     IsClosed() const override                                                      { return m_inner->IsClosed(); }
     void     Close() override                                                               { m_inner->Close(); }
+    uint64_t GetTickMs() override                                                           { return m_inner->GetTickMs(); }
+    void     Pause (uint64_t microseconds) override                                         { m_inner->Pause (microseconds); }
+    bool     IsClockedByReads() const override                                              { return m_inner->IsClockedByReads(); }
 
 private:
     static constexpr uint32_t  s_kMostCycles = 204'000;   // a revolution

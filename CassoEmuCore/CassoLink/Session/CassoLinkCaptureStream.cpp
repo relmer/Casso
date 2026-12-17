@@ -127,13 +127,65 @@ uint64_t CassoLinkCapture::HashReads (const Position & position, bool tolerant, 
 //
 //  CassoLinkCapture::BuildStream
 //
+//  The stream from the first read (BuildFrom). When that stream is unstable,
+//  or the first read doesn't repeat, a bad read can be the cause: a read
+//  that skipped bytes aligns with no other. The stream is then made from the
+//  whole read most others align to and those reads (ChooseReference), when
+//  that stream is stable. Its start is the first read's byte the revolution
+//  starts at, when the first read aligns to it; otherwise the track isn't
+//  placed relative to the one before (PlaceTracks).
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::BuildStream (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant)
+{
+    Position                chosen;
+    Position                first;
+    Stream                  other;
+    std::vector<Alignment>  alignments;
+    bool                    otherUnstable = false;
+    bool                    firstUnstable = false;
+    bool                    made          = BuildFrom (position, outStream, outUnstable, tolerant);
+
+
+
+    if ((!made || outUnstable) && ChooseReference (position, chosen) && BuildFrom (chosen, other, otherUnstable, tolerant) && !otherUnstable)
+    {
+        if (chosen.reads[0] != position.reads[0])
+        {
+            first.position = position.position;
+            first.reads.push_back (position.reads[0]);
+            first.delays.push_back (position.delays.empty() ? 0 : position.delays[0]);
+
+            AlignAll (first, other.bytes, alignments, firstUnstable);
+
+            other.placed = !alignments.empty();
+            other.start  = other.placed ? alignments[0].from : 0;
+        }
+
+        outStream   = std::move (other);
+        outUnstable = false;
+        made        = true;
+    }
+
+    return made;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::BuildFrom
+//
 //  The first read's revolution; each byte weak where a later read of the
 //  same length differs, and a sync byte where every revolution of every
 //  read marks it; and the bits. False when the first read doesn't repeat.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CassoLinkCapture::BuildStream (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant)
+bool CassoLinkCapture::BuildFrom (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant)
 {
     Marks  marks;
 
@@ -153,6 +205,177 @@ bool CassoLinkCapture::BuildStream (const Position & position, Stream & outStrea
     ToBits (outStream, outStream.bits, outStream.starts);
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::ChooseReference
+//
+//  The reads to make an unstable position's stream from: the whole read
+//  that the most whole reads align to when it starts the reads
+//  (CollectAligned), the lowest such read on a tie, then the whole reads that
+//  align to it and every read at kZeroBitDelay, in order. False when no read
+//  has more than half the whole reads aligned to it, counting itself, or
+//  when the first read does and they all align.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::ChooseReference (const Position & position, Position & outChosen)
+{
+    size_t            whole     = 0;
+    size_t            reference = SIZE_MAX;
+    std::set<size_t>  best;
+    bool              chosen    = false;
+
+
+
+    for (size_t read = 0; read < position.reads.size(); read++)
+    {
+        Position             trial;
+        std::vector<size_t>  order;
+        std::set<size_t>     aligned;
+
+        if (!IsWholeRead (position, read))
+        {
+            continue;
+        }
+
+        whole++;
+
+        trial.position = position.position;
+        order.push_back (read);
+
+        for (size_t each = 0; each < position.reads.size(); each++)
+        {
+            if (each != read)
+            {
+                order.push_back (each);
+            }
+        }
+
+        for (size_t each : order)
+        {
+            trial.reads.push_back (position.reads[each]);
+            trial.delays.push_back (each < position.delays.size() ? position.delays[each] : 0);
+        }
+
+        CollectAligned (trial, aligned);
+
+        if (aligned.size() > best.size())
+        {
+            best.clear();
+
+            for (size_t each : aligned)
+            {
+                best.insert (order[each]);
+            }
+
+            reference = read;
+        }
+    }
+
+    chosen = reference != SIZE_MAX && best.size() * 2 > whole && !(reference == 0 && best.size() == whole);
+
+    if (chosen)
+    {
+        outChosen          = Position();
+        outChosen.position = position.position;
+
+        for (size_t each = 0; each <= position.reads.size(); each++)
+        {
+            //  The reference first, then the rest in order.
+            size_t  read = (each == 0) ? reference : each - 1;
+
+            if ((each > 0 && read == reference) || (IsWholeRead (position, read) && !best.contains (read)))
+            {
+                continue;
+            }
+
+            outChosen.reads.push_back (position.reads[read]);
+            outChosen.delays.push_back (read < position.delays.size() ? position.delays[read] : 0);
+        }
+    }
+
+    return chosen;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::CollectAligned
+//
+//  The whole reads that align to the first read's revolution, as the stream
+//  aligns them (AlignStream) or, when fewer align so, as a track with a
+//  stretch the drive reads as noise aligns them (AlignNoisy), whichever
+//  aligns more.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkCapture::CollectAligned (const Position & position, std::set<size_t> & outAligned)
+{
+    Stream                  stream;
+    std::vector<Alignment>  alignments;
+    std::set<size_t>        noisy;
+    bool                    unstable = false;
+
+
+
+    outAligned.clear();
+
+    if (AlignStream (position, stream, alignments, unstable))
+    {
+        for (const Alignment & alignment : alignments)
+        {
+            if (IsWholeRead (position, alignment.read))
+            {
+                outAligned.insert (alignment.read);
+            }
+        }
+    }
+
+    if (unstable || outAligned.empty())
+    {
+        if (AlignNoisy (position, stream, alignments, unstable))
+        {
+            for (const Alignment & alignment : alignments)
+            {
+                if (IsWholeRead (position, alignment.read))
+                {
+                    noisy.insert (alignment.read);
+                }
+            }
+        }
+
+        if (noisy.size() > outAligned.size())
+        {
+            outAligned = std::move (noisy);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::IsWholeRead
+//
+//  Whether a read is one of a track's whole reads, not one at kZeroBitDelay
+//  for counting zero bits.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::IsWholeRead (const Position & position, size_t read)
+{
+    return !(read < position.delays.size() && position.delays[read] == kZeroBitDelay);
 }
 
 

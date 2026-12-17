@@ -1,0 +1,57 @@
+#include "Pch.h"
+
+#include "EhmTestHelper.h"
+#include "GuestSession.h"
+#include "TestMachine.h"
+#include "Core/TextEncoding.h"
+#include "DiskCheck/BootProbe.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProtectedDiskBootScenarioTests
+//
+//  Copy-protected disks booted on each machine that boots them on real
+//  hardware.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (ProtectedDiskBootScenarioTests)
+{
+public:
+
+    static void  AssertBoots (const char * machineId, const wchar_t * name)
+    {
+        TestMachine        machine (machineId);
+        BootReport         report;
+        std::vector<Byte>  image = GuestSession::FindGameImage (name);
+
+
+
+        Assert::IsFalse (image.empty(), (std::wstring (name) + L" is in the game images").c_str());
+
+        AssertSucceeded (BootProbe::Probe (machine, machine.GetBuilder(), image, DiskFormat::Woz, BootProbe::Limits(), report));
+
+        Assert::IsTrue (report.verdict == BootVerdict::Booted, TextEncoding::NarrowToWide (report.reason).c_str());
+    }
+
+
+    //  Rocky's Boots reads the status switch after three E7 bytes on track
+    //  34 to slip the byte framing, then compares the bytes the timing bits
+    //  make. The //c's IWM clears its shift register on that switch.
+    TEST_METHOD (RockysBoots_BootsOnTheApple2c)
+    {
+        AssertBoots ("Apple2c", L"RockysBoots.woz");
+    }
+
+
+    TEST_METHOD (RockysBoots_BootsOnTheEnhancedApple2e)
+    {
+        AssertBoots ("Apple2eEnhanced", L"RockysBoots.woz");
+    }
+};

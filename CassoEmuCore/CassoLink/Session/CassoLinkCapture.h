@@ -226,6 +226,7 @@ private:
         size_t                unsureData = 0;    // and those in a data field
         bool                  quiet      = false; // the reads mark bytes as a Disk II does, not as a //c's IWM does (IsQuiet)
         std::vector<int>      timed;             // each byte's zero bits from the moments the reads caught it, -1 unknown (TimeZeros)
+        bool                  placed     = true;  // `start` is known: the first read aligns to the revolution
     };
 
     //  The marks of each byte, at 8, at 12 and at 10 cycles: the count set
@@ -296,6 +297,8 @@ private:
     static bool                 IsUnsure          (const Position & position, bool isStandard);
     static bool                 IsTimed           (const Position & position);
     static HRESULT              ReadUnsure        (Run & run, bool isStandard, Position & ioPosition);
+    static HRESULT              ReadUnsettled     (Run & run, Position & ioPosition);
+    static bool                 IsUnsettled       (const Position & position);
     static HRESULT              Analyze           (Run & run, const std::function<void()> & work);
     static void                 FindMarker        (const std::vector<Byte> & revolution, std::vector<Byte> & outMarker);
     static void                 PlaceTracks       (const std::vector<Position> & positions, const std::map<int, Stream> & streams, double revolution, std::map<int, size_t> & outRotations, bool & outSynchronized);
@@ -354,6 +357,10 @@ private:
     static bool         IsFourAndFourRun   (const std::vector<Byte> & bytes, size_t first, size_t end, bool either);
     static bool         MakeStream         (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant = false, bool raw = false);
     static bool         BuildStream        (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant);
+    static bool         BuildFrom          (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant);
+    static bool         ChooseReference    (const Position & position, Position & outChosen);
+    static void         CollectAligned     (const Position & position, std::set<size_t> & outAligned);
+    static bool         IsWholeRead        (const Position & position, size_t read);
     static bool         MakePlainStream    (const Position & position, Stream & outStream);
     static bool         CheckPlainReads    (const Position & position);
     static bool         IsRawNearLength    (size_t rawLength, size_t plainLength);
@@ -460,6 +467,7 @@ private:
     static constexpr double  s_kQuietBase          = 0.05;     // the baseline below which a byte's marks can settle its zero bits; a Disk II's is about 0.01 and a //c's about 0.1
     static constexpr size_t  s_kUnsureBytes        = 4;        // the unsure bytes that have a whole track read again
     static constexpr int     s_kTimingReads        = 9;        // and the reads it is given
+    static constexpr int     s_kRereads            = 2;        // the times a whole track whose reads don't settle its stream is read kWholeReads more times (ReadUnsettled)
 
     //  A plain track (IsPlainTrack): its sectors, the bytes after a field's
     //  epilog that may be other than sync bytes, the sync bytes in a row that
