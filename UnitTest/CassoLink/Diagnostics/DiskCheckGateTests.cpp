@@ -34,8 +34,8 @@ public:
     struct Rig
     {
         std::vector<std::string>  log;
-        FakeDiskCheckLink         link   { log };
-        FakeDiskCheckPrompt       prompt { log };
+        FakeDiskCheckLink         link    { log };
+        FakeDiskCheckPrompt       prompt  { log };
         DiskCheckResult           result;
         DiskCheckOutcome          outcome = DiskCheckOutcome::Go;
         CassoLinkStatus           status;

@@ -199,7 +199,7 @@ public:
     {
         DriveSuite  suite { DriveSuiteSettings() };
         FakeSteps   steps;
-        HRESULT     hr = S_OK;
+        HRESULT     hr    = S_OK;
 
 
 
@@ -367,7 +367,7 @@ public:
 
     TEST_METHOD (Run_CanceledBetweenSteps_StopsAtOnce)
     {
-        DriveSuite  suite { DriveSuiteSettings() };
+        DriveSuite  suite      { DriveSuiteSettings() };
         FakeSteps   steps;
         bool        isCanceled = false;
 
@@ -411,7 +411,7 @@ public:
     {
         DriveSuite  suite { DriveSuiteSettings() };
         FakeSteps   steps;
-        HRESULT     hr = S_OK;
+        HRESULT     hr    = S_OK;
 
 
 
@@ -452,7 +452,7 @@ public:
 
     TEST_METHOD (Run_ReportsEachChange_AndTheSnapshotIsReadableInTheReport)
     {
-        DriveSuite  suite { DriveSuiteSettings() };
+        DriveSuite  suite   { DriveSuiteSettings() };
         FakeSteps   steps;
         int         changes = 0;
         bool        isRead  = true;

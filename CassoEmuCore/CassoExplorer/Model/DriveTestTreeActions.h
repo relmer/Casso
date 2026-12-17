@@ -145,11 +145,11 @@ private:
 
     static void  AddEntry (std::vector<DriveTestMenuEntry> & entries, DriveTestTreeAction action, const wchar_t * label, const wchar_t * accelerator, bool isEnabled);
 
-    static const Computer  * FindComputer (const DiagnosticCatalogData & catalog, const std::string & id);
-    static const Drive     * FindDrive    (const DiagnosticCatalogData & catalog, const std::string & id);
-    static const Drive     * FindDriveAt  (const DiagnosticCatalogData & catalog, const std::string & computerId, const DrivePosition & position);
-    static bool           DoesFit     (const DiagnosticCatalogData & catalog, const Drive & drive, const Computer & computer, const DrivePosition & position);
-    static std::wstring   GetNodeIdAfterLeaving (const DiagnosticCatalogData & catalog, const std::string & computerId);
-    static size_t         CountDrives           (const DiagnosticCatalogData & catalog, const std::string & computerId, bool isBuiltIn);
-    static std::wstring   Quote                 (const std::string & label);
+    static const Computer  * FindComputer          (const DiagnosticCatalogData & catalog, const std::string & id);
+    static const Drive     * FindDrive             (const DiagnosticCatalogData & catalog, const std::string & id);
+    static const Drive     * FindDriveAt           (const DiagnosticCatalogData & catalog, const std::string & computerId, const DrivePosition & position);
+    static bool              DoesFit               (const DiagnosticCatalogData & catalog, const Drive & drive, const Computer & computer, const DrivePosition & position);
+    static std::wstring      GetNodeIdAfterLeaving (const DiagnosticCatalogData & catalog, const std::string & computerId);
+    static size_t            CountDrives           (const DiagnosticCatalogData & catalog, const std::string & computerId, bool isBuiltIn);
+    static std::wstring      Quote                 (const std::string & label);
 };

@@ -98,27 +98,27 @@ private:
     static Latest  FindLatest   (Byte testId, const std::vector<DiagnosticRun> & runs);
     static bool    IsConclusive (const DiagnosticReport & report);
 
-    static void  AppendHead      (std::string & out, const Drive & drive);
-    static void  AppendSummary   (std::string & out, const DiagnosticCatalogData & catalog, const Drive & drive, DriveHealth health);
-    static void  AppendSpeed     (std::string & out, const Latest & latest);
-    static void  AppendVerify    (std::string & out, const Latest & latest);
-    static void  AppendCapture   (std::string & out, const Latest & latest);
-    static void  AppendStepper   (std::string & out, const Latest & latest);
-    static void  AppendAlignment (std::string & out, const Latest & latest);
-    static void  AppendCrossCheck(std::string & out, const Latest & latest);
+    static void  AppendHead         (std::string & out, const Drive & drive);
+    static void  AppendSummary      (std::string & out, const DiagnosticCatalogData & catalog, const Drive & drive, DriveHealth health);
+    static void  AppendSpeed        (std::string & out, const Latest & latest);
+    static void  AppendVerify       (std::string & out, const Latest & latest);
+    static void  AppendCapture      (std::string & out, const Latest & latest);
+    static void  AppendStepper      (std::string & out, const Latest & latest);
+    static void  AppendAlignment    (std::string & out, const Latest & latest);
+    static void  AppendCrossCheck   (std::string & out, const Latest & latest);
     static void  AppendVerification (std::string & out, const std::vector<DiagnosticRun> & runs);
 
     static void  AppendStepperMap     (std::string & out, const StepperRun & run);
     static void  AppendAlignmentChart (std::string & out, const AlignmentRun & run, size_t index);
-    static void  AppendRecent    (std::string & out, const std::vector<DiagnosticRun> & runs, const std::set<std::string> & listed);
-    static void  AppendFooter    (std::string & out, size_t unreadableRuns, const std::string & madeAt, const std::string & version);
+    static void  AppendRecent         (std::string & out, const std::vector<DiagnosticRun> & runs, const std::set<std::string> & listed);
+    static void  AppendFooter         (std::string & out, size_t unreadableRuns, const std::string & madeAt, const std::string & version);
 
-    static void  AppendSectionHead (std::string & out, const char * title, const Latest & latest, DriveHealth health);
-    static void  AppendSpeedChart  (std::string & out, const std::vector<SpeedReading> & readings);
-    static void  AppendVerifyGrid  (std::string & out, const std::vector<VerifySector> & sectors, const char * heading);
-    static std::string  FormatLeave (const VerifyFindings & findings);
-    static void  AppendFailures    (std::string & out, const std::vector<VerifySector> & sectors);
-    static void  AppendVerifyCounts(std::string & out, const VerifyTotals & totals);
+    static void         AppendSectionHead  (std::string & out, const char * title, const Latest & latest, DriveHealth health);
+    static void         AppendSpeedChart   (std::string & out, const std::vector<SpeedReading> & readings);
+    static void         AppendVerifyGrid   (std::string & out, const std::vector<VerifySector> & sectors, const char * heading);
+    static std::string  FormatLeave        (const VerifyFindings & findings);
+    static void         AppendFailures     (std::string & out, const std::vector<VerifySector> & sectors);
+    static void         AppendVerifyCounts (std::string & out, const VerifyTotals & totals);
 
     static std::string  MakeBadge        (DriveHealth health);
     static std::string  MakeDateText     (const std::string & timestamp);

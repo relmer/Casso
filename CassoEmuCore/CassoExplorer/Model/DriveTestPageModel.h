@@ -127,20 +127,20 @@ public:
     int                        GetRunDrive      () const { return m_runDrive; }
     void                       SelectIndex      (int index);
 
-    bool  IsActive       () const { return m_state == DriveTestState::LoadingModule || m_state == DriveTestState::Running; }
-    bool  CanStart       () const { return !IsActive() && !m_drives.empty(); }
-    bool  CanStartVerify () const { return CanStart() && IsLeaveValid (DriveTestKind::Verify); }
-    bool  CanStartStepper() const { return CanStart() && IsLeaveValid (DriveTestKind::Stepper); }
-    bool  CanStop        () const { return IsActive() && !m_isStopping; }
-    bool  CanStopSpeed   () const { return CanStop() && m_kind == DriveTestKind::Speed; }
-    bool  CanStopVerify  () const { return CanStop() && m_kind == DriveTestKind::Verify; }
-    bool  CanStopScan    () const { return CanStop() && m_kind == DriveTestKind::Scan; }
-    bool  CanStopStepper () const { return CanStop() && m_kind == DriveTestKind::Stepper; }
-    bool  CanStartAlignment() const { return CanStart(); }
-    bool  CanStopAlignment() const { return CanStop() && m_kind == DriveTestKind::Alignment; }
-    bool  CanSave        () const { return !IsActive() && !m_capture.woz.empty(); }
-    bool  CanPick        () const { return !IsActive() && m_drives.size() > 1; }
-    bool  CanSetOptions  () const { return !IsActive(); }
+    bool  IsActive          () const { return m_state == DriveTestState::LoadingModule || m_state == DriveTestState::Running; }
+    bool  CanStart          () const { return !IsActive() && !m_drives.empty(); }
+    bool  CanStartVerify    () const { return CanStart() && IsLeaveValid (DriveTestKind::Verify); }
+    bool  CanStartStepper   () const { return CanStart() && IsLeaveValid (DriveTestKind::Stepper); }
+    bool  CanStop           () const { return IsActive() && !m_isStopping; }
+    bool  CanStopSpeed      () const { return CanStop() && m_kind == DriveTestKind::Speed; }
+    bool  CanStopVerify     () const { return CanStop() && m_kind == DriveTestKind::Verify; }
+    bool  CanStopScan       () const { return CanStop() && m_kind == DriveTestKind::Scan; }
+    bool  CanStopStepper    () const { return CanStop() && m_kind == DriveTestKind::Stepper; }
+    bool  CanStartAlignment () const { return CanStart(); }
+    bool  CanStopAlignment  () const { return CanStop() && m_kind == DriveTestKind::Alignment; }
+    bool  CanSave           () const { return !IsActive() && !m_capture.woz.empty(); }
+    bool  CanPick           () const { return !IsActive() && m_drives.size() > 1; }
+    bool  CanSetOptions     () const { return !IsActive(); }
 
     //  The verify's options, which change only while no test runs: the
     //  passes, as an index into kPassChoices; the pattern, 0 track identity,

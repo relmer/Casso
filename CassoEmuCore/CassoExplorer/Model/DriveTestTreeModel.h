@@ -169,7 +169,7 @@ public:
     //  test can't use. GetLevelHealth is a finding's level as a health.
     static DriveHealth  GetAlignmentHealth (const AlignmentRun & run);
     static DriveHealth  GetLevelHealth     (AlignLevel level);
-    static DriveHealth  GetStepHealth    (const StepResult & result);
+    static DriveHealth  GetStepHealth      (const StepResult & result);
 
     //  A run is as healthy as its worst report. The latest health of a test
     //  is of the newest run that has a report of it with a result, and a

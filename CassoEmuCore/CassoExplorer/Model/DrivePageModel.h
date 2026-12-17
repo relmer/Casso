@@ -152,7 +152,7 @@ public:
     //  What a drive that is not verified needs, one line for each
     //  missing result; empty for a verified drive.
     const std::wstring  & GetMissingText () const { return m_missingText; }
-    std::wstring  GetNoTestsText  () const { return kNoTestsText; }
+    std::wstring          GetNoTestsText () const { return kNoTestsText; }
 
     static std::wstring  GetSingleTestsHeadingText ();
     static std::wstring  GetTileDetailText         (DriveHealth health);

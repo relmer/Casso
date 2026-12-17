@@ -670,7 +670,7 @@ private:
     //  A drive test's run on this thread, from before its request to its
     //  Status. WaitForDriveTest returns at once on that thread, and on any
     //  other waits until the run ends.
-    HRESULT  AwaitDriveTestStart       (uint32_t cancelCount);
+    HRESULT  AwaitDriveTestStart  (uint32_t cancelCount);
     void     BeginDriveTest       ();
     void     EndDriveTest         ();
     void     WaitForDriveTest     ();
