@@ -29,6 +29,7 @@ Entries before versioning was introduced use dates only.
 - Add the boot disk picker's folder to the Casso disk folders.
 - Fit the scene and window, as Ctrl+0 does, after changing the monitor frame,
   auto-hide drives, or where the drives sit.
+- Boot Rocky's Boots and other disks protected the same way on the //c.
 
 #### Casso Explorer
 
