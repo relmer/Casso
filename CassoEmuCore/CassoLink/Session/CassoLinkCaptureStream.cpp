@@ -2332,10 +2332,10 @@ void CassoLinkCapture::UniteSyncZeros (std::map<int, Stream> & ioStreams)
 //
 //  Whether the run of FF of `count` bytes from `first` is data, not sync
 //  bytes: the stream's zero bits are counted, some byte has one or more
-//  after it, and fewer than half the run's bytes do. Lode Runner's track 31.5 has a run of 32 in
-//  a sector. On a track whose sync bytes come in shorter runs, as a raw
-//  write's erase has, that run is otherwise the longest, and FitGap
-//  stretches the sector.
+//  after it, and fewer than half the run's bytes do. Lode Runner's track
+//  31.5 has a run of 32 in a sector. On a track whose sync bytes come in
+//  shorter runs, as a raw write's erase has, that run is otherwise the
+//  longest, and FitGap stretches the sector.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
