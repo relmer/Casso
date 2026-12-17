@@ -941,6 +941,7 @@ void RawWriteStream::DropOffCenterReads (std::vector<RawWriteTrack> & ioTracks, 
         return nullptr;
     };
 
+
     for (const RawWriteTrack & track : ioTracks)
     {
         int  whole = track.position - track.position % perTrack;
@@ -953,11 +954,20 @@ void RawWriteStream::DropOffCenterReads (std::vector<RawWriteTrack> & ioTracks, 
 
     for (const RawWriteTrack & track : ioTracks)
     {
-        const RawWriteStream  * below = find (track.position - perTrack / 2);
-        const RawWriteStream  * above = find (track.position + perTrack / 2);
-        int                     first = below != nullptr ? track.position - perTrack / 2 : track.position + perTrack / 2;
+        const RawWriteStream  * below   = find (track.position - perTrack / 2);
+        const RawWriteStream  * above   = find (track.position + perTrack / 2);
+        int                     first   = below != nullptr ? track.position - perTrack / 2 : track.position + perTrack / 2;
+        int                     between = below != nullptr ? track.position - 1 : track.position + 1;
 
         if (track.position % perTrack != 0 || (below == nullptr && above == nullptr))
+        {
+            continue;
+        }
+
+        //  A whole track also read a quarter track toward the half track, a
+        //  read dropped above as one of it, is wider than the half track's
+        //  edge, so it is written.
+        if (dropped.contains (between))
         {
             continue;
         }
