@@ -357,5 +357,36 @@ public:
         }
     }
 
+
+    //  The WOZ in CASSO_CAPTURE_WOZ, such as a raw write's copy of Lode
+    //  Runner, captured from the angles of Lode Runner's seeds and from the
+    //  first, and booted. A raw write's copy has erased whole tracks, which
+    //  aren't in the capture, so they aren't counted: run only when
+    //  CASSO_CAPTURE_WOZ is set.
+    TEST_METHOD (OnDemand_AnImage_ReadFromOtherAngles_IsCaptured_AndBoots)
+    {
+        static constexpr uint32_t  kSeeds[] = { 0, 101, 124 };
+
+        wchar_t      path[MAX_PATH] = {};
+        int          found          = 0;
+        int          tracks         = 0;
+        BootVerdict  verdict        = BootVerdict::Unclear;
+
+
+
+        if (GetEnvironmentVariableW (L"CASSO_CAPTURE_WOZ", path, MAX_PATH) == 0)
+        {
+            Logger::WriteMessage ("CASSO_CAPTURE_WOZ isn't set; nothing to capture.\n");
+            return;
+        }
+
+        for (uint32_t seed : kSeeds)
+        {
+            CaptureGame (path, seed, found, tracks, verdict);
+
+            Assert::IsTrue (verdict == BootVerdict::Booted, std::format (L"{} (seed {}): the capture boots", path, seed).c_str());
+        }
+    }
+
 #endif
 };
