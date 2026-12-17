@@ -114,6 +114,41 @@ public:
 
 
 
+    TEST_METHOD (Set_WhileTheSuiteRunsOnTheDrive_HasAButtonBackToIt)
+    {
+        DrivePageModel  model;
+        Computer        computer = MakeComputer();
+
+
+
+        model.Set (MakeDrive (DriveKind::Apple525, true), &computer, true, {}, DriveRunState::SuiteHere);
+
+        Assert::AreEqual (std::wstring (L"Show running suite"), model.GetButtons()[0].label);
+        Assert::IsTrue (IsEnabled (model, DriveAction::FullSuite));
+
+        for (size_t index = 1; index < model.GetButtons().size(); index++)
+        {
+            Assert::IsFalse (model.GetButtons()[index].isEnabled, model.GetButtons()[index].label.c_str());
+        }
+    }
+
+
+
+    TEST_METHOD (Set_WhileAnotherDriveIsTested_DisablesTheFullSuite)
+    {
+        DrivePageModel  model;
+        Computer        computer = MakeComputer();
+
+
+
+        model.Set (MakeDrive (DriveKind::Apple525, true), &computer, true, {}, DriveRunState::Busy);
+
+        Assert::AreEqual (std::wstring (L"Run full suite"), model.GetButtons()[0].label);
+        Assert::IsFalse (IsEnabled (model, DriveAction::FullSuite));
+    }
+
+
+
     TEST_METHOD (Set_DriveNotDetected_DisablesTheFullSuite)
     {
         DrivePageModel  model;

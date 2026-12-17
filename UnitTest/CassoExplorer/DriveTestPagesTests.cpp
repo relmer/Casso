@@ -13,6 +13,7 @@
 #include "CassoExplorer/Window/DrivePage.h"
 #include "CassoExplorer/Window/DriveTestPage.h"
 #include "CassoExplorer/Window/DriveTestWalk.h"
+#include "CassoExplorer/Window/DriveVerifyGrid.h"
 #include "CassoExplorer/Window/RunPage.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
 
@@ -146,7 +147,7 @@ public:
 
 
 
-    TEST_METHOD (RunPage_Tab_VisitsTheGoToDriveLinkOnly)
+    TEST_METHOD (RunPage_Tab_VisitsTheGoToDriveLinkAndTheGrid)
     {
         Fixture            fixture;
         FakeDriveTestHost  host;
@@ -164,7 +165,12 @@ public:
         page.HandleFocusEntered (true);
 
         Assert::IsNotNull (page.GetFocusedControl());
-        Assert::IsFalse (page.HandleTabKey (tab), L"the link is the only stop");
+        Assert::IsTrue (page.HandleTabKey (tab), L"the sectors are a stop after the link");
+        Assert::IsNotNull (dynamic_cast<DriveVerifyGrid *> (page.GetFocusedControl()));
+
+        tab.vk = VK_RIGHT;
+        Assert::IsTrue (page.HandleKey (tab));
+        Assert::AreEqual (1, dynamic_cast<DriveVerifyGrid *> (page.GetFocusedControl())->GetTips().GetSelectedCol(), L"an arrow key moves between the sectors");
     }
 
 
@@ -346,7 +352,7 @@ public:
 
 
 
-    TEST_METHOD (Walk_RunPage_EachKind_StopsAtTheLinkOnly)
+    TEST_METHOD (Walk_RunPage_EachKind_StopsAtTheLinkAndTheResults)
     {
         for (DriveTestKind kind : { DriveTestKind::Speed, DriveTestKind::Verify, DriveTestKind::Capture, DriveTestKind::Stepper })
         {
@@ -367,7 +373,7 @@ public:
             std::vector<const IDxuiControl *>  stops;
 
             DriveTestWalkAsserts::WalkPage (page, DriveTestWalkAsserts::kMaxStops, true, stops);
-            Assert::AreEqual<size_t> (1, stops.size(), L"The link to the drive is the only stop");
+            Assert::AreEqual<size_t> ((kind == DriveTestKind::Capture) ? 1 : 2, stops.size(), L"The link to the drive, then the test's chart or map");
         }
     }
 

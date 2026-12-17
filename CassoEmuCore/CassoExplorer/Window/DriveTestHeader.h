@@ -51,6 +51,7 @@ public:
     static constexpr int    kBadgePadDip       = 12;
     static constexpr int    kBadgeGapDip       = 12;
     static constexpr int    kLinkPadDip        = 4;
+    static constexpr int    kLinkInsetDip      = 6;
     static constexpr int    kInputMaxDip       = 360;
     static constexpr int    kMaxLabelLength    = 64;
 

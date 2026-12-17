@@ -30,6 +30,8 @@ DriveAlignmentCharts::DriveAlignmentCharts()
 void DriveAlignmentCharts::SetRun (const AlignmentRun & run)
 {
     m_run = run;
+
+    m_tips.Update();
 }
 
 
@@ -107,6 +109,99 @@ bool DriveAlignmentCharts::TryGetStrength (size_t index, size_t offset, bool isF
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveAlignmentCharts::GetTipCols
+//
+//  A cell is a position of a chart, so a row of charts is a row of cells.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DriveAlignmentCharts::GetTipCols() const
+{
+    return kColumns * (int) AlignTrack::kOffsetCount;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveAlignmentCharts::GetTipRows
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DriveAlignmentCharts::GetTipRows() const
+{
+    return kRows;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveAlignmentCharts::GetTipRect
+//
+//  The plot's height, and half a step to each side of the position, less what
+//  is outside the plot.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DriveAlignmentCharts::GetTipRect (int col, int row) const
+{
+    constexpr int  kOffsets = (int) AlignTrack::kOffsetCount;
+    RECT           bounds   = GetBounds();
+    float          gap      = m_scaler.ToPxf (kCellGapDip);
+    float          chartW   = ((float) (bounds.right - bounds.left) - gap * (kColumns - 1)) / kColumns;
+    float          plotX    = (float) bounds.left + (float) (col / kOffsets) * (chartW + gap) + m_scaler.ToPxf (kYLabelWidthDip);
+    float          plotW    = chartW - m_scaler.ToPxf (kYLabelWidthDip);
+    float          titleH   = m_scaler.ToPxf (kTitleHeightDip);
+    float          chartH   = m_scaler.ToPxf (kCellHeightDip);
+    float          top      = (float) bounds.top + m_scaler.ToPxf (kLegendHeightDip) + (float) row * (chartH + gap) + titleH;
+    float          height   = chartH - titleH - m_scaler.ToPxf (kXLabelHeightDip);
+    float          stepW    = plotW / (float) (kOffsets - 1);
+    float          center   = plotX + (float) (col % kOffsets) * stepW;
+
+
+
+    return RECT { (LONG) (std::max) (plotX, center - stepW / 2.0f), (LONG) top, (LONG) (std::min) (plotX + plotW, center + stepW / 2.0f), (LONG) (top + height) };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveAlignmentCharts::GetTipText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveAlignmentCharts::GetTipText (int col, int row) const
+{
+    size_t        offset   = (size_t) col % AlignTrack::kOffsetCount;
+    size_t        index    = (size_t) row * kColumns + (size_t) col / AlignTrack::kOffsetCount;
+    std::wstring  text     = std::format (L"Track {}, position {}", AlignmentTest::kTestTracks[index], GetPositionLabel (offset));
+    float         strength = 0.0f;
+
+
+
+    for (bool isFromAbove : { false, true })
+    {
+        text += isFromAbove ? L"\nFrom above: " : L"\nFrom below: ";
+        text += TryGetStrength (index, offset, isFromAbove, strength) ? std::format (L"{:.2f}", strength) : L"not read";
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveAlignmentCharts::Layout
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -115,6 +210,8 @@ void DriveAlignmentCharts::Layout (const RECT & boundsPx, const DxuiDpiScaler & 
 {
     SetBounds (boundsPx);
     m_scaler = scaler;
+
+    m_tips.Layout (scaler);
 }
 
 
@@ -158,6 +255,8 @@ void DriveAlignmentCharts::Paint (IDxuiPainter & painter, IDxuiTextRenderer & te
 
         PaintChart (index, cell, painter, text, theme);
     }
+
+    m_tips.PaintSelection (painter, theme);
 }
 
 

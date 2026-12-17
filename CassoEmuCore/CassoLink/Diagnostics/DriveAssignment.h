@@ -109,6 +109,14 @@ public:
 
     static std::vector<DriveChoice>  GetDrivesForPosition (const DiagnosticCatalogData & catalog, const std::string & computerId, const DrivePosition & position);
 
+    //  Whether the drive can be on the computer. A drive known to be an
+    //  emulator's, or a real Apple's, goes only to a computer known to be the
+    //  same kind. A drive of neither goes anywhere.
+    static bool  IsSameKindOfComputer (const Drive & drive, const Computer & computer);
+
+    //  Records whether the computer is emulated, and so are the drives on it.
+    static void  SetEmulated (DiagnosticStore & store, const std::string & computerId, bool isEmulated);
+
 private:
     static constexpr HRESULT  kNotFound   = HRESULT_FROM_WIN32 (ERROR_NOT_FOUND);
     static constexpr HRESULT  kCannotMove = HRESULT_FROM_WIN32 (ERROR_INVALID_OPERATION);

@@ -238,9 +238,25 @@ public:
     static constexpr Byte    kResultTestId  = 9;
 
     using ChangedFn = std::function<void()>;
+    using NowFn     = std::function<int64_t()>;
+
+    //  When a step, or the suite, started and ended, in milliseconds of the
+    //  suite's clock, and -1 for one that hasn't.
+    struct Span
+    {
+        int64_t  startMs = -1;
+        int64_t  endMs   = -1;
+
+        //  The time so far, or the total of one that ended; 0 before the
+        //  start.
+        int64_t  GetElapsedMs (int64_t nowMs) const { return (startMs < 0) ? 0 : ((endMs < 0) ? nowMs : endMs) - startMs; }
+    };
 
     struct Snapshot
     {
+        std::vector<Span>                 spans;
+        Span                              total;
+        int64_t                           nowMs   = 0;
         std::vector<DriveSuiteStepState>  states;
         size_t                            current = 0;
         DriveSuiteEnd                     end     = DriveSuiteEnd::Running;
@@ -254,6 +270,9 @@ public:
 
     //  Called after each step starts or ends, on the thread of Run.
     void  SetOnChanged (ChangedFn fn) { m_onChanged = std::move (fn); }
+
+    //  The clock in place of the system's, for a test.
+    void  SetNow (NowFn fn) { m_now = std::move (fn); }
 
     //  Runs every step of the plan, or until one stops the suite. isCanceled
     //  is checked before each step. Returns the HRESULT of a failed link, and
@@ -271,16 +290,20 @@ public:
     static bool  HasStoppedEarly (DriveSuiteEnd end);
 
 private:
-    DriveSuiteEnd  Judge (const DriveSuiteStep & step, HRESULT hr, const DriveSuiteStepResult & result, DriveSuiteStepState & outState) const;
+    DriveSuiteEnd  Judge    (const DriveSuiteStep & step, HRESULT hr, const DriveSuiteStepResult & result, DriveSuiteStepState & outState) const;
     void           SetState (size_t index, DriveSuiteStepState state);
     void           SetEnd   (DriveSuiteEnd end, HRESULT hr);
+    int64_t        GetNowMs () const;
 
     DriveSuiteSettings           m_settings;
     std::vector<DriveSuiteStep>  m_plan;
     ChangedFn                    m_onChanged;
+    NowFn                        m_now;
 
     mutable std::mutex                m_lock;
     std::vector<DriveSuiteStepState>  m_states;
+    std::vector<Span>                 m_spans;
+    Span                              m_total;
     size_t                            m_current = 0;
     DriveSuiteEnd                     m_end     = DriveSuiteEnd::Running;
     HRESULT                           m_hr      = S_OK;

@@ -378,7 +378,7 @@ HRESULT DriveAssignment::MoveDrive (
     CBREx (driveFound,    kNotFound);
     CBREx (computerFound, kNotFound);
 
-    canMove = !drive->isBuiltIn;
+    canMove = !drive->isBuiltIn && IsSameKindOfComputer (*drive, *computer);
     CBREx (canMove,    kCannotMove);
     CBREx (isTargetOk, E_INVALIDARG);
 
@@ -398,6 +398,11 @@ HRESULT DriveAssignment::MoveDrive (
     drive->computerId  = computerId;
     drive->position    = position;
     drive->isDetected  = isDetected;
+
+    if (computer->isEmulated.has_value())
+    {
+        drive->isEmulated = computer->isEmulated;
+    }
 
 Error:
     return hr;
@@ -488,15 +493,22 @@ bool DriveAssignment::DoesKindFit (DriveKind kind, const DrivePosition & positio
 //
 //  The drives that can go at a position of a computer, each with where it is
 //  now, in catalog order. The computer's built-in drive is the only one that
-//  fits its built-in position.
+//  fits its built-in position. A drive from an emulator doesn't fit a real
+//  Apple, nor the reverse.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<DriveChoice> DriveAssignment::GetDrivesForPosition (const DiagnosticCatalogData & catalog, const std::string & computerId, const DrivePosition & position)
 {
     std::vector<DriveChoice>  choices;
+    const Computer          * computer = nullptr;
 
 
+
+    for (const Computer & each : catalog.computers)
+    {
+        computer = (each.id == computerId) ? &each : computer;
+    }
 
     for (const Drive & drive : catalog.drives)
     {
@@ -510,7 +522,7 @@ std::vector<DriveChoice> DriveAssignment::GetDrivesForPosition (const Diagnostic
         }
         else
         {
-            fits = DoesKindFit (drive.kind, position);
+            fits = DoesKindFit (drive.kind, position) && (computer == nullptr || IsSameKindOfComputer (drive, *computer));
         }
 
         if (fits)
@@ -529,4 +541,51 @@ std::vector<DriveChoice> DriveAssignment::GetDrivesForPosition (const Diagnostic
     }
 
     return choices;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveAssignment::IsSameKindOfComputer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveAssignment::IsSameKindOfComputer (const Drive & drive, const Computer & computer)
+{
+    return !drive.isEmulated.has_value() || drive.isEmulated == computer.isEmulated;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveAssignment::SetEmulated
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveAssignment::SetEmulated (DiagnosticStore & store, const std::string & computerId, bool isEmulated)
+{
+    Computer  * computer = store.FindComputer (computerId);
+
+
+
+    if (computer == nullptr)
+    {
+        return;
+    }
+
+    computer->isEmulated = isEmulated;
+
+    for (Drive & drive : store.GetCatalog().drives)
+    {
+        if (drive.computerId == computerId)
+        {
+            drive.isEmulated = isEmulated;
+        }
+    }
 }

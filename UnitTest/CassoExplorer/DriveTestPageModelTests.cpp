@@ -320,8 +320,32 @@ public:
 
         Assert::IsTrue (model.GetEntryStop (true)  == Stop::Stop);
         Assert::IsTrue (model.GetEntryStop (false) == Stop::HeatMap);
-        Assert::IsTrue (model.GetTabStop (Stop::Stop, false)    == Stop::HeatMap, L"the heat map is a stop while a test runs");
+        Assert::IsTrue (model.GetTabStop (Stop::Stop, false)       == Stop::SpeedChart, L"the chart is a stop once it has a reading");
+        Assert::IsTrue (model.GetTabStop (Stop::SpeedChart, false) == Stop::HeatMap, L"the heat map is a stop while a test runs");
         Assert::IsTrue (model.GetTabStop (Stop::HeatMap, false) == Stop::Count);
+    }
+
+
+    TEST_METHOD (GetTimeText_CountsFromTheStart_AndStopsAtTheEnd)
+    {
+        DriveTestPageModel        model;
+        std::shared_ptr<int64_t>  now = std::make_shared<int64_t> (1000);
+
+
+
+        model.SetNow ([now] () { return *now; });
+        model.SetDriveMap (kDrive2Only);
+
+        Assert::IsTrue (model.GetTimeText (DriveTestKind::Verify).empty(), L"no test has run");
+
+        model.StartVerify();
+        *now = 66000;
+        Assert::AreEqual (std::wstring (L"Time 1:05"), model.GetTimeText (DriveTestKind::Verify));
+        Assert::IsTrue (model.GetTimeText (DriveTestKind::Speed).empty(), L"another test has no time");
+
+        model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
+        *now = 99000;
+        Assert::AreEqual (std::wstring (L"Time 1:05"), model.GetTimeText (DriveTestKind::Verify));
     }
 
 
@@ -1011,8 +1035,9 @@ public:
 
         model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
 
-        Assert::IsTrue (model.GetTabStop (Stop::Start,  false) == Stop::Passes, L"Stop is disabled once the run ends");
-        Assert::IsTrue (model.GetTabStop (Stop::Passes, true)  == Stop::Start);
+        Assert::IsTrue (model.GetTabStop (Stop::Start,  false)     == Stop::SpeedChart, L"Stop is disabled once the run ends");
+        Assert::IsTrue (model.GetTabStop (Stop::SpeedChart, false) == Stop::Passes);
+        Assert::IsTrue (model.GetTabStop (Stop::Passes, true)      == Stop::SpeedChart);
     }
 
 

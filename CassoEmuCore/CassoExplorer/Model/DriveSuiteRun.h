@@ -47,6 +47,8 @@ public:
     {
         std::wstring         name;
         std::wstring         stateText;
+        std::wstring         timeText;
+        std::wstring         detailText;
         DriveSuiteStepState  state = DriveSuiteStepState::Waiting;
     };
 
@@ -92,6 +94,12 @@ public:
     float                                GetProgress      () const;
     std::wstring                         GetStateText     () const;
     std::wstring                         GetSummaryText   () const;
+    std::wstring                         GetClockText     () const;
+
+    //  Each step that ran with its state, its time, and its result, a step
+    //  a line.
+    std::wstring                         GetTimesText     () const;
+
     DriveTestPrompt                    * GetPrompt        () const;
     DriveSuiteSettings                   GetSettings      () const;
 
@@ -101,6 +109,12 @@ public:
     static std::wstring  GetStepName       (const DriveSuiteStep & step, const DriveSuiteSettings & settings);
     static std::wstring  GetStepStateText  (DriveSuiteStepState state);
     static std::wstring  GetEndText        (DriveSuiteEnd end);
+
+    //  Minutes and seconds, with hours for an hour or more.
+    static std::wstring  FormatElapsed     (int64_t elapsedMs);
+
+    //  The clock in place of the system's, for a test, set before Start.
+    void  SetNow (DriveSuite::NowFn fn) { m_now = std::move (fn); }
 
     //  The suite's stop text for a suite that ended before its last step.
     static std::string   GetResultSummary  (DriveSuiteEnd end);
@@ -124,11 +138,12 @@ private:
         std::vector<Byte>  area;
     };
 
-    size_t   GetModelIndex  (size_t step) const;
-    void     StartModel     (size_t model);
-    void     DrainStep      (size_t step);
-    void     FinishModel    (size_t model);
-    void     FinishPending  ();
+    size_t        GetModelIndex (size_t step) const;
+    std::wstring  GetDetailText (size_t step) const;
+    void          StartModel    (size_t model);
+    void          DrainStep     (size_t step);
+    void          FinishModel   (size_t model);
+    void          FinishPending ();
 
     DiagnosticReport  BuildCheckReport  (const std::string & timestamp) const;
     DiagnosticReport  BuildResultReport (const std::string & timestamp, DiagnosticStatus status) const;
@@ -141,6 +156,7 @@ private:
     std::vector<Pending>              m_pending;
     std::shared_ptr<Shared>           m_shared;
     DriveSuiteSettings                m_settings;
+    DriveSuite::NowFn                 m_now;
     State                             m_state       = State::Setup;
     DriveSuiteEnd                     m_end         = DriveSuiteEnd::Running;
     DriveController                   m_controller  = DriveController::DiskII;

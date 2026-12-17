@@ -30,6 +30,8 @@ HRESULT DriveTestRuns::RunSpeedTest (CassoLinkHost & host, int drive, DriveSpeed
 
 
 
+    ShowOnApple (host, drive, kAppleLabel, "Spindle speed");
+
     hr = host.RunDriveTest (CassoLinkCodec::kDriveTestSpeed, request, [&feed, &report] (const CassoLinkPacket & packet)
     {
         HRESULT  hrReading = S_OK;
@@ -183,6 +185,8 @@ HRESULT DriveTestRuns::RunVerifyTest (
     spec.passes  = passes;
     spec.pattern = pattern;
     spec.diskId  = MakeDiskId();
+
+    ShowOnApple (host, drive, kAppleLabel, "Format and verify");
 
     hr = RunVerifyPasses (host, spec, prompt, feed, report, isCanceled, ending);
 
@@ -544,6 +548,8 @@ HRESULT DriveTestRuns::RunStepperTest (
 
     spec.drive = drive;
 
+    ShowOnApple (host, drive, kAppleLabel, "Stepper test");
+
     hr = RunStepperStages (host, spec, prompt, feed, report, isCanceled, ending);
 
     ReadResults (host, hr, feed);
@@ -657,6 +663,8 @@ HRESULT DriveTestRuns::RunAlignmentTest (
 
 
 
+    ShowOnApple (host, drive, kAppleLabel, "Alignment");
+
     hr = host.RunDriveTest (CassoLinkCodec::kStepTestAlign, request, [&feed, &report] (const CassoLinkPacket & packet)
     {
         if (packet.command != CassoLinkCodec::kStepTestAlignReading)
@@ -698,6 +706,8 @@ HRESULT DriveTestRuns::RunScanTest (CassoLinkHost & host, int drive, DriveSpeedF
 
 
 
+    ShowOnApple (host, drive, kAppleLabel, "Quarter-track scan");
+
     hr = host.RunDriveTest (CassoLinkCodec::kDriveTestScan, request, [&feed, &report] (const CassoLinkPacket & packet)
     {
         HRESULT                          hrGroup = S_OK;
@@ -725,6 +735,32 @@ HRESULT DriveTestRuns::RunScanTest (CassoLinkHost & host, int drive, DriveSpeedF
     report (0);
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestRuns::ShowOnApple
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestRuns::ShowOnApple (CassoLinkHost & host, int drive, const std::string & operation, const std::string & test)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    hr = host.SendLabel (operation);
+    CHR (hr);
+
+    hr = host.SendDriveNote ((Byte) drive, test);
+    CHR (hr);
+
+Error:
+    return;
 }
 
 
@@ -783,6 +819,8 @@ HRESULT DriveTestRuns::RunCaptureTest (CassoLinkHost & host, int drive, int posi
     CassoLinkStatus     status;
 
 
+
+    ShowOnApple (host, drive, kAppleLabel, "Track capture");
 
     hr = TrackCaptureTest::Capture (host, (Byte) drive, position, result);
 

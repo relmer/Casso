@@ -2,10 +2,12 @@
 
 #include "CassoExplorer/Model/DriveSuiteSteps.h"
 #include "CassoExplorer/Model/DriveSpeedFeed.h"
+#include "CassoExplorer/Model/DriveSuiteRun.h"
 #include "CassoExplorer/Model/DriveTestPrompt.h"
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
 #include "CassoLink/Diagnostics/DiagnosticReport.h"
 #include "CassoLink/Diagnostics/StepperTest.h"
+#include "Core/TextEncoding.h"
 
 
 
@@ -63,6 +65,9 @@ HRESULT DriveSuiteSteps::RunStep (size_t index, const DriveSuiteStep & step, Dri
 
     m_prompt.SetOnRequest ([this] () { m_report (0); });
 
+    DriveTestRuns::ShowOnApple (m_host, m_drive, std::format ("Full drive test: step {} of {}", index + 1, m_feeds.size()),
+                                TextEncoding::WideToUtf8 (DriveSuiteRun::GetStepName (step, m_settings)));
+
     switch (step.kind)
     {
         case DriveSuiteStepKind::CheckAndFormat: hr = RunCheckAndFormat (*m_feeds[index], outResult);   break;
@@ -74,8 +79,71 @@ HRESULT DriveSuiteSteps::RunStep (size_t index, const DriveSuiteStep & step, Dri
 
     m_prompt.SetOnRequest (nullptr);
 
+    if (SUCCEEDED (hr) && outResult.end == DriveSuiteStepEnd::Done)
+    {
+        LogOnApple (step, outResult);
+    }
+
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteSteps::LogOnApple
+//
+//  A line that isn't sent is ignored, as the next step's request fails on the
+//  same link.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveSuiteSteps::LogOnApple (const DriveSuiteStep & step, const DriveSuiteStepResult & result)
+{
+    HRESULT     hr  = S_OK;
+    SYSTEMTIME  now = {};
+
+
+
+    GetLocalTime (&now);
+
+    hr = m_host.SendLog (now.wHour, now.wMinute, GetAppleLogText (step, result));
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteSteps::GetAppleLogText
+//
+//  A speed's state is from its band, as the suite judges it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DriveSuiteSteps::GetAppleLogText (const DriveSuiteStep & step, const DriveSuiteStepResult & result)
+{
+    bool                 isSpeed = step.kind == DriveSuiteStepKind::Speed && result.hasSpeed;
+    DriveSuiteStepState  state   = isSpeed ? DriveSuite::ClassifySpeed (result.meanRpm) : result.state;
+    std::string          text    = TextEncoding::WideToUtf8 (DriveSuiteRun::GetStepStateText (state)) + ": ";
+
+
+
+    switch (step.kind)
+    {
+        case DriveSuiteStepKind::CheckAndFormat: text += "disk check";                                                     break;
+        case DriveSuiteStepKind::Speed:          text += isSpeed ? std::format ("speed, {:.1f} RPM", result.meanRpm) : "speed"; break;
+        case DriveSuiteStepKind::Stepper:        text += "stepper test";                                                   break;
+        case DriveSuiteStepKind::Verify:         text += "verify, " + TextEncoding::WideToUtf8 (DriveTestPageModel::GetPatternLabels()[step.pattern]); break;
+        case DriveSuiteStepKind::Leave:          text += "final format";                                                    break;
+    }
+
+    return text;
 }
 
 

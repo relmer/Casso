@@ -212,6 +212,8 @@ void DriveTestFormPane::Hide()
 
 void DriveTestFormPane::AddStop (IDxuiControl & control)
 {
+    control.SetFocusable (true);
+
     m_stops.push_back (&control);
 }
 

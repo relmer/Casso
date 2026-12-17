@@ -46,7 +46,8 @@ DriveTestWindow::DriveTestWindow (ExplorerContext & context, IFileSystem & fs, c
     m_services.connections = &m_connections;
     m_services.getRuns     = [this]() -> const DriveRunsByDrive & { return m_runs; };
     m_services.onChanged   = [this] (const std::wstring & nodeId) { OnChanged (nodeId); };
-    m_services.exportReport = [this] (const std::string & driveId) { ExportReport (driveId); };
+    m_services.exportReport = [this] (const std::string & driveId, const std::string & runId) { ExportReport (driveId, runId); };
+    m_services.getRunState = [this] (const std::string & driveId) { return GetRunState (driveId); };
     m_services.getNow      = []()
     {
         SYSTEMTIME  utc = {};
@@ -140,6 +141,8 @@ void DriveTestWindow::OnCreate()
     m_tree->SetLeftPadDip (kTreeLeftPadDip);
     m_tree->SetOnSelect ([this] (const std::wstring & id) { ShowNode (id); });
     m_tree->SetDotColorFn ([] (int dot, const IDxuiTheme & theme) { return DriveTestTreeModel::GetHealthColor (DriveTestTreeModel::GetDotHealth (dot), theme); });
+
+    m_tree->SetHwnd (GetHwnd());
 
     m_editor.Create (*m_tree);
 
@@ -345,6 +348,9 @@ void DriveTestWindow::ShowLink (const std::string & link, int drive)
 //
 //  DriveTestWindow::Refresh
 //
+//  The clock timer runs while a suite, a cross-check, or the test on the
+//  page does, so the times count up between the Apple's replies.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DriveTestWindow::Refresh()
@@ -352,6 +358,11 @@ void DriveTestWindow::Refresh()
     m_testPage.Refresh();
     m_suitePage.Refresh();
     m_crossPage.Refresh();
+
+    if (!m_isClockOn && (m_suitePage.IsRunning() || m_crossPage.IsRunning() || m_testPage.IsTiming()) && GetHwnd() != nullptr)
+    {
+        m_isClockOn = ::SetTimer (GetHwnd(), kClockTimerId, kClockMs, &DriveTestWindow::OnClockTimer) != 0;
+    }
 }
 
 
@@ -704,8 +715,9 @@ void DriveTestWindow::ExpandAncestors (const DriveTestSelection & selection)
 //
 //  DriveTestWindow::ShowNode
 //
-//  The page of the node, and no page for the Not attached group. When the
-//  keyboard is in a page, it moves to the new page.
+//  The page of the node, and no page for the Not attached group. A drive whose
+//  test is running has the test's page, with Back to the drive's page. When
+//  the keyboard is in a page, it moves to the new page.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -717,9 +729,16 @@ void DriveTestWindow::ShowNode (const std::wstring & nodeId)
 
 
 
-    HideAllPages();
-
     m_selectedId = nodeId;
+
+    if (isParsed && selection.kind == DriveTestNodeKind::Drive && ShowRunningTest (selection.driveId))
+    {
+        SetZone (inPage ? Zone::Page : Zone::Tree);
+        UpdateExport();
+        return;
+    }
+
+    HideAllPages();
 
     if (isParsed)
     {
@@ -772,10 +791,8 @@ void DriveTestWindow::OpenTest (DriveAction action)
 {
     const Drive            * drive   = m_store.FindDrive (m_drivePage.GetDriveId());
     std::string              link;
-    int                      number  = 0;
     DriveTestPage::Section   section = DriveTestPage::Section::Speed;
     bool                     isTest  = action != DriveAction::FullSuite;
-    std::wstring             linkId;
 
 
 
@@ -790,8 +807,7 @@ void DriveTestWindow::OpenTest (DriveAction action)
         return;
     }
 
-    link   = m_connections.FindLinkOfComputer (drive->computerId);
-    number = DriveTestConnections::GetDriveNumber (drive->position);
+    link = m_connections.FindLinkOfComputer (drive->computerId);
 
     if (link.empty() || !drive->isDetected)
     {
@@ -808,21 +824,9 @@ void DriveTestWindow::OpenTest (DriveAction action)
         default:                            break;
     }
 
-    HideAllPages();
+    OpenTestPage (*drive, link);
 
-    m_testDriveId = drive->id;
-    m_view        = View::Test;
-
-    m_title->SetText    (TextEncoding::Utf8ToWide (drive->label));
-    m_back->SetVisible  (true);
-    m_title->SetVisible (true);
-
-    linkId = TreeModel::MakeLinkDriveId (TextEncoding::NarrowToWide (link), DriveTestConnections::kDiskSlot, number);
-
-    m_testPage.SetPickerShown (false);
-    m_testPage.Update         (linkId, true);
-    m_testPage.SelectDrive    (number);
-    m_testPage.ShowSection    (section);
+    m_testPage.ShowSection (section);
 
     m_zone = Zone::Page;
 
@@ -837,11 +841,121 @@ void DriveTestWindow::OpenTest (DriveAction action)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestWindow::OpenTestPage
+//
+//  The single tests' page for the drive, under the Back button. The drive is
+//  remembered for its link, so a test that runs is found from its drive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::OpenTestPage (const Drive & drive, const std::string & link)
+{
+    int           number = DriveTestConnections::GetDriveNumber (drive.position);
+    std::wstring  linkId = TreeModel::MakeLinkDriveId (TextEncoding::NarrowToWide (link), DriveTestConnections::kDiskSlot, number);
+
+
+
+    HideAllPages();
+
+    m_testDrives[link] = drive.id;
+    m_view             = View::Test;
+
+    m_title->SetText    (TextEncoding::Utf8ToWide (drive.label));
+    m_back->SetVisible  (true);
+    m_title->SetVisible (true);
+
+    m_testPage.SetPickerShown (false);
+    m_testPage.Update         (linkId, true);
+    m_testPage.SelectDrive    (number);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::GetRunState
+//
+//  A suite runs on one drive at a time. A single test uses its computer's
+//  link, so another computer's drives can still be tested.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveRunState DriveTestWindow::GetRunState (const std::string & driveId)
+{
+    const Drive    * drive = m_store.FindDrive (driveId);
+    std::string      link  = (drive != nullptr) ? m_connections.FindLinkOfComputer (drive->computerId) : std::string();
+    auto             found = m_testDrives.find (link);
+    DriveRunState    state = DriveRunState::Idle;
+
+
+
+    if (m_suitePage.IsRunning())
+    {
+        state = (driveId == m_suiteDriveId) ? DriveRunState::SuiteHere : DriveRunState::Busy;
+    }
+    else if (found != m_testDrives.end() && m_testPage.IsRunning (link))
+    {
+        state = (found->second == driveId) ? DriveRunState::TestHere : DriveRunState::Busy;
+    }
+
+    return state;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::ShowRunningTest
+//
+//  The page of the test that runs on the drive. Returns false when none
+//  does, and nothing changes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestWindow::ShowRunningTest (const std::string & driveId)
+{
+    const Drive    * drive   = m_store.FindDrive (driveId);
+    DriveRunState    state   = GetRunState (driveId);
+    bool             isShown = false;
+
+
+
+    if (drive == nullptr)
+    {
+        return false;
+    }
+
+    if (state == DriveRunState::SuiteHere)
+    {
+        isShown = OpenSuite (driveId);
+    }
+    else if (state == DriveRunState::TestHere)
+    {
+        OpenTestPage (*drive, m_connections.FindLinkOfComputer (drive->computerId));
+        Layout (m_boundsPx, *GetScaler());
+        Invalidate();
+
+        isShown = true;
+    }
+
+    return isShown;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestWindow::OpenSuite
 //
 //  The suite's page for the drive's connection, under the Back button. A
-//  drive that cannot be tested now opens nothing. Returns whether the page
-//  opened.
+//  drive that cannot be tested now opens nothing, and neither does one other
+//  than the drive whose suite runs. Returns whether the page opened.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -863,15 +977,15 @@ bool DriveTestWindow::OpenSuite (const std::string & driveId)
     link   = m_connections.FindLinkOfComputer (drive->computerId);
     number = DriveTestConnections::GetDriveNumber (drive->position);
 
-    if (link.empty() || !drive->isDetected)
+    if (link.empty() || !drive->isDetected || (m_suitePage.IsRunning() && m_suiteDriveId != driveId))
     {
         return false;
     }
 
     HideAllPages();
 
-    m_testDriveId = drive->id;
-    m_view        = View::Suite;
+    m_suiteDriveId = drive->id;
+    m_view         = View::Suite;
 
     m_title->SetText    (TextEncoding::Utf8ToWide (drive->label));
     m_back->SetVisible  (true);
@@ -1134,6 +1248,12 @@ Error:
 
 void DriveTestWindow::GoBack()
 {
+    DriveTestSelection  selection;
+    bool                isParsed = DriveTestTreeModel::TryParseNodeId (m_selectedId, selection);
+    bool                isDrive  = isParsed && selection.kind == DriveTestNodeKind::Drive;
+
+
+
     if (m_view != View::Test && m_view != View::Suite && m_view != View::CrossCheck)
     {
         return;
@@ -1141,7 +1261,21 @@ void DriveTestWindow::GoBack()
 
     m_zone = Zone::Page;
 
-    ShowNode (m_selectedId);
+    HideAllPages();
+
+    if (isDrive)
+    {
+        m_drivePage.Open (selection.driveId);
+        m_view = View::Drive;
+
+        UpdateExport();
+        Invalidate();
+    }
+    else
+    {
+        ShowNode (m_selectedId);
+    }
+
     SetZone (Zone::Page);
 }
 
@@ -1516,6 +1650,16 @@ bool DriveTestWindow::OnMouse (const DxuiMouseEvent & ev)
 
     Animate();
 
+    //  A dragged row has every event, wherever the pointer is, so a page
+    //  under it cannot take the release.
+    if (m_tree != nullptr && m_tree->IsDragging())
+    {
+        isHandled = m_tree->OnMouse (ev);
+        Invalidate();
+
+        return isHandled;
+    }
+
     if ((isPress || isRight) && PtInRect (&tree, point) && !m_editor.IsRenaming())
     {
         SetZone (Zone::Tree);
@@ -1550,20 +1694,41 @@ bool DriveTestWindow::OnMouse (const DxuiMouseEvent & ev)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DriveTestWindow::GetCursorForPoint
+//  DriveTestWindow::GetKeyboardControl
 //
-//  The no-drop cursor while a drive is dragged over a place it cannot be
-//  dropped.
+//  The tree while it has the keyboard, for its menu on the Menu key and
+//  Shift+F10.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-LPCWSTR DriveTestWindow::GetCursorForPoint (POINT clientPx) const
+IDxuiControl * DriveTestWindow::GetKeyboardControl() const
 {
-    LPCWSTR  cursor = m_editor.GetCursor (clientPx);
+    return (m_zone == Zone::Tree && m_tree != nullptr) ? m_tree : DxuiWindow::GetKeyboardControl();
+}
 
 
 
-    return (cursor != nullptr) ? cursor : DxuiWindow::GetCursorForPoint (clientPx);
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::OnCaptureChanged
+//
+//  A drag ends when another window takes the mouse, as the release would
+//  never arrive. A release of the mouse is not one: the window releases it
+//  just before it routes the button's release.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult DriveTestWindow::OnCaptureChanged (HWND newCapture)
+{
+    if (newCapture != nullptr && newCapture != GetHwnd() && m_tree != nullptr && m_tree->IsDragging())
+    {
+        m_tree->CancelDrag();
+        Invalidate();
+    }
+
+    return DxuiMessageResult::NotHandled;
 }
 
 
@@ -1631,6 +1796,41 @@ void CALLBACK DriveTestWindow::OnTickTimer (HWND hwnd, UINT, UINT_PTR timerId, D
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestWindow::OnClockTimer
+//
+//  Once a second while a suite, a cross-check, or the test on the page runs.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CALLBACK DriveTestWindow::OnClockTimer (HWND hwnd, UINT, UINT_PTR timerId, DWORD)
+{
+    DriveTestWindow  * window    = s_windows.contains (hwnd) ? s_windows[hwnd] : nullptr;
+    bool               isRunning = window != nullptr && (window->m_suitePage.IsRunning() || window->m_crossPage.IsRunning() || window->m_testPage.IsTiming());
+
+
+
+    if (isRunning)
+    {
+        window->m_suitePage.UpdateTimes();
+        window->m_crossPage.UpdateTimes();
+        window->m_testPage.UpdateTimes();
+        return;
+    }
+
+    ::KillTimer (hwnd, timerId);
+
+    if (window != nullptr)
+    {
+        window->m_isClockOn = false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestWindow::UpdateExport
 //
 //  The Export report button is enabled for a drive and for a run. When it is
@@ -1662,7 +1862,7 @@ void DriveTestWindow::UpdateExport()
 //
 //  DriveTestWindow::ExportSelected
 //
-//  The health report of the drive of the selected drive or run.
+//  The health report of the selected drive, or of the selected run alone.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1676,7 +1876,7 @@ void DriveTestWindow::ExportSelected()
 
     if (!driveId.empty())
     {
-        ExportReport (driveId);
+        ExportReport (driveId, selection.runId);
     }
 }
 
@@ -1693,14 +1893,14 @@ void DriveTestWindow::ExportSelected()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DriveTestWindow::ExportReport (const std::string & driveId)
+void DriveTestWindow::ExportReport (const std::string & driveId, const std::string & runId)
 {
     std::wstring        path;
     DriveReportOutcome  outcome = DriveReportOutcome::Failed;
 
 
 
-    outcome = DriveReportExport::Export (m_store, m_context.dialogs, m_fs, GetHwnd(), driveId, m_services.getNow(), VERSION_STRING, path);
+    outcome = DriveReportExport::Export (m_store, m_context.dialogs, m_fs, GetHwnd(), driveId, runId, m_services.getNow(), VERSION_STRING, path);
 
     if (outcome == DriveReportOutcome::Failed)
     {
@@ -1723,6 +1923,7 @@ void DriveTestWindow::ExportReport (const std::string & driveId)
 void DriveTestWindow::OnWindowDestroy()
 {
     ::KillTimer (GetHwnd(), kTickTimerId);
+    ::KillTimer (GetHwnd(), kClockTimerId);
     s_windows.erase (GetHwnd());
     m_isTicking = false;
 }

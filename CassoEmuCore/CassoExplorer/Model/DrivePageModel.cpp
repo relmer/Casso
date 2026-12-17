@@ -23,7 +23,8 @@ void DrivePageModel::Set (
     const Drive                      & drive,
     const Computer                   * computer,
     bool                               isComputerConnected,
-    const std::vector<DiagnosticRun> & runs)
+    const std::vector<DiagnosticRun> & runs,
+    DriveRunState                      runState)
 {
     std::wstring  lastTest   = DriveTestTreeModel::GetLastTestText (runs);
     bool          isAttached = computer != nullptr && !drive.computerId.empty();
@@ -37,6 +38,7 @@ void DrivePageModel::Set (
     m_lastTestedText = lastTest.empty() ? std::wstring (L"Never tested") : L"Last tested " + lastTest;
     m_hasTests     = IsTestable (drive.kind);
     m_canRun       = m_hasTests && isComputerConnected && drive.isDetected;
+    m_runState     = runState;
 
     if (isAttached)
     {
@@ -192,11 +194,19 @@ void DrivePageModel::BuildButtons()
 //
 //  DrivePageModel::AddSuiteButton
 //
+//  For a drive whose suite runs, the button opens the running suite.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DrivePageModel::AddSuiteButton()
 {
-    m_buttons.push_back (DriveActionButton { DriveAction::FullSuite, L"Run full suite", m_canRun });
+    bool             isHere    = m_runState == DriveRunState::SuiteHere;
+    bool             isEnabled = isHere || (m_canRun && m_runState == DriveRunState::Idle);
+    const wchar_t  * label     = isHere ? L"Show running suite" : L"Run full suite";
+
+
+
+    m_buttons.push_back (DriveActionButton { DriveAction::FullSuite, label, isEnabled });
 }
 
 
@@ -211,11 +221,15 @@ void DrivePageModel::AddSuiteButton()
 
 void DrivePageModel::AddSingleTestButtons()
 {
-    m_buttons.push_back (DriveActionButton { DriveAction::Speed,           L"Speed",             m_canRun });
-    m_buttons.push_back (DriveActionButton { DriveAction::FormatAndVerify, L"Format and verify", m_canRun });
-    m_buttons.push_back (DriveActionButton { DriveAction::Stepper,         L"Stepper test",      m_canRun });
-    m_buttons.push_back (DriveActionButton { DriveAction::Alignment,       L"Alignment test",    m_canRun });
-    m_buttons.push_back (DriveActionButton { DriveAction::CaptureTrack,    L"Capture a track",   m_canRun });
+    bool  isEnabled = m_canRun && (m_runState == DriveRunState::Idle || m_runState == DriveRunState::TestHere);
+
+
+
+    m_buttons.push_back (DriveActionButton { DriveAction::Speed,           L"Speed",             isEnabled });
+    m_buttons.push_back (DriveActionButton { DriveAction::FormatAndVerify, L"Format and verify", isEnabled });
+    m_buttons.push_back (DriveActionButton { DriveAction::Stepper,         L"Stepper test",      isEnabled });
+    m_buttons.push_back (DriveActionButton { DriveAction::Alignment,       L"Alignment test",    isEnabled });
+    m_buttons.push_back (DriveActionButton { DriveAction::CaptureTrack,    L"Capture a track",   isEnabled });
 }
 
 

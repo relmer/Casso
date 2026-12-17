@@ -8,6 +8,7 @@
 #include "CassoExplorer/Window/DriveTestPromptPresenter.h"
 
 class DriveStepperMap;
+class DriveSuiteSegments;
 class DriveVerifyGrid;
 struct ExplorerContext;
 
@@ -22,10 +23,12 @@ struct ExplorerContext;
 //  The page of the full suite for one drive. Before the suite starts, it has
 //  the passes of each pattern, the neighbor-track check, "Leave the disk
 //  formatted as", the steps the suite will run, and Run full suite. While
-//  it runs, it has a state for each step, the overall progress, the live
-//  results of the step that runs, and Stop. After it ends, it has each
-//  step's state, how the suite ended, and Run again; the window saves the run
-//  and opens its results.
+//  it runs, a header has the step, the time so far and the time left, and
+//  Stop; under it are a segment for each step in the color of its result,
+//  tiles for the speed, the current track, and the failed sectors, and the
+//  steps in a column beside the live results of the step that runs. After it
+//  ends, Run again replaces Stop; the window saves the run and opens its
+//  results.
 //
 //  Every control is a stop of the page, so Tab visits the passes, the check
 //  box, the format and its field, and the button of the state the page is in.
@@ -39,7 +42,9 @@ public:
     DriveSuitePage (ExplorerContext & context, IDriveTestHost & host);
     ~DriveSuitePage() override;
 
-    static constexpr int    kStateWidthDip     = 96;
+    static constexpr int    kStateWidthDip     = 72;
+    static constexpr int    kTimeWidthDip      = 64;
+    static constexpr int    kDetailWidthDip    = 144;
     static constexpr int    kLabelWidthDip     = 200;
     static constexpr int    kComboWidthDip     = 160;
     static constexpr int    kFieldLabelDip     = 112;
@@ -48,8 +53,15 @@ public:
     static constexpr int    kPassesWidthDip    = 200;
     static constexpr int    kDescriptionLines  = 3;
     static constexpr int    kProgressHeightDip = 8;
-    static constexpr int    kGridHeightDip     = 160;
-    static constexpr int    kMapHeightDip      = 104;
+    static constexpr int    kGridHeightDip     = 280;
+    static constexpr int    kMapHeightDip      = 160;
+    static constexpr int    kStepsWidthDip     = 260;
+    static constexpr int    kStepStateDip      = 64;
+    static constexpr int    kClockWidthDip     = 220;
+    static constexpr int    kTileHeightDip     = 56;
+    static constexpr int    kTileCaptionDip    = 20;
+    static constexpr float  kTileFontDip       = 20.0f;
+    static constexpr int    kTileCount         = 3;
     static constexpr int    kRpmHeightDip      = 40;
     static constexpr float  kRpmFontDip        = 28.0f;
     static constexpr float  kFieldFontDip      = 12.0f;
@@ -73,6 +85,9 @@ public:
     //  suite is passed to the window.
     void  Refresh();
 
+    //  The times of a running suite set again, once a second.
+    void  UpdateTimes();
+
     DriveSuiteRun        & GetRun ()       { return m_suite; }
     const DriveSuiteRun  & GetRun () const { return m_suite; }
 
@@ -88,8 +103,10 @@ protected:
 private:
     struct StepRow
     {
-        DxuiLabel  * name  = nullptr;
-        DxuiLabel  * state = nullptr;
+        DxuiLabel  * name   = nullptr;
+        DxuiLabel  * detail = nullptr;
+        DxuiLabel  * time   = nullptr;
+        DxuiLabel  * state  = nullptr;
     };
 
     void  CreateOptions   ();
@@ -97,10 +114,13 @@ private:
     void  ApplyModel      ();
     void  ApplyOptions    ();
     void  ApplyLive       ();
+    void  ApplyTiles      ();
     void  Stop            ();
     void  Reset           ();
     int   PlaceOptions    (int left, int right, int top);
-    int   PlaceLive       (int left, int right, int top);
+    int   PlaceHeader     (int left, int right, int top);
+    int   PlaceTiles      (int left, int right, int top);
+    void  PlaceLive       (int left, int right, int top);
 
     ExplorerContext            & m_context;
     DriveSuiteRun                m_suite;
@@ -126,7 +146,10 @@ private:
     DxuiLabel                  * m_fieldLabel    = nullptr;
     DxuiTextInput              * m_field         = nullptr;
     DxuiLabel                  * m_error         = nullptr;
-    DxuiProgressBar            * m_progress      = nullptr;
+    DriveSuiteSegments         * m_segments      = nullptr;
+    DxuiLabel                  * m_clock         = nullptr;
+    std::array<DxuiLabel *, 3>   m_tileCaptions  = {};
+    std::array<DxuiLabel *, 3>   m_tileValues    = {};
     DxuiLabel                  * m_rpm           = nullptr;
     DriveVerifyGrid            * m_grid          = nullptr;
     DriveStepperMap            * m_stepperMap    = nullptr;

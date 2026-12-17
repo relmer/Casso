@@ -19,6 +19,7 @@ DriveSuite::DriveSuite (const DriveSuiteSettings & settings)
       m_plan     (BuildPlan (settings))
 {
     m_states.assign (m_plan.size(), DriveSuiteStepState::Waiting);
+    m_spans.assign  (m_plan.size(), Span());
 }
 
 
@@ -226,6 +227,8 @@ DriveSuiteEnd DriveSuite::Judge (const DriveSuiteStep & step, HRESULT hr, const 
 //
 //  DriveSuite::SetState
 //
+//  A step's time starts when it is Running and ends at its next state.
+//
 //  A change is reported after the lock is released, so the function it calls
 //  may call GetSnapshot.
 //
@@ -240,6 +243,16 @@ void DriveSuite::SetState (size_t index, DriveSuiteStepState state)
 
         m_states[index] = state;
         m_current       = index;
+
+        if (state == DriveSuiteStepState::Running)
+        {
+            m_spans[index].startMs = GetNowMs();
+            m_total.startMs        = (m_total.startMs < 0) ? m_spans[index].startMs : m_total.startMs;
+        }
+        else if (m_spans[index].startMs >= 0)
+        {
+            m_spans[index].endMs = GetNowMs();
+        }
     }
 
     if (m_onChanged)
@@ -265,14 +278,30 @@ void DriveSuite::SetEnd (DriveSuiteEnd end, HRESULT hr)
 
 
 
-        m_end = end;
-        m_hr  = hr;
+        m_end         = end;
+        m_hr          = hr;
+        m_total.endMs = GetNowMs();
     }
 
     if (m_onChanged)
     {
         m_onChanged();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuite::GetNowMs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int64_t DriveSuite::GetNowMs() const
+{
+    return m_now ? m_now() : (int64_t) GetTickCount64();
 }
 
 
@@ -293,6 +322,9 @@ DriveSuite::Snapshot DriveSuite::GetSnapshot() const
 
 
     snapshot.states  = m_states;
+    snapshot.spans   = m_spans;
+    snapshot.total   = m_total;
+    snapshot.nowMs   = GetNowMs();
     snapshot.current = m_current;
     snapshot.end     = m_end;
     snapshot.hr      = m_hr;

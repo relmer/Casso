@@ -5,6 +5,7 @@
 #include "CassoExplorer/Window/DriveSpeedGauge.h"
 #include "CassoExplorer/Window/DriveTestPage.h"
 #include "CassoExplorer/Window/DriveStepperMap.h"
+#include "CassoExplorer/Window/DriveTipCharts.h"
 #include "CassoExplorer/Window/DriveVerifyGrid.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
 
@@ -157,7 +158,7 @@ void RunPage::CreateSection (const RunSection & section)
             break;
 
         default:
-            view.summary = CreateLabel (section.summaryText);
+            view.summary = section.summaryText.empty() ? nullptr : CreateLabel (section.summaryText);
             break;
     }
 
@@ -186,7 +187,8 @@ void RunPage::CreateSpeed (const RunSection & section, SectionView & view)
     view.gauge->SetRange      (DriveTestPageModel::kGaugeLowRpm, DriveTestPageModel::kGaugeHighRpm);
     view.gauge->SetTargetBand (DriveTestPageModel::kTargetLowRpm, DriveTestPageModel::kTargetHighRpm);
 
-    view.chart = m_panel->CreateChild<DxuiStripChart>();
+    view.chart = m_panel->CreateChild<DriveSpeedChart>();
+    view.chart->GetTips().SetHost (m_host.GetPopupHost(), m_panel);
     view.chart->SetWindowMs   (DriveSpeedRun::kWindowMs);
     view.chart->SetValueRange (DriveTestPageModel::kGaugeLowRpm, DriveTestPageModel::kGaugeHighRpm);
     view.chart->SetTargetBand (DriveTestPageModel::kTargetLowRpm, DriveTestPageModel::kTargetHighRpm);
@@ -199,6 +201,11 @@ void RunPage::CreateSpeed (const RunSection & section, SectionView & view)
     for (const SpeedReading & reading : section.readings)
     {
         view.chart->Add (reading.timeMs, reading.rpm);
+    }
+
+    if (!section.readings.empty())
+    {
+        AddStop (*view.chart);
     }
 
     view.summary = CreateLabel (section.summaryText, DxuiTextRole::Muted);
@@ -222,6 +229,9 @@ void RunPage::CreateVerify (const RunSection & section, SectionView & view)
 
     view.grid = m_panel->CreateChild<DriveVerifyGrid>();
     view.grid->SetSectors (section.sectors);
+    view.grid->GetTips().SetHost (m_host.GetPopupHost(), m_panel);
+
+    AddStop (*view.grid);
 
     if (section.hasSecondHalf)
     {
@@ -229,6 +239,9 @@ void RunPage::CreateVerify (const RunSection & section, SectionView & view)
 
         view.halfGrid = m_panel->CreateChild<DriveVerifyGrid>();
         view.halfGrid->SetSectors (section.secondHalf);
+        view.halfGrid->GetTips().SetHost (m_host.GetPopupHost(), m_panel);
+
+        AddStop (*view.halfGrid);
     }
 
     view.summary = CreateLabel (section.summaryText);
@@ -256,6 +269,9 @@ void RunPage::CreateStepper (const RunSection & section, SectionView & view)
 {
     view.map = m_panel->CreateChild<DriveStepperMap>();
     view.map->SetRun (section.stepper);
+    view.map->GetTips().SetHost (m_host.GetPopupHost(), m_panel);
+
+    AddStop (*view.map);
 
     view.summary = CreateLabel (section.summaryText);
 
@@ -300,6 +316,9 @@ void RunPage::CreateAlignment (const RunSection & section, SectionView & view)
 
     view.charts = m_panel->CreateChild<DriveAlignmentCharts>();
     view.charts->SetRun (section.alignment);
+    view.charts->GetTips().SetHost (m_host.GetPopupHost(), m_panel);
+
+    AddStop (*view.charts);
 }
 
 
@@ -377,8 +396,8 @@ void RunPage::PlaceControls (int left, int right, int top)
 //
 //  RunPage::PlaceSection
 //
-//  Returns the bottom of the section. The failure list is as tall as its
-//  lines.
+//  Returns the bottom of the section. The outcome, the summary, and the
+//  failure list are as tall as their text wrapped to the section's width.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -388,8 +407,7 @@ int RunPage::PlaceSection (const SectionView & view, int left, int right, int to
     int  labelH   = ToPx (DriveTestPage::kLabelHeightDip);
     int  dotPx    = (int) std::ceil (DxuiStatusDot::GetDiameterPx (m_host.GetScaler()));
     int  textLeft = left + dotPx + ToPx (kDotGapDip);
-    int  lines    = (view.failures != nullptr) ? DriveTestPage::GetLineCount (*view.failures) : 0;
-    int  summary  = (view.summary != nullptr) ? (std::max) (DriveTestPage::GetLineCount (*view.summary), 1) : 0;
+    int  textH    = 0;
     int  wordW    = ToPx (DriveTestPage::kWordWidthDip);
     int  rowH     = 0;
 
@@ -407,8 +425,10 @@ int RunPage::PlaceSection (const SectionView & view, int left, int right, int to
 
     if (view.outcome != nullptr)
     {
-        m_panel->PlaceChild (*view.outcome, RECT { left, top, right, top + labelH });
-        top += labelH + gap;
+        textH = GetTextHeightPx (*view.outcome, right - left);
+
+        m_panel->PlaceChild (*view.outcome, RECT { left, top, right, top + textH });
+        top += textH + gap;
     }
 
     if (view.rpm != nullptr)
@@ -470,16 +490,20 @@ int RunPage::PlaceSection (const SectionView & view, int left, int right, int to
 
     if (view.summary != nullptr)
     {
-        m_panel->PlaceChild (*view.summary, RECT { left, top, right, top + summary * labelH });
-        top += summary * labelH;
+        textH = GetTextHeightPx (*view.summary, right - left);
+
+        m_panel->PlaceChild (*view.summary, RECT { left, top, right, top + textH });
+        top += textH;
     }
 
     if (view.failures != nullptr)
     {
         top += gap;
 
-        m_panel->PlaceChild (*view.failures, RECT { left, top, right, top + lines * labelH });
-        top += lines * labelH;
+        textH = GetTextHeightPx (*view.failures, right - left);
+
+        m_panel->PlaceChild (*view.failures, RECT { left, top, right, top + textH });
+        top += textH;
     }
 
     return top;
@@ -491,10 +515,39 @@ int RunPage::PlaceSection (const SectionView & view, int left, int right, int to
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  RunPage::GetTextHeightPx
+//
+//  A label's height with its text wrapped to `widthPx`: at least a row for
+//  each of its lines, for a host that can't measure text.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int RunPage::GetTextHeightPx (const DxuiLabel & label, int widthPx) const
+{
+    const DxuiDpiScaler & scaler    = m_host.GetScaler();
+    int                   rows      = (std::max) (DriveTestPage::GetLineCount (label), 1);
+    float                 widthDip  = (float) widthPx * 96.0f / (float) scaler.GetDpi();
+    float                 heightDip = 0.0f;
+    HRESULT               hr        = label.MeasureWrappedDip (widthDip, heightDip);
+
+
+
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    return (std::max) (rows * ToPx (DriveTestPage::kLabelHeightDip), (int) std::ceil (scaler.ToPxf (heightDip)));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RunPage::HandleKey
 //
-//  The scrolling keys move the page. The page has no control that takes
-//  them, and the link that has focus would take the arrow keys otherwise.
+//  A map or a chart with the focus takes the arrow keys, Home, and End for
+//  its cells. Otherwise the scrolling keys move the page, and the link that
+//  has focus doesn't take them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -504,8 +557,14 @@ bool RunPage::HandleKey (const DxuiKeyEvent & ev)
     int   pageH     = (m_panel != nullptr) ? (int) (m_panel->GetViewportPx().bottom - m_panel->GetViewportPx().top) : 0;
     bool  isDown    = ev.kind == DxuiKeyEventKind::Down && !ev.ctrl && !ev.alt;
     bool  isHandled = isDown && m_isVisible && m_panel != nullptr;
+    bool  isCells   = dynamic_cast<IDriveTipCells *> (GetFocusedControl()) != nullptr;
 
 
+
+    if (isCells && DriveTestFormPane::HandleKey (ev))
+    {
+        return true;
+    }
 
     if (isHandled)
     {

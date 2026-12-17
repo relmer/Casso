@@ -557,6 +557,30 @@ public:
 
 
 
+    //  A suite's section whose summary is the reason it failed has it once.
+    TEST_METHOD (Suite_AFailedSection_HasItsReasonOnce)
+    {
+        DiagnosticRun     run = MakeRun (DriveTestKind::Speed, End::Complete);
+        DiagnosticReport  result;
+        RunPageModel      page;
+
+
+
+        result.testId  = DriveSuite::kResultTestId;
+        result.status  = DiagnosticStatus::Failed;
+        result.summary = "A step failed.";
+
+        run.kind = DiagnosticRunKind::Suite;
+        run.reports.push_back (result);
+
+        page = MakePage (run);
+
+        Assert::AreEqual (std::wstring (L"A step failed."), page.GetSections().back().outcomeText);
+        Assert::IsTrue (page.GetSections().back().summaryText.empty());
+    }
+
+
+
     TEST_METHOD (Suite_HealthIsTheWorstOfItsSections)
     {
         DiagnosticRun     run   = MakeRun (DriveTestKind::Verify, End::Complete);

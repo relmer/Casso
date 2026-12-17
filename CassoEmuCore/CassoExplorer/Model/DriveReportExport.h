@@ -57,6 +57,7 @@ public:
                                        IFileSystem         & fs,
                                        HWND                  owner,
                                        const std::string   & driveId,
+                                       const std::string   & runId,
                                        const std::string   & madeAt,
                                        const std::string   & version,
                                        std::wstring        & outPath);

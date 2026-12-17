@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "CassoExplorer/Model/DriveSuiteRun.h"
 #include "CassoExplorer/Model/DriveTestPageModel.h"
 #include "CassoLink/CassoLinkClient.h"
 #include "CassoLink/CassoLinkHost.h"
@@ -99,7 +100,7 @@ void DriveTestPageModel::Start()
     m_failure.clear();
     m_kind       = DriveTestKind::Speed;
     m_runDrive   = GetSelectedDrive();
-    m_state      = DriveTestState::LoadingModule;
+    SetState (DriveTestState::LoadingModule);
     m_isStopping = false;
 }
 
@@ -141,7 +142,7 @@ void DriveTestPageModel::AddReading (int64_t timeMs, double rpm)
     }
 
     m_run.Add (timeMs, rpm);
-    m_state = DriveTestState::Running;
+    SetState (DriveTestState::Running);
 }
 
 
@@ -172,7 +173,7 @@ void DriveTestPageModel::Finish (HRESULT hr, const CassoLinkStatus & status)
 
     if (canceled || (m_isStopping && SUCCEEDED (hr)))
     {
-        m_state     = DriveTestState::Canceled;
+        SetState (DriveTestState::Canceled);
         m_endStatus = DiagnosticStatus::Canceled;
     }
     else if (FAILED (hr))
@@ -181,7 +182,7 @@ void DriveTestPageModel::Finish (HRESULT hr, const CassoLinkStatus & status)
     }
     else if (status.error == CassoLinkHost::kErrorNone)
     {
-        m_state     = DriveTestState::Complete;
+        SetState (DriveTestState::Complete);
         m_endStatus = DiagnosticStatus::Complete;
     }
     else if (status.error == CassoLinkHost::kErrorNotFound && status.done == 0)
@@ -215,6 +216,68 @@ void DriveTestPageModel::Finish (HRESULT hr, const CassoLinkStatus & status)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestPageModel::SetState
+//
+//  A run is timed from its start to its end. Results read back from the
+//  Apple end with no start, so they have no time.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPageModel::SetState (DriveTestState state)
+{
+    int64_t  now       = m_now ? m_now() : (int64_t) GetTickCount64();
+    bool     wasActive = IsActive();
+
+
+
+    m_state = state;
+
+    if (!wasActive)
+    {
+        m_startMs = IsActive() ? now : -1;
+    }
+
+    if (!IsActive())
+    {
+        m_endMs = now;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetTimeText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetTimeText (DriveTestKind kind) const
+{
+    int64_t  now = m_endMs;
+
+
+
+    if (kind != m_kind || m_state == DriveTestState::Idle || m_startMs < 0)
+    {
+        return std::wstring();
+    }
+
+    if (IsActive())
+    {
+        now = m_now ? m_now() : (int64_t) GetTickCount64();
+    }
+
+    return std::format (L"Time {}", DriveSuiteRun::FormatElapsed (now - m_startMs));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestPageModel::Fail
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -222,7 +285,7 @@ void DriveTestPageModel::Finish (HRESULT hr, const CassoLinkStatus & status)
 void DriveTestPageModel::Fail (const std::wstring & message, DiagnosticStatus status)
 {
     m_failure    = message;
-    m_state      = DriveTestState::Failed;
+    SetState (DriveTestState::Failed);
     m_endStatus  = status;
     m_isStopping = false;
 }
@@ -451,6 +514,7 @@ bool DriveTestPageModel::IsStopAvailable (Stop stop) const
         case Stop::DrivePicker:    isAvailable = m_isPickerShown && CanPick();                         break;
         case Stop::Start:          isAvailable = CanStart();                                           break;
         case Stop::Stop:           isAvailable = CanStopSpeed();                                       break;
+        case Stop::SpeedChart:     isAvailable = HasReading();                                         break;
         case Stop::Passes:         isAvailable = CanSetOptions();                                      break;
         case Stop::Pattern:        isAvailable = CanSetOptions();                                      break;
         case Stop::NeighborCheck:  isAvailable = CanSetOptions();                                      break;
@@ -458,12 +522,15 @@ bool DriveTestPageModel::IsStopAvailable (Stop stop) const
         case Stop::VerifyVolume:   isAvailable = CanSetOptions() && HasLeaveField (DriveTestKind::Verify);  break;
         case Stop::Verify:         isAvailable = CanStartVerify();                                     break;
         case Stop::VerifyStop:     isAvailable = CanStopVerify();                                      break;
+        case Stop::VerifyGrid:     isAvailable = !FormatVerifySummary (m_sectors).empty();             break;
         case Stop::StepperLeave:   isAvailable = CanSetOptions();                                      break;
         case Stop::StepperVolume:  isAvailable = CanSetOptions() && HasLeaveField (DriveTestKind::Stepper); break;
         case Stop::StepperStart:   isAvailable = CanStartStepper();                                    break;
         case Stop::StepperStop:    isAvailable = CanStopStepper();                                     break;
+        case Stop::StepperMap:     isAvailable = StepperTest::HasTested (m_stepper);                   break;
         case Stop::AlignStart:     isAvailable = CanStartAlignment();                                  break;
         case Stop::AlignStop:      isAvailable = CanStopAlignment();                                   break;
+        case Stop::AlignCharts:    isAvailable = HasAlignmentReads();                                  break;
         case Stop::Scan:           isAvailable = m_isScanShown && CanStart();                          break;
         case Stop::ScanStop:       isAvailable = m_isScanShown && CanStopScan();                       break;
         case Stop::HeatMap:        isAvailable = m_isScanShown;                                        break;
@@ -475,6 +542,33 @@ bool DriveTestPageModel::IsStopAvailable (Stop stop) const
     }
 
     return isAvailable;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::HasAlignmentReads
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestPageModel::HasAlignmentReads() const
+{
+    bool  hasReads = false;
+
+
+
+    for (const AlignTrack & track : m_alignment.tracks)
+    {
+        for (size_t offset = 0; offset < AlignTrack::kOffsetCount; offset++)
+        {
+            hasReads = hasReads || track.fromAbove[offset].isMade || track.fromBelow[offset].isMade;
+        }
+    }
+
+    return hasReads;
 }
 
 
@@ -1032,11 +1126,12 @@ void DriveTestPageModel::StartVerify()
     m_failure.clear();
     m_kind       = DriveTestKind::Verify;
     m_runDrive   = GetSelectedDrive();
-    m_state      = DriveTestState::LoadingModule;
-    m_pass       = 0;
-    m_track      = -1;
-    m_phaseTrack = -1;
-    m_isStopping = false;
+    SetState (DriveTestState::LoadingModule);
+    m_pass          = 0;
+    m_track         = -1;
+    m_phaseTrack    = -1;
+    m_writtenTracks = 0;
+    m_isStopping    = false;
 
     ResetLeave (DriveTestKind::Verify);
     m_passResults.assign ((size_t) GetPasses(), PassResults ((size_t) TrackVerifyTest::kSectorCount, VerifyResult::NotTested));
@@ -1082,6 +1177,8 @@ void DriveTestPageModel::AddTrackResults (int pass, int track, const std::array<
         return;
     }
 
+    m_writtenTracks &= ~(1ull << track);
+
     for (int index = 0; index < TrackVerifyTest::kSectorsPerTrack; index++)
     {
         if (pass >= 1 && pass <= (int) m_passResults.size())
@@ -1107,7 +1204,7 @@ void DriveTestPageModel::AddTrackResults (int pass, int track, const std::array<
 
     m_pass  = pass;
     m_track = track;
-    m_state = DriveTestState::Running;
+    SetState (DriveTestState::Running);
 }
 
 
@@ -1134,7 +1231,7 @@ void DriveTestPageModel::AddLeaveTrack (int track, const std::array<VerifyResult
     m_isLeaveFailed = m_isLeaveFailed || std::any_of (results.begin(), results.end(), [] (VerifyResult result) { return result != VerifyResult::Pass; });
     m_isLeaving     = true;
     m_track         = track;
-    m_state         = DriveTestState::Running;
+    SetState (DriveTestState::Running);
 }
 
 
@@ -1194,6 +1291,11 @@ void DriveTestPageModel::SetTrackPhase (int track, int phase)
 
     m_phaseTrack     = track;
     m_isPhaseWriting = phase == TrackVerifyTest::kPhaseWrite || phase == TrackVerifyTest::kPhaseData;
+
+    if (m_isPhaseWriting)
+    {
+        m_writtenTracks |= 1ull << track;
+    }
 }
 
 
@@ -1506,7 +1608,7 @@ void DriveTestPageModel::StartScan()
     m_failure.clear();
     m_kind       = DriveTestKind::Scan;
     m_runDrive   = GetSelectedDrive();
-    m_state      = DriveTestState::LoadingModule;
+    SetState (DriveTestState::LoadingModule);
     m_isStopping = false;
 }
 
@@ -1542,7 +1644,7 @@ void DriveTestPageModel::AddScanSamples (const std::vector<QuarterTrackSample> &
         }
     }
 
-    m_state = DriveTestState::Running;
+    SetState (DriveTestState::Running);
 }
 
 
@@ -1675,31 +1777,31 @@ std::wstring DriveTestPageModel::GetScanStateText() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DriveTestPageModel::GetReadoutText
+//  DriveTestPageModel::GetScanText
 //
-//  The selected position's counts and strength.
+//  A position's counts and strength.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring DriveTestPageModel::GetReadoutText() const
+std::wstring DriveTestPageModel::GetScanText (int position) const
 {
-    const QuarterTrackSample  & sample   = m_samples[(size_t) m_selectedPosition];
-    std::wstring                position = GetPositionText (m_selectedPosition);
+    const QuarterTrackSample  & sample   = m_samples[(size_t) position];
+    std::wstring                track    = GetPositionText (position);
     int                         percent  = (int) std::lround (sample.strength * 100.0f);
 
 
 
     if (!sample.isScanned)
     {
-        return std::format (L"Track {}: not scanned", position);
+        return std::format (L"Track {}: not scanned", track);
     }
 
     if (sample.hasNoSync)
     {
-        return std::format (L"Track {}: no address fields found", position);
+        return std::format (L"Track {}: no address fields found", track);
     }
 
-    return std::format (L"Track {}: {}% strength, {} address fields, {} with a good checksum", position, percent, sample.prologues, sample.goodFields);
+    return std::format (L"Track {}: {}% strength, {} address fields, {} with a good checksum", track, percent, sample.prologues, sample.goodFields);
 }
 
 
@@ -1777,7 +1879,7 @@ void DriveTestPageModel::StartStepper()
     m_failure.clear();
     m_kind       = DriveTestKind::Stepper;
     m_runDrive   = GetSelectedDrive();
-    m_state      = DriveTestState::LoadingModule;
+    SetState (DriveTestState::LoadingModule);
     m_isStopping = false;
 }
 
@@ -1812,7 +1914,7 @@ void DriveTestPageModel::AddStepReplies (const std::vector<std::vector<Byte>> & 
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
-    m_state = DriveTestState::Running;
+    SetState (DriveTestState::Running);
 }
 
 
@@ -1992,7 +2094,7 @@ void DriveTestPageModel::StartAlignment()
     m_failure.clear();
     m_kind       = DriveTestKind::Alignment;
     m_runDrive   = GetSelectedDrive();
-    m_state      = DriveTestState::LoadingModule;
+    SetState (DriveTestState::LoadingModule);
     m_isStopping = false;
 }
 
@@ -2221,7 +2323,7 @@ void DriveTestPageModel::StartCapture()
     m_failure.clear();
     m_kind       = DriveTestKind::Capture;
     m_runDrive   = GetSelectedDrive();
-    m_state      = DriveTestState::LoadingModule;
+    SetState (DriveTestState::LoadingModule);
     m_isStopping = false;
 }
 
@@ -2247,7 +2349,7 @@ void DriveTestPageModel::FinishCapture (HRESULT hr, const TrackCaptureResult & r
 
     if (hr == HRESULT_FROM_WIN32 (ERROR_CANCELLED))
     {
-        m_state     = DriveTestState::Canceled;
+        SetState (DriveTestState::Canceled);
         m_endStatus = DiagnosticStatus::Canceled;
     }
     else if (hr == HRESULT_FROM_WIN32 (ERROR_INVALID_DATA))
@@ -2261,7 +2363,7 @@ void DriveTestPageModel::FinishCapture (HRESULT hr, const TrackCaptureResult & r
     else
     {
         m_capture   = result;
-        m_state     = DriveTestState::Complete;
+        SetState (DriveTestState::Complete);
         m_endStatus = DiagnosticStatus::Complete;
     }
 
@@ -2573,12 +2675,12 @@ bool DriveTestPageModel::ApplyStoredResults (const std::vector<Byte> & area)
     switch (status)
     {
         case DiagnosticStatus::Complete:
-            m_state     = DriveTestState::Complete;
+            SetState (DriveTestState::Complete);
             m_endStatus = DiagnosticStatus::Complete;
             break;
 
         case DiagnosticStatus::Canceled:
-            m_state     = DriveTestState::Canceled;
+            SetState (DriveTestState::Canceled);
             m_endStatus = DiagnosticStatus::Canceled;
             break;
 

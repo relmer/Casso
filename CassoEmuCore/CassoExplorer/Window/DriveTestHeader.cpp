@@ -83,6 +83,7 @@ void DriveTestHeader::Create (
     {
         m_link = panel.CreateChild<DxuiButton> (model.linkText);
         m_link->SetVariant (DxuiButton::Variant::Link);
+        m_link->SetLinkCentered (true);
         m_link->SetOnClick (std::move (onLink));
     }
 
@@ -161,8 +162,9 @@ float DriveTestHeader::MeasureWidthPx (const std::wstring & text, float fontDip,
 //
 //  The title is as wide as its text, with the pencil after it, and the badge
 //  is at the right edge. The line under the title is as wide as its text, with
-//  the link after it. Text that does not fit is cut off with an ellipsis, and
-//  the text box has the title's place.
+//  the link after it, wide enough for the focus ring around its text. Text
+//  that does not fit is cut off with an ellipsis, and the text box has the
+//  title's place.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -181,8 +183,8 @@ int DriveTestHeader::Place (DxuiScrollPanel & panel, int left, int right, int to
     int                   inputW     = (std::min) (available, scaler.ToPx (kInputMaxDip));
     int                   subTop     = top + titleH + scaler.ToPx (kSubtitleGapDip);
     int                   subH       = scaler.ToPx (kSubtitleHeightDip);
-    int                   linkPad    = scaler.ToPx (kLinkPadDip);
-    int                   linkW      = (m_link != nullptr) ? (int) std::ceil (MeasureWidthPx (m_model.linkText, kBodyFontDip, DxuiFontWeight::Normal)) + linkPad : 0;
+    int                   linkInset  = scaler.ToPx (kLinkInsetDip);
+    int                   linkW      = (m_link != nullptr) ? (int) std::ceil (MeasureWidthPx (m_model.linkText, kBodyFontDip, DxuiFontWeight::Normal)) + 2 * linkInset : 0;
     int                   textW      = (int) std::ceil (MeasureWidthPx (m_model.GetSubtitleText(), kBodyFontDip, DxuiFontWeight::Normal));
     int                   shownTextW = (std::max) (0, (std::min) (textW, right - left - linkW));
 

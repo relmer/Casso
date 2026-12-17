@@ -348,6 +348,8 @@ void DiskCheck::SetVolumeDetails (const VolumeListing & listing, DiskCheckResult
         ioResult.hasVolumeName = true;
     }
 
+    ioResult.hasFiles = !listing.entries.empty();
+
     if (ioResult.format == DiskCheckFormat::Dos33 && listing.hasVolumeNumber)
     {
         ioResult.volumeNumber    = listing.volumeNumber;

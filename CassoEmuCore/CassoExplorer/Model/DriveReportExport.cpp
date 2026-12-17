@@ -3,6 +3,7 @@
 #include "CassoExplorer/Model/DriveReportExport.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
 #include "CassoLink/Diagnostics/HealthReport.h"
+#include "Core/TextEncoding.h"
 #include "Config/IFileSystem.h"
 #include "Seams/IHostDialogs.h"
 
@@ -45,7 +46,8 @@ std::string DriveReportExport::GetDriveId (const DriveTestSelection & selection)
 //  DriveReportExport::Export
 //
 //  The picker has the drive's label for the file name, and writes nothing
-//  until a path is picked. outPath is the path written.
+//  until a path is picked. outPath is the path written. With a run id, the
+//  report is built from that run alone, and the file name has its date.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -55,6 +57,7 @@ DriveReportOutcome DriveReportExport::Export (
     IFileSystem       & fs,
     HWND                owner,
     const std::string & driveId,
+    const std::string & runId,
     const std::string & madeAt,
     const std::string & version,
     std::wstring      & outPath)
@@ -68,6 +71,8 @@ DriveReportOutcome DriveReportExport::Export (
     std::filesystem::path       picked;
     bool                        isPicked   = false;
     bool                        hasDrive   = drive != nullptr;
+    bool                        hasRun     = false;
+    constexpr size_t            kDateChars = 10;   // YYYY-MM-DD
 
 
 
@@ -79,6 +84,19 @@ DriveReportOutcome DriveReportExport::Export (
     spec.filters          = { FileDialogFilter { L"HTML files (*.html)", L"*.html" } };
     spec.defaultExtension = L"html";
     spec.defaultFileName  = HealthReport::GetDefaultFileName (*drive);
+
+    if (!runId.empty())
+    {
+        std::erase_if (runs, [&runId] (const DiagnosticRun & run) { return run.id != runId; });
+
+        hasRun = !runs.empty();
+        CBR (hasRun);
+
+        unreadable           = 0;
+        spec.defaultFileName = spec.defaultFileName.substr (0, spec.defaultFileName.size() - std::wstring (L" health report.html").size())
+                               + L" " + TextEncoding::Utf8ToWide (runs.front().timestamp.substr (0, kDateChars)) + L" health report.html";
+    }
+
     spec.title            = L"Export report";
     spec.clientGuid       = kPickerGuid;
 

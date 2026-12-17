@@ -121,6 +121,7 @@ enum class DiskCheckBlocked
 //  DOS 3.3 volume number, when the format has one. blockedDisk indicates
 //  which disk a Blocked result is. isWriteProtected is independent of the
 //  class. diskId is the ID a format and verify wrote, when hasDiskId is set.
+//  hasFiles is set when the volume's catalog lists a file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -136,6 +137,7 @@ struct DiskCheckResult
     bool              isWriteProtected = false;
     DiskId            diskId           = {};
     bool              hasDiskId        = false;
+    bool              hasFiles         = false;
 
     bool  IsBlank   () const { return diskClass == DiskCheckClass::Blank;   }
     bool  IsBlocked () const { return diskClass == DiskCheckClass::Blocked; }

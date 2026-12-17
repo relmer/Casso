@@ -613,6 +613,7 @@
     <ClCompile Include="CassoExplorer\Window\Panes\CassoLinkConnectPicture.cpp" />
     <ClCompile Include="CassoExplorer\Window\Panes\CassoLinkEmptyState.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveSuitePage.cpp" />
+    <ClCompile Include="CassoExplorer\Window\DriveSuiteSegments.cpp" />
     <ClCompile Include="CassoExplorer\Window\CrossCheckPage.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveTestPage.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveTestPromptPresenter.cpp" />
@@ -646,6 +647,8 @@
     <ClCompile Include="CassoExplorer\Window\DriveTestTreeEditor.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveTestWalk.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveSpeedGauge.cpp" />
+    <ClCompile Include="CassoExplorer\Window\DriveCellTips.cpp" />
+    <ClCompile Include="CassoExplorer\Window\DriveTipCharts.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveStepperMap.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveAlignmentCharts.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveVerifyGrid.cpp" />
@@ -2084,6 +2087,7 @@
     <ClInclude Include="CassoExplorer\Window\Panes\CassoLinkConnectPicture.h" />
     <ClInclude Include="CassoExplorer\Window\Panes\CassoLinkEmptyState.h" />
     <ClInclude Include="CassoExplorer\Window\DriveSuitePage.h" />
+    <ClInclude Include="CassoExplorer\Window\DriveSuiteSegments.h" />
     <ClInclude Include="CassoExplorer\Window\CrossCheckPage.h" />
     <ClInclude Include="CassoExplorer\Window\DriveTestPage.h" />
     <ClInclude Include="CassoExplorer\Window\DriveTestPromptPresenter.h" />
@@ -2120,6 +2124,8 @@
     <ClInclude Include="CassoExplorer\Window\DriveTestServices.h" />
     <ClInclude Include="CassoExplorer\Window\IDriveTestHost.h" />
     <ClInclude Include="CassoExplorer\Window\DriveSpeedGauge.h" />
+    <ClInclude Include="CassoExplorer\Window\DriveCellTips.h" />
+    <ClInclude Include="CassoExplorer\Window\DriveTipCharts.h" />
     <ClInclude Include="CassoExplorer\Window\DriveStepperMap.h" />
     <ClInclude Include="CassoExplorer\Window\DriveAlignmentCharts.h" />
     <ClInclude Include="CassoExplorer\Window\DriveVerifyGrid.h" />

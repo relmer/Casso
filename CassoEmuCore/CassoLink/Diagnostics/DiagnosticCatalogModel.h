@@ -72,17 +72,20 @@ struct DrivePosition
 //  Computer
 //
 //  lastConnection and lastSeen are ISO 8601 UTC timestamps, empty for a
-//  computer that has not connected.
+//  computer that has not connected. isEmulated is set when the computer
+//  connects: true for Casso's emulator, false for a real Apple. It has no
+//  value for a computer that hasn't connected since it was added.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 struct Computer
 {
-    std::string  id;
-    std::string  label;
-    std::string  model;
-    std::string  lastConnection;
-    std::string  lastSeen;
+    std::string          id;
+    std::string          label;
+    std::string          model;
+    std::string          lastConnection;
+    std::string          lastSeen;
+    std::optional<bool>  isEmulated;
 };
 
 
@@ -95,19 +98,22 @@ struct Computer
 //
 //  A drive is on a computer at a position, or not attached (computerId is
 //  empty and position is not used). isDetected is set by a connection and is
-//  not saved.
+//  not saved. isEmulated is the computer's, from when the drive was last on
+//  one whose kind is known, so a drive on an emulator never moves to a real
+//  Apple, or the reverse.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 struct Drive
 {
-    std::string    id;
-    std::string    label;
-    DriveKind      kind       = DriveKind::Apple525;
-    bool           isBuiltIn  = false;
-    std::string    computerId;
-    DrivePosition  position;
-    bool           isDetected = false;
+    std::string          id;
+    std::string          label;
+    DriveKind            kind       = DriveKind::Apple525;
+    bool                 isBuiltIn  = false;
+    std::string          computerId;
+    DrivePosition        position;
+    bool                 isDetected = false;
+    std::optional<bool>  isEmulated;
 };
 
 

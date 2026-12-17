@@ -52,43 +52,33 @@ public:
     void  Layout();
 
     bool  IsRenaming () const { return !m_renameId.empty(); }
-    bool  IsDragging () const { return m_isDragging; }
+    bool  IsDragging () const { return m_tree != nullptr && m_tree->IsDragging(); }
 
     //  Whether the keys are the editor's: while renaming, every key, and
     //  F2, Delete, and the menu keys when the tree has the keyboard.
     bool  HandleKey (const DxuiKeyEvent & ev);
 
-    //  Whether the editor used the event: the edit box's, the right button,
-    //  and a drag.
+    //  Whether the editor used the event: the edit box's.
     bool  HandleMouse (const DxuiMouseEvent & ev);
-
-    //  The no-drop cursor over a place a dragged drive cannot be dropped;
-    //  null for any other point.
-    LPCWSTR  GetCursor (POINT point) const;
 
     bool  BeginRename (const std::wstring & nodeId);
     void  EndRename   (bool isCommitted);
-    bool  ShowMenu    (const std::wstring & nodeId, int x, int y);
     bool  Delete      (const std::wstring & nodeId);
 
 private:
     static constexpr const wchar_t  * kCaption       = L"Drive test";
-    static constexpr int              kMenuOffsetDip = 24;
+
+    std::vector<DxuiPopupMenuItem>  GetMenuRows (const std::wstring & nodeId);
 
     bool  HandleRenameKey    (const DxuiKeyEvent & ev);
-    bool  HandleDragMouse    (const DxuiMouseEvent & ev);
-    bool  TryGetDropTarget   (POINT point, DriveMoveTarget & outTarget, int & outRow) const;
+    bool  CanDrag            (const std::wstring & nodeId) const;
+    bool  TryGetDropTarget   (const std::wstring & draggedId, const std::wstring & overId, DriveMoveTarget & outTarget, std::wstring & outNodeId) const;
     bool  TryGetRenameRect   (const std::wstring & nodeId, RECT & outRect);
     bool  IsLabelAcceptable  () const;
-    bool  ShowMenuAtKeyboard ();
-    void  CancelDrag         ();
-    void  FinishDrag         (POINT point);
     void  Apply              (HRESULT hr, const std::wstring & selectNodeId);
     void  MoveDriveTo        (const std::string & driveId, const DriveMoveTarget & target);
-    void  MoveRunTo          (const std::string & fromDriveId, const std::string & runId, const std::string & toDriveId);
     void  AddMenuCommand     (std::vector<DxuiPopupMenuItem> & items, const std::wstring & label, const std::wstring & accelerator, bool isEnabled, std::function<void()> dispatch);
     void  AddMoveToRows      (std::vector<DxuiPopupMenuItem> & rows, const std::string & driveId);
-    void  AddMoveToRunRows   (std::vector<DxuiPopupMenuItem> & rows, const std::string & driveId, const std::string & runId);
     void  AddEntryRow        (std::vector<DxuiPopupMenuItem> & items, const DriveTestMenuEntry & entry, const std::wstring & nodeId, const DriveTestSelection & selection);
 
     ExplorerContext                           & m_context;
@@ -101,8 +91,4 @@ private:
     std::vector<std::shared_ptr<DxuiCommand>>   m_menuCommands;
 
     std::wstring                                m_renameId;
-
-    std::string                                 m_pressDriveId;
-    POINT                                       m_pressPoint  = {};
-    bool                                        m_isDragging  = false;
 };

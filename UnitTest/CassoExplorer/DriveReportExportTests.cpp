@@ -80,11 +80,41 @@ public:
         }
 
 
-        DriveReportOutcome  Export (std::wstring & outPath)
+        DriveReportOutcome  Export (std::wstring & outPath, const std::string & runId = std::string())
         {
-            return DriveReportExport::Export (store, dialogs, fs, nullptr, driveId, kMadeAt, kVersion, outPath);
+            return DriveReportExport::Export (store, dialogs, fs, nullptr, driveId, runId, kMadeAt, kVersion, outPath);
         }
     };
+
+
+
+    TEST_METHOD (Export_OfARun_HasThatRunAloneAndItsDate)
+    {
+        World                       world;
+        std::wstring                path;
+        std::string                 text;
+        std::vector<DiagnosticRun>  runs;
+        size_t                      unreadable = 0;
+        std::string                 olderId;
+
+
+
+        world.SaveSpeedRun ("2026-12-12T10:20:30Z", 296.0);
+        world.SaveSpeedRun ("2026-12-13T10:20:30Z", 300.0);
+
+        Assert::AreEqual (S_OK, world.store.ListRuns (world.driveId, runs, unreadable));
+
+        for (const DiagnosticRun & run : runs)
+        {
+            olderId = run.timestamp.starts_with ("2026-12-12") ? run.id : olderId;
+        }
+
+        Assert::IsTrue   (DriveReportOutcome::Saved == world.Export (path, olderId));
+        Assert::AreEqual (S_OK, world.fs.ReadAllText (kTarget, text));
+        Assert::IsTrue   (text.find ("296.0 RPM") != std::string::npos, L"The file has the run");
+        Assert::IsTrue   (text.find ("300.0 RPM") == std::string::npos, L"and not the drive's other run");
+        Assert::AreEqual (std::wstring (L"Doug's Disk ][ 2026-12-12 health report.html"), world.dialogs.lastSpec.defaultFileName);
+    }
 
 
 

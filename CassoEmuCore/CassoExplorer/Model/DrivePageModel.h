@@ -88,6 +88,29 @@ struct DriveActionButton
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveRunState
+//
+//  What a running test leaves a drive's page to start: every command when
+//  Idle, none when Busy, which is a test on another drive of the computer or
+//  a suite on any other, and the way back to the test when it is on this
+//  drive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class DriveRunState : Byte
+{
+    Idle,
+    Busy,
+    SuiteHere,
+    TestHere
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DrivePageModel
 //
 //  A drive's page as data: its header, with the kind, where it is attached,
@@ -104,7 +127,8 @@ public:
     void  Set (const Drive                    & drive,
                const Computer                 * computer,
                bool                             isComputerConnected,
-               const std::vector<DiagnosticRun> & runs);
+               const std::vector<DiagnosticRun> & runs,
+               DriveRunState                    runState = DriveRunState::Idle);
 
     //  The health of a check, which every check lacks until a test reports it.
     void  SetCheckHealth (DriveCheck check, DriveHealth health);
@@ -159,4 +183,5 @@ private:
     bool                           m_isValid     = false;
     bool                           m_hasTests    = false;
     bool                           m_canRun      = false;
+    DriveRunState                  m_runState    = DriveRunState::Idle;
 };

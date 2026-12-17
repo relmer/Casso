@@ -44,6 +44,12 @@ public:
         return S_OK;
     }
 
+    HRESULT  KeepDiskCheckWaiting() override
+    {
+        m_log.push_back ("keep");
+        return S_OK;
+    }
+
     HRESULT  EndDiskCheck (CassoLinkStatus & outStatus) override
     {
         m_log.push_back ("end");
@@ -82,10 +88,16 @@ public:
         lastText = message;
     }
 
-    bool  ConfirmErase (const std::string & text) override
+    bool  ConfirmErase (const std::string & text, const KeepWaitingFn & keepWaiting) override
     {
         m_log.push_back ("confirm");
         lastText = text;
+
+        if (keepWaiting)
+        {
+            keepWaiting();
+        }
+
         return answer;
     }
 

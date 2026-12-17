@@ -215,6 +215,11 @@ JsonValue DiagnosticStore::ToJson (const Computer & computer)
     fields.emplace_back ("lastConnection", JsonValue (computer.lastConnection));
     fields.emplace_back ("lastSeen",       JsonValue (computer.lastSeen));
 
+    if (computer.isEmulated.has_value())
+    {
+        fields.emplace_back ("emulated", JsonValue (*computer.isEmulated));
+    }
+
     return JsonValue (std::move (fields));
 }
 
@@ -266,6 +271,11 @@ JsonValue DiagnosticStore::ToJson (const Drive & drive)
     fields.emplace_back ("kind",       JsonValue (std::string (GetDriveKindName (drive.kind))));
     fields.emplace_back ("builtIn",    JsonValue (drive.isBuiltIn));
     fields.emplace_back ("computerId", JsonValue (drive.computerId));
+
+    if (drive.isEmulated.has_value())
+    {
+        fields.emplace_back ("emulated", JsonValue (*drive.isEmulated));
+    }
 
     if (isAttached)
     {
@@ -341,6 +351,7 @@ HRESULT DiagnosticStore::ParseComputer (const JsonValue & json, Computer & outCo
     bool      hasLabel   = false;
     bool      hasModel   = false;
     bool      idNotEmpty = false;
+    bool      isEmulated = false;
 
 
 
@@ -356,6 +367,11 @@ HRESULT DiagnosticStore::ParseComputer (const JsonValue & json, Computer & outCo
 
     json.HasString ("lastConnection", parsed.lastConnection);
     json.HasString ("lastSeen",       parsed.lastSeen);
+
+    if (json.HasBool ("emulated", isEmulated))
+    {
+        parsed.isEmulated = isEmulated;
+    }
 
     outComputer = std::move (parsed);
 
@@ -435,6 +451,7 @@ HRESULT DiagnosticStore::ParseDrive (const JsonValue & json, Drive & outDrive)
     bool               hasLabel     = false;
     bool               hasKind      = false;
     bool               hasBuiltIn   = false;
+    bool               isEmulated   = false;
     bool               idNotEmpty   = false;
     bool               isAttached   = false;
     bool               hasPosition  = false;
@@ -454,6 +471,11 @@ HRESULT DiagnosticStore::ParseDrive (const JsonValue & json, Drive & outDrive)
     CBREx (idNotEmpty, kBadFile);
 
     json.HasString ("computerId", parsed.computerId);
+
+    if (json.HasBool ("emulated", isEmulated))
+    {
+        parsed.isEmulated = isEmulated;
+    }
 
     isAttached = !parsed.computerId.empty();
 
@@ -1565,64 +1587,6 @@ HRESULT DiagnosticStore::FindRunFile (const std::string & driveId, const std::st
     }
 
     CBREx (isFound, kNotFound);
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DiagnosticStore::MoveRun
-//
-//  Moves the run's file to the other drive's folder and changes the driveId
-//  in it. ERROR_NOT_FOUND for a drive or run that does not exist.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT DiagnosticStore::MoveRun (const std::string & fromDriveId, const std::string & runId, const std::string & toDriveId)
-{
-    HRESULT        hr        = S_OK;
-    std::wstring   oldPath;
-    std::string    text;
-    DiagnosticRun  run;
-    bool           fromKnown = FindDrive (fromDriveId) != nullptr;
-    bool           toKnown   = FindDrive (toDriveId)   != nullptr;
-    bool           isSame    = fromDriveId == toDriveId;
-
-
-
-    CBREx (fromKnown, kNotFound);
-    CBREx (toKnown,   kNotFound);
-
-    hr = FindRunFile (fromDriveId, runId, oldPath);
-    CHR (hr);
-
-    if (!isSame)
-    {
-        hr = m_fs.ReadAllText (oldPath, text);
-        CHR (hr);
-
-        hr = FromRunText (text, run);
-        CHR (hr);
-
-        run.driveId = toDriveId;
-
-        hr = ToRunText (run, text);
-        CHR (hr);
-
-        hr = MakeRunsFolder (toDriveId);
-        CHR (hr);
-
-        hr = m_fs.WriteAllText (GetDriveRunsPath (toDriveId) + L"/" + GetRunFileName (run), text);
-        CHR (hr);
-
-        hr = m_fs.Delete (oldPath);
-        CHR (hr);
-    }
 
 Error:
     return hr;

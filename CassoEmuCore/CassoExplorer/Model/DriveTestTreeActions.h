@@ -21,7 +21,6 @@ enum class DriveTestTreeAction : Byte
 {
     Rename,
     MoveTo,
-    MoveToAnotherDrive,
     ExportReport,
     Delete
 };
@@ -75,26 +74,6 @@ struct DriveMoveTarget
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  RunMoveTarget
-//
-//  A drive a run can move to. groupText is the label of the drive's
-//  computer, or Not attached, so a menu can group the drives under it.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-struct RunMoveTarget
-{
-    std::string   driveId;
-    std::wstring  groupText;
-    std::wstring  driveText;
-};
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  DriveTestTreeActions
 //
 //  The rules for changing the drive test tree: what each node's menu has,
@@ -134,18 +113,19 @@ public:
     static std::wstring  GetLabel (const DiagnosticCatalogData & catalog, const DriveTestSelection & selection);
 
     static std::vector<DriveMoveTarget>  GetDriveMoveTargets (const DiagnosticCatalogData & catalog, const std::string & driveId);
-    static std::vector<RunMoveTarget>    GetRunMoveTargets   (const DiagnosticCatalogData & catalog, const std::string & driveId);
 
     //  Whether the drive can be dropped on the node, and where it goes: on
-    //  a computer, or on Not attached.
+    //  a computer, or on Not attached. A drive or run counts as the computer
+    //  it is under, or Not attached. outNodeId is that computer's node, or
+    //  Not attached.
     static bool  TryGetDropTarget (const DiagnosticCatalogData & catalog,
                                    const std::string           & driveId,
                                    const DriveTestSelection    & node,
-                                   DriveMoveTarget             & outTarget);
+                                   DriveMoveTarget             & outTarget,
+                                   std::wstring                & outNodeId);
 
     static HRESULT  Rename    (DiagnosticStore & store, const DriveTestSelection & selection, const std::wstring & label, std::wstring & outSelectId);
     static HRESULT  MoveDrive (DiagnosticStore & store, const std::string & driveId, const DriveMoveTarget & target, std::wstring & outSelectId);
-    static HRESULT  MoveRun   (DiagnosticStore & store, const std::string & fromDriveId, const std::string & runId, const std::string & toDriveId, std::wstring & outSelectId);
     static HRESULT  Delete    (DiagnosticStore & store, const DriveTestSelection & selection, const ComputerLinks & links, std::wstring & outSelectId);
 
     //  The text of the confirmation before a node is deleted, including

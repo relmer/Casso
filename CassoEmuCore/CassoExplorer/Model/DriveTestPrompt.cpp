@@ -12,8 +12,9 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DriveTestPrompt::DriveTestPrompt (DWORD answerLimitMs) :
-    m_answerLimitMs (answerLimitMs)
+DriveTestPrompt::DriveTestPrompt (DWORD answerLimitMs, DWORD keepWaitingMs) :
+    m_answerLimitMs (answerLimitMs),
+    m_keepWaitingMs (keepWaitingMs)
 {
 }
 
@@ -74,14 +75,11 @@ void DriveTestPrompt::ShowWriteProtected (const std::string & message)
 //
 //  DriveTestPrompt::ConfirmErase
 //
-//  An answer that arrives after the limit is dropped, since the run has
-//  gone on without it.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DriveTestPrompt::ConfirmErase (const std::string & text)
+bool DriveTestPrompt::ConfirmErase (const std::string & text, const KeepWaitingFn & keepWaiting)
 {
-    return Ask (Kind::Confirm, text);
+    return Ask (Kind::Confirm, text, keepWaiting);
 }
 
 
@@ -96,7 +94,7 @@ bool DriveTestPrompt::ConfirmErase (const std::string & text)
 
 bool DriveTestPrompt::ConfirmMove (const std::string & text)
 {
-    return Ask (Kind::Move, text);
+    return Ask (Kind::Move, text, nullptr);
 }
 
 
@@ -112,10 +110,14 @@ bool DriveTestPrompt::ConfirmMove (const std::string & text)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DriveTestPrompt::Ask (Kind kind, const std::string & text)
+bool DriveTestPrompt::Ask (Kind kind, const std::string & text, const KeepWaitingFn & keepWaiting)
 {
     std::unique_lock<std::mutex>  lock (m_lock);
     bool                          isConfirmed = false;
+    bool                          isDone      = false;
+    ULONGLONG                     startMs     = GetTickCount64();
+    ULONGLONG                     waitedMs    = 0;
+    DWORD                         sliceMs     = 0;
 
 
 
@@ -129,7 +131,26 @@ bool DriveTestPrompt::Ask (Kind kind, const std::string & text)
         Queue (kind, text);
         lock.lock();
 
-        m_answered.wait_for (lock, std::chrono::milliseconds (m_answerLimitMs), [this] () { return m_hasAnswer || m_isAbandoned; });
+        while (!isDone)
+        {
+            sliceMs = m_keepWaitingMs;
+
+            if (m_answerLimitMs != INFINITE)
+            {
+                waitedMs = GetTickCount64() - startMs;
+                sliceMs  = (waitedMs >= m_answerLimitMs) ? 0 : std::min<DWORD> (sliceMs, (DWORD) (m_answerLimitMs - waitedMs));
+            }
+
+            isDone = m_answered.wait_for (lock, std::chrono::milliseconds (sliceMs), [this] () { return m_hasAnswer || m_isAbandoned; });
+            isDone = isDone || (m_answerLimitMs != INFINITE && GetTickCount64() - startMs >= m_answerLimitMs);
+
+            if (!isDone && keepWaiting)
+            {
+                lock.unlock();
+                keepWaiting();
+                lock.lock();
+            }
+        }
 
         isConfirmed = m_hasAnswer && m_isConfirmed && !m_isAbandoned;
         m_isAsking  = false;

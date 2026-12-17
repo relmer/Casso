@@ -115,7 +115,7 @@ public:
         AssertSucceeded (rig.Open());
 
         Assert::IsTrue (rig.outcome == DiskCheckOutcome::Declined, L"the outcome");
-        Assert::IsTrue (rig.log == std::vector<std::string> { "check", "confirm", "end" }, L"the confirmation, then Cancel");
+        Assert::IsTrue (rig.log == std::vector<std::string> { "check", "confirm", "keep", "end" }, L"the confirmation, then Cancel");
         Assert::AreEqual (DiskCheck::GetConfirmationText (rig.result), rig.prompt.lastText);
     }
 
@@ -199,7 +199,7 @@ public:
         AssertSucceeded (rig.Open());
 
         Assert::IsTrue (rig.outcome == DiskCheckOutcome::Go, L"the outcome");
-        Assert::IsTrue (rig.log == std::vector<std::string> { "check", "confirm", "go" }, L"the go-ahead only after the confirmation");
+        Assert::IsTrue (rig.log == std::vector<std::string> { "check", "confirm", "keep", "go" }, L"the go-ahead only after the confirmation");
         Assert::AreEqual<int> (kCommand, rig.link.goCommand, L"the writing command");
         Assert::IsTrue (rig.link.goRequest == std::vector<Byte> (kRequest.begin(), kRequest.end()), L"its request");
     }
@@ -246,7 +246,42 @@ public:
 
         AssertSucceeded (rig.Open (true));
 
-        Assert::IsTrue (rig.log == std::vector<std::string> { "check", "confirm", "end" }, L"confirmed again, and declined");
+        Assert::IsTrue (rig.log == std::vector<std::string> { "check", "confirm", "keep", "end" }, L"confirmed again, and declined");
+    }
+
+
+    TEST_METHOD (TestDisk_WithItsPatternOrAnEmptyVolume_SendsGoWithoutAPrompt)
+    {
+        for (DiskCheckFormat format : { DiskCheckFormat::Unknown, DiskCheckFormat::Dos33, DiskCheckFormat::ProDos })
+        {
+            Rig  rig;
+
+
+
+            rig.result           = MakeData (format);
+            rig.result.hasDiskId = true;
+
+            AssertSucceeded (rig.Open());
+
+            Assert::IsTrue (rig.log == std::vector<std::string> { "check", "go" }, L"a disk the test wrote isn't confirmed");
+        }
+    }
+
+
+    TEST_METHOD (TestDisk_WithFiles_IsConfirmed)
+    {
+        Rig  rig;
+
+
+
+        rig.result           = MakeData (DiskCheckFormat::ProDos);
+        rig.result.hasDiskId = true;
+        rig.result.hasFiles  = true;
+        rig.prompt.answer    = false;
+
+        AssertSucceeded (rig.Open());
+
+        Assert::IsTrue (rig.log == std::vector<std::string> { "check", "confirm", "keep", "end" }, L"a tested disk used since is confirmed");
     }
 
 
@@ -261,7 +296,7 @@ public:
 
         AssertSucceeded (rig.Open());
 
-        Assert::IsTrue (rig.log == std::vector<std::string> { "check", "confirm", "end" }, L"confirmed");
+        Assert::IsTrue (rig.log == std::vector<std::string> { "check", "confirm", "keep", "end" }, L"confirmed");
     }
 
 

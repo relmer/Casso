@@ -223,6 +223,46 @@ public:
 
 
 
+    //  Each read of the clock is a second after the last one.
+    TEST_METHOD (Run_EachStepAndTheSuite_HaveTheirTimes)
+    {
+        DriveSuiteRun                         run;
+        FeedingSteps                          steps (run);
+        std::vector<DriveSuiteRun::StepView>  views;
+        DiagnosticRun                         saved;
+        std::shared_ptr<int64_t>              now = std::make_shared<int64_t> (0);
+
+
+
+        run.SetNow ([now] () { return *now += 1000; });
+        run.SetDrive (1, 6, DriveController::DiskII);
+        run.Start();
+
+        AssertSucceeded (run.RunSteps (steps, nullptr));
+        run.Refresh();
+
+        views = run.GetSteps();
+
+        Assert::AreEqual (std::wstring (L"0:01"), views[kSpeed].timeText);
+        Assert::AreEqual (DriveTestPageModel::FormatRpm (300.0), views[kSpeed].detailText);
+        Assert::IsTrue (run.GetSummaryText().ends_with (L"Total time 0:16."), run.GetSummaryText().c_str());
+
+        AssertSucceeded (run.BuildRun ("2026-12-14T10:00:00Z", saved));
+        Assert::IsTrue (saved.reports.back().summary.find ("Stepper test: Passed, 0:01") != std::string::npos, L"the saved run has each step's time");
+    }
+
+
+
+    TEST_METHOD (FormatElapsed_HasHoursOnlyFromAnHour)
+    {
+        Assert::AreEqual (std::wstring (L"0:00"),    DriveSuiteRun::FormatElapsed (-5));
+        Assert::AreEqual (std::wstring (L"0:59"),    DriveSuiteRun::FormatElapsed (59999));
+        Assert::AreEqual (std::wstring (L"59:59"),   DriveSuiteRun::FormatElapsed (3599000));
+        Assert::AreEqual (std::wstring (L"1:00:05"), DriveSuiteRun::FormatElapsed (3605000));
+    }
+
+
+
     TEST_METHOD (Run_SpeedInTheRedBand_SavesOnlyTheCheckTheSpeedAndTheResult)
     {
         DriveSuiteRun   run;

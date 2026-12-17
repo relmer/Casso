@@ -10,7 +10,7 @@ class DriveAlignmentCharts;
 class DriveSpeedGauge;
 class DriveStepperMap;
 class DriveVerifyGrid;
-class DxuiStripChart;
+class DriveSpeedChart;
 
 
 
@@ -31,8 +31,10 @@ class DxuiStripChart;
 //  findings. A section has a dot in the health's
 //  color. A run that is no longer saved has a note in place of the sections.
 //
-//  The link is the page's only Tab stop. Up and Down scroll the page a line,
-//  Page Up and Page Down a page, and Home and End to its top and bottom.
+//  The link and each map and chart are Tab stops. In a map or a chart, the
+//  arrow keys, Home, and End move between its cells. Otherwise Up and Down
+//  scroll the page a line, Page Up and Page Down a page, and Home and End to
+//  its top and bottom.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -67,7 +69,7 @@ private:
         DxuiLabel        * outcome     = nullptr;
         DxuiLabel        * rpm         = nullptr;
         DriveSpeedGauge  * gauge       = nullptr;
-        DxuiStripChart   * chart       = nullptr;
+        DriveSpeedChart  * chart       = nullptr;
         DxuiLabel        * options     = nullptr;
         DriveVerifyGrid  * grid        = nullptr;
         DxuiLabel        * halfLabel   = nullptr;
@@ -82,15 +84,16 @@ private:
         AlignLabels             lineTexts = {};
     };
 
-    void  CreateSection  (const RunSection & section);
-    void  CreateSpeed    (const RunSection & section, SectionView & view);
-    void  CreateVerify   (const RunSection & section, SectionView & view);
-    void  CreateStepper  (const RunSection & section, SectionView & view);
-    void  CreateAlignment (const RunSection & section, SectionView & view);
+    void  CreateSection    (const RunSection & section);
+    void  CreateSpeed      (const RunSection & section, SectionView & view);
+    void  CreateVerify     (const RunSection & section, SectionView & view);
+    void  CreateStepper    (const RunSection & section, SectionView & view);
+    void  CreateAlignment  (const RunSection & section, SectionView & view);
     void  CreateCrossCheck (const RunSection & section, SectionView & view);
-    int   PlaceSection   (const SectionView & view, int left, int right, int top);
-    void  ScrollBy       (int deltaPx);
-    void  GoToDrive      ();
+    int   PlaceSection     (const SectionView & view, int left, int right, int top);
+    int   GetTextHeightPx  (const DxuiLabel & label, int widthPx) const;
+    void  ScrollBy         (int deltaPx);
+    void  GoToDrive        ();
 
     DriveTestServices        & m_services;
     RunPageModel               m_model;

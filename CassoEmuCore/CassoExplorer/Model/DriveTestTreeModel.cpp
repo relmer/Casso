@@ -1014,29 +1014,112 @@ DriveHealth DriveTestTreeModel::GetDotHealth (int statusDot)
 //
 //  DriveTestTreeModel::GetHealthColor
 //
-//  The theme's color for a good sector is good, its warning accent is a
-//  warning, and its error color is bad. A theme with no color for a good
-//  sector has kFallbackGoodArgb for good.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 uint32_t DriveTestTreeModel::GetHealthColor (DriveHealth health, const IDxuiTheme & theme)
 {
-    const DiskInspectorColors  * inspector = theme.GetDiskInspectorColors();
-    uint32_t                     good      = (inspector != nullptr && inspector->sectorGood != 0) ? inspector->sectorGood : kFallbackGoodArgb;
-    uint32_t                     argb      = theme.ForegroundDisabled();
+    uint32_t  argb = theme.ForegroundDisabled();
 
 
 
     switch (health)
     {
-        case DriveHealth::Untested: argb = theme.ForegroundDisabled(); break;
-        case DriveHealth::Good:     argb = good;                       break;
-        case DriveHealth::Warning:  argb = theme.WarningAccent();      break;
-        case DriveHealth::Bad:      argb = theme.ErrorForeground();    break;
+        case DriveHealth::Untested: argb = theme.ForegroundDisabled();                                          break;
+        case DriveHealth::Good:     argb = Fade (kReadArgb, theme.ControlBackground(), kSettledPercent);       break;
+        case DriveHealth::Warning:  argb = theme.WarningAccent();                                               break;
+        case DriveHealth::Bad:      argb = theme.ErrorForeground();                                             break;
     }
 
     return argb;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeModel::GetWriteColor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t DriveTestTreeModel::GetWriteColor (const IDxuiTheme & /*theme*/)
+{
+    return kWriteArgb;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeModel::GetReadColor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t DriveTestTreeModel::GetReadColor (const IDxuiTheme & /*theme*/)
+{
+    return kReadArgb;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeModel::GetWrittenColor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t DriveTestTreeModel::GetWrittenColor (const IDxuiTheme & theme)
+{
+    return Fade (kWriteArgb, theme.ControlBackground(), kSettledPercent);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeModel::GetEarlierColor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t DriveTestTreeModel::GetEarlierColor (const IDxuiTheme & theme)
+{
+    return Fade (kReadArgb, theme.ControlBackground(), kEarlierPercent);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeModel::Fade
+//
+//  `percent` of the color over the background.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t DriveTestTreeModel::Fade (uint32_t color, uint32_t background, int percent)
+{
+    uint32_t  faded = color & 0xFF000000;
+
+
+
+    for (int shift = 0; shift < 24; shift += 8)
+    {
+        uint32_t  front = (color      >> shift) & 0xFF;
+        uint32_t  back  = (background >> shift) & 0xFF;
+
+        faded |= ((front * (uint32_t) percent + back * (uint32_t) (100 - percent)) / 100) << shift;
+    }
+
+    return faded;
 }
 
 

@@ -67,6 +67,9 @@ public:
 
     bool  IsRunning () const { return m_run.GetState() == CrossCheckRun::State::Running; }
 
+    //  The running time, drawn again between the Apple's replies.
+    void  UpdateTimes ();
+
 protected:
     void  CreateControls () override;
     void  PlaceControls  (int left, int right, int top) override;

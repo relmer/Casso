@@ -38,6 +38,9 @@ public:
     static constexpr int  kLeavePass      = DriveTestPageModel::kLeavePass;
     static constexpr int  kFirstLaterPass = 2;
 
+    //  A single test's operation on the Apple's screen.
+    static constexpr const char *  kAppleLabel = "Drive test";
+
     //  The passes of one pattern: the drive, the tracks, and the disk ID the
     //  first pass writes. A pass after the first goes straight to the Apple,
     //  and so does the first when isFirstPassDirect is set, for a disk an
@@ -142,6 +145,11 @@ public:
     //  for its report and copied to outArea when it isn't null. A run that
     //  ended with the link has no area, and a failed read sets none.
     static void  ReadResults (CassoLinkHost & host, HRESULT hrRun, DriveSpeedFeed & feed, std::vector<Byte> * outArea = nullptr);
+
+    //  The user's operation, and the drive's test, on the Apple's screen. The
+    //  session clears the drive's test when the operation ends. A failure is
+    //  ignored, as the test's own request fails on the same link.
+    static void  ShowOnApple (CassoLinkHost & host, int drive, const std::string & operation, const std::string & test);
 
     static bool    IsRunDone  (HRESULT hr, const CassoLinkStatus & status, DiskCheckOutcome outcome, const CanceledFn & isCanceled);
     static DiskId  MakeDiskId ();

@@ -66,6 +66,28 @@ void DriveTestTreeEditor::Create (DxuiTreeView & tree)
     m_box->SetHwnd         (m_window.GetHwnd());
     m_box->SetTextRenderer (m_window.GetTextRenderer());
     m_box->SetMaxLength    (DriveTestTreeActions::kMaxLabelLength);
+
+    m_tree->SetOnContextMenu ([this] (const std::wstring & nodeId) { return GetMenuRows (nodeId); });
+
+    m_tree->SetDragHandlers ([this] (const std::wstring & nodeId) { return CanDrag (nodeId); },
+                             [this] (const std::wstring & draggedId, const std::wstring & overId)
+                             {
+                                 DriveMoveTarget  target;
+                                 std::wstring     nodeId;
+
+                                 return TryGetDropTarget (draggedId, overId, target, nodeId) ? nodeId : std::wstring();
+                             },
+                             [this] (const std::wstring & draggedId, const std::wstring & targetId)
+                             {
+                                 DriveTestSelection  dragged;
+                                 DriveMoveTarget     target;
+                                 std::wstring        nodeId;
+
+                                 if (TryGetDropTarget (draggedId, targetId, target, nodeId) && DriveTestTreeModel::TryParseNodeId (draggedId, dragged))
+                                 {
+                                     MoveDriveTo (dragged.driveId, target);
+                                 }
+                             });
 }
 
 
@@ -363,8 +385,8 @@ bool DriveTestTreeEditor::HandleRenameKey (const DxuiKeyEvent & ev)
 //
 //  DriveTestTreeEditor::HandleKey
 //
-//  F2 renames, Delete deletes after a confirmation, and the Menu key and
-//  Shift+F10 open the menu of the selected node. Escape cancels a drag.
+//  F2 renames, Delete deletes after a confirmation, and Escape cancels a
+//  drag.
 //  False for a key the editor does not use or a node it cannot be used on.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -374,7 +396,6 @@ bool DriveTestTreeEditor::HandleKey (const DxuiKeyEvent & ev)
     std::wstring  nodeId    = (m_tree != nullptr) ? m_tree->GetHighlightedId() : std::wstring();
     bool          isDown    = ev.kind == DxuiKeyEventKind::Down;
     bool          hasMods   = ev.ctrl || ev.alt || ev.shift;
-    bool          isMenu    = ev.vk == VK_APPS || (ev.vk == VK_F10 && ev.shift && !ev.ctrl && !ev.alt);
     bool          isHandled = false;
 
 
@@ -384,11 +405,11 @@ bool DriveTestTreeEditor::HandleKey (const DxuiKeyEvent & ev)
         return HandleRenameKey (ev);
     }
 
-    if (m_isDragging)
+    if (IsDragging())
     {
         if (isDown && ev.vk == VK_ESCAPE)
         {
-            CancelDrag();
+            m_tree->CancelDrag();
         }
 
         return true;
@@ -407,44 +428,8 @@ bool DriveTestTreeEditor::HandleKey (const DxuiKeyEvent & ev)
     {
         isHandled = Delete (nodeId);
     }
-    else if (isMenu)
-    {
-        isHandled = ShowMenuAtKeyboard();
-    }
 
     return isHandled;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveTestTreeEditor::ShowMenuAtKeyboard
-//
-//  The menu of the selected node, at the bottom of its label. False for a
-//  node that has no menu.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool DriveTestTreeEditor::ShowMenuAtKeyboard()
-{
-    std::wstring  nodeId = m_tree->GetHighlightedId();
-    int           row    = m_tree->FindRowById (nodeId);
-    RECT          bounds = m_tree->GetBounds();
-    RECT          label  = {};
-    bool          hasRow = row >= 0 && m_tree->GetLabelTextRect (row, label);
-    POINT         at     = { bounds.left + m_window.GetScaler()->ToPx (kMenuOffsetDip), bounds.top + m_window.GetScaler()->ToPx (kMenuOffsetDip) };
-
-
-
-    if (hasRow)
-    {
-        at = { label.left, label.bottom };
-    }
-
-    return ShowMenu (nodeId, at.x, at.y);
 }
 
 
@@ -522,45 +507,9 @@ void DriveTestTreeEditor::AddMoveToRows (std::vector<DxuiPopupMenuItem> & rows, 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DriveTestTreeEditor::AddMoveToRunRows
-//
-//  A heading for each computer and Not attached, with a row under it for each
-//  drive the run can move to.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DriveTestTreeEditor::AddMoveToRunRows (std::vector<DxuiPopupMenuItem> & rows, const std::string & driveId, const std::string & runId)
-{
-    std::vector<RunMoveTarget>  targets = DriveTestTreeActions::GetRunMoveTargets (m_services.store->GetCatalog(), driveId);
-    std::wstring                group;
-
-
-
-    for (const RunMoveTarget & target : targets)
-    {
-        if (target.groupText != group)
-        {
-            group = target.groupText;
-
-            rows.push_back (DxuiPopupMenuItem::ForHeader (group));
-        }
-
-        AddMenuCommand (rows, ComputerPage::EscapeAmpersands (target.driveText), std::wstring(), true, [this, driveId, runId, toDriveId = target.driveId]()
-        {
-            MoveRunTo (driveId, runId, toDriveId);
-        });
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  DriveTestTreeEditor::AddEntryRow
 //
-//  Move to... and Move to another drive... open a list of the places. The
+//  Move to... opens a list of the places. The
 //  rest are commands. Delete has a separator above it.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -583,11 +532,11 @@ void DriveTestTreeEditor::AddEntryRow (
             break;
 
         case DriveTestTreeAction::ExportReport:
-            AddMenuCommand (items, entry.label, entry.accelerator, entry.isEnabled, [this, driveId = selection.driveId]()
+            AddMenuCommand (items, entry.label, entry.accelerator, entry.isEnabled, [this, driveId = selection.driveId, runId = selection.runId]()
             {
                 if (m_services.exportReport)
                 {
-                    m_services.exportReport (driveId);
+                    m_services.exportReport (driveId, runId);
                 }
             });
             break;
@@ -602,15 +551,8 @@ void DriveTestTreeEditor::AddEntryRow (
             break;
 
         case DriveTestTreeAction::MoveTo:
-        case DriveTestTreeAction::MoveToAnotherDrive:
-            if (entry.action == DriveTestTreeAction::MoveTo)
-            {
-                AddMoveToRows (rows, selection.driveId);
-            }
-            else
-            {
-                AddMoveToRunRows (rows, selection.driveId, selection.runId);
-            }
+            AddMoveToRows (rows, selection.driveId);
+
 
             command           = std::make_shared<DxuiCommand>();
             command->label    = entry.label;
@@ -628,34 +570,28 @@ void DriveTestTreeEditor::AddEntryRow (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DriveTestTreeEditor::ShowMenu
+//  DriveTestTreeEditor::GetMenuRows
 //
-//  The menu of the node, at the point in the window's client area. False
-//  for a node that has no menu.
+//  The rows of the node's menu; none for a node that has no menu, or while
+//  a rename or a drag is under way.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DriveTestTreeEditor::ShowMenu (const std::wstring & nodeId, int x, int y)
+std::vector<DxuiPopupMenuItem> DriveTestTreeEditor::GetMenuRows (const std::wstring & nodeId)
 {
     DriveTestSelection               selection;
     std::vector<DriveTestMenuEntry>  entries;
     std::vector<DxuiPopupMenuItem>   items;
-    DxuiHwndSource                 * popup    = m_window.GetPopupHost();
     bool                             isParsed = DriveTestTreeModel::TryParseNodeId (nodeId, selection);
 
 
 
-    if (!isParsed || popup == nullptr)
+    if (!isParsed || IsRenaming() || IsDragging())
     {
-        return false;
+        return items;
     }
 
     entries = DriveTestTreeActions::GetMenu (m_services.store->GetCatalog(), selection, m_services.connections->GetLinkTextsByComputer());
-
-    if (entries.empty())
-    {
-        return false;
-    }
 
     m_menuCommands.clear();
 
@@ -664,9 +600,7 @@ bool DriveTestTreeEditor::ShowMenu (const std::wstring & nodeId, int x, int y)
         AddEntryRow (items, entry, nodeId, selection);
     }
 
-    DxuiContextMenu::Show (*popup, x, y, std::move (items));
-
-    return true;
+    return items;
 }
 
 
@@ -686,29 +620,10 @@ void DriveTestTreeEditor::MoveDriveTo (const std::string & driveId, const DriveM
 
 
 
+    //  The rows slide to their new places, after a drop and after Move to.
+    m_tree->BeginRowSlides();
+
     hr = DriveTestTreeActions::MoveDrive (*m_services.store, driveId, target, selectId);
-
-    Apply (hr, selectId);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveTestTreeEditor::MoveRunTo
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DriveTestTreeEditor::MoveRunTo (const std::string & fromDriveId, const std::string & runId, const std::string & toDriveId)
-{
-    HRESULT       hr = S_OK;
-    std::wstring  selectId;
-
-
-
-    hr = DriveTestTreeActions::MoveRun (*m_services.store, fromDriveId, runId, toDriveId, selectId);
 
     Apply (hr, selectId);
 }
@@ -769,200 +684,55 @@ bool DriveTestTreeEditor::Delete (const std::wstring & nodeId)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestTreeEditor::CanDrag
+//
+//  A drive that is not built in, while nothing is being renamed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestTreeEditor::CanDrag (const std::wstring & nodeId) const
+{
+    DriveTestSelection  selection;
+    const Drive       * drive    = nullptr;
+    bool                isParsed = DriveTestTreeModel::TryParseNodeId (nodeId, selection);
+
+
+
+    if (isParsed && selection.kind == DriveTestNodeKind::Drive)
+    {
+        drive = m_services.store->FindDrive (selection.driveId);
+    }
+
+    return drive != nullptr && !drive->isBuiltIn && !IsRenaming();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestTreeEditor::TryGetDropTarget
 //
-//  Where the dragged drive goes if it is dropped at the point, and the row
-//  there. False when the point is not over a computer or Not attached that
-//  the drive can move to.
+//  Where the dragged drive goes if it is dropped on the row, and the node it
+//  lands on. False when the row is not a place the drive can move to.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DriveTestTreeEditor::TryGetDropTarget (POINT point, DriveMoveTarget & outTarget, int & outRow) const
+bool DriveTestTreeEditor::TryGetDropTarget (const std::wstring & draggedId, const std::wstring & overId, DriveMoveTarget & outTarget, std::wstring & outNodeId) const
 {
-    DriveTestSelection    selection;
-    int                   row    = m_tree->HitTestRow (point.x, point.y);
-    const DxuiTreeNode  * node   = m_tree->GetNodeAt (row);
-    bool                  isOver = false;
+    DriveTestSelection  dragged;
+    DriveTestSelection  over;
+    bool                isOver = false;
 
 
 
-    if (node != nullptr && DriveTestTreeModel::TryParseNodeId (node->id, selection))
+    if (DriveTestTreeModel::TryParseNodeId (draggedId, dragged) && DriveTestTreeModel::TryParseNodeId (overId, over))
     {
-        isOver = DriveTestTreeActions::TryGetDropTarget (m_services.store->GetCatalog(), m_pressDriveId, selection, outTarget);
+        isOver = DriveTestTreeActions::TryGetDropTarget (m_services.store->GetCatalog(), dragged.driveId, over, outTarget, outNodeId);
     }
-
-    outRow = isOver ? row : -1;
 
     return isOver;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveTestTreeEditor::GetCursor
-//
-//  While a drive is dragged, the no-drop cursor at any point it cannot be
-//  dropped at.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-LPCWSTR DriveTestTreeEditor::GetCursor (POINT point) const
-{
-    DriveMoveTarget  target;
-    int              row    = -1;
-    LPCWSTR          cursor = nullptr;
-
-
-
-    if (m_isDragging && m_tree != nullptr && !TryGetDropTarget (point, target, row))
-    {
-        cursor = IDC_NO;
-    }
-
-    return cursor;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveTestTreeEditor::CancelDrag
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DriveTestTreeEditor::CancelDrag()
-{
-    m_isDragging = false;
-
-    m_pressDriveId.clear();
-    m_tree->SetDropRow (-1);
-    m_window.Invalidate();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveTestTreeEditor::FinishDrag
-//
-//  The drive moves to the target under the point, if there is one.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DriveTestTreeEditor::FinishDrag (POINT point)
-{
-    DriveMoveTarget  target;
-    std::string      driveId = m_pressDriveId;
-    int              row     = -1;
-    bool             isOver  = TryGetDropTarget (point, target, row);
-
-
-
-    CancelDrag();
-
-    if (isOver)
-    {
-        MoveDriveTo (driveId, target);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveTestTreeEditor::HandleDragMouse
-//
-//  A press on a drive that is not built in arms a drag. Moving past the
-//  drag distance starts it and selects the drive, and the row under the
-//  pointer is marked while the drive can be dropped on it. The release drops.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool DriveTestTreeEditor::HandleDragMouse (const DxuiMouseEvent & ev)
-{
-    DriveTestSelection    selection;
-    DriveMoveTarget       target;
-    const DxuiTreeNode  * node      = nullptr;
-    const Drive         * drive     = nullptr;
-    POINT                 point     = ev.positionDip;
-    int                   row       = -1;
-    bool                  isLeft    = ev.button == DxuiMouseButton::Left;
-    bool                  isHandled = false;
-    bool                  isFar     = false;
-
-
-
-    switch (ev.kind)
-    {
-        case DxuiMouseEventKind::Down:
-            m_pressDriveId.clear();
-
-            node = m_tree->GetNodeAt (m_tree->HitTestRow (point.x, point.y));
-
-            if (isLeft && node != nullptr && DriveTestTreeModel::TryParseNodeId (node->id, selection) && selection.kind == DriveTestNodeKind::Drive)
-            {
-                drive = m_services.store->FindDrive (selection.driveId);
-
-                if (drive != nullptr && !drive->isBuiltIn)
-                {
-                    m_pressDriveId = selection.driveId;
-                    m_pressPoint   = point;
-                }
-            }
-
-            break;
-
-        case DxuiMouseEventKind::Move:
-            isFar = std::abs (point.x - m_pressPoint.x) >= GetSystemMetrics (SM_CXDRAG)
-                    || std::abs (point.y - m_pressPoint.y) >= GetSystemMetrics (SM_CYDRAG);
-
-            if (!m_pressDriveId.empty() && !m_isDragging && isFar)
-            {
-                m_isDragging = true;
-
-                m_selectNode (DriveTestTreeModel::MakeDriveNodeId (m_pressDriveId));
-            }
-
-            if (m_isDragging)
-            {
-                TryGetDropTarget (point, target, row);
-
-                m_tree->SetDropRow (row);
-                m_window.Invalidate();
-
-                isHandled = true;
-            }
-
-            break;
-
-        case DxuiMouseEventKind::Up:
-            if (isLeft && m_isDragging)
-            {
-                FinishDrag (point);
-
-                isHandled = true;
-            }
-            else if (isLeft)
-            {
-                m_pressDriveId.clear();
-            }
-
-            break;
-
-        default:
-            break;
-    }
-
-    return isHandled;
 }
 
 
@@ -974,18 +744,14 @@ bool DriveTestTreeEditor::HandleDragMouse (const DxuiMouseEvent & ev)
 //  DriveTestTreeEditor::HandleMouse
 //
 //  While a rename is open, the box has the events over it, and a press or
-//  the wheel elsewhere ends it. The right button opens the menu of the
-//  node under it, and selects the node.
+//  the wheel elsewhere ends it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DriveTestTreeEditor::HandleMouse (const DxuiMouseEvent & ev)
 {
-    RECT                  box       = {};
-    const DxuiTreeNode  * node      = nullptr;
-    bool                  isOver    = false;
-    bool                  isHandled = false;
-    bool                  isRight   = ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Right;
+    RECT  box    = {};
+    bool  isOver = false;
 
 
 
@@ -1011,19 +777,5 @@ bool DriveTestTreeEditor::HandleMouse (const DxuiMouseEvent & ev)
         return isOver;
     }
 
-    if (isRight)
-    {
-        node = m_tree->GetNodeAt (m_tree->HitTestRow (ev.positionDip.x, ev.positionDip.y));
-
-        if (node != nullptr)
-        {
-            m_selectNode (node->id);
-
-            isHandled = ShowMenu (node->id, ev.positionDip.x, ev.positionDip.y);
-        }
-
-        return isHandled;
-    }
-
-    return HandleDragMouse (ev);
+    return false;
 }

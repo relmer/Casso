@@ -78,6 +78,7 @@ public:
     static constexpr int   kExportWidthDip  = 112;
     static constexpr UINT  kFrameMs         = 16;
     static constexpr int   kAnimateMs       = 500;
+    static constexpr UINT  kClockMs         = 1000;
 
     DriveTestWindow (ExplorerContext & context, IFileSystem & fs, const std::wstring & root);
     ~DriveTestWindow() override;
@@ -108,48 +109,56 @@ public:
     bool  OnKey   (const DxuiKeyEvent & ev) override;
     bool  OnMouse (const DxuiMouseEvent & ev) override;
 
-    LPCWSTR  GetCursorForPoint (POINT clientPx) const override;
+    DxuiMessageResult    OnCaptureChanged   (HWND newCapture) override;
+    IDxuiControl       * GetKeyboardControl () const override;
 
 protected:
     void  OnCreate        () override;
     void  OnWindowDestroy () override;
 
 private:
-    static constexpr UINT_PTR  kTickTimerId = 1;
-    static constexpr WPARAM    kExportKey   = 'E';
+    static constexpr UINT_PTR  kTickTimerId  = 1;
+    static constexpr UINT_PTR  kClockTimerId = 2;
+    static constexpr WPARAM    kExportKey    = 'E';
 
-    using Zone = DriveTestZone;
-    enum class View { None, Computer, Drive, Run, Test, Suite, CrossCheck };
+    using       Zone = DriveTestZone;
+    enum class  View { None, Computer, Drive, Run, Test, Suite, CrossCheck };
 
     void                   Animate        ();
     static void  CALLBACK  OnTickTimer    (HWND hwnd, UINT message, UINT_PTR timerId, DWORD nowMs);
 
-    void  Present         ();
-    void  LoadRuns        ();
-    void  RefreshTree     (bool reloadRuns);
-    void  ShowNode        (const std::wstring & nodeId);
-    void  SelectNode      (const std::wstring & nodeId);
-    void  ExpandAncestors (const DriveTestSelection & selection);
-    void  HideAllPages    ();
-    void  OpenTest        (DriveAction action);
-    bool  OpenSuite       (const std::string & driveId);
-    void  StartTestAll    (const std::string & computerId);
-    void  RunQueuedDrive  ();
-    void  StartCrossCheck (const std::string & computerId);
+    void  Present          ();
+    void  LoadRuns         ();
+    void  RefreshTree      (bool reloadRuns);
+    void  ShowNode         (const std::wstring & nodeId);
+    void  SelectNode       (const std::wstring & nodeId);
+    void  ExpandAncestors  (const DriveTestSelection & selection);
+    void  HideAllPages     ();
+    void  OpenTest         (DriveAction action);
+    void  OpenTestPage     (const Drive & drive, const std::string & link);
+    bool  ShowRunningTest  (const std::string & driveId);
+    bool  OpenSuite        (const std::string & driveId);
+    void  StartTestAll     (const std::string & computerId);
+    void  RunQueuedDrive   ();
+    void  StartCrossCheck  (const std::string & computerId);
     void  RecordCrossCheck (const std::string & link, CrossCheckRun & run);
-    void  RecordSuite     (const std::string & link, DriveSuiteRun & run);
-    void  GoBack          ();
-    void  SetZone         (Zone zone);
-    void  EnterPage       (bool forward);
-    void  ApplyPending    ();
-    void  OnChanged       (const std::wstring & selectNodeId);
-    void  OnTreeChanged   (const std::wstring & selectNodeId);
-    void  UpdateExport    ();
-    void  ExportSelected  ();
-    void  ExportReport    (const std::string & driveId);
-    void  RecordRun       (const std::string & link, DriveTestKind kind, const DriveTestPageModel & model);
-    bool  HandleTab       (const DxuiKeyEvent & ev);
-    bool  HandleTreeKey   (const DxuiKeyEvent & ev);
+    void  RecordSuite      (const std::string & link, DriveSuiteRun & run);
+    void  GoBack           ();
+    void  SetZone          (Zone zone);
+    void  EnterPage        (bool forward);
+    void  ApplyPending     ();
+    void  OnChanged        (const std::wstring & selectNodeId);
+    void  OnTreeChanged    (const std::wstring & selectNodeId);
+    void  UpdateExport     ();
+    void  ExportSelected   ();
+    void  ExportReport     (const std::string & driveId, const std::string & runId);
+    void  RecordRun        (const std::string & link, DriveTestKind kind, const DriveTestPageModel & model);
+    bool  HandleTab        (const DxuiKeyEvent & ev);
+    bool  HandleTreeKey    (const DxuiKeyEvent & ev);
+
+    DriveRunState  GetRunState (const std::string & driveId);
+
+    static void CALLBACK  OnClockTimer (HWND hwnd, UINT, UINT_PTR timerId, DWORD);
 
     IDriveTestPane  * GetCurrentPane();
 
@@ -194,7 +203,12 @@ private:
 
     std::wstring           m_selectedId;
     std::wstring           m_pendingId;
-    std::string            m_testDriveId;
+    std::string            m_suiteDriveId;
+    bool                   m_isClockOn      = false;
+
+    //  The drive whose single test was opened last, by link.
+    std::map<std::string, std::string>  m_testDrives;
+
     RECT                   m_boundsPx       = {};
     RECT                   m_pageRect       = {};
     RECT                   m_belowRect      = {};

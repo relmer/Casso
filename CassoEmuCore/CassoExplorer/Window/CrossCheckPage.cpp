@@ -329,6 +329,24 @@ void CrossCheckPage::CreateControls()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CrossCheckPage::UpdateTimes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CrossCheckPage::UpdateTimes()
+{
+    if (IsShowing() && IsRunning())
+    {
+        ApplyModel();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CrossCheckPage::ApplyModel
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -360,7 +378,7 @@ void CrossCheckPage::ApplyModel()
 
     if (m_stateText != nullptr)
     {
-        m_stateText->SetText (m_failure.empty() ? m_run.GetStateText() : m_failure);
+        m_stateText->SetText (m_failure.empty() ? m_run.GetStateText() + L" " + m_run.GetTimeText() : m_failure);
     }
 
     if (m_outcome != nullptr)

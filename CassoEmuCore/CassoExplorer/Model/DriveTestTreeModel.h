@@ -186,9 +186,22 @@ public:
     static int          GetStatusDot  (DriveHealth health);
     static DriveHealth  GetDotHealth  (int statusDot);
 
-    //  The color of a health's dot: the theme's good, warning, and error
-    //  colors, and the disabled text color for a health that is untested.
-    static uint32_t  GetHealthColor (DriveHealth health, const IDxuiTheme & theme);
+    //  The drive test palette, used by every drive test page, map, and dot.
+    //  A track being written or read is the bright write or read color. Good
+    //  is the read color faded kSettledPercent over the control background,
+    //  a track written whose results haven't arrived is the write color faded
+    //  the same, and a result from an earlier pass is the read color faded
+    //  kEarlierPercent. Warning and bad are the theme's warning and error
+    //  colors, and untested is the disabled text color.
+    static constexpr int  kSettledPercent = 55;
+    static constexpr int  kEarlierPercent = 25;
+
+    static uint32_t  GetHealthColor  (DriveHealth health, const IDxuiTheme & theme);
+    static uint32_t  GetWriteColor   (const IDxuiTheme & theme);
+    static uint32_t  GetReadColor    (const IDxuiTheme & theme);
+    static uint32_t  GetWrittenColor (const IDxuiTheme & theme);
+    static uint32_t  GetEarlierColor (const IDxuiTheme & theme);
+    static uint32_t  Fade            (uint32_t color, uint32_t background, int percent);
 
 private:
     static constexpr const wchar_t  * kComputerPrefix = L"computer:";
@@ -203,8 +216,8 @@ private:
     static constexpr size_t           kDayChars       = 2;
     static constexpr int              kMonthsInYear   = 12;
 
-    //  Used for good when the theme has no color for a good sector.
-    static constexpr uint32_t  kFallbackGoodArgb = 0xFF3FA34D;
+    static constexpr uint32_t  kWriteArgb = 0xFF3E7EBF;
+    static constexpr uint32_t  kReadArgb  = 0xFF2EA043;
 
     static DxuiTreeNode  BuildDriveNode    (const Drive & drive, const DriveRunsByDrive & runs);
     static DxuiTreeNode  BuildComputerNode (const DiagnosticCatalogData & catalog, const Computer & computer, const std::string & link, const DriveRunsByDrive & runs);

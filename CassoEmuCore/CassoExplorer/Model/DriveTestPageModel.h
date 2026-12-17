@@ -103,8 +103,8 @@ public:
     static constexpr int                 kLeavePass       = 0;
     static constexpr size_t              kVolumeDigits    = 3;
 
-    enum class Stop { DrivePicker, Start, Stop, Passes, Pattern, NeighborCheck, VerifyLeave, VerifyVolume, Verify, VerifyStop,
-                      StepperLeave, StepperVolume, StepperStart, StepperStop, AlignStart, AlignStop, Scan, ScanStop, HeatMap, CaptureTrack, CaptureQuarter, Capture,
+    enum class Stop { DrivePicker, Start, Stop, SpeedChart, Passes, Pattern, NeighborCheck, VerifyLeave, VerifyVolume, Verify, VerifyStop, VerifyGrid,
+                      StepperLeave, StepperVolume, StepperStart, StepperStop, StepperMap, AlignStart, AlignStop, AlignCharts, Scan, ScanStop, HeatMap, CaptureTrack, CaptureQuarter, Capture,
                       CaptureSave, Count };
 
     //  "Leave the disk formatted as" of the verify or the stepper test: the
@@ -196,6 +196,12 @@ public:
     //  FailStart, with the kind of test it was.
     bool  TryTakeEndedRun (DriveTestKind & outKind);
 
+    //  The time since the run of `kind` started, or its total once it ended.
+    //  Empty when the last run was another test. SetNow's clock, in
+    //  milliseconds, is for the tests.
+    std::wstring          GetTimeText    (DriveTestKind kind) const;
+    void                  SetNow         (std::function<int64_t()> fn) { m_now = std::move (fn); }
+
     //  How the last run ended, and for a failed run the text that says why.
     DiagnosticStatus      GetEndStatus   () const { return m_endStatus; }
     const std::wstring  & GetFailureText () const { return m_failure; }
@@ -227,6 +233,10 @@ public:
     void  SetTrackPhase        (int track, int phase);
     int   GetActiveTrack       () const;
     bool  IsActiveTrackWriting () const { return m_isPhaseWriting; }
+
+    //  A bit for each track written in this pass whose results haven't
+    //  arrived, as a neighbor-track check's write leaves the track after.
+    uint64_t  GetWrittenTracks () const { return m_writtenTracks; }
 
     const std::vector<VerifySector>  &  GetSectors () const { return m_sectors; }
 
@@ -280,7 +290,8 @@ public:
     //  The scan's text: its state, the selected position's counts, and a
     //  line for each finding, up to kMaxFindingLines.
     std::wstring  GetScanStateText () const;
-    std::wstring  GetReadoutText   () const;
+    std::wstring  GetReadoutText   () const { return GetScanText (m_selectedPosition); }
+    std::wstring  GetScanText      (int position) const;
     std::wstring  GetFindingsText  () const;
 
     static std::wstring  GetPositionText (int position);
@@ -307,7 +318,8 @@ public:
     //  track's reads.
     void  StartAlignment ();
 
-    const AlignmentRun  &  GetAlignmentRun () const { return m_alignment; }
+    const AlignmentRun  &  GetAlignmentRun   () const { return m_alignment; }
+    bool                   HasAlignmentReads () const;
 
     //  One of the three findings: its text and its level. isShown is false
     //  for a line with no finding.
@@ -389,6 +401,7 @@ public:
     Stop  GetTabStop      (Stop focused, bool backward) const;
     Stop  GetEntryStop    (bool forward) const;
     bool  IsStopAvailable (Stop stop) const;
+    void  SetState        (DriveTestState state);
 
     //  Whether the scan section and the drive picker are stops. Both are
     //  when a page is the only one of its window; a page driven from a drive
@@ -429,6 +442,9 @@ private:
     TrackCaptureResult               m_capture;
     std::wstring                     m_failure;
     DriveTestState                   m_state            = DriveTestState::Idle;
+    std::function<int64_t()>         m_now;
+    int64_t                          m_startMs          = -1;
+    int64_t                          m_endMs            = 0;
     DriveTestKind                    m_kind             = DriveTestKind::Speed;
     int                              m_selected         = -1;
     int                              m_runDrive         = 0;
@@ -450,6 +466,7 @@ private:
     bool                             m_isNeighborCheck  = false;
     bool                             m_isStopping       = false;
     bool                             m_isPhaseWriting   = false;
+    uint64_t                         m_writtenTracks    = 0;
     bool                             m_isLeaving        = false;
     bool                             m_isEndUnsaved     = false;
     bool                             m_isScanShown      = true;

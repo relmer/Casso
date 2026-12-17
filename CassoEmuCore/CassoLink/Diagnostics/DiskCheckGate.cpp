@@ -70,7 +70,12 @@ HRESULT DiskCheckGate::Open (Byte drive, Byte command, std::span<const Byte> req
     }
     else if (ShouldConfirm (result, isConfirmedRun))
     {
-        isConfirmed = m_prompt.ConfirmErase (DiskCheck::GetConfirmationText (result));
+        isConfirmed = m_prompt.ConfirmErase (DiskCheck::GetConfirmationText (result), [this] ()
+        {
+            HRESULT  hrKeep = m_link.KeepDiskCheckWaiting();
+
+            IGNORE_RETURN_VALUE (hrKeep, S_OK);
+        });
         decision    = isConfirmed ? DiskCheckOutcome::Go : DiskCheckOutcome::Declined;
     }
 
@@ -102,19 +107,24 @@ Error:
 //
 //  DiskCheckGate::ShouldConfirm
 //
-//  Any disk with data, except on a confirmed run's later pass a disk of an
-//  unknown format: a recognized format there is another disk, so it is
-//  confirmed again.
+//  Any disk with data, except a disk the test wrote: on a confirmed run's
+//  later pass, a disk of an unknown format, since a recognized format there
+//  is another disk; and a disk with the ID a format and verify writes, whose
+//  data is a test pattern or an empty DOS 3.3 or ProDOS volume. A disk with
+//  the ID and files is confirmed, since it may have been used since.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DiskCheckGate::ShouldConfirm (const DiskCheckResult & result, bool isConfirmedRun)
 {
-    bool  isOwnPattern = isConfirmedRun && result.format == DiskCheckFormat::Unknown;
+    bool  isPattern    = result.format == DiskCheckFormat::Unknown;
+    bool  isEmptyVol   = (result.format == DiskCheckFormat::Dos33 || result.format == DiskCheckFormat::ProDos) && !result.hasFiles;
+    bool  isOwnPattern = isConfirmedRun && isPattern;
+    bool  isTestDisk   = result.hasDiskId && (isPattern || isEmptyVol);
 
 
 
-    return result.HasData() && !isOwnPattern;
+    return result.HasData() && !isOwnPattern && !isTestDisk;
 }
 
 

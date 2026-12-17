@@ -63,6 +63,7 @@ struct DriveTestPagesFixture
         services.connections = &connections;
         services.getRuns     = [this]() -> const DriveRunsByDrive & { return runs; };
         services.getNow      = []() { return std::string (kNow); };
+        services.getRunState = [] (const std::string &) { return DriveRunState::Idle; };
         services.onChanged   = [this] (const std::wstring & nodeId) { changes.push_back (nodeId); };
     }
 

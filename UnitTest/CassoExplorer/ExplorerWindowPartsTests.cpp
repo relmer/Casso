@@ -224,6 +224,31 @@ public:
     }
 
 
+    //  A connection that isn't live, and the CassoLink root, have Drive
+    //  test, so the window opens with nothing connected.
+    TEST_METHOD (CassoLinkMenus_HaveDriveTest_WithNothingConnected)
+    {
+        Rig                             rig;
+        std::vector<DxuiPopupMenuItem>  connection;
+        std::vector<DxuiPopupMenuItem>  root;
+        Location                        apple;
+        Location                        cassoLink;
+
+
+
+        apple.kind     = Location::Kind::Root;
+        apple.path     = TreeModel::MakeLinkId (L"Offline");
+        cassoLink.kind = Location::Kind::Root;
+        cassoLink.path = TreeModel::kCassoLinkRootId;
+
+        rig.parts->cassoLinkManager.AddConnectionRows (connection, true, apple);
+        rig.parts->cassoLinkManager.AddConnectionRows (root,       true, cassoLink);
+
+        Assert::IsTrue (HasCommand (connection, L"Drive &test..."), L"The connection's menu has Drive test");
+        Assert::IsTrue (HasCommand (root,       L"Drive &test..."), L"The CassoLink root's menu has Drive test");
+    }
+
+
     //  SelectDrive sets the drive test page's drive picker to that drive.
     TEST_METHOD (DriveTestPage_SelectDrive_PicksThatDrive)
     {

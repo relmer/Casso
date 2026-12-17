@@ -176,7 +176,9 @@ void RunPageModel::FillSuiteText (const wchar_t * heading, const DiagnosticRepor
 //  RunPageModel::FillOutcome
 //
 //  A completed test has no outcome text. A canceled one has "Stopped." A test
-//  that ended another way has the reason the run saved, or the status.
+//  that ended another way has the reason the run saved, or the status. A
+//  summary with the same text as the outcome is left out, and an outcome the
+//  summary starts with is, too.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -201,6 +203,15 @@ void RunPageModel::FillOutcome (const DiagnosticReport & report, RunSection & se
             section.outcomeText = report.summary.empty() ? DriveTestTreeModel::GetRunSummary (run).status : TextEncoding::Utf8ToWide (report.summary);
             section.isFailure   = true;
             break;
+    }
+
+    if (section.outcomeText == section.summaryText)
+    {
+        section.summaryText.clear();
+    }
+    else if (!section.isFailure && !section.outcomeText.empty() && section.summaryText.starts_with (section.outcomeText))
+    {
+        section.outcomeText.clear();
     }
 }
 

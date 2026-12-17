@@ -3,6 +3,7 @@
 #include "CassoExplorer/Model/DriveSuiteRun.h"
 #include "CassoExplorer/Model/DriveRunBuilder.h"
 #include "CassoExplorer/Model/DriveSuiteSteps.h"
+#include "CassoLink/Diagnostics/StepperTest.h"
 #include "Core/TextEncoding.h"
 
 
@@ -119,6 +120,8 @@ void DriveSuiteRun::Start()
     m_settings = settings;
     m_plan     = DriveSuite::BuildPlan (settings);
     m_shared   = std::make_shared<Shared> (settings);
+
+    m_shared->suite.SetNow (m_now);
 
     m_models.assign (m_plan.size(), DriveTestPageModel());
     m_isStarted.assign (m_plan.size(), false);
@@ -537,7 +540,8 @@ const DriveTestPageModel * DriveSuiteRun::GetStepModel (size_t index) const
 //
 //  DriveSuiteRun::GetSteps
 //
-//  The steps of the plan the options would run before the suite starts.
+//  The steps of the plan the options would run before the suite starts. Once
+//  a step starts, it has the time so far or its total, and its result.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -570,10 +574,132 @@ std::vector<DriveSuiteRun::StepView> DriveSuiteRun::GetSteps() const
         view.state     = (index < snapshot.states.size()) ? snapshot.states[index] : DriveSuiteStepState::Waiting;
         view.stateText = GetStepStateText (view.state);
 
+        if (index < snapshot.spans.size() && snapshot.spans[index].startMs >= 0)
+        {
+            view.timeText   = FormatElapsed (snapshot.spans[index].GetElapsedMs (snapshot.nowMs));
+            view.detailText = GetDetailText (index);
+        }
+
         views.push_back (view);
     }
 
     return views;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteRun::GetDetailText
+//
+//  A step's result in a few words: the mean speed, the stepper test's
+//  findings once it ends, or the failing sectors of a pattern. A step with no
+//  data yet, the disk check, and the leave step have none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveSuiteRun::GetDetailText (size_t step) const
+{
+    const DriveTestPageModel  & model   = m_models[step];
+    DriveSpeedRun::Summary      speed;
+    VerifyTotals                totals;
+    std::vector<StepFinding>    findings;
+    std::wstring                text;
+    int                         failing = 0;
+
+
+
+    switch (m_plan[step].kind)
+    {
+        case DriveSuiteStepKind::Speed:
+            if (model.GetRun().TryGetSummary (speed))
+            {
+                text = DriveTestPageModel::FormatRpm (speed.mean);
+            }
+
+            break;
+
+        case DriveSuiteStepKind::Stepper:
+            if (!model.IsActive() && StepperTest::HasTested (model.GetStepperRun()))
+            {
+                StepperTest::FindFindings (model.GetStepperRun(), findings);
+
+                text = std::format (L"{} {}", findings.size(), findings.size() == 1 ? L"problem" : L"problems");
+            }
+
+            break;
+
+        case DriveSuiteStepKind::Verify:
+            TrackVerifyTest::ComputeTotals (model.GetSectors(), totals);
+
+            if (totals.sectorsTested > 0)
+            {
+                failing = totals.sectorsTested - totals.sectorsPassed;
+                text    = std::format (L"{} {} failed", failing, failing == 1 ? L"sector" : L"sectors");
+            }
+
+            break;
+
+        default:
+            break;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteRun::FormatElapsed
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveSuiteRun::FormatElapsed (int64_t elapsedMs)
+{
+    int64_t  seconds = (std::max) (elapsedMs, (int64_t) 0) / 1000;
+    int64_t  minutes = seconds / 60;
+    int64_t  hours   = minutes / 60;
+
+
+
+    return (hours > 0) ? std::format (L"{}:{:02}:{:02}", hours, minutes % 60, seconds % 60)
+                       : std::format (L"{}:{:02}", minutes, seconds % 60);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteRun::GetTimesText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveSuiteRun::GetTimesText() const
+{
+    std::wstring  text;
+
+
+
+    for (const StepView & step : GetSteps())
+    {
+        if (step.timeText.empty())
+        {
+            continue;
+        }
+
+        text += text.empty() ? L"" : L"\n";
+        text += std::format (L"{}: {}, {}", step.name, step.stateText, step.timeText);
+        text += step.detailText.empty() ? L"" : L", " + step.detailText;
+    }
+
+    return text;
 }
 
 
@@ -631,6 +757,43 @@ float DriveSuiteRun::GetProgress() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveSuiteRun::GetClockText
+//
+//  The time so far, and while the suite runs, the time left at the pace of
+//  the steps that ended.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveSuiteRun::GetClockText() const
+{
+    DriveSuite::Snapshot  snapshot;
+    int64_t               elapsedMs = 0;
+    float                 progress  = GetProgress();
+
+
+
+    if (m_state == State::Setup || m_shared == nullptr)
+    {
+        return L"";
+    }
+
+    snapshot  = m_shared->suite.GetSnapshot();
+    elapsedMs = snapshot.total.GetElapsedMs (snapshot.nowMs);
+
+    if (m_state != State::Running || progress <= 0.0f)
+    {
+        return std::format (L"{} elapsed", FormatElapsed (elapsedMs));
+    }
+
+    return std::format (L"{} elapsed, about {} left", FormatElapsed (elapsedMs), FormatElapsed ((int64_t) ((float) elapsedMs * (1.0f - progress) / progress)));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveSuiteRun::GetStateText
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -662,8 +825,9 @@ std::wstring DriveSuiteRun::GetStateText() const
 //
 //  DriveSuiteRun::GetSummaryText
 //
-//  Once the suite has ended, the steps that passed, passed with a warning,
-//  failed, and were skipped.
+//  The time so far, and the steps that passed, passed with a warning, and
+//  failed. Once the suite has ended, the steps that were skipped, too, and the
+//  total time.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -671,10 +835,11 @@ std::wstring DriveSuiteRun::GetSummaryText() const
 {
     std::array<int, 6>    counts {};
     DriveSuite::Snapshot  snapshot;
+    std::wstring          elapsed;
 
 
 
-    if (m_state != State::Ended || m_shared == nullptr)
+    if (m_state == State::Setup || m_shared == nullptr)
     {
         return L"";
     }
@@ -686,9 +851,18 @@ std::wstring DriveSuiteRun::GetSummaryText() const
         counts[(size_t) state]++;
     }
 
-    return std::format (L"{} passed, {} with a warning, {} failed, {} skipped.",
+    elapsed = FormatElapsed (snapshot.total.GetElapsedMs (snapshot.nowMs));
+
+    if (m_state == State::Running)
+    {
+        return std::format (L"Time so far {}. {} passed, {} with a warning, {} failed.", elapsed,
+                            counts[(size_t) DriveSuiteStepState::Passed], counts[(size_t) DriveSuiteStepState::Warning],
+                            counts[(size_t) DriveSuiteStepState::Failed]);
+    }
+
+    return std::format (L"{} passed, {} with a warning, {} failed, {} skipped. Total time {}.",
                         counts[(size_t) DriveSuiteStepState::Passed],  counts[(size_t) DriveSuiteStepState::Warning],
-                        counts[(size_t) DriveSuiteStepState::Failed],  counts[(size_t) DriveSuiteStepState::Skipped]);
+                        counts[(size_t) DriveSuiteStepState::Failed],  counts[(size_t) DriveSuiteStepState::Skipped], elapsed);
 }
 
 
@@ -890,7 +1064,8 @@ DiagnosticReport DriveSuiteRun::BuildCheckReport (const std::string & timestamp)
 //
 //  DriveSuiteRun::BuildResultReport
 //
-//  The suite's section: how it ended, and the steps' totals.
+//  The suite's section: how it ended, the steps' totals, and a line for each
+//  step that ran.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -906,7 +1081,7 @@ DiagnosticReport DriveSuiteRun::BuildResultReport (const std::string & timestamp
     report.drive.drive      = (Byte) m_drive;
     report.drive.controller = m_controller;
     report.status           = status;
-    report.summary          = GetResultSummary (m_end) + " " + TextEncoding::WideToUtf8 (GetSummaryText());
+    report.summary          = GetResultSummary (m_end) + " " + TextEncoding::WideToUtf8 (GetSummaryText() + L"\n" + GetTimesText());
 
     return report;
 }

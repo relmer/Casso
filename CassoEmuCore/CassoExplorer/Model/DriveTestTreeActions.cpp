@@ -130,12 +130,11 @@ void DriveTestTreeActions::AddEntry (
 //  DriveTestTreeActions::GetMenu
 //
 //  A computer has Rename and Delete. A drive has Rename, Move to... unless it
-//  is built in, Export report..., and Delete. A run has Move to another
-//  drive... and Delete.
+//  is built in, Export report..., and Delete. A run has Delete; it moves only
+//  with its drive.
 //  Delete is disabled for a computer that is connected and a drive that is
-//  detected, Move to... when the drive has nowhere to go, and Move to
-//  another drive... when the run has no other drive. The Not attached group
-//  and a node that is not in the catalog have no menu.
+//  detected, and Move to... when the drive has nowhere to go. The Not
+//  attached group and a node that is not in the catalog have no menu.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -180,8 +179,8 @@ std::vector<DriveTestMenuEntry> DriveTestTreeActions::GetMenu (
         case DriveTestNodeKind::Run:
             if (drive != nullptr)
             {
-                AddEntry (entries, DriveTestTreeAction::MoveToAnotherDrive, L"Move to &another drive...", L"", !GetRunMoveTargets (catalog, drive->id).empty());
-                AddEntry (entries, DriveTestTreeAction::Delete,             L"&Delete",                   L"Del", canDelete);
+                AddEntry (entries, DriveTestTreeAction::ExportReport, L"E&xport report...", L"Ctrl+Shift+E", true);
+                AddEntry (entries, DriveTestTreeAction::Delete, L"&Delete", L"Del", canDelete);
             }
 
             break;
@@ -390,7 +389,7 @@ bool DriveTestTreeActions::TryChoosePosition (
     bool                        isFree   = false;
     bool                        isMatch  = false;
     bool                        isChosen = false;
-    bool                        isOther  = drive.computerId != computer.id;
+    bool                        isOther  = drive.computerId != computer.id && DriveAssignment::IsSameKindOfComputer (drive, computer);
     constexpr int               kPasses  = 2;
 
 
@@ -500,71 +499,12 @@ std::vector<DriveMoveTarget> DriveTestTreeActions::GetDriveMoveTargets (const Di
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DriveTestTreeActions::GetRunMoveTargets
-//
-//  Every drive but the run's that has tests, grouped by computer in catalog
-//  order, then the drives that are not attached.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::vector<RunMoveTarget> DriveTestTreeActions::GetRunMoveTargets (const DiagnosticCatalogData & catalog, const std::string & driveId)
-{
-    std::vector<RunMoveTarget>  targets;
-    RunMoveTarget               target;
-    bool                        isKnown  = FindDrive (catalog, driveId) != nullptr;
-    bool                        isOther  = false;
-    bool                        hasTests = false;
-
-
-
-    if (!isKnown)
-    {
-        return targets;
-    }
-
-    for (size_t group = 0; group <= catalog.computers.size(); group++)
-    {
-        bool  isNotAttached = group == catalog.computers.size();
-
-
-
-        for (const Drive & drive : catalog.drives)
-        {
-            isOther  = drive.id != driveId;
-            hasTests = drive.kind != DriveKind::Unidisk35 && drive.kind != DriveKind::Apple35;
-
-            if (!isOther || !hasTests)
-            {
-                continue;
-            }
-
-            if (isNotAttached ? !drive.computerId.empty() : drive.computerId != catalog.computers[group].id)
-            {
-                continue;
-            }
-
-            target.driveId   = drive.id;
-            target.groupText = isNotAttached ? std::wstring (kNotAttachedText) : TextEncoding::Utf8ToWide (catalog.computers[group].label);
-            target.driveText = TextEncoding::Utf8ToWide (drive.label);
-
-            targets.push_back (target);
-        }
-    }
-
-    return targets;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  DriveTestTreeActions::TryGetDropTarget
 //
 //  A computer other than the drive's, at the position TryChoosePosition
-//  returns, or Not attached for a drive that is attached. A built-in drive
-//  has no target, and no other node does.
+//  returns, or Not attached for a drive that is attached. A drive or run
+//  node is taken as the computer its drive is attached to, or Not attached.
+//  A built-in drive has no target.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -572,24 +512,37 @@ bool DriveTestTreeActions::TryGetDropTarget (
     const DiagnosticCatalogData & catalog,
     const std::string           & driveId,
     const DriveTestSelection    & node,
-    DriveMoveTarget             & outTarget)
+    DriveMoveTarget             & outTarget,
+    std::wstring                & outNodeId)
 {
-    const Drive      * drive    = FindDrive (catalog, driveId);
-    const Computer   * computer = nullptr;
-    DriveMoveTarget    target;
-    bool               isFound  = false;
-    bool               canMove  = drive != nullptr && !drive->isBuiltIn;
+    const Drive         * drive    = FindDrive (catalog, driveId);
+    const Drive         * under    = nullptr;
+    const Computer      * computer = nullptr;
+    DriveTestSelection    place    = node;
+    DriveMoveTarget       target;
+    bool                  isFound  = false;
+    bool                  canMove  = drive != nullptr && !drive->isBuiltIn;
 
 
 
-    if (canMove && node.kind == DriveTestNodeKind::Computer)
+    if (node.kind == DriveTestNodeKind::Drive || node.kind == DriveTestNodeKind::Run)
     {
-        computer = FindComputer (catalog, node.computerId);
+        under = FindDrive (catalog, node.driveId);
+
+        place            = DriveTestSelection();
+        place.kind       = (under != nullptr && !under->computerId.empty()) ? DriveTestNodeKind::Computer : DriveTestNodeKind::NotAttached;
+        place.computerId = (under != nullptr) ? under->computerId : std::string();
+        canMove          = canMove && under != nullptr;
+    }
+
+    if (canMove && place.kind == DriveTestNodeKind::Computer)
+    {
+        computer = FindComputer (catalog, place.computerId);
         isFound  = computer != nullptr && TryChoosePosition (catalog, *drive, *computer, target.position, target.text);
 
-        target.computerId = node.computerId;
+        target.computerId = place.computerId;
     }
-    else if (canMove && node.kind == DriveTestNodeKind::NotAttached)
+    else if (canMove && place.kind == DriveTestNodeKind::NotAttached)
     {
         isFound              = !drive->computerId.empty();
         target.isNotAttached = true;
@@ -599,6 +552,7 @@ bool DriveTestTreeActions::TryGetDropTarget (
     if (isFound)
     {
         outTarget = std::move (target);
+        outNodeId = place.kind == DriveTestNodeKind::Computer ? DriveTestTreeModel::MakeComputerNodeId (place.computerId) : std::wstring (DriveTestTreeModel::kNotAttachedId);
     }
 
     return isFound;
@@ -706,47 +660,6 @@ HRESULT DriveTestTreeActions::MoveDrive (
     CHR (hr);
 
     outSelectId = DriveTestTreeModel::MakeDriveNodeId (driveId);
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveTestTreeActions::MoveRun
-//
-//  The drive must be one GetRunMoveTargets returns for the run's drive.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT DriveTestTreeActions::MoveRun (
-    DiagnosticStore   & store,
-    const std::string & fromDriveId,
-    const std::string & runId,
-    const std::string & toDriveId,
-    std::wstring      & outSelectId)
-{
-    HRESULT                     hr       = S_OK;
-    std::vector<RunMoveTarget>  targets  = GetRunMoveTargets (store.GetCatalog(), fromDriveId);
-    bool                        isListed = false;
-
-
-
-    for (const RunMoveTarget & each : targets)
-    {
-        isListed = isListed || each.driveId == toDriveId;
-    }
-
-    CBREx (isListed, kCannotMove);
-
-    hr = store.MoveRun (fromDriveId, runId, toDriveId);
-    CHR (hr);
-
-    outSelectId = DriveTestTreeModel::MakeRunNodeId (toDriveId, runId);
 
 Error:
     return hr;

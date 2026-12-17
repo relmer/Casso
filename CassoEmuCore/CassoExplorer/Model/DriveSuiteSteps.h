@@ -41,6 +41,10 @@ public:
 
     HRESULT  RunStep (size_t index, const DriveSuiteStep & step, DriveSuiteStepResult & outResult) override;
 
+    //  A finished step in the Apple's history: its result, then the step in a
+    //  few words.
+    static std::string  GetAppleLogText (const DriveSuiteStep & step, const DriveSuiteStepResult & result);
+
     //  The time of the speed step's emulated or real drive, for a log.
     const DiskId  & GetDiskId () const { return m_diskId; }
 
@@ -51,6 +55,7 @@ private:
     HRESULT  RunVerify         (const DriveSuiteStep & step, DriveSpeedFeed & feed, DriveSuiteStepResult & outResult);
     HRESULT  RunLeave          (DriveSpeedFeed & feed, DriveSuiteStepResult & outResult);
     HRESULT  Judge             (HRESULT hr, const DriveTestRuns::Ending & ending, DriveSuiteStepResult & outResult) const;
+    void     LogOnApple        (const DriveSuiteStep & step, const DriveSuiteStepResult & result);
     void     SetHealthState    (Byte testId, const std::vector<Byte> & area, DriveSuiteStepResult & ioResult) const;
 
     CassoLinkHost                  & m_host;

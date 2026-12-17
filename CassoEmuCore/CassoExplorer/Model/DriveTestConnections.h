@@ -27,7 +27,8 @@ struct DriveTestLinkInfo
     std::string                    link;
     std::string                    displayText;
     std::string                    model;
-    bool                           isReady = false;
+    bool                           isReady    = false;
+    bool                           isEmulated = false;
     std::vector<DetectedPosition>  positions;
 };
 
@@ -100,11 +101,12 @@ private:
         std::string                    computerId;
         std::string                    model;
         std::vector<DetectedPosition>  positions;
+        bool                           isEmulated = false;
     };
 
     static bool  IsSamePositions (const std::vector<DetectedPosition> & a, const std::vector<DetectedPosition> & b);
 
-    std::string  FindFreeComputer (const std::string & model, const std::string & exceptLink) const;
+    std::string  FindFreeComputer (const std::string & model, bool isEmulated, const std::string & exceptLink) const;
     HRESULT      Attach           (const DriveTestLinkInfo & info, const std::string & now);
     void         Detach           (const std::string & link, const std::string & now);
 

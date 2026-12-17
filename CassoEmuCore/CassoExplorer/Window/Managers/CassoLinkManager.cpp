@@ -898,11 +898,10 @@ void CassoLinkManager::AddConnectionRows (std::vector<DxuiPopupMenuItem> & items
         items.push_back (DxuiPopupMenuItem::ForSeparator());
         AddConnectionGroup (items, name, saved);
 
-        if (m_context.app.links->GetSession (name) != nullptr)
-        {
-            items.push_back (DxuiPopupMenuItem::ForSeparator());
-            m_context.menus.AddMenuCommand (items, L"Drive &test...", [this, name]() { OpenDriveTest (name, 0); });
-        }
+        //  A connection that isn't live opens the window too: its computer's
+        //  drives and reports are in the catalog.
+        items.push_back (DxuiPopupMenuItem::ForSeparator());
+        m_context.menus.AddMenuCommand (items, L"Drive &test...", [this, name]() { OpenDriveTest (name, 0); });
 
         items.push_back (DxuiPopupMenuItem::ForSeparator());
         AddBootstrapRow (items, name);
@@ -928,7 +927,6 @@ void CassoLinkManager::AddConnectionRows (std::vector<DxuiPopupMenuItem> & items
         if (!isBlock)
         {
             m_context.menus.AddMenuCommand (items, L"&Format disk...", [this, location]() { m_context.linkDrives.FormatAppleDisk (location); });
-            m_context.menus.AddMenuCommand (items, L"Drive &test...",  [this, link, drive]() { OpenDriveTest (TextEncoding::WideToNarrow (link), drive); });
         }
 
         //  As a Pascal image's menu has it, with its icon.
@@ -938,7 +936,15 @@ void CassoLinkManager::AddConnectionRows (std::vector<DxuiPopupMenuItem> & items
                                             L"", ExplorerMenus::GetVerbMenuGlyph (CassoExplorerActions::Verb::Krunch));
         }
 
+        //  Drive test is in a section of its own on every menu that has it.
+        if (!isBlock)
+        {
+            items.push_back (DxuiPopupMenuItem::ForSeparator());
+            m_context.menus.AddMenuCommand (items, L"Drive &test...", [this, link, drive]() { OpenDriveTest (TextEncoding::WideToNarrow (link), drive); });
+        }
+
 #if defined (_DEBUG)
+        items.push_back (DxuiPopupMenuItem::ForSeparator());
         m_context.menus.AddMenuCommand (items, L"Arm link fa&ults...",        [this]() { ArmLinkFaults(); });
 #endif
     }
@@ -948,6 +954,8 @@ void CassoLinkManager::AddConnectionRows (std::vector<DxuiPopupMenuItem> & items
         m_context.menus.AddMenuCommand (items, L"Get started with &CassoLink...",  [this]() { m_context.linkWizard.Open(); });
         m_context.menus.AddMenuCommand (items, L"&Add a CassoLink connection...",  [this]() { EditConnection (std::string()); });
         m_context.menus.AddMenuCommand (items, L"&Save CassoLink disk image...",   [this]() { m_context.linkDrives.SaveLinkDisk (CassoLinkSettings()); });
+        items.push_back (DxuiPopupMenuItem::ForSeparator());
+        m_context.menus.AddMenuCommand (items, L"Drive &test...",                  [this]() { OpenDriveTest (std::string(), 0); });
         items.push_back (DxuiPopupMenuItem::ForSeparator());
         m_context.menus.AddMenuCommand (items, L"&Learn more about CassoLink",     [this]() { ShowHelp (ExplorerHelpTopic::CassoLink); });
     }
@@ -1031,6 +1039,7 @@ void CassoLinkManager::SyncDriveTest()
         info.displayText = TextEncoding::WideToUtf8 (CassoLinkConnectionText::DescribeName (settings, m_context.app.links->GetOpenPort (settings.name)));
         info.model       = TextEncoding::WideToUtf8 (session->GetModelName());
         info.isReady     = state == LinkState::Ready || state == LinkState::Busy;
+        info.isEmulated  = settings.transport == LinkTransport::Emulated;
         info.positions   = DriveTestConnections::GetDetectedPositions (info.model, controller, session->GetDriveMap());
 
         infos.push_back (info);

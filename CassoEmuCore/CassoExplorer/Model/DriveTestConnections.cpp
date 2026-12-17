@@ -137,7 +137,7 @@ HRESULT DriveTestConnections::Attach (const DriveTestLinkInfo & info, const std:
     }
     else
     {
-        computerId = FindFreeComputer (info.model, info.link);
+        computerId = FindFreeComputer (info.model, info.isEmulated, info.link);
 
         if (computerId.empty())
         {
@@ -148,7 +148,9 @@ HRESULT DriveTestConnections::Attach (const DriveTestLinkInfo & info, const std:
     hr = DriveAssignment::UseComputer (m_store, computerId, now, info.positions, result);
     CHR (hr);
 
-    m_active[info.link] = Active { computerId, info.model, info.positions };
+    DriveAssignment::SetEmulated (m_store, computerId, info.isEmulated);
+
+    m_active[info.link] = Active { computerId, info.model, info.positions, info.isEmulated };
 
 Error:
     return hr;
@@ -237,6 +239,8 @@ HRESULT DriveTestConnections::UseComputer (const std::string & link, const std::
     hr = DriveAssignment::UseComputer (m_store, computerId, now, active.positions, result);
     CHR (hr);
 
+    DriveAssignment::SetEmulated (m_store, computerId, active.isEmulated);
+
     active.computerId = computerId;
     m_active[link]    = active;
 
@@ -291,23 +295,28 @@ Error:
 //
 //  DriveTestConnections::FindFreeComputer
 //
-//  The id of the computer of the model that connected last and that no
-//  connection but `exceptLink` has; empty for none.
+//  The id of the computer of the model that connected last, that no
+//  connection but `exceptLink` has, and that isn't known to be the other
+//  kind, emulated or real; empty for none.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string DriveTestConnections::FindFreeComputer (const std::string & model, const std::string & exceptLink) const
+std::string DriveTestConnections::FindFreeComputer (const std::string & model, bool isEmulated, const std::string & exceptLink) const
 {
-    std::vector<std::string>  ids    = DriveAssignment::GetComputersOfModel (m_store.GetCatalog(), model);
+    std::vector<std::string>  ids      = DriveAssignment::GetComputersOfModel (m_store.GetCatalog(), model);
     std::string               holder;
+    const Computer          * computer = nullptr;
+    bool                      isKind   = false;
 
 
 
     for (const std::string & id : ids)
     {
-        holder = FindLinkOfComputer (id);
+        holder   = FindLinkOfComputer (id);
+        computer = m_store.FindComputer (id);
+        isKind   = computer != nullptr && (!computer->isEmulated.has_value() || *computer->isEmulated == isEmulated);
 
-        if (holder.empty() || holder == exceptLink)
+        if (isKind && (holder.empty() || holder == exceptLink))
         {
             return id;
         }

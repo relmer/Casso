@@ -39,7 +39,7 @@ public:
 
         prompt.SetOnRequest ([&isQueued] () { isQueued = true; });
 
-        asker = std::thread ([&prompt, &result] () { result = prompt.ConfirmErase ("Erase?"); });
+        asker = std::thread ([&prompt, &result] () { result = prompt.ConfirmErase ("Erase?", nullptr); });
 
         while (!isQueued)
         {
@@ -120,10 +120,35 @@ public:
 
 
 
-        Assert::IsFalse (prompt.ConfirmErase ("Erase?"), L"no answer");
+        Assert::IsFalse (prompt.ConfirmErase ("Erase?", nullptr), L"no answer");
 
         prompt.Answer (true);
-        Assert::IsFalse (prompt.ConfirmErase ("Erase?"), L"a late answer doesn't confirm the next one");
+        Assert::IsFalse (prompt.ConfirmErase ("Erase?", nullptr), L"a late answer doesn't confirm the next one");
+    }
+
+
+    TEST_METHOD (Confirm_KeepsTheAppleWaiting_UntilAnswered)
+    {
+        static constexpr DWORD  kSliceMs = 10;
+
+        DriveTestPrompt           prompt (INFINITE, kSliceMs);
+        DriveTestPrompt::Request  request;
+        std::atomic<int>          kept   = 0;
+        bool                      result = false;
+        std::thread               asker ([&] () { result = prompt.ConfirmErase ("Erase?", [&kept] () { kept++; }); });
+
+
+
+        while (kept < 3)
+        {
+            std::this_thread::sleep_for (std::chrono::milliseconds (kSliceMs));
+        }
+
+        Assert::IsTrue (prompt.TryTakeRequest (request), L"the confirmation is queued");
+        prompt.Answer (true);
+        asker.join();
+
+        Assert::IsTrue (result, L"an answer after many keepalives still confirms");
     }
 
 
@@ -136,7 +161,7 @@ public:
 
         prompt.Abandon();
 
-        Assert::IsFalse (prompt.ConfirmErase ("Erase?"), L"abandoned");
+        Assert::IsFalse (prompt.ConfirmErase ("Erase?", nullptr), L"abandoned");
         Assert::IsFalse (prompt.TryTakeRequest (request), L"nothing is queued");
     }
 

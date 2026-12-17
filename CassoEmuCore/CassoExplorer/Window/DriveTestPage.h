@@ -16,8 +16,8 @@ class DriveAlignmentCharts;
 class DriveStepperMap;
 class DriveTestPrompt;
 class DriveVerifyGrid;
-class DxuiHeatMap;
-class DxuiStripChart;
+class DriveScanMap;
+class DriveSpeedChart;
 struct ExplorerContext;
 
 
@@ -80,7 +80,7 @@ public:
     static constexpr int    kPassPickerWidthDip  = 200;
     static constexpr int    kPatternWidthDip     = 400;
     static constexpr int    kCheckboxWidthDip    = 320;
-    static constexpr int    kGridHeightDip       = 160;
+    static constexpr int    kGridHeightDip       = 240;
     static constexpr int    kHeatMapHeightDip    = 88;
     static constexpr int    kStepperMapHeightDip = 104;
     static constexpr int    kDotGapDip           = 8;
@@ -103,6 +103,13 @@ public:
     void  Update    (const std::wstring & linkId, bool visible);
     bool  IsShowing () const override { return m_isVisible; }
     bool  HasFocus  () const { return m_focused != Stop::Count; }
+
+    //  Whether a test runs on the link, shown or not.
+    bool  IsRunning (const std::string & link) const;
+
+    //  Whether the page is shown with a test running, whose time counts up.
+    bool  IsTiming    () { return m_isVisible && GetRun().model.IsActive(); }
+    void  UpdateTimes ();
 
     //  The drive picker set to `drive`, when the drive is one of the page's
     //  and no test is running.
@@ -180,26 +187,27 @@ private:
     bool   ApplyLeave           (const LeaveControls & controls, DriveTestKind kind, bool isFieldFocused);
 
     const LeaveControls  & GetLeaveControls (Stop stop) const;
-    void   StartVerify          ();
-    void   StartStepper         ();
-    void   StartAlignment       ();
-    void   StartScan            ();
-    void   StartCapture         ();
-    void   SaveCapture          ();
-    void   SaveEndedRun         (const std::string & link, Run & run);
-    void   ShowPrompts          (DriveTestPrompt & prompt, const std::wstring & title);
-    void   SubmitRun            (const std::function<HRESULT (CassoLinkHost & host, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)> & work);
-    void   ApplyScan            ();
-    void   ApplyStepper         ();
-    bool   ApplyAlignment       ();
-    void   FocusStop            (Stop stop);
-    void   ClickStop            (Stop stop);
-    int    LayoutSpeed          (int left, int right, int top);
-    int    LayoutVerify         (int left, int right, int top);
-    int    LayoutStepper        (int left, int right, int top);
-    int    LayoutAlignment      (int left, int right, int top);
-    int    LayoutCapture        (int left, int right, int top);
-    bool   MovePick             (bool isBack);
+    void                   StartVerify      ();
+    void                   StartStepper     ();
+    void                   StartAlignment   ();
+    void                   StartScan        ();
+    void                   StartCapture     ();
+    void                   SaveCapture      ();
+    void                   SaveEndedRun     (const std::string & link, Run & run);
+    void                   ShowPrompts      (DriveTestPrompt & prompt, const std::wstring & title);
+    void                   SubmitRun        (const std::function<HRESULT (CassoLinkHost & host, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)> & work);
+    void                   ApplyScan        ();
+    void                   ApplyStepper     ();
+    std::wstring           AddTime          (const std::wstring & text, DriveTestKind kind);
+    bool                   ApplyAlignment   ();
+    void                   FocusStop        (Stop stop);
+    void                   ClickStop        (Stop stop);
+    int                    LayoutSpeed      (int left, int right, int top);
+    int                    LayoutVerify     (int left, int right, int top);
+    int                    LayoutStepper    (int left, int right, int top);
+    int                    LayoutAlignment  (int left, int right, int top);
+    int                    LayoutCapture    (int left, int right, int top);
+    bool                   MovePick         (bool isBack);
 
     static Stop  GetButtonRow (Stop stop);
 
@@ -230,7 +238,7 @@ private:
     DxuiLabel             * m_speedHeading   = nullptr;
     DxuiLabel             * m_rpm            = nullptr;
     DriveSpeedGauge       * m_gauge          = nullptr;
-    DxuiStripChart        * m_chart          = nullptr;
+    DriveSpeedChart       * m_chart          = nullptr;
     DxuiButton            * m_start          = nullptr;
     DxuiButton            * m_stop           = nullptr;
     DxuiLabel             * m_state          = nullptr;
@@ -268,7 +276,7 @@ private:
     DxuiButton            * m_scan           = nullptr;
     DxuiButton            * m_scanStop       = nullptr;
     DxuiLabel             * m_scanState      = nullptr;
-    DxuiHeatMap           * m_heatMap        = nullptr;
+    DriveScanMap          * m_heatMap        = nullptr;
     DxuiLabel             * m_readout        = nullptr;
     DxuiLabel             * m_findings       = nullptr;
     DxuiLabel             * m_captureHeading = nullptr;

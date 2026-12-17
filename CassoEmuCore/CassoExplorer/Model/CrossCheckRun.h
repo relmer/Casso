@@ -74,6 +74,7 @@ public:
     //  The text of the page.
     std::vector<StepView>  GetSteps        () const;
     std::wstring           GetStateText    () const;
+    std::wstring           GetTimeText     () const;
     std::wstring           GetOutcomeText  () const;
     CrossCheckResult       GetResult       () const;
     CrossCheckData         GetData         () const;
@@ -87,7 +88,12 @@ public:
 
     static DiagnosticStatus  GetRunStatus (DriveSuiteEnd end);
 
+    //  The clock of the cross-check's time, in milliseconds, for the tests.
+    void  SetNow (DriveSuite::NowFn fn) { m_now = std::move (fn); }
+
 private:
+    int64_t  GetNow () const { return m_now ? m_now() : (int64_t) GetTickCount64(); }
+
     struct Shared
     {
         Shared (const std::string & labelA, const std::string & labelB) : check (labelA, labelB) {}
@@ -104,4 +110,7 @@ private:
     DriveSuiteEnd              m_end        = DriveSuiteEnd::Running;
     DriveController            m_controller = DriveController::DiskII;
     Byte                       m_slot       = DriveTestPageModel::kDefaultSlot;
+    DriveSuite::NowFn          m_now;
+    int64_t                    m_startMs    = 0;
+    int64_t                    m_endMs      = 0;
 };

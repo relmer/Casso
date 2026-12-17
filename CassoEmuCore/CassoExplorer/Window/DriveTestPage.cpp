@@ -11,6 +11,7 @@
 #include "CassoExplorer/Window/DriveAlignmentCharts.h"
 #include "CassoExplorer/Window/DriveSpeedGauge.h"
 #include "CassoExplorer/Window/DriveStepperMap.h"
+#include "CassoExplorer/Window/DriveTipCharts.h"
 #include "CassoExplorer/Window/DriveVerifyGrid.h"
 #include "CassoExplorer/Window/ExplorerContext.h"
 #include "CassoLink/CassoLinkCodec.h"
@@ -106,7 +107,8 @@ void DriveTestPage::Create()
     m_gauge->SetRange      (DriveTestPageModel::kGaugeLowRpm, DriveTestPageModel::kGaugeHighRpm);
     m_gauge->SetTargetBand (DriveTestPageModel::kTargetLowRpm, DriveTestPageModel::kTargetHighRpm);
 
-    m_chart = m_panel->CreateChild<DxuiStripChart>();
+    m_chart = m_panel->CreateChild<DriveSpeedChart>();
+    m_chart->GetTips().SetHost (m_host.GetPopupHost(), m_panel);
     m_chart->SetWindowMs   (DriveSpeedRun::kWindowMs);
     m_chart->SetValueRange (DriveTestPageModel::kGaugeLowRpm, DriveTestPageModel::kGaugeHighRpm);
     m_chart->SetTargetBand (DriveTestPageModel::kTargetLowRpm, DriveTestPageModel::kTargetHighRpm);
@@ -164,6 +166,7 @@ void DriveTestPage::Create()
     CreateLeave (DriveTestKind::Verify, m_verifyLeave);
 
     m_grid = m_panel->CreateChild<DriveVerifyGrid>();
+    m_grid->GetTips().SetHost (m_host.GetPopupHost(), m_panel);
 
     m_verifySummary = m_panel->CreateChild<DxuiLabel>();
     m_verifySummary->SetTextRole (DxuiTextRole::Body);
@@ -222,6 +225,7 @@ void DriveTestPage::CreateStepper()
     m_stepperState->SetTextRole (DxuiTextRole::Body);
 
     m_stepperMap = m_panel->CreateChild<DriveStepperMap>();
+    m_stepperMap->GetTips().SetHost (m_host.GetPopupHost(), m_panel);
 
     m_stepperDot = m_panel->CreateChild<DxuiStatusDot>();
     m_stepperDot->SetColorFn ([this] (const IDxuiTheme & theme) { return DriveTestTreeModel::GetHealthColor (m_stepHealth, theme); });
@@ -282,6 +286,7 @@ void DriveTestPage::CreateAlignment()
     }
 
     m_alignCharts = m_panel->CreateChild<DriveAlignmentCharts>();
+    m_alignCharts->GetTips().SetHost (m_host.GetPopupHost(), m_panel);
 }
 
 
@@ -470,7 +475,9 @@ void DriveTestPage::CreateScanAndCapture()
     m_scanState = m_panel->CreateChild<DxuiLabel>();
     m_scanState->SetTextRole (DxuiTextRole::Body);
 
-    m_heatMap = m_panel->CreateChild<DxuiHeatMap>();
+    m_heatMap = m_panel->CreateChild<DriveScanMap>();
+    m_heatMap->GetTips().SetHost (m_host.GetPopupHost(), m_panel);
+    m_heatMap->SetTextFn ([this] (int row, int col) { return GetRun().model.GetScanText (DriveTestPageModel::GetPosition (row, col)); });
     m_heatMap->SetGrid (QuarterTrackScan::kPositionsPerTrack, QuarterTrackScan::kTrackCount);
     m_heatMap->SetOnSelect ([this] (int row, int col)
     {
@@ -1236,6 +1243,25 @@ DriveTestPage::Run & DriveTestPage::GetRun()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestPage::IsRunning
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestPage::IsRunning (const std::string & link) const
+{
+    auto  found = m_runs.find (link);
+
+
+
+    return found != m_runs.end() && found->second.model.IsActive();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestPage::SetVisible
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1292,6 +1318,45 @@ void DriveTestPage::SetVisible (bool visible)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestPage::AddTime
+//
+//  A test's state with its time after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPage::AddTime (const std::wstring & text, DriveTestKind kind)
+{
+    std::wstring  time = GetRun().model.GetTimeText (kind);
+
+
+
+    return (text.empty() || time.empty()) ? text : text + L" " + time;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPage::UpdateTimes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPage::UpdateTimes()
+{
+    if (IsTiming())
+    {
+        ApplyModel();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestPage::ApplyModel
 //
 //  The controls set from the shown Apple's model. A focused control that is
@@ -1334,7 +1399,7 @@ void DriveTestPage::ApplyModel()
 
     m_rpm->SetText       (model.GetRpmText());
     m_summary->SetText   (model.GetSummaryText());
-    m_state->SetText     (model.GetStateText());
+    m_state->SetText     (AddTime (model.GetStateText(), DriveTestKind::Speed));
     m_state->SetTextRole (model.GetKind() == DriveTestKind::Speed && model.GetState() == DriveTestState::Failed ? DxuiTextRole::Error : DxuiTextRole::Body);
 
     if (model.HasReading())
@@ -1369,9 +1434,9 @@ void DriveTestPage::ApplyModel()
     m_verifyStop->SetEnabled (model.CanStopVerify());
 
     m_grid->SetSectors     (model.GetSectors());
-    m_grid->SetActiveTrack (model.GetActiveTrack(), model.IsActiveTrackWriting());
+    m_grid->SetActiveTrack (model.GetActiveTrack(), model.IsActiveTrackWriting(), model.GetWrittenTracks());
 
-    m_verifyState->SetText     (model.GetVerifyStateText());
+    m_verifyState->SetText     (AddTime (model.GetVerifyStateText(), DriveTestKind::Verify));
     m_verifyState->SetTextRole (model.GetKind() == DriveTestKind::Verify && model.GetState() == DriveTestState::Failed ? DxuiTextRole::Error : DxuiTextRole::Body);
     m_verifySummary->SetText   (model.GetVerifySummaryText());
     m_failures->SetText        (model.GetFailureListText());
@@ -1390,6 +1455,12 @@ void DriveTestPage::ApplyModel()
     {
         Layout (m_content);
     }
+
+    //  A chart or a map is a Tab stop once it has results.
+    m_chart->SetFocusable       (model.IsStopAvailable (Stop::SpeedChart));
+    m_grid->SetFocusable        (model.IsStopAvailable (Stop::VerifyGrid));
+    m_stepperMap->SetFocusable  (model.IsStopAvailable (Stop::StepperMap));
+    m_alignCharts->SetFocusable (model.IsStopAvailable (Stop::AlignCharts));
 
     if (m_focused != Stop::Count && !model.IsStopAvailable (m_focused))
     {
@@ -1426,7 +1497,7 @@ void DriveTestPage::ApplyStepper()
     m_stepperStart->SetEnabled (model.CanStartStepper());
     m_stepperStop->SetEnabled  (model.CanStopStepper());
 
-    m_stepperState->SetText     (model.GetStepperStateText());
+    m_stepperState->SetText     (AddTime (model.GetStepperStateText(), DriveTestKind::Stepper));
     m_stepperState->SetTextRole (model.GetKind() == DriveTestKind::Stepper && model.GetState() == DriveTestState::Failed ? DxuiTextRole::Error : DxuiTextRole::Body);
 
     m_stepperMap->SetRun (model.GetStepperRun());
@@ -1467,7 +1538,7 @@ bool DriveTestPage::ApplyAlignment()
     m_alignStart->SetEnabled (model.CanStartAlignment());
     m_alignStop->SetEnabled  (model.CanStopAlignment());
 
-    m_alignState->SetText     (model.GetAlignmentStateText());
+    m_alignState->SetText     (AddTime (model.GetAlignmentStateText(), DriveTestKind::Alignment));
     m_alignState->SetTextRole (model.GetKind() == DriveTestKind::Alignment && model.GetState() == DriveTestState::Failed ? DxuiTextRole::Error : DxuiTextRole::Body);
 
     m_alignCharts->SetRun (model.GetAlignmentRun());
@@ -1534,7 +1605,7 @@ void DriveTestPage::ApplyScan()
     m_scan->SetEnabled     (model.CanStart());
     m_scanStop->SetEnabled (model.CanStopScan());
 
-    m_scanState->SetText     (model.GetScanStateText());
+    m_scanState->SetText     (AddTime (model.GetScanStateText(), DriveTestKind::Scan));
     m_scanState->SetTextRole (model.GetKind() == DriveTestKind::Scan && model.GetState() == DriveTestState::Failed ? DxuiTextRole::Error : DxuiTextRole::Body);
     m_readout->SetText       (model.GetReadoutText());
     m_findings->SetText      (model.GetFindingsText());
@@ -1552,7 +1623,7 @@ void DriveTestPage::ApplyScan()
     m_capture->SetEnabled     (model.CanStart());
     m_captureSave->SetEnabled (model.CanSave());
 
-    m_captureState->SetText     (model.GetCaptureStateText());
+    m_captureState->SetText     (AddTime (model.GetCaptureStateText(), DriveTestKind::Capture));
     m_captureState->SetTextRole (model.GetKind() == DriveTestKind::Capture && model.GetState() == DriveTestState::Failed ? DxuiTextRole::Error : DxuiTextRole::Body);
 }
 
@@ -2026,6 +2097,11 @@ bool DriveTestPage::HandleKey (const DxuiKeyEvent & ev)
         return m_captureTrack->OnKey (ev);
     }
 
+    if (m_focused == Stop::SpeedChart || m_focused == Stop::VerifyGrid || m_focused == Stop::StepperMap || m_focused == Stop::AlignCharts)
+    {
+        return GetFocusedControl()->OnKey (ev);
+    }
+
     if (m_focused == Stop::VerifyLeave || m_focused == Stop::StepperLeave)
     {
         return GetLeaveControls (m_focused).format->OnKey (ev);
@@ -2133,6 +2209,10 @@ IDxuiControl * DriveTestPage::GetFocusedControl() const
         case Stop::Scan:           control = m_scan;           break;
         case Stop::ScanStop:       control = m_scanStop;       break;
         case Stop::HeatMap:        control = m_heatMap;        break;
+        case Stop::SpeedChart:     control = m_chart;          break;
+        case Stop::VerifyGrid:     control = m_grid;           break;
+        case Stop::StepperMap:     control = m_stepperMap;     break;
+        case Stop::AlignCharts:    control = m_alignCharts;    break;
         case Stop::VerifyLeave:    control = m_verifyLeave.format;  break;
         case Stop::VerifyVolume:   control = m_verifyLeave.field;   break;
         case Stop::StepperLeave:   control = m_stepperLeave.format; break;
@@ -2184,7 +2264,13 @@ void DriveTestPage::FocusStop (Stop stop)
     m_scan->SetFocused           (stop == Stop::Scan);
     m_scanStop->SetFocused       (stop == Stop::ScanStop);
     m_heatMap->OnFocusChanged    (stop == Stop::HeatMap);
+    m_chart->OnFocusChanged      (stop == Stop::SpeedChart);
+    m_grid->OnFocusChanged       (stop == Stop::VerifyGrid);
+    m_stepperMap->OnFocusChanged (stop == Stop::StepperMap);
     m_captureTrack->SetFocused   (stop == Stop::CaptureTrack);
+
+    m_alignCharts->OnFocusChanged (stop == Stop::AlignCharts);
+
     m_captureQuarter->SetFocused (stop == Stop::CaptureQuarter);
     m_capture->SetFocused        (stop == Stop::Capture);
     m_captureSave->SetFocused    (stop == Stop::CaptureSave);

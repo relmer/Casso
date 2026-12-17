@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "CassoExplorer/Window/DriveCellTips.h"
 #include "CassoLink/Diagnostics/AlignmentTest.h"
 
 
@@ -17,11 +18,12 @@
 //  its x axis, five from half a track below the track to half a track above
 //  it, and the strength of the read up its y axis, from 0 to 1. One line is
 //  the reads after the arm came up to each position, and the other the reads
-//  after it came down. A read not made is a gap. No input and no focus.
+//  after it came down. A read not made is a gap. Each position of a chart has
+//  a tooltip with the strength of its two reads.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class DriveAlignmentCharts : public IDxuiControl
+class DriveAlignmentCharts : public IDxuiControl, public IDriveTipCells
 {
 public:
     static constexpr int    kColumns          = 2;
@@ -54,8 +56,21 @@ public:
     //  `offset`, from below or from above, and false for a read not made.
     bool  TryGetStrength (size_t index, size_t offset, bool isFromAbove, float & outStrength) const;
 
-    void  Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
-    void  Paint  (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
+    void  Layout  (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
+    void  Paint   (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
+    bool  OnMouse (const DxuiMouseEvent & ev) override { m_tips.HandleMouse (ev); return false; }
+    bool  OnKey   (const DxuiKeyEvent & ev) override   { return m_tips.HandleKey (ev); }
+
+    void  OnFocusChanged (bool isFocused) override { m_tips.HandleFocus (isFocused); }
+
+    std::wstring  GetAccessibleName () const override { return m_tips.GetSelectedText(); }
+
+    DriveCellTips  & GetTips () { return m_tips; }
+
+    int           GetTipCols () const override;
+    int           GetTipRows () const override;
+    RECT          GetTipRect (int col, int row) const override;
+    std::wstring  GetTipText (int col, int row) const override;
 
 private:
     void  PaintLegend (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme);
@@ -64,4 +79,5 @@ private:
 
     DxuiDpiScaler  m_scaler;
     AlignmentRun   m_run;
+    DriveCellTips  m_tips { *this };
 };

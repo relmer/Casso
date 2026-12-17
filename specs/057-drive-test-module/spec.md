@@ -178,8 +178,8 @@ the tree, the labels, and the runs.
    **Then** the result is the same as the dropdown's.
 7. **Given** a test ends, **Then** its run appears under its drive without a
    save step.
-8. **Given** a run filed under the wrong drive, **When** the user chooses
-   "Move to another drive...", **Then** the run moves.
+8. **Given** a drive with runs, **When** the drive moves, **Then** its runs
+   move with it. A run has no move of its own.
 9. **Given** a drive, **When** the user chooses Export report, **Then** a
    health report is written from the latest result of each check.
 10. **Given** "Drive test..." chosen on a drive's right-click menu, **Then**
@@ -402,6 +402,16 @@ requests a second scratch disk. Format writes a hidden ID on each scratch disk,
 so that Casso recognizes a disk it has tested before and the health report
 compares results across disks.
 
+The second disk settles whether the disk or the drive is likely bad, and a
+third run confirms it. One rerun can't confirm either, because a drive can fail
+intermittently and two disks can both be bad:
+
+| First disk | Second disk, same drive | Verdict | Confirmed when |
+|---|---|---|---|
+| Fails | Passes | Disk likely bad | The first disk fails again in the same places |
+| Fails | Fails the same way | Drive likely bad | One of those disks passes in another drive |
+| Fails | Fails differently | Undetermined | Both disks are tested in another drive |
+
 **Why this priority**: Without it, a user with one bad scratch disk replaces a
 good drive.
 
@@ -417,6 +427,16 @@ good drive.
    states that the drive is likely bad.
 5. **Given** a disk that Casso formatted before, **Then** a run on it is
    saved with that disk's ID and label.
+6. **Given** a disk that is likely bad, **When** it fails again in the same
+   drive at the same tracks and sectors, **Then** the verdict is that the disk
+   is bad.
+7. **Given** a drive that is likely bad, **When** one of the disks that failed
+   in it passes in another drive, **Then** the verdict is that the drive is bad.
+8. **Given** a disk with a verdict of likely bad or bad, **Then** its failures
+   don't lower the drive's health, and the health report lists them under the
+   disk.
+9. **Given** a rerun on a disk whose ID can't be read, **Then** the user is
+   prompted to choose "Same disk" or "Different disk".
 
 ---
 
@@ -572,10 +592,14 @@ the image's nibbles for that track.
 
 - **FR-016**: The drive test MUST open in one window, from "Drive test..." on the
   right-click menu of a connection or of a drive, in the tree and in the list.
-  Opened from a drive, the window MUST select that drive.
+  Opened from a drive, the window MUST select that drive. "Drive test..." MUST
+  be on a connection's menu whether or not the connection is live, and on the
+  CassoLink root's menu, so the window opens with nothing connected.
 - **FR-019**: The window MUST have a tree of computers, the drives on each, and
   the saved runs of each drive by date, plus a "Not attached" group of drives
-  that are on no computer.
+  that are on no computer. Every computer in the catalog MUST be in the tree,
+  connected or not, and its reports MUST open and its drives MUST move as a
+  connected computer's do.
 - **FR-020**: A computer MUST have a label the user can edit, and its detected
   model. A connection MUST be matched to the computer that last connected with
   that model, and the computer's page MUST offer a choice of another known
@@ -600,7 +624,8 @@ the image's nibbles for that track.
 - **FR-027**: A 3.5-inch drive MUST be listed with its kind and no tests.
 - **FR-014**: Every run MUST be saved when it ends, fails, or is canceled, with
   the date, the computer, the drive, the disk's ID when it has one, and the
-  results. A run MUST be movable to another drive.
+  results. A run MUST stay with the drive it was taken on: it moves when
+  the drive moves, and MUST NOT move without it.
 - **FR-028**: Export report MUST write a health report for one drive from the
   latest result of each check, as one self-contained HTML file.
 
@@ -718,6 +743,21 @@ the image's nibbles for that track.
   undetermined with a request for a second scratch disk.
 - **FR-050**: The health report MUST compare a drive's runs across disks by
   disk ID.
+- **FR-050a**: The request for a second scratch disk MUST include cleaning the
+  head first, and MUST offer a rerun of format and verify alone, without the
+  rest of the suite.
+- **FR-050b**: The comparison MUST end with a verdict of likely bad after a
+  second disk, and of bad only after a confirming run. With a likely verdict,
+  the result MUST request the run that confirms it.
+- **FR-050c**: The health report MUST have separate verdicts for the drive and
+  for each disk, with the runs behind each one. Failures of a disk that is
+  likely bad or bad MUST NOT lower the drive's health, and a later pass on
+  another disk MUST NOT hide them.
+- **FR-050d**: Each run MUST be saved with the ID of the disk in the drive.
+  Formatting a disk that has an ID MUST write the same ID again. When the ID
+  can't be read, a prompt MUST let the user choose "Same disk" or "Different disk".
+- **FR-050e**: The comparison MUST use writing tests only. A speed result and
+  an alignment result MUST NOT change the verdict on a disk.
 - **FR-051**: The surface test MUST run every pattern over several passes with
   several reads of each write and the half-sector move, and MUST end with a
   verdict of good, bad spots at listed tracks and sectors, or failing across

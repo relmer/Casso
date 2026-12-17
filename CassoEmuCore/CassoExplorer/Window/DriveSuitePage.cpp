@@ -5,10 +5,12 @@
 #include "CassoExplorer/Model/CassoLinkConnections.h"
 #include "CassoExplorer/Model/TreeModel.h"
 #include "CassoExplorer/Window/DriveStepperMap.h"
+#include "CassoExplorer/Window/DriveSuiteSegments.h"
 #include "CassoExplorer/Window/DriveVerifyGrid.h"
 #include "CassoExplorer/Window/ExplorerContext.h"
 #include "CassoLink/CassoLinkSession.h"
 #include "Core/TextEncoding.h"
+#include "Core/UnicodeSymbols.h"
 
 
 
@@ -255,6 +257,24 @@ void DriveSuitePage::Refresh()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveSuitePage::UpdateTimes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveSuitePage::UpdateTimes()
+{
+    if (m_isVisible && IsRunning() && m_builtState == DriveSuiteRun::State::Running)
+    {
+        ApplyModel();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveSuitePage::CreateControls
 //
 //  The title, the description or the state, the options before the suite
@@ -278,7 +298,10 @@ void DriveSuitePage::CreateControls()
     m_neighbor    = nullptr;
     m_leave       = nullptr;
     m_field       = nullptr;
-    m_progress    = nullptr;
+    m_segments    = nullptr;
+    m_clock       = nullptr;
+    m_tileCaptions.fill (nullptr);
+    m_tileValues.fill (nullptr);
     m_rpm         = nullptr;
     m_grid        = nullptr;
     m_stepperMap  = nullptr;
@@ -297,10 +320,21 @@ void DriveSuitePage::CreateControls()
     }
     else
     {
-        m_stateText = CreateLabel (L"");
+        static const wchar_t * const  s_captions[kTileCount] = { L"Speed", L"Current track", L"Failed sectors" };
 
-        m_progress = m_panel->CreateChild<DxuiProgressBar>();
-        m_progress->SetState (DxuiProgressBar::State::Running);
+        m_stateText = CreateLabel (L"");
+        m_clock     = CreateLabel (L"", DxuiTextRole::Muted);
+        m_clock->SetTextAlign (DxuiTextHAlign::Right, DxuiTextVAlign::Center);
+
+        m_segments = m_panel->CreateChild<DriveSuiteSegments>();
+        m_summary  = CreateLabel (L"", DxuiTextRole::Muted);
+
+        for (size_t index = 0; index < kTileCount; index++)
+        {
+            m_tileCaptions[index] = CreateLabel (s_captions[index], DxuiTextRole::Muted);
+            m_tileValues[index]   = CreateLabel (s_kpszEmDash);
+            m_tileValues[index]->SetFontSizeDip (kTileFontDip);
+        }
     }
 
     m_stepsHeading = CreateSectionHeading (L"Steps");
@@ -311,8 +345,13 @@ void DriveSuitePage::CreateControls()
 
 
 
-        row.name  = CreateLabel (step.name);
-        row.state = CreateLabel (step.stateText, DxuiTextRole::Muted);
+        row.name   = CreateLabel (step.name);
+        row.detail = CreateLabel (step.detailText, DxuiTextRole::Muted);
+        row.time   = CreateLabel (step.timeText, DxuiTextRole::Muted);
+        row.state  = CreateLabel (step.stateText, DxuiTextRole::Muted);
+
+        row.detail->SetVisible (state == DriveSuiteRun::State::Setup);
+        row.time->SetVisible   (state == DriveSuiteRun::State::Setup);
 
         m_rows.push_back (row);
     }
@@ -339,13 +378,17 @@ void DriveSuitePage::CreateControls()
     }
     else
     {
-        m_summary = CreateLabel (L"", DxuiTextRole::Muted);
-
         m_again = m_panel->CreateChild<DxuiButton> (L"Run again");
         m_again->SetVariant (DxuiButton::Variant::Primary);
         m_again->SetOnClick ([this]() { Reset(); });
 
         AddStop (*m_again);
+    }
+
+    if (m_grid != nullptr)
+    {
+        AddStop (*m_grid);
+        AddStop (*m_stepperMap);
     }
 
     ApplyModel();
@@ -443,6 +486,9 @@ void DriveSuitePage::CreateLive()
 
     m_grid       = m_panel->CreateChild<DriveVerifyGrid>();
     m_stepperMap = m_panel->CreateChild<DriveStepperMap>();
+
+    m_grid->GetTips().SetHost       (m_host.GetPopupHost(), m_panel);
+    m_stepperMap->GetTips().SetHost (m_host.GetPopupHost(), m_panel);
 }
 
 
@@ -460,9 +506,9 @@ void DriveSuitePage::CreateLive()
 
 void DriveSuitePage::ApplyModel()
 {
-    std::vector<DriveSuiteRun::StepView>  steps   = m_suite.GetSteps();
-    DriveSuiteRun::State                  state   = m_suite.GetState();
-    float                                 percent = m_suite.GetProgress();
+    std::vector<DriveSuiteRun::StepView>  steps  = m_suite.GetSteps();
+    DriveSuiteRun::State                  state  = m_suite.GetState();
+    std::vector<DriveSuiteStepState>      states;
 
 
 
@@ -479,7 +525,10 @@ void DriveSuitePage::ApplyModel()
 
     for (size_t index = 0; index < steps.size(); index++)
     {
+        m_rows[index].detail->SetText (steps[index].detailText);
+        m_rows[index].time->SetText (steps[index].timeText);
         m_rows[index].state->SetText (steps[index].stateText);
+        states.push_back (steps[index].state);
         m_rows[index].state->SetTextRole ((steps[index].state == DriveSuiteStepState::Failed)  ? DxuiTextRole::Error
                                         : (steps[index].state == DriveSuiteStepState::Waiting ||
                                            steps[index].state == DriveSuiteStepState::Skipped) ? DxuiTextRole::Muted : DxuiTextRole::Body);
@@ -493,8 +542,8 @@ void DriveSuitePage::ApplyModel()
     {
         m_stateText->SetText (m_failure.empty() ? m_suite.GetStateText() : m_failure);
 
-        m_progress->SetProgress (percent);
-        m_progress->SetState    (state == DriveSuiteRun::State::Ended ? DxuiProgressBar::State::Done : DxuiProgressBar::State::Running);
+        m_clock->SetText       (m_suite.GetClockText());
+        m_segments->SetStates  (states);
 
         if (m_summary != nullptr)
         {
@@ -502,6 +551,7 @@ void DriveSuitePage::ApplyModel()
         }
 
         ApplyLive();
+        ApplyTiles();
     }
 
     m_host.Invalidate();
@@ -574,12 +624,28 @@ void DriveSuitePage::ApplyLive()
     bool                        isSpeed   = model != nullptr && kind == DriveSuiteStepKind::Speed;
     bool                        isVerify  = model != nullptr && (kind == DriveSuiteStepKind::Verify || kind == DriveSuiteStepKind::Leave);
     bool                        isStep    = model != nullptr && kind == DriveSuiteStepKind::Stepper;
+    bool                        isChanged = m_rpm->IsVisible() != isSpeed || m_grid->IsVisible() != isVerify || m_stepperMap->IsVisible() != isStep;
 
 
 
     m_rpm->SetVisible         (isSpeed);
     m_grid->SetVisible        (isVerify);
     m_stepperMap->SetVisible  (isStep);
+
+    if (isChanged)
+    {
+        Layout (m_content);
+    }
+
+    if (!isVerify)
+    {
+        m_grid->GetTips().Hide();
+    }
+
+    if (!isStep)
+    {
+        m_stepperMap->GetTips().Hide();
+    }
 
     if (isSpeed)
     {
@@ -589,7 +655,7 @@ void DriveSuitePage::ApplyLive()
     if (isVerify)
     {
         m_grid->SetSectors     (model->GetSectors());
-        m_grid->SetActiveTrack (model->GetActiveTrack(), model->IsActiveTrackWriting());
+        m_grid->SetActiveTrack (model->GetActiveTrack(), model->IsActiveTrackWriting(), model->GetWrittenTracks());
     }
 
     if (isStep)
@@ -604,19 +670,85 @@ void DriveSuitePage::ApplyLive()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveSuitePage::ApplyTiles
+//
+//  The speed step's latest reading, the track the running verify is on, and
+//  the sectors that failed in the running verify, or the last one to run.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveSuitePage::ApplyTiles()
+{
+    const std::vector<DriveSuiteStep>  & plan     = m_suite.GetPlan();
+    size_t                               current  = m_suite.GetCurrentStep();
+    const DriveTestPageModel           * model    = nullptr;
+    std::wstring                         speed    = s_kpszEmDash;
+    std::wstring                         track    = s_kpszEmDash;
+    std::wstring                         failed   = s_kpszEmDash;
+    int                                  failures = 0;
+
+
+
+    if (m_tileValues[0] == nullptr)
+    {
+        return;
+    }
+
+    for (size_t index = 0; index < plan.size(); index++)
+    {
+        model = m_suite.GetStepModel (index);
+
+        if (model == nullptr || index > current)
+        {
+            continue;
+        }
+
+        if (plan[index].kind == DriveSuiteStepKind::Speed && !model->GetRpmText().empty())
+        {
+            speed = model->GetRpmText();
+        }
+
+        if (plan[index].kind == DriveSuiteStepKind::Verify || plan[index].kind == DriveSuiteStepKind::Leave)
+        {
+            failures = 0;
+
+            for (const VerifySector & sector : model->GetSectors())
+            {
+                failures += (sector.failures > 0) ? 1 : 0;
+            }
+
+            failed = std::format (L"{}", failures);
+            track  = (model->GetActiveTrack() >= 0) ? std::format (L"{}", model->GetActiveTrack()) : std::wstring (s_kpszEmDash);
+        }
+    }
+
+    m_tileValues[0]->SetText (speed);
+    m_tileValues[1]->SetText (track);
+    m_tileValues[2]->SetText (failed);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveSuitePage::PlaceControls
 //
-//  The title, then the description or the state and progress, the options
-//  before the suite starts, the steps in a column with a state at the right,
-//  the live results, and the button. The controls not made yet take no room.
+//  Before the suite starts: the title, the description, the options, the
+//  steps in a column with the result, the time, and the state at the right,
+//  and the button. Once it starts: the title, the header, the tiles, and the
+//  steps beside the live results.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DriveSuitePage::PlaceControls (int left, int right, int top)
 {
-    int  gap    = ToPx (kRowGapDip);
-    int  rowH   = ToPx (kRowHeightDip);
-    int  stateW = ToPx (kStateWidthDip);
+    int  gap     = ToPx (kRowGapDip);
+    int  rowH    = ToPx (kRowHeightDip);
+    int  stateL  = right - ToPx (kStateWidthDip);
+    int  timeL   = stateL - gap - ToPx (kTimeWidthDip);
+    int  detailL = timeL - gap - ToPx (kDetailWidthDip);
 
 
 
@@ -638,11 +770,11 @@ void DriveSuitePage::PlaceControls (int left, int right, int top)
 
     if (m_stateText != nullptr)
     {
-        m_panel->PlaceChild (*m_stateText, RECT { left, top, right, top + rowH * 2 });
-        top += rowH * 2;
+        top = PlaceHeader (left, right, top);
+        top = PlaceTiles  (left, right, top);
 
-        m_panel->PlaceChild (*m_progress, RECT { left, top, right, top + ToPx (kProgressHeightDip) });
-        top += ToPx (kProgressHeightDip) + ToPx (kSectionGapDip);
+        PlaceLive (left, right, top);
+        return;
     }
 
     m_panel->PlaceChild (*m_stepsHeading, RECT { left, top, right, top + ToPx (kHeadingHeightDip) });
@@ -650,35 +782,20 @@ void DriveSuitePage::PlaceControls (int left, int right, int top)
 
     for (const StepRow & row : m_rows)
     {
-        m_panel->PlaceChild (*row.name,  RECT { left, top, right - stateW - gap, top + rowH });
-        m_panel->PlaceChild (*row.state, RECT { right - stateW, top, right, top + rowH });
+        m_panel->PlaceChild (*row.name,   RECT { left, top, detailL - gap, top + rowH });
+        m_panel->PlaceChild (*row.detail, RECT { detailL, top, timeL - gap, top + rowH });
+        m_panel->PlaceChild (*row.time,   RECT { timeL, top, stateL - gap, top + rowH });
+        m_panel->PlaceChild (*row.state,  RECT { stateL, top, right, top + rowH });
         top += rowH;
     }
 
     top += ToPx (kSectionGapDip) - gap;
-
-    top = PlaceLive (left, right, top);
 
     if (m_start != nullptr)
     {
         m_panel->PlaceChild (*m_start, RECT { left, top, left + GetButtonWidthPx (L"Run full suite"), top + rowH });
     }
 
-    if (m_stop != nullptr)
-    {
-        m_panel->PlaceChild (*m_stop, RECT { left, top, left + GetButtonWidthPx (L"Stop"), top + rowH });
-    }
-
-    if (m_again != nullptr)
-    {
-        m_panel->PlaceChild (*m_again, RECT { left, top, left + GetButtonWidthPx (L"Run again"), top + rowH });
-        top += rowH + gap;
-    }
-
-    if (m_summary != nullptr)
-    {
-        m_panel->PlaceChild (*m_summary, RECT { left, top, right, top + rowH });
-    }
 }
 
 
@@ -736,45 +853,110 @@ int DriveSuitePage::PlaceOptions (int left, int right, int top)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DriveSuitePage::PlaceLive
+//  DriveSuitePage::PlaceHeader
 //
-//  The live control of the running step, which takes no room when none is
-//  shown. Returns where the next row goes.
+//  The step and the button on one row, with the times between them, then the
+//  segments and the summary. Returns where the next row goes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int DriveSuitePage::PlaceLive (int left, int right, int top)
+int DriveSuitePage::PlaceHeader (int left, int right, int top)
 {
-    int  gap = ToPx (kRowGapDip);
+    int            gap     = ToPx (kRowGapDip);
+    int            rowH    = ToPx (kRowHeightDip);
+    DxuiButton   * button  = (m_stop != nullptr) ? m_stop : m_again;
+    int            buttonW = (button != nullptr) ? GetButtonWidthPx (button == m_stop ? L"Stop" : L"Run again") : 0;
+    int            buttonL = right - buttonW;
+    int            clockL  = buttonL - gap - ToPx (kClockWidthDip);
 
 
 
-    if (m_rpm == nullptr)
+    m_panel->PlaceChild (*m_stateText, RECT { left, top, (std::max) (left, clockL - gap), top + rowH });
+    m_panel->PlaceChild (*m_clock,     RECT { clockL, top, buttonL - gap, top + rowH });
+
+    if (button != nullptr)
     {
-        return top;
+        m_panel->PlaceChild (*button, RECT { buttonL, top, right, top + rowH });
     }
 
-    m_panel->PlaceChild (*m_rpm,        RECT { left, top, right, top + ToPx (kRpmHeightDip) });
-    m_panel->PlaceChild (*m_grid,       RECT { left, top, right, top + ToPx (kGridHeightDip) });
-    m_panel->PlaceChild (*m_stepperMap, RECT { left, top, right, top + ToPx (kMapHeightDip) });
+    top += rowH + gap;
 
-    if (m_rpm->IsVisible())
-    {
-        top += ToPx (kRpmHeightDip) + gap;
-    }
-    else if (m_grid->IsVisible())
-    {
-        top += ToPx (kGridHeightDip) + gap;
-    }
-    else if (m_stepperMap->IsVisible())
-    {
-        top += ToPx (kMapHeightDip) + gap;
-    }
+    m_panel->PlaceChild (*m_segments, RECT { left, top, right, top + ToPx (kProgressHeightDip) });
+    top += ToPx (kProgressHeightDip) + gap;
 
-    return top + ToPx (kSectionGapDip) - gap;
+    m_panel->PlaceChild (*m_summary, RECT { left, top, right, top + rowH });
+
+    return top + rowH + gap;
 }
 
 
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuitePage::PlaceTiles
+//
+//  The tiles side by side, each a caption over its value. Returns where the
+//  next row goes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DriveSuitePage::PlaceTiles (int left, int right, int top)
+{
+    int  gap      = ToPx (kRowGapDip);
+    int  captionH = ToPx (kTileCaptionDip);
+    int  tileH    = ToPx (kTileHeightDip);
+    int  tileW    = (right - left - gap * (kTileCount - 1)) / kTileCount;
+    int  x        = left;
+
+
+
+    for (size_t index = 0; index < kTileCount; index++)
+    {
+        m_panel->PlaceChild (*m_tileCaptions[index], RECT { x, top, x + tileW, top + captionH });
+        m_panel->PlaceChild (*m_tileValues[index],   RECT { x, top + captionH, x + tileW, top + tileH });
+        x += tileW + gap;
+    }
+
+    return top + tileH + ToPx (kSectionGapDip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuitePage::PlaceLive
+//
+//  The steps in a column at the left, and beside them the live controls at
+//  `top`, all in the same place, since only the running step's is shown.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveSuitePage::PlaceLive (int left, int right, int top)
+{
+    int  gap    = ToPx (kRowGapDip);
+    int  rowH   = ToPx (kRowHeightDip);
+    int  stepsR = (std::min) (right, left + ToPx (kStepsWidthDip));
+    int  stateL = stepsR - ToPx (kStepStateDip);
+    int  liveL  = (std::min) (right, stepsR + ToPx (kSectionGapDip));
+    int  y      = top;
+
+
+
+    m_panel->PlaceChild (*m_stepsHeading, RECT { left, y, stepsR, y + ToPx (kHeadingHeightDip) });
+    y += ToPx (kHeadingHeightDip) + gap;
+
+    for (const StepRow & row : m_rows)
+    {
+        m_panel->PlaceChild (*row.name,  RECT { left, y, stateL - gap, y + rowH });
+        m_panel->PlaceChild (*row.state, RECT { stateL, y, stepsR, y + rowH });
+        y += rowH;
+    }
+
+    m_panel->PlaceChild (*m_rpm,        RECT { liveL, top, right, top + ToPx (kRpmHeightDip) });
+    m_panel->PlaceChild (*m_grid,       RECT { liveL, top, right, top + ToPx (kGridHeightDip) });
+    m_panel->PlaceChild (*m_stepperMap, RECT { liveL, top, right, top + ToPx (kMapHeightDip) });
+}
